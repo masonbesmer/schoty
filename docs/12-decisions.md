@@ -1,0 +1,48 @@
+# Remaining decisions, assumptions and evidence
+
+Three user requirements rounds are consolidated in 00-product. The following decisions were not explicitly specified and are proposed defaults, not additional user approvals. Record actual choice in ADR before implementation. None requires another broad questionnaire.
+
+| Decision | Proposed default | When / risk |
+|---|---|---|
+| Name/license | Atlas temporary codename; Apache-2.0, final unique name/trademark/domain check before release | Before public repo/app registration; not a cleared name |
+| Repo/Apple signing | Operator chooses GitHub owner/repo, Apple team and bundle ID; no credentials in repo | Before push/sign; not needed to start local code |
+| Admin access | Org owner/admin can see private org projects; instance admin not implicit content member | Before schema/auth; user may prefer stricter org admins |
+| Parent graph | Parent/child same project; explicit subtree move/reparent, blocking cycles rejected | Before issue schema; cross-project relationships still supported |
+| Field types | Text/number/bool/date/datetime/select/user/URL, no formula | Before field API; approval validator later |
+| Multi-value group drag | Add target label/assignee, only explicit remove origin | Before board UX |
+| Project key rename | Reserve aliases and prior prefixes, never reuse | Before key schema |
+| LAN TLS | Trusted hostname/cert and explicit base URL; no raw HTTP production passkeys | Phase 0 auth POC; requires admin network setup |
+| Rich text | Versioned ProseMirror JSON, bundled local WebView in native; lossy Markdown export documented | Phase 0 editor proof |
+| Database policy | Composite FK + explicit policy; prefer RLS if pool/transaction POC succeeds | Phase 0 security ADR |
+| Queue and rank | Evaluate River and fractional keys; pin compatible version/license | Phase 0 POC |
+| Resource/perf targets | 1 GB minimum target, 2 GB recommended; 10k issue fixture and 10 concurrent users | Measure, not guaranteed |
+| Backup | Maintenance barrier during snapshot, optional encryption, 25 MiB/file, 2 GiB/org, daily backups, retention defaults in operations | Before MVP deployment; write pause and key recovery tradeoffs |
+| MVP boundaries | Include basic GitHub CI status, core saved views and export; defer full agent, automation, public boards, calendar/Gantt, widgets/push, App Store approval | User may reprioritize; do not silently reinterpret |
+| APNs relay | Optional project-operated service later; funding/abuse/privacy and domain ownership unresolved | Before public push rollout; no relay now |
+| Agent protocol | Versioned DAG interpreted externally; prove one external adapter; no hard external spend/merge guarantees | Before AI phase; external harness compliance required |
+| GitHub private hosts | GitHub App per instance and PAT fallback, verify GHES compatibility; provider account needed | Phase 0/MVP integration; no real credentials available here |
+| App Store | Distribution goal, not confirmed approval; future review policies checked at submission | Before stable release |
+
+## Critical proofs of concept (do not treat as done)
+1. Shared OpenAPI schema generates and compiles Go/TypeScript/Swift without manual fixes; 3.1 subset documented or ADR for 3.0.3.
+2. Native system-browser authentication across self-hosted trusted domains, passkeys, OIDC, PKCE, LAN trust and callback; do not promise universal raw-IP passkeys.
+3. iOS 26 deployment + installed Xcode 27.1 or newer SDK and real Duo arrangements; use actual SDK symbols/availability, record fallback if posture is inaccessible.
+4. Tiptap native embedded editor roundtrip and secure bridge, including fold and keyboard behavior.
+5. Tenant isolation and concurrent graph/workflow transitions, durable events, ranking and jobs.
+6. GitHub App/polling/webhook test using authorized repository, private host support; no write scopes in MVP.
+7. Backup consistency and restore key handling, architecture builds and measured resource target.
+
+## Verified reference material (checked 2026-11-28; implementation still untested)
+- Apple, Prepare for iPhone Duo: https://developer.apple.com/iphone-duo/prepare/
+- Apple, Designing for iPhone Duo: https://developer.apple.com/design/human-interface-guidelines/designing-for-iphone-duo — arrangement views adapt primary/secondary panes.
+- Apple, Prepare your app for iPhone Duo: https://developer.apple.com/videos/play/tech-talks/111461/ — adaptive navigation, Xcode/SDK testing.
+- Apple, Strike a pose with adaptive layouts: https://developer.apple.com/videos/play/tech-talks/111463/ — system arrangements in iOS 27.1.
+- Apple, ASWebAuthenticationSession: https://developer.apple.com/documentation/authenticationservices/aswebauthenticationsession — system-mediated native browser login.
+- Apple, Supporting passkeys: https://developer.apple.com/documentation/authenticationservices/supporting-passkeys/ — WKWebView associated domain constraints; use browser login POC.
+- Apple, APNs provider token: https://developer.apple.com/documentation/UserNotifications/establishing-a-token-based-connection-to-apns — provider team and bundle association.
+- Apple, APNs request: https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns — topics/push types.
+- oapi-codegen releases: https://github.com/oapi-codegen/oapi-codegen/releases — initial OpenAPI 3.1 support; verify generator compatibility rather than assume all constructs.
+- GitHub, App best practices: https://docs.github.com/en/apps/creating-github-apps/about-creating-github-apps/best-practices-for-creating-a-github-app — scoped installation tokens and webhooks preferred to polling; polling fallback is a design choice for private installations.
+- GitHub, App permissions: https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app — validate minimum scopes against required events/actions.
+
+Other libraries are architectural selections, not verified installed tool versions or build results. No final schema SQL, OpenAPI YAML, implementation code, Xcode project or GitHub repo is included; these are explicit development tasks in Phase 0 onward. No actual hardware, signing credentials, repository or server access was provided for this specification.

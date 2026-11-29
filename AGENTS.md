@@ -1,0 +1,19 @@
+# Agent instructions
+
+You are implementing an open-source self-hosted project management platform from an empty repository. The documents in `docs/` are authoritative. Read README and all relevant specs before editing. Do not infer that a proposed design is already implemented.
+
+## Operating rules
+- Start with Phase 0; inspect toolchain, installed Xcode SDK, device and Git status. Record tool versions, compatibility results and blockers. No fabrication of builds, simulator runs, signing or hardware tests.
+- Work in small, reviewable slices; each slice includes API contract, migration when required, service logic, authorization, tests, UI and docs as applicable. Update `docs/STATUS.md` with evidence and next work.
+- Use strict TypeScript, idiomatic Go, Swift concurrency and PostgreSQL. Pin dependencies and lockfiles. No production mock data or nonfunctional controls. Test fixtures belong in tests or explicit demo mode.
+- API-first: update OpenAPI and regenerate all clients; never hand-edit generated files. Use a compatible subset proven by Go/TS/Swift contract tests. Changes to security, schema, language or core contracts require an ADR.
+- Every resource is tenant-scoped; authorize reads, writes, search, event delivery, nested references, exports and attachments. Deny by default. Every mutation validates tenant, project access, version and workflow. Do not trust client-supplied organization or actor identity.
+- Preserve invariants transactionally; never bypass workflow validation from Git, automation, bulk edit or agents. Persist audit/outbox records in the same transaction as writes.
+- Never put secrets in Git, logs, fixtures, client bundles or URLs. Do not disable TLS verification, weaken sandboxing, or use broad credentials to make tests pass. Git branches, workflows and plugins are untrusted inputs.
+- Run unit, integration and relevant E2E tests before committing. Commands in the implementation plan are the target interface: implement them, then run them. Use real PostgreSQL for integration tests. Use redacted test logs.
+- Create the actual `apps/ios/Atlas.xcodeproj` using the checked-in XcodeGen spec. Verify regeneration and compilation on Mac; run device tests only when hardware/signing are available. No claims of App Store release without actual approval.
+- Do not create paid cloud services, publish packages, push to a remote, distribute builds, change account credentials or merge PRs unless the operator has authorized the action and the necessary credentials are available. Build and commit locally otherwise.
+- If blocked, document exact command, error, affected acceptance gate and a safe next action; continue independent work. Do not fake tests, silently defer MVP features or overwrite unrelated files.
+
+## Definition of done
+Acceptance criteria satisfied; tests pass; migrations tested; authorization negative cases tested; API generation clean; docs and status updated; no TODO placeholders in shipped feature path; accessible UI and error states; reviewer can reproduce from a clean clone. All phase gates must have evidence.
