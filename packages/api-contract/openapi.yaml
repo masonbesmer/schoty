@@ -382,9 +382,9 @@ paths:
       tags: [auth]
       security: []
       description: >-
-        Opened by the native app in ASWebAuthenticationSession. With a signed-in browser
-        session, redirects to the registered redirect URI with a one-time code; otherwise
-        redirects to the web sign-in page and back. Never redirects to an unregistered URI.
+        Opened by the native app in ASWebAuthenticationSession. Validates the request and
+        redirects to the web consent page (via sign-in when needed). Never issues a code and
+        never redirects to an unregistered URI.
       parameters:
         - { name: client_id, in: query, required: true, schema: { type: string, maxLength: 64 } }
         - { name: redirect_uri, in: query, required: true, schema: { type: string, maxLength: 512 } }
@@ -393,9 +393,28 @@ paths:
         - { name: state, in: query, required: true, schema: { type: string, minLength: 16, maxLength: 200 } }
       responses:
         "302":
-          description: Redirect to the client (code) or to sign-in.
+          description: Redirect to the consent page (or to sign-in first).
           headers:
             Location: { schema: { type: string } }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: approveNative
+      tags: [auth]
+      description: >-
+        Submitted by the consent page after the signed-in user explicitly approves the app
+        (same-origin only). Returns where the browser should go: the app's redirect URI
+        with a one-time code.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NativeApproval" }
+      responses:
+        "200":
+          description: Approved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RedirectTarget" }
         default: { $ref: "#/components/responses/Problem" }
   /auth/token:
     post:
@@ -718,6 +737,20 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/Passkey" }
+    NativeApproval:
+      type: object
+      required: [clientId, redirectUri, codeChallenge, codeChallengeMethod, state]
+      properties:
+        clientId: { type: string, maxLength: 64 }
+        redirectUri: { type: string, maxLength: 512 }
+        codeChallenge: { type: string, maxLength: 128 }
+        codeChallengeMethod: { type: string, enum: [S256] }
+        state: { type: string, minLength: 16, maxLength: 200 }
+    RedirectTarget:
+      type: object
+      required: [redirectTo]
+      properties:
+        redirectTo: { type: string }
     TokenRequest:
       type: object
       required: [grantType]

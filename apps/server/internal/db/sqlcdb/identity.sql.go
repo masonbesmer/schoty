@@ -425,8 +425,8 @@ func (q *Queries) InsertAudit(ctx context.Context, arg InsertAuditParams) error 
 }
 
 const insertAuthCode = `-- name: InsertAuthCode :exec
-INSERT INTO auth_codes (code_hash, user_id, client_id, redirect_uri, code_challenge, auth_method, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO auth_codes (code_hash, user_id, client_id, redirect_uri, code_challenge, auth_method, expires_at, recent_auth_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type InsertAuthCodeParams struct {
@@ -437,6 +437,7 @@ type InsertAuthCodeParams struct {
 	CodeChallenge string
 	AuthMethod    string
 	ExpiresAt     time.Time
+	RecentAuthAt  time.Time
 }
 
 func (q *Queries) InsertAuthCode(ctx context.Context, arg InsertAuthCodeParams) error {
@@ -448,6 +449,7 @@ func (q *Queries) InsertAuthCode(ctx context.Context, arg InsertAuthCodeParams) 
 		arg.CodeChallenge,
 		arg.AuthMethod,
 		arg.ExpiresAt,
+		arg.RecentAuthAt,
 	)
 	return err
 }
@@ -898,6 +900,20 @@ func (q *Queries) SetInviteUser(ctx context.Context, arg SetInviteUserParams) er
 	return err
 }
 
+const setSessionRecentAuth = `-- name: SetSessionRecentAuth :exec
+UPDATE sessions SET recent_auth_at = $2 WHERE id = $1
+`
+
+type SetSessionRecentAuthParams struct {
+	ID           uuid.UUID
+	RecentAuthAt time.Time
+}
+
+func (q *Queries) SetSessionRecentAuth(ctx context.Context, arg SetSessionRecentAuthParams) error {
+	_, err := q.db.Exec(ctx, setSessionRecentAuth, arg.ID, arg.RecentAuthAt)
+	return err
+}
+
 const setTOTPStep = `-- name: SetTOTPStep :exec
 UPDATE totp_factors SET last_used_step = $2 WHERE user_id = $1
 `
@@ -913,7 +929,7 @@ func (q *Queries) SetTOTPStep(ctx context.Context, arg SetTOTPStepParams) error 
 }
 
 const takeAuthCode = `-- name: TakeAuthCode :one
-DELETE FROM auth_codes WHERE code_hash = $1 RETURNING code_hash, user_id, client_id, redirect_uri, code_challenge, auth_method, expires_at
+DELETE FROM auth_codes WHERE code_hash = $1 RETURNING code_hash, user_id, client_id, redirect_uri, code_challenge, auth_method, expires_at, recent_auth_at
 `
 
 func (q *Queries) TakeAuthCode(ctx context.Context, codeHash []byte) (AuthCode, error) {
@@ -927,6 +943,7 @@ func (q *Queries) TakeAuthCode(ctx context.Context, codeHash []byte) (AuthCode, 
 		&i.CodeChallenge,
 		&i.AuthMethod,
 		&i.ExpiresAt,
+		&i.RecentAuthAt,
 	)
 	return i, err
 }

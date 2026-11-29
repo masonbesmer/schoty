@@ -2033,7 +2033,7 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// Opened by the native app in ASWebAuthenticationSession. With a signed-in browser session, redirects to the registered redirect URI with a one-time code; otherwise redirects to the web sign-in page and back. Never redirects to an unregistered URI.
+    /// Opened by the native app in ASWebAuthenticationSession. Validates the request and redirects to the web consent page (via sign-in when needed). Never issues a code and never redirects to an unregistered URI.
     ///
     /// - Remark: HTTP `GET /auth/authorize`.
     /// - Remark: Generated from `#/paths//auth/authorize/get(authorizeNative)`.
@@ -2101,6 +2101,92 @@ public struct Client: APIProtocol {
                         as: Swift.String.self
                     ))
                     return .found(.init(headers: headers))
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses.Problem.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/problem+json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/problem+json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.Problem.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .applicationProblemJson(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
+    /// Submitted by the consent page after the signed-in user explicitly approves the app (same-origin only). Returns where the browser should go: the app's redirect URI with a one-time code.
+    ///
+    /// - Remark: HTTP `POST /auth/authorize`.
+    /// - Remark: Generated from `#/paths//auth/authorize/post(approveNative)`.
+    public func approveNative(_ input: Operations.ApproveNative.Input) async throws -> Operations.ApproveNative.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.ApproveNative.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/auth/authorize",
+                    parameters: []
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .post
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                let body: OpenAPIRuntime.HTTPBody?
+                switch input.body {
+                case let .json(value):
+                    body = try converter.setRequiredRequestBodyAsJSON(
+                        value,
+                        headerFields: &request.headerFields,
+                        contentType: "application/json; charset=utf-8"
+                    )
+                }
+                return (request, body)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 200:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.ApproveNative.Output.Ok.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.RedirectTarget.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .ok(.init(body: body))
                 default:
                     let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
                     let body: Components.Responses.Problem.Body

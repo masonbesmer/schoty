@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -247,15 +248,28 @@ func TestNativeCodeFlow(t *testing.T) {
 		t.Fatalf("unregistered redirect: %d %q", code, resp.Header.Get("Location"))
 	}
 	anon := &client{t: t, srv: srv}
-	if code, _, resp := anon.do("GET", authorize, "", nil); code != 302 || !strings.HasPrefix(resp.Header.Get("Location"), "/login?next=") {
+	if code, _, resp := anon.do("GET", authorize, "", nil); code != 302 || !strings.HasPrefix(resp.Header.Get("Location"), "/login?next=%2Fauthorize%3F") {
 		t.Fatalf("anonymous authorize: %d %q", code, resp.Header.Get("Location"))
 	}
+	// A signed-in GET never yields a code: it only routes to the consent page.
 	code, _, resp := browser.do("GET", authorize, "", nil)
-	loc, _ := url.Parse(resp.Header.Get("Location"))
-	if code != 302 || loc.Scheme != "atlas" || loc.Query().Get("state") != "state-0123456789abcdef" || loc.Query().Get("code") == "" {
-		t.Fatalf("authorize: %d %q", code, resp.Header.Get("Location"))
+	if code != 302 || !strings.HasPrefix(resp.Header.Get("Location"), "/authorize?") || strings.Contains(resp.Header.Get("Location"), "code=") {
+		t.Fatalf("authorize GET: %d %q", code, resp.Header.Get("Location"))
 	}
-	authCode := loc.Query().Get("code")
+	approval := `{"clientId":"atlas-ios","redirectUri":"atlas://auth/callback","codeChallenge":"` + q.Get("code_challenge") + `","codeChallengeMethod":"S256","state":"state-0123456789abcdef"}`
+	if code, _, _ := browser.do("POST", "/api/v1/auth/authorize", approval, map[string]string{"Origin": "https://evil.test"}); code != 403 {
+		t.Fatalf("cross-site approval: %d", code)
+	}
+	approve := func() string {
+		t.Helper()
+		code, body, _ := browser.do("POST", "/api/v1/auth/authorize", approval, sameOrigin)
+		loc, _ := url.Parse(fmt.Sprint(body["redirectTo"]))
+		if code != 200 || loc.Scheme != "atlas" || loc.Query().Get("state") != "state-0123456789abcdef" || loc.Query().Get("code") == "" {
+			t.Fatalf("approve: %d %v", code, body)
+		}
+		return loc.Query().Get("code")
+	}
+	authCode := approve()
 
 	app := &client{t: t, srv: srv}
 	exchange := func(c, v string) (int, map[string]any) {
@@ -293,6 +307,13 @@ func TestNativeCodeFlow(t *testing.T) {
 		t.Fatal("rotated refresh token survived family revocation")
 	}
 
+	// A stale browser session cannot mint a native session that passes step-up checks.
+	_, _ = d.Owner.Exec(ctx, `UPDATE sessions SET recent_auth_at = now() - interval '1 day' WHERE kind = 'browser'`)
+	_, t3 := exchange(approve(), verifier)
+	if code, body, _ := app.do("POST", "/api/v1/me/totp", "", bearer(t3["accessToken"].(string))); code != 403 || body["code"] != "recent_auth_required" {
+		t.Fatalf("native step-up with stale browser auth: %d %v", code, body)
+	}
+
 	// SSO not configured / cancelled: safe redirects to the login page, never raw errors.
 	if code, _, resp := anon.do("GET", "/api/v1/auth/oidc/start?mode=login&next=//evil.example", "", nil); code != 302 || resp.Header.Get("Location") != "/login?error=sso_unavailable" {
 		t.Fatalf("oidc start disabled: %d %q", code, resp.Header.Get("Location"))
@@ -305,17 +326,14 @@ func TestNativeCodeFlow(t *testing.T) {
 	}
 
 	// Fresh device: wrong verifier burns the code; bearer logout ends the session.
-	_, _, resp = browser.do("GET", authorize, "", nil)
-	loc, _ = url.Parse(resp.Header.Get("Location"))
-	if code, _ := exchange(loc.Query().Get("code"), strings.Repeat("w", 64)); code != 400 {
+	c2 := approve()
+	if code, _ := exchange(c2, strings.Repeat("w", 64)); code != 400 {
 		t.Fatal("wrong verifier accepted")
 	}
-	if code, _ := exchange(loc.Query().Get("code"), verifier); code != 400 {
+	if code, _ := exchange(c2, verifier); code != 400 {
 		t.Fatal("code usable after failed attempt")
 	}
-	_, _, resp = browser.do("GET", authorize, "", nil)
-	loc, _ = url.Parse(resp.Header.Get("Location"))
-	_, t2 := exchange(loc.Query().Get("code"), verifier)
+	_, t2 := exchange(approve(), verifier)
 	at := t2["accessToken"].(string)
 	if code, _, _ := app.do("POST", "/api/v1/auth/logout", "", bearer(at)); code != 204 {
 		t.Fatalf("bearer logout: %d", code)

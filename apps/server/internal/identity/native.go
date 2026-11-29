@@ -75,7 +75,7 @@ func (s *Service) IssueAuthCode(ctx context.Context, m Meta, p Principal, client
 	code, hash := NewSecret()
 	return code, s.tx(ctx, func(q *sqlcdb.Queries) error {
 		if err := q.InsertAuthCode(ctx, sqlcdb.InsertAuthCodeParams{CodeHash: hash, UserID: p.UserID, ClientID: clientID, RedirectUri: redirectURI,
-			CodeChallenge: challenge, AuthMethod: p.AuthMethod, ExpiresAt: s.now().Add(AuthCodeTTL)}); err != nil {
+			CodeChallenge: challenge, AuthMethod: p.AuthMethod, ExpiresAt: s.now().Add(AuthCodeTTL), RecentAuthAt: p.RecentAuth}); err != nil {
 			return err
 		}
 		return s.audit(ctx, q, m, &p.UserID, "native.code_issued", "client", clientID, nil)
@@ -120,6 +120,11 @@ func (s *Service) ExchangeCode(ctx context.Context, m Meta, code, verifier, clie
 		sess, err := q.InsertSession(ctx, sqlcdb.InsertSessionParams{UserID: u.ID, Kind: "native", AuthMethod: g.AuthMethod,
 			ClientLabel: truncate(deviceName, 200), IdleExpiresAt: now.Add(SessionIdle), AbsoluteExpiresAt: now.Add(SessionAbsolute)})
 		if err != nil {
+			return err
+		}
+		// Inherit the browser session's recent-auth: a stale browser session must not mint
+		// a native session that passes step-up checks (security review fix).
+		if err := q.SetSessionRecentAuth(ctx, sqlcdb.SetSessionRecentAuthParams{ID: sess.ID, RecentAuthAt: g.RecentAuthAt}); err != nil {
 			return err
 		}
 		if out, err = s.mintNative(ctx, q, sess.ID, sess.AbsoluteExpiresAt); err != nil {

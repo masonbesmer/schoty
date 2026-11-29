@@ -396,10 +396,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Opened by the native app in ASWebAuthenticationSession. With a signed-in browser session, redirects to the registered redirect URI with a one-time code; otherwise redirects to the web sign-in page and back. Never redirects to an unregistered URI. */
+        /** @description Opened by the native app in ASWebAuthenticationSession. Validates the request and redirects to the web consent page (via sign-in when needed). Never issues a code and never redirects to an unregistered URI. */
         get: operations["authorizeNative"];
         put?: never;
-        post?: never;
+        /** @description Submitted by the consent page after the signed-in user explicitly approves the app (same-origin only). Returns where the browser should go: the app's redirect URI with a one-time code. */
+        post: operations["approveNative"];
         delete?: never;
         options?: never;
         head?: never;
@@ -624,6 +625,17 @@ export interface components {
         };
         PasskeyList: {
             items: components["schemas"]["Passkey"][];
+        };
+        NativeApproval: {
+            clientId: string;
+            redirectUri: string;
+            codeChallenge: string;
+            /** @enum {string} */
+            codeChallengeMethod: "S256";
+            state: string;
+        };
+        RedirectTarget: {
+            redirectTo: string;
         };
         TokenRequest: {
             /** @enum {string} */
@@ -1400,13 +1412,38 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Redirect to the client (code) or to sign-in. */
+            /** @description Redirect to the consent page (or to sign-in first). */
             302: {
                 headers: {
                     Location?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    approveNative: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NativeApproval"];
+            };
+        };
+        responses: {
+            /** @description Approved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RedirectTarget"];
+                };
             };
             default: components["responses"]["Problem"];
         };

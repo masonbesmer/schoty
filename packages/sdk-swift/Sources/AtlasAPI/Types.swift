@@ -92,11 +92,16 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /auth/passkey`.
     /// - Remark: Generated from `#/paths//auth/passkey/post(passkeyLogin)`.
     func passkeyLogin(_ input: Operations.PasskeyLogin.Input) async throws -> Operations.PasskeyLogin.Output
-    /// Opened by the native app in ASWebAuthenticationSession. With a signed-in browser session, redirects to the registered redirect URI with a one-time code; otherwise redirects to the web sign-in page and back. Never redirects to an unregistered URI.
+    /// Opened by the native app in ASWebAuthenticationSession. Validates the request and redirects to the web consent page (via sign-in when needed). Never issues a code and never redirects to an unregistered URI.
     ///
     /// - Remark: HTTP `GET /auth/authorize`.
     /// - Remark: Generated from `#/paths//auth/authorize/get(authorizeNative)`.
     func authorizeNative(_ input: Operations.AuthorizeNative.Input) async throws -> Operations.AuthorizeNative.Output
+    /// Submitted by the consent page after the signed-in user explicitly approves the app (same-origin only). Returns where the browser should go: the app's redirect URI with a one-time code.
+    ///
+    /// - Remark: HTTP `POST /auth/authorize`.
+    /// - Remark: Generated from `#/paths//auth/authorize/post(approveNative)`.
+    func approveNative(_ input: Operations.ApproveNative.Input) async throws -> Operations.ApproveNative.Output
     /// - Remark: HTTP `POST /auth/token`.
     /// - Remark: Generated from `#/paths//auth/token/post(nativeToken)`.
     func nativeToken(_ input: Operations.NativeToken.Input) async throws -> Operations.NativeToken.Output
@@ -348,7 +353,7 @@ extension APIProtocol {
             body: body
         ))
     }
-    /// Opened by the native app in ASWebAuthenticationSession. With a signed-in browser session, redirects to the registered redirect URI with a one-time code; otherwise redirects to the web sign-in page and back. Never redirects to an unregistered URI.
+    /// Opened by the native app in ASWebAuthenticationSession. Validates the request and redirects to the web consent page (via sign-in when needed). Never issues a code and never redirects to an unregistered URI.
     ///
     /// - Remark: HTTP `GET /auth/authorize`.
     /// - Remark: Generated from `#/paths//auth/authorize/get(authorizeNative)`.
@@ -359,6 +364,19 @@ extension APIProtocol {
         try await authorizeNative(Operations.AuthorizeNative.Input(
             query: query,
             headers: headers
+        ))
+    }
+    /// Submitted by the consent page after the signed-in user explicitly approves the app (same-origin only). Returns where the browser should go: the app's redirect URI with a one-time code.
+    ///
+    /// - Remark: HTTP `POST /auth/authorize`.
+    /// - Remark: Generated from `#/paths//auth/authorize/post(approveNative)`.
+    public func approveNative(
+        headers: Operations.ApproveNative.Input.Headers = .init(),
+        body: Operations.ApproveNative.Input.Body
+    ) async throws -> Operations.ApproveNative.Output {
+        try await approveNative(Operations.ApproveNative.Input(
+            headers: headers,
+            body: body
         ))
     }
     /// - Remark: HTTP `POST /auth/token`.

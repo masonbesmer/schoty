@@ -138,8 +138,11 @@ UPDATE passkey_credentials SET credential = $2, last_used_at = now() WHERE crede
 DELETE FROM passkey_credentials WHERE credential_id = $1 AND user_id = $2;
 
 -- name: InsertAuthCode :exec
-INSERT INTO auth_codes (code_hash, user_id, client_id, redirect_uri, code_challenge, auth_method, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7);
+INSERT INTO auth_codes (code_hash, user_id, client_id, redirect_uri, code_challenge, auth_method, expires_at, recent_auth_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
+
+-- name: SetSessionRecentAuth :exec
+UPDATE sessions SET recent_auth_at = $2 WHERE id = $1;
 
 -- name: TakeAuthCode :one
 DELETE FROM auth_codes WHERE code_hash = $1 RETURNING *;

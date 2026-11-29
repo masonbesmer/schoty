@@ -685,6 +685,66 @@ extension Components {
                 case items
             }
         }
+        /// - Remark: Generated from `#/components/schemas/NativeApproval`.
+        public struct NativeApproval: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/NativeApproval/clientId`.
+            public var clientId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/NativeApproval/redirectUri`.
+            public var redirectUri: Swift.String
+            /// - Remark: Generated from `#/components/schemas/NativeApproval/codeChallenge`.
+            public var codeChallenge: Swift.String
+            /// - Remark: Generated from `#/components/schemas/NativeApproval/codeChallengeMethod`.
+            @frozen public enum CodeChallengeMethodPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case s256 = "S256"
+            }
+            /// - Remark: Generated from `#/components/schemas/NativeApproval/codeChallengeMethod`.
+            public var codeChallengeMethod: Components.Schemas.NativeApproval.CodeChallengeMethodPayload
+            /// - Remark: Generated from `#/components/schemas/NativeApproval/state`.
+            public var state: Swift.String
+            /// Creates a new `NativeApproval`.
+            ///
+            /// - Parameters:
+            ///   - clientId:
+            ///   - redirectUri:
+            ///   - codeChallenge:
+            ///   - codeChallengeMethod:
+            ///   - state:
+            public init(
+                clientId: Swift.String,
+                redirectUri: Swift.String,
+                codeChallenge: Swift.String,
+                codeChallengeMethod: Components.Schemas.NativeApproval.CodeChallengeMethodPayload,
+                state: Swift.String
+            ) {
+                self.clientId = clientId
+                self.redirectUri = redirectUri
+                self.codeChallenge = codeChallenge
+                self.codeChallengeMethod = codeChallengeMethod
+                self.state = state
+            }
+            public enum CodingKeys: String, CodingKey {
+                case clientId
+                case redirectUri
+                case codeChallenge
+                case codeChallengeMethod
+                case state
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/RedirectTarget`.
+        public struct RedirectTarget: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RedirectTarget/redirectTo`.
+            public var redirectTo: Swift.String
+            /// Creates a new `RedirectTarget`.
+            ///
+            /// - Parameters:
+            ///   - redirectTo:
+            public init(redirectTo: Swift.String) {
+                self.redirectTo = redirectTo
+            }
+            public enum CodingKeys: String, CodingKey {
+                case redirectTo
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/TokenRequest`.
         public struct TokenRequest: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/TokenRequest/grantType`.

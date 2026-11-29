@@ -40,6 +40,7 @@ type AuthCode struct {
 	CodeChallenge string
 	AuthMethod    string
 	ExpiresAt     time.Time
+	RecentAuthAt  time.Time
 }
 
 type BoardRank struct {

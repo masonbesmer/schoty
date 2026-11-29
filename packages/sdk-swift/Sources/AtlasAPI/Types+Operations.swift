@@ -3736,7 +3736,7 @@ public enum Operations {
             }
         }
     }
-    /// Opened by the native app in ASWebAuthenticationSession. With a signed-in browser session, redirects to the registered redirect URI with a one-time code; otherwise redirects to the web sign-in page and back. Never redirects to an unregistered URI.
+    /// Opened by the native app in ASWebAuthenticationSession. Validates the request and redirects to the web consent page (via sign-in when needed). Never issues a code and never redirects to an unregistered URI.
     ///
     /// - Remark: HTTP `GET /auth/authorize`.
     /// - Remark: Generated from `#/paths//auth/authorize/get(authorizeNative)`.
@@ -3831,7 +3831,7 @@ public enum Operations {
                     self.headers = headers
                 }
             }
-            /// Redirect to the client (code) or to sign-in.
+            /// Redirect to the consent page (or to sign-in first).
             ///
             /// - Remark: Generated from `#/paths//auth/authorize/get(authorizeNative)/responses/302`.
             ///
@@ -3899,6 +3899,152 @@ public enum Operations {
             }
             public static var allCases: [Self] {
                 [
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
+    /// Submitted by the consent page after the signed-in user explicitly approves the app (same-origin only). Returns where the browser should go: the app's redirect URI with a one-time code.
+    ///
+    /// - Remark: HTTP `POST /auth/authorize`.
+    /// - Remark: Generated from `#/paths//auth/authorize/post(approveNative)`.
+    public enum ApproveNative {
+        public static let id: Swift.String = "approveNative"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/auth/authorize/POST/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ApproveNative.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ApproveNative.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.ApproveNative.Input.Headers
+            /// - Remark: Generated from `#/paths/auth/authorize/POST/requestBody`.
+            @frozen public enum Body: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/auth/authorize/POST/requestBody/content/application\/json`.
+                case json(Components.Schemas.NativeApproval)
+            }
+            public var body: Operations.ApproveNative.Input.Body
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - headers:
+            ///   - body:
+            public init(
+                headers: Operations.ApproveNative.Input.Headers = .init(),
+                body: Operations.ApproveNative.Input.Body
+            ) {
+                self.headers = headers
+                self.body = body
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/auth/authorize/POST/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/auth/authorize/POST/responses/200/content/application\/json`.
+                    case json(Components.Schemas.RedirectTarget)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.RedirectTarget {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.ApproveNative.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.ApproveNative.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Approved.
+            ///
+            /// - Remark: Generated from `#/paths//auth/authorize/post(approveNative)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.ApproveNative.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.ApproveNative.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//auth/authorize/post(approveNative)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
                     .applicationProblemJson
                 ]
             }

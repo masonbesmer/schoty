@@ -32,6 +32,21 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for NativeApprovalCodeChallengeMethod.
+const (
+	NativeApprovalCodeChallengeMethodS256 NativeApprovalCodeChallengeMethod = "S256"
+)
+
+// Valid indicates whether the value is a known member of the NativeApprovalCodeChallengeMethod enum.
+func (e NativeApprovalCodeChallengeMethod) Valid() bool {
+	switch e {
+	case NativeApprovalCodeChallengeMethodS256:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Priority.
 const (
 	High   Priority = "high"
@@ -163,13 +178,13 @@ func (e TokenResponseTokenType) Valid() bool {
 
 // Defines values for AuthorizeNativeParamsCodeChallengeMethod.
 const (
-	S256 AuthorizeNativeParamsCodeChallengeMethod = "S256"
+	AuthorizeNativeParamsCodeChallengeMethodS256 AuthorizeNativeParamsCodeChallengeMethod = "S256"
 )
 
 // Valid indicates whether the value is a known member of the AuthorizeNativeParamsCodeChallengeMethod enum.
 func (e AuthorizeNativeParamsCodeChallengeMethod) Valid() bool {
 	switch e {
-	case S256:
+	case AuthorizeNativeParamsCodeChallengeMethodS256:
 		return true
 	default:
 		return false
@@ -302,6 +317,18 @@ type Me struct {
 	IsInstanceAdmin bool               `json:"isInstanceAdmin"`
 }
 
+// NativeApproval defines model for NativeApproval.
+type NativeApproval struct {
+	ClientId            string                            `json:"clientId"`
+	CodeChallenge       string                            `json:"codeChallenge"`
+	CodeChallengeMethod NativeApprovalCodeChallengeMethod `json:"codeChallengeMethod"`
+	RedirectUri         string                            `json:"redirectUri"`
+	State               string                            `json:"state"`
+}
+
+// NativeApprovalCodeChallengeMethod defines model for NativeApproval.CodeChallengeMethod.
+type NativeApprovalCodeChallengeMethod string
+
 // NullableDateUpdate Presence of this wrapper means "set". A missing or null `value` clears the field (Swift's synthesized Codable omits nil, so both must mean null).
 type NullableDateUpdate struct {
 	Value nullable.Nullable[openapi_types.Date] `json:"value,omitempty"`
@@ -397,6 +424,11 @@ type RedeemInviteRequest struct {
 	DisplayName string `json:"displayName"`
 	Password    string `json:"password"`
 	Token       string `json:"token"`
+}
+
+// RedirectTarget defines model for RedirectTarget.
+type RedirectTarget struct {
+	RedirectTo string `json:"redirectTo"`
 }
 
 // ResetPasswordRequest defines model for ResetPasswordRequest.
@@ -550,6 +582,9 @@ type UpdateIssueParams struct {
 // CreateInviteJSONRequestBody defines body for CreateInvite for application/json ContentType.
 type CreateInviteJSONRequestBody = CreateInviteRequest
 
+// ApproveNativeJSONRequestBody defines body for ApproveNative for application/json ContentType.
+type ApproveNativeJSONRequestBody = NativeApproval
+
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
 
@@ -603,6 +638,9 @@ type ServerInterface interface {
 
 	// (GET /auth/authorize)
 	AuthorizeNative(w http.ResponseWriter, r *http.Request, params AuthorizeNativeParams)
+
+	// (POST /auth/authorize)
+	ApproveNative(w http.ResponseWriter, r *http.Request)
 
 	// (POST /auth/login)
 	Login(w http.ResponseWriter, r *http.Request)
@@ -717,6 +755,11 @@ func (_ Unimplemented) CreatePasswordReset(w http.ResponseWriter, r *http.Reques
 
 // (GET /auth/authorize)
 func (_ Unimplemented) AuthorizeNative(w http.ResponseWriter, r *http.Request, params AuthorizeNativeParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /auth/authorize)
+func (_ Unimplemented) ApproveNative(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1030,6 +1073,20 @@ func (siw *ServerInterfaceWrapper) AuthorizeNative(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AuthorizeNative(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ApproveNative operation middleware
+func (siw *ServerInterfaceWrapper) ApproveNative(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApproveNative(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1856,6 +1913,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/auth/authorize", wrapper.AuthorizeNative)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/auth/authorize", wrapper.ApproveNative)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/auth/token", wrapper.NativeToken)
 	})
 	r.Group(func(r chi.Router) {
@@ -2064,6 +2124,45 @@ type AuthorizeNativedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response AuthorizeNativedefaultApplicationProblemPlusJSONResponse) VisitAuthorizeNativeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveNativeRequestObject struct {
+	Body *ApproveNativeJSONRequestBody
+}
+
+type ApproveNativeResponseObject interface {
+	VisitApproveNativeResponse(w http.ResponseWriter) error
+}
+
+type ApproveNative200JSONResponse RedirectTarget
+
+func (response ApproveNative200JSONResponse) VisitApproveNativeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveNativedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ApproveNativedefaultApplicationProblemPlusJSONResponse) VisitApproveNativeResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -3273,6 +3372,9 @@ type StrictServerInterface interface {
 	// (GET /auth/authorize)
 	AuthorizeNative(ctx context.Context, request AuthorizeNativeRequestObject) (AuthorizeNativeResponseObject, error)
 
+	// (POST /auth/authorize)
+	ApproveNative(ctx context.Context, request ApproveNativeRequestObject) (ApproveNativeResponseObject, error)
+
 	// (POST /auth/login)
 	Login(ctx context.Context, request LoginRequestObject) (LoginResponseObject, error)
 
@@ -3529,6 +3631,37 @@ func (sh *strictHandler) AuthorizeNative(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AuthorizeNativeResponseObject); ok {
 		if err := validResponse.VisitAuthorizeNativeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ApproveNative operation middleware
+func (sh *strictHandler) ApproveNative(w http.ResponseWriter, r *http.Request) {
+	var request ApproveNativeRequestObject
+
+	var body ApproveNativeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ApproveNative(ctx, request.(ApproveNativeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ApproveNative")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ApproveNativeResponseObject); ok {
+		if err := validResponse.VisitApproveNativeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
