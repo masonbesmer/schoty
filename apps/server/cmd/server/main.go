@@ -4,9 +4,11 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"log/slog"
 	"net/http"
 	"os"
+	"time"
 
 	"atlas/internal/api"
 
@@ -28,8 +30,18 @@ func main() {
 	if addr == "" {
 		addr = "127.0.0.1:8080"
 	}
-	slog.Info("listening", "addr", addr)
-	if err := http.ListenAndServe(addr, r); err != nil {
+	srv := &http.Server{Addr: addr, Handler: r, ReadHeaderTimeout: 10 * time.Second,
+		TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12}}
+	cert, key := os.Getenv("ATLAS_TLS_CERT_FILE"), os.Getenv("ATLAS_TLS_KEY_FILE")
+	var err error
+	if cert != "" && key != "" {
+		slog.Info("listening (TLS)", "addr", addr)
+		err = srv.ListenAndServeTLS(cert, key)
+	} else {
+		slog.Info("listening", "addr", addr)
+		err = srv.ListenAndServe()
+	}
+	if err != nil {
 		slog.Error("server stopped", "err", err)
 		os.Exit(1)
 	}

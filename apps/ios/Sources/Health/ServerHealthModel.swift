@@ -1,6 +1,7 @@
 import AtlasAPI
 import Foundation
 import Observation
+import OpenAPIRuntime
 import OpenAPIURLSession
 
 enum ServerURLError: Error, Equatable {
@@ -52,7 +53,25 @@ final class ServerHealthModel {
             let health = try await client.getHealth().ok.body.json
             state = .ok(version: health.version)
         } catch {
-            state = .failed("Server unreachable: \(error.localizedDescription)")
+            state = .failed(Self.message(for: error))
+        }
+    }
+
+    /// User-facing text for transport failures. Certificate problems are never bypassed;
+    /// the user is told to trust the server's CA or fix its certificate.
+    static func message(for error: any Error) -> String {
+        let underlying = (error as? ClientError)?.underlyingError ?? error
+        guard let url = underlying as? URLError else { return "Server unreachable." }
+        switch url.code {
+        case .serverCertificateUntrusted, .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid,
+             .serverCertificateHasBadDate, .clientCertificateRejected, .secureConnectionFailed:
+            return "This server’s certificate isn’t trusted by this device. Install and trust the server’s certificate authority, or use a publicly trusted certificate."
+        case .cannotFindHost, .dnsLookupFailed:
+            return "Can’t find that server name on this network."
+        case .timedOut, .cannotConnectToHost, .networkConnectionLost, .notConnectedToInternet:
+            return "Server unreachable. Check the address and that you’re on the same network."
+        default:
+            return "Server unreachable (\(url.code.rawValue))."
         }
     }
 }

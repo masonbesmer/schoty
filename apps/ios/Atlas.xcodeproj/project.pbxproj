@@ -17,6 +17,7 @@
 		928C4903ADA528CB1FF85B88 /* ManualPostureTourUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E800BCF4B61CE22AA88A5E4 /* ManualPostureTourUITests.swift */; };
 		D320EA229911177B1C5492F4 /* PostureObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7E18BED57A9A0B25F09B11B /* PostureObserver.swift */; };
 		DBA85B16C3757CCEB707AC66 /* LaunchUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2974F1D732C02AF6EB98A4 /* LaunchUITests.swift */; };
+		E462B2E1EB543EAF52CB7483 /* LANTLSUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2050AC36FC81C56DD7412C6 /* LANTLSUITests.swift */; };
 		EBD660347EDFA4B5AC2AC8F7 /* RichTextEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 283103BB619E4088745469AA /* RichTextEditor.swift */; };
 		EDDF479113413418554CA521 /* EditorBridgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60BB266153247CCDD0D3E8B1 /* EditorBridgeTests.swift */; };
 		EE81F7F7C558EF9C6629B5B3 /* Editor in Resources */ = {isa = PBXBuildFile; fileRef = 6695944D51D62B82C4596DC3 /* Editor */; };
@@ -56,6 +57,7 @@
 		8ED05E41B45A923F215250BF /* EditorBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorBridge.swift; sourceTree = "<group>"; };
 		97503D64B9B2579483B472F6 /* AdaptivePanes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptivePanes.swift; sourceTree = "<group>"; };
 		A10A6692036D24C331A128C1 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
+		A2050AC36FC81C56DD7412C6 /* LANTLSUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LANTLSUITests.swift; sourceTree = "<group>"; };
 		AA2974F1D732C02AF6EB98A4 /* LaunchUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchUITests.swift; sourceTree = "<group>"; };
 		B12B0F8CC479CB558F58D40C /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
 		C96501B9F9E6E47117AA769A /* sdk-swift */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "sdk-swift"; path = "../../packages/sdk-swift"; sourceTree = SOURCE_ROOT; };
@@ -116,6 +118,7 @@
 		312E3BDCCDCA9FF9B59B2232 /* UITests */ = {
 			isa = PBXGroup;
 			children = (
+				A2050AC36FC81C56DD7412C6 /* LANTLSUITests.swift */,
 				AA2974F1D732C02AF6EB98A4 /* LaunchUITests.swift */,
 				1E800BCF4B61CE22AA88A5E4 /* ManualPostureTourUITests.swift */,
 			);
@@ -359,6 +362,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E462B2E1EB543EAF52CB7483 /* LANTLSUITests.swift in Sources */,
 				DBA85B16C3757CCEB707AC66 /* LaunchUITests.swift in Sources */,
 				928C4903ADA528CB1FF85B88 /* ManualPostureTourUITests.swift in Sources */,
 			);
