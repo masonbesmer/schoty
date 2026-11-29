@@ -1,6 +1,6 @@
 # Implementation status
 
-Current state: Phase 0 proofs done where possible; G0 blocked on operator actions (see G0 evaluation). No product features yet.
+Current state: P1-1 and P1-2 (API) done; G0 open only for OIDC-with-real-IdP and live GitHub. Next agent: start with docs/HANDOFF.md.
 
 | Gate | State | Evidence |
 |---|---|---|
