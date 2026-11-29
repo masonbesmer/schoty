@@ -49,8 +49,13 @@ test-contract:
 	pnpm --filter @atlas/sdk test
 	cd $(SWIFT_SDK) && swift test
 
+# Real PostgreSQL in a disposable compose project (tmpfs storage, own project name).
+TEST_COMPOSE := docker compose -p atlas-test -f deploy/compose.test.yaml
 test-integration:
-	@echo "test-integration: not implemented yet (P0-7/P1-1)" >&2; exit 1
+	$(TEST_COMPOSE) up -d --wait
+	cd $(SERVER) && ATLAS_TEST_DATABASE_URL='postgres://atlas_test:atlas-test-only@127.0.0.1:55432/atlas_test?sslmode=disable' \
+	  go test -tags integration -count=1 -v ./... 2>&1 | tee ../../.build/test-integration.log; \
+	  status=$${PIPESTATUS[0]}; cd ../.. && $(TEST_COMPOSE) down; exit $$status
 
 test-e2e:
 	@echo "test-e2e: not implemented yet (P3-2)" >&2; exit 1
