@@ -34,6 +34,10 @@ var pageHTML string
 //go:embed page.js
 var pageJS []byte
 
+// Attribute names must not contain "uri"/"url"/"src": html/template would treat them as
+// URLs and replace the custom-scheme callback with "#ZgotmplZ" (found on device, P0-5).
+var page = template.Must(template.New("p").Parse(pageHTML))
+
 type user struct {
 	id    uuid.UUID
 	creds []webauthn.Credential
@@ -71,12 +75,13 @@ func main() {
 		os.Exit(1)
 	}
 	a := &app{
-		wa: wa, user: &user{id: uuid.New()}, sessions: map[string]*webauthn.SessionData{},
+		// Fixed demo user handle: re-registering after a restart replaces the device's passkey
+		// instead of leaving an orphan (the proof keeps credentials in memory only).
+		wa: wa, user: &user{id: uuid.MustParse("6a7e1c52-0d2b-4b8e-9f5a-3c1d2e4f5a60")}, sessions: map[string]*webauthn.SessionData{},
 		auth: &nativeauth.Service{Store: newMemStore(), Clients: map[string]nativeauth.Client{
 			"atlas-ios": {ID: "atlas-ios", RedirectURIs: []string{"atlas://auth/callback"}},
 		}},
 	}
-	page := template.Must(template.New("p").Parse(pageHTML))
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, map[string]string{"status": "ok", "version": "authpoc"})

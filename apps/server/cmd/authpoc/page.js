@@ -24,7 +24,7 @@ document.getElementById("login").addEventListener("click", async () => {
     status("Signing in…");
     const { ceremony, options } = await post("/auth/passkey/login/begin");
     const cred = await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options.publicKey) });
-    const q = new URLSearchParams({ ceremony, client_id: ctx.clientId, redirect_uri: ctx.redirectUri,
+    const q = new URLSearchParams({ ceremony, client_id: ctx.clientId, redirect_uri: ctx.callback,
       code_challenge: ctx.challenge, code_challenge_method: ctx.method, state: ctx.state });
     const { redirect } = await post("/auth/passkey/login/finish?" + q, cred.toJSON());
     status("Signed in. Returning to the app…");

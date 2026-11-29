@@ -16,7 +16,7 @@
 <h1>Sign in to Atlas</h1>
 <p class="note">Phase 0 proof page (one demo account). Passkey registered: {{.Registered}}</p>
 <div id="auth"
-  data-client-id="{{.ClientID}}" data-redirect-uri="{{.RedirectURI}}" data-challenge="{{.Challenge}}"
+  data-client-id="{{.ClientID}}" data-callback="{{.RedirectURI}}" data-challenge="{{.Challenge}}"
   data-method="{{.Method}}" data-state="{{.State}}"></div>
 <button id="register" type="button">Create passkey</button>
 <button id="login" type="button">Sign in with passkey</button>
