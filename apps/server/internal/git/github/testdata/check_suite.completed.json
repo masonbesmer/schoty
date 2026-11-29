@@ -1,0 +1,1 @@
+{"action":"completed","check_suite":{"id":31,"head_branch":"feature/ENG-12-rank","head_sha":"1111111111111111111111111111111111111111","status":"completed","conclusion":"failure","pull_requests":[{"number":42}]},"repository":{"id":555,"full_name":"acme/app","html_url":"https://github.example/acme/app","private":true},"installation":{"id":77}}
