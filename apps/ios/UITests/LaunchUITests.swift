@@ -25,4 +25,21 @@ final class LaunchUITests: XCTestCase {
         XCTAssertEqual(draft.value as? String, "keep me")
         XCTAssertTrue(app.otherElements["postureBadge"].exists || app.staticTexts["postureBadge"].exists)
     }
+
+    /// Types into the bundled WKWebView editor, forces re-layout by rotating, and checks the
+    /// unsaved content and keyboard survive (P0-6 fold/keyboard draft proof).
+    @MainActor
+    func testEditorDraftSurvivesRelayout() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["sample-2"].tap()
+        let editable = app.webViews.firstMatch.textViews.firstMatch
+        XCTAssertTrue(editable.waitForExistence(timeout: 10))
+        editable.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "keyboard should appear")
+        editable.typeText("Rich draft")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(app.webViews.firstMatch.staticTexts["Rich draft"].waitForExistence(timeout: 5))
+    }
 }

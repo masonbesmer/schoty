@@ -21,7 +21,11 @@ targets:
   Atlas:
     type: application
     platform: iOS
-    sources: [Sources]
+    sources:
+      - Sources
+      - path: Resources/Editor
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: AtlasAPI
     settings:
@@ -40,7 +44,11 @@ targets:
   AtlasTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [Tests]
+    sources:
+      - Tests
+      - path: ../../packages/editor/fixtures
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: Atlas
     settings:

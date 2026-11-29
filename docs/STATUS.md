@@ -65,3 +65,16 @@ Next: P0-2 monorepo skeleton.
 - Blocked: physical Duo install (needs operator authorization to sign/install; device is connected, paired, Developer Mode on). iOS 26 runtime missing (fallback compile-only). M14/M15 remain open.
 
 Next: P0-7 database tenancy/outbox/rank POC, P0-6 editor proof.
+
+### P0-7 — database tenancy, queue, outbox, rank (2026-11-29, lead agent)
+- Migration `apps/server/internal/db/migrations/00001_tenancy_foundation.sql` (deviation: inside the Go module for `go:embed`, ADR 0004). Composite `(org_id,id)` FKs, RLS ENABLE+FORCE on all tenant tables incl. `organizations`, non-owner `atlas_app` role, River v0.51.2 tables.
+- `make test-integration` → exit 0 against PostgreSQL 18.7 (digest-pinned, tmpfs, compose project `atlas-test`): cross-org FK rejected; RLS scoping with no leak on a reused pooled connection; RLS WITH CHECK; rollback leaves 0 issues/events/jobs; 50 concurrent key allocations unique; 30 concurrent rank inserts unique and sorted; 10k-issue page p95 3.2 ms (local Docker, not reference hardware).
+- Security review finding (organizations readable without RLS) fixed in commit 4e4aaa8 with a regression test.
+
+### P0-6 — shared editor + WKWebView bridge (2026-11-29, lead agent)
+- `packages/editor`: Tiptap schema, canonical document form, unknown-content preservation, sanitizing, bridge protocol 1. `pnpm --filter @atlas/editor test` → 26/26 (both fixtures round-trip, 6 unsafe hrefs dropped, HTML never rendered, 12 malicious bridge messages rejected).
+- iOS: `EditorController` (hardened WKWebView) + `RichTextEditor`. `make test-ios` → exit 0, including real WebKit round trip of `packages/editor/fixtures/rich.json` (identical JSON back), 12 malicious-event cases rejected natively, and an XCUITest that types into the editor, sees the keyboard, rotates, and finds the text.
+- Manual Duo-simulator check: text typed while closed survived closed → partial (side by side) → partial rotated (stacked) → closed; docs/evidence/p0-6/. Two real bugs found and fixed (ADR 0005).
+- Open: physical device check; tap-before-ready loss and keyboard dismissal on fold are recorded limitations for P4-3/P4-5.
+
+Next: P0-5 native auth/passkey POC, P0-8 GitHub fixtures, then G0 review.

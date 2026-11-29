@@ -8,13 +8,19 @@
 
 /* Begin PBXBuildFile section */
 		0AAF8EEA58074547751EEC43 /* AtlasAPI in Frameworks */ = {isa = PBXBuildFile; productRef = 889EA0C99AD04952176BDB3E /* AtlasAPI */; };
+		2750986A3422B175AB921A87 /* EditorBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8ED05E41B45A923F215250BF /* EditorBridge.swift */; };
 		5FF540A104F1202E877DE1F8 /* ServerHealthModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44D521D1006F9F019F9F9AD5 /* ServerHealthModel.swift */; };
+		6865A77719D04AD18E99DC43 /* EditorController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86BAE9F1D9463D0D63EB03C6 /* EditorController.swift */; };
 		753E0B3DB69AB1F5DBA2CE10 /* AtlasApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53D95C47CFD8390F8E96CF3A /* AtlasApp.swift */; };
 		7B2E8DE207DF814FC1D0B524 /* LayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C1BEA520FB18A1E45D878EF /* LayoutTests.swift */; };
 		87F715F998FAC7907206BCB9 /* AdaptivePanes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97503D64B9B2579483B472F6 /* AdaptivePanes.swift */; };
 		D320EA229911177B1C5492F4 /* PostureObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7E18BED57A9A0B25F09B11B /* PostureObserver.swift */; };
 		DBA85B16C3757CCEB707AC66 /* LaunchUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2974F1D732C02AF6EB98A4 /* LaunchUITests.swift */; };
+		EBD660347EDFA4B5AC2AC8F7 /* RichTextEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 283103BB619E4088745469AA /* RichTextEditor.swift */; };
+		EDDF479113413418554CA521 /* EditorBridgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60BB266153247CCDD0D3E8B1 /* EditorBridgeTests.swift */; };
+		EE81F7F7C558EF9C6629B5B3 /* Editor in Resources */ = {isa = PBXBuildFile; fileRef = 6695944D51D62B82C4596DC3 /* Editor */; };
 		EF04D626476A3E9CA2DB56F2 /* PostureModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 536AFF80F0AB910F6976DA51 /* PostureModel.swift */; };
+		F52A829255890C75C456F263 /* fixtures in Resources */ = {isa = PBXBuildFile; fileRef = F0FEE20B6BB8FEE79CE3A9BB /* fixtures */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -35,12 +41,17 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		283103BB619E4088745469AA /* RichTextEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RichTextEditor.swift; sourceTree = "<group>"; };
 		413A56C9FFE04C7BBD65B964 /* Atlas.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Atlas.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		44D521D1006F9F019F9F9AD5 /* ServerHealthModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerHealthModel.swift; sourceTree = "<group>"; };
 		536AFF80F0AB910F6976DA51 /* PostureModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostureModel.swift; sourceTree = "<group>"; };
 		53D95C47CFD8390F8E96CF3A /* AtlasApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AtlasApp.swift; sourceTree = "<group>"; };
 		5C1BEA520FB18A1E45D878EF /* LayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutTests.swift; sourceTree = "<group>"; };
+		60BB266153247CCDD0D3E8B1 /* EditorBridgeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorBridgeTests.swift; sourceTree = "<group>"; };
+		6695944D51D62B82C4596DC3 /* Editor */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Editor; path = Resources/Editor; sourceTree = SOURCE_ROOT; };
 		6CAFA8A4B31EB0A34156C781 /* AtlasTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = AtlasTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		86BAE9F1D9463D0D63EB03C6 /* EditorController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorController.swift; sourceTree = "<group>"; };
+		8ED05E41B45A923F215250BF /* EditorBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorBridge.swift; sourceTree = "<group>"; };
 		97503D64B9B2579483B472F6 /* AdaptivePanes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptivePanes.swift; sourceTree = "<group>"; };
 		A10A6692036D24C331A128C1 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
 		AA2974F1D732C02AF6EB98A4 /* LaunchUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchUITests.swift; sourceTree = "<group>"; };
@@ -48,6 +59,7 @@
 		C96501B9F9E6E47117AA769A /* sdk-swift */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "sdk-swift"; path = "../../packages/sdk-swift"; sourceTree = SOURCE_ROOT; };
 		D22F876F1DE9D1ABBCA827F0 /* AtlasUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = AtlasUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		E7E18BED57A9A0B25F09B11B /* PostureObserver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostureObserver.swift; sourceTree = "<group>"; };
+		F0FEE20B6BB8FEE79CE3A9BB /* fixtures */ = {isa = PBXFileReference; lastKnownFileType = folder; name = fixtures; path = ../../packages/editor/fixtures; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -73,15 +85,26 @@
 		067B75CE523665353ACF39D5 /* Tests */ = {
 			isa = PBXGroup;
 			children = (
+				60BB266153247CCDD0D3E8B1 /* EditorBridgeTests.swift */,
 				5C1BEA520FB18A1E45D878EF /* LayoutTests.swift */,
 			);
 			path = Tests;
+			sourceTree = "<group>";
+		};
+		071B3FB99E139970DF18CBA2 /* Atlas */ = {
+			isa = PBXGroup;
+			children = (
+				C34370CE03E400EFCA684021 /* packages */,
+			);
+			name = Atlas;
+			path = ../..;
 			sourceTree = "<group>";
 		};
 		217844A1B81AED5D0F0F491C /* Sources */ = {
 			isa = PBXGroup;
 			children = (
 				0179755EAACBACBC345CF631 /* App */,
+				C8DD0C40351BBA9273BC663B /* Editor */,
 				9EED200259A6154E0588C8CA /* Health */,
 				DAFA32ABB66488508FD57462 /* Layout */,
 			);
@@ -104,16 +127,34 @@
 			name = Packages;
 			sourceTree = "<group>";
 		};
+		5CC849D78543EFB5C5B4D97A /* editor */ = {
+			isa = PBXGroup;
+			children = (
+				F0FEE20B6BB8FEE79CE3A9BB /* fixtures */,
+			);
+			path = editor;
+			sourceTree = "<group>";
+		};
 		70A20106B8807AFCC4851B2C = {
 			isa = PBXGroup;
 			children = (
+				071B3FB99E139970DF18CBA2 /* Atlas */,
 				AE0F33DEAABC05A453F05A1A /* Config */,
 				33096698F9C248F87E324810 /* Packages */,
+				87421B664EC02BC253F1AFF7 /* Resources */,
 				217844A1B81AED5D0F0F491C /* Sources */,
 				067B75CE523665353ACF39D5 /* Tests */,
 				312E3BDCCDCA9FF9B59B2232 /* UITests */,
 				8BC05A2DCB0F814BEC46CBFF /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		87421B664EC02BC253F1AFF7 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				6695944D51D62B82C4596DC3 /* Editor */,
+			);
+			path = Resources;
 			sourceTree = "<group>";
 		};
 		8BC05A2DCB0F814BEC46CBFF /* Products */ = {
@@ -143,6 +184,24 @@
 			path = Config;
 			sourceTree = "<group>";
 		};
+		C34370CE03E400EFCA684021 /* packages */ = {
+			isa = PBXGroup;
+			children = (
+				5CC849D78543EFB5C5B4D97A /* editor */,
+			);
+			path = packages;
+			sourceTree = "<group>";
+		};
+		C8DD0C40351BBA9273BC663B /* Editor */ = {
+			isa = PBXGroup;
+			children = (
+				8ED05E41B45A923F215250BF /* EditorBridge.swift */,
+				86BAE9F1D9463D0D63EB03C6 /* EditorController.swift */,
+				283103BB619E4088745469AA /* RichTextEditor.swift */,
+			);
+			path = Editor;
+			sourceTree = "<group>";
+		};
 		DAFA32ABB66488508FD57462 /* Layout */ = {
 			isa = PBXGroup;
 			children = (
@@ -161,6 +220,7 @@
 			buildConfigurationList = A17E0FCEC2EC472698A868FC /* Build configuration list for PBXNativeTarget "AtlasTests" */;
 			buildPhases = (
 				D29A36CF24B787737907460F /* Sources */,
+				15CF67E37880909AA4AFE1AE /* Resources */,
 			);
 			buildRules = (
 			);
@@ -179,6 +239,7 @@
 			buildConfigurationList = 22181CD7CED82AE7DBD59B1A /* Build configuration list for PBXNativeTarget "Atlas" */;
 			buildPhases = (
 				5F00E980EC462CB5A8421B1C /* Sources */,
+				AEB035FE95E36701E46D468A /* Resources */,
 				3089F3CC24F02E74734F05DE /* Frameworks */,
 			);
 			buildRules = (
@@ -256,6 +317,25 @@
 		};
 /* End PBXProject section */
 
+/* Begin PBXResourcesBuildPhase section */
+		15CF67E37880909AA4AFE1AE /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F52A829255890C75C456F263 /* fixtures in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AEB035FE95E36701E46D468A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EE81F7F7C558EF9C6629B5B3 /* Editor in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		5F00E980EC462CB5A8421B1C /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -263,8 +343,11 @@
 			files = (
 				87F715F998FAC7907206BCB9 /* AdaptivePanes.swift in Sources */,
 				753E0B3DB69AB1F5DBA2CE10 /* AtlasApp.swift in Sources */,
+				2750986A3422B175AB921A87 /* EditorBridge.swift in Sources */,
+				6865A77719D04AD18E99DC43 /* EditorController.swift in Sources */,
 				EF04D626476A3E9CA2DB56F2 /* PostureModel.swift in Sources */,
 				D320EA229911177B1C5492F4 /* PostureObserver.swift in Sources */,
+				EBD660347EDFA4B5AC2AC8F7 /* RichTextEditor.swift in Sources */,
 				5FF540A104F1202E877DE1F8 /* ServerHealthModel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -281,6 +364,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				EDDF479113413418554CA521 /* EditorBridgeTests.swift in Sources */,
 				7B2E8DE207DF814FC1D0B524 /* LayoutTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

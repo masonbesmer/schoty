@@ -13,8 +13,9 @@ struct RootView: View {
     @State private var health = ServerHealthModel()
     @State private var selection: Int?
     @State private var showDetail = false
-    /// Draft lives above the panes so it survives fold/rotation re-layout.
+    /// Drafts live above the panes so they survive fold/rotation re-layout.
     @State private var drafts: [Int: String] = [:]
+    @State private var editors: [Int: EditorController] = [:]
 
     var body: some View {
         AdaptivePanes(showSecondary: $showDetail) {
@@ -22,7 +23,7 @@ struct RootView: View {
                 Section("Server") { HealthSection(model: health) }
                 Section("Layout proof (sample rows)") {
                     ForEach(1...20, id: \.self) { n in
-                        Button("Sample item \(n)") { selection = n; showDetail = true }
+                        Button("Sample item \(n)") { select(n) }
                             .accessibilityIdentifier("sample-\(n)")
                     }
                 }
@@ -39,6 +40,13 @@ struct RootView: View {
                             ), axis: .vertical)
                             .accessibilityIdentifier("draftField")
                         }
+                        Section("Description (bundled editor)") {
+                            if let editor = editors[selection] {
+                                RichTextEditor(controller: editor)
+                            } else {
+                                Text("Editor resources missing from app bundle.").foregroundStyle(.red)
+                            }
+                        }
                     }
                 } else {
                     ContentUnavailableView("No selection", systemImage: "sidebar.right")
@@ -46,6 +54,14 @@ struct RootView: View {
             }
             .navigationTitle("Detail")
         }
+    }
+
+    /// Editors are created on selection, never in `body`: each owns a WKWebView and a
+    /// web content process, so constructing one per body evaluation is unbounded.
+    private func select(_ item: Int) {
+        if editors[item] == nil { editors[item] = EditorController() }
+        selection = item
+        showDetail = true
     }
 }
 
