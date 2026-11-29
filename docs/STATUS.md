@@ -1,10 +1,10 @@
 # Implementation status
 
-Current state: Phase 0 in progress. Specification committed; toolchain inventoried. No product code built yet.
+Current state: Phase 0 proofs done where possible; G0 blocked on operator actions (see G0 evaluation). No product features yet.
 
 | Gate | State | Evidence |
 |---|---|---|
-| G0 compatibility | In progress | P0-1 done |
+| G0 compatibility | Blocked (partial pass) | See "Gate G0 evaluation" |
 | G1 infrastructure and identity | Not started | — |
 | G2 issue domain | Not started | — |
 | G3 web | Not started | — |
@@ -78,3 +78,26 @@ Next: P0-7 database tenancy/outbox/rank POC, P0-6 editor proof.
 - Open: physical device check; tap-before-ready loss and keyboard dismissal on fold are recorded limitations for P4-3/P4-5.
 
 Next: P0-5 native auth/passkey POC, P0-8 GitHub fixtures, then G0 review.
+
+### P0-8 — GitHub contract fixtures (2026-11-29, lead agent)
+- `internal/git/github`: HMAC-SHA256 signature check over raw body (SHA-1 refused), envelope validation, 5 MiB cap, normalization of `pull_request`/`push`/`check_suite` into links + issue-key candidates; unknown events dropped. `go test ./internal/git/...` → ok (synthetic fixtures). ADR 0006 records minimum read-only App permissions, dedup key, polling and private-host policy.
+- Blocked: live GitHub App/test repo/GHES (no credentials provided). M13 open.
+
+### P0-5 — native auth (partial) (2026-11-29, lead agent)
+- `internal/identity/nativeauth`: code + PKCE S256 exchange, exact redirect match, single-use codes (32-way race → 1 winner), refresh rotation with family revocation on reuse. `go test -race ./internal/identity/...` → ok.
+- Blocked (ADR 0007): passkeys/OIDC on a trusted LAN hostname need a private CA installed in macOS + device trust (system security change → operator approval); ASWebAuthenticationSession device/simulator run depends on it.
+
+## Gate G0 evaluation (2026-11-29)
+| Proof | Result |
+|---|---|
+| 1 OpenAPI → Go/TS/Swift | **Pass** (ADR 0002) |
+| 2 Native browser auth, passkeys, OIDC, LAN TLS | **Partial**: PKCE/code/refresh core pass; passkey/OIDC/LAN TLS **blocked** on operator CA/hostname approval |
+| 3 iOS 26 target + Xcode 27.2 SDK + Duo arrangements | **Pass on simulator** (ADR 0003); physical Duo **blocked** on install authorization; iOS 26 runtime missing (compile-only) |
+| 4 Editor round trip + secure bridge + fold/keyboard | **Pass on simulator** (ADR 0005) |
+| 5 Tenant isolation, outbox, rank, jobs | **Pass** (ADR 0004) |
+| 6 GitHub contract | **Fixtures pass**; live test **blocked** (no credentials) |
+| 7 Backup consistency, resource target | Not started (P5-3/P5-4 scope; perf smoke only) |
+
+G0 is **not passed**: items 2, 3 (device) and 6 (live) need operator action or an operator-reviewed alternative. Per docs/10, backend/web work that does not depend on them may continue (P1-1, P1-3, P1-4).
+
+Commands that currently fail by design: `make verify` (test-e2e, compose-smoke, test-restore not implemented). CI workflow never executed (no remote).
