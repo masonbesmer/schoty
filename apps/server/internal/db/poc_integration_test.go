@@ -116,6 +116,15 @@ func TestRowLevelSecurityScopesAndDoesNotLeakAcrossPooledConns(t *testing.T) {
 	if unscoped != 0 {
 		t.Fatalf("unscoped query on reused connection saw %d rows", unscoped)
 	}
+	var orgs int
+	if err := db.InOrgTx(ctx, pool, f.orgA, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT count(*) FROM organizations`).Scan(&orgs)
+	}); err != nil || orgs != 1 {
+		t.Fatalf("scoped org lookup saw %d organizations (err %v), want 1", orgs, err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM organizations`).Scan(&orgs); err != nil || orgs != 0 {
+		t.Fatalf("unscoped org lookup saw %d organizations (err %v), want 0", orgs, err)
+	}
 	// WITH CHECK: scoped to A, writing a row for B is refused.
 	err = db.InOrgTx(ctx, pool, f.orgA, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `INSERT INTO issues (org_id, project_id, number, title) VALUES ($1,$2,99,'x')`, f.orgB, f.projB)

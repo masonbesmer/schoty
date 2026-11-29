@@ -107,6 +107,12 @@ BEGIN
   END LOOP;
 END $$;
 -- +goose StatementEnd
+-- Organizations: the app role sees only the scoped org. Listing a user's orgs before a
+-- scope exists goes through membership lookup added in P1-3, not a broad grant.
+ALTER TABLE organizations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE organizations FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON organizations
+  USING (id = NULLIF(current_setting('atlas.org_id', true), '')::uuid);
 GRANT SELECT ON organizations TO atlas_app;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO atlas_app;
 
