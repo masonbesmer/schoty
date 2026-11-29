@@ -1,0 +1,52 @@
+package api
+
+import (
+	"encoding/json"
+	"os"
+	"reflect"
+	"testing"
+)
+
+// Round-trips shared contract fixtures through generated Go models.
+func roundTrip[T any](t *testing.T, path string) T {
+	t.Helper()
+	raw, err := os.ReadFile("../../../../packages/api-contract/fixtures/" + path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v T
+	if err := json.Unmarshal(raw, &v); err != nil {
+		t.Fatalf("decode %s: %v", path, err)
+	}
+	out, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want, got any
+	_ = json.Unmarshal(raw, &want)
+	_ = json.Unmarshal(out, &got)
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("%s round-trip mismatch\nwant %v\n got %v", path, want, got)
+	}
+	return v
+}
+
+func TestIssueFixtureRoundTrip(t *testing.T) {
+	is := roundTrip[Issue](t, "issue.json")
+	if !is.DueDate.IsNull() {
+		t.Fatal("dueDate must decode as explicit null")
+	}
+	if is.StartDate == nil || is.StartDate.String() != "2026-12-01" {
+		t.Fatalf("startDate = %v", is.StartDate)
+	}
+}
+
+func TestIssuePatchDistinguishesNullFromAbsent(t *testing.T) {
+	p := roundTrip[IssuePatch](t, "issue-patch.json")
+	if p.DueDate == nil || !p.DueDate.Value.IsNull() {
+		t.Fatal("dueDate wrapper with null value expected")
+	}
+	if p.Priority != nil {
+		t.Fatal("absent priority must stay nil")
+	}
+}

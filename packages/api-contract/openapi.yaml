@@ -1,0 +1,218 @@
+openapi: 3.1.0
+info:
+  title: Atlas API
+  version: 0.0.1
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+servers:
+  - url: /api/v1
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      tags: [system]
+      security: []
+      responses:
+        "200":
+          description: Service is live.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+  /orgs/{org}/issues:
+    parameters:
+      - $ref: "#/components/parameters/Org"
+    get:
+      operationId: listIssues
+      tags: [issues]
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of issues the caller may read.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssuePage" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}:
+    parameters:
+      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/IssueID"
+    get:
+      operationId: getIssue
+      tags: [issues]
+      responses:
+        "200":
+          description: The issue.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Issue" }
+        default: { $ref: "#/components/responses/Problem" }
+    patch:
+      operationId: updateIssue
+      tags: [issues]
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IssuePatch" }
+      responses:
+        "200":
+          description: The updated issue.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Issue" }
+        default: { $ref: "#/components/responses/Problem" }
+components:
+  parameters:
+    Org:
+      name: org
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    IssueID:
+      name: issue
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      schema: { type: string, maxLength: 512 }
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema: { type: integer, format: int32, minimum: 1, maximum: 100, default: 50 }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: Strong ETag of the version being modified.
+      schema: { type: string }
+  headers:
+    ETag:
+      description: Strong version tag, e.g. "17".
+      schema: { type: string }
+  responses:
+    Problem:
+      description: RFC 9457 problem details.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+  schemas:
+    Health:
+      type: object
+      required: [status, version]
+      properties:
+        status: { type: string, enum: [ok] }
+        version: { type: string }
+    Problem:
+      type: object
+      required: [type, title, status, code, requestId]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer, format: int32 }
+        code: { type: string }
+        detail: { type: string }
+        requestId: { type: string }
+        currentVersion: { type: integer, format: int64 }
+        fieldErrors:
+          type: array
+          items: { $ref: "#/components/schemas/FieldError" }
+    FieldError:
+      type: object
+      required: [field, code]
+      properties:
+        field: { type: string }
+        code: { type: string }
+        message: { type: string }
+    Priority:
+      type: string
+      enum: [none, urgent, high, medium, low]
+    Issue:
+      type: object
+      required: [id, key, number, title, priority, dueDate, createdAt, version, description]
+      properties:
+        id: { type: string, format: uuid }
+        key: { type: string, examples: ["ENG-12"] }
+        number: { type: integer, format: int64 }
+        title: { type: string, minLength: 1, maxLength: 500 }
+        priority: { $ref: "#/components/schemas/Priority" }
+        dueDate:
+          description: Date-only, never converted to a timestamp. Null when unset.
+          type: [string, "null"]
+          format: date
+        startDate:
+          type: string
+          format: date
+        createdAt: { type: string, format: date-time }
+        version: { type: integer, format: int64 }
+        description: { $ref: "#/components/schemas/RichTextDoc" }
+    IssuePage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Issue" }
+        nextCursor: { type: [string, "null"] }
+    IssuePatch:
+      description: >-
+        Absent properties are unchanged. Nullable fields use a wrapper so that
+        "set to null" is distinguishable from "absent" in every generated client.
+      type: object
+      properties:
+        title: { type: string, minLength: 1, maxLength: 500 }
+        priority: { $ref: "#/components/schemas/Priority" }
+        dueDate: { $ref: "#/components/schemas/NullableDateUpdate" }
+        description: { $ref: "#/components/schemas/RichTextDoc" }
+    NullableDateUpdate:
+      description: >-
+        Presence of this wrapper means "set". A missing or null `value` clears
+        the field (Swift's synthesized Codable omits nil, so both must mean null).
+      type: object
+      properties:
+        value: { type: [string, "null"], format: date }
+    RichTextDoc:
+      type: object
+      required: [type, schemaVersion, content]
+      properties:
+        type: { type: string, enum: [doc] }
+        schemaVersion: { type: integer, format: int32 }
+        content:
+          type: array
+          items: { $ref: "#/components/schemas/RichTextNode" }
+    RichTextNode:
+      description: ProseMirror node. Unknown node types are preserved verbatim.
+      type: object
+      required: [type]
+      properties:
+        type: { type: string }
+        text: { type: string }
+        attrs:
+          type: object
+          additionalProperties: true
+        marks:
+          type: array
+          items: { $ref: "#/components/schemas/RichTextMark" }
+        content:
+          type: array
+          items: { $ref: "#/components/schemas/RichTextNode" }
+    RichTextMark:
+      type: object
+      required: [type]
+      properties:
+        type: { type: string }
+        attrs:
+          type: object
+          additionalProperties: true

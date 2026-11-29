@@ -1,0 +1,47 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { createAtlasClient, type Issue, type IssuePatch } from "../src/index.ts";
+
+const fixture = (name: string): unknown =>
+  JSON.parse(readFileSync(new URL(`../../api-contract/fixtures/${name}`, import.meta.url), "utf8"));
+
+describe("contract fixtures", () => {
+  it("round-trips issue through the generated client unchanged", async () => {
+    const body = fixture("issue.json");
+    const client = createAtlasClient({
+      baseUrl: "http://test/api/v1",
+      fetch: async (req: Request) => {
+        expect(new URL(req.url).pathname).toBe(
+          "/api/v1/orgs/7c1d2b40-0000-4000-8000-000000000001/issues/0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11",
+        );
+        return new Response(JSON.stringify(body), { headers: { "content-type": "application/json", etag: '"17"' } });
+      },
+    });
+    const { data, response } = await client.GET("/orgs/{org}/issues/{issue}", {
+      params: { path: { org: "7c1d2b40-0000-4000-8000-000000000001", issue: "0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11" } },
+    });
+    const issue: Issue | undefined = data;
+    expect(issue).toEqual(body);
+    expect(issue?.dueDate).toBeNull();
+    expect(response.headers.get("etag")).toBe('"17"');
+  });
+
+  it("sends If-Match and null-wrapper patch exactly", async () => {
+    const patch: IssuePatch = { title: "Board drag keeps rank", dueDate: { value: null } };
+    expect(patch).toEqual(fixture("issue-patch.json"));
+    const client = createAtlasClient({
+      baseUrl: "http://test/api/v1",
+      fetch: async (req: Request) => {
+        expect(req.method).toBe("PATCH");
+        expect(req.headers.get("if-match")).toBe('"17"');
+        expect(await req.json()).toEqual(patch);
+        return new Response(JSON.stringify(fixture("issue.json")), { headers: { "content-type": "application/json" } });
+      },
+    });
+    const { error } = await client.PATCH("/orgs/{org}/issues/{issue}", {
+      params: { path: { org: "o", issue: "i" }, header: { "If-Match": '"17"' } },
+      body: patch,
+    });
+    expect(error).toBeUndefined();
+  });
+});

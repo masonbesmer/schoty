@@ -1,0 +1,31 @@
+{
+  "id": "0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11",
+  "key": "ENG-12",
+  "number": 12,
+  "title": "Board drag loses rank",
+  "priority": "high",
+  "dueDate": null,
+  "startDate": "2026-12-01",
+  "createdAt": "2026-11-28T14:03:07Z",
+  "version": 17,
+  "description": {
+    "type": "doc",
+    "schemaVersion": 1,
+    "content": [
+      {
+        "type": "paragraph",
+        "content": [
+          { "type": "text", "text": "See " },
+          { "type": "text", "text": "rank docs", "marks": [{ "type": "link", "attrs": { "href": "https://example.com/rank" } }] }
+        ]
+      },
+      {
+        "type": "taskList",
+        "content": [
+          { "type": "taskItem", "attrs": { "checked": true }, "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "repro" }] }] }
+        ]
+      },
+      { "type": "futureWidget", "attrs": { "payload": { "nested": [1, 2, 3] } } }
+    ]
+  }
+}

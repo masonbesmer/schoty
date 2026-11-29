@@ -1,0 +1,71 @@
+# Atlas developer interface. Every target runs real tools and fails nonzero.
+# Prerequisites: Go 1.27, Node 24+ with corepack/pnpm 11, Docker (compose/integration),
+# Xcode 27.1+ with XcodeGen (iOS targets, macOS only). See docs/STATUS.md for verified versions.
+SHELL := /bin/bash
+.SHELLFLAGS := -eu -o pipefail -c
+.DEFAULT_GOAL := verify
+
+SERVER := apps/server
+CONTRACT := packages/api-contract/openapi.yaml
+SWIFT_SDK := packages/sdk-swift
+IOS := apps/ios
+
+.PHONY: bootstrap generate generate-go generate-ts generate-swift check-generated lint \
+        test-unit test-integration test-contract test-e2e test-ios build compose-smoke test-restore verify
+
+bootstrap:
+	corepack enable
+	pnpm install --frozen-lockfile
+	cd $(SERVER) && go mod download
+
+generate: generate-go generate-ts generate-swift
+
+generate-go:
+	cd $(SERVER) && go tool oapi-codegen -config internal/api/oapi-codegen.yaml ../../$(CONTRACT)
+
+generate-ts:
+	pnpm --filter @atlas/sdk generate
+
+generate-swift:
+	cd $(SWIFT_SDK)/Generator && swift run -c release swift-openapi-generator generate \
+	  --config openapi-generator-config.yaml --output-directory ../Sources/AtlasAPI ../../api-contract/openapi.yaml
+
+# Fails if regenerating changes any committed generated file.
+check-generated: generate
+	git diff --exit-code -- $(SERVER)/internal/api packages/sdk-typescript/src $(SWIFT_SDK)/Sources
+
+lint:
+	cd $(SERVER) && unformatted="$$(gofmt -l .)" && if [ -n "$$unformatted" ]; then echo "$$unformatted"; exit 1; fi
+	cd $(SERVER) && go vet ./...
+	pnpm -r --if-present typecheck
+	pnpm -r --if-present lint
+
+test-unit:
+	cd $(SERVER) && go test -short ./...
+	pnpm -r --if-present test
+
+test-contract:
+	cd $(SERVER) && go test ./internal/api/...
+	pnpm --filter @atlas/sdk test
+	cd $(SWIFT_SDK) && swift test
+
+test-integration:
+	@echo "test-integration: not implemented yet (P0-7/P1-1)" >&2; exit 1
+
+test-e2e:
+	@echo "test-e2e: not implemented yet (P3-2)" >&2; exit 1
+
+test-ios:
+	@echo "test-ios: not implemented yet (P0-4)" >&2; exit 1
+
+build:
+	cd $(SERVER) && go build -trimpath -o ../../bin/atlas ./cmd/server
+	pnpm -r --if-present build
+
+compose-smoke:
+	@echo "compose-smoke: not implemented yet (P1-1)" >&2; exit 1
+
+test-restore:
+	@echo "test-restore: not implemented yet (P5-3)" >&2; exit 1
+
+verify: check-generated lint test-unit test-contract test-integration test-ios build

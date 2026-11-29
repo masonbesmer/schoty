@@ -1,0 +1,31 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+
+jobs:
+  backend-web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version: "1.27.4", cache-dependency-path: apps/server/go.sum }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: "26.13.1", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: make generate-go generate-ts
+      - run: git diff --exit-code -- apps/server/internal/api packages/sdk-typescript/src
+      - run: make lint test-unit build
+      - run: cd apps/server && go test ./internal/api/...
+
+  apple:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sudo xcode-select -s /Applications/Xcode_27.2.app
+      - run: make generate-swift && git diff --exit-code -- packages/sdk-swift/Sources
+      - run: cd packages/sdk-swift && swift test

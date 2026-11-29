@@ -1,0 +1,13 @@
+{
+  "name": "atlas-monorepo",
+  "private": true,
+  "packageManager": "pnpm@11.10.0",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "generate": "pnpm -r --if-present generate",
+    "lint": "pnpm -r --if-present lint",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "build": "pnpm -r --if-present build"
+  }
+}

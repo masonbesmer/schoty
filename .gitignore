@@ -10,3 +10,5 @@ xcuserdata/
 coverage/
 test-results/
 playwright-report/
+.swiftpm/
+Package.resolved.bak

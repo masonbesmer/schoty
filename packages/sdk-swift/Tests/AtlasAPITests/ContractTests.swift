@@ -1,0 +1,68 @@
+import Foundation
+import HTTPTypes
+import OpenAPIRuntime
+import Testing
+@testable import AtlasAPI
+
+private func fixture(_ name: String) throws -> Data {
+    let url = try #require(Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures"))
+    return try Data(contentsOf: url)
+}
+
+/// Serves a canned response and records the outgoing request.
+private final class FixtureTransport: ClientTransport, @unchecked Sendable {
+    let responseBody: Data
+    var sent: (HTTPRequest, Data?)?
+    init(_ body: Data) { responseBody = body }
+    func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+        var data: Data?
+        if let body { data = try await Data(collecting: body, upTo: 1 << 20) }
+        sent = (request, data)
+        var fields = HTTPFields()
+        fields[.contentType] = "application/json"
+        fields[.eTag] = "\"17\""
+        return (HTTPResponse(status: .ok, headerFields: fields), HTTPBody(responseBody))
+    }
+}
+
+private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerialization.jsonObject(with: d) as? NSDictionary) }
+
+@Test func issueFixtureDecodesThroughGeneratedClient() async throws {
+    let transport = FixtureTransport(try fixture("issue"))
+    let client = Client.atlas(serverURL: URL(string: "https://atlas.test/api/v1")!, transport: transport)
+    let response = try await client.getIssue(path: .init(org: "7c1d2b40-0000-4000-8000-000000000001", issue: "0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11"))
+    let ok = try response.ok
+    #expect(ok.headers.eTag == "\"17\"")
+    let issue = try ok.body.json
+    #expect(issue.key == "ENG-12")
+    #expect(issue.dueDate == nil)
+    #expect(issue.startDate == "2026-12-01")
+    #expect(issue.version == 17)
+    #expect(issue.createdAt == ISO8601DateFormatter().date(from: "2026-11-28T14:03:07Z"))
+
+    // Re-encode and compare. Documented normalization: Swift omits nil, so explicit
+    // nulls in the fixture are removed before comparison (ADR 0002).
+    let encoder = JSONEncoder()
+    encoder.dateEncodingStrategy = .iso8601
+    let reencoded = try json(encoder.encode(issue)).mutableCopy() as! NSMutableDictionary
+    let original = try json(fixture("issue")).mutableCopy() as! NSMutableDictionary
+    original.removeObject(forKey: "dueDate")
+    #expect(reencoded == original, "unknown nodes and nested attrs must survive")
+}
+
+@Test func patchSendsIfMatchAndNullWrapper() async throws {
+    let transport = FixtureTransport(try fixture("issue"))
+    let client = Client.atlas(serverURL: URL(string: "https://atlas.test/api/v1")!, transport: transport)
+    _ = try await client.updateIssue(
+        path: .init(org: "o", issue: "i"),
+        headers: .init(ifMatch: "\"17\""),
+        body: .json(.init(title: "Board drag keeps rank", dueDate: .init(value: nil)))
+    )
+    let (request, body) = try #require(transport.sent)
+    #expect(request.method == .patch)
+    #expect(request.headerFields[.ifMatch] == "\"17\"")
+    let sent = try json(try #require(body))
+    #expect(sent["title"] as? String == "Board drag keeps rank")
+    #expect(sent["dueDate"] as? NSDictionary == [:], "wrapper present with value omitted means clear")
+    #expect(sent["priority"] == nil)
+}
