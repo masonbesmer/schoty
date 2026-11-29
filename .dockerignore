@@ -1,0 +1,10 @@
+**/node_modules
+.build
+bin
+.git
+apps/ios
+packages/sdk-swift
+docs
+**/.DS_Store
+deploy/secrets
+secrets

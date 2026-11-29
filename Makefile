@@ -14,7 +14,7 @@ IOS := apps/ios
         test-unit test-integration test-contract test-e2e test-ios build compose-smoke test-restore verify
 
 bootstrap:
-	corepack enable
+	command -v pnpm >/dev/null || npm install -g pnpm@11.10.0
 	pnpm install --frozen-lockfile
 	cd $(SERVER) && go mod download
 
@@ -82,7 +82,7 @@ build:
 	pnpm -r --if-present build
 
 compose-smoke:
-	@echo "compose-smoke: not implemented yet (P1-1)" >&2; exit 1
+	./deploy/compose-smoke.sh
 
 test-restore:
 	@echo "test-restore: not implemented yet (P5-3)" >&2; exit 1

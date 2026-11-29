@@ -1,0 +1,68 @@
+# Atlas: two required services. Before first start:
+#   ./deploy/init-secrets.sh          # generates ./secrets (never commit it)
+#   cp .env.example .env && edit ATLAS_BASE_URL
+#   docker compose up -d
+name: atlas
+services:
+  db:
+    image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    environment:
+      POSTGRES_USER: atlas_owner
+      POSTGRES_DB: atlas
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_owner_password
+    secrets: [db_owner_password]
+    volumes: [db-data:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "atlas_owner", "-d", "atlas"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    stop_grace_period: 30s
+    # Not published: only the app reaches the database.
+
+  app:
+    image: ${ATLAS_IMAGE:-atlas:local}
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      ATLAS_BASE_URL: ${ATLAS_BASE_URL:?set ATLAS_BASE_URL in .env}
+      ATLAS_LISTEN: ":8080"
+      ATLAS_LOG_LEVEL: ${ATLAS_LOG_LEVEL:-info}
+      ATLAS_TRUSTED_PROXIES: ${ATLAS_TRUSTED_PROXIES:-}
+      ATLAS_TLS_CERT_FILE: ${ATLAS_TLS_CERT_FILE:-}
+      ATLAS_TLS_KEY_FILE: ${ATLAS_TLS_KEY_FILE:-}
+      ATLAS_DB_HOST: db
+      ATLAS_DB_OWNER_USER: atlas_owner
+      ATLAS_DB_OWNER_PASSWORD_FILE: /run/secrets/db_owner_password
+      ATLAS_DB_APP_PASSWORD_FILE: /run/secrets/db_app_password
+      ATLAS_MASTER_KEY_FILE: /run/secrets/master_key
+      ATLAS_METRICS_TOKEN_FILE: /run/secrets/metrics_token
+    secrets: [db_owner_password, db_app_password, master_key, metrics_token]
+    ports: ["${ATLAS_PORT:-8080}:8080"]
+    volumes: [app-data:/var/lib/atlas]
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/atlas", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    restart: unless-stopped
+    stop_grace_period: 30s
+
+secrets:
+  db_owner_password:
+    file: "${ATLAS_SECRETS_DIR:-./secrets}/db_owner_password"
+  db_app_password:
+    file: "${ATLAS_SECRETS_DIR:-./secrets}/db_app_password"
+  master_key:
+    file: "${ATLAS_SECRETS_DIR:-./secrets}/master_key"
+  metrics_token:
+    file: "${ATLAS_SECRETS_DIR:-./secrets}/metrics_token"
+
+volumes:
+  db-data:
+  app-data:

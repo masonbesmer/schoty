@@ -5,7 +5,7 @@ Current state: Phase 0 proofs done where possible; G0 blocked on operator action
 | Gate | State | Evidence |
 |---|---|---|
 | G0 compatibility | Blocked (partial pass) | See "Gate G0 evaluation" |
-| G1 infrastructure and identity | Not started | — |
+| G1 infrastructure and identity | In progress | P1-1 done |
 | G2 issue domain | Not started | — |
 | G3 web | Not started | — |
 | G4 native iOS | Not started | — |
@@ -111,4 +111,14 @@ Next: P0-5 native auth/passkey POC, P0-8 GitHub fixtures, then G0 review.
 
 G0 is **not passed**: OIDC (item 2) and the live GitHub test (item 6) remain. Both need operator input (test IdP choice, GitHub test App/repo) or an operator-reviewed deferral. Per docs/10, backend/web work that does not depend on them may continue (P1-1, P1-3, P1-4).
 
-Commands that currently fail by design: `make verify` (test-e2e, compose-smoke, test-restore not implemented). CI workflow never executed (no remote).
+### P1-1 — server, Compose, operations foundation (2026-11-29, lead agent)
+- `atlas serve|migrate|config check|healthcheck`; config from env with secrets only via `*_FILE`, all errors reported together, redacted display (unit tests). Migrations under a goose Postgres advisory lock as owner; runtime as `atlas_app`; app-role password set server-side via `format('%L')`.
+- `/api/v1/health`, `/api/v1/ready` (DB + schema version; in OpenAPI, clients regenerated), bearer-protected `/metrics` (route-pattern labels only, pool stats), JSON logs with server-generated request IDs, problem+json errors, panic recovery, graceful shutdown, embedded web app with CSP and SPA fallback.
+- `make test-integration` → exit 0, three consecutive runs (fixed a cross-package race on the cluster-wide role in the test harness).
+- Web shell `apps/web` (React 19, strict TS, typescript-eslint strictTypeChecked) shows real readiness; built into the binary.
+- `deploy/Dockerfile` (digest-pinned node/golang/distroless-nonroot), `compose.yaml` (2 services, DB unpublished, healthchecks, secrets via files), `deploy/init-secrets.sh`, `docs/INSTALL.md`.
+- `make compose-smoke` → **PASS**: fresh install healthy, ready, metrics 401/200, web served, DB not published, app non-root, app role no BYPASSRLS/superuser, row survives full down/up.
+- `docker buildx build --platform linux/amd64,linux/arm64` → exit 0 (image 26.8 MB arm64). AMD64 image built by cross-compilation only, **not run** on AMD64 hardware.
+- Not yet: sqlc (first generated queries arrive with P1-2 identity tables), "no external requests" network-isolation check (M01), attachment volume use.
+
+Commands that currently fail by design: `make verify` (test-e2e, test-restore not implemented). CI workflow never executed (no remote).

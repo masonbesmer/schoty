@@ -16,3 +16,5 @@ Config/Signing.local.xcconfig
 .build/
 apps/server/internal/web/dist/*
 !apps/server/internal/web/dist/.gitkeep
+secrets/
+.env
