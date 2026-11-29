@@ -31,3 +31,21 @@ struct ServerURLTests {
         #expect(throws: ServerURLError.invalid) { try normalizeServerURL("   ") }
     }
 }
+
+struct NativeSignInTests {
+    @Test func pkceIsS256OfVerifier() {
+        let p = PKCE.random()
+        #expect(p.verifier.count == 43)
+        #expect(p.challenge.count == 43)
+        #expect(p.challenge != p.verifier)
+        #expect(PKCE.random().state != p.state)
+    }
+
+    @Test func callbackParsing() throws {
+        #expect(try parseCallback(URL(string: "atlas://auth/callback?code=abc&state=s1")!, expectedState: "s1") == "abc")
+        #expect(throws: SignInError.stateMismatch) { try parseCallback(URL(string: "atlas://auth/callback?code=abc&state=evil")!, expectedState: "s1") }
+        #expect(throws: SignInError.badCallback) { try parseCallback(URL(string: "atlas://evil/callback?code=abc&state=s1")!, expectedState: "s1") }
+        #expect(throws: SignInError.badCallback) { try parseCallback(URL(string: "https://auth/callback?code=abc&state=s1")!, expectedState: "s1") }
+        #expect(throws: SignInError.badCallback) { try parseCallback(URL(string: "atlas://auth/callback?state=s1")!, expectedState: "s1") }
+    }
+}

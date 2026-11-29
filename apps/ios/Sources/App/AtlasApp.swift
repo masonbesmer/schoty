@@ -67,6 +67,7 @@ struct RootView: View {
 
 private struct HealthSection: View {
     @Bindable var model: ServerHealthModel
+    @State private var signIn = NativeSignInModel()
 
     var body: some View {
         TextField("https://atlas.example.lan", text: $model.address)
@@ -83,6 +84,19 @@ private struct HealthSection: View {
         case .checking: ProgressView()
         case .ok(let version): Label("Connected · \(version)", systemImage: "checkmark.circle").accessibilityIdentifier("healthOK")
         case .failed(let message): Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.red).accessibilityIdentifier("healthError")
+        }
+        Button("Sign in with browser") {
+            Task { if let url = try? normalizeServerURL(model.address) { await signIn.signIn(apiURL: url) } }
+        }
+        .disabled(signIn.state == .inProgress)
+        .accessibilityIdentifier("signIn")
+        switch signIn.state {
+        case .idle: EmptyView()
+        case .inProgress: ProgressView()
+        case .signedIn(let user, let replayRejected):
+            Label("Signed in · user \(user)… · code replay \(replayRejected ? "rejected" : "ACCEPTED")", systemImage: replayRejected ? "person.badge.key" : "exclamationmark.octagon")
+                .accessibilityIdentifier("signedIn")
+        case .failed(let message): Label(message, systemImage: "xmark.octagon").foregroundStyle(.red).accessibilityIdentifier("signInError")
         }
     }
 }
