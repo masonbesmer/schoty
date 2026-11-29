@@ -1,0 +1,70 @@
+name: Atlas
+options:
+  bundleIdPrefix: $(ATLAS_BUNDLE_ID_PREFIX)
+  deploymentTarget:
+    iOS: "26.0"
+  xcodeVersion: "27.2"
+  createIntermediateGroups: true
+  generateEmptyDirectories: false
+configFiles:
+  Debug: Config/Debug.xcconfig
+  Release: Config/Release.xcconfig
+packages:
+  AtlasAPI:
+    path: ../../packages/sdk-swift
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+targets:
+  Atlas:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    dependencies:
+      - package: AtlasAPI
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(ATLAS_BUNDLE_ID_PREFIX).atlas
+        PRODUCT_NAME: Atlas
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        MARKETING_VERSION: 0.0.1
+        CURRENT_PROJECT_VERSION: 1
+      configs:
+        Debug:
+          INFOPLIST_FILE: Config/Info-Debug.plist
+        Release:
+          INFOPLIST_FILE: Config/Info.plist
+  AtlasTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: Atlas
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: $(ATLAS_BUNDLE_ID_PREFIX).atlas.tests
+  AtlasUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Atlas
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: $(ATLAS_BUNDLE_ID_PREFIX).atlas.uitests
+        TEST_TARGET_NAME: Atlas
+schemes:
+  Atlas:
+    build:
+      targets:
+        Atlas: all
+        AtlasTests: [test]
+        AtlasUITests: [test]
+    test:
+      targets: [AtlasTests, AtlasUITests]
+      gatherCoverageData: false

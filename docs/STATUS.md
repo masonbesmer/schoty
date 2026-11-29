@@ -44,3 +44,24 @@ Not yet available / blockers recorded:
 - No trusted LAN hostname/certificate configured. Affects P0-5, M02 passkeys on device.
 
 Next: P0-2 monorepo skeleton.
+
+### P0-2 — monorepo, Makefile, CI, license (2026-11-29, lead agent)
+- Layout per docs/01-architecture.md; Apache-2.0 LICENSE; ADR 0001 pins (TypeScript 5.9.3, not 7.0, for tool compatibility).
+- `Makefile` targets implemented: bootstrap, generate, check-generated, lint, test-unit, test-contract, test-ios, build, verify. Not yet implemented and **exit 1 with owning task**: test-integration (P0-7/P1-1), test-e2e (P3-2), compose-smoke (P1-1), test-restore (P5-3). So `make verify` currently fails by design.
+- `.github/workflows/ci.yml` (Linux backend/web + macOS Swift) with SHA-pinned actions. **Not executed**: no remote/push authorized.
+- Commands run: `make lint test-unit test-contract build` → exit 0; `make check-generated` → exit 0.
+
+### P0-3 — OpenAPI contract + generated clients (2026-11-29, lead agent)
+- `packages/api-contract/openapi.yaml` (3.1.0): health, list/get/patch issue; uuid, date, date-time, nullable, cursor page, Problem, ETag/If-Match, recursive rich-text nodes.
+- Generated and committed: Go (oapi-codegen v2.9.0 strict chi server), TS (openapi-typescript 7.13.0 + openapi-fetch), Swift (swift-openapi-generator 1.14.4).
+- Shared fixtures round-trip in all three: `go test ./internal/api` ok; `pnpm --filter @atlas/sdk test` 2/2; `swift test` 2/2.
+- Findings → ADR 0002: Swift omits nil (PATCH null uses wrapper object); swift-openapi-runtime percent-encodes header values (fixed by hand-written `EntityTagHeaderMiddleware`, generated code untouched).
+
+### P0-4 — Xcode project and Duo adaptive proof (2026-11-29, lead agent)
+- `apps/ios/project.yml` → committed `Atlas.xcodeproj` (targets Atlas, AtlasTests, AtlasUITests; iOS 26.0 deployment; bundle prefix/team via git-ignored `Config/Signing.local.xcconfig`). Regeneration byte-identical.
+- Debug-only ATS `NSAllowsLocalNetworking`; Release requires TLS; app rejects plain HTTP to non-loopback hosts.
+- `make test-ios` → exit 0: regen diff clean, unsigned device build, simulator build, AtlasTests (Swift Testing: 3 tests, 9 cases) + AtlasUITests (2 XCUITests) pass on iPhone Duo simulator (iOS 27.2).
+- Posture proof on Duo simulator with public SDK APIs (ADR 0003): closed → single; open → side-by-side at division region; partial 100° → side-by-side (vertical hinge) / stacked (rotated, horizontal hinge); draft kept across all. `UIHinge.angle` observed in radians. Screenshots: docs/evidence/p0-4/.
+- Blocked: physical Duo install (needs operator authorization to sign/install; device is connected, paired, Developer Mode on). iOS 26 runtime missing (fallback compile-only). M14/M15 remain open.
+
+Next: P0-7 database tenancy/outbox/rank POC, P0-6 editor proof.

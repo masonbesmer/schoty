@@ -12,3 +12,5 @@ test-results/
 playwright-report/
 .swiftpm/
 Package.resolved.bak
+Config/Signing.local.xcconfig
+.build/
