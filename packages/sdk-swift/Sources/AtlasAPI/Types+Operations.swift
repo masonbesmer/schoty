@@ -4240,12 +4240,21 @@ public enum Operations {
                 public struct Headers: Sendable, Hashable {
                     /// - Remark: Generated from `#/paths/auth/oidc/start/GET/responses/302/headers/Location`.
                     public var location: Swift.String?
+                    /// Session cookie (HttpOnly, SameSite=Lax; Secure over HTTPS).
+                    ///
+                    /// - Remark: Generated from `#/paths/auth/oidc/start/GET/responses/302/headers/Set-Cookie`.
+                    public var setCookie: Components.Headers.SetCookie?
                     /// Creates a new `Headers`.
                     ///
                     /// - Parameters:
                     ///   - location:
-                    public init(location: Swift.String? = nil) {
+                    ///   - setCookie: Session cookie (HttpOnly, SameSite=Lax; Secure over HTTPS).
+                    public init(
+                        location: Swift.String? = nil,
+                        setCookie: Components.Headers.SetCookie? = nil
+                    ) {
                         self.location = location
+                        self.setCookie = setCookie
                     }
                 }
                 /// Received HTTP response headers
@@ -4258,7 +4267,7 @@ public enum Operations {
                     self.headers = headers
                 }
             }
-            /// To the provider, or to /login?error=… on failure.
+            /// To the provider (setting a short-lived browser-binding cookie), or to /login?error=… on failure.
             ///
             /// - Remark: Generated from `#/paths//auth/oidc/start/get(oidcStart)/responses/302`.
             ///

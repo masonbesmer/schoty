@@ -2337,11 +2337,18 @@ public struct Client: APIProtocol {
             deserializer: { response, responseBody in
                 switch response.status.code {
                 case 302:
-                    let headers: Operations.OidcStart.Output.Found.Headers = .init(location: try converter.getOptionalHeaderFieldAsURI(
-                        in: response.headerFields,
-                        name: "Location",
-                        as: Swift.String.self
-                    ))
+                    let headers: Operations.OidcStart.Output.Found.Headers = .init(
+                        location: try converter.getOptionalHeaderFieldAsURI(
+                            in: response.headerFields,
+                            name: "Location",
+                            as: Swift.String.self
+                        ),
+                        setCookie: try converter.getOptionalHeaderFieldAsURI(
+                            in: response.headerFields,
+                            name: "Set-Cookie",
+                            as: Components.Headers.SetCookie.self
+                        )
+                    )
                     return .found(.init(headers: headers))
                 default:
                     return .undocumented(

@@ -444,9 +444,10 @@ paths:
         - { name: next, in: query, required: false, schema: { type: string, maxLength: 2048 } }
       responses:
         "302":
-          description: To the provider, or to /login?error=… on failure.
+          description: To the provider (setting a short-lived browser-binding cookie), or to /login?error=… on failure.
           headers:
             Location: { schema: { type: string } }
+            Set-Cookie: { $ref: "#/components/headers/SetCookie" }
   /auth/oidc/callback:
     get:
       operationId: oidcCallback

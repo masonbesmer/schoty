@@ -2,9 +2,11 @@ package identity
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -77,50 +79,67 @@ type oidcCeremony struct {
 	Nonce    string `json:"nonce"`
 	Verifier string `json:"verifier"`
 	Next     string `json:"next"`
+	Binding  []byte `json:"binding"` // SHA-256 of the browser-binding cookie value
 }
 
-// SafeNext keeps post-login redirects on this site (relative path only).
+// SafeNext keeps post-login redirects on this site: a parsed, relative, rooted path with
+// no scheme, host, backslash, whitespace or control characters (security review fix).
 func SafeNext(next string) string {
-	if next == "" || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.ContainsAny(next, "\\\r\n") || len(next) > 2048 {
+	if next == "" || len(next) > 2048 || !strings.HasPrefix(next, "/") || strings.ContainsRune(next, '\\') {
+		return "/"
+	}
+	for _, r := range next {
+		if r <= 0x20 || r == 0x7f {
+			return "/"
+		}
+	}
+	u, err := url.Parse(next)
+	if err != nil || u.Scheme != "" || u.Host != "" || u.User != nil || !strings.HasPrefix(u.Path, "/") || strings.HasPrefix(u.Path, "//") || strings.HasPrefix(next, "//") {
 		return "/"
 	}
 	return next
 }
 
-// OIDCStart returns the provider authorization URL. Linking requires a signed-in user with
-// a recent sign-in; there is no implicit linking by email and no account creation.
-func (s *Service) OIDCStart(ctx context.Context, p *Principal, mode, next string) (string, error) {
+// OIDCStart returns the provider authorization URL and a browser-binding secret the
+// caller must set as a short-lived cookie; the callback only succeeds in the same browser
+// (prevents login CSRF and identity-link CSRF). Linking requires a signed-in user with a
+// recent sign-in; there is no implicit linking by email and no account creation.
+func (s *Service) OIDCStart(ctx context.Context, p *Principal, mode, next string) (authURL, binding string, err error) {
 	if s.oidc == nil {
-		return "", ErrOIDCDisabled
+		return "", "", ErrOIDCDisabled
 	}
 	var user *uuid.UUID
 	switch mode {
 	case "login":
 	case "link":
 		if p == nil {
-			return "", ErrUnauthenticated
+			return "", "", ErrUnauthenticated
 		}
 		if err := s.requireRecent(*p); err != nil {
-			return "", err
+			return "", "", err
 		}
 		user = &p.UserID
 	default:
-		return "", ErrOIDCFailed
+		return "", "", ErrOIDCFailed
 	}
 	_, conf, err := s.oidc.get(ctx)
 	if err != nil {
-		return "", ErrOIDCFailed
+		return "", "", ErrOIDCFailed
 	}
 	nonce, _ := NewSecret()
 	state, hash := NewSecret()
-	c := oidcCeremony{Mode: mode, Nonce: nonce, Verifier: oauth2.GenerateVerifier(), Next: SafeNext(next)}
+	binding, bindingHash := NewSecret()
+	c := oidcCeremony{Mode: mode, Nonce: nonce, Verifier: oauth2.GenerateVerifier(), Next: SafeNext(next), Binding: bindingHash}
 	b, _ := json.Marshal(c)
 	_ = s.q.DeleteExpiredCeremonies(ctx)
 	if err := s.q.InsertCeremony(ctx, sqlcdb.InsertCeremonyParams{IDHash: hash, Kind: "oidc", UserID: user, Data: b, ExpiresAt: s.now().Add(ceremonyTTL)}); err != nil {
-		return "", err
+		return "", "", err
 	}
-	return conf.AuthCodeURL(state, oauth2.S256ChallengeOption(c.Verifier), oidc.Nonce(nonce)), nil
+	return conf.AuthCodeURL(state, oauth2.S256ChallengeOption(c.Verifier), oidc.Nonce(nonce)), binding, nil
 }
+
+// OIDCBindingTTL bounds the browser-binding cookie (matches the ceremony lifetime).
+const OIDCBindingTTL = ceremonyTTL
 
 type OIDCResult struct {
 	Mode    string
@@ -130,7 +149,10 @@ type OIDCResult struct {
 
 // OIDCCallback validates state (single use), exchanges the code with PKCE, verifies the ID
 // token (issuer, audience, expiry, signature, nonce) and signs in or links by (issuer, sub).
-func (s *Service) OIDCCallback(ctx context.Context, m Meta, code, state string) (OIDCResult, error) {
+//
+// binding is the browser-binding cookie value; caller is the signed-in principal of the
+// callback request, if any (required for link mode and must match the initiator).
+func (s *Service) OIDCCallback(ctx context.Context, m Meta, code, state, binding string, caller *Principal) (OIDCResult, error) {
 	if s.oidc == nil {
 		return OIDCResult{}, ErrOIDCDisabled
 	}
@@ -146,6 +168,13 @@ func (s *Service) OIDCCallback(ctx context.Context, m Meta, code, state string) 
 	var c oidcCeremony
 	if err := json.Unmarshal(row.Data, &c); err != nil {
 		return OIDCResult{}, err
+	}
+	if len(binding) > 100 || subtle.ConstantTimeCompare(HashSecret(binding), c.Binding) != 1 {
+		_ = s.audit(ctx, s.q, m, nil, "auth.oidc_unbound_callback", "", "", nil)
+		return OIDCResult{}, ErrOIDCFailed // callback not from the browser that started the flow
+	}
+	if c.Mode == "link" && (caller == nil || caller.MFAPending || row.UserID == nil || caller.UserID != *row.UserID) {
+		return OIDCResult{}, ErrOIDCFailed
 	}
 	provider, conf, err := s.oidc.get(ctx)
 	if err != nil {

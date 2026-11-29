@@ -23,10 +23,11 @@ func (h *handlers) OidcStart(ctx context.Context, req api.OidcStartRequestObject
 	if req.Params.Next != nil {
 		next = *req.Params.Next
 	}
-	loc, err := h.Identity.OIDCStart(ctx, p, string(req.Params.Mode), next)
+	loc, binding, err := h.Identity.OIDCStart(ctx, p, string(req.Params.Mode), next)
 	switch {
 	case err == nil:
-		return api.OidcStart302Response{Headers: api.OidcStart302ResponseHeaders{Location: &loc}}, nil
+		cookie := h.Sec.oidcBindingCookie(binding, identity.OIDCBindingTTL)
+		return api.OidcStart302Response{Headers: api.OidcStart302ResponseHeaders{Location: &loc, SetCookie: &cookie}}, nil
 	case errors.Is(err, identity.ErrRecentAuthRequired):
 		return api.OidcStart302Response{Headers: api.OidcStart302ResponseHeaders{Location: loginError("recent_auth_required")}}, nil
 	case errors.Is(err, identity.ErrUnauthenticated):
@@ -45,7 +46,12 @@ func (h *handlers) OidcCallback(ctx context.Context, req api.OidcCallbackRequest
 	if q.Error != nil || q.Code == nil || q.State == nil {
 		return redirect(loginError("sso_cancelled"))
 	}
-	res, err := h.Identity.OIDCCallback(ctx, metaFrom(ctx), *q.Code, *q.State)
+	binding, _ := ctx.Value(oidcBindingKey{}).(string)
+	var caller *identity.Principal
+	if p, ok := principalFrom(ctx); ok {
+		caller = &p
+	}
+	res, err := h.Identity.OIDCCallback(ctx, metaFrom(ctx), *q.Code, *q.State, binding, caller)
 	switch {
 	case errors.Is(err, identity.ErrOIDCNotLinked):
 		return redirect(loginError("sso_not_linked"))

@@ -114,12 +114,12 @@ func TestOIDCExplicitLinkingAndLogin(t *testing.T) {
 	ap, _ := s.Authenticate(ctx, admin.Secret)
 
 	// Unlinked identity: no account is created, no sign-in.
-	authURL, err := s.OIDCStart(ctx, nil, "login", "/board")
+	authURL, bind, err := s.OIDCStart(ctx, nil, "login", "/board")
 	if err != nil {
 		t.Fatal(err)
 	}
 	code, state := idp.approve(t, authURL, "alice")
-	if _, err := s.OIDCCallback(ctx, meta("10.0.0.1"), code, state); !errors.Is(err, identity.ErrOIDCNotLinked) {
+	if _, err := s.OIDCCallback(ctx, meta("10.0.0.1"), code, state, bind, nil); !errors.Is(err, identity.ErrOIDCNotLinked) {
 		t.Fatalf("unlinked login: %v", err)
 	}
 	var users int
@@ -128,20 +128,40 @@ func TestOIDCExplicitLinkingAndLogin(t *testing.T) {
 		t.Fatal("OIDC login must never create accounts")
 	}
 
-	// Link from a recently-authenticated session.
-	authURL, _ = s.OIDCStart(ctx, &ap, "link", "/settings")
+	// Identity-link CSRF: the attacker starts a link flow in their own browser and lures the
+	// victim's browser to the callback. No binding cookie / different user => refused.
+	authURL, bind, _ = s.OIDCStart(ctx, &ap, "link", "/settings")
 	code, state = idp.approve(t, authURL, "alice")
-	if res, err := s.OIDCCallback(ctx, meta("10.0.0.1"), code, state); err != nil || res.Mode != "link" || res.Next != "/settings" {
+	if _, err := s.OIDCCallback(ctx, meta("10.0.0.9"), code, state, "", &ap); !errors.Is(err, identity.ErrOIDCFailed) {
+		t.Fatalf("callback without browser binding: %v", err)
+	}
+	authURL, bind, _ = s.OIDCStart(ctx, &ap, "link", "/settings")
+	code, state = idp.approve(t, authURL, "alice")
+	if _, err := s.OIDCCallback(ctx, meta("10.0.0.9"), code, state, bind, nil); !errors.Is(err, identity.ErrOIDCFailed) {
+		t.Fatalf("link callback without the initiating session: %v", err)
+	}
+
+	// Link from a recently-authenticated session, in the same browser.
+	authURL, bind, _ = s.OIDCStart(ctx, &ap, "link", "/settings")
+	code, state = idp.approve(t, authURL, "alice")
+	if res, err := s.OIDCCallback(ctx, meta("10.0.0.1"), code, state, bind, &ap); err != nil || res.Mode != "link" || res.Next != "/settings" {
 		t.Fatalf("link: %v %+v", err, res)
 	}
-	if _, err := s.OIDCCallback(ctx, meta("10.0.0.1"), code, state); !errors.Is(err, identity.ErrCeremonyExpired) {
+	if _, err := s.OIDCCallback(ctx, meta("10.0.0.1"), code, state, bind, &ap); !errors.Is(err, identity.ErrCeremonyExpired) {
 		t.Fatalf("state replay: %v", err)
 	}
 
-	// Now login works and lands on the requested page.
-	authURL, _ = s.OIDCStart(ctx, nil, "login", "/board")
+	// Login CSRF: a valid code+state from someone else's flow fails without their cookie.
+	authURL, _, _ = s.OIDCStart(ctx, nil, "login", "/board")
 	code, state = idp.approve(t, authURL, "alice")
-	res, err := s.OIDCCallback(ctx, meta("10.0.0.1"), code, state)
+	if _, err := s.OIDCCallback(ctx, meta("10.0.0.9"), code, state, "victim-cookie-value", nil); !errors.Is(err, identity.ErrOIDCFailed) {
+		t.Fatalf("login CSRF: %v", err)
+	}
+
+	// Now login works and lands on the requested page.
+	authURL, bind, _ = s.OIDCStart(ctx, nil, "login", "/board")
+	code, state = idp.approve(t, authURL, "alice")
+	res, err := s.OIDCCallback(ctx, meta("10.0.0.1"), code, state, bind, nil)
 	if err != nil || res.Session == nil || res.Session.User.ID != admin.User.ID || res.Next != "/board" {
 		t.Fatalf("login: %v %+v", err, res)
 	}
@@ -150,16 +170,16 @@ func TestOIDCExplicitLinkingAndLogin(t *testing.T) {
 	inv, _ := s.CreateInvite(ctx, meta("10.0.0.1"), ap, "bob@example.com")
 	bob, _ := s.RedeemInvite(ctx, meta("10.0.0.2"), inv.Token, "Bob", pw)
 	bp, _ := s.Authenticate(ctx, bob.Secret)
-	authURL, _ = s.OIDCStart(ctx, &bp, "link", "/")
+	authURL, bind, _ = s.OIDCStart(ctx, &bp, "link", "/")
 	code, state = idp.approve(t, authURL, "alice")
-	if _, err := s.OIDCCallback(ctx, meta("10.0.0.2"), code, state); !errors.Is(err, identity.ErrOIDCAlreadyLinked) {
+	if _, err := s.OIDCCallback(ctx, meta("10.0.0.2"), code, state, bind, &bp); !errors.Is(err, identity.ErrOIDCAlreadyLinked) {
 		t.Fatalf("double link: %v", err)
 	}
 
 	// Linking needs a recent sign-in.
 	_, _ = d.Owner.Exec(ctx, `UPDATE sessions SET recent_auth_at = now() - interval '11 minutes'`)
 	stale, _ := s.Authenticate(ctx, admin.Secret)
-	if _, err := s.OIDCStart(ctx, &stale, "link", "/"); !errors.Is(err, identity.ErrRecentAuthRequired) {
+	if _, _, err := s.OIDCStart(ctx, &stale, "link", "/"); !errors.Is(err, identity.ErrRecentAuthRequired) {
 		t.Fatalf("stale link: %v", err)
 	}
 }
@@ -175,9 +195,9 @@ func TestOIDCRejectsForgedTokens(t *testing.T) {
 	try := func(tamper func()) error {
 		idp.audience, idp.issuer, idp.nonceOverride = "", "", ""
 		tamper()
-		authURL, _ := s.OIDCStart(ctx, nil, "login", "/")
+		authURL, bind, _ := s.OIDCStart(ctx, nil, "login", "/")
 		code, state := idp.approve(t, authURL, "alice")
-		_, err := s.OIDCCallback(ctx, meta("10.0.0.1"), code, state)
+		_, err := s.OIDCCallback(ctx, meta("10.0.0.1"), code, state, bind, nil)
 		return err
 	}
 	if err := try(func() {}); err != nil {
@@ -193,19 +213,23 @@ func TestOIDCRejectsForgedTokens(t *testing.T) {
 		}
 	}
 	// PKCE: a code redeemed with someone else's verifier fails at the IdP.
-	authURL, _ := s.OIDCStart(ctx, nil, "login", "/")
+	authURL, bind, _ := s.OIDCStart(ctx, nil, "login", "/")
 	u, _ := url.Parse(authURL)
 	q := u.Query()
 	q.Set("code_challenge", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	u.RawQuery = q.Encode()
 	code, state := idp.approve(t, u.String(), "alice")
-	if _, err := s.OIDCCallback(ctx, meta("10.0.0.1"), code, state); !errors.Is(err, identity.ErrOIDCFailed) {
+	if _, err := s.OIDCCallback(ctx, meta("10.0.0.1"), code, state, bind, nil); !errors.Is(err, identity.ErrOIDCFailed) {
 		t.Fatalf("PKCE mismatch accepted: %v", err)
 	}
 }
 
 func TestSafeNext(t *testing.T) {
-	for in, want := range map[string]string{"/board": "/board", "": "/", "//evil.example": "/", "https://evil.example": "/", "/\\evil": "/", "/a\r\nSet-Cookie: x": "/"} {
+	for in, want := range map[string]string{
+		"/board": "/board", "/orgs/a/board?view=1#x": "/orgs/a/board?view=1#x", "": "/",
+		"//evil.example": "/", "https://evil.example": "/", "/\\evil": "/", "/a\r\nSet-Cookie: x": "/",
+		"/\tevil": "/", "/ /evil": "/", "/%0d%0aX:y": "/%0d%0aX:y", "/\x00": "/", "javascript:alert(1)": "/", "/\u00a0x": "/\u00a0x",
+	} {
 		if got := identity.SafeNext(in); got != want {
 			t.Errorf("SafeNext(%q) = %q, want %q", in, got, want)
 		}

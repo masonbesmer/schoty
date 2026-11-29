@@ -1485,10 +1485,11 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description To the provider, or to /login?error=… on failure. */
+            /** @description To the provider (setting a short-lived browser-binding cookie), or to /login?error=… on failure. */
             302: {
                 headers: {
                     Location?: string;
+                    "Set-Cookie": components["headers"]["SetCookie"];
                     [name: string]: unknown;
                 };
                 content?: never;

@@ -2324,7 +2324,8 @@ type OidcStartResponseObject interface {
 }
 
 type OidcStart302ResponseHeaders struct {
-	Location *string
+	Location  *string
+	SetCookie *string
 }
 
 type OidcStart302Response struct {
@@ -2339,6 +2340,15 @@ func (response OidcStart302Response) VisitOidcStartResponse(w http.ResponseWrite
 				return fmt.Errorf("error styling response header Location: %w", err)
 			}
 			w.Header().Set("Location", v)
+		}
+	}
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
 		}
 	}
 	w.WriteHeader(302)

@@ -18,6 +18,7 @@ import (
 
 type metaKey struct{}
 type principalKey struct{}
+type oidcBindingKey struct{}
 
 // Security holds the request-boundary policy derived from configuration.
 type Security struct {
@@ -30,6 +31,20 @@ func (s Security) cookieName() string {
 		return "__Host-atlas_session" // Secure, host-only, Path=/ enforced by browsers
 	}
 	return "atlas_session"
+}
+
+func (s Security) oidcCookieName() string {
+	if s.BaseURL != nil && s.BaseURL.Scheme == "https" {
+		return "__Host-atlas_oidc"
+	}
+	return "atlas_oidc"
+}
+
+// oidcBindingCookie ties an OIDC flow to this browser. SameSite=Lax still sends it on the
+// provider's top-level redirect back to the callback.
+func (s Security) oidcBindingCookie(value string, maxAge time.Duration) string {
+	return (&http.Cookie{Name: s.oidcCookieName(), Value: value, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode,
+		Secure: s.BaseURL != nil && s.BaseURL.Scheme == "https", MaxAge: int(maxAge.Seconds())}).String()
 }
 
 func (s Security) origin() string {
@@ -114,6 +129,9 @@ func authenticate(sec Security, ids *identity.Service) func(http.Handler) http.H
 			if !strings.HasPrefix(r.URL.Path, "/api/") {
 				next.ServeHTTP(w, r.WithContext(ctx))
 				return
+			}
+			if c, err := r.Cookie(sec.oidcCookieName()); err == nil {
+				ctx = context.WithValue(ctx, oidcBindingKey{}, c.Value)
 			}
 			bearer := strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ")
 			unsafe := r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions

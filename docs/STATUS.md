@@ -160,6 +160,9 @@ G0 is **not passed**: OIDC (item 2) and the live GitHub test (item 6) remain. Bo
 - Security review of slice E found (1) native sessions started with a fresh recent-auth time regardless of the browser session, and (2) a signed-in GET to /auth/authorize issued a code silently. Fixed: migration 00003 carries recent-auth through the code; codes only from `POST /auth/authorize` after explicit consent (Origin-checked). Regression tests added; `make test-integration` exit 0.
 - Consequence: the native flow needs the web consent page at `/authorize` (P1-5) before the iOS app can use the product endpoints.
 
+### P1-2 fix — OIDC browser binding and redirect hardening (2026-11-29, lead agent)
+- Security review of slice F found (1) OIDC state not bound to the browser (login CSRF / identity-link CSRF) and (2) a bypassable open-redirect filter. Fixed: binding cookie + hash in the ceremony, link callbacks require the initiating user; `SafeNext` parses and rejects whitespace/control characters. Regression tests for both; `make test-integration` exit 0.
+
 ### P1-2 summary
 API-level identity is complete: guarded setup, passwords, invites, admin reset, browser sessions, TOTP + recovery, passkeys, native code flow, OIDC, audit, rate limits, revocation. Gate items still open: browser login UI and iOS sign-in against these endpoints (P1-5), real Authentik test.
 
