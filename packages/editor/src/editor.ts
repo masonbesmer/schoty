@@ -1,0 +1,92 @@
+import { Editor } from "@tiptap/core";
+import { BridgeError, parseRequest, type Event, type Format, type Response } from "./bridge.ts";
+import { DocumentError, fromEditorContent, toEditorContent, type RichTextDoc } from "./document.ts";
+import { atlasExtensions, isSafeHref } from "./schema.ts";
+
+export interface AtlasEditorOptions {
+  element?: HTMLElement;
+  doc?: RichTextDoc;
+  editable?: boolean;
+  onChange?: (doc: RichTextDoc) => void;
+}
+
+/** Creates an editor bound to the shared Atlas schema. Used by web and the mobile bundle. */
+export function createAtlasEditor(opts: AtlasEditorOptions = {}): Editor {
+  const editor = new Editor({
+    ...(opts.element ? { element: opts.element } : {}),
+    extensions: atlasExtensions(),
+    content: opts.doc ? toEditorContent(opts.doc) : { type: "doc", content: [{ type: "paragraph" }] },
+    editable: opts.editable ?? true,
+    onUpdate: ({ editor: e }) => opts.onChange?.(fromEditorContent(e.getJSON())),
+  });
+  return editor;
+}
+
+export function applyFormat(editor: Editor, format: Format): void {
+  const c = editor.chain().focus();
+  switch (format) {
+    case "bold": c.toggleBold().run(); break;
+    case "italic": c.toggleItalic().run(); break;
+    case "strike": c.toggleStrike().run(); break;
+    case "code": c.toggleCode().run(); break;
+    case "bulletList": c.toggleBulletList().run(); break;
+    case "orderedList": c.toggleOrderedList().run(); break;
+    case "taskList": c.toggleTaskList().run(); break;
+    case "blockquote": c.toggleBlockquote().run(); break;
+    case "codeBlock": c.toggleCodeBlock().run(); break;
+    case "heading1": c.toggleHeading({ level: 1 }).run(); break;
+    case "heading2": c.toggleHeading({ level: 2 }).run(); break;
+    case "heading3": c.toggleHeading({ level: 3 }).run(); break;
+  }
+}
+
+/**
+ * Handles one bridge request string and returns the response string. Pure with respect
+ * to the bridge transport, so it is unit-tested without WebKit.
+ */
+export function handleBridgeRequest(editor: Editor, raw: unknown): string {
+  let id: string | null = null;
+  try {
+    const req = parseRequest(raw);
+    id = req.id;
+    let res: Response = { v: 1, id, ok: true };
+    switch (req.cmd) {
+      case "setDocument":
+        editor.commands.setContent(toEditorContent(req.doc), { emitUpdate: false });
+        break;
+      case "getDocument":
+        res = { v: 1, id, ok: true, doc: fromEditorContent(editor.getJSON()) };
+        break;
+      case "focus":
+        editor.commands.focus();
+        break;
+      case "setEditable":
+        editor.setEditable(req.editable);
+        break;
+      case "format":
+        applyFormat(editor, req.format);
+        break;
+      case "insertMention":
+        editor.chain().focus().insertContent({ type: "mention", attrs: { id: req.userId, label: req.label } }).run();
+        break;
+      case "insertIssueRef":
+        editor.chain().focus().insertContent({ type: "issueRef", attrs: { id: req.issueId, key: req.key } }).run();
+        break;
+    }
+    return JSON.stringify(res);
+  } catch (e) {
+    const error = e instanceof BridgeError || e instanceof DocumentError ? e.message : "internal error";
+    return JSON.stringify({ v: 1, id, ok: false, error } satisfies Response);
+  }
+}
+
+/** Link clicks never navigate the editor; a safe href is handed to the host instead. */
+export function interceptLinks(root: HTMLElement, open: (e: Event & { type: "openLink" }) => void): void {
+  root.addEventListener("click", (ev) => {
+    const a = (ev.target as Element | null)?.closest?.("a");
+    if (!a) return;
+    ev.preventDefault();
+    const href = a.getAttribute("href");
+    if (isSafeHref(href)) open({ v: 1, type: "openLink", href });
+  });
+}

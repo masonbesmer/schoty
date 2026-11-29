@@ -1,0 +1,28 @@
+// Entry for the editor bundled into the iOS app (WKWebView). Loaded from the app
+// bundle only; talks to native exclusively through the validated bridge.
+import { createAtlasEditor, handleBridgeRequest, interceptLinks, type Event } from "../src/index.ts";
+
+interface WebKitWindow {
+  webkit?: { messageHandlers?: { atlasEditor?: { postMessage(body: string): void } } };
+}
+
+const post = (e: Event) => (window as unknown as WebKitWindow).webkit?.messageHandlers?.atlasEditor?.postMessage(JSON.stringify(e));
+const root = document.getElementById("editor") as HTMLElement;
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+const editor = createAtlasEditor({
+  element: root,
+  onChange: (doc) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => post({ v: 1, type: "change", doc }), 150);
+  },
+});
+interceptLinks(root, post);
+new ResizeObserver(() => post({ v: 1, type: "height", px: Math.ceil(document.documentElement.scrollHeight) })).observe(root);
+
+Object.defineProperty(window, "atlasEditor", {
+  value: Object.freeze({ receive: (raw: unknown) => handleBridgeRequest(editor, raw) }),
+  writable: false,
+  configurable: false,
+});
+post({ v: 1, type: "ready" });

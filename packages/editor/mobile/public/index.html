@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' atlas-attachment: https:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<style>
+  :root { color-scheme: light dark; font: -apple-system-body; -webkit-text-size-adjust: 100%; }
+  html, body { margin: 0; background: transparent; color: CanvasText; }
+  #editor .ProseMirror { outline: none; padding: 8px 0; min-height: 44px; word-wrap: break-word; }
+  #editor .ProseMirror p.is-empty:first-child::before { content: attr(data-placeholder); color: GrayText; float: left; height: 0; pointer-events: none; }
+  ul[data-type="taskList"] { list-style: none; padding-left: 0.2em; }
+  ul[data-type="taskList"] li { display: flex; gap: 0.5em; }
+  table { border-collapse: collapse; } td, th { border: 1px solid GrayText; padding: 4px 6px; }
+  pre { background: color-mix(in srgb, CanvasText 8%, transparent); padding: 8px; border-radius: 6px; overflow-x: auto; }
+  img { max-width: 100%; }
+  .mention, .issue-ref { color: LinkText; }
+  .atlas-unknown { display: inline-block; color: GrayText; font-style: italic; }
+  a { color: LinkText; }
+</style>
+</head>
+<body>
+<div id="editor" role="textbox" aria-multiline="true" aria-label="Rich text editor"></div>
+<script src="editor.js"></script>
+</body>
+</html>

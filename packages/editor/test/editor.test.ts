@@ -1,0 +1,99 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import type { Editor } from "@tiptap/core";
+import { createAtlasEditor, fromEditorContent, handleBridgeRequest, plainText, type RichTextDoc } from "../src/index.ts";
+
+const load = (path: string): RichTextDoc => JSON.parse(readFileSync(resolve(import.meta.dirname, path), "utf8")) as RichTextDoc;
+const rich = load("../fixtures/rich.json");
+const contractIssue = JSON.parse(readFileSync(resolve(import.meta.dirname, "../../api-contract/fixtures/issue.json"), "utf8")) as { description: RichTextDoc };
+
+let editor: Editor | undefined;
+afterEach(() => editor?.destroy());
+
+const call = (e: Editor, req: object | string) =>
+  JSON.parse(handleBridgeRequest(e, typeof req === "string" ? req : JSON.stringify(req))) as { ok: boolean; doc?: RichTextDoc; error?: string };
+
+describe("round trip", () => {
+  it.each([
+    ["rich fixture", rich],
+    ["API contract fixture", contractIssue.description],
+  ])("preserves every node, mark and unknown content: %s", (_, doc) => {
+    editor = createAtlasEditor({ doc });
+    expect(fromEditorContent(editor.getJSON())).toEqual(doc);
+  });
+
+  it("round-trips through the bridge (setDocument → getDocument)", () => {
+    editor = createAtlasEditor();
+    expect(call(editor, { v: 1, id: "a", cmd: "setDocument", doc: rich }).ok).toBe(true);
+    expect(call(editor, { v: 1, id: "b", cmd: "getDocument" }).doc).toEqual(rich);
+  });
+
+  it("rejects documents from a newer schema version instead of dropping content", () => {
+    editor = createAtlasEditor();
+    const res = call(editor, { v: 1, id: "a", cmd: "setDocument", doc: { ...rich, schemaVersion: 2 } });
+    expect(res).toMatchObject({ ok: false, error: "document is from a newer schema version" });
+  });
+
+  it("projects plain text for search", () => {
+    expect(plainText(rich)).toContain("Ping @Sam about ENG-12 and ship via docs");
+  });
+});
+
+describe("XSS and unsafe content", () => {
+  const para = (marks: object[], text = "x") => ({ type: "doc", schemaVersion: 1, content: [{ type: "paragraph", content: [{ type: "text", text, marks }] }] }) as RichTextDoc;
+
+  it.each(["javascript:alert(1)", "JAVASCRIPT:alert(1)", " javascript:alert(1)", "data:text/html,<script>alert(1)</script>", "vbscript:x", "/relative"])(
+    "drops link with href %s",
+    (href) => {
+      editor = createAtlasEditor({ doc: para([{ type: "link", attrs: { href } }]) });
+      expect(JSON.stringify(editor.getJSON())).not.toContain('"link"');
+      expect(editor.getHTML()).not.toMatch(/javascript|data:|vbscript/i);
+    },
+  );
+
+  it("neutralizes unsafe image sources", () => {
+    editor = createAtlasEditor({ doc: { type: "doc", schemaVersion: 1, content: [{ type: "image", attrs: { src: "javascript:alert(1)" } }] } });
+    expect(editor.getHTML()).not.toContain("javascript");
+  });
+
+  it("renders text content as text, never HTML", () => {
+    editor = createAtlasEditor({ doc: para([], '<img src=x onerror="alert(1)"><script>alert(1)</script>') });
+    expect(editor.view.dom.querySelector("img, script")).toBeNull();
+  });
+
+  it("does not execute or render HTML smuggled in unknown node attrs", () => {
+    const doc = { type: "doc", schemaVersion: 1, content: [{ type: "evil", attrs: { html: "<img src=x onerror=alert(1)>" } }] } as RichTextDoc;
+    editor = createAtlasEditor({ doc });
+    expect(editor.view.dom.querySelector("img")).toBeNull();
+    expect(fromEditorContent(editor.getJSON())).toEqual(doc);
+  });
+});
+
+describe("bridge rejects malicious messages", () => {
+  it.each([
+    ["non-string", { v: 1, id: "a", cmd: "getDocument" }],
+    ["malformed JSON", "{"],
+    ["wrong version", JSON.stringify({ v: 2, id: "a", cmd: "getDocument" })],
+    ["missing id", JSON.stringify({ v: 1, cmd: "getDocument" })],
+    ["id with script", JSON.stringify({ v: 1, id: "<script>", cmd: "getDocument" })],
+    ["unknown command", JSON.stringify({ v: 1, id: "a", cmd: "eval", code: "alert(1)" })],
+    ["prototype pollution", '{"v":1,"id":"a","cmd":"format","format":"bold","__proto__":{"polluted":true}}'.replace('"format":"bold"', '"format":"__proto__"')],
+    ["unknown format", JSON.stringify({ v: 1, id: "a", cmd: "format", format: "toggleHTML" })],
+    ["bad mention id", JSON.stringify({ v: 1, id: "a", cmd: "insertMention", userId: "1 OR 1=1", label: "x" })],
+    ["bad issue key", JSON.stringify({ v: 1, id: "a", cmd: "insertIssueRef", issueId: "0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11", key: "javascript:1" })],
+    ["oversized", JSON.stringify({ v: 1, id: "a", cmd: "getDocument", pad: "x".repeat(1_200_000) })],
+    ["deep document", JSON.stringify({ v: 1, id: "a", cmd: "setDocument", doc: { type: "doc", schemaVersion: 1, content: [nest(80)] } })],
+  ])("%s", (_, raw) => {
+    editor = createAtlasEditor();
+    const res = JSON.parse(handleBridgeRequest(editor, raw)) as { ok: boolean };
+    expect(res.ok).toBe(false);
+    expect(({} as Record<string, unknown>)["polluted"]).toBeUndefined();
+  });
+});
+
+function nest(depth: number): object {
+  let n: object = { type: "paragraph" };
+  for (let i = 0; i < depth; i++) n = { type: "blockquote", content: [n] };
+  return n;
+}
