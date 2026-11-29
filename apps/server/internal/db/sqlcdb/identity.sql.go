@@ -13,6 +13,38 @@ import (
 	"github.com/google/uuid"
 )
 
+const claimInvite = `-- name: ClaimInvite :one
+UPDATE invites SET redeemed_at = now() WHERE token_hash = $1 AND redeemed_at IS NULL AND revoked_at IS NULL AND expires_at > now() RETURNING id, token_hash, email_normalized, created_by, expires_at, redeemed_at, redeemed_user_id, revoked_at, created_at
+`
+
+func (q *Queries) ClaimInvite(ctx context.Context, tokenHash []byte) (Invite, error) {
+	row := q.db.QueryRow(ctx, claimInvite, tokenHash)
+	var i Invite
+	err := row.Scan(
+		&i.ID,
+		&i.TokenHash,
+		&i.EmailNormalized,
+		&i.CreatedBy,
+		&i.ExpiresAt,
+		&i.RedeemedAt,
+		&i.RedeemedUserID,
+		&i.RevokedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const claimPasswordReset = `-- name: ClaimPasswordReset :one
+UPDATE password_resets SET used_at = now() WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now() RETURNING user_id
+`
+
+func (q *Queries) ClaimPasswordReset(ctx context.Context, tokenHash []byte) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, claimPasswordReset, tokenHash)
+	var user_id uuid.UUID
+	err := row.Scan(&user_id)
+	return user_id, err
+}
+
 const completeMFA = `-- name: CompleteMFA :exec
 UPDATE sessions SET mfa_pending = false, recent_auth_at = now() WHERE id = $1 AND revoked_at IS NULL
 `
@@ -190,6 +222,60 @@ func (q *Queries) InsertAudit(ctx context.Context, arg InsertAuditParams) error 
 	return err
 }
 
+const insertInvite = `-- name: InsertInvite :one
+INSERT INTO invites (token_hash, email_normalized, created_by, expires_at) VALUES ($1, $2, $3, $4) RETURNING id, token_hash, email_normalized, created_by, expires_at, redeemed_at, redeemed_user_id, revoked_at, created_at
+`
+
+type InsertInviteParams struct {
+	TokenHash       []byte
+	EmailNormalized string
+	CreatedBy       uuid.UUID
+	ExpiresAt       time.Time
+}
+
+func (q *Queries) InsertInvite(ctx context.Context, arg InsertInviteParams) (Invite, error) {
+	row := q.db.QueryRow(ctx, insertInvite,
+		arg.TokenHash,
+		arg.EmailNormalized,
+		arg.CreatedBy,
+		arg.ExpiresAt,
+	)
+	var i Invite
+	err := row.Scan(
+		&i.ID,
+		&i.TokenHash,
+		&i.EmailNormalized,
+		&i.CreatedBy,
+		&i.ExpiresAt,
+		&i.RedeemedAt,
+		&i.RedeemedUserID,
+		&i.RevokedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const insertPasswordReset = `-- name: InsertPasswordReset :exec
+INSERT INTO password_resets (token_hash, user_id, created_by, expires_at) VALUES ($1, $2, $3, $4)
+`
+
+type InsertPasswordResetParams struct {
+	TokenHash []byte
+	UserID    uuid.UUID
+	CreatedBy uuid.UUID
+	ExpiresAt time.Time
+}
+
+func (q *Queries) InsertPasswordReset(ctx context.Context, arg InsertPasswordResetParams) error {
+	_, err := q.db.Exec(ctx, insertPasswordReset,
+		arg.TokenHash,
+		arg.UserID,
+		arg.CreatedBy,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
 const insertSession = `-- name: InsertSession :one
 INSERT INTO sessions (user_id, kind, secret_hash, mfa_pending, auth_method, client_label, idle_expires_at, absolute_expires_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, user_id, kind, secret_hash, mfa_pending, auth_method, client_label, created_at, last_seen_at, recent_auth_at, idle_expires_at, absolute_expires_at, revoked_at
@@ -297,6 +383,40 @@ func (q *Queries) InstanceSetupCompleted(ctx context.Context) (bool, error) {
 	return completed, err
 }
 
+const listOpenInvites = `-- name: ListOpenInvites :many
+SELECT id, token_hash, email_normalized, created_by, expires_at, redeemed_at, redeemed_user_id, revoked_at, created_at FROM invites WHERE redeemed_at IS NULL AND revoked_at IS NULL AND expires_at > now() ORDER BY created_at DESC LIMIT 200
+`
+
+func (q *Queries) ListOpenInvites(ctx context.Context) ([]Invite, error) {
+	rows, err := q.db.Query(ctx, listOpenInvites)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Invite
+	for rows.Next() {
+		var i Invite
+		if err := rows.Scan(
+			&i.ID,
+			&i.TokenHash,
+			&i.EmailNormalized,
+			&i.CreatedBy,
+			&i.ExpiresAt,
+			&i.RedeemedAt,
+			&i.RedeemedUserID,
+			&i.RevokedAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUserSessions = `-- name: ListUserSessions :many
 SELECT id, kind, auth_method, client_label, created_at, last_seen_at, absolute_expires_at
 FROM sessions WHERE user_id = $1 AND revoked_at IS NULL AND absolute_expires_at > now() AND idle_expires_at > now()
@@ -359,6 +479,18 @@ func (q *Queries) RevokeAllUserSessions(ctx context.Context, userID uuid.UUID) e
 	return err
 }
 
+const revokeInvite = `-- name: RevokeInvite :execrows
+UPDATE invites SET revoked_at = now() WHERE id = $1 AND redeemed_at IS NULL AND revoked_at IS NULL
+`
+
+func (q *Queries) RevokeInvite(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeInvite, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const revokeSession = `-- name: RevokeSession :execrows
 UPDATE sessions SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL
 `
@@ -374,6 +506,20 @@ func (q *Queries) RevokeSession(ctx context.Context, arg RevokeSessionParams) (i
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setInviteUser = `-- name: SetInviteUser :exec
+UPDATE invites SET redeemed_user_id = $2 WHERE id = $1
+`
+
+type SetInviteUserParams struct {
+	ID             uuid.UUID
+	RedeemedUserID *uuid.UUID
+}
+
+func (q *Queries) SetInviteUser(ctx context.Context, arg SetInviteUserParams) error {
+	_, err := q.db.Exec(ctx, setInviteUser, arg.ID, arg.RedeemedUserID)
+	return err
 }
 
 const touchSession = `-- name: TouchSession :exec

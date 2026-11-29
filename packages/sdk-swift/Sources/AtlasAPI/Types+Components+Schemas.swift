@@ -255,6 +255,169 @@ extension Components {
                 case current
             }
         }
+        /// - Remark: Generated from `#/components/schemas/CreateInviteRequest`.
+        public struct CreateInviteRequest: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/CreateInviteRequest/email`.
+            public var email: Swift.String
+            /// Creates a new `CreateInviteRequest`.
+            ///
+            /// - Parameters:
+            ///   - email:
+            public init(email: Swift.String) {
+                self.email = email
+            }
+            public enum CodingKeys: String, CodingKey {
+                case email
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/Invite`.
+        public struct Invite: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Invite/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Invite/email`.
+            public var email: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Invite/expiresAt`.
+            public var expiresAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/Invite/createdAt`.
+            public var createdAt: Foundation.Date
+            /// Creates a new `Invite`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - email:
+            ///   - expiresAt:
+            ///   - createdAt:
+            public init(
+                id: Swift.String,
+                email: Swift.String,
+                expiresAt: Foundation.Date,
+                createdAt: Foundation.Date
+            ) {
+                self.id = id
+                self.email = email
+                self.expiresAt = expiresAt
+                self.createdAt = createdAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case email
+                case expiresAt
+                case createdAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/CreatedInvite`.
+        public struct CreatedInvite: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/CreatedInvite/invite`.
+            public var invite: Components.Schemas.Invite
+            /// - Remark: Generated from `#/components/schemas/CreatedInvite/token`.
+            public var token: Swift.String
+            /// Creates a new `CreatedInvite`.
+            ///
+            /// - Parameters:
+            ///   - invite:
+            ///   - token:
+            public init(
+                invite: Components.Schemas.Invite,
+                token: Swift.String
+            ) {
+                self.invite = invite
+                self.token = token
+            }
+            public enum CodingKeys: String, CodingKey {
+                case invite
+                case token
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/InviteList`.
+        public struct InviteList: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/InviteList/items`.
+            public var items: [Components.Schemas.Invite]
+            /// Creates a new `InviteList`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            public init(items: [Components.Schemas.Invite]) {
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/OneTimeToken`.
+        public struct OneTimeToken: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/OneTimeToken/token`.
+            public var token: Swift.String
+            /// - Remark: Generated from `#/components/schemas/OneTimeToken/expiresAt`.
+            public var expiresAt: Foundation.Date
+            /// Creates a new `OneTimeToken`.
+            ///
+            /// - Parameters:
+            ///   - token:
+            ///   - expiresAt:
+            public init(
+                token: Swift.String,
+                expiresAt: Foundation.Date
+            ) {
+                self.token = token
+                self.expiresAt = expiresAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case token
+                case expiresAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/RedeemInviteRequest`.
+        public struct RedeemInviteRequest: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RedeemInviteRequest/token`.
+            public var token: Swift.String
+            /// - Remark: Generated from `#/components/schemas/RedeemInviteRequest/displayName`.
+            public var displayName: Swift.String
+            /// - Remark: Generated from `#/components/schemas/RedeemInviteRequest/password`.
+            public var password: Swift.String
+            /// Creates a new `RedeemInviteRequest`.
+            ///
+            /// - Parameters:
+            ///   - token:
+            ///   - displayName:
+            ///   - password:
+            public init(
+                token: Swift.String,
+                displayName: Swift.String,
+                password: Swift.String
+            ) {
+                self.token = token
+                self.displayName = displayName
+                self.password = password
+            }
+            public enum CodingKeys: String, CodingKey {
+                case token
+                case displayName
+                case password
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ResetPasswordRequest`.
+        public struct ResetPasswordRequest: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ResetPasswordRequest/token`.
+            public var token: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ResetPasswordRequest/password`.
+            public var password: Swift.String
+            /// Creates a new `ResetPasswordRequest`.
+            ///
+            /// - Parameters:
+            ///   - token:
+            ///   - password:
+            public init(
+                token: Swift.String,
+                password: Swift.String
+            ) {
+                self.token = token
+                self.password = password
+            }
+            public enum CodingKeys: String, CodingKey {
+                case token
+                case password
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/Readiness`.
         public struct Readiness: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/Readiness/status`.

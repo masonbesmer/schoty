@@ -132,6 +132,92 @@ paths:
       responses:
         "204": { description: Session revoked. }
         default: { $ref: "#/components/responses/Problem" }
+  /admin/invites:
+    get:
+      operationId: listInvites
+      tags: [admin]
+      responses:
+        "200":
+          description: Open invitations (tokens are never returned again).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InviteList" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createInvite
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateInviteRequest" }
+      responses:
+        "201":
+          description: Invitation created; `token` is shown only in this response.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CreatedInvite" }
+        default: { $ref: "#/components/responses/Problem" }
+  /admin/invites/{invite}:
+    delete:
+      operationId: revokeInvite
+      tags: [admin]
+      parameters:
+        - name: invite
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204": { description: Revoked. }
+        default: { $ref: "#/components/responses/Problem" }
+  /admin/users/{user}/password-reset:
+    post:
+      operationId: createPasswordReset
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "201":
+          description: One-time reset token (24 h). Hand it to the user out of band.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OneTimeToken" }
+        default: { $ref: "#/components/responses/Problem" }
+  /invites/redeem:
+    post:
+      operationId: redeemInvite
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RedeemInviteRequest" }
+      responses:
+        "201":
+          description: Account created and signed in.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SetCookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        default: { $ref: "#/components/responses/Problem" }
+  /auth/password-reset:
+    post:
+      operationId: resetPassword
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResetPasswordRequest" }
+      responses:
+        "204": { description: Password changed; all sessions signed out. }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/issues:
     parameters:
       - $ref: "#/components/parameters/Org"
@@ -294,6 +380,51 @@ components:
         lastSeenAt: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time }
         current: { type: boolean }
+    CreateInviteRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, maxLength: 320 }
+    Invite:
+      type: object
+      required: [id, email, expiresAt, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        expiresAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+    CreatedInvite:
+      type: object
+      required: [invite, token]
+      properties:
+        invite: { $ref: "#/components/schemas/Invite" }
+        token: { type: string }
+    InviteList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Invite" }
+    OneTimeToken:
+      type: object
+      required: [token, expiresAt]
+      properties:
+        token: { type: string }
+        expiresAt: { type: string, format: date-time }
+    RedeemInviteRequest:
+      type: object
+      required: [token, displayName, password]
+      properties:
+        token: { type: string, maxLength: 100 }
+        displayName: { type: string, minLength: 1, maxLength: 200 }
+        password: { type: string, minLength: 12, maxLength: 256 }
+    ResetPasswordRequest:
+      type: object
+      required: [token, password]
+      properties:
+        token: { type: string, maxLength: 100 }
+        password: { type: string, minLength: 12, maxLength: 256 }
     Readiness:
       type: object
       required: [status, checks]

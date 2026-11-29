@@ -159,6 +159,12 @@ func (h *handlers) identityProblem(ctx context.Context, err error) (int, api.Pro
 		return 401, h.prob(ctx, 401, "invalid_credentials", "Incorrect email or password.")
 	case errors.Is(err, identity.ErrRateLimited):
 		return 429, h.prob(ctx, 429, "rate_limited", "Too many attempts. Try again in a minute.")
+	case errors.Is(err, identity.ErrForbidden):
+		return 403, h.prob(ctx, 403, "forbidden", "You don't have permission to do that.")
+	case errors.Is(err, identity.ErrInvalidToken):
+		return 400, h.prob(ctx, 400, "invalid_token", "This link is invalid, already used, or expired.")
+	case errors.Is(err, identity.ErrEmailTaken):
+		return 409, h.prob(ctx, 409, "email_taken", "An account with this email already exists.")
 	case errors.Is(err, identity.ErrNotFound):
 		return 404, h.prob(ctx, 404, "not_found", "Not found.")
 	default:

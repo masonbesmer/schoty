@@ -129,4 +129,9 @@ G0 is **not passed**: OIDC (item 2) and the live GitHub test (item 6) remain. Bo
 - CSRF: every non-bearer unsafe `/api` request must carry this instance's Origin (also blocks login CSRF). `X-Forwarded-For` honored only from configured trusted proxies.
 - Tests: `make test-integration` exit 0 (service + HTTP flows incl. CSRF, 401/403/409/422, cookie attributes, audit has no secrets, app role cannot delete audit rows); unit tests for client IP.
 
+### P1-2 slice B — invitations, admin-assisted reset (2026-11-29, lead agent)
+- Admin-only invites bound to one email, 7 d, single use (8 concurrent redemptions → 1 account), revocable, token shown once and stored hashed; redeeming creates the account and signs in. No mail server needed (copy link).
+- Admin-issued password reset (24 h, single use) signs the user out everywhere and does not remove second factors.
+- `make test-integration` exit 0; clients regenerated, `check-generated` clean. Org membership on invite redemption lands with P1-3.
+
 Commands that currently fail by design: `make verify` (test-e2e, test-restore not implemented). CI workflow never executed (no remote).

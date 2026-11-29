@@ -38,6 +38,24 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /me/sessions/{session}`.
     /// - Remark: Generated from `#/paths//me/sessions/{session}/delete(revokeMySession)`.
     func revokeMySession(_ input: Operations.RevokeMySession.Input) async throws -> Operations.RevokeMySession.Output
+    /// - Remark: HTTP `GET /admin/invites`.
+    /// - Remark: Generated from `#/paths//admin/invites/get(listInvites)`.
+    func listInvites(_ input: Operations.ListInvites.Input) async throws -> Operations.ListInvites.Output
+    /// - Remark: HTTP `POST /admin/invites`.
+    /// - Remark: Generated from `#/paths//admin/invites/post(createInvite)`.
+    func createInvite(_ input: Operations.CreateInvite.Input) async throws -> Operations.CreateInvite.Output
+    /// - Remark: HTTP `DELETE /admin/invites/{invite}`.
+    /// - Remark: Generated from `#/paths//admin/invites/{invite}/delete(revokeInvite)`.
+    func revokeInvite(_ input: Operations.RevokeInvite.Input) async throws -> Operations.RevokeInvite.Output
+    /// - Remark: HTTP `POST /admin/users/{user}/password-reset`.
+    /// - Remark: Generated from `#/paths//admin/users/{user}/password-reset/post(createPasswordReset)`.
+    func createPasswordReset(_ input: Operations.CreatePasswordReset.Input) async throws -> Operations.CreatePasswordReset.Output
+    /// - Remark: HTTP `POST /invites/redeem`.
+    /// - Remark: Generated from `#/paths//invites/redeem/post(redeemInvite)`.
+    func redeemInvite(_ input: Operations.RedeemInvite.Input) async throws -> Operations.RedeemInvite.Output
+    /// - Remark: HTTP `POST /auth/password-reset`.
+    /// - Remark: Generated from `#/paths//auth/password-reset/post(resetPassword)`.
+    func resetPassword(_ input: Operations.ResetPassword.Input) async throws -> Operations.ResetPassword.Output
     /// - Remark: HTTP `GET /orgs/{org}/issues`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/get(listIssues)`.
     func listIssues(_ input: Operations.ListIssues.Input) async throws -> Operations.ListIssues.Output
@@ -114,6 +132,66 @@ extension APIProtocol {
         try await revokeMySession(Operations.RevokeMySession.Input(
             path: path,
             headers: headers
+        ))
+    }
+    /// - Remark: HTTP `GET /admin/invites`.
+    /// - Remark: Generated from `#/paths//admin/invites/get(listInvites)`.
+    public func listInvites(headers: Operations.ListInvites.Input.Headers = .init()) async throws -> Operations.ListInvites.Output {
+        try await listInvites(Operations.ListInvites.Input(headers: headers))
+    }
+    /// - Remark: HTTP `POST /admin/invites`.
+    /// - Remark: Generated from `#/paths//admin/invites/post(createInvite)`.
+    public func createInvite(
+        headers: Operations.CreateInvite.Input.Headers = .init(),
+        body: Operations.CreateInvite.Input.Body
+    ) async throws -> Operations.CreateInvite.Output {
+        try await createInvite(Operations.CreateInvite.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `DELETE /admin/invites/{invite}`.
+    /// - Remark: Generated from `#/paths//admin/invites/{invite}/delete(revokeInvite)`.
+    public func revokeInvite(
+        path: Operations.RevokeInvite.Input.Path,
+        headers: Operations.RevokeInvite.Input.Headers = .init()
+    ) async throws -> Operations.RevokeInvite.Output {
+        try await revokeInvite(Operations.RevokeInvite.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `POST /admin/users/{user}/password-reset`.
+    /// - Remark: Generated from `#/paths//admin/users/{user}/password-reset/post(createPasswordReset)`.
+    public func createPasswordReset(
+        path: Operations.CreatePasswordReset.Input.Path,
+        headers: Operations.CreatePasswordReset.Input.Headers = .init()
+    ) async throws -> Operations.CreatePasswordReset.Output {
+        try await createPasswordReset(Operations.CreatePasswordReset.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `POST /invites/redeem`.
+    /// - Remark: Generated from `#/paths//invites/redeem/post(redeemInvite)`.
+    public func redeemInvite(
+        headers: Operations.RedeemInvite.Input.Headers = .init(),
+        body: Operations.RedeemInvite.Input.Body
+    ) async throws -> Operations.RedeemInvite.Output {
+        try await redeemInvite(Operations.RedeemInvite.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `POST /auth/password-reset`.
+    /// - Remark: Generated from `#/paths//auth/password-reset/post(resetPassword)`.
+    public func resetPassword(
+        headers: Operations.ResetPassword.Input.Headers = .init(),
+        body: Operations.ResetPassword.Input.Body
+    ) async throws -> Operations.ResetPassword.Output {
+        try await resetPassword(Operations.ResetPassword.Input(
+            headers: headers,
+            body: body
         ))
     }
     /// - Remark: HTTP `GET /orgs/{org}/issues`.

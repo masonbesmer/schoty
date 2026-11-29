@@ -1,0 +1,187 @@
+package identity
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"atlas/internal/db/sqlcdb"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+var (
+	ErrForbidden    = errors.New("identity: not allowed")
+	ErrInvalidToken = errors.New("identity: invalid, used or expired link")
+)
+
+const (
+	InviteTTL        = 7 * 24 * time.Hour
+	PasswordResetTTL = 24 * time.Hour
+)
+
+// requireAdmin re-reads the caller so revoked admin rights take effect immediately.
+func (s *Service) requireAdmin(ctx context.Context, p Principal) error {
+	u, err := s.q.GetUser(ctx, p.UserID)
+	if err != nil {
+		return err
+	}
+	if !u.IsInstanceAdmin || u.Status != "active" {
+		return ErrForbidden
+	}
+	return nil
+}
+
+type InviteResult struct {
+	Invite sqlcdb.Invite
+	Token  string // shown once; only the hash is stored
+}
+
+// CreateInvite issues a single-use invitation bound to one email address. Delivery is
+// manual (copy the link); Atlas needs no mail server. Org grants attach in P1-3.
+func (s *Service) CreateInvite(ctx context.Context, m Meta, p Principal, email string) (InviteResult, error) {
+	if err := s.requireAdmin(ctx, p); err != nil {
+		return InviteResult{}, err
+	}
+	_, normalized, err := NormalizeEmail(email)
+	if err != nil {
+		return InviteResult{}, err
+	}
+	if _, err := s.q.GetUserByEmail(ctx, normalized); err == nil {
+		return InviteResult{}, ErrEmailTaken
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return InviteResult{}, err
+	}
+	token, hash := NewSecret()
+	var inv sqlcdb.Invite
+	err = s.tx(ctx, func(q *sqlcdb.Queries) error {
+		var err error
+		if inv, err = q.InsertInvite(ctx, sqlcdb.InsertInviteParams{TokenHash: hash, EmailNormalized: normalized, CreatedBy: p.UserID, ExpiresAt: s.now().Add(InviteTTL)}); err != nil {
+			return err
+		}
+		return s.audit(ctx, q, m, &p.UserID, "invite.created", "invite", inv.ID.String(), nil)
+	})
+	return InviteResult{Invite: inv, Token: token}, err
+}
+
+func (s *Service) Invites(ctx context.Context, p Principal) ([]sqlcdb.Invite, error) {
+	if err := s.requireAdmin(ctx, p); err != nil {
+		return nil, err
+	}
+	return s.q.ListOpenInvites(ctx)
+}
+
+func (s *Service) RevokeInvite(ctx context.Context, m Meta, p Principal, id uuid.UUID) error {
+	if err := s.requireAdmin(ctx, p); err != nil {
+		return err
+	}
+	return s.tx(ctx, func(q *sqlcdb.Queries) error {
+		n, err := q.RevokeInvite(ctx, id)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return ErrNotFound
+		}
+		return s.audit(ctx, q, m, &p.UserID, "invite.revoked", "invite", id.String(), nil)
+	})
+}
+
+// RedeemInvite creates the invited account (email fixed by the invite) and signs it in.
+func (s *Service) RedeemInvite(ctx context.Context, m Meta, token, name, password string) (SessionResult, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || len([]rune(name)) > 200 {
+		return SessionResult{}, ErrInvalidName
+	}
+	if err := ValidatePassword(password); err != nil {
+		return SessionResult{}, err
+	}
+	if len(token) > 100 {
+		return SessionResult{}, ErrInvalidToken
+	}
+	hash, err := HashPassword(password)
+	if err != nil {
+		return SessionResult{}, err
+	}
+	var res SessionResult
+	err = s.tx(ctx, func(q *sqlcdb.Queries) error {
+		inv, err := q.ClaimInvite(ctx, HashSecret(token)) // row-level single use
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrInvalidToken
+		} else if err != nil {
+			return err
+		}
+		u, err := q.InsertUser(ctx, sqlcdb.InsertUserParams{Email: inv.EmailNormalized, EmailNormalized: inv.EmailNormalized, DisplayName: name, WebauthnHandle: randomHandle()})
+		var pe *pgconn.PgError
+		if errors.As(err, &pe) && pe.Code == "23505" {
+			return ErrEmailTaken
+		} else if err != nil {
+			return err
+		}
+		if err := q.SetInviteUser(ctx, sqlcdb.SetInviteUserParams{ID: inv.ID, RedeemedUserID: &u.ID}); err != nil {
+			return err
+		}
+		if err := q.UpsertPassword(ctx, sqlcdb.UpsertPasswordParams{UserID: u.ID, Hash: hash}); err != nil {
+			return err
+		}
+		if res, err = s.newBrowserSession(ctx, q, u, "invite", false, m); err != nil {
+			return err
+		}
+		return s.audit(ctx, q, m, &u.ID, "invite.redeemed", "invite", inv.ID.String(), nil)
+	})
+	return res, err
+}
+
+// CreatePasswordReset is the owner-assisted recovery path (docs/03): an admin issues a
+// one-time link. It never disables TOTP or passkeys, so it cannot bypass a second factor.
+func (s *Service) CreatePasswordReset(ctx context.Context, m Meta, p Principal, user uuid.UUID) (string, time.Time, error) {
+	if err := s.requireAdmin(ctx, p); err != nil {
+		return "", time.Time{}, err
+	}
+	if _, err := s.q.GetUser(ctx, user); errors.Is(err, pgx.ErrNoRows) {
+		return "", time.Time{}, ErrNotFound
+	} else if err != nil {
+		return "", time.Time{}, err
+	}
+	token, hash := NewSecret()
+	exp := s.now().Add(PasswordResetTTL)
+	err := s.tx(ctx, func(q *sqlcdb.Queries) error {
+		if err := q.InsertPasswordReset(ctx, sqlcdb.InsertPasswordResetParams{TokenHash: hash, UserID: user, CreatedBy: p.UserID, ExpiresAt: exp}); err != nil {
+			return err
+		}
+		return s.audit(ctx, q, m, &p.UserID, "password.reset_issued", "user", user.String(), nil)
+	})
+	return token, exp, err
+}
+
+// ResetPassword sets a new password and signs the account out everywhere.
+func (s *Service) ResetPassword(ctx context.Context, m Meta, token, password string) error {
+	if err := ValidatePassword(password); err != nil {
+		return err
+	}
+	if len(token) > 100 {
+		return ErrInvalidToken
+	}
+	hash, err := HashPassword(password)
+	if err != nil {
+		return err
+	}
+	return s.tx(ctx, func(q *sqlcdb.Queries) error {
+		user, err := q.ClaimPasswordReset(ctx, HashSecret(token))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrInvalidToken
+		} else if err != nil {
+			return err
+		}
+		if err := q.UpsertPassword(ctx, sqlcdb.UpsertPasswordParams{UserID: user, Hash: hash}); err != nil {
+			return err
+		}
+		if err := q.RevokeAllUserSessions(ctx, user); err != nil {
+			return err
+		}
+		return s.audit(ctx, q, m, &user, "password.reset", "user", user.String(), nil)
+	})
+}

@@ -62,3 +62,24 @@ ORDER BY last_seen_at DESC LIMIT 100;
 -- name: InsertAudit :exec
 INSERT INTO audit_events (actor_user_id, org_id, action, target_type, target_id, client_ip, request_id, details)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
+
+-- name: InsertInvite :one
+INSERT INTO invites (token_hash, email_normalized, created_by, expires_at) VALUES ($1, $2, $3, $4) RETURNING *;
+
+-- name: ListOpenInvites :many
+SELECT * FROM invites WHERE redeemed_at IS NULL AND revoked_at IS NULL AND expires_at > now() ORDER BY created_at DESC LIMIT 200;
+
+-- name: RevokeInvite :execrows
+UPDATE invites SET revoked_at = now() WHERE id = $1 AND redeemed_at IS NULL AND revoked_at IS NULL;
+
+-- name: ClaimInvite :one
+UPDATE invites SET redeemed_at = now() WHERE token_hash = $1 AND redeemed_at IS NULL AND revoked_at IS NULL AND expires_at > now() RETURNING *;
+
+-- name: SetInviteUser :exec
+UPDATE invites SET redeemed_user_id = $2 WHERE id = $1;
+
+-- name: InsertPasswordReset :exec
+INSERT INTO password_resets (token_hash, user_id, created_by, expires_at) VALUES ($1, $2, $3, $4);
+
+-- name: ClaimPasswordReset :one
+UPDATE password_resets SET used_at = now() WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now() RETURNING user_id;
