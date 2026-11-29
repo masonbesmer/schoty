@@ -63,6 +63,9 @@ Next: P0-2 monorepo skeleton.
 - `make test-ios` → exit 0: regen diff clean, unsigned device build, simulator build, AtlasTests (Swift Testing: 3 tests, 9 cases) + AtlasUITests (2 XCUITests) pass on iPhone Duo simulator (iOS 27.2).
 - Posture proof on Duo simulator with public SDK APIs (ADR 0003): closed → single; open → side-by-side at division region; partial 100° → side-by-side (vertical hinge) / stacked (rotated, horizontal hinge); draft kept across all. `UIHinge.angle` observed in radians. Screenshots: docs/evidence/p0-4/.
 - Blocked: physical Duo install (needs operator authorization to sign/install; device is connected, paired, Developer Mode on). iOS 26 runtime missing (fallback compile-only). M14/M15 remain open.
+- **Update 2026-11-29 — physical device (operator authorized install):** signed with the operator's development team via git-ignored `Config/Signing.local.xcconfig` (bundle `dev.atlas.local.atlas`), installed and launched with `xcrun devicectl device install app` / `process launch` → ok. `xcodebuild test` on the iPhone Duo (iOS 27.3) → **TEST SUCCEEDED**: all AtlasTests suites (incl. real WebKit editor round trip) and 3 XCUITests.
+- Manual posture tour (`TEST_RUNNER_ATLAS_MANUAL_POSTURE=1`, `ManualPostureTourUITests`, operator folding the device) → passed in 67 s: observed `closed/single` → `partiallyOpen/sideBySide` → `fullyOpen/sideBySide`; editor draft typed while closed was still present at the end. Hardware confirms `UIHinge.angle` in radians (3.14 when flat). Screenshots: docs/evidence/p0-4-device/ (the partial-fold frame was captured mid-display-switch and came out black, so it was dropped).
+- Not yet observed on hardware: `stacked` layout (partial fold with horizontal hinge), rotation, large Dynamic Type, VoiceOver. Those belong to P4-5 acceptance.
 
 Next: P0-7 database tenancy/outbox/rank POC, P0-6 editor proof.
 
@@ -92,12 +95,12 @@ Next: P0-5 native auth/passkey POC, P0-8 GitHub fixtures, then G0 review.
 |---|---|
 | 1 OpenAPI → Go/TS/Swift | **Pass** (ADR 0002) |
 | 2 Native browser auth, passkeys, OIDC, LAN TLS | **Partial**: PKCE/code/refresh core pass; passkey/OIDC/LAN TLS **blocked** on operator CA/hostname approval |
-| 3 iOS 26 target + Xcode 27.2 SDK + Duo arrangements | **Pass on simulator** (ADR 0003); physical Duo **blocked** on install authorization; iOS 26 runtime missing (compile-only) |
+| 3 iOS 26 target + Xcode 27.2 SDK + Duo arrangements | **Pass on simulator and physical Duo** (closed/partial/open, draft kept; ADR 0003). Stacked layout not yet seen on hardware; iOS 26 runtime missing (compile-only) |
 | 4 Editor round trip + secure bridge + fold/keyboard | **Pass on simulator** (ADR 0005) |
 | 5 Tenant isolation, outbox, rank, jobs | **Pass** (ADR 0004) |
 | 6 GitHub contract | **Fixtures pass**; live test **blocked** (no credentials) |
 | 7 Backup consistency, resource target | Not started (P5-3/P5-4 scope; perf smoke only) |
 
-G0 is **not passed**: items 2, 3 (device) and 6 (live) need operator action or an operator-reviewed alternative. Per docs/10, backend/web work that does not depend on them may continue (P1-1, P1-3, P1-4).
+G0 is **not passed**: items 2 and 6 (live) need operator action or an operator-reviewed alternative. Per docs/10, backend/web work that does not depend on them may continue (P1-1, P1-3, P1-4).
 
 Commands that currently fail by design: `make verify` (test-e2e, compose-smoke, test-restore not implemented). CI workflow never executed (no remote).

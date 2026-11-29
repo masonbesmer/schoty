@@ -1,5 +1,5 @@
 # ADR 0003 — iPhone Duo adaptive layout and posture APIs
-Status: accepted for simulator; physical-device confirmation pending (2026-11-29). Evidence: P0-4 in docs/STATUS.md, screenshots in docs/evidence/p0-4/.
+Status: accepted; confirmed on simulator and physical iPhone Duo (iOS 27.3) for closed, partially open and fully open (2026-11-29). Evidence: P0-4 in docs/STATUS.md, screenshots in docs/evidence/p0-4/.
 
 ## Context
 docs/07-ios.md requires public SDK posture/arrangement APIs, availability-gated, with an iOS 26 fallback, and forbids guessing symbols or inferring hinge angle from sensors.
@@ -30,6 +30,6 @@ SwiftUI in this SDK exposes no arrangement/hinge API.
 - A draft typed while closed was still present after unfolding and partial folding.
 
 ## Unverified / blocked
-- Physical iPhone Duo: install requires operator signing authorization (not yet given). Until then Duo support is **not** claimed (M15).
+- Physical iPhone Duo: closed/partial/open verified with `ManualPostureTourUITests` (operator folding); radians confirmed (3.14 flat). Stacked (horizontal-hinge) layout, rotation and accessibility checks on hardware are still open for M15/P4-5.
 - iOS 26.0 simulator runtime not installed: fallback is compile-verified only.
 - Xcode does not write a project-level `Package.resolved` because all remote packages arrive via the local `AtlasAPI` package; versions are pinned `exact` in `packages/sdk-swift/Package.swift` and its committed `Package.resolved` (same 4 packages Xcode resolved).

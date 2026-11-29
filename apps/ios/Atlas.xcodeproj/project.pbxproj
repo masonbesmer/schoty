@@ -14,6 +14,7 @@
 		753E0B3DB69AB1F5DBA2CE10 /* AtlasApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53D95C47CFD8390F8E96CF3A /* AtlasApp.swift */; };
 		7B2E8DE207DF814FC1D0B524 /* LayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C1BEA520FB18A1E45D878EF /* LayoutTests.swift */; };
 		87F715F998FAC7907206BCB9 /* AdaptivePanes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97503D64B9B2579483B472F6 /* AdaptivePanes.swift */; };
+		928C4903ADA528CB1FF85B88 /* ManualPostureTourUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E800BCF4B61CE22AA88A5E4 /* ManualPostureTourUITests.swift */; };
 		D320EA229911177B1C5492F4 /* PostureObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7E18BED57A9A0B25F09B11B /* PostureObserver.swift */; };
 		DBA85B16C3757CCEB707AC66 /* LaunchUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2974F1D732C02AF6EB98A4 /* LaunchUITests.swift */; };
 		EBD660347EDFA4B5AC2AC8F7 /* RichTextEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 283103BB619E4088745469AA /* RichTextEditor.swift */; };
@@ -41,6 +42,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		1E800BCF4B61CE22AA88A5E4 /* ManualPostureTourUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManualPostureTourUITests.swift; sourceTree = "<group>"; };
 		283103BB619E4088745469AA /* RichTextEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RichTextEditor.swift; sourceTree = "<group>"; };
 		413A56C9FFE04C7BBD65B964 /* Atlas.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Atlas.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		44D521D1006F9F019F9F9AD5 /* ServerHealthModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerHealthModel.swift; sourceTree = "<group>"; };
@@ -115,6 +117,7 @@
 			isa = PBXGroup;
 			children = (
 				AA2974F1D732C02AF6EB98A4 /* LaunchUITests.swift */,
+				1E800BCF4B61CE22AA88A5E4 /* ManualPostureTourUITests.swift */,
 			);
 			path = UITests;
 			sourceTree = "<group>";
@@ -357,6 +360,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				DBA85B16C3757CCEB707AC66 /* LaunchUITests.swift in Sources */,
+				928C4903ADA528CB1FF85B88 /* ManualPostureTourUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
