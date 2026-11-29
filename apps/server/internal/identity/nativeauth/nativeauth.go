@@ -40,21 +40,24 @@ type CodeGrant struct {
 
 // Store persists hashed codes and refresh tokens. TakeCode must atomically delete and
 // return (single use under concurrency). RotateRefresh must atomically mark old as used
-// and insert new; if old was already used it must revoke the whole family and return
-// ErrTokenReuse.
+// and insert new expiring at min(now+idle, family deadline); it returns ErrNotFound for
+// unknown, expired, revoked or past-deadline tokens, and if old was already used it must
+// revoke the whole family and return ErrTokenReuse. The family deadline is fixed when the
+// family is created and never extended (absolute session limit).
 type Store interface {
 	PutCode(ctx context.Context, hash [32]byte, g CodeGrant) error
 	TakeCode(ctx context.Context, hash [32]byte) (CodeGrant, error)
-	PutRefresh(ctx context.Context, hash [32]byte, family uuid.UUID, userID uuid.UUID, expires time.Time) error
-	RotateRefresh(ctx context.Context, old, new [32]byte, expires time.Time, now time.Time) (userID uuid.UUID, err error)
+	PutRefresh(ctx context.Context, hash [32]byte, family uuid.UUID, userID uuid.UUID, expires, familyDeadline time.Time) error
+	RotateRefresh(ctx context.Context, old, new [32]byte, idle time.Duration, now time.Time) (userID uuid.UUID, err error)
 }
 
 type Service struct {
-	Store      Store
-	Clients    map[string]Client
-	Now        func() time.Time
-	CodeTTL    time.Duration // default 60s
-	RefreshTTL time.Duration // default 30 days (absolute session limit, docs/03)
+	Store       Store
+	Clients     map[string]Client
+	Now         func() time.Time
+	CodeTTL     time.Duration // default 60s
+	IdleTTL     time.Duration // refresh token lifetime without use; default 7 days (docs/03)
+	AbsoluteTTL time.Duration // session family hard limit; default 30 days (docs/03)
 }
 
 var verifierRE = regexp.MustCompile(`^[A-Za-z0-9._~-]{43,128}$`)
@@ -123,7 +126,10 @@ func (s *Service) Exchange(ctx context.Context, code, verifier, clientID, redire
 		return Tokens{}, ErrInvalidGrant
 	}
 	refresh := randomToken()
-	if err := s.Store.PutRefresh(ctx, sha256.Sum256([]byte(refresh)), uuid.New(), g.UserID, s.now().Add(s.refreshTTL())); err != nil {
+	now := s.now()
+	deadline := now.Add(s.absoluteTTL())
+	expires := Earliest(now.Add(s.idleTTL()), deadline)
+	if err := s.Store.PutRefresh(ctx, sha256.Sum256([]byte(refresh)), uuid.New(), g.UserID, expires, deadline); err != nil {
 		return Tokens{}, err
 	}
 	return Tokens{UserID: g.UserID, RefreshToken: refresh}, nil
@@ -135,7 +141,7 @@ func (s *Service) Refresh(ctx context.Context, token string) (Tokens, error) {
 		return Tokens{}, ErrInvalidRequest
 	}
 	next := randomToken()
-	user, err := s.Store.RotateRefresh(ctx, sha256.Sum256([]byte(token)), sha256.Sum256([]byte(next)), s.now().Add(s.refreshTTL()), s.now())
+	user, err := s.Store.RotateRefresh(ctx, sha256.Sum256([]byte(token)), sha256.Sum256([]byte(next)), s.idleTTL(), s.now())
 	if errors.Is(err, ErrNotFound) {
 		return Tokens{}, ErrInvalidGrant
 	}
@@ -145,11 +151,18 @@ func (s *Service) Refresh(ctx context.Context, token string) (Tokens, error) {
 	return Tokens{UserID: user, RefreshToken: next}, nil
 }
 
-func (s *Service) refreshTTL() time.Duration {
-	if s.RefreshTTL == 0 {
+func (s *Service) idleTTL() time.Duration {
+	if s.IdleTTL == 0 {
+		return 7 * 24 * time.Hour
+	}
+	return s.IdleTTL
+}
+
+func (s *Service) absoluteTTL() time.Duration {
+	if s.AbsoluteTTL == 0 {
 		return 30 * 24 * time.Hour
 	}
-	return s.RefreshTTL
+	return s.AbsoluteTTL
 }
 
 func randomToken() string {
@@ -158,4 +171,12 @@ func randomToken() string {
 		panic(err) // crypto/rand failure is unrecoverable
 	}
 	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+// Earliest returns the earlier of two instants (stores use it to cap rotated expiry).
+func Earliest(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
 }

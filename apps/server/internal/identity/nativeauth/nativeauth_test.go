@@ -23,9 +23,9 @@ type memStore struct {
 }
 
 type rt struct {
-	family, user uuid.UUID
-	used         bool
-	expires      time.Time
+	family, user      uuid.UUID
+	used              bool
+	expires, deadline time.Time
 }
 
 func newStore() *memStore {
@@ -50,18 +50,18 @@ func (m *memStore) TakeCode(_ context.Context, h [32]byte) (CodeGrant, error) {
 	return g, nil
 }
 
-func (m *memStore) PutRefresh(_ context.Context, h [32]byte, fam, user uuid.UUID, exp time.Time) error {
+func (m *memStore) PutRefresh(_ context.Context, h [32]byte, fam, user uuid.UUID, exp, deadline time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.refresh[h] = &rt{family: fam, user: user, expires: exp}
+	m.refresh[h] = &rt{family: fam, user: user, expires: exp, deadline: deadline}
 	return nil
 }
 
-func (m *memStore) RotateRefresh(_ context.Context, old, next [32]byte, exp, now time.Time) (uuid.UUID, error) {
+func (m *memStore) RotateRefresh(_ context.Context, old, next [32]byte, idle time.Duration, now time.Time) (uuid.UUID, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	t, ok := m.refresh[old]
-	if !ok || m.families[t.family] || !now.Before(t.expires) {
+	if !ok || m.families[t.family] || !now.Before(t.expires) || !now.Before(t.deadline) {
 		return uuid.Nil, ErrNotFound
 	}
 	if t.used {
@@ -69,7 +69,7 @@ func (m *memStore) RotateRefresh(_ context.Context, old, next [32]byte, exp, now
 		return uuid.Nil, ErrTokenReuse
 	}
 	t.used = true
-	m.refresh[next] = &rt{family: t.family, user: t.user, expires: exp}
+	m.refresh[next] = &rt{family: t.family, user: t.user, expires: Earliest(now.Add(idle), t.deadline), deadline: t.deadline}
 	return t.user, nil
 }
 
@@ -200,5 +200,39 @@ func TestRefreshRotationAndReuseRevokesFamily(t *testing.T) {
 	}
 	if _, err := s.Refresh(ctx, t1.RefreshToken); !errors.Is(err, ErrInvalidGrant) {
 		t.Fatalf("family not revoked: %v", err)
+	}
+}
+
+// Rotation slides the idle window but never past the absolute family deadline.
+func TestRefreshCannotOutliveAbsoluteLimit(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	s := newService(&now)
+	ctx := context.Background()
+	code, _ := s.IssueCode(ctx, uuid.New(), "atlas-ios", redirect, challengeFor(verifier), "S256")
+	tok, err := s.Exchange(ctx, code, verifier, "atlas-ios", redirect)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for day := 6; day <= 24; day += 6 { // refresh on days 6, 12, 18, 24: always within the idle window
+		now = now.Add(6 * 24 * time.Hour)
+		if tok, err = s.Refresh(ctx, tok.RefreshToken); err != nil {
+			t.Fatalf("day %d: %v", day, err)
+		}
+	}
+	now = time.Unix(1_800_000_000, 0).Add(30*24*time.Hour + time.Second)
+	if _, err := s.Refresh(ctx, tok.RefreshToken); !errors.Is(err, ErrInvalidGrant) {
+		t.Fatalf("refresh past the 30-day absolute limit accepted: %v", err)
+	}
+}
+
+func TestRefreshIdleExpiry(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	s := newService(&now)
+	ctx := context.Background()
+	code, _ := s.IssueCode(ctx, uuid.New(), "atlas-ios", redirect, challengeFor(verifier), "S256")
+	tok, _ := s.Exchange(ctx, code, verifier, "atlas-ios", redirect)
+	now = now.Add(7*24*time.Hour + time.Second)
+	if _, err := s.Refresh(ctx, tok.RefreshToken); !errors.Is(err, ErrInvalidGrant) {
+		t.Fatalf("idle-expired token accepted: %v", err)
 	}
 }

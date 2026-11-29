@@ -4,7 +4,7 @@ Status: partially proven (2026-11-29). Evidence: `go test -race ./internal/ident
 ## Decided and proven
 - Native app signs in through `ASWebAuthenticationSession` on the configured server's own HTTPS login page (passwords, passkeys, TOTP and OIDC all happen there, never in app UI or the editor WebView).
 - Server issues a one-time authorization code bound to client id, exact redirect URI and PKCE S256 challenge (`plain` refused). Codes and refresh tokens are stored as SHA-256 hashes; codes live 60 s; any failed redemption consumes the code; concurrent redemption has exactly one winner.
-- Refresh tokens rotate on every use; presenting a rotated token revokes the whole family (theft detection). Absolute session limit 30 days (docs/03).
+- Refresh tokens rotate on every use; presenting a rotated token revokes the whole family (theft detection). Idle limit 7 days; absolute family limit 30 days fixed at sign-in and never extended by rotation (security review finding, fixed with tests).
 - `internal/identity/nativeauth` holds this logic behind a `Store` interface; the SQL store with row-level single-use semantics lands in P1-2.
 
 ## Not yet proven (blocked on operator setup)
