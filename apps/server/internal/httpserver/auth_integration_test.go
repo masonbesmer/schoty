@@ -16,6 +16,8 @@ import (
 	"atlas/internal/db/dbtest"
 	"atlas/internal/httpserver"
 	"atlas/internal/identity"
+
+	"github.com/descope/virtualwebauthn"
 )
 
 const origin = "https://atlas.test"
@@ -161,5 +163,57 @@ func TestMFAPendingSessionIsConfined(t *testing.T) {
 	}
 	if code, body, _ := c.do("POST", "/api/v1/auth/totp/verify", `{"code":"000000"}`, sameOrigin); code != 400 || body["code"] != "invalid_code" {
 		t.Fatalf("verify wrong code: %d %v", code, body)
+	}
+}
+
+func TestPasskeyOverHTTP(t *testing.T) {
+	d := dbtest.New(t)
+	base, _ := url.Parse(origin)
+	ids := identity.New(d.App, identity.WithWebAuthn(base))
+	srv := httptest.NewServer(httpserver.New(httpserver.Deps{Log: slog.New(slog.DiscardHandler), Pool: d.App, Identity: ids, Sec: httpserver.Security{BaseURL: base}}))
+	defer srv.Close()
+	ctx := context.Background()
+	tok, _ := ids.CreateSetupToken(ctx)
+	admin, _ := ids.Setup(ctx, identity.Meta{}, tok, "admin@example.com", "Admin", "correct horse battery staple")
+	c := &client{t: t, srv: srv, cookie: "__Host-atlas_session=" + admin.Secret}
+	rp := virtualwebauthn.RelyingParty{ID: "atlas.test", Name: "Atlas", Origin: origin}
+	dev := virtualwebauthn.NewAuthenticatorWithOptions(virtualwebauthn.AuthenticatorOptions{UserHandle: admin.User.WebauthnHandle})
+	cred := virtualwebauthn.NewCredential(virtualwebauthn.KeyTypeEC2)
+
+	code, body, _ := c.do("POST", "/api/v1/me/passkeys/options", "", sameOrigin)
+	if code != 200 {
+		t.Fatalf("options: %d %v", code, body)
+	}
+	optsJSON, _ := json.Marshal(body["options"])
+	att, err := virtualwebauthn.ParseAttestationOptions(string(optsJSON))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := `{"ceremony":"` + body["ceremony"].(string) + `","name":"Laptop","credential":` + virtualwebauthn.CreateAttestationResponse(rp, dev, cred, *att) + `}`
+	if code, body, _ := c.do("POST", "/api/v1/me/passkeys", reg, sameOrigin); code != 201 {
+		t.Fatalf("register: %d %v", code, body)
+	}
+	dev.AddCredential(cred)
+
+	anon := &client{t: t, srv: srv}
+	code, body, _ = anon.do("POST", "/api/v1/auth/passkey/options", "", sameOrigin)
+	if code != 200 {
+		t.Fatalf("login options: %d %v", code, body)
+	}
+	optsJSON, _ = json.Marshal(body["options"])
+	ass, err := virtualwebauthn.ParseAssertionOptions(string(optsJSON))
+	if err != nil {
+		t.Fatal(err)
+	}
+	login := `{"ceremony":"` + body["ceremony"].(string) + `","credential":` + virtualwebauthn.CreateAssertionResponse(rp, dev, cred, *ass) + `}`
+	code, body, resp := anon.do("POST", "/api/v1/auth/passkey", login, sameOrigin)
+	if code != 200 || body["email"] != "admin@example.com" || !strings.Contains(resp.Header.Get("Set-Cookie"), "__Host-atlas_session=") {
+		t.Fatalf("passkey login: %d %v", code, body)
+	}
+	if code, body, _ := anon.do("POST", "/api/v1/auth/passkey", login, sameOrigin); code != 400 || body["code"] != "ceremony_expired" {
+		t.Fatalf("replayed assertion: %d %v", code, body)
+	}
+	if code, body, _ := c.do("GET", "/api/v1/me/passkeys", "", nil); code != 200 || len(body["items"].([]any)) != 1 {
+		t.Fatalf("list: %d %v", code, body)
 	}
 }

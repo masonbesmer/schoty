@@ -115,3 +115,24 @@ INSERT INTO recovery_codes (user_id, code_hash) VALUES ($1, $2);
 
 -- name: UseRecoveryCode :execrows
 UPDATE recovery_codes SET used_at = now() WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL;
+
+-- name: InsertCeremony :exec
+INSERT INTO auth_ceremonies (id_hash, kind, user_id, data, expires_at) VALUES ($1, $2, $3, $4, $5);
+
+-- name: TakeCeremony :one
+DELETE FROM auth_ceremonies WHERE id_hash = $1 AND kind = $2 AND expires_at > now() RETURNING user_id, data;
+
+-- name: DeleteExpiredCeremonies :exec
+DELETE FROM auth_ceremonies WHERE expires_at <= now();
+
+-- name: InsertPasskey :exec
+INSERT INTO passkey_credentials (credential_id, user_id, name, credential) VALUES ($1, $2, $3, $4);
+
+-- name: ListPasskeys :many
+SELECT credential_id, user_id, name, credential, created_at, last_used_at FROM passkey_credentials WHERE user_id = $1 ORDER BY created_at;
+
+-- name: UpdatePasskeyUse :exec
+UPDATE passkey_credentials SET credential = $2, last_used_at = now() WHERE credential_id = $1;
+
+-- name: DeletePasskey :execrows
+DELETE FROM passkey_credentials WHERE credential_id = $1 AND user_id = $2;

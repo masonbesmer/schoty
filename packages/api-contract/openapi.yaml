@@ -299,6 +299,83 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/RecoveryCodes" }
         default: { $ref: "#/components/responses/Problem" }
+  /me/passkeys:
+    get:
+      operationId: listMyPasskeys
+      tags: [auth]
+      responses:
+        "200":
+          description: Registered passkeys.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PasskeyList" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: registerPasskey
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasskeyRegistration" }
+      responses:
+        "201": { description: Passkey registered. }
+        default: { $ref: "#/components/responses/Problem" }
+  /me/passkeys/options:
+    post:
+      operationId: passkeyRegistrationOptions
+      tags: [auth]
+      responses:
+        "200":
+          description: WebAuthn creation options (pass `options.publicKey` to PublicKeyCredential.parseCreationOptionsFromJSON).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PasskeyCeremony" }
+        default: { $ref: "#/components/responses/Problem" }
+  /me/passkeys/{passkey}:
+    delete:
+      operationId: deleteMyPasskey
+      tags: [auth]
+      parameters:
+        - name: passkey
+          in: path
+          required: true
+          description: Credential id, base64url.
+          schema: { type: string, maxLength: 1400 }
+      responses:
+        "204": { description: Deleted. }
+        default: { $ref: "#/components/responses/Problem" }
+  /auth/passkey/options:
+    post:
+      operationId: passkeyLoginOptions
+      tags: [auth]
+      security: []
+      responses:
+        "200":
+          description: WebAuthn request options for a discoverable credential.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PasskeyCeremony" }
+        default: { $ref: "#/components/responses/Problem" }
+  /auth/passkey:
+    post:
+      operationId: passkeyLogin
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasskeyAssertion" }
+      responses:
+        "200":
+          description: Signed in.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SetCookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/issues:
     parameters:
       - $ref: "#/components/parameters/Org"
@@ -529,6 +606,47 @@ components:
         recoveryCodes:
           type: array
           items: { type: string }
+    PasskeyCeremony:
+      type: object
+      required: [ceremony, options]
+      properties:
+        ceremony: { type: string }
+        options:
+          type: object
+          additionalProperties: true
+    PasskeyRegistration:
+      type: object
+      required: [ceremony, credential]
+      properties:
+        ceremony: { type: string, maxLength: 100 }
+        name: { type: string, maxLength: 100 }
+        credential:
+          description: PublicKeyCredential.toJSON() output.
+          type: object
+          additionalProperties: true
+    PasskeyAssertion:
+      type: object
+      required: [ceremony, credential]
+      properties:
+        ceremony: { type: string, maxLength: 100 }
+        credential:
+          type: object
+          additionalProperties: true
+    Passkey:
+      type: object
+      required: [id, name, createdAt]
+      properties:
+        id: { type: string, description: Credential id, base64url. }
+        name: { type: string }
+        createdAt: { type: string, format: date-time }
+        lastUsedAt: { type: string, format: date-time }
+    PasskeyList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Passkey" }
     Readiness:
       type: object
       required: [status, checks]

@@ -486,6 +486,191 @@ extension Components {
                 case recoveryCodes
             }
         }
+        /// - Remark: Generated from `#/components/schemas/PasskeyCeremony`.
+        public struct PasskeyCeremony: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PasskeyCeremony/ceremony`.
+            public var ceremony: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PasskeyCeremony/options`.
+            public struct OptionsPayload: Codable, Hashable, Sendable {
+                /// A container of undocumented properties.
+                public var additionalProperties: OpenAPIRuntime.OpenAPIObjectContainer
+                /// Creates a new `OptionsPayload`.
+                ///
+                /// - Parameters:
+                ///   - additionalProperties: A container of undocumented properties.
+                public init(additionalProperties: OpenAPIRuntime.OpenAPIObjectContainer = .init()) {
+                    self.additionalProperties = additionalProperties
+                }
+                public init(from decoder: any Swift.Decoder) throws {
+                    additionalProperties = try decoder.decodeAdditionalProperties(knownKeys: [])
+                }
+                public func encode(to encoder: any Swift.Encoder) throws {
+                    try encoder.encodeAdditionalProperties(additionalProperties)
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/PasskeyCeremony/options`.
+            public var options: Components.Schemas.PasskeyCeremony.OptionsPayload
+            /// Creates a new `PasskeyCeremony`.
+            ///
+            /// - Parameters:
+            ///   - ceremony:
+            ///   - options:
+            public init(
+                ceremony: Swift.String,
+                options: Components.Schemas.PasskeyCeremony.OptionsPayload
+            ) {
+                self.ceremony = ceremony
+                self.options = options
+            }
+            public enum CodingKeys: String, CodingKey {
+                case ceremony
+                case options
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PasskeyRegistration`.
+        public struct PasskeyRegistration: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PasskeyRegistration/ceremony`.
+            public var ceremony: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PasskeyRegistration/name`.
+            public var name: Swift.String?
+            /// PublicKeyCredential.toJSON() output.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PasskeyRegistration/credential`.
+            public struct CredentialPayload: Codable, Hashable, Sendable {
+                /// A container of undocumented properties.
+                public var additionalProperties: OpenAPIRuntime.OpenAPIObjectContainer
+                /// Creates a new `CredentialPayload`.
+                ///
+                /// - Parameters:
+                ///   - additionalProperties: A container of undocumented properties.
+                public init(additionalProperties: OpenAPIRuntime.OpenAPIObjectContainer = .init()) {
+                    self.additionalProperties = additionalProperties
+                }
+                public init(from decoder: any Swift.Decoder) throws {
+                    additionalProperties = try decoder.decodeAdditionalProperties(knownKeys: [])
+                }
+                public func encode(to encoder: any Swift.Encoder) throws {
+                    try encoder.encodeAdditionalProperties(additionalProperties)
+                }
+            }
+            /// PublicKeyCredential.toJSON() output.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PasskeyRegistration/credential`.
+            public var credential: Components.Schemas.PasskeyRegistration.CredentialPayload
+            /// Creates a new `PasskeyRegistration`.
+            ///
+            /// - Parameters:
+            ///   - ceremony:
+            ///   - name:
+            ///   - credential: PublicKeyCredential.toJSON() output.
+            public init(
+                ceremony: Swift.String,
+                name: Swift.String? = nil,
+                credential: Components.Schemas.PasskeyRegistration.CredentialPayload
+            ) {
+                self.ceremony = ceremony
+                self.name = name
+                self.credential = credential
+            }
+            public enum CodingKeys: String, CodingKey {
+                case ceremony
+                case name
+                case credential
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PasskeyAssertion`.
+        public struct PasskeyAssertion: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PasskeyAssertion/ceremony`.
+            public var ceremony: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PasskeyAssertion/credential`.
+            public struct CredentialPayload: Codable, Hashable, Sendable {
+                /// A container of undocumented properties.
+                public var additionalProperties: OpenAPIRuntime.OpenAPIObjectContainer
+                /// Creates a new `CredentialPayload`.
+                ///
+                /// - Parameters:
+                ///   - additionalProperties: A container of undocumented properties.
+                public init(additionalProperties: OpenAPIRuntime.OpenAPIObjectContainer = .init()) {
+                    self.additionalProperties = additionalProperties
+                }
+                public init(from decoder: any Swift.Decoder) throws {
+                    additionalProperties = try decoder.decodeAdditionalProperties(knownKeys: [])
+                }
+                public func encode(to encoder: any Swift.Encoder) throws {
+                    try encoder.encodeAdditionalProperties(additionalProperties)
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/PasskeyAssertion/credential`.
+            public var credential: Components.Schemas.PasskeyAssertion.CredentialPayload
+            /// Creates a new `PasskeyAssertion`.
+            ///
+            /// - Parameters:
+            ///   - ceremony:
+            ///   - credential:
+            public init(
+                ceremony: Swift.String,
+                credential: Components.Schemas.PasskeyAssertion.CredentialPayload
+            ) {
+                self.ceremony = ceremony
+                self.credential = credential
+            }
+            public enum CodingKeys: String, CodingKey {
+                case ceremony
+                case credential
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/Passkey`.
+        public struct Passkey: Codable, Hashable, Sendable {
+            /// Credential id
+            ///
+            /// - Remark: Generated from `#/components/schemas/Passkey/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Passkey/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Passkey/createdAt`.
+            public var createdAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/Passkey/lastUsedAt`.
+            public var lastUsedAt: Foundation.Date?
+            /// Creates a new `Passkey`.
+            ///
+            /// - Parameters:
+            ///   - id: Credential id
+            ///   - name:
+            ///   - createdAt:
+            ///   - lastUsedAt:
+            public init(
+                id: Swift.String,
+                name: Swift.String,
+                createdAt: Foundation.Date,
+                lastUsedAt: Foundation.Date? = nil
+            ) {
+                self.id = id
+                self.name = name
+                self.createdAt = createdAt
+                self.lastUsedAt = lastUsedAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case createdAt
+                case lastUsedAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PasskeyList`.
+        public struct PasskeyList: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PasskeyList/items`.
+            public var items: [Components.Schemas.Passkey]
+            /// Creates a new `PasskeyList`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            public init(items: [Components.Schemas.Passkey]) {
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/Readiness`.
         public struct Readiness: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/Readiness/status`.

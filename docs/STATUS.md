@@ -140,4 +140,9 @@ G0 is **not passed**: OIDC (item 2) and the live GitHub test (item 6) remain. Bo
 - One commit review did not run (reviewer API returned HTTP 429); see the security plugin log.
 - `make test-integration`, `lint`, `test-unit`, `test-contract`, `check-generated` → exit 0.
 
+### P1-2 slice D — passkeys in the product server (2026-11-29, lead agent)
+- RP ID = base URL host, single allowed origin; disabled unless HTTPS or localhost. Discoverable credentials with user verification required; registration needs recent sign-in; ceremonies single-use, 5 min, hashed; clone warning rejected; passkey sign-in is a full session (no TOTP step). Endpoints under `/me/passkeys*` and `/auth/passkey*`.
+- Tests with a software authenticator (descope/virtualwebauthn v1.0.5, MIT, test-only): register + login, wrong origin (phishing), no-UV, ceremony replay, stale session, disabled user, plain-HTTP LAN refused; plus a full HTTP round trip. `make test-integration` exit 0.
+- Real-device passkey proof remains the P0-5 `authpoc` run; the product login page arrives in P1-5.
+
 Commands that currently fail by design: `make verify` (test-e2e, test-restore not implemented). CI workflow never executed (no remote).

@@ -106,6 +106,32 @@ func (q *Queries) DeleteAllSetupTokens(ctx context.Context) error {
 	return err
 }
 
+const deleteExpiredCeremonies = `-- name: DeleteExpiredCeremonies :exec
+DELETE FROM auth_ceremonies WHERE expires_at <= now()
+`
+
+func (q *Queries) DeleteExpiredCeremonies(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteExpiredCeremonies)
+	return err
+}
+
+const deletePasskey = `-- name: DeletePasskey :execrows
+DELETE FROM passkey_credentials WHERE credential_id = $1 AND user_id = $2
+`
+
+type DeletePasskeyParams struct {
+	CredentialID []byte
+	UserID       uuid.UUID
+}
+
+func (q *Queries) DeletePasskey(ctx context.Context, arg DeletePasskeyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deletePasskey, arg.CredentialID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteRecoveryCodes = `-- name: DeleteRecoveryCodes :exec
 DELETE FROM recovery_codes WHERE user_id = $1
 `
@@ -288,6 +314,29 @@ func (q *Queries) InsertAudit(ctx context.Context, arg InsertAuditParams) error 
 	return err
 }
 
+const insertCeremony = `-- name: InsertCeremony :exec
+INSERT INTO auth_ceremonies (id_hash, kind, user_id, data, expires_at) VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertCeremonyParams struct {
+	IDHash    []byte
+	Kind      string
+	UserID    *uuid.UUID
+	Data      []byte
+	ExpiresAt time.Time
+}
+
+func (q *Queries) InsertCeremony(ctx context.Context, arg InsertCeremonyParams) error {
+	_, err := q.db.Exec(ctx, insertCeremony,
+		arg.IDHash,
+		arg.Kind,
+		arg.UserID,
+		arg.Data,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
 const insertInvite = `-- name: InsertInvite :one
 INSERT INTO invites (token_hash, email_normalized, created_by, expires_at) VALUES ($1, $2, $3, $4) RETURNING id, token_hash, email_normalized, created_by, expires_at, redeemed_at, redeemed_user_id, revoked_at, created_at
 `
@@ -319,6 +368,27 @@ func (q *Queries) InsertInvite(ctx context.Context, arg InsertInviteParams) (Inv
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const insertPasskey = `-- name: InsertPasskey :exec
+INSERT INTO passkey_credentials (credential_id, user_id, name, credential) VALUES ($1, $2, $3, $4)
+`
+
+type InsertPasskeyParams struct {
+	CredentialID []byte
+	UserID       uuid.UUID
+	Name         string
+	Credential   []byte
+}
+
+func (q *Queries) InsertPasskey(ctx context.Context, arg InsertPasskeyParams) error {
+	_, err := q.db.Exec(ctx, insertPasskey,
+		arg.CredentialID,
+		arg.UserID,
+		arg.Name,
+		arg.Credential,
+	)
+	return err
 }
 
 const insertPasswordReset = `-- name: InsertPasswordReset :exec
@@ -497,6 +567,37 @@ func (q *Queries) ListOpenInvites(ctx context.Context) ([]Invite, error) {
 	return items, nil
 }
 
+const listPasskeys = `-- name: ListPasskeys :many
+SELECT credential_id, user_id, name, credential, created_at, last_used_at FROM passkey_credentials WHERE user_id = $1 ORDER BY created_at
+`
+
+func (q *Queries) ListPasskeys(ctx context.Context, userID uuid.UUID) ([]PasskeyCredential, error) {
+	rows, err := q.db.Query(ctx, listPasskeys, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PasskeyCredential
+	for rows.Next() {
+		var i PasskeyCredential
+		if err := rows.Scan(
+			&i.CredentialID,
+			&i.UserID,
+			&i.Name,
+			&i.Credential,
+			&i.CreatedAt,
+			&i.LastUsedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUserSessions = `-- name: ListUserSessions :many
 SELECT id, kind, auth_method, client_label, created_at, last_seen_at, absolute_expires_at
 FROM sessions WHERE user_id = $1 AND revoked_at IS NULL AND absolute_expires_at > now() AND idle_expires_at > now()
@@ -625,6 +726,27 @@ func (q *Queries) SetTOTPStep(ctx context.Context, arg SetTOTPStepParams) error 
 	return err
 }
 
+const takeCeremony = `-- name: TakeCeremony :one
+DELETE FROM auth_ceremonies WHERE id_hash = $1 AND kind = $2 AND expires_at > now() RETURNING user_id, data
+`
+
+type TakeCeremonyParams struct {
+	IDHash []byte
+	Kind   string
+}
+
+type TakeCeremonyRow struct {
+	UserID *uuid.UUID
+	Data   []byte
+}
+
+func (q *Queries) TakeCeremony(ctx context.Context, arg TakeCeremonyParams) (TakeCeremonyRow, error) {
+	row := q.db.QueryRow(ctx, takeCeremony, arg.IDHash, arg.Kind)
+	var i TakeCeremonyRow
+	err := row.Scan(&i.UserID, &i.Data)
+	return i, err
+}
+
 const touchSession = `-- name: TouchSession :exec
 UPDATE sessions SET last_seen_at = now(), idle_expires_at = LEAST($2::timestamptz, absolute_expires_at)
 WHERE id = $1 AND revoked_at IS NULL
@@ -637,6 +759,20 @@ type TouchSessionParams struct {
 
 func (q *Queries) TouchSession(ctx context.Context, arg TouchSessionParams) error {
 	_, err := q.db.Exec(ctx, touchSession, arg.ID, arg.IdleExpiresAt)
+	return err
+}
+
+const updatePasskeyUse = `-- name: UpdatePasskeyUse :exec
+UPDATE passkey_credentials SET credential = $2, last_used_at = now() WHERE credential_id = $1
+`
+
+type UpdatePasskeyUseParams struct {
+	CredentialID []byte
+	Credential   []byte
+}
+
+func (q *Queries) UpdatePasskeyUse(ctx context.Context, arg UpdatePasskeyUseParams) error {
+	_, err := q.db.Exec(ctx, updatePasskeyUse, arg.CredentialID, arg.Credential)
 	return err
 }
 

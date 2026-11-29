@@ -74,6 +74,24 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /me/totp/confirm`.
     /// - Remark: Generated from `#/paths//me/totp/confirm/post(confirmTotp)`.
     func confirmTotp(_ input: Operations.ConfirmTotp.Input) async throws -> Operations.ConfirmTotp.Output
+    /// - Remark: HTTP `GET /me/passkeys`.
+    /// - Remark: Generated from `#/paths//me/passkeys/get(listMyPasskeys)`.
+    func listMyPasskeys(_ input: Operations.ListMyPasskeys.Input) async throws -> Operations.ListMyPasskeys.Output
+    /// - Remark: HTTP `POST /me/passkeys`.
+    /// - Remark: Generated from `#/paths//me/passkeys/post(registerPasskey)`.
+    func registerPasskey(_ input: Operations.RegisterPasskey.Input) async throws -> Operations.RegisterPasskey.Output
+    /// - Remark: HTTP `POST /me/passkeys/options`.
+    /// - Remark: Generated from `#/paths//me/passkeys/options/post(passkeyRegistrationOptions)`.
+    func passkeyRegistrationOptions(_ input: Operations.PasskeyRegistrationOptions.Input) async throws -> Operations.PasskeyRegistrationOptions.Output
+    /// - Remark: HTTP `DELETE /me/passkeys/{passkey}`.
+    /// - Remark: Generated from `#/paths//me/passkeys/{passkey}/delete(deleteMyPasskey)`.
+    func deleteMyPasskey(_ input: Operations.DeleteMyPasskey.Input) async throws -> Operations.DeleteMyPasskey.Output
+    /// - Remark: HTTP `POST /auth/passkey/options`.
+    /// - Remark: Generated from `#/paths//auth/passkey/options/post(passkeyLoginOptions)`.
+    func passkeyLoginOptions(_ input: Operations.PasskeyLoginOptions.Input) async throws -> Operations.PasskeyLoginOptions.Output
+    /// - Remark: HTTP `POST /auth/passkey`.
+    /// - Remark: Generated from `#/paths//auth/passkey/post(passkeyLogin)`.
+    func passkeyLogin(_ input: Operations.PasskeyLogin.Input) async throws -> Operations.PasskeyLogin.Output
     /// - Remark: HTTP `GET /orgs/{org}/issues`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/get(listIssues)`.
     func listIssues(_ input: Operations.ListIssues.Input) async throws -> Operations.ListIssues.Output
@@ -262,6 +280,54 @@ extension APIProtocol {
         body: Operations.ConfirmTotp.Input.Body
     ) async throws -> Operations.ConfirmTotp.Output {
         try await confirmTotp(Operations.ConfirmTotp.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `GET /me/passkeys`.
+    /// - Remark: Generated from `#/paths//me/passkeys/get(listMyPasskeys)`.
+    public func listMyPasskeys(headers: Operations.ListMyPasskeys.Input.Headers = .init()) async throws -> Operations.ListMyPasskeys.Output {
+        try await listMyPasskeys(Operations.ListMyPasskeys.Input(headers: headers))
+    }
+    /// - Remark: HTTP `POST /me/passkeys`.
+    /// - Remark: Generated from `#/paths//me/passkeys/post(registerPasskey)`.
+    public func registerPasskey(
+        headers: Operations.RegisterPasskey.Input.Headers = .init(),
+        body: Operations.RegisterPasskey.Input.Body
+    ) async throws -> Operations.RegisterPasskey.Output {
+        try await registerPasskey(Operations.RegisterPasskey.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `POST /me/passkeys/options`.
+    /// - Remark: Generated from `#/paths//me/passkeys/options/post(passkeyRegistrationOptions)`.
+    public func passkeyRegistrationOptions(headers: Operations.PasskeyRegistrationOptions.Input.Headers = .init()) async throws -> Operations.PasskeyRegistrationOptions.Output {
+        try await passkeyRegistrationOptions(Operations.PasskeyRegistrationOptions.Input(headers: headers))
+    }
+    /// - Remark: HTTP `DELETE /me/passkeys/{passkey}`.
+    /// - Remark: Generated from `#/paths//me/passkeys/{passkey}/delete(deleteMyPasskey)`.
+    public func deleteMyPasskey(
+        path: Operations.DeleteMyPasskey.Input.Path,
+        headers: Operations.DeleteMyPasskey.Input.Headers = .init()
+    ) async throws -> Operations.DeleteMyPasskey.Output {
+        try await deleteMyPasskey(Operations.DeleteMyPasskey.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `POST /auth/passkey/options`.
+    /// - Remark: Generated from `#/paths//auth/passkey/options/post(passkeyLoginOptions)`.
+    public func passkeyLoginOptions(headers: Operations.PasskeyLoginOptions.Input.Headers = .init()) async throws -> Operations.PasskeyLoginOptions.Output {
+        try await passkeyLoginOptions(Operations.PasskeyLoginOptions.Input(headers: headers))
+    }
+    /// - Remark: HTTP `POST /auth/passkey`.
+    /// - Remark: Generated from `#/paths//auth/passkey/post(passkeyLogin)`.
+    public func passkeyLogin(
+        headers: Operations.PasskeyLogin.Input.Headers = .init(),
+        body: Operations.PasskeyLogin.Input.Body
+    ) async throws -> Operations.PasskeyLogin.Output {
+        try await passkeyLogin(Operations.PasskeyLogin.Input(
             headers: headers,
             body: body
         ))

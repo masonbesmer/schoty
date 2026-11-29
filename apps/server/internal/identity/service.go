@@ -12,6 +12,7 @@ import (
 
 	"atlas/internal/db/sqlcdb"
 
+	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -48,6 +49,7 @@ type Service struct {
 	q          *sqlcdb.Queries
 	now        func() time.Time
 	masterKey  []byte
+	webauthn   *webauthn.WebAuthn
 	loginIP    *Limiter // all attempts per client IP
 	loginPair  *Limiter // failures per account+IP
 	loginAcct  *Limiter // failures per account across all IPs (distributed guessing cap)
