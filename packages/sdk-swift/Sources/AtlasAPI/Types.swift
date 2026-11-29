@@ -56,6 +56,24 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /auth/password-reset`.
     /// - Remark: Generated from `#/paths//auth/password-reset/post(resetPassword)`.
     func resetPassword(_ input: Operations.ResetPassword.Input) async throws -> Operations.ResetPassword.Output
+    /// - Remark: HTTP `POST /auth/reauthenticate`.
+    /// - Remark: Generated from `#/paths//auth/reauthenticate/post(reauthenticate)`.
+    func reauthenticate(_ input: Operations.Reauthenticate.Input) async throws -> Operations.Reauthenticate.Output
+    /// - Remark: HTTP `POST /auth/totp/verify`.
+    /// - Remark: Generated from `#/paths//auth/totp/verify/post(verifyTotp)`.
+    func verifyTotp(_ input: Operations.VerifyTotp.Input) async throws -> Operations.VerifyTotp.Output
+    /// - Remark: HTTP `POST /auth/recovery`.
+    /// - Remark: Generated from `#/paths//auth/recovery/post(useRecoveryCode)`.
+    func useRecoveryCode(_ input: Operations.UseRecoveryCode.Input) async throws -> Operations.UseRecoveryCode.Output
+    /// - Remark: HTTP `POST /me/totp`.
+    /// - Remark: Generated from `#/paths//me/totp/post(beginTotp)`.
+    func beginTotp(_ input: Operations.BeginTotp.Input) async throws -> Operations.BeginTotp.Output
+    /// - Remark: HTTP `DELETE /me/totp`.
+    /// - Remark: Generated from `#/paths//me/totp/delete(disableTotp)`.
+    func disableTotp(_ input: Operations.DisableTotp.Input) async throws -> Operations.DisableTotp.Output
+    /// - Remark: HTTP `POST /me/totp/confirm`.
+    /// - Remark: Generated from `#/paths//me/totp/confirm/post(confirmTotp)`.
+    func confirmTotp(_ input: Operations.ConfirmTotp.Input) async throws -> Operations.ConfirmTotp.Output
     /// - Remark: HTTP `GET /orgs/{org}/issues`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/get(listIssues)`.
     func listIssues(_ input: Operations.ListIssues.Input) async throws -> Operations.ListIssues.Output
@@ -190,6 +208,60 @@ extension APIProtocol {
         body: Operations.ResetPassword.Input.Body
     ) async throws -> Operations.ResetPassword.Output {
         try await resetPassword(Operations.ResetPassword.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `POST /auth/reauthenticate`.
+    /// - Remark: Generated from `#/paths//auth/reauthenticate/post(reauthenticate)`.
+    public func reauthenticate(
+        headers: Operations.Reauthenticate.Input.Headers = .init(),
+        body: Operations.Reauthenticate.Input.Body
+    ) async throws -> Operations.Reauthenticate.Output {
+        try await reauthenticate(Operations.Reauthenticate.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `POST /auth/totp/verify`.
+    /// - Remark: Generated from `#/paths//auth/totp/verify/post(verifyTotp)`.
+    public func verifyTotp(
+        headers: Operations.VerifyTotp.Input.Headers = .init(),
+        body: Operations.VerifyTotp.Input.Body
+    ) async throws -> Operations.VerifyTotp.Output {
+        try await verifyTotp(Operations.VerifyTotp.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `POST /auth/recovery`.
+    /// - Remark: Generated from `#/paths//auth/recovery/post(useRecoveryCode)`.
+    public func useRecoveryCode(
+        headers: Operations.UseRecoveryCode.Input.Headers = .init(),
+        body: Operations.UseRecoveryCode.Input.Body
+    ) async throws -> Operations.UseRecoveryCode.Output {
+        try await useRecoveryCode(Operations.UseRecoveryCode.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `POST /me/totp`.
+    /// - Remark: Generated from `#/paths//me/totp/post(beginTotp)`.
+    public func beginTotp(headers: Operations.BeginTotp.Input.Headers = .init()) async throws -> Operations.BeginTotp.Output {
+        try await beginTotp(Operations.BeginTotp.Input(headers: headers))
+    }
+    /// - Remark: HTTP `DELETE /me/totp`.
+    /// - Remark: Generated from `#/paths//me/totp/delete(disableTotp)`.
+    public func disableTotp(headers: Operations.DisableTotp.Input.Headers = .init()) async throws -> Operations.DisableTotp.Output {
+        try await disableTotp(Operations.DisableTotp.Input(headers: headers))
+    }
+    /// - Remark: HTTP `POST /me/totp/confirm`.
+    /// - Remark: Generated from `#/paths//me/totp/confirm/post(confirmTotp)`.
+    public func confirmTotp(
+        headers: Operations.ConfirmTotp.Input.Headers = .init(),
+        body: Operations.ConfirmTotp.Input.Body
+    ) async throws -> Operations.ConfirmTotp.Output {
+        try await confirmTotp(Operations.ConfirmTotp.Input(
             headers: headers,
             body: body
         ))

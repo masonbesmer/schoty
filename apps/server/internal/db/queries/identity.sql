@@ -45,8 +45,14 @@ WHERE s.secret_hash = $1 AND s.revoked_at IS NULL AND s.idle_expires_at > now() 
 UPDATE sessions SET last_seen_at = now(), idle_expires_at = LEAST(@idle_expires_at::timestamptz, absolute_expires_at)
 WHERE id = $1 AND revoked_at IS NULL;
 
--- name: CompleteMFA :exec
-UPDATE sessions SET mfa_pending = false, recent_auth_at = now() WHERE id = $1 AND revoked_at IS NULL;
+-- name: CompleteMFA :execrows
+-- Elevates an MFA-pending session: new secret (anti-fixation) and full lifetime.
+UPDATE sessions SET mfa_pending = false, recent_auth_at = now(), secret_hash = @new_secret_hash,
+  idle_expires_at = @idle_expires_at, absolute_expires_at = @absolute_expires_at
+WHERE id = @id AND mfa_pending AND revoked_at IS NULL;
+
+-- name: MarkRecentAuth :exec
+UPDATE sessions SET recent_auth_at = now() WHERE id = $1 AND revoked_at IS NULL;
 
 -- name: RevokeSession :execrows
 UPDATE sessions SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL;
@@ -83,3 +89,29 @@ INSERT INTO password_resets (token_hash, user_id, created_by, expires_at) VALUES
 
 -- name: ClaimPasswordReset :one
 UPDATE password_resets SET used_at = now() WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now() RETURNING user_id;
+
+-- name: UpsertPendingTOTP :exec
+INSERT INTO totp_factors (user_id, secret_enc) VALUES ($1, $2)
+ON CONFLICT (user_id) DO UPDATE SET secret_enc = EXCLUDED.secret_enc, confirmed_at = NULL, last_used_step = 0
+WHERE totp_factors.confirmed_at IS NULL;
+
+-- name: GetTOTPForUpdate :one
+SELECT * FROM totp_factors WHERE user_id = $1 FOR UPDATE;
+
+-- name: ConfirmTOTP :exec
+UPDATE totp_factors SET confirmed_at = now(), last_used_step = $2 WHERE user_id = $1;
+
+-- name: SetTOTPStep :exec
+UPDATE totp_factors SET last_used_step = $2 WHERE user_id = $1;
+
+-- name: DeleteTOTP :exec
+DELETE FROM totp_factors WHERE user_id = $1;
+
+-- name: DeleteRecoveryCodes :exec
+DELETE FROM recovery_codes WHERE user_id = $1;
+
+-- name: InsertRecoveryCode :exec
+INSERT INTO recovery_codes (user_id, code_hash) VALUES ($1, $2);
+
+-- name: UseRecoveryCode :execrows
+UPDATE recovery_codes SET used_at = now() WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL;

@@ -218,6 +218,87 @@ paths:
       responses:
         "204": { description: Password changed; all sessions signed out. }
         default: { $ref: "#/components/responses/Problem" }
+  /auth/reauthenticate:
+    post:
+      operationId: reauthenticate
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasswordConfirmation" }
+      responses:
+        "204": { description: Recent sign-in renewed (10 minutes). }
+        default: { $ref: "#/components/responses/Problem" }
+  /auth/totp/verify:
+    post:
+      operationId: verifyTotp
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CodeRequest" }
+      responses:
+        "200":
+          description: Second factor accepted; the session cookie is replaced.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SetCookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        default: { $ref: "#/components/responses/Problem" }
+  /auth/recovery:
+    post:
+      operationId: useRecoveryCode
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CodeRequest" }
+      responses:
+        "200":
+          description: Second factor accepted; the session cookie is replaced.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SetCookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        default: { $ref: "#/components/responses/Problem" }
+  /me/totp:
+    post:
+      operationId: beginTotp
+      tags: [auth]
+      responses:
+        "201":
+          description: Unconfirmed factor created; confirm with a code to enable it.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TotpEnrollment" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: disableTotp
+      tags: [auth]
+      responses:
+        "204": { description: Two-step verification disabled. }
+        default: { $ref: "#/components/responses/Problem" }
+  /me/totp/confirm:
+    post:
+      operationId: confirmTotp
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CodeRequest" }
+      responses:
+        "200":
+          description: Enabled. Recovery codes are shown only in this response.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecoveryCodes" }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/issues:
     parameters:
       - $ref: "#/components/parameters/Org"
@@ -425,6 +506,29 @@ components:
       properties:
         token: { type: string, maxLength: 100 }
         password: { type: string, minLength: 12, maxLength: 256 }
+    PasswordConfirmation:
+      type: object
+      required: [password]
+      properties:
+        password: { type: string, maxLength: 256 }
+    CodeRequest:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, maxLength: 40 }
+    TotpEnrollment:
+      type: object
+      required: [secret, otpauthUri]
+      properties:
+        secret: { type: string }
+        otpauthUri: { type: string }
+    RecoveryCodes:
+      type: object
+      required: [recoveryCodes]
+      properties:
+        recoveryCodes:
+          type: array
+          items: { type: string }
     Readiness:
       type: object
       required: [status, checks]

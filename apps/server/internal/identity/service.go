@@ -44,19 +44,38 @@ type Meta struct {
 }
 
 type Service struct {
-	pool      *pgxpool.Pool
-	q         *sqlcdb.Queries
-	now       func() time.Time
-	loginIP   *Limiter
-	loginUser *Limiter
+	pool       *pgxpool.Pool
+	q          *sqlcdb.Queries
+	now        func() time.Time
+	masterKey  []byte
+	loginIP    *Limiter // all attempts per client IP
+	loginPair  *Limiter // failures per account+IP
+	loginAcct  *Limiter // failures per account across all IPs (distributed guessing cap)
+	loginUser  *Limiter // re-authentication attempts per signed-in user
+	mfaLimiter *Limiter
 }
 
-func New(pool *pgxpool.Pool) *Service {
-	return &Service{
+type Option func(*Service)
+
+// WithMasterKey enables features that encrypt secrets at rest (TOTP).
+func WithMasterKey(k []byte) Option { return func(s *Service) { s.masterKey = k } }
+
+// WithClock replaces time.Now (tests).
+func WithClock(now func() time.Time) Option { return func(s *Service) { s.now = now } }
+
+func New(pool *pgxpool.Pool, opts ...Option) *Service {
+	s := &Service{
 		pool: pool, q: sqlcdb.New(pool), now: time.Now,
-		loginIP:   NewLimiter(20, time.Minute),
-		loginUser: NewLimiter(5, time.Minute),
+		loginIP:    NewLimiter(20, time.Minute),
+		loginPair:  NewLimiter(5, time.Minute),
+		loginAcct:  NewLimiter(100, 15*time.Minute),
+		loginUser:  NewLimiter(5, time.Minute),
+		mfaLimiter: NewLimiter(5, time.Minute),
 	}
+	for _, o := range opts {
+		o(s)
+	}
+	return s
 }
 
 // Principal is the authenticated caller of a request.
@@ -213,13 +232,24 @@ func truncate(s string, n int) string {
 // --- password login ---
 
 // Login verifies a password. With a confirmed TOTP factor the session starts MFA-pending
-// and grants nothing until /auth/totp/verify (P1-2 slice C).
+// and grants nothing until /auth/totp/verify.
+//
+// Rate limits (security review fix): failures are counted per account+IP, so an attacker
+// cannot lock the real user out from a different address; a looser per-account cap across
+// all IPs bounds distributed guessing (a large botnet can still cause a 15-minute lockout;
+// accepted and documented in ADR 0008).
 func (s *Service) Login(ctx context.Context, m Meta, email, password string) (SessionResult, error) {
 	_, normalized, err := NormalizeEmail(email)
-	ipKey := "ip:" + m.IP.String()
-	if !s.loginIP.Allow(ipKey) || (err == nil && !s.loginUser.Allow("user:"+normalized)) {
+	pairKey, acctKey := "pair:"+normalized+"|"+m.IP.String(), "acct:"+normalized
+	if !s.loginIP.Allow("ip:"+m.IP.String()) || (err == nil && (s.loginPair.Blocked(pairKey) || s.loginAcct.Blocked(acctKey))) {
 		_ = s.audit(ctx, s.q, m, nil, "auth.login_rate_limited", "", "", nil)
 		return SessionResult{}, ErrRateLimited
+	}
+	fail := func() {
+		if err == nil {
+			s.loginPair.Allow(pairKey)
+			s.loginAcct.Allow(acctKey)
+		}
 	}
 	if err != nil {
 		VerifyPassword(dummyHash, password)
@@ -236,6 +266,7 @@ func (s *Service) Login(ctx context.Context, m Meta, email, password string) (Se
 	}
 	ok, rehash := VerifyPassword(hash, password)
 	if uerr != nil || !ok || hash == dummyHash || u.Status != "active" {
+		fail()
 		var actor *uuid.UUID
 		if uerr == nil {
 			actor = &u.ID

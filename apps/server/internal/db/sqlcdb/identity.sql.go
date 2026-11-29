@@ -45,12 +45,44 @@ func (q *Queries) ClaimPasswordReset(ctx context.Context, tokenHash []byte) (uui
 	return user_id, err
 }
 
-const completeMFA = `-- name: CompleteMFA :exec
-UPDATE sessions SET mfa_pending = false, recent_auth_at = now() WHERE id = $1 AND revoked_at IS NULL
+const completeMFA = `-- name: CompleteMFA :execrows
+UPDATE sessions SET mfa_pending = false, recent_auth_at = now(), secret_hash = $1,
+  idle_expires_at = $2, absolute_expires_at = $3
+WHERE id = $4 AND mfa_pending AND revoked_at IS NULL
 `
 
-func (q *Queries) CompleteMFA(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, completeMFA, id)
+type CompleteMFAParams struct {
+	NewSecretHash     []byte
+	IdleExpiresAt     time.Time
+	AbsoluteExpiresAt time.Time
+	ID                uuid.UUID
+}
+
+// Elevates an MFA-pending session: new secret (anti-fixation) and full lifetime.
+func (q *Queries) CompleteMFA(ctx context.Context, arg CompleteMFAParams) (int64, error) {
+	result, err := q.db.Exec(ctx, completeMFA,
+		arg.NewSecretHash,
+		arg.IdleExpiresAt,
+		arg.AbsoluteExpiresAt,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const confirmTOTP = `-- name: ConfirmTOTP :exec
+UPDATE totp_factors SET confirmed_at = now(), last_used_step = $2 WHERE user_id = $1
+`
+
+type ConfirmTOTPParams struct {
+	UserID       uuid.UUID
+	LastUsedStep int64
+}
+
+func (q *Queries) ConfirmTOTP(ctx context.Context, arg ConfirmTOTPParams) error {
+	_, err := q.db.Exec(ctx, confirmTOTP, arg.UserID, arg.LastUsedStep)
 	return err
 }
 
@@ -71,6 +103,24 @@ DELETE FROM setup_tokens
 
 func (q *Queries) DeleteAllSetupTokens(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, deleteAllSetupTokens)
+	return err
+}
+
+const deleteRecoveryCodes = `-- name: DeleteRecoveryCodes :exec
+DELETE FROM recovery_codes WHERE user_id = $1
+`
+
+func (q *Queries) DeleteRecoveryCodes(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteRecoveryCodes, userID)
+	return err
+}
+
+const deleteTOTP = `-- name: DeleteTOTP :exec
+DELETE FROM totp_factors WHERE user_id = $1
+`
+
+func (q *Queries) DeleteTOTP(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteTOTP, userID)
 	return err
 }
 
@@ -127,6 +177,22 @@ func (q *Queries) GetPasswordHash(ctx context.Context, userID uuid.UUID) (string
 	var hash string
 	err := row.Scan(&hash)
 	return hash, err
+}
+
+const getTOTPForUpdate = `-- name: GetTOTPForUpdate :one
+SELECT user_id, secret_enc, confirmed_at, last_used_step FROM totp_factors WHERE user_id = $1 FOR UPDATE
+`
+
+func (q *Queries) GetTOTPForUpdate(ctx context.Context, userID uuid.UUID) (TotpFactor, error) {
+	row := q.db.QueryRow(ctx, getTOTPForUpdate, userID)
+	var i TotpFactor
+	err := row.Scan(
+		&i.UserID,
+		&i.SecretEnc,
+		&i.ConfirmedAt,
+		&i.LastUsedStep,
+	)
+	return i, err
 }
 
 const getUser = `-- name: GetUser :one
@@ -273,6 +339,20 @@ func (q *Queries) InsertPasswordReset(ctx context.Context, arg InsertPasswordRes
 		arg.CreatedBy,
 		arg.ExpiresAt,
 	)
+	return err
+}
+
+const insertRecoveryCode = `-- name: InsertRecoveryCode :exec
+INSERT INTO recovery_codes (user_id, code_hash) VALUES ($1, $2)
+`
+
+type InsertRecoveryCodeParams struct {
+	UserID   uuid.UUID
+	CodeHash []byte
+}
+
+func (q *Queries) InsertRecoveryCode(ctx context.Context, arg InsertRecoveryCodeParams) error {
+	_, err := q.db.Exec(ctx, insertRecoveryCode, arg.UserID, arg.CodeHash)
 	return err
 }
 
@@ -461,6 +541,15 @@ func (q *Queries) ListUserSessions(ctx context.Context, userID uuid.UUID) ([]Lis
 	return items, nil
 }
 
+const markRecentAuth = `-- name: MarkRecentAuth :exec
+UPDATE sessions SET recent_auth_at = now() WHERE id = $1 AND revoked_at IS NULL
+`
+
+func (q *Queries) MarkRecentAuth(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, markRecentAuth, id)
+	return err
+}
+
 const markSetupCompleted = `-- name: MarkSetupCompleted :exec
 UPDATE instance_settings SET setup_completed_at = now() WHERE setup_completed_at IS NULL
 `
@@ -522,6 +611,20 @@ func (q *Queries) SetInviteUser(ctx context.Context, arg SetInviteUserParams) er
 	return err
 }
 
+const setTOTPStep = `-- name: SetTOTPStep :exec
+UPDATE totp_factors SET last_used_step = $2 WHERE user_id = $1
+`
+
+type SetTOTPStepParams struct {
+	UserID       uuid.UUID
+	LastUsedStep int64
+}
+
+func (q *Queries) SetTOTPStep(ctx context.Context, arg SetTOTPStepParams) error {
+	_, err := q.db.Exec(ctx, setTOTPStep, arg.UserID, arg.LastUsedStep)
+	return err
+}
+
 const touchSession = `-- name: TouchSession :exec
 UPDATE sessions SET last_seen_at = now(), idle_expires_at = LEAST($2::timestamptz, absolute_expires_at)
 WHERE id = $1 AND revoked_at IS NULL
@@ -550,4 +653,37 @@ type UpsertPasswordParams struct {
 func (q *Queries) UpsertPassword(ctx context.Context, arg UpsertPasswordParams) error {
 	_, err := q.db.Exec(ctx, upsertPassword, arg.UserID, arg.Hash)
 	return err
+}
+
+const upsertPendingTOTP = `-- name: UpsertPendingTOTP :exec
+INSERT INTO totp_factors (user_id, secret_enc) VALUES ($1, $2)
+ON CONFLICT (user_id) DO UPDATE SET secret_enc = EXCLUDED.secret_enc, confirmed_at = NULL, last_used_step = 0
+WHERE totp_factors.confirmed_at IS NULL
+`
+
+type UpsertPendingTOTPParams struct {
+	UserID    uuid.UUID
+	SecretEnc []byte
+}
+
+func (q *Queries) UpsertPendingTOTP(ctx context.Context, arg UpsertPendingTOTPParams) error {
+	_, err := q.db.Exec(ctx, upsertPendingTOTP, arg.UserID, arg.SecretEnc)
+	return err
+}
+
+const useRecoveryCode = `-- name: UseRecoveryCode :execrows
+UPDATE recovery_codes SET used_at = now() WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL
+`
+
+type UseRecoveryCodeParams struct {
+	UserID   uuid.UUID
+	CodeHash []byte
+}
+
+func (q *Queries) UseRecoveryCode(ctx context.Context, arg UseRecoveryCodeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, useRecoveryCode, arg.UserID, arg.CodeHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

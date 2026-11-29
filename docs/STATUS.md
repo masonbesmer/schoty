@@ -134,4 +134,10 @@ G0 is **not passed**: OIDC (item 2) and the live GitHub test (item 6) remain. Bo
 - Admin-issued password reset (24 h, single use) signs the user out everywhere and does not remove second factors.
 - `make test-integration` exit 0; clients regenerated, `check-generated` clean. Org membership on invite redemption lands with P1-3.
 
+### P1-2 slice C — TOTP, recovery codes; login-limit fix (2026-11-29, lead agent)
+- TOTP enrol/confirm/disable with recent-auth (10 min), RFC 6238 vectors pass, replay refused, secrets AES-GCM under the master key (fail closed without it), MFA-pending sessions confined to second-factor endpoints (HTTP test), secret rotated on elevation, 10 single-use recovery codes, second-factor rate limit.
+- Security review finding (per-account limit let anyone lock out a user) fixed: failures counted per account+IP plus a looser per-account cap; regression test shows the attacker's IP blocked while the victim signs in from another address. ADR 0008.
+- One commit review did not run (reviewer API returned HTTP 429); see the security plugin log.
+- `make test-integration`, `lint`, `test-unit`, `test-contract`, `check-generated` → exit 0.
+
 Commands that currently fail by design: `make verify` (test-e2e, test-restore not implemented). CI workflow never executed (no remote).

@@ -130,3 +130,36 @@ func TestBrowserAuthFlow(t *testing.T) {
 		t.Fatal("other session must be unaffected")
 	}
 }
+
+// An MFA-pending session reaches only the second-factor endpoints and logout.
+func TestMFAPendingSessionIsConfined(t *testing.T) {
+	d := dbtest.New(t)
+	ids := identity.New(d.App, identity.WithMasterKey(make([]byte, 32)))
+	base, _ := url.Parse(origin)
+	srv := httptest.NewServer(httpserver.New(httpserver.Deps{Log: slog.New(slog.DiscardHandler), Pool: d.App, Identity: ids, Sec: httpserver.Security{BaseURL: base}}))
+	defer srv.Close()
+	ctx := context.Background()
+	tok, _ := ids.CreateSetupToken(ctx)
+	admin, _ := ids.Setup(ctx, identity.Meta{}, tok, "admin@example.com", "Admin", "correct horse battery staple")
+	p, _ := ids.Authenticate(ctx, admin.Secret)
+	_, _ = ids.BeginTOTP(ctx, identity.Meta{}, p, "Atlas")
+	_, _ = d.Owner.Exec(ctx, `UPDATE totp_factors SET confirmed_at = now()`)
+
+	c := &client{t: t, srv: srv}
+	code, body, resp := c.do("POST", "/api/v1/auth/login", `{"email":"admin@example.com","password":"correct horse battery staple"}`, sameOrigin)
+	if code != 200 || body["mfaRequired"] != true || body["user"] != nil {
+		t.Fatalf("login: %d %v", code, body)
+	}
+	c.cookie = strings.SplitN(resp.Header.Get("Set-Cookie"), ";", 2)[0]
+	for _, path := range []string{"/api/v1/me", "/api/v1/me/sessions"} {
+		if code, body, _ := c.do("GET", path, "", nil); code != 401 || body["code"] != "mfa_required" {
+			t.Fatalf("%s with pending session: %d %v", path, code, body)
+		}
+	}
+	if code, _, _ := c.do("POST", "/api/v1/admin/invites", `{"email":"x@example.com"}`, sameOrigin); code != 401 {
+		t.Fatalf("admin action with pending session: %d", code)
+	}
+	if code, body, _ := c.do("POST", "/api/v1/auth/totp/verify", `{"code":"000000"}`, sameOrigin); code != 400 || body["code"] != "invalid_code" {
+		t.Fatalf("verify wrong code: %d %v", code, body)
+	}
+}

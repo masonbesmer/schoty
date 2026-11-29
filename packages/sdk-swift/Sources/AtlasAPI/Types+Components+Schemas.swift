@@ -418,6 +418,74 @@ extension Components {
                 case password
             }
         }
+        /// - Remark: Generated from `#/components/schemas/PasswordConfirmation`.
+        public struct PasswordConfirmation: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PasswordConfirmation/password`.
+            public var password: Swift.String
+            /// Creates a new `PasswordConfirmation`.
+            ///
+            /// - Parameters:
+            ///   - password:
+            public init(password: Swift.String) {
+                self.password = password
+            }
+            public enum CodingKeys: String, CodingKey {
+                case password
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/CodeRequest`.
+        public struct CodeRequest: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/CodeRequest/code`.
+            public var code: Swift.String
+            /// Creates a new `CodeRequest`.
+            ///
+            /// - Parameters:
+            ///   - code:
+            public init(code: Swift.String) {
+                self.code = code
+            }
+            public enum CodingKeys: String, CodingKey {
+                case code
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/TotpEnrollment`.
+        public struct TotpEnrollment: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TotpEnrollment/secret`.
+            public var secret: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TotpEnrollment/otpauthUri`.
+            public var otpauthUri: Swift.String
+            /// Creates a new `TotpEnrollment`.
+            ///
+            /// - Parameters:
+            ///   - secret:
+            ///   - otpauthUri:
+            public init(
+                secret: Swift.String,
+                otpauthUri: Swift.String
+            ) {
+                self.secret = secret
+                self.otpauthUri = otpauthUri
+            }
+            public enum CodingKeys: String, CodingKey {
+                case secret
+                case otpauthUri
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/RecoveryCodes`.
+        public struct RecoveryCodes: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RecoveryCodes/recoveryCodes`.
+            public var recoveryCodes: [Swift.String]
+            /// Creates a new `RecoveryCodes`.
+            ///
+            /// - Parameters:
+            ///   - recoveryCodes:
+            public init(recoveryCodes: [Swift.String]) {
+                self.recoveryCodes = recoveryCodes
+            }
+            public enum CodingKeys: String, CodingKey {
+                case recoveryCodes
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/Readiness`.
         public struct Readiness: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/Readiness/status`.

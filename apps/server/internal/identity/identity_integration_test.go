@@ -161,25 +161,29 @@ func TestRevokeOnlyOwnSessions(t *testing.T) {
 	}
 }
 
-func TestLoginRateLimit(t *testing.T) {
+func TestLoginRateLimitDoesNotLockOutVictim(t *testing.T) {
 	d := dbtest.New(t)
 	s := identity.New(d.App)
 	ctx := context.Background()
 	setupAdmin(t, s)
+	attacker := meta("198.51.100.7")
 	var limited bool
-	for i := range 8 {
-		_, err := s.Login(ctx, meta("10.0.1."+string(rune('1'+i))), "admin@example.com", "wrong password here")
-		if errors.Is(err, identity.ErrRateLimited) {
+	for range 7 {
+		if _, err := s.Login(ctx, attacker, "admin@example.com", "wrong password here"); errors.Is(err, identity.ErrRateLimited) {
 			limited = true
 			break
 		}
 	}
 	if !limited {
-		t.Fatal("per-account limit never triggered")
+		t.Fatal("account+IP failure limit never triggered")
 	}
-	// The correct password is also refused while limited (no oracle).
-	if _, err := s.Login(ctx, meta("10.0.2.1"), "admin@example.com", pw); !errors.Is(err, identity.ErrRateLimited) {
-		t.Fatalf("limited account accepted login: %v", err)
+	// Attacker is blocked even with the right password (no oracle from that address)...
+	if _, err := s.Login(ctx, attacker, "admin@example.com", pw); !errors.Is(err, identity.ErrRateLimited) {
+		t.Fatalf("attacker IP not limited: %v", err)
+	}
+	// ...but the real user on another address still signs in.
+	if _, err := s.Login(ctx, meta("192.0.2.10"), "admin@example.com", pw); err != nil {
+		t.Fatalf("victim locked out: %v", err)
 	}
 }
 

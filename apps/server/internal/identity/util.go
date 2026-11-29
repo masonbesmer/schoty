@@ -60,6 +60,14 @@ func NewLimiter(max int, per time.Duration) *Limiter {
 	return &Limiter{max: max, window: per, hits: map[string]*window{}, now: time.Now}
 }
 
+// Blocked reports whether key has used up its window without recording an attempt.
+func (l *Limiter) Blocked(key string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	w := l.hits[key]
+	return w != nil && l.now().Sub(w.start) < l.window && w.n >= l.max
+}
+
 // Allow records an attempt and reports whether it is within the limit.
 func (l *Limiter) Allow(key string) bool {
 	l.mu.Lock()
