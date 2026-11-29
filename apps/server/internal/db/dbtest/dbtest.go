@@ -40,6 +40,11 @@ func New(t *testing.T) *DB {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
+	// Roles are cluster-wide: serialize migrations/role changes across parallel test
+	// packages with an advisory lock in the shared admin database (held until return).
+	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock(727274)"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := conn.Exec(ctx, "CREATE DATABASE "+name); err != nil {
 		t.Fatal(err)
 	}

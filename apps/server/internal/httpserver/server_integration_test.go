@@ -1,0 +1,100 @@
+//go:build integration
+
+package httpserver_test
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"atlas/internal/db/dbtest"
+	"atlas/internal/httpserver"
+)
+
+const token = "metrics-token-for-tests-0123456789"
+
+func get(t *testing.T, srv *httptest.Server, path, auth string) (*http.Response, string) {
+	t.Helper()
+	req, _ := http.NewRequest(http.MethodGet, srv.URL+path, nil)
+	if auth != "" {
+		req.Header.Set("Authorization", "Bearer "+auth)
+	}
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return resp, string(b)
+}
+
+func TestSystemEndpoints(t *testing.T) {
+	d := dbtest.New(t)
+	h := httpserver.New(httpserver.Deps{Log: slog.New(slog.DiscardHandler), Pool: d.App, Version: "test", MetricsToken: token, Web: fstest.MapFS{}})
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+
+	resp, body := get(t, srv, "/api/v1/health", "")
+	if resp.StatusCode != 200 || !strings.Contains(body, `"version":"test"`) || resp.Header.Get("X-Request-Id") == "" {
+		t.Fatalf("health: %d %s", resp.StatusCode, body)
+	}
+	resp, body = get(t, srv, "/api/v1/ready", "")
+	if resp.StatusCode != 200 || !strings.Contains(body, `"status":"ready"`) {
+		t.Fatalf("ready: %d %s", resp.StatusCode, body)
+	}
+
+	resp, body = get(t, srv, "/api/v1/nope", "")
+	var p struct{ Code, RequestId string }
+	_ = json.Unmarshal([]byte(body), &p)
+	if resp.StatusCode != 404 || resp.Header.Get("Content-Type") != "application/problem+json" || p.Code != "not_found" || p.RequestId != resp.Header.Get("X-Request-Id") {
+		t.Fatalf("404: %d %s", resp.StatusCode, body)
+	}
+	if resp, _ = get(t, srv, "/board", ""); resp.StatusCode != 503 {
+		t.Fatalf("web not built should be 503, got %d", resp.StatusCode)
+	}
+
+	if resp, _ = get(t, srv, "/metrics", ""); resp.StatusCode != 401 {
+		t.Fatalf("metrics without token: %d", resp.StatusCode)
+	}
+	if resp, _ = get(t, srv, "/metrics", "wrong-token-wrong-token-wrong"); resp.StatusCode != 401 {
+		t.Fatalf("metrics with wrong token: %d", resp.StatusCode)
+	}
+	resp, body = get(t, srv, "/metrics", token)
+	if resp.StatusCode != 200 || !strings.Contains(body, `atlas_http_request_duration_seconds_count{method="GET",route="/api/v1/health",status="2xx"}`) ||
+		!strings.Contains(body, "atlas_db_pool_connections") || strings.Contains(body, "/api/v1/nope") {
+		t.Fatalf("metrics content unexpected:\n%s", body)
+	}
+
+	// Schema behind the binary => not ready.
+	if _, err := d.Owner.Exec(context.Background(), `DELETE FROM goose_db_version WHERE version_id = (SELECT max(version_id) FROM goose_db_version)`); err != nil {
+		t.Fatal(err)
+	}
+	if resp, body = get(t, srv, "/api/v1/ready", ""); resp.StatusCode != 503 || !strings.Contains(body, `"not_ready"`) {
+		t.Fatalf("ready after schema rollback: %d %s", resp.StatusCode, body)
+	}
+}
+
+func TestWebFallbackServesIndex(t *testing.T) {
+	d := dbtest.New(t)
+	web := fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>Atlas</title>")}, "assets/app-abc.js": {Data: []byte("x")}}
+	srv := httptest.NewServer(httpserver.New(httpserver.Deps{Log: slog.New(slog.DiscardHandler), Pool: d.App, Web: web}))
+	defer srv.Close()
+	resp, body := get(t, srv, "/orgs/a/board", "")
+	if resp.StatusCode != 200 || !strings.Contains(body, "<title>Atlas</title>") || resp.Header.Get("Content-Security-Policy") == "" {
+		t.Fatalf("spa fallback: %d %s", resp.StatusCode, body)
+	}
+	if resp, _ = get(t, srv, "/assets/app-abc.js", ""); !strings.Contains(resp.Header.Get("Cache-Control"), "immutable") {
+		t.Fatal("hashed assets must be immutable-cached")
+	}
+	// Traversal never escapes the embedded FS: rejected (400) or answered with index.html.
+	resp, body = get(t, srv, "/../../etc/passwd", "")
+	if strings.Contains(body, "root:") || (resp.StatusCode != 400 && !strings.Contains(body, "<title>Atlas</title>")) {
+		t.Fatalf("traversal: %d %s", resp.StatusCode, body)
+	}
+}

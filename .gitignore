@@ -14,3 +14,5 @@ playwright-report/
 Package.resolved.bak
 Config/Signing.local.xcconfig
 .build/
+apps/server/internal/web/dist/*
+!apps/server/internal/web/dist/.gitkeep

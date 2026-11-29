@@ -19,6 +19,22 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Health" }
+  /ready:
+    get:
+      operationId: getReadiness
+      tags: [system]
+      security: []
+      responses:
+        "200":
+          description: Database reachable and schema at the version this binary expects.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Readiness" }
+        "503":
+          description: Not ready; do not route traffic.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Readiness" }
   /orgs/{org}/issues:
     parameters:
       - $ref: "#/components/parameters/Org"
@@ -115,6 +131,20 @@ components:
       properties:
         status: { type: string, enum: [ok] }
         version: { type: string }
+    Readiness:
+      type: object
+      required: [status, checks]
+      properties:
+        status: { type: string, enum: [ready, not_ready] }
+        checks:
+          type: array
+          items: { $ref: "#/components/schemas/ReadinessCheck" }
+    ReadinessCheck:
+      type: object
+      required: [name, ok]
+      properties:
+        name: { type: string, enum: [database, migrations] }
+        ok: { type: boolean }
     Problem:
       type: object
       required: [type, title, status, code, requestId]

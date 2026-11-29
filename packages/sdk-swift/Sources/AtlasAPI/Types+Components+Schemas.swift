@@ -37,6 +37,62 @@ extension Components {
                 case version
             }
         }
+        /// - Remark: Generated from `#/components/schemas/Readiness`.
+        public struct Readiness: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Readiness/status`.
+            @frozen public enum StatusPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case ready = "ready"
+                case notReady = "not_ready"
+            }
+            /// - Remark: Generated from `#/components/schemas/Readiness/status`.
+            public var status: Components.Schemas.Readiness.StatusPayload
+            /// - Remark: Generated from `#/components/schemas/Readiness/checks`.
+            public var checks: [Components.Schemas.ReadinessCheck]
+            /// Creates a new `Readiness`.
+            ///
+            /// - Parameters:
+            ///   - status:
+            ///   - checks:
+            public init(
+                status: Components.Schemas.Readiness.StatusPayload,
+                checks: [Components.Schemas.ReadinessCheck]
+            ) {
+                self.status = status
+                self.checks = checks
+            }
+            public enum CodingKeys: String, CodingKey {
+                case status
+                case checks
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ReadinessCheck`.
+        public struct ReadinessCheck: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ReadinessCheck/name`.
+            @frozen public enum NamePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case database = "database"
+                case migrations = "migrations"
+            }
+            /// - Remark: Generated from `#/components/schemas/ReadinessCheck/name`.
+            public var name: Components.Schemas.ReadinessCheck.NamePayload
+            /// - Remark: Generated from `#/components/schemas/ReadinessCheck/ok`.
+            public var ok: Swift.Bool
+            /// Creates a new `ReadinessCheck`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - ok:
+            public init(
+                name: Components.Schemas.ReadinessCheck.NamePayload,
+                ok: Swift.Bool
+            ) {
+                self.name = name
+                self.ok = ok
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case ok
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/Problem`.
         public struct Problem: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/Problem/type`.

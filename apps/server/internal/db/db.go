@@ -7,12 +7,14 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"io/fs"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
+	"github.com/pressly/goose/v3/lock"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivermigrate"
 )
@@ -25,7 +27,11 @@ var migrations embed.FS
 func Migrate(ctx context.Context, owner *pgxpool.Pool) error {
 	sqlDB := stdlib.OpenDBFromPool(owner)
 	defer sqlDB.Close()
-	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, mustSub(migrations, "migrations"))
+	locker, err := lock.NewPostgresSessionLocker() // one migrator at a time across replicas
+	if err != nil {
+		return err
+	}
+	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, mustSub(migrations, "migrations"), goose.WithSessionLocker(locker))
 	if err != nil {
 		return fmt.Errorf("goose provider: %w", err)
 	}
@@ -51,8 +57,55 @@ BEGIN
   END LOOP;
   GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO atlas_app;
   GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO atlas_app;
+  GRANT SELECT ON goose_db_version TO atlas_app; -- readiness check
 END $$`)
 	return err
+}
+
+// LatestVersion is the highest embedded migration version this binary expects.
+func LatestVersion() int64 {
+	entries, _ := fs.ReadDir(migrations, "migrations")
+	var latest int64
+	for _, e := range entries {
+		var v int64
+		if _, err := fmt.Sscanf(e.Name(), "%d_", &v); err == nil && v > latest {
+			latest = v
+		}
+	}
+	return latest
+}
+
+// SchemaVersion reads the applied Atlas schema version (app role has SELECT only).
+func SchemaVersion(ctx context.Context, pool *pgxpool.Pool) (int64, error) {
+	var v int64
+	err := pool.QueryRow(ctx, `SELECT COALESCE(max(version_id), 0) FROM goose_db_version WHERE is_applied`).Scan(&v)
+	return v, err
+}
+
+// SetAppRolePassword enables login for the runtime role. Quoting is done server-side
+// by format(%I, %L); the password never appears in client-built SQL or logs.
+func SetAppRolePassword(ctx context.Context, owner *pgxpool.Pool, role, password string) error {
+	var stmt string
+	if err := owner.QueryRow(ctx, `SELECT format('ALTER ROLE %I LOGIN PASSWORD %L', $1::text, $2::text)`, role, password).Scan(&stmt); err != nil {
+		return err
+	}
+	_, err := owner.Exec(ctx, stmt)
+	return err
+}
+
+// Connect opens a pool; the password is set on the parsed config, never in a DSN string.
+func Connect(ctx context.Context, host, port, name, sslmode, user, password string, maxConns int32) (*pgxpool.Pool, error) {
+	cfg, err := pgxpool.ParseConfig(fmt.Sprintf("host=%s port=%s dbname=%s sslmode=%s", host, port, name, sslmode))
+	if err != nil {
+		return nil, err
+	}
+	cfg.ConnConfig.User = user
+	cfg.ConnConfig.Password = password
+	cfg.ConnConfig.RuntimeParams["application_name"] = "atlas"
+	if maxConns > 0 {
+		cfg.MaxConns = maxConns
+	}
+	return pgxpool.NewWithConfig(ctx, cfg)
 }
 
 // ErrNoOrg is returned when a tenant transaction is requested without an organization.

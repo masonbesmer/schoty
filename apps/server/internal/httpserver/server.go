@@ -1,0 +1,252 @@
+// Package httpserver assembles the HTTP surface: /api/v1 (generated strict handlers),
+// /metrics (bearer token), and the embedded web app. Cross-cutting middleware lives here.
+package httpserver
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"path"
+	"strconv"
+	"strings"
+	"time"
+
+	"atlas/internal/api"
+	"atlas/internal/db"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/collectors"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+)
+
+type Deps struct {
+	Log          *slog.Logger
+	Pool         *pgxpool.Pool
+	Version      string
+	MetricsToken string
+	Web          fs.FS // built web app (index.html at root); nil if not built
+}
+
+// New returns the root handler.
+func New(d Deps) http.Handler {
+	reg := prometheus.NewRegistry()
+	reg.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
+	reqs := prometheus.NewHistogramVec(prometheus.HistogramOpts{
+		Name: "atlas_http_request_duration_seconds", Help: "HTTP request latency by route pattern and status class.",
+		Buckets: []float64{.005, .01, .025, .05, .1, .2, .5, 1, 2.5},
+	}, []string{"method", "route", "status"})
+	reg.MustRegister(reqs, poolCollector{d.Pool})
+
+	r := chi.NewRouter()
+	r.Use(requestID, recoverer(d.Log), accessLog(d.Log, reqs))
+
+	api.HandlerFromMuxWithBaseURL(api.NewStrictHandlerWithOptions(&handlers{d}, nil, api.StrictHTTPServerOptions{
+		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			problem(w, r, 400, "bad_request", "Malformed request.")
+		},
+		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			d.Log.Error("handler error", "err", err, "request_id", RequestID(r.Context()))
+			problem(w, r, 500, "internal", "Internal error.")
+		},
+	}), r, "/api/v1")
+	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
+		if strings.HasPrefix(req.URL.Path, "/api/") {
+			problem(w, req, 404, "not_found", "Not found.")
+			return
+		}
+		serveWeb(d.Web, w, req)
+	})
+
+	if d.MetricsToken != "" {
+		metrics := promhttp.HandlerFor(reg, promhttp.HandlerOpts{})
+		r.Get("/metrics", func(w http.ResponseWriter, req *http.Request) {
+			got := strings.TrimPrefix(req.Header.Get("Authorization"), "Bearer ")
+			if subtle.ConstantTimeCompare([]byte(got), []byte(d.MetricsToken)) != 1 {
+				w.Header().Set("WWW-Authenticate", `Bearer realm="metrics"`)
+				problem(w, req, 401, "unauthenticated", "Metrics require a bearer token.")
+				return
+			}
+			metrics.ServeHTTP(w, req)
+		})
+	}
+	return r
+}
+
+type handlers struct{ Deps }
+
+func (h *handlers) GetHealth(context.Context, api.GetHealthRequestObject) (api.GetHealthResponseObject, error) {
+	return api.GetHealth200JSONResponse{Status: api.Ok, Version: h.Version}, nil
+}
+
+func (h *handlers) GetReadiness(ctx context.Context, _ api.GetReadinessRequestObject) (api.GetReadinessResponseObject, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	dbOK := h.Pool.Ping(ctx) == nil
+	v, err := db.SchemaVersion(ctx, h.Pool)
+	migOK := dbOK && err == nil && v == db.LatestVersion()
+	body := api.Readiness{Status: api.Ready, Checks: []api.ReadinessCheck{{Name: api.Database, Ok: dbOK}, {Name: api.Migrations, Ok: migOK}}}
+	if !dbOK || !migOK {
+		body.Status = api.NotReady
+		return api.GetReadiness503JSONResponse(body), nil
+	}
+	return api.GetReadiness200JSONResponse(body), nil
+}
+
+// Issue endpoints are contract stubs until P2-1; they fail closed.
+func (h *handlers) ListIssues(context.Context, api.ListIssuesRequestObject) (api.ListIssuesResponseObject, error) {
+	return api.ListIssuesdefaultApplicationProblemPlusJSONResponse{StatusCode: 501, Body: notImplemented()}, nil
+}
+
+func (h *handlers) GetIssue(context.Context, api.GetIssueRequestObject) (api.GetIssueResponseObject, error) {
+	return api.GetIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: 501, Body: notImplemented()}, nil
+}
+
+func (h *handlers) UpdateIssue(context.Context, api.UpdateIssueRequestObject) (api.UpdateIssueResponseObject, error) {
+	return api.UpdateIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: 501, Body: notImplemented()}, nil
+}
+
+func notImplemented() api.Problem {
+	return api.Problem{Type: "about:blank", Title: "Not implemented", Status: 501, Code: "not_implemented", RequestId: ""}
+}
+
+// --- middleware ---
+
+type ctxKey struct{}
+
+// RequestID returns the server-generated request id (client-supplied ids are ignored).
+func RequestID(ctx context.Context) string {
+	s, _ := ctx.Value(ctxKey{}).(string)
+	return s
+}
+
+func requestID(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := uuid.Must(uuid.NewV7()).String()
+		w.Header().Set("X-Request-Id", id)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, id)))
+	})
+}
+
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	if w.status == 0 {
+		w.status = code
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusWriter) Write(b []byte) (int, error) {
+	if w.status == 0 {
+		w.status = 200
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// accessLog logs method, route pattern (never raw path/query: may carry identifiers),
+// status and duration, and records the latency metric with low-cardinality labels.
+func accessLog(log *slog.Logger, h *prometheus.HistogramVec) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			start := time.Now()
+			sw := &statusWriter{ResponseWriter: w}
+			next.ServeHTTP(sw, r)
+			route := "unmatched"
+			if rc := chi.RouteContext(r.Context()); rc != nil && rc.RoutePattern() != "" {
+				route = rc.RoutePattern()
+			}
+			if sw.status == 0 {
+				sw.status = 200
+			}
+			d := time.Since(start)
+			h.WithLabelValues(r.Method, route, strconv.Itoa(sw.status/100)+"xx").Observe(d.Seconds())
+			log.LogAttrs(r.Context(), slog.LevelInfo, "request", slog.String("request_id", RequestID(r.Context())),
+				slog.String("method", r.Method), slog.String("route", route), slog.Int("status", sw.status), slog.Duration("duration", d))
+		})
+	}
+}
+
+func recoverer(log *slog.Logger) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			defer func() {
+				if v := recover(); v != nil {
+					if v == http.ErrAbortHandler {
+						panic(v)
+					}
+					log.Error("panic", "request_id", RequestID(r.Context()), "panic", v)
+					problem(w, r, 500, "internal", "Internal error.")
+				}
+			}()
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func problem(w http.ResponseWriter, r *http.Request, status int, code, title string) {
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(api.Problem{Type: "about:blank", Title: title, Status: int32(status), Code: code, RequestId: RequestID(r.Context())})
+}
+
+// serveWeb serves built assets and falls back to index.html for client routes.
+func serveWeb(web fs.FS, w http.ResponseWriter, r *http.Request) {
+	if web == nil || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
+		problem(w, r, 404, "not_found", "Not found.")
+		return
+	}
+	if _, err := fs.Stat(web, "index.html"); err != nil {
+		problem(w, r, 503, "web_not_built", "Web app not built into this binary.")
+		return
+	}
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+	name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+	if f, err := fs.Stat(web, name); name == "" || err != nil || f.IsDir() {
+		w.Header().Set("Cache-Control", "no-cache")
+		http.ServeFileFS(w, r, web, "index.html")
+		return
+	}
+	if strings.HasPrefix(name, "assets/") {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable") // hashed filenames
+	}
+	http.ServeFileFS(w, r, web, name)
+}
+
+// poolCollector exposes pgxpool stats without per-query labels.
+type poolCollector struct{ pool *pgxpool.Pool }
+
+var (
+	poolTotal    = prometheus.NewDesc("atlas_db_pool_connections", "Connections in the pool by state.", []string{"state"}, nil)
+	poolAcquires = prometheus.NewDesc("atlas_db_pool_acquire_total", "Total connection acquires.", nil, nil)
+	poolWait     = prometheus.NewDesc("atlas_db_pool_acquire_wait_seconds_total", "Total time waiting to acquire.", nil, nil)
+)
+
+func (poolCollector) Describe(ch chan<- *prometheus.Desc) {
+	ch <- poolTotal
+	ch <- poolAcquires
+	ch <- poolWait
+}
+
+func (c poolCollector) Collect(ch chan<- prometheus.Metric) {
+	if c.pool == nil {
+		return
+	}
+	s := c.pool.Stat()
+	ch <- prometheus.MustNewConstMetric(poolTotal, prometheus.GaugeValue, float64(s.IdleConns()), "idle")
+	ch <- prometheus.MustNewConstMetric(poolTotal, prometheus.GaugeValue, float64(s.AcquiredConns()), "acquired")
+	ch <- prometheus.MustNewConstMetric(poolAcquires, prometheus.CounterValue, float64(s.AcquireCount()))
+	ch <- prometheus.MustNewConstMetric(poolWait, prometheus.CounterValue, s.AcquireDuration().Seconds())
+}
