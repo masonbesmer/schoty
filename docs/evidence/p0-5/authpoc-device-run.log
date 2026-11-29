@@ -1,0 +1,5 @@
+2026/11/29 10:42:20 INFO authpoc listening origin=https://masons-macbook-air-2.local:8443
+2026/11/29 10:43:40 INFO PASSKEY registered credentials=1 uv=true
+2026/11/29 10:43:48 INFO PASSKEY assertion verified; code issued
+2026/11/29 10:43:48 INFO TOKEN exchange ok
+2026/11/29 10:43:48 WARN TOKEN exchange rejected err="nativeauth: invalid grant"

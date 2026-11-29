@@ -90,17 +90,25 @@ Next: P0-5 native auth/passkey POC, P0-8 GitHub fixtures, then G0 review.
 - `internal/identity/nativeauth`: code + PKCE S256 exchange, exact redirect match, single-use codes (32-way race → 1 winner), refresh rotation with family revocation on reuse. `go test -race ./internal/identity/...` → ok.
 - Blocked (ADR 0007): passkeys/OIDC on a trusted LAN hostname need a private CA installed in macOS + device trust (system security change → operator approval); ASWebAuthenticationSession device/simulator run depends on it.
 
+### P0-5 — LAN TLS + passkey native sign-in on hardware (2026-11-29, lead agent; operator approved CA trust on the Duo)
+- Dev CA + server cert via mkcert 1.4.4 for the Mac's Bonjour name (hostname chosen by operator). CA and keys live outside the repo in `~/.atlas-dev-tls` (keys mode 600); CA **not** added to macOS trust. Server gained optional TLS (`ATLAS_TLS_CERT_FILE/KEY_FILE`, TLS ≥ 1.2).
+- Mac: health over HTTPS validates with the dev CA; fails with system trust only (curl 60); TLS 1.1 refused.
+- Duo, before trusting the CA: `LANTLSUITests` (expect untrusted) passed — iOS rejected with NSURLError -1202, app shows a clear certificate message, no bypass. After the operator trusted the CA: same test (expect ok) passed.
+- Passkey + `ASWebAuthenticationSession` + PKCE: proof binary `cmd/authpoc` (in-memory demo account, never in the product server). Operator run on the Duo with Face ID: passkey registered (UV), discoverable assertion verified, code issued to `atlas://auth/callback`, exchange ok, immediate replay rejected; app showed "code replay rejected". Server log: docs/evidence/p0-5/authpoc-device-run.log (no codes/tokens logged).
+- Bug found on device and fixed (9ae77c2): `html/template` treats `data-*-uri` attributes as URLs and replaced the custom-scheme callback with `#ZgotmplZ`; regression test added.
+- Still open: OIDC (Authentik-compatible) test IdP; passkey on a non-Bonjour DNS name; production SQL store and real accounts (P1-2).
+
 ## Gate G0 evaluation (2026-11-29)
 | Proof | Result |
 |---|---|
 | 1 OpenAPI → Go/TS/Swift | **Pass** (ADR 0002) |
-| 2 Native browser auth, passkeys, OIDC, LAN TLS | **Partial**: PKCE/code/refresh core pass; passkey/OIDC/LAN TLS **blocked** on operator CA/hostname approval |
+| 2 Native browser auth, passkeys, OIDC, LAN TLS | **Pass on hardware** for trusted LAN HTTPS, passkey register/assert, ASWebAuthenticationSession, PKCE exchange and code replay rejection. **OIDC not yet proven** (needs a test IdP) |
 | 3 iOS 26 target + Xcode 27.2 SDK + Duo arrangements | **Pass on simulator and physical Duo** (closed/partial/open, draft kept; ADR 0003). Stacked layout not yet seen on hardware; iOS 26 runtime missing (compile-only) |
 | 4 Editor round trip + secure bridge + fold/keyboard | **Pass on simulator** (ADR 0005) |
 | 5 Tenant isolation, outbox, rank, jobs | **Pass** (ADR 0004) |
 | 6 GitHub contract | **Fixtures pass**; live test **blocked** (no credentials) |
 | 7 Backup consistency, resource target | Not started (P5-3/P5-4 scope; perf smoke only) |
 
-G0 is **not passed**: items 2 and 6 (live) need operator action or an operator-reviewed alternative. Per docs/10, backend/web work that does not depend on them may continue (P1-1, P1-3, P1-4).
+G0 is **not passed**: OIDC (item 2) and the live GitHub test (item 6) remain. Both need operator input (test IdP choice, GitHub test App/repo) or an operator-reviewed deferral. Per docs/10, backend/web work that does not depend on them may continue (P1-1, P1-3, P1-4).
 
 Commands that currently fail by design: `make verify` (test-e2e, compose-smoke, test-restore not implemented). CI workflow never executed (no remote).
