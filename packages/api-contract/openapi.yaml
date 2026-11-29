@@ -376,6 +376,44 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Me" }
         default: { $ref: "#/components/responses/Problem" }
+  /auth/authorize:
+    get:
+      operationId: authorizeNative
+      tags: [auth]
+      security: []
+      description: >-
+        Opened by the native app in ASWebAuthenticationSession. With a signed-in browser
+        session, redirects to the registered redirect URI with a one-time code; otherwise
+        redirects to the web sign-in page and back. Never redirects to an unregistered URI.
+      parameters:
+        - { name: client_id, in: query, required: true, schema: { type: string, maxLength: 64 } }
+        - { name: redirect_uri, in: query, required: true, schema: { type: string, maxLength: 512 } }
+        - { name: code_challenge, in: query, required: true, schema: { type: string, maxLength: 128 } }
+        - { name: code_challenge_method, in: query, required: true, schema: { type: string, enum: [S256] } }
+        - { name: state, in: query, required: true, schema: { type: string, minLength: 16, maxLength: 200 } }
+      responses:
+        "302":
+          description: Redirect to the client (code) or to sign-in.
+          headers:
+            Location: { schema: { type: string } }
+        default: { $ref: "#/components/responses/Problem" }
+  /auth/token:
+    post:
+      operationId: nativeToken
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TokenRequest" }
+      responses:
+        "200":
+          description: Access and refresh tokens. Store the refresh token in the Keychain.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TokenResponse" }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/issues:
     parameters:
       - $ref: "#/components/parameters/Org"
@@ -647,6 +685,26 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/Passkey" }
+    TokenRequest:
+      type: object
+      required: [grantType]
+      properties:
+        grantType: { type: string, enum: [authorization_code, refresh_token] }
+        code: { type: string, maxLength: 100 }
+        codeVerifier: { type: string, maxLength: 128 }
+        clientId: { type: string, maxLength: 64 }
+        redirectUri: { type: string, maxLength: 512 }
+        refreshToken: { type: string, maxLength: 100 }
+        deviceName: { type: string, maxLength: 200 }
+    TokenResponse:
+      type: object
+      required: [accessToken, refreshToken, tokenType, expiresIn, user]
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        tokenType: { type: string, enum: [Bearer] }
+        expiresIn: { type: integer, format: int32, description: Seconds. }
+        user: { $ref: "#/components/schemas/Me" }
     Readiness:
       type: object
       required: [status, checks]

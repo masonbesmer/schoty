@@ -3736,6 +3736,318 @@ public enum Operations {
             }
         }
     }
+    /// Opened by the native app in ASWebAuthenticationSession. With a signed-in browser session, redirects to the registered redirect URI with a one-time code; otherwise redirects to the web sign-in page and back. Never redirects to an unregistered URI.
+    ///
+    /// - Remark: HTTP `GET /auth/authorize`.
+    /// - Remark: Generated from `#/paths//auth/authorize/get(authorizeNative)`.
+    public enum AuthorizeNative {
+        public static let id: Swift.String = "authorizeNative"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/auth/authorize/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/auth/authorize/GET/query/client_id`.
+                public var clientId: Swift.String
+                /// - Remark: Generated from `#/paths/auth/authorize/GET/query/redirect_uri`.
+                public var redirectUri: Swift.String
+                /// - Remark: Generated from `#/paths/auth/authorize/GET/query/code_challenge`.
+                public var codeChallenge: Swift.String
+                /// - Remark: Generated from `#/paths/auth/authorize/GET/query/code_challenge_method`.
+                @frozen public enum CodeChallengeMethodPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                    case s256 = "S256"
+                }
+                /// - Remark: Generated from `#/paths/auth/authorize/GET/query/code_challenge_method`.
+                public var codeChallengeMethod: Operations.AuthorizeNative.Input.Query.CodeChallengeMethodPayload
+                /// - Remark: Generated from `#/paths/auth/authorize/GET/query/state`.
+                public var state: Swift.String
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - clientId:
+                ///   - redirectUri:
+                ///   - codeChallenge:
+                ///   - codeChallengeMethod:
+                ///   - state:
+                public init(
+                    clientId: Swift.String,
+                    redirectUri: Swift.String,
+                    codeChallenge: Swift.String,
+                    codeChallengeMethod: Operations.AuthorizeNative.Input.Query.CodeChallengeMethodPayload,
+                    state: Swift.String
+                ) {
+                    self.clientId = clientId
+                    self.redirectUri = redirectUri
+                    self.codeChallenge = codeChallenge
+                    self.codeChallengeMethod = codeChallengeMethod
+                    self.state = state
+                }
+            }
+            public var query: Operations.AuthorizeNative.Input.Query
+            /// - Remark: Generated from `#/paths/auth/authorize/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.AuthorizeNative.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.AuthorizeNative.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.AuthorizeNative.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - query:
+            ///   - headers:
+            public init(
+                query: Operations.AuthorizeNative.Input.Query,
+                headers: Operations.AuthorizeNative.Input.Headers = .init()
+            ) {
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Found: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/auth/authorize/GET/responses/302/headers`.
+                public struct Headers: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/auth/authorize/GET/responses/302/headers/Location`.
+                    public var location: Swift.String?
+                    /// Creates a new `Headers`.
+                    ///
+                    /// - Parameters:
+                    ///   - location:
+                    public init(location: Swift.String? = nil) {
+                        self.location = location
+                    }
+                }
+                /// Received HTTP response headers
+                public var headers: Operations.AuthorizeNative.Output.Found.Headers
+                /// Creates a new `Found`.
+                ///
+                /// - Parameters:
+                ///   - headers: Received HTTP response headers
+                public init(headers: Operations.AuthorizeNative.Output.Found.Headers = .init()) {
+                    self.headers = headers
+                }
+            }
+            /// Redirect to the client (code) or to sign-in.
+            ///
+            /// - Remark: Generated from `#/paths//auth/authorize/get(authorizeNative)/responses/302`.
+            ///
+            /// HTTP response code: `302 found`.
+            case found(Operations.AuthorizeNative.Output.Found)
+            /// The associated value of the enum case if `self` is `.found`.
+            ///
+            /// - Throws: An error if `self` is not `.found`.
+            /// - SeeAlso: `.found`.
+            public var found: Operations.AuthorizeNative.Output.Found {
+                get throws {
+                    switch self {
+                    case let .found(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "found",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//auth/authorize/get(authorizeNative)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
+    /// - Remark: HTTP `POST /auth/token`.
+    /// - Remark: Generated from `#/paths//auth/token/post(nativeToken)`.
+    public enum NativeToken {
+        public static let id: Swift.String = "nativeToken"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/auth/token/POST/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.NativeToken.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.NativeToken.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.NativeToken.Input.Headers
+            /// - Remark: Generated from `#/paths/auth/token/POST/requestBody`.
+            @frozen public enum Body: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/auth/token/POST/requestBody/content/application\/json`.
+                case json(Components.Schemas.TokenRequest)
+            }
+            public var body: Operations.NativeToken.Input.Body
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - headers:
+            ///   - body:
+            public init(
+                headers: Operations.NativeToken.Input.Headers = .init(),
+                body: Operations.NativeToken.Input.Body
+            ) {
+                self.headers = headers
+                self.body = body
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/auth/token/POST/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/auth/token/POST/responses/200/content/application\/json`.
+                    case json(Components.Schemas.TokenResponse)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.TokenResponse {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.NativeToken.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.NativeToken.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Access and refresh tokens. Store the refresh token in the Keychain.
+            ///
+            /// - Remark: Generated from `#/paths//auth/token/post(nativeToken)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.NativeToken.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.NativeToken.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//auth/token/post(nativeToken)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
     /// - Remark: HTTP `GET /orgs/{org}/issues`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/get(listIssues)`.
     public enum ListIssues {

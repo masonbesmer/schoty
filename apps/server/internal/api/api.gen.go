@@ -128,6 +128,54 @@ func (e SessionInfoKind) Valid() bool {
 	}
 }
 
+// Defines values for TokenRequestGrantType.
+const (
+	AuthorizationCode TokenRequestGrantType = "authorization_code"
+	RefreshToken      TokenRequestGrantType = "refresh_token"
+)
+
+// Valid indicates whether the value is a known member of the TokenRequestGrantType enum.
+func (e TokenRequestGrantType) Valid() bool {
+	switch e {
+	case AuthorizationCode:
+		return true
+	case RefreshToken:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TokenResponseTokenType.
+const (
+	Bearer TokenResponseTokenType = "Bearer"
+)
+
+// Valid indicates whether the value is a known member of the TokenResponseTokenType enum.
+func (e TokenResponseTokenType) Valid() bool {
+	switch e {
+	case Bearer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AuthorizeNativeParamsCodeChallengeMethod.
+const (
+	S256 AuthorizeNativeParamsCodeChallengeMethod = "S256"
+)
+
+// Valid indicates whether the value is a known member of the AuthorizeNativeParamsCodeChallengeMethod enum.
+func (e AuthorizeNativeParamsCodeChallengeMethod) Valid() bool {
+	switch e {
+	case S256:
+		return true
+	default:
+		return false
+	}
+}
+
 // CodeRequest defines model for CodeRequest.
 type CodeRequest struct {
 	Code string `json:"code"`
@@ -389,6 +437,34 @@ type SetupRequest struct {
 	SetupToken  string `json:"setupToken"`
 }
 
+// TokenRequest defines model for TokenRequest.
+type TokenRequest struct {
+	ClientId     *string               `json:"clientId,omitempty"`
+	Code         *string               `json:"code,omitempty"`
+	CodeVerifier *string               `json:"codeVerifier,omitempty"`
+	DeviceName   *string               `json:"deviceName,omitempty"`
+	GrantType    TokenRequestGrantType `json:"grantType"`
+	RedirectUri  *string               `json:"redirectUri,omitempty"`
+	RefreshToken *string               `json:"refreshToken,omitempty"`
+}
+
+// TokenRequestGrantType defines model for TokenRequest.GrantType.
+type TokenRequestGrantType string
+
+// TokenResponse defines model for TokenResponse.
+type TokenResponse struct {
+	AccessToken string `json:"accessToken"`
+
+	// ExpiresIn Seconds.
+	ExpiresIn    int32                  `json:"expiresIn"`
+	RefreshToken string                 `json:"refreshToken"`
+	TokenType    TokenResponseTokenType `json:"tokenType"`
+	User         Me                     `json:"user"`
+}
+
+// TokenResponseTokenType defines model for TokenResponse.TokenType.
+type TokenResponseTokenType string
+
 // TotpEnrollment defines model for TotpEnrollment.
 type TotpEnrollment struct {
 	OtpauthUri string `json:"otpauthUri"`
@@ -409,6 +485,18 @@ type Limit = int32
 
 // Org defines model for Org.
 type Org = openapi_types.UUID
+
+// AuthorizeNativeParams defines parameters for AuthorizeNative.
+type AuthorizeNativeParams struct {
+	ClientId            string                                   `form:"client_id" json:"client_id"`
+	RedirectUri         string                                   `form:"redirect_uri" json:"redirect_uri"`
+	CodeChallenge       string                                   `form:"code_challenge" json:"code_challenge"`
+	CodeChallengeMethod AuthorizeNativeParamsCodeChallengeMethod `form:"code_challenge_method" json:"code_challenge_method"`
+	State               string                                   `form:"state" json:"state"`
+}
+
+// AuthorizeNativeParamsCodeChallengeMethod defines parameters for AuthorizeNative.
+type AuthorizeNativeParamsCodeChallengeMethod string
 
 // ListIssuesParams defines parameters for ListIssues.
 type ListIssuesParams struct {
@@ -439,6 +527,9 @@ type ReauthenticateJSONRequestBody = PasswordConfirmation
 
 // UseRecoveryCodeJSONRequestBody defines body for UseRecoveryCode for application/json ContentType.
 type UseRecoveryCodeJSONRequestBody = CodeRequest
+
+// NativeTokenJSONRequestBody defines body for NativeToken for application/json ContentType.
+type NativeTokenJSONRequestBody = TokenRequest
 
 // VerifyTotpJSONRequestBody defines body for VerifyTotp for application/json ContentType.
 type VerifyTotpJSONRequestBody = CodeRequest
@@ -473,6 +564,9 @@ type ServerInterface interface {
 	// (POST /admin/users/{user}/password-reset)
 	CreatePasswordReset(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
 
+	// (GET /auth/authorize)
+	AuthorizeNative(w http.ResponseWriter, r *http.Request, params AuthorizeNativeParams)
+
 	// (POST /auth/login)
 	Login(w http.ResponseWriter, r *http.Request)
 
@@ -493,6 +587,9 @@ type ServerInterface interface {
 
 	// (POST /auth/recovery)
 	UseRecoveryCode(w http.ResponseWriter, r *http.Request)
+
+	// (POST /auth/token)
+	NativeToken(w http.ResponseWriter, r *http.Request)
 
 	// (POST /auth/totp/verify)
 	VerifyTotp(w http.ResponseWriter, r *http.Request)
@@ -575,6 +672,11 @@ func (_ Unimplemented) CreatePasswordReset(w http.ResponseWriter, r *http.Reques
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /auth/authorize)
+func (_ Unimplemented) AuthorizeNative(w http.ResponseWriter, r *http.Request, params AuthorizeNativeParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (POST /auth/login)
 func (_ Unimplemented) Login(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -607,6 +709,11 @@ func (_ Unimplemented) Reauthenticate(w http.ResponseWriter, r *http.Request) {
 
 // (POST /auth/recovery)
 func (_ Unimplemented) UseRecoveryCode(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /auth/token)
+func (_ Unimplemented) NativeToken(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -794,6 +901,91 @@ func (siw *ServerInterfaceWrapper) CreatePasswordReset(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// AuthorizeNative operation middleware
+func (siw *ServerInterfaceWrapper) AuthorizeNative(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AuthorizeNativeParams
+
+	// ------------- Required query parameter "client_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "client_id", r.URL.Query(), &params.ClientId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "client_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "client_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "redirect_uri" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "redirect_uri", r.URL.Query(), &params.RedirectUri, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "redirect_uri"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "redirect_uri", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "code_challenge" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "code_challenge", r.URL.Query(), &params.CodeChallenge, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "code_challenge"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code_challenge", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "code_challenge_method" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "code_challenge_method", r.URL.Query(), &params.CodeChallengeMethod, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "code_challenge_method"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code_challenge_method", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AuthorizeNative(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // Login operation middleware
 func (siw *ServerInterfaceWrapper) Login(w http.ResponseWriter, r *http.Request) {
 
@@ -883,6 +1075,20 @@ func (siw *ServerInterfaceWrapper) UseRecoveryCode(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UseRecoveryCode(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// NativeToken operation middleware
+func (siw *ServerInterfaceWrapper) NativeToken(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.NativeToken(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1489,6 +1695,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/auth/passkey", wrapper.PasskeyLogin)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/auth/authorize", wrapper.AuthorizeNative)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/auth/token", wrapper.NativeToken)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/issues", wrapper.ListIssues)
 	})
 	r.Group(func(r chi.Router) {
@@ -1641,6 +1853,53 @@ type CreatePasswordResetdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response CreatePasswordResetdefaultApplicationProblemPlusJSONResponse) VisitCreatePasswordResetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AuthorizeNativeRequestObject struct {
+	Params AuthorizeNativeParams
+}
+
+type AuthorizeNativeResponseObject interface {
+	VisitAuthorizeNativeResponse(w http.ResponseWriter) error
+}
+
+type AuthorizeNative302ResponseHeaders struct {
+	Location *string
+}
+
+type AuthorizeNative302Response struct {
+	Headers AuthorizeNative302ResponseHeaders
+}
+
+func (response AuthorizeNative302Response) VisitAuthorizeNativeResponse(w http.ResponseWriter) error {
+	if response.Headers.Location != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Location", *response.Headers.Location, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Location: %w", err)
+			}
+			w.Header().Set("Location", v)
+		}
+	}
+	w.WriteHeader(302)
+	return nil
+}
+
+type AuthorizeNativedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AuthorizeNativedefaultApplicationProblemPlusJSONResponse) VisitAuthorizeNativeResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -1956,6 +2215,45 @@ type UseRecoveryCodedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response UseRecoveryCodedefaultApplicationProblemPlusJSONResponse) VisitUseRecoveryCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type NativeTokenRequestObject struct {
+	Body *NativeTokenJSONRequestBody
+}
+
+type NativeTokenResponseObject interface {
+	VisitNativeTokenResponse(w http.ResponseWriter) error
+}
+
+type NativeToken200JSONResponse TokenResponse
+
+func (response NativeToken200JSONResponse) VisitNativeTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type NativeTokendefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response NativeTokendefaultApplicationProblemPlusJSONResponse) VisitNativeTokenResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -2738,6 +3036,9 @@ type StrictServerInterface interface {
 	// (POST /admin/users/{user}/password-reset)
 	CreatePasswordReset(ctx context.Context, request CreatePasswordResetRequestObject) (CreatePasswordResetResponseObject, error)
 
+	// (GET /auth/authorize)
+	AuthorizeNative(ctx context.Context, request AuthorizeNativeRequestObject) (AuthorizeNativeResponseObject, error)
+
 	// (POST /auth/login)
 	Login(ctx context.Context, request LoginRequestObject) (LoginResponseObject, error)
 
@@ -2758,6 +3059,9 @@ type StrictServerInterface interface {
 
 	// (POST /auth/recovery)
 	UseRecoveryCode(ctx context.Context, request UseRecoveryCodeRequestObject) (UseRecoveryCodeResponseObject, error)
+
+	// (POST /auth/token)
+	NativeToken(ctx context.Context, request NativeTokenRequestObject) (NativeTokenResponseObject, error)
 
 	// (POST /auth/totp/verify)
 	VerifyTotp(ctx context.Context, request VerifyTotpRequestObject) (VerifyTotpResponseObject, error)
@@ -2966,6 +3270,32 @@ func (sh *strictHandler) CreatePasswordReset(w http.ResponseWriter, r *http.Requ
 	}
 }
 
+// AuthorizeNative operation middleware
+func (sh *strictHandler) AuthorizeNative(w http.ResponseWriter, r *http.Request, params AuthorizeNativeParams) {
+	var request AuthorizeNativeRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AuthorizeNative(ctx, request.(AuthorizeNativeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AuthorizeNative")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AuthorizeNativeResponseObject); ok {
+		if err := validResponse.VisitAuthorizeNativeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Login operation middleware
 func (sh *strictHandler) Login(w http.ResponseWriter, r *http.Request) {
 	var request LoginRequestObject
@@ -3162,6 +3492,37 @@ func (sh *strictHandler) UseRecoveryCode(w http.ResponseWriter, r *http.Request)
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UseRecoveryCodeResponseObject); ok {
 		if err := validResponse.VisitUseRecoveryCodeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// NativeToken operation middleware
+func (sh *strictHandler) NativeToken(w http.ResponseWriter, r *http.Request) {
+	var request NativeTokenRequestObject
+
+	var body NativeTokenJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.NativeToken(ctx, request.(NativeTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "NativeToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(NativeTokenResponseObject); ok {
+		if err := validResponse.VisitNativeTokenResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -4,6 +4,8 @@ package httpserver_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -215,5 +217,99 @@ func TestPasskeyOverHTTP(t *testing.T) {
 	}
 	if code, body, _ := c.do("GET", "/api/v1/me/passkeys", "", nil); code != 200 || len(body["items"].([]any)) != 1 {
 		t.Fatalf("list: %d %v", code, body)
+	}
+}
+
+func TestNativeCodeFlow(t *testing.T) {
+	d := dbtest.New(t)
+	base, _ := url.Parse(origin)
+	ids := identity.New(d.App)
+	srv := httptest.NewServer(httpserver.New(httpserver.Deps{Log: slog.New(slog.DiscardHandler), Pool: d.App, Identity: ids, Sec: httpserver.Security{BaseURL: base}}))
+	defer srv.Close()
+	srv.Client().CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	ctx := context.Background()
+	tok, _ := ids.CreateSetupToken(ctx)
+	admin, _ := ids.Setup(ctx, identity.Meta{}, tok, "admin@example.com", "Admin", "correct horse battery staple")
+	browser := &client{t: t, srv: srv, cookie: "__Host-atlas_session=" + admin.Secret}
+
+	verifier := strings.Repeat("v", 64)
+	sum := sha256.Sum256([]byte(verifier))
+	q := url.Values{"client_id": {"atlas-ios"}, "redirect_uri": {"atlas://auth/callback"}, "code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])},
+		"code_challenge_method": {"S256"}, "state": {"state-0123456789abcdef"}}
+	authorize := "/api/v1/auth/authorize?" + q.Encode()
+
+	bad := url.Values{}
+	for k, v := range q {
+		bad[k] = v
+	}
+	bad.Set("redirect_uri", "https://evil.test/cb")
+	if code, _, resp := browser.do("GET", "/api/v1/auth/authorize?"+bad.Encode(), "", nil); code != 400 || resp.Header.Get("Location") != "" {
+		t.Fatalf("unregistered redirect: %d %q", code, resp.Header.Get("Location"))
+	}
+	anon := &client{t: t, srv: srv}
+	if code, _, resp := anon.do("GET", authorize, "", nil); code != 302 || !strings.HasPrefix(resp.Header.Get("Location"), "/login?next=") {
+		t.Fatalf("anonymous authorize: %d %q", code, resp.Header.Get("Location"))
+	}
+	code, _, resp := browser.do("GET", authorize, "", nil)
+	loc, _ := url.Parse(resp.Header.Get("Location"))
+	if code != 302 || loc.Scheme != "atlas" || loc.Query().Get("state") != "state-0123456789abcdef" || loc.Query().Get("code") == "" {
+		t.Fatalf("authorize: %d %q", code, resp.Header.Get("Location"))
+	}
+	authCode := loc.Query().Get("code")
+
+	app := &client{t: t, srv: srv}
+	exchange := func(c, v string) (int, map[string]any) {
+		code, body, _ := app.do("POST", "/api/v1/auth/token", `{"grantType":"authorization_code","code":"`+c+`","codeVerifier":"`+v+`","clientId":"atlas-ios","redirectUri":"atlas://auth/callback","deviceName":"iPhone"}`, nil)
+		return code, body
+	}
+	code, tokens := exchange(authCode, verifier)
+	if code != 200 || tokens["tokenType"] != "Bearer" {
+		t.Fatalf("exchange: %d %v", code, tokens)
+	}
+	if code, body := exchange(authCode, verifier); code != 400 || body["code"] != "invalid_grant" {
+		t.Fatalf("code replay: %d %v", code, body)
+	}
+	bearer := func(tok string) map[string]string { return map[string]string{"Authorization": "Bearer " + tok} }
+	if code, body, _ := app.do("GET", "/api/v1/me", "", bearer(tokens["accessToken"].(string))); code != 200 || body["email"] != "admin@example.com" {
+		t.Fatalf("bearer me: %d %v", code, body)
+	}
+
+	refresh := func(rt string) (int, map[string]any) {
+		code, body, _ := app.do("POST", "/api/v1/auth/token", `{"grantType":"refresh_token","refreshToken":"`+rt+`"}`, nil)
+		return code, body
+	}
+	code, rotated := refresh(tokens["refreshToken"].(string))
+	if code != 200 || rotated["refreshToken"] == tokens["refreshToken"] {
+		t.Fatalf("refresh: %d %v", code, rotated)
+	}
+	// Reusing the old refresh token = theft signal: whole device session revoked.
+	if code, _ := refresh(tokens["refreshToken"].(string)); code != 400 {
+		t.Fatalf("refresh reuse accepted: %d", code)
+	}
+	if code, _, _ := app.do("GET", "/api/v1/me", "", bearer(rotated["accessToken"].(string))); code != 401 {
+		t.Fatalf("access token survived family revocation: %d", code)
+	}
+	if code, _ := refresh(rotated["refreshToken"].(string)); code != 400 {
+		t.Fatal("rotated refresh token survived family revocation")
+	}
+
+	// Fresh device: wrong verifier burns the code; bearer logout ends the session.
+	_, _, resp = browser.do("GET", authorize, "", nil)
+	loc, _ = url.Parse(resp.Header.Get("Location"))
+	if code, _ := exchange(loc.Query().Get("code"), strings.Repeat("w", 64)); code != 400 {
+		t.Fatal("wrong verifier accepted")
+	}
+	if code, _ := exchange(loc.Query().Get("code"), verifier); code != 400 {
+		t.Fatal("code usable after failed attempt")
+	}
+	_, _, resp = browser.do("GET", authorize, "", nil)
+	loc, _ = url.Parse(resp.Header.Get("Location"))
+	_, t2 := exchange(loc.Query().Get("code"), verifier)
+	at := t2["accessToken"].(string)
+	if code, _, _ := app.do("POST", "/api/v1/auth/logout", "", bearer(at)); code != 204 {
+		t.Fatalf("bearer logout: %d", code)
+	}
+	if code, _, _ := app.do("GET", "/api/v1/me", "", bearer(at)); code != 401 {
+		t.Fatal("access token valid after logout")
 	}
 }

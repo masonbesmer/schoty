@@ -145,4 +145,9 @@ G0 is **not passed**: OIDC (item 2) and the live GitHub test (item 6) remain. Bo
 - Tests with a software authenticator (descope/virtualwebauthn v1.0.5, MIT, test-only): register + login, wrong origin (phishing), no-UV, ceremony replay, stale session, disabled user, plain-HTTP LAN refused; plus a full HTTP round trip. `make test-integration` exit 0.
 - Real-device passkey proof remains the P0-5 `authpoc` run; the product login page arrives in P1-5.
 
+### P1-2 slice E — native authorize/token/refresh + bearer auth (2026-11-29, lead agent)
+- `GET /api/v1/auth/authorize` (registered client + exact redirect URI + PKCE S256; invalid requests get 400, never a redirect; no session → `/login?next=…`), `POST /api/v1/auth/token` (code exchange, refresh rotation; CSRF-exempt, PKCE-protected). One native session per device: 15-min access tokens, rotating refresh tokens bounded by idle 7 d / absolute 30 d; refresh reuse revokes the device session. Bearer tokens accepted on `/api`.
+- **Bug found by the new test and fixed:** consuming an auth code (and a passkey ceremony) inside the verifying transaction meant a failed attempt rolled the consumption back, leaving the code/challenge reusable. Both are now consumed by a committed atomic DELETE before verification; regression tests for each.
+- `make test-integration` exit 0. iOS app still targets the P0-5 `authpoc` endpoints; switching it to `/api/v1/auth/*` with Keychain storage is P1-5/P4-1.
+
 Commands that currently fail by design: `make verify` (test-e2e, test-restore not implemented). CI workflow never executed (no remote).

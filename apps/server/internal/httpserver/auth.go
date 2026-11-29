@@ -121,7 +121,11 @@ func authenticate(sec Security, ids *identity.Service) func(http.Handler) http.H
 				problem(w, r.WithContext(ctx), http.StatusForbidden, "csrf_origin_mismatch", "Cross-site request refused.")
 				return
 			}
-			if c, err := r.Cookie(sec.cookieName()); err == nil && ids != nil && !bearer {
+			if bearer && ids != nil {
+				if p, err := ids.AuthenticateBearer(ctx, strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")); err == nil {
+					ctx = context.WithValue(ctx, principalKey{}, p)
+				}
+			} else if c, err := r.Cookie(sec.cookieName()); err == nil && ids != nil {
 				if p, err := ids.Authenticate(ctx, c.Value); err == nil {
 					ctx = context.WithValue(ctx, principalKey{}, p)
 				}

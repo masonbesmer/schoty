@@ -115,6 +115,15 @@ func (q *Queries) DeleteExpiredCeremonies(ctx context.Context) error {
 	return err
 }
 
+const deleteExpiredNativeTokens = `-- name: DeleteExpiredNativeTokens :exec
+DELETE FROM native_access_tokens WHERE expires_at <= now()
+`
+
+func (q *Queries) DeleteExpiredNativeTokens(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteExpiredNativeTokens)
+	return err
+}
+
 const deletePasskey = `-- name: DeletePasskey :execrows
 DELETE FROM passkey_credentials WHERE credential_id = $1 AND user_id = $2
 `
@@ -148,6 +157,40 @@ DELETE FROM totp_factors WHERE user_id = $1
 func (q *Queries) DeleteTOTP(ctx context.Context, userID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteTOTP, userID)
 	return err
+}
+
+const extendNativeSession = `-- name: ExtendNativeSession :exec
+UPDATE sessions SET last_seen_at = now(), idle_expires_at = LEAST($1::timestamptz, absolute_expires_at) WHERE id = $2
+`
+
+type ExtendNativeSessionParams struct {
+	IdleExpiresAt time.Time
+	ID            uuid.UUID
+}
+
+func (q *Queries) ExtendNativeSession(ctx context.Context, arg ExtendNativeSessionParams) error {
+	_, err := q.db.Exec(ctx, extendNativeSession, arg.IdleExpiresAt, arg.ID)
+	return err
+}
+
+const getActiveAccessToken = `-- name: GetActiveAccessToken :one
+SELECT s.id AS session_id, s.user_id, s.recent_auth_at
+FROM native_access_tokens a JOIN sessions s ON s.id = a.session_id JOIN users u ON u.id = s.user_id
+WHERE a.token_hash = $1 AND a.expires_at > now() AND s.revoked_at IS NULL AND s.absolute_expires_at > now()
+  AND s.idle_expires_at > now() AND u.status = 'active'
+`
+
+type GetActiveAccessTokenRow struct {
+	SessionID    uuid.UUID
+	UserID       uuid.UUID
+	RecentAuthAt time.Time
+}
+
+func (q *Queries) GetActiveAccessToken(ctx context.Context, tokenHash []byte) (GetActiveAccessTokenRow, error) {
+	row := q.db.QueryRow(ctx, getActiveAccessToken, tokenHash)
+	var i GetActiveAccessTokenRow
+	err := row.Scan(&i.SessionID, &i.UserID, &i.RecentAuthAt)
+	return i, err
 }
 
 const getActiveSessionBySecret = `-- name: GetActiveSessionBySecret :one
@@ -203,6 +246,37 @@ func (q *Queries) GetPasswordHash(ctx context.Context, userID uuid.UUID) (string
 	var hash string
 	err := row.Scan(&hash)
 	return hash, err
+}
+
+const getRefreshForUpdate = `-- name: GetRefreshForUpdate :one
+SELECT r.session_id, r.used_at, r.expires_at, s.user_id, s.revoked_at, s.absolute_expires_at, u.status AS user_status
+FROM native_refresh_tokens r JOIN sessions s ON s.id = r.session_id JOIN users u ON u.id = s.user_id
+WHERE r.token_hash = $1 FOR UPDATE OF r
+`
+
+type GetRefreshForUpdateRow struct {
+	SessionID         uuid.UUID
+	UsedAt            *time.Time
+	ExpiresAt         time.Time
+	UserID            uuid.UUID
+	RevokedAt         *time.Time
+	AbsoluteExpiresAt time.Time
+	UserStatus        string
+}
+
+func (q *Queries) GetRefreshForUpdate(ctx context.Context, tokenHash []byte) (GetRefreshForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, getRefreshForUpdate, tokenHash)
+	var i GetRefreshForUpdateRow
+	err := row.Scan(
+		&i.SessionID,
+		&i.UsedAt,
+		&i.ExpiresAt,
+		&i.UserID,
+		&i.RevokedAt,
+		&i.AbsoluteExpiresAt,
+		&i.UserStatus,
+	)
+	return i, err
 }
 
 const getTOTPForUpdate = `-- name: GetTOTPForUpdate :one
@@ -284,6 +358,21 @@ func (q *Queries) GetUserByWebAuthnHandle(ctx context.Context, webauthnHandle []
 	return i, err
 }
 
+const insertAccessToken = `-- name: InsertAccessToken :exec
+INSERT INTO native_access_tokens (token_hash, session_id, expires_at) VALUES ($1, $2, $3)
+`
+
+type InsertAccessTokenParams struct {
+	TokenHash []byte
+	SessionID uuid.UUID
+	ExpiresAt time.Time
+}
+
+func (q *Queries) InsertAccessToken(ctx context.Context, arg InsertAccessTokenParams) error {
+	_, err := q.db.Exec(ctx, insertAccessToken, arg.TokenHash, arg.SessionID, arg.ExpiresAt)
+	return err
+}
+
 const insertAudit = `-- name: InsertAudit :exec
 INSERT INTO audit_events (actor_user_id, org_id, action, target_type, target_id, client_ip, request_id, details)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -310,6 +399,34 @@ func (q *Queries) InsertAudit(ctx context.Context, arg InsertAuditParams) error 
 		arg.ClientIp,
 		arg.RequestID,
 		arg.Details,
+	)
+	return err
+}
+
+const insertAuthCode = `-- name: InsertAuthCode :exec
+INSERT INTO auth_codes (code_hash, user_id, client_id, redirect_uri, code_challenge, auth_method, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+`
+
+type InsertAuthCodeParams struct {
+	CodeHash      []byte
+	UserID        uuid.UUID
+	ClientID      string
+	RedirectUri   string
+	CodeChallenge string
+	AuthMethod    string
+	ExpiresAt     time.Time
+}
+
+func (q *Queries) InsertAuthCode(ctx context.Context, arg InsertAuthCodeParams) error {
+	_, err := q.db.Exec(ctx, insertAuthCode,
+		arg.CodeHash,
+		arg.UserID,
+		arg.ClientID,
+		arg.RedirectUri,
+		arg.CodeChallenge,
+		arg.AuthMethod,
+		arg.ExpiresAt,
 	)
 	return err
 }
@@ -423,6 +540,21 @@ type InsertRecoveryCodeParams struct {
 
 func (q *Queries) InsertRecoveryCode(ctx context.Context, arg InsertRecoveryCodeParams) error {
 	_, err := q.db.Exec(ctx, insertRecoveryCode, arg.UserID, arg.CodeHash)
+	return err
+}
+
+const insertRefreshToken = `-- name: InsertRefreshToken :exec
+INSERT INTO native_refresh_tokens (token_hash, session_id, expires_at) VALUES ($1, $2, $3)
+`
+
+type InsertRefreshTokenParams struct {
+	TokenHash []byte
+	SessionID uuid.UUID
+	ExpiresAt time.Time
+}
+
+func (q *Queries) InsertRefreshToken(ctx context.Context, arg InsertRefreshTokenParams) error {
+	_, err := q.db.Exec(ctx, insertRefreshToken, arg.TokenHash, arg.SessionID, arg.ExpiresAt)
 	return err
 }
 
@@ -651,6 +783,15 @@ func (q *Queries) MarkRecentAuth(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const markRefreshUsed = `-- name: MarkRefreshUsed :exec
+UPDATE native_refresh_tokens SET used_at = now() WHERE token_hash = $1
+`
+
+func (q *Queries) MarkRefreshUsed(ctx context.Context, tokenHash []byte) error {
+	_, err := q.db.Exec(ctx, markRefreshUsed, tokenHash)
+	return err
+}
+
 const markSetupCompleted = `-- name: MarkSetupCompleted :exec
 UPDATE instance_settings SET setup_completed_at = now() WHERE setup_completed_at IS NULL
 `
@@ -698,6 +839,15 @@ func (q *Queries) RevokeSession(ctx context.Context, arg RevokeSessionParams) (i
 	return result.RowsAffected(), nil
 }
 
+const revokeSessionByID = `-- name: RevokeSessionByID :exec
+UPDATE sessions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL
+`
+
+func (q *Queries) RevokeSessionByID(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, revokeSessionByID, id)
+	return err
+}
+
 const setInviteUser = `-- name: SetInviteUser :exec
 UPDATE invites SET redeemed_user_id = $2 WHERE id = $1
 `
@@ -724,6 +874,25 @@ type SetTOTPStepParams struct {
 func (q *Queries) SetTOTPStep(ctx context.Context, arg SetTOTPStepParams) error {
 	_, err := q.db.Exec(ctx, setTOTPStep, arg.UserID, arg.LastUsedStep)
 	return err
+}
+
+const takeAuthCode = `-- name: TakeAuthCode :one
+DELETE FROM auth_codes WHERE code_hash = $1 RETURNING code_hash, user_id, client_id, redirect_uri, code_challenge, auth_method, expires_at
+`
+
+func (q *Queries) TakeAuthCode(ctx context.Context, codeHash []byte) (AuthCode, error) {
+	row := q.db.QueryRow(ctx, takeAuthCode, codeHash)
+	var i AuthCode
+	err := row.Scan(
+		&i.CodeHash,
+		&i.UserID,
+		&i.ClientID,
+		&i.RedirectUri,
+		&i.CodeChallenge,
+		&i.AuthMethod,
+		&i.ExpiresAt,
+	)
+	return i, err
 }
 
 const takeCeremony = `-- name: TakeCeremony :one

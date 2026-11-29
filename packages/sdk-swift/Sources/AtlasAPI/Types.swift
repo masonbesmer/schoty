@@ -92,6 +92,14 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /auth/passkey`.
     /// - Remark: Generated from `#/paths//auth/passkey/post(passkeyLogin)`.
     func passkeyLogin(_ input: Operations.PasskeyLogin.Input) async throws -> Operations.PasskeyLogin.Output
+    /// Opened by the native app in ASWebAuthenticationSession. With a signed-in browser session, redirects to the registered redirect URI with a one-time code; otherwise redirects to the web sign-in page and back. Never redirects to an unregistered URI.
+    ///
+    /// - Remark: HTTP `GET /auth/authorize`.
+    /// - Remark: Generated from `#/paths//auth/authorize/get(authorizeNative)`.
+    func authorizeNative(_ input: Operations.AuthorizeNative.Input) async throws -> Operations.AuthorizeNative.Output
+    /// - Remark: HTTP `POST /auth/token`.
+    /// - Remark: Generated from `#/paths//auth/token/post(nativeToken)`.
+    func nativeToken(_ input: Operations.NativeToken.Input) async throws -> Operations.NativeToken.Output
     /// - Remark: HTTP `GET /orgs/{org}/issues`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/get(listIssues)`.
     func listIssues(_ input: Operations.ListIssues.Input) async throws -> Operations.ListIssues.Output
@@ -328,6 +336,30 @@ extension APIProtocol {
         body: Operations.PasskeyLogin.Input.Body
     ) async throws -> Operations.PasskeyLogin.Output {
         try await passkeyLogin(Operations.PasskeyLogin.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Opened by the native app in ASWebAuthenticationSession. With a signed-in browser session, redirects to the registered redirect URI with a one-time code; otherwise redirects to the web sign-in page and back. Never redirects to an unregistered URI.
+    ///
+    /// - Remark: HTTP `GET /auth/authorize`.
+    /// - Remark: Generated from `#/paths//auth/authorize/get(authorizeNative)`.
+    public func authorizeNative(
+        query: Operations.AuthorizeNative.Input.Query,
+        headers: Operations.AuthorizeNative.Input.Headers = .init()
+    ) async throws -> Operations.AuthorizeNative.Output {
+        try await authorizeNative(Operations.AuthorizeNative.Input(
+            query: query,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `POST /auth/token`.
+    /// - Remark: Generated from `#/paths//auth/token/post(nativeToken)`.
+    public func nativeToken(
+        headers: Operations.NativeToken.Input.Headers = .init(),
+        body: Operations.NativeToken.Input.Body
+    ) async throws -> Operations.NativeToken.Output {
+        try await nativeToken(Operations.NativeToken.Input(
             headers: headers,
             body: body
         ))

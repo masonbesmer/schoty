@@ -91,6 +91,18 @@ func TestPasskeyRegistrationAndLogin(t *testing.T) {
 		t.Fatalf("phished assertion (wrong origin): %v", err)
 	}
 
+	// A failed assertion consumes its ceremony: no retries against the same challenge.
+	ceremony2, opts2, _ := s.BeginPasskeyLogin(ctx, meta("10.0.0.6"))
+	ass2, _ := virtualwebauthn.ParseAssertionOptions(string(opts2))
+	evil := virtualwebauthn.CreateAssertionResponse(virtualwebauthn.RelyingParty{ID: "atlas.test", Name: "x", Origin: "https://evil.test"}, dev.auth, dev.cred, *ass2)
+	if _, err := s.FinishPasskeyLogin(ctx, meta("10.0.0.6"), ceremony2, []byte(evil)); !errors.Is(err, identity.ErrPasskeyFailed) {
+		t.Fatalf("evil assertion: %v", err)
+	}
+	good := virtualwebauthn.CreateAssertionResponse(rp, dev.auth, dev.cred, *ass2)
+	if _, err := s.FinishPasskeyLogin(ctx, meta("10.0.0.6"), ceremony2, []byte(good)); !errors.Is(err, identity.ErrCeremonyExpired) {
+		t.Fatalf("ceremony reusable after failure: %v", err)
+	}
+
 	// Registration needs a recent sign-in.
 	_, _ = d.Owner.Exec(ctx, `UPDATE sessions SET recent_auth_at = now() - interval '11 minutes'`)
 	stale, _ := s.Authenticate(ctx, admin.Secret)

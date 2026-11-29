@@ -86,6 +86,7 @@ type Principal struct {
 	SessionID  uuid.UUID
 	MFAPending bool
 	RecentAuth time.Time
+	AuthMethod string // how the session was established (password, passkey, ...)
 }
 
 // SessionResult is returned to the HTTP layer, which sets the cookie.
@@ -320,7 +321,7 @@ func (s *Service) Authenticate(ctx context.Context, secret string) (Principal, e
 	if now := s.now(); now.Sub(row.LastSeenAt) > touchGranularity && !row.MfaPending {
 		_ = s.q.TouchSession(ctx, sqlcdb.TouchSessionParams{ID: row.ID, IdleExpiresAt: now.Add(SessionIdle)})
 	}
-	return Principal{UserID: row.UserID, SessionID: row.ID, MFAPending: row.MfaPending, RecentAuth: row.RecentAuthAt}, nil
+	return Principal{UserID: row.UserID, SessionID: row.ID, MFAPending: row.MfaPending, RecentAuth: row.RecentAuthAt, AuthMethod: row.AuthMethod}, nil
 }
 
 func (s *Service) Logout(ctx context.Context, m Meta, p Principal) error {

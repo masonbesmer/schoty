@@ -136,3 +136,39 @@ UPDATE passkey_credentials SET credential = $2, last_used_at = now() WHERE crede
 
 -- name: DeletePasskey :execrows
 DELETE FROM passkey_credentials WHERE credential_id = $1 AND user_id = $2;
+
+-- name: InsertAuthCode :exec
+INSERT INTO auth_codes (code_hash, user_id, client_id, redirect_uri, code_challenge, auth_method, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7);
+
+-- name: TakeAuthCode :one
+DELETE FROM auth_codes WHERE code_hash = $1 RETURNING *;
+
+-- name: InsertAccessToken :exec
+INSERT INTO native_access_tokens (token_hash, session_id, expires_at) VALUES ($1, $2, $3);
+
+-- name: InsertRefreshToken :exec
+INSERT INTO native_refresh_tokens (token_hash, session_id, expires_at) VALUES ($1, $2, $3);
+
+-- name: GetRefreshForUpdate :one
+SELECT r.session_id, r.used_at, r.expires_at, s.user_id, s.revoked_at, s.absolute_expires_at, u.status AS user_status
+FROM native_refresh_tokens r JOIN sessions s ON s.id = r.session_id JOIN users u ON u.id = s.user_id
+WHERE r.token_hash = $1 FOR UPDATE OF r;
+
+-- name: MarkRefreshUsed :exec
+UPDATE native_refresh_tokens SET used_at = now() WHERE token_hash = $1;
+
+-- name: RevokeSessionByID :exec
+UPDATE sessions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL;
+
+-- name: ExtendNativeSession :exec
+UPDATE sessions SET last_seen_at = now(), idle_expires_at = LEAST(@idle_expires_at::timestamptz, absolute_expires_at) WHERE id = @id;
+
+-- name: GetActiveAccessToken :one
+SELECT s.id AS session_id, s.user_id, s.recent_auth_at
+FROM native_access_tokens a JOIN sessions s ON s.id = a.session_id JOIN users u ON u.id = s.user_id
+WHERE a.token_hash = $1 AND a.expires_at > now() AND s.revoked_at IS NULL AND s.absolute_expires_at > now()
+  AND s.idle_expires_at > now() AND u.status = 'active';
+
+-- name: DeleteExpiredNativeTokens :exec
+DELETE FROM native_access_tokens WHERE expires_at <= now();

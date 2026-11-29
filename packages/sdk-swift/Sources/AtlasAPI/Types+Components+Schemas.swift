@@ -671,6 +671,111 @@ extension Components {
                 case items
             }
         }
+        /// - Remark: Generated from `#/components/schemas/TokenRequest`.
+        public struct TokenRequest: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TokenRequest/grantType`.
+            @frozen public enum GrantTypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case authorizationCode = "authorization_code"
+                case refreshToken = "refresh_token"
+            }
+            /// - Remark: Generated from `#/components/schemas/TokenRequest/grantType`.
+            public var grantType: Components.Schemas.TokenRequest.GrantTypePayload
+            /// - Remark: Generated from `#/components/schemas/TokenRequest/code`.
+            public var code: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TokenRequest/codeVerifier`.
+            public var codeVerifier: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TokenRequest/clientId`.
+            public var clientId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TokenRequest/redirectUri`.
+            public var redirectUri: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TokenRequest/refreshToken`.
+            public var refreshToken: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TokenRequest/deviceName`.
+            public var deviceName: Swift.String?
+            /// Creates a new `TokenRequest`.
+            ///
+            /// - Parameters:
+            ///   - grantType:
+            ///   - code:
+            ///   - codeVerifier:
+            ///   - clientId:
+            ///   - redirectUri:
+            ///   - refreshToken:
+            ///   - deviceName:
+            public init(
+                grantType: Components.Schemas.TokenRequest.GrantTypePayload,
+                code: Swift.String? = nil,
+                codeVerifier: Swift.String? = nil,
+                clientId: Swift.String? = nil,
+                redirectUri: Swift.String? = nil,
+                refreshToken: Swift.String? = nil,
+                deviceName: Swift.String? = nil
+            ) {
+                self.grantType = grantType
+                self.code = code
+                self.codeVerifier = codeVerifier
+                self.clientId = clientId
+                self.redirectUri = redirectUri
+                self.refreshToken = refreshToken
+                self.deviceName = deviceName
+            }
+            public enum CodingKeys: String, CodingKey {
+                case grantType
+                case code
+                case codeVerifier
+                case clientId
+                case redirectUri
+                case refreshToken
+                case deviceName
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/TokenResponse`.
+        public struct TokenResponse: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TokenResponse/accessToken`.
+            public var accessToken: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TokenResponse/refreshToken`.
+            public var refreshToken: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TokenResponse/tokenType`.
+            @frozen public enum TokenTypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case bearer = "Bearer"
+            }
+            /// - Remark: Generated from `#/components/schemas/TokenResponse/tokenType`.
+            public var tokenType: Components.Schemas.TokenResponse.TokenTypePayload
+            /// Seconds.
+            ///
+            /// - Remark: Generated from `#/components/schemas/TokenResponse/expiresIn`.
+            public var expiresIn: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/TokenResponse/user`.
+            public var user: Components.Schemas.Me
+            /// Creates a new `TokenResponse`.
+            ///
+            /// - Parameters:
+            ///   - accessToken:
+            ///   - refreshToken:
+            ///   - tokenType:
+            ///   - expiresIn: Seconds.
+            ///   - user:
+            public init(
+                accessToken: Swift.String,
+                refreshToken: Swift.String,
+                tokenType: Components.Schemas.TokenResponse.TokenTypePayload,
+                expiresIn: Swift.Int32,
+                user: Components.Schemas.Me
+            ) {
+                self.accessToken = accessToken
+                self.refreshToken = refreshToken
+                self.tokenType = tokenType
+                self.expiresIn = expiresIn
+                self.user = user
+            }
+            public enum CodingKeys: String, CodingKey {
+                case accessToken
+                case refreshToken
+                case tokenType
+                case expiresIn
+                case user
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/Readiness`.
         public struct Readiness: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/Readiness/status`.

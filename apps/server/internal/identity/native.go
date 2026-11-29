@@ -1,0 +1,210 @@
+package identity
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"errors"
+	"regexp"
+	"time"
+
+	"atlas/internal/db/sqlcdb"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+var (
+	ErrInvalidClient = errors.New("identity: unknown client or redirect URI")
+	ErrInvalidGrant  = errors.New("identity: invalid, expired or replayed grant")
+)
+
+const (
+	AuthCodeTTL    = 60 * time.Second
+	AccessTokenTTL = 15 * time.Minute
+)
+
+// NativeClient is a registered public client (PKCE required, no secret).
+type NativeClient struct {
+	ID           string
+	RedirectURIs []string
+}
+
+// NativeClients lists the clients allowed to use the code flow. The official iOS app
+// uses a private-use scheme; universal links can be added once a domain exists.
+var NativeClients = map[string]NativeClient{
+	"atlas-ios": {ID: "atlas-ios", RedirectURIs: []string{"atlas://auth/callback"}},
+}
+
+var (
+	challengeRE = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
+	verifierRE  = regexp.MustCompile(`^[A-Za-z0-9._~-]{43,128}$`)
+)
+
+// ValidateAuthorizeRequest checks client, exact redirect URI and PKCE parameters before
+// anything is shown or redirected (never redirect to an unregistered URI).
+func ValidateAuthorizeRequest(clientID, redirectURI, challenge, method string) error {
+	c, ok := NativeClients[clientID]
+	if !ok {
+		return ErrInvalidClient
+	}
+	allowed := false
+	for _, r := range c.RedirectURIs {
+		if subtle.ConstantTimeCompare([]byte(r), []byte(redirectURI)) == 1 {
+			allowed = true
+		}
+	}
+	if !allowed {
+		return ErrInvalidClient
+	}
+	if method != "S256" || !challengeRE.MatchString(challenge) {
+		return ErrInvalidGrant
+	}
+	return nil
+}
+
+// IssueAuthCode binds a one-time code to a fully signed-in browser session's user.
+func (s *Service) IssueAuthCode(ctx context.Context, m Meta, p Principal, clientID, redirectURI, challenge, method string) (string, error) {
+	if p.MFAPending {
+		return "", ErrUnauthenticated
+	}
+	if err := ValidateAuthorizeRequest(clientID, redirectURI, challenge, method); err != nil {
+		return "", err
+	}
+	code, hash := NewSecret()
+	return code, s.tx(ctx, func(q *sqlcdb.Queries) error {
+		if err := q.InsertAuthCode(ctx, sqlcdb.InsertAuthCodeParams{CodeHash: hash, UserID: p.UserID, ClientID: clientID, RedirectUri: redirectURI,
+			CodeChallenge: challenge, AuthMethod: p.AuthMethod, ExpiresAt: s.now().Add(AuthCodeTTL)}); err != nil {
+			return err
+		}
+		return s.audit(ctx, q, m, &p.UserID, "native.code_issued", "client", clientID, nil)
+	})
+}
+
+type NativeTokens struct {
+	AccessToken  string
+	RefreshToken string
+	ExpiresIn    time.Duration
+	User         sqlcdb.User
+}
+
+// ExchangeCode redeems a code exactly once (any mismatch also consumes it) and opens a
+// native session: one refresh-token family per device.
+func (s *Service) ExchangeCode(ctx context.Context, m Meta, code, verifier, clientID, redirectURI, deviceName string) (NativeTokens, error) {
+	if code == "" || len(code) > 100 || !verifierRE.MatchString(verifier) {
+		return NativeTokens{}, ErrInvalidGrant
+	}
+	// Consume first, in its own committed statement: a failed attempt must burn the code
+	// (a rollback would restore it). DELETE ... RETURNING is atomic under concurrency.
+	g, err := s.q.TakeAuthCode(ctx, HashSecret(code))
+	if errors.Is(err, pgx.ErrNoRows) {
+		_ = s.audit(ctx, s.q, m, nil, "native.code_rejected", "", "", nil)
+		return NativeTokens{}, ErrInvalidGrant
+	} else if err != nil {
+		return NativeTokens{}, err
+	}
+	sum := sha256.Sum256([]byte(verifier))
+	if !s.now().Before(g.ExpiresAt) || g.ClientID != clientID || g.RedirectUri != redirectURI ||
+		subtle.ConstantTimeCompare([]byte(base64.RawURLEncoding.EncodeToString(sum[:])), []byte(g.CodeChallenge)) != 1 {
+		_ = s.audit(ctx, s.q, m, &g.UserID, "native.code_rejected", "", "", nil)
+		return NativeTokens{}, ErrInvalidGrant
+	}
+	var out NativeTokens
+	err = s.tx(ctx, func(q *sqlcdb.Queries) error {
+		u, err := q.GetUser(ctx, g.UserID)
+		if err != nil || u.Status != "active" {
+			return ErrInvalidGrant
+		}
+		now := s.now()
+		sess, err := q.InsertSession(ctx, sqlcdb.InsertSessionParams{UserID: u.ID, Kind: "native", AuthMethod: g.AuthMethod,
+			ClientLabel: truncate(deviceName, 200), IdleExpiresAt: now.Add(SessionIdle), AbsoluteExpiresAt: now.Add(SessionAbsolute)})
+		if err != nil {
+			return err
+		}
+		if out, err = s.mintNative(ctx, q, sess.ID, sess.AbsoluteExpiresAt); err != nil {
+			return err
+		}
+		out.User = u
+		return s.audit(ctx, q, m, &u.ID, "native.session_created", "session", sess.ID.String(), map[string]any{"client": clientID})
+	})
+	return out, err
+}
+
+func (s *Service) mintNative(ctx context.Context, q *sqlcdb.Queries, session uuid.UUID, absolute time.Time) (NativeTokens, error) {
+	access, ah := NewSecret()
+	refresh, rh := NewSecret()
+	now := s.now()
+	if err := q.InsertAccessToken(ctx, sqlcdb.InsertAccessTokenParams{TokenHash: ah, SessionID: session, ExpiresAt: earliest(now.Add(AccessTokenTTL), absolute)}); err != nil {
+		return NativeTokens{}, err
+	}
+	if err := q.InsertRefreshToken(ctx, sqlcdb.InsertRefreshTokenParams{TokenHash: rh, SessionID: session, ExpiresAt: earliest(now.Add(SessionIdle), absolute)}); err != nil {
+		return NativeTokens{}, err
+	}
+	return NativeTokens{AccessToken: access, RefreshToken: refresh, ExpiresIn: AccessTokenTTL}, nil
+}
+
+// RefreshNative rotates a refresh token. Presenting an already-used token revokes the
+// whole device session (token theft detection); the absolute limit is never extended.
+func (s *Service) RefreshNative(ctx context.Context, m Meta, token string) (NativeTokens, error) {
+	if token == "" || len(token) > 100 {
+		return NativeTokens{}, ErrInvalidGrant
+	}
+	var out NativeTokens
+	var reuse bool
+	err := s.tx(ctx, func(q *sqlcdb.Queries) error {
+		r, err := q.GetRefreshForUpdate(ctx, HashSecret(token))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrInvalidGrant
+		} else if err != nil {
+			return err
+		}
+		now := s.now()
+		if r.RevokedAt != nil || r.UserStatus != "active" || !now.Before(r.ExpiresAt) || !now.Before(r.AbsoluteExpiresAt) {
+			return ErrInvalidGrant
+		}
+		if r.UsedAt != nil {
+			reuse = true
+			if err := q.RevokeSessionByID(ctx, r.SessionID); err != nil {
+				return err
+			}
+			return s.audit(ctx, q, m, &r.UserID, "native.refresh_reuse_revoked", "session", r.SessionID.String(), nil)
+		}
+		if err := q.MarkRefreshUsed(ctx, HashSecret(token)); err != nil {
+			return err
+		}
+		if err := q.ExtendNativeSession(ctx, sqlcdb.ExtendNativeSessionParams{ID: r.SessionID, IdleExpiresAt: now.Add(SessionIdle)}); err != nil {
+			return err
+		}
+		if out, err = s.mintNative(ctx, q, r.SessionID, r.AbsoluteExpiresAt); err != nil {
+			return err
+		}
+		out.User, err = q.GetUser(ctx, r.UserID)
+		return err
+	})
+	if reuse && err == nil {
+		return NativeTokens{}, ErrInvalidGrant // revocation committed; caller must sign in again
+	}
+	return out, err
+}
+
+func earliest(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
+}
+
+// AuthenticateBearer resolves a native access token.
+func (s *Service) AuthenticateBearer(ctx context.Context, token string) (Principal, error) {
+	if token == "" || len(token) > 100 {
+		return Principal{}, ErrUnauthenticated
+	}
+	row, err := s.q.GetActiveAccessToken(ctx, HashSecret(token))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Principal{}, ErrUnauthenticated
+	} else if err != nil {
+		return Principal{}, err
+	}
+	return Principal{UserID: row.UserID, SessionID: row.SessionID, RecentAuth: row.RecentAuthAt}, nil
+}

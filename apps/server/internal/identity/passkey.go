@@ -142,14 +142,16 @@ func (s *Service) FinishPasskeyRegistration(ctx context.Context, m Meta, p Princ
 		return ErrPasskeyFailed
 	}
 	name = truncate(strings.TrimSpace(name), 100)
+	// Ceremonies are consumed before verification (committed), so a failed response
+	// cannot be retried against the same challenge.
+	owner, sd, err := s.takeCeremony(ctx, s.q, "passkey_register", ceremony)
+	if err != nil {
+		return err
+	}
+	if owner == nil || *owner != p.UserID {
+		return ErrCeremonyExpired
+	}
 	return s.tx(ctx, func(q *sqlcdb.Queries) error {
-		owner, sd, err := s.takeCeremony(ctx, q, "passkey_register", ceremony)
-		if err != nil {
-			return err
-		}
-		if owner == nil || *owner != p.UserID {
-			return ErrCeremonyExpired
-		}
 		u, err := q.GetUser(ctx, p.UserID)
 		if err != nil {
 			return err
@@ -208,12 +210,12 @@ func (s *Service) FinishPasskeyLogin(ctx context.Context, m Meta, ceremony strin
 	if err != nil {
 		return SessionResult{}, ErrPasskeyFailed
 	}
+	_, sd, err := s.takeCeremony(ctx, s.q, "passkey_login", ceremony)
+	if err != nil {
+		return SessionResult{}, err
+	}
 	var res SessionResult
 	err = s.tx(ctx, func(q *sqlcdb.Queries) error {
-		_, sd, err := s.takeCeremony(ctx, q, "passkey_login", ceremony)
-		if err != nil {
-			return err
-		}
 		var found *waUser
 		handler := func(_, userHandle []byte) (webauthn.User, error) {
 			u, err := q.GetUserByWebAuthnHandle(ctx, userHandle)
