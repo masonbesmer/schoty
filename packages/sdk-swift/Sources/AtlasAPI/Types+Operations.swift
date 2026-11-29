@@ -4048,6 +4048,199 @@ public enum Operations {
             }
         }
     }
+    /// Browser redirect to the configured provider. `mode=link` requires a signed-in session with a recent sign-in.
+    ///
+    /// - Remark: HTTP `GET /auth/oidc/start`.
+    /// - Remark: Generated from `#/paths//auth/oidc/start/get(oidcStart)`.
+    public enum OidcStart {
+        public static let id: Swift.String = "oidcStart"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/auth/oidc/start/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/auth/oidc/start/GET/query/mode`.
+                @frozen public enum ModePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                    case login = "login"
+                    case link = "link"
+                }
+                /// - Remark: Generated from `#/paths/auth/oidc/start/GET/query/mode`.
+                public var mode: Operations.OidcStart.Input.Query.ModePayload
+                /// - Remark: Generated from `#/paths/auth/oidc/start/GET/query/next`.
+                public var next: Swift.String?
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - mode:
+                ///   - next:
+                public init(
+                    mode: Operations.OidcStart.Input.Query.ModePayload,
+                    next: Swift.String? = nil
+                ) {
+                    self.mode = mode
+                    self.next = next
+                }
+            }
+            public var query: Operations.OidcStart.Input.Query
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - query:
+            public init(query: Operations.OidcStart.Input.Query) {
+                self.query = query
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Found: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/auth/oidc/start/GET/responses/302/headers`.
+                public struct Headers: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/auth/oidc/start/GET/responses/302/headers/Location`.
+                    public var location: Swift.String?
+                    /// Creates a new `Headers`.
+                    ///
+                    /// - Parameters:
+                    ///   - location:
+                    public init(location: Swift.String? = nil) {
+                        self.location = location
+                    }
+                }
+                /// Received HTTP response headers
+                public var headers: Operations.OidcStart.Output.Found.Headers
+                /// Creates a new `Found`.
+                ///
+                /// - Parameters:
+                ///   - headers: Received HTTP response headers
+                public init(headers: Operations.OidcStart.Output.Found.Headers = .init()) {
+                    self.headers = headers
+                }
+            }
+            /// To the provider, or to /login?error=… on failure.
+            ///
+            /// - Remark: Generated from `#/paths//auth/oidc/start/get(oidcStart)/responses/302`.
+            ///
+            /// HTTP response code: `302 found`.
+            case found(Operations.OidcStart.Output.Found)
+            /// The associated value of the enum case if `self` is `.found`.
+            ///
+            /// - Throws: An error if `self` is not `.found`.
+            /// - SeeAlso: `.found`.
+            public var found: Operations.OidcStart.Output.Found {
+                get throws {
+                    switch self {
+                    case let .found(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "found",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Undocumented response.
+            ///
+            /// A response with a code that is not documented in the OpenAPI document.
+            case undocumented(statusCode: Swift.Int, OpenAPIRuntime.UndocumentedPayload)
+        }
+    }
+    /// - Remark: HTTP `GET /auth/oidc/callback`.
+    /// - Remark: Generated from `#/paths//auth/oidc/callback/get(oidcCallback)`.
+    public enum OidcCallback {
+        public static let id: Swift.String = "oidcCallback"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/auth/oidc/callback/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/auth/oidc/callback/GET/query/code`.
+                public var code: Swift.String?
+                /// - Remark: Generated from `#/paths/auth/oidc/callback/GET/query/state`.
+                public var state: Swift.String?
+                /// - Remark: Generated from `#/paths/auth/oidc/callback/GET/query/error`.
+                public var error: Swift.String?
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - code:
+                ///   - state:
+                ///   - error:
+                public init(
+                    code: Swift.String? = nil,
+                    state: Swift.String? = nil,
+                    error: Swift.String? = nil
+                ) {
+                    self.code = code
+                    self.state = state
+                    self.error = error
+                }
+            }
+            public var query: Operations.OidcCallback.Input.Query
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - query:
+            public init(query: Operations.OidcCallback.Input.Query = .init()) {
+                self.query = query
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Found: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/auth/oidc/callback/GET/responses/302/headers`.
+                public struct Headers: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/auth/oidc/callback/GET/responses/302/headers/Location`.
+                    public var location: Swift.String?
+                    /// Session cookie (HttpOnly, SameSite=Lax; Secure over HTTPS).
+                    ///
+                    /// - Remark: Generated from `#/paths/auth/oidc/callback/GET/responses/302/headers/Set-Cookie`.
+                    public var setCookie: Components.Headers.SetCookie?
+                    /// Creates a new `Headers`.
+                    ///
+                    /// - Parameters:
+                    ///   - location:
+                    ///   - setCookie: Session cookie (HttpOnly, SameSite=Lax; Secure over HTTPS).
+                    public init(
+                        location: Swift.String? = nil,
+                        setCookie: Components.Headers.SetCookie? = nil
+                    ) {
+                        self.location = location
+                        self.setCookie = setCookie
+                    }
+                }
+                /// Received HTTP response headers
+                public var headers: Operations.OidcCallback.Output.Found.Headers
+                /// Creates a new `Found`.
+                ///
+                /// - Parameters:
+                ///   - headers: Received HTTP response headers
+                public init(headers: Operations.OidcCallback.Output.Found.Headers = .init()) {
+                    self.headers = headers
+                }
+            }
+            /// Signed in / linked (to `next`), or to /login?error=… on failure.
+            ///
+            /// - Remark: Generated from `#/paths//auth/oidc/callback/get(oidcCallback)/responses/302`.
+            ///
+            /// HTTP response code: `302 found`.
+            case found(Operations.OidcCallback.Output.Found)
+            /// The associated value of the enum case if `self` is `.found`.
+            ///
+            /// - Throws: An error if `self` is not `.found`.
+            /// - SeeAlso: `.found`.
+            public var found: Operations.OidcCallback.Output.Found {
+                get throws {
+                    switch self {
+                    case let .found(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "found",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Undocumented response.
+            ///
+            /// A response with a code that is not documented in the OpenAPI document.
+            case undocumented(statusCode: Swift.Int, OpenAPIRuntime.UndocumentedPayload)
+        }
+    }
     /// - Remark: HTTP `GET /orgs/{org}/issues`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/get(listIssues)`.
     public enum ListIssues {

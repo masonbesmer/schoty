@@ -50,6 +50,7 @@ type Service struct {
 	now        func() time.Time
 	masterKey  []byte
 	webauthn   *webauthn.WebAuthn
+	oidc       *oidcState
 	loginIP    *Limiter // all attempts per client IP
 	loginPair  *Limiter // failures per account+IP
 	loginAcct  *Limiter // failures per account across all IPs (distributed guessing cap)

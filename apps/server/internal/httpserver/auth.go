@@ -195,7 +195,11 @@ func (h *handlers) GetInstance(ctx context.Context, _ api.GetInstanceRequestObje
 	if err != nil {
 		return nil, err
 	}
-	return api.GetInstance200JSONResponse{SetupRequired: required, Version: h.Version}, nil
+	out := api.GetInstance200JSONResponse{SetupRequired: required, Version: h.Version, PasskeysAvailable: h.Identity.PasskeysAvailable()}
+	if h.Identity.OIDCEnabled() && h.OIDCName != "" {
+		out.OidcProvider = &h.OIDCName
+	}
+	return out, nil
 }
 
 func (h *handlers) CompleteSetup(ctx context.Context, req api.CompleteSetupRequestObject) (api.CompleteSetupResponseObject, error) {

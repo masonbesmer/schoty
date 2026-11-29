@@ -43,21 +43,35 @@ extension Components {
             public var setupRequired: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/Instance/version`.
             public var version: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Instance/passkeysAvailable`.
+            public var passkeysAvailable: Swift.Bool
+            /// Display name of the configured single sign-on provider, if any.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Instance/oidcProvider`.
+            public var oidcProvider: Swift.String?
             /// Creates a new `Instance`.
             ///
             /// - Parameters:
             ///   - setupRequired:
             ///   - version:
+            ///   - passkeysAvailable:
+            ///   - oidcProvider: Display name of the configured single sign-on provider, if any.
             public init(
                 setupRequired: Swift.Bool,
-                version: Swift.String
+                version: Swift.String,
+                passkeysAvailable: Swift.Bool,
+                oidcProvider: Swift.String? = nil
             ) {
                 self.setupRequired = setupRequired
                 self.version = version
+                self.passkeysAvailable = passkeysAvailable
+                self.oidcProvider = oidcProvider
             }
             public enum CodingKeys: String, CodingKey {
                 case setupRequired
                 case version
+                case passkeysAvailable
+                case oidcProvider
             }
         }
         /// - Remark: Generated from `#/components/schemas/SetupRequest`.

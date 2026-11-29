@@ -172,3 +172,9 @@ WHERE a.token_hash = $1 AND a.expires_at > now() AND s.revoked_at IS NULL AND s.
 
 -- name: DeleteExpiredNativeTokens :exec
 DELETE FROM native_access_tokens WHERE expires_at <= now();
+
+-- name: GetOIDCIdentity :one
+SELECT i.user_id, u.status FROM oidc_identities i JOIN users u ON u.id = i.user_id WHERE i.issuer = $1 AND i.subject = $2;
+
+-- name: InsertOIDCIdentity :exec
+INSERT INTO oidc_identities (issuer, subject, user_id) VALUES ($1, $2, $3);

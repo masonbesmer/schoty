@@ -26,8 +26,18 @@ type Config struct {
 	DB DB
 
 	MasterKey    []byte // 32 bytes; encrypts stored integration secrets (P1-2+)
+	OIDC         OIDC   // optional single external identity provider
 	MetricsToken string // bearer token for /metrics; empty disables the endpoint
 }
+
+// OIDC configures one optional OpenID Connect provider (e.g. Authentik). Discovery and
+// token requests go only to Issuer; private-network issuers are allowed because the
+// administrator configured them explicitly (docs/03 SSRF policy).
+type OIDC struct {
+	Issuer, ClientID, ClientSecret, DisplayName string
+}
+
+func (o OIDC) Enabled() bool { return o.Issuer != "" }
 
 type DB struct {
 	Host, Port, Name, SSLMode string
@@ -131,6 +141,17 @@ func Load(env Getenv) (*Config, error) {
 		c.MasterKey = key
 	}
 	c.MetricsToken = secret("ATLAS_METRICS_TOKEN_FILE", false)
+	if iss := get("ATLAS_OIDC_ISSUER", ""); iss != "" {
+		u, err := url.Parse(iss)
+		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+			bad("ATLAS_OIDC_ISSUER", "must be an https URL")
+		}
+		c.OIDC = OIDC{Issuer: iss, ClientID: get("ATLAS_OIDC_CLIENT_ID", ""), ClientSecret: secret("ATLAS_OIDC_CLIENT_SECRET_FILE", true),
+			DisplayName: get("ATLAS_OIDC_DISPLAY_NAME", "Single sign-on")}
+		if c.OIDC.ClientID == "" {
+			bad("ATLAS_OIDC_CLIENT_ID", "required when ATLAS_OIDC_ISSUER is set")
+		}
+	}
 	if c.MetricsToken != "" && len(c.MetricsToken) < 24 {
 		bad("ATLAS_METRICS_TOKEN_FILE", "token must be at least 24 characters")
 	}
@@ -167,5 +188,6 @@ func (c *Config) Redacted() map[string]string {
 		"db":              fmt.Sprintf("%s@%s:%s/%s sslmode=%s", c.DB.AppUser, c.DB.Host, c.DB.Port, c.DB.Name, c.DB.SSLMode),
 		"db_app_password": set(c.DB.AppPassword), "migrate_on_start": strconv.FormatBool(c.DB.OwnerUser != ""),
 		"master_key": set(string(c.MasterKey)), "metrics": set(c.MetricsToken),
+		"oidc_issuer": c.OIDC.Issuer, "oidc_client_secret": set(c.OIDC.ClientSecret),
 	}
 }

@@ -414,6 +414,35 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/TokenResponse" }
         default: { $ref: "#/components/responses/Problem" }
+  /auth/oidc/start:
+    get:
+      operationId: oidcStart
+      tags: [auth]
+      security: []
+      description: Browser redirect to the configured provider. `mode=link` requires a signed-in session with a recent sign-in.
+      parameters:
+        - { name: mode, in: query, required: true, schema: { type: string, enum: [login, link] } }
+        - { name: next, in: query, required: false, schema: { type: string, maxLength: 2048 } }
+      responses:
+        "302":
+          description: To the provider, or to /login?error=… on failure.
+          headers:
+            Location: { schema: { type: string } }
+  /auth/oidc/callback:
+    get:
+      operationId: oidcCallback
+      tags: [auth]
+      security: []
+      parameters:
+        - { name: code, in: query, required: false, schema: { type: string, maxLength: 2048 } }
+        - { name: state, in: query, required: false, schema: { type: string, maxLength: 100 } }
+        - { name: error, in: query, required: false, schema: { type: string, maxLength: 200 } }
+      responses:
+        "302":
+          description: Signed in / linked (to `next`), or to /login?error=… on failure.
+          headers:
+            Location: { schema: { type: string } }
+            Set-Cookie: { $ref: "#/components/headers/SetCookie" }
   /orgs/{org}/issues:
     parameters:
       - $ref: "#/components/parameters/Org"
@@ -525,10 +554,14 @@ components:
         version: { type: string }
     Instance:
       type: object
-      required: [setupRequired, version]
+      required: [setupRequired, version, passkeysAvailable]
       properties:
         setupRequired: { type: boolean }
         version: { type: string }
+        passkeysAvailable: { type: boolean }
+        oidcProvider:
+          description: Display name of the configured single sign-on provider, if any.
+          type: string
     SetupRequest:
       type: object
       required: [setupToken, email, displayName, password]

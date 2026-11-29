@@ -2214,6 +2214,128 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// Browser redirect to the configured provider. `mode=link` requires a signed-in session with a recent sign-in.
+    ///
+    /// - Remark: HTTP `GET /auth/oidc/start`.
+    /// - Remark: Generated from `#/paths//auth/oidc/start/get(oidcStart)`.
+    public func oidcStart(_ input: Operations.OidcStart.Input) async throws -> Operations.OidcStart.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.OidcStart.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/auth/oidc/start",
+                    parameters: []
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .get
+                )
+                suppressMutabilityWarning(&request)
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "mode",
+                    value: input.query.mode
+                )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "next",
+                    value: input.query.next
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 302:
+                    let headers: Operations.OidcStart.Output.Found.Headers = .init(location: try converter.getOptionalHeaderFieldAsURI(
+                        in: response.headerFields,
+                        name: "Location",
+                        as: Swift.String.self
+                    ))
+                    return .found(.init(headers: headers))
+                default:
+                    return .undocumented(
+                        statusCode: response.status.code,
+                        .init(
+                            headerFields: response.headerFields,
+                            body: responseBody
+                        )
+                    )
+                }
+            }
+        )
+    }
+    /// - Remark: HTTP `GET /auth/oidc/callback`.
+    /// - Remark: Generated from `#/paths//auth/oidc/callback/get(oidcCallback)`.
+    public func oidcCallback(_ input: Operations.OidcCallback.Input) async throws -> Operations.OidcCallback.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.OidcCallback.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/auth/oidc/callback",
+                    parameters: []
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .get
+                )
+                suppressMutabilityWarning(&request)
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "code",
+                    value: input.query.code
+                )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "state",
+                    value: input.query.state
+                )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "error",
+                    value: input.query.error
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 302:
+                    let headers: Operations.OidcCallback.Output.Found.Headers = .init(
+                        location: try converter.getOptionalHeaderFieldAsURI(
+                            in: response.headerFields,
+                            name: "Location",
+                            as: Swift.String.self
+                        ),
+                        setCookie: try converter.getOptionalHeaderFieldAsURI(
+                            in: response.headerFields,
+                            name: "Set-Cookie",
+                            as: Components.Headers.SetCookie.self
+                        )
+                    )
+                    return .found(.init(headers: headers))
+                default:
+                    return .undocumented(
+                        statusCode: response.status.code,
+                        .init(
+                            headerFields: response.headerFields,
+                            body: responseBody
+                        )
+                    )
+                }
+            }
+        )
+    }
     /// - Remark: HTTP `GET /orgs/{org}/issues`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/get(listIssues)`.
     public func listIssues(_ input: Operations.ListIssues.Input) async throws -> Operations.ListIssues.Output {

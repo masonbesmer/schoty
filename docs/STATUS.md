@@ -5,7 +5,7 @@ Current state: Phase 0 proofs done where possible; G0 blocked on operator action
 | Gate | State | Evidence |
 |---|---|---|
 | G0 compatibility | Blocked (partial pass) | See "Gate G0 evaluation" |
-| G1 infrastructure and identity | In progress | P1-1 done |
+| G1 infrastructure and identity | In progress | P1-1, P1-2 (API) done |
 | G2 issue domain | Not started | — |
 | G3 web | Not started | — |
 | G4 native iOS | Not started | — |
@@ -149,5 +149,14 @@ G0 is **not passed**: OIDC (item 2) and the live GitHub test (item 6) remain. Bo
 - `GET /api/v1/auth/authorize` (registered client + exact redirect URI + PKCE S256; invalid requests get 400, never a redirect; no session → `/login?next=…`), `POST /api/v1/auth/token` (code exchange, refresh rotation; CSRF-exempt, PKCE-protected). One native session per device: 15-min access tokens, rotating refresh tokens bounded by idle 7 d / absolute 30 d; refresh reuse revokes the device session. Bearer tokens accepted on `/api`.
 - **Bug found by the new test and fixed:** consuming an auth code (and a passkey ceremony) inside the verifying transaction meant a failed attempt rolled the consumption back, leaving the code/challenge reusable. Both are now consumed by a committed atomic DELETE before verification; regression tests for each.
 - `make test-integration` exit 0. iOS app still targets the P0-5 `authpoc` endpoints; switching it to `/api/v1/auth/*` with Keychain storage is P1-5/P4-1.
+
+### P1-2 slice F — OIDC with explicit linking (2026-11-29, lead agent)
+- `ATLAS_OIDC_ISSUER/CLIENT_ID/CLIENT_SECRET_FILE/DISPLAY_NAME`; `GET /api/v1/auth/oidc/start|callback` (browser redirects; failures land on `/login?error=…`); `/instance` reports `oidcProvider` and `passkeysAvailable`.
+- Tests against an in-process fake provider (TLS discovery, JWKS, PKCE-enforcing token endpoint, RS256 ID tokens): unlinked identity refused and no account created; link needs recent sign-in; one identity per account; state single use; wrong audience/issuer/nonce and PKCE mismatch rejected; `next` open-redirect attempts neutralized.
+- `make test-integration`, `check-generated`, `lint`, `test-unit`, `test-contract`, `compose-smoke` → all exit 0.
+- **Not tested against a real IdP** (Authentik); M02 "optional OIDC" stays partially evidenced until it is.
+
+### P1-2 summary
+API-level identity is complete: guarded setup, passwords, invites, admin reset, browser sessions, TOTP + recovery, passkeys, native code flow, OIDC, audit, rate limits, revocation. Gate items still open: browser login UI and iOS sign-in against these endpoints (P1-5), real Authentik test.
 
 Commands that currently fail by design: `make verify` (test-e2e, test-restore not implemented). CI workflow never executed (no remote).

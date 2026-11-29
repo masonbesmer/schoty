@@ -293,6 +293,17 @@ func TestNativeCodeFlow(t *testing.T) {
 		t.Fatal("rotated refresh token survived family revocation")
 	}
 
+	// SSO not configured / cancelled: safe redirects to the login page, never raw errors.
+	if code, _, resp := anon.do("GET", "/api/v1/auth/oidc/start?mode=login&next=//evil.example", "", nil); code != 302 || resp.Header.Get("Location") != "/login?error=sso_unavailable" {
+		t.Fatalf("oidc start disabled: %d %q", code, resp.Header.Get("Location"))
+	}
+	if code, _, resp := anon.do("GET", "/api/v1/auth/oidc/callback?error=access_denied", "", nil); code != 302 || resp.Header.Get("Location") != "/login?error=sso_cancelled" {
+		t.Fatalf("oidc callback cancelled: %d %q", code, resp.Header.Get("Location"))
+	}
+	if code, body, _ := anon.do("GET", "/api/v1/instance", "", nil); code != 200 || body["passkeysAvailable"] != false || body["oidcProvider"] != nil {
+		t.Fatalf("instance flags: %d %v", code, body)
+	}
+
 	// Fresh device: wrong verifier burns the code; bearer logout ends the session.
 	_, _, resp = browser.do("GET", authorize, "", nil)
 	loc, _ = url.Parse(resp.Header.Get("Location"))

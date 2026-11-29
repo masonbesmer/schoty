@@ -237,6 +237,27 @@ func (q *Queries) GetActiveSessionBySecret(ctx context.Context, secretHash []byt
 	return i, err
 }
 
+const getOIDCIdentity = `-- name: GetOIDCIdentity :one
+SELECT i.user_id, u.status FROM oidc_identities i JOIN users u ON u.id = i.user_id WHERE i.issuer = $1 AND i.subject = $2
+`
+
+type GetOIDCIdentityParams struct {
+	Issuer  string
+	Subject string
+}
+
+type GetOIDCIdentityRow struct {
+	UserID uuid.UUID
+	Status string
+}
+
+func (q *Queries) GetOIDCIdentity(ctx context.Context, arg GetOIDCIdentityParams) (GetOIDCIdentityRow, error) {
+	row := q.db.QueryRow(ctx, getOIDCIdentity, arg.Issuer, arg.Subject)
+	var i GetOIDCIdentityRow
+	err := row.Scan(&i.UserID, &i.Status)
+	return i, err
+}
+
 const getPasswordHash = `-- name: GetPasswordHash :one
 SELECT hash FROM password_credentials WHERE user_id = $1
 `
@@ -485,6 +506,21 @@ func (q *Queries) InsertInvite(ctx context.Context, arg InsertInviteParams) (Inv
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const insertOIDCIdentity = `-- name: InsertOIDCIdentity :exec
+INSERT INTO oidc_identities (issuer, subject, user_id) VALUES ($1, $2, $3)
+`
+
+type InsertOIDCIdentityParams struct {
+	Issuer  string
+	Subject string
+	UserID  uuid.UUID
+}
+
+func (q *Queries) InsertOIDCIdentity(ctx context.Context, arg InsertOIDCIdentityParams) error {
+	_, err := q.db.Exec(ctx, insertOIDCIdentity, arg.Issuer, arg.Subject, arg.UserID)
+	return err
 }
 
 const insertPasskey = `-- name: InsertPasskey :exec

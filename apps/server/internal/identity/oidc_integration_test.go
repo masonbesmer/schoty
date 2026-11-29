@@ -1,0 +1,213 @@
+//go:build integration
+
+package identity_test
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"sync"
+	"testing"
+	"time"
+
+	"atlas/internal/db/dbtest"
+	"atlas/internal/identity"
+
+	"github.com/go-jose/go-jose/v4"
+)
+
+// fakeIdP is a minimal OpenID provider for tests: discovery, JWKS, PKCE-checked token
+// endpoint, RS256 ID tokens. Tamper fields let tests forge bad tokens.
+type fakeIdP struct {
+	srv   *httptest.Server
+	key   *rsa.PrivateKey
+	mu    sync.Mutex
+	codes map[string]grant
+	// tampering
+	audience, issuer, nonceOverride string
+}
+
+type grant struct{ sub, nonce, challenge string }
+
+func newIdP(t *testing.T) *fakeIdP {
+	key, _ := rsa.GenerateKey(rand.Reader, 2048)
+	f := &fakeIdP{key: key, codes: map[string]grant{}}
+	mux := http.NewServeMux()
+	f.srv = httptest.NewTLSServer(mux)
+	t.Cleanup(f.srv.Close)
+	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"issuer": f.srv.URL, "authorization_endpoint": f.srv.URL + "/authorize",
+			"token_endpoint": f.srv.URL + "/token", "jwks_uri": f.srv.URL + "/jwks", "id_token_signing_alg_values_supported": []string{"RS256"}})
+	})
+	mux.HandleFunc("/jwks", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &key.PublicKey, KeyID: "k1", Algorithm: "RS256", Use: "sig"}}})
+	})
+	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.mu.Lock()
+		g, ok := f.codes[r.PostForm.Get("code")]
+		delete(f.codes, r.PostForm.Get("code"))
+		f.mu.Unlock()
+		sum := sha256.Sum256([]byte(r.PostForm.Get("code_verifier")))
+		if !ok || base64.RawURLEncoding.EncodeToString(sum[:]) != g.challenge {
+			w.WriteHeader(400)
+			_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
+			return
+		}
+		iss, aud, nonce := f.srv.URL, "atlas-test", g.nonce
+		if f.issuer != "" {
+			iss = f.issuer
+		}
+		if f.audience != "" {
+			aud = f.audience
+		}
+		if f.nonceOverride != "" {
+			nonce = f.nonceOverride
+		}
+		claims, _ := json.Marshal(map[string]any{"iss": iss, "sub": g.sub, "aud": aud, "nonce": nonce,
+			"iat": time.Now().Unix(), "exp": time.Now().Add(5 * time.Minute).Unix(), "email": g.sub + "@idp.example"})
+		signer, _ := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: f.key}, (&jose.SignerOptions{}).WithType("JWT").WithHeader("kid", "k1"))
+		jws, _ := signer.Sign(claims)
+		idt, _ := jws.CompactSerialize()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at", "token_type": "Bearer", "expires_in": 300, "id_token": idt})
+	})
+	return f
+}
+
+// approve simulates the user signing in at the IdP: returns code and state for the callback.
+func (f *fakeIdP) approve(t *testing.T, authURL, sub string) (code, state string) {
+	t.Helper()
+	u, err := url.Parse(authURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	if q.Get("code_challenge_method") != "S256" || q.Get("redirect_uri") != "https://atlas.test/api/v1/auth/oidc/callback" {
+		t.Fatalf("authorize request: %v", q)
+	}
+	code = "code-" + sub + "-" + q.Get("state")[:8]
+	f.mu.Lock()
+	f.codes[code] = grant{sub: sub, nonce: q.Get("nonce"), challenge: q.Get("code_challenge")}
+	f.mu.Unlock()
+	return code, q.Get("state")
+}
+
+func oidcService(t *testing.T, d *dbtest.DB, idp *fakeIdP) *identity.Service {
+	return identity.New(d.App, identity.WithOIDC(identity.OIDCConfig{Issuer: idp.srv.URL, ClientID: "atlas-test", ClientSecret: "s",
+		RedirectURL: "https://atlas.test/api/v1/auth/oidc/callback", HTTPClient: idp.srv.Client()}))
+}
+
+func TestOIDCExplicitLinkingAndLogin(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := context.Background()
+	idp := newIdP(t)
+	s := oidcService(t, d, idp)
+	admin := setupAdmin(t, s)
+	ap, _ := s.Authenticate(ctx, admin.Secret)
+
+	// Unlinked identity: no account is created, no sign-in.
+	authURL, err := s.OIDCStart(ctx, nil, "login", "/board")
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, state := idp.approve(t, authURL, "alice")
+	if _, err := s.OIDCCallback(ctx, meta("10.0.0.1"), code, state); !errors.Is(err, identity.ErrOIDCNotLinked) {
+		t.Fatalf("unlinked login: %v", err)
+	}
+	var users int
+	_ = d.Owner.QueryRow(ctx, `SELECT count(*) FROM users`).Scan(&users)
+	if users != 1 {
+		t.Fatal("OIDC login must never create accounts")
+	}
+
+	// Link from a recently-authenticated session.
+	authURL, _ = s.OIDCStart(ctx, &ap, "link", "/settings")
+	code, state = idp.approve(t, authURL, "alice")
+	if res, err := s.OIDCCallback(ctx, meta("10.0.0.1"), code, state); err != nil || res.Mode != "link" || res.Next != "/settings" {
+		t.Fatalf("link: %v %+v", err, res)
+	}
+	if _, err := s.OIDCCallback(ctx, meta("10.0.0.1"), code, state); !errors.Is(err, identity.ErrCeremonyExpired) {
+		t.Fatalf("state replay: %v", err)
+	}
+
+	// Now login works and lands on the requested page.
+	authURL, _ = s.OIDCStart(ctx, nil, "login", "/board")
+	code, state = idp.approve(t, authURL, "alice")
+	res, err := s.OIDCCallback(ctx, meta("10.0.0.1"), code, state)
+	if err != nil || res.Session == nil || res.Session.User.ID != admin.User.ID || res.Next != "/board" {
+		t.Fatalf("login: %v %+v", err, res)
+	}
+
+	// The same IdP identity cannot be attached to a second account.
+	inv, _ := s.CreateInvite(ctx, meta("10.0.0.1"), ap, "bob@example.com")
+	bob, _ := s.RedeemInvite(ctx, meta("10.0.0.2"), inv.Token, "Bob", pw)
+	bp, _ := s.Authenticate(ctx, bob.Secret)
+	authURL, _ = s.OIDCStart(ctx, &bp, "link", "/")
+	code, state = idp.approve(t, authURL, "alice")
+	if _, err := s.OIDCCallback(ctx, meta("10.0.0.2"), code, state); !errors.Is(err, identity.ErrOIDCAlreadyLinked) {
+		t.Fatalf("double link: %v", err)
+	}
+
+	// Linking needs a recent sign-in.
+	_, _ = d.Owner.Exec(ctx, `UPDATE sessions SET recent_auth_at = now() - interval '11 minutes'`)
+	stale, _ := s.Authenticate(ctx, admin.Secret)
+	if _, err := s.OIDCStart(ctx, &stale, "link", "/"); !errors.Is(err, identity.ErrRecentAuthRequired) {
+		t.Fatalf("stale link: %v", err)
+	}
+}
+
+func TestOIDCRejectsForgedTokens(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := context.Background()
+	idp := newIdP(t)
+	s := oidcService(t, d, idp)
+	admin := setupAdmin(t, s)
+	_, _ = d.Owner.Exec(ctx, `INSERT INTO oidc_identities (issuer, subject, user_id) VALUES ($1, 'alice', $2)`, idp.srv.URL, admin.User.ID)
+
+	try := func(tamper func()) error {
+		idp.audience, idp.issuer, idp.nonceOverride = "", "", ""
+		tamper()
+		authURL, _ := s.OIDCStart(ctx, nil, "login", "/")
+		code, state := idp.approve(t, authURL, "alice")
+		_, err := s.OIDCCallback(ctx, meta("10.0.0.1"), code, state)
+		return err
+	}
+	if err := try(func() {}); err != nil {
+		t.Fatalf("baseline login: %v", err)
+	}
+	for name, tamper := range map[string]func(){
+		"wrong audience": func() { idp.audience = "another-client" },
+		"wrong issuer":   func() { idp.issuer = "https://evil.example" },
+		"wrong nonce":    func() { idp.nonceOverride = "replayed-nonce" },
+	} {
+		if err := try(tamper); !errors.Is(err, identity.ErrOIDCFailed) {
+			t.Errorf("%s accepted: %v", name, err)
+		}
+	}
+	// PKCE: a code redeemed with someone else's verifier fails at the IdP.
+	authURL, _ := s.OIDCStart(ctx, nil, "login", "/")
+	u, _ := url.Parse(authURL)
+	q := u.Query()
+	q.Set("code_challenge", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+	u.RawQuery = q.Encode()
+	code, state := idp.approve(t, u.String(), "alice")
+	if _, err := s.OIDCCallback(ctx, meta("10.0.0.1"), code, state); !errors.Is(err, identity.ErrOIDCFailed) {
+		t.Fatalf("PKCE mismatch accepted: %v", err)
+	}
+}
+
+func TestSafeNext(t *testing.T) {
+	for in, want := range map[string]string{"/board": "/board", "": "/", "//evil.example": "/", "https://evil.example": "/", "/\\evil": "/", "/a\r\nSet-Cookie: x": "/"} {
+		if got := identity.SafeNext(in); got != want {
+			t.Errorf("SafeNext(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

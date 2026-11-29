@@ -1,0 +1,68 @@
+package httpserver
+
+import (
+	"context"
+	"errors"
+	"net/url"
+
+	"atlas/internal/api"
+	"atlas/internal/identity"
+)
+
+func loginError(code string) *string {
+	loc := "/login?" + url.Values{"error": {code}}.Encode()
+	return &loc
+}
+
+func (h *handlers) OidcStart(ctx context.Context, req api.OidcStartRequestObject) (api.OidcStartResponseObject, error) {
+	var p *identity.Principal
+	if pr, ok := principalFrom(ctx); ok && !pr.MFAPending {
+		p = &pr
+	}
+	next := ""
+	if req.Params.Next != nil {
+		next = *req.Params.Next
+	}
+	loc, err := h.Identity.OIDCStart(ctx, p, string(req.Params.Mode), next)
+	switch {
+	case err == nil:
+		return api.OidcStart302Response{Headers: api.OidcStart302ResponseHeaders{Location: &loc}}, nil
+	case errors.Is(err, identity.ErrRecentAuthRequired):
+		return api.OidcStart302Response{Headers: api.OidcStart302ResponseHeaders{Location: loginError("recent_auth_required")}}, nil
+	case errors.Is(err, identity.ErrUnauthenticated):
+		return api.OidcStart302Response{Headers: api.OidcStart302ResponseHeaders{Location: loginError("sign_in_required")}}, nil
+	case errors.Is(err, identity.ErrOIDCDisabled), errors.Is(err, identity.ErrOIDCFailed):
+		return api.OidcStart302Response{Headers: api.OidcStart302ResponseHeaders{Location: loginError("sso_unavailable")}}, nil
+	}
+	return nil, err
+}
+
+func (h *handlers) OidcCallback(ctx context.Context, req api.OidcCallbackRequestObject) (api.OidcCallbackResponseObject, error) {
+	redirect := func(loc *string) (api.OidcCallbackResponseObject, error) {
+		return api.OidcCallback302Response{Headers: api.OidcCallback302ResponseHeaders{Location: loc}}, nil
+	}
+	q := req.Params
+	if q.Error != nil || q.Code == nil || q.State == nil {
+		return redirect(loginError("sso_cancelled"))
+	}
+	res, err := h.Identity.OIDCCallback(ctx, metaFrom(ctx), *q.Code, *q.State)
+	switch {
+	case errors.Is(err, identity.ErrOIDCNotLinked):
+		return redirect(loginError("sso_not_linked"))
+	case errors.Is(err, identity.ErrOIDCAlreadyLinked):
+		return redirect(loginError("sso_linked_elsewhere"))
+	case errors.Is(err, identity.ErrCeremonyExpired), errors.Is(err, identity.ErrOIDCFailed), errors.Is(err, identity.ErrOIDCDisabled):
+		return redirect(loginError("sso_failed"))
+	case err != nil:
+		return nil, err
+	}
+	next := res.Next
+	if res.Session == nil { // linked
+		return redirect(&next)
+	}
+	cookie := h.Sec.sessionCookie(res.Session.Secret, res.Session.ExpiresAt)
+	if res.Session.MFARequired {
+		next = "/login?" + url.Values{"mfa": {"1"}, "next": {res.Next}}.Encode()
+	}
+	return api.OidcCallback302Response{Headers: api.OidcCallback302ResponseHeaders{Location: &next, SetCookie: &cookie}}, nil
+}

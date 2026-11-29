@@ -34,6 +34,7 @@ type Deps struct {
 	Web          fs.FS // built web app (index.html at root); nil if not built
 	Identity     *identity.Service
 	Sec          Security
+	OIDCName     string // provider display name for the login page
 }
 
 // New returns the root handler.

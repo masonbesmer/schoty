@@ -47,6 +47,9 @@ func WithWebAuthn(base *url.URL) Option {
 	}
 }
 
+// PasskeysAvailable reports whether WebAuthn is configured (HTTPS or localhost base URL).
+func (s *Service) PasskeysAvailable() bool { return s.webauthn != nil }
+
 type waUser struct {
 	u     sqlcdb.User
 	creds []webauthn.Credential

@@ -12,5 +12,11 @@ Status: accepted (2026-11-29). Evidence: `make test-integration` (internal/ident
 - **Recovery**: admin-issued single-use reset link (24 h); signs out everywhere; does not remove second factors. No email/SMS.
 - **Audit**: security events in append-only `audit_events` (app role has no UPDATE/DELETE), never secrets.
 
-## Still to prove in P1-2
-Passkeys and native code/refresh in the product server (proofs exist in `cmd/authpoc`), OIDC with explicit linking.
+- **Passkeys**: RP ID = base URL host, single origin, off unless HTTPS/localhost; resident key + UV required; ceremonies single-use and consumed before verification; clone warnings rejected; a UV passkey sign-in is a full session.
+- **Native apps**: authorization code + PKCE S256 for registered public clients with exact redirect URIs (invalid requests never redirect); one session per device with 15-min access tokens and rotating refresh tokens (reuse revokes the device); codes consumed before verification so failed attempts burn them.
+- **OIDC** (one optional provider, e.g. Authentik): code + PKCE + state + nonce, ID token issuer/audience/expiry/signature checks via go-oidc; identities keyed by (issuer, subject); **no account creation and no email matching** — a signed-in user with recent auth links explicitly; one identity per account. OIDC sign-in still requires TOTP when the account has it. Discovery is lazy so an IdP outage never blocks startup; only the configured issuer is contacted.
+
+## Deferred
+- Org membership on invite redemption (P1-3). Linking an OIDC identity during invite redemption (P1-5 UI).
+- Web pages for login/MFA/passkeys/SSO (P1-5) and iOS switch from `authpoc` to these endpoints with Keychain storage (P1-5/P4-1).
+- OIDC verified against a fake provider only; a real Authentik instance is not yet tested.

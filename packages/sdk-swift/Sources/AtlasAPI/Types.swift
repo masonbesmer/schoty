@@ -100,6 +100,14 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /auth/token`.
     /// - Remark: Generated from `#/paths//auth/token/post(nativeToken)`.
     func nativeToken(_ input: Operations.NativeToken.Input) async throws -> Operations.NativeToken.Output
+    /// Browser redirect to the configured provider. `mode=link` requires a signed-in session with a recent sign-in.
+    ///
+    /// - Remark: HTTP `GET /auth/oidc/start`.
+    /// - Remark: Generated from `#/paths//auth/oidc/start/get(oidcStart)`.
+    func oidcStart(_ input: Operations.OidcStart.Input) async throws -> Operations.OidcStart.Output
+    /// - Remark: HTTP `GET /auth/oidc/callback`.
+    /// - Remark: Generated from `#/paths//auth/oidc/callback/get(oidcCallback)`.
+    func oidcCallback(_ input: Operations.OidcCallback.Input) async throws -> Operations.OidcCallback.Output
     /// - Remark: HTTP `GET /orgs/{org}/issues`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/get(listIssues)`.
     func listIssues(_ input: Operations.ListIssues.Input) async throws -> Operations.ListIssues.Output
@@ -363,6 +371,18 @@ extension APIProtocol {
             headers: headers,
             body: body
         ))
+    }
+    /// Browser redirect to the configured provider. `mode=link` requires a signed-in session with a recent sign-in.
+    ///
+    /// - Remark: HTTP `GET /auth/oidc/start`.
+    /// - Remark: Generated from `#/paths//auth/oidc/start/get(oidcStart)`.
+    public func oidcStart(query: Operations.OidcStart.Input.Query) async throws -> Operations.OidcStart.Output {
+        try await oidcStart(Operations.OidcStart.Input(query: query))
+    }
+    /// - Remark: HTTP `GET /auth/oidc/callback`.
+    /// - Remark: Generated from `#/paths//auth/oidc/callback/get(oidcCallback)`.
+    public func oidcCallback(query: Operations.OidcCallback.Input.Query = .init()) async throws -> Operations.OidcCallback.Output {
+        try await oidcCallback(Operations.OidcCallback.Input(query: query))
     }
     /// - Remark: HTTP `GET /orgs/{org}/issues`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/get(listIssues)`.
