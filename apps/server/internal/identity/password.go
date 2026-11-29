@@ -1,0 +1,76 @@
+package identity
+
+import (
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"strings"
+	"unicode/utf8"
+
+	"golang.org/x/crypto/argon2"
+)
+
+// Argon2id parameters: OWASP 2023 baseline (m=19 MiB, t=2, p=1), chosen so a
+// Raspberry Pi-class host stays responsive. Encoded per hash, so they can be raised later
+// and old hashes still verify (and get rehashed on next login).
+var argon = struct {
+	memory  uint32
+	time    uint32
+	threads uint8
+	keyLen  uint32
+}{19 * 1024, 2, 1, 32}
+
+const (
+	MinPasswordLen = 12
+	MaxPasswordLen = 256 // bounds hashing cost of hostile input
+)
+
+var ErrWeakPassword = errors.New("identity: password must be 12–256 characters")
+
+func ValidatePassword(pw string) error {
+	if n := utf8.RuneCountInString(pw); n < MinPasswordLen || len(pw) > MaxPasswordLen {
+		return ErrWeakPassword
+	}
+	return nil
+}
+
+func HashPassword(pw string) (string, error) {
+	salt := make([]byte, 16)
+	if _, err := rand.Read(salt); err != nil {
+		return "", err
+	}
+	key := argon2.IDKey([]byte(pw), salt, argon.time, argon.memory, argon.threads, argon.keyLen)
+	b64 := base64.RawStdEncoding
+	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s", argon2.Version, argon.memory, argon.time, argon.threads, b64.EncodeToString(salt), b64.EncodeToString(key)), nil
+}
+
+// VerifyPassword reports whether pw matches and whether the hash should be upgraded.
+func VerifyPassword(encoded, pw string) (ok, rehash bool) {
+	parts := strings.Split(encoded, "$")
+	if len(parts) != 6 || parts[1] != "argon2id" || len(pw) > MaxPasswordLen {
+		return false, false
+	}
+	var v int
+	var m, t uint32
+	var p uint8
+	if _, err := fmt.Sscanf(parts[2], "v=%d", &v); err != nil || v != argon2.Version {
+		return false, false
+	}
+	if _, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &m, &t, &p); err != nil || m > 1<<20 || t > 10 || p == 0 || p > 16 {
+		return false, false
+	}
+	b64 := base64.RawStdEncoding
+	salt, err1 := b64.DecodeString(parts[4])
+	want, err2 := b64.DecodeString(parts[5])
+	if err1 != nil || err2 != nil || len(want) == 0 || len(want) > 64 {
+		return false, false
+	}
+	got := argon2.IDKey([]byte(pw), salt, t, m, p, uint32(len(want)))
+	ok = subtle.ConstantTimeCompare(got, want) == 1
+	return ok, ok && (m < argon.memory || t < argon.time)
+}
+
+// dummyHash equalizes timing for unknown accounts.
+var dummyHash, _ = HashPassword("timing-equalizer-not-a-real-password")

@@ -16,6 +16,7 @@ import (
 
 	"atlas/internal/api"
 	"atlas/internal/db"
+	"atlas/internal/identity"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -31,6 +32,8 @@ type Deps struct {
 	Version      string
 	MetricsToken string
 	Web          fs.FS // built web app (index.html at root); nil if not built
+	Identity     *identity.Service
+	Sec          Security
 }
 
 // New returns the root handler.
@@ -44,7 +47,7 @@ func New(d Deps) http.Handler {
 	reg.MustRegister(reqs, poolCollector{d.Pool})
 
 	r := chi.NewRouter()
-	r.Use(requestID, recoverer(d.Log), accessLog(d.Log, reqs))
+	r.Use(requestID, recoverer(d.Log), accessLog(d.Log, reqs), authenticate(d.Sec, d.Identity))
 
 	api.HandlerFromMuxWithBaseURL(api.NewStrictHandlerWithOptions(&handlers{d}, nil, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {

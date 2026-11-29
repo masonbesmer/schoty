@@ -3,6 +3,7 @@
 //	atlas [serve]        run migrations (when an owner role is configured) and serve HTTP
 //	atlas migrate        apply migrations and exit
 //	atlas config check   validate configuration and print a redacted view
+//	atlas admin setup-token  print a one-time token (1 h) for creating the first administrator
 //	atlas healthcheck    probe the local readiness endpoint (container HEALTHCHECK)
 package main
 
@@ -24,6 +25,7 @@ import (
 	"atlas/internal/config"
 	"atlas/internal/db"
 	"atlas/internal/httpserver"
+	"atlas/internal/identity"
 	"atlas/internal/web"
 )
 
@@ -54,6 +56,8 @@ func main() {
 		_ = json.NewEncoder(os.Stdout).Encode(cfg.Redacted())
 	case "migrate":
 		err = migrate(ctx, cfg, log)
+	case "admin setup-token":
+		err = setupToken(ctx, cfg)
 	case "serve":
 		err = serve(ctx, cfg, log)
 	default:
@@ -88,6 +92,22 @@ func migrate(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	return nil
 }
 
+// setupToken prints a one-time bootstrap token. Running it requires the server's
+// configuration and database access, which is the bootstrap trust anchor.
+func setupToken(ctx context.Context, cfg *config.Config) error {
+	pool, err := db.Connect(ctx, cfg.DB.Host, cfg.DB.Port, cfg.DB.Name, cfg.DB.SSLMode, cfg.DB.AppUser, cfg.DB.AppPassword, 1)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	tok, err := identity.New(pool).CreateSetupToken(ctx)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Setup token (valid 1 hour, single use):\n%s\nOpen %s/setup and paste it.\n", tok, cfg.BaseURL)
+	return nil
+}
+
 func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	if cfg.DB.OwnerUser != "" {
 		if err := migrate(ctx, cfg, log); err != nil {
@@ -106,8 +126,9 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		return fmt.Errorf("schema version %d, binary expects %d: run `atlas migrate` (err: %v)", v, db.LatestVersion(), err)
 	}
 	srv := &http.Server{
-		Addr:              cfg.Listen,
-		Handler:           httpserver.New(httpserver.Deps{Log: log, Pool: pool, Version: version, MetricsToken: cfg.MetricsToken, Web: web.FS()}),
+		Addr: cfg.Listen,
+		Handler: httpserver.New(httpserver.Deps{Log: log, Pool: pool, Version: version, MetricsToken: cfg.MetricsToken, Web: web.FS(),
+			Identity: identity.New(pool), Sec: httpserver.Security{BaseURL: cfg.BaseURL, TrustedProxies: cfg.TrustedProxies}}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		IdleTimeout:       120 * time.Second,

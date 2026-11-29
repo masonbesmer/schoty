@@ -15,6 +15,29 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /ready`.
     /// - Remark: Generated from `#/paths//ready/get(getReadiness)`.
     func getReadiness(_ input: Operations.GetReadiness.Input) async throws -> Operations.GetReadiness.Output
+    /// - Remark: HTTP `GET /instance`.
+    /// - Remark: Generated from `#/paths//instance/get(getInstance)`.
+    func getInstance(_ input: Operations.GetInstance.Input) async throws -> Operations.GetInstance.Output
+    /// Creates the first instance administrator with a one-time token from `atlas admin setup-token`.
+    ///
+    /// - Remark: HTTP `POST /setup`.
+    /// - Remark: Generated from `#/paths//setup/post(completeSetup)`.
+    func completeSetup(_ input: Operations.CompleteSetup.Input) async throws -> Operations.CompleteSetup.Output
+    /// - Remark: HTTP `POST /auth/login`.
+    /// - Remark: Generated from `#/paths//auth/login/post(login)`.
+    func login(_ input: Operations.Login.Input) async throws -> Operations.Login.Output
+    /// - Remark: HTTP `POST /auth/logout`.
+    /// - Remark: Generated from `#/paths//auth/logout/post(logout)`.
+    func logout(_ input: Operations.Logout.Input) async throws -> Operations.Logout.Output
+    /// - Remark: HTTP `GET /me`.
+    /// - Remark: Generated from `#/paths//me/get(getMe)`.
+    func getMe(_ input: Operations.GetMe.Input) async throws -> Operations.GetMe.Output
+    /// - Remark: HTTP `GET /me/sessions`.
+    /// - Remark: Generated from `#/paths//me/sessions/get(listMySessions)`.
+    func listMySessions(_ input: Operations.ListMySessions.Input) async throws -> Operations.ListMySessions.Output
+    /// - Remark: HTTP `DELETE /me/sessions/{session}`.
+    /// - Remark: Generated from `#/paths//me/sessions/{session}/delete(revokeMySession)`.
+    func revokeMySession(_ input: Operations.RevokeMySession.Input) async throws -> Operations.RevokeMySession.Output
     /// - Remark: HTTP `GET /orgs/{org}/issues`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/get(listIssues)`.
     func listIssues(_ input: Operations.ListIssues.Input) async throws -> Operations.ListIssues.Output
@@ -37,6 +60,61 @@ extension APIProtocol {
     /// - Remark: Generated from `#/paths//ready/get(getReadiness)`.
     public func getReadiness(headers: Operations.GetReadiness.Input.Headers = .init()) async throws -> Operations.GetReadiness.Output {
         try await getReadiness(Operations.GetReadiness.Input(headers: headers))
+    }
+    /// - Remark: HTTP `GET /instance`.
+    /// - Remark: Generated from `#/paths//instance/get(getInstance)`.
+    public func getInstance(headers: Operations.GetInstance.Input.Headers = .init()) async throws -> Operations.GetInstance.Output {
+        try await getInstance(Operations.GetInstance.Input(headers: headers))
+    }
+    /// Creates the first instance administrator with a one-time token from `atlas admin setup-token`.
+    ///
+    /// - Remark: HTTP `POST /setup`.
+    /// - Remark: Generated from `#/paths//setup/post(completeSetup)`.
+    public func completeSetup(
+        headers: Operations.CompleteSetup.Input.Headers = .init(),
+        body: Operations.CompleteSetup.Input.Body
+    ) async throws -> Operations.CompleteSetup.Output {
+        try await completeSetup(Operations.CompleteSetup.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `POST /auth/login`.
+    /// - Remark: Generated from `#/paths//auth/login/post(login)`.
+    public func login(
+        headers: Operations.Login.Input.Headers = .init(),
+        body: Operations.Login.Input.Body
+    ) async throws -> Operations.Login.Output {
+        try await login(Operations.Login.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `POST /auth/logout`.
+    /// - Remark: Generated from `#/paths//auth/logout/post(logout)`.
+    public func logout(headers: Operations.Logout.Input.Headers = .init()) async throws -> Operations.Logout.Output {
+        try await logout(Operations.Logout.Input(headers: headers))
+    }
+    /// - Remark: HTTP `GET /me`.
+    /// - Remark: Generated from `#/paths//me/get(getMe)`.
+    public func getMe(headers: Operations.GetMe.Input.Headers = .init()) async throws -> Operations.GetMe.Output {
+        try await getMe(Operations.GetMe.Input(headers: headers))
+    }
+    /// - Remark: HTTP `GET /me/sessions`.
+    /// - Remark: Generated from `#/paths//me/sessions/get(listMySessions)`.
+    public func listMySessions(headers: Operations.ListMySessions.Input.Headers = .init()) async throws -> Operations.ListMySessions.Output {
+        try await listMySessions(Operations.ListMySessions.Input(headers: headers))
+    }
+    /// - Remark: HTTP `DELETE /me/sessions/{session}`.
+    /// - Remark: Generated from `#/paths//me/sessions/{session}/delete(revokeMySession)`.
+    public func revokeMySession(
+        path: Operations.RevokeMySession.Input.Path,
+        headers: Operations.RevokeMySession.Input.Headers = .init()
+    ) async throws -> Operations.RevokeMySession.Output {
+        try await revokeMySession(Operations.RevokeMySession.Input(
+            path: path,
+            headers: headers
+        ))
     }
     /// - Remark: HTTP `GET /orgs/{org}/issues`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/get(listIssues)`.

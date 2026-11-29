@@ -37,6 +37,224 @@ extension Components {
                 case version
             }
         }
+        /// - Remark: Generated from `#/components/schemas/Instance`.
+        public struct Instance: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Instance/setupRequired`.
+            public var setupRequired: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/Instance/version`.
+            public var version: Swift.String
+            /// Creates a new `Instance`.
+            ///
+            /// - Parameters:
+            ///   - setupRequired:
+            ///   - version:
+            public init(
+                setupRequired: Swift.Bool,
+                version: Swift.String
+            ) {
+                self.setupRequired = setupRequired
+                self.version = version
+            }
+            public enum CodingKeys: String, CodingKey {
+                case setupRequired
+                case version
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/SetupRequest`.
+        public struct SetupRequest: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SetupRequest/setupToken`.
+            public var setupToken: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SetupRequest/email`.
+            public var email: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SetupRequest/displayName`.
+            public var displayName: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SetupRequest/password`.
+            public var password: Swift.String
+            /// Creates a new `SetupRequest`.
+            ///
+            /// - Parameters:
+            ///   - setupToken:
+            ///   - email:
+            ///   - displayName:
+            ///   - password:
+            public init(
+                setupToken: Swift.String,
+                email: Swift.String,
+                displayName: Swift.String,
+                password: Swift.String
+            ) {
+                self.setupToken = setupToken
+                self.email = email
+                self.displayName = displayName
+                self.password = password
+            }
+            public enum CodingKeys: String, CodingKey {
+                case setupToken
+                case email
+                case displayName
+                case password
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/LoginRequest`.
+        public struct LoginRequest: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/LoginRequest/email`.
+            public var email: Swift.String
+            /// - Remark: Generated from `#/components/schemas/LoginRequest/password`.
+            public var password: Swift.String
+            /// Creates a new `LoginRequest`.
+            ///
+            /// - Parameters:
+            ///   - email:
+            ///   - password:
+            public init(
+                email: Swift.String,
+                password: Swift.String
+            ) {
+                self.email = email
+                self.password = password
+            }
+            public enum CodingKeys: String, CodingKey {
+                case email
+                case password
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/LoginResult`.
+        public struct LoginResult: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/LoginResult/mfaRequired`.
+            public var mfaRequired: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/LoginResult/user`.
+            public var user: Components.Schemas.Me?
+            /// Creates a new `LoginResult`.
+            ///
+            /// - Parameters:
+            ///   - mfaRequired:
+            ///   - user:
+            public init(
+                mfaRequired: Swift.Bool,
+                user: Components.Schemas.Me? = nil
+            ) {
+                self.mfaRequired = mfaRequired
+                self.user = user
+            }
+            public enum CodingKeys: String, CodingKey {
+                case mfaRequired
+                case user
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/Me`.
+        public struct Me: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Me/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Me/email`.
+            public var email: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Me/displayName`.
+            public var displayName: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Me/isInstanceAdmin`.
+            public var isInstanceAdmin: Swift.Bool
+            /// Creates a new `Me`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - email:
+            ///   - displayName:
+            ///   - isInstanceAdmin:
+            public init(
+                id: Swift.String,
+                email: Swift.String,
+                displayName: Swift.String,
+                isInstanceAdmin: Swift.Bool
+            ) {
+                self.id = id
+                self.email = email
+                self.displayName = displayName
+                self.isInstanceAdmin = isInstanceAdmin
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case email
+                case displayName
+                case isInstanceAdmin
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/SessionList`.
+        public struct SessionList: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SessionList/items`.
+            public var items: [Components.Schemas.SessionInfo]
+            /// Creates a new `SessionList`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            public init(items: [Components.Schemas.SessionInfo]) {
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/SessionInfo`.
+        public struct SessionInfo: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SessionInfo/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SessionInfo/kind`.
+            @frozen public enum KindPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case browser = "browser"
+                case native = "native"
+            }
+            /// - Remark: Generated from `#/components/schemas/SessionInfo/kind`.
+            public var kind: Components.Schemas.SessionInfo.KindPayload
+            /// - Remark: Generated from `#/components/schemas/SessionInfo/authMethod`.
+            public var authMethod: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SessionInfo/clientLabel`.
+            public var clientLabel: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SessionInfo/createdAt`.
+            public var createdAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/SessionInfo/lastSeenAt`.
+            public var lastSeenAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/SessionInfo/expiresAt`.
+            public var expiresAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/SessionInfo/current`.
+            public var current: Swift.Bool
+            /// Creates a new `SessionInfo`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - kind:
+            ///   - authMethod:
+            ///   - clientLabel:
+            ///   - createdAt:
+            ///   - lastSeenAt:
+            ///   - expiresAt:
+            ///   - current:
+            public init(
+                id: Swift.String,
+                kind: Components.Schemas.SessionInfo.KindPayload,
+                authMethod: Swift.String,
+                clientLabel: Swift.String,
+                createdAt: Foundation.Date,
+                lastSeenAt: Foundation.Date,
+                expiresAt: Foundation.Date,
+                current: Swift.Bool
+            ) {
+                self.id = id
+                self.kind = kind
+                self.authMethod = authMethod
+                self.clientLabel = clientLabel
+                self.createdAt = createdAt
+                self.lastSeenAt = lastSeenAt
+                self.expiresAt = expiresAt
+                self.current = current
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case kind
+                case authMethod
+                case clientLabel
+                case createdAt
+                case lastSeenAt
+                case expiresAt
+                case current
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/Readiness`.
         public struct Readiness: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/Readiness/status`.

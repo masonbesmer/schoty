@@ -10,6 +10,10 @@ public import Foundation
 extension Components {
     /// Types generated from the `#/components/headers` section of the OpenAPI document.
     public enum Headers {
+        /// Session cookie (HttpOnly, SameSite=Lax; Secure over HTTPS).
+        ///
+        /// - Remark: Generated from `#/components/headers/SetCookie`.
+        public typealias SetCookie = Swift.String
         /// Strong version tag, e.g. "17".
         ///
         /// - Remark: Generated from `#/components/headers/ETag`.

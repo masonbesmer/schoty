@@ -1,0 +1,64 @@
+-- name: InstanceSetupCompleted :one
+SELECT (setup_completed_at IS NOT NULL)::boolean AS completed FROM instance_settings FOR UPDATE;
+
+-- name: MarkSetupCompleted :exec
+UPDATE instance_settings SET setup_completed_at = now() WHERE setup_completed_at IS NULL;
+
+-- name: InsertSetupToken :exec
+INSERT INTO setup_tokens (token_hash, expires_at) VALUES ($1, $2);
+
+-- name: ConsumeSetupToken :one
+DELETE FROM setup_tokens WHERE token_hash = $1 AND expires_at > now() RETURNING token_hash;
+
+-- name: DeleteAllSetupTokens :exec
+DELETE FROM setup_tokens;
+
+-- name: InsertUser :one
+INSERT INTO users (email, email_normalized, display_name, is_instance_admin, webauthn_handle)
+VALUES ($1, $2, $3, $4, $5) RETURNING *;
+
+-- name: GetUser :one
+SELECT * FROM users WHERE id = $1;
+
+-- name: GetUserByEmail :one
+SELECT * FROM users WHERE email_normalized = $1;
+
+-- name: GetUserByWebAuthnHandle :one
+SELECT * FROM users WHERE webauthn_handle = $1;
+
+-- name: UpsertPassword :exec
+INSERT INTO password_credentials (user_id, hash) VALUES ($1, $2)
+ON CONFLICT (user_id) DO UPDATE SET hash = EXCLUDED.hash, updated_at = now();
+
+-- name: GetPasswordHash :one
+SELECT hash FROM password_credentials WHERE user_id = $1;
+
+-- name: InsertSession :one
+INSERT INTO sessions (user_id, kind, secret_hash, mfa_pending, auth_method, client_label, idle_expires_at, absolute_expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *;
+
+-- name: GetActiveSessionBySecret :one
+SELECT s.*, u.status AS user_status FROM sessions s JOIN users u ON u.id = s.user_id
+WHERE s.secret_hash = $1 AND s.revoked_at IS NULL AND s.idle_expires_at > now() AND s.absolute_expires_at > now();
+
+-- name: TouchSession :exec
+UPDATE sessions SET last_seen_at = now(), idle_expires_at = LEAST(@idle_expires_at::timestamptz, absolute_expires_at)
+WHERE id = $1 AND revoked_at IS NULL;
+
+-- name: CompleteMFA :exec
+UPDATE sessions SET mfa_pending = false, recent_auth_at = now() WHERE id = $1 AND revoked_at IS NULL;
+
+-- name: RevokeSession :execrows
+UPDATE sessions SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL;
+
+-- name: RevokeAllUserSessions :exec
+UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL;
+
+-- name: ListUserSessions :many
+SELECT id, kind, auth_method, client_label, created_at, last_seen_at, absolute_expires_at
+FROM sessions WHERE user_id = $1 AND revoked_at IS NULL AND absolute_expires_at > now() AND idle_expires_at > now()
+ORDER BY last_seen_at DESC LIMIT 100;
+
+-- name: InsertAudit :exec
+INSERT INTO audit_events (actor_user_id, org_id, action, target_type, target_id, client_ip, request_id, details)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8);

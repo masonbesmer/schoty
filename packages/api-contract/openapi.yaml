@@ -7,6 +7,9 @@ info:
     identifier: Apache-2.0
 servers:
   - url: /api/v1
+security:
+  - sessionCookie: []
+  - bearer: []
 paths:
   /health:
     get:
@@ -35,6 +38,100 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Readiness" }
+  /instance:
+    get:
+      operationId: getInstance
+      tags: [setup]
+      security: []
+      responses:
+        "200":
+          description: Public instance facts needed before sign-in.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Instance" }
+  /setup:
+    post:
+      operationId: completeSetup
+      tags: [setup]
+      security: []
+      description: Creates the first instance administrator with a one-time token from `atlas admin setup-token`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetupRequest" }
+      responses:
+        "201":
+          description: Administrator created and signed in.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SetCookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        default: { $ref: "#/components/responses/Problem" }
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200":
+          description: Signed in, or a second factor is required (`mfaRequired`).
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SetCookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LoginResult" }
+        default: { $ref: "#/components/responses/Problem" }
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      responses:
+        "204":
+          description: Session ended.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SetCookie" }
+        default: { $ref: "#/components/responses/Problem" }
+  /me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      responses:
+        "200":
+          description: The signed-in user.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        default: { $ref: "#/components/responses/Problem" }
+  /me/sessions:
+    get:
+      operationId: listMySessions
+      tags: [auth]
+      responses:
+        "200":
+          description: Active sessions of the signed-in user.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionList" }
+        default: { $ref: "#/components/responses/Problem" }
+  /me/sessions/{session}:
+    delete:
+      operationId: revokeMySession
+      tags: [auth]
+      parameters:
+        - name: session
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204": { description: Session revoked. }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/issues:
     parameters:
       - $ref: "#/components/parameters/Org"
@@ -87,6 +184,16 @@ paths:
               schema: { $ref: "#/components/schemas/Issue" }
         default: { $ref: "#/components/responses/Problem" }
 components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: atlas_session
+      description: Browser session (named `__Host-atlas_session` when served over HTTPS).
+    bearer:
+      type: http
+      scheme: bearer
+      description: Native-app access token.
   parameters:
     Org:
       name: org
@@ -115,6 +222,9 @@ components:
       description: Strong ETag of the version being modified.
       schema: { type: string }
   headers:
+    SetCookie:
+      description: Session cookie (HttpOnly, SameSite=Lax; Secure over HTTPS).
+      schema: { type: string }
     ETag:
       description: Strong version tag, e.g. "17".
       schema: { type: string }
@@ -131,6 +241,59 @@ components:
       properties:
         status: { type: string, enum: [ok] }
         version: { type: string }
+    Instance:
+      type: object
+      required: [setupRequired, version]
+      properties:
+        setupRequired: { type: boolean }
+        version: { type: string }
+    SetupRequest:
+      type: object
+      required: [setupToken, email, displayName, password]
+      properties:
+        setupToken: { type: string, maxLength: 100 }
+        email: { type: string, maxLength: 320 }
+        displayName: { type: string, minLength: 1, maxLength: 200 }
+        password: { type: string, minLength: 12, maxLength: 256 }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, maxLength: 320 }
+        password: { type: string, maxLength: 256 }
+    LoginResult:
+      type: object
+      required: [mfaRequired]
+      properties:
+        mfaRequired: { type: boolean }
+        user: { $ref: "#/components/schemas/Me" }
+    Me:
+      type: object
+      required: [id, email, displayName, isInstanceAdmin]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        displayName: { type: string }
+        isInstanceAdmin: { type: boolean }
+    SessionList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/SessionInfo" }
+    SessionInfo:
+      type: object
+      required: [id, kind, authMethod, clientLabel, createdAt, lastSeenAt, expiresAt, current]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [browser, native] }
+        authMethod: { type: string }
+        clientLabel: { type: string }
+        createdAt: { type: string, format: date-time }
+        lastSeenAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        current: { type: boolean }
     Readiness:
       type: object
       required: [status, checks]

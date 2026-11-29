@@ -1,0 +1,275 @@
+package httpserver
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"strings"
+	"time"
+
+	"atlas/internal/api"
+	"atlas/internal/identity"
+
+	"github.com/google/uuid"
+)
+
+type metaKey struct{}
+type principalKey struct{}
+
+// Security holds the request-boundary policy derived from configuration.
+type Security struct {
+	BaseURL        *url.URL
+	TrustedProxies []netip.Prefix
+}
+
+func (s Security) cookieName() string {
+	if s.BaseURL != nil && s.BaseURL.Scheme == "https" {
+		return "__Host-atlas_session" // Secure, host-only, Path=/ enforced by browsers
+	}
+	return "atlas_session"
+}
+
+func (s Security) origin() string {
+	if s.BaseURL == nil {
+		return ""
+	}
+	return s.BaseURL.Scheme + "://" + s.BaseURL.Host
+}
+
+func (s Security) sessionCookie(value string, expires time.Time) string {
+	c := &http.Cookie{Name: s.cookieName(), Value: value, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode,
+		Secure: s.BaseURL != nil && s.BaseURL.Scheme == "https"}
+	if value == "" {
+		c.MaxAge = -1
+	} else {
+		c.Expires = expires
+	}
+	return c.String()
+}
+
+// clientIP uses X-Forwarded-For only when the direct peer is a configured trusted proxy,
+// taking the right-most address that is not itself a trusted proxy.
+func (s Security) clientIP(r *http.Request) netip.Addr {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	peer, err := netip.ParseAddr(host)
+	if err != nil {
+		return netip.Addr{}
+	}
+	peer = peer.Unmap()
+	if !s.trusted(peer) {
+		return peer
+	}
+	hops := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
+	for i := len(hops) - 1; i >= 0; i-- {
+		ip, err := netip.ParseAddr(strings.TrimSpace(hops[i]))
+		if err != nil {
+			return peer
+		}
+		if ip = ip.Unmap(); !s.trusted(ip) {
+			return ip
+		}
+	}
+	return peer
+}
+
+func (s Security) trusted(ip netip.Addr) bool {
+	for _, p := range s.TrustedProxies {
+		if p.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+func metaFrom(ctx context.Context) identity.Meta {
+	m, _ := ctx.Value(metaKey{}).(identity.Meta)
+	return m
+}
+
+func principalFrom(ctx context.Context) (identity.Principal, bool) {
+	p, ok := ctx.Value(principalKey{}).(identity.Principal)
+	return p, ok
+}
+
+// csrfExempt lists unsafe endpoints that are not called by browsers with ambient
+// credentials (PKCE token exchange; signature-verified webhooks).
+var csrfExempt = map[string]bool{}
+
+// authenticate attaches request metadata and, for API calls, the session principal.
+// Unsafe requests that are not bearer-authenticated must carry this instance's Origin:
+// this blocks cross-site form/fetch CSRF (including login CSRF) in every browser that
+// sends Origin, which all supported browsers do for non-GET requests.
+func authenticate(sec Security, ids *identity.Service) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ctx := context.WithValue(r.Context(), metaKey{}, identity.Meta{
+				IP: sec.clientIP(r), RequestID: RequestID(r.Context()), UserAgent: r.UserAgent(),
+			})
+			if !strings.HasPrefix(r.URL.Path, "/api/") {
+				next.ServeHTTP(w, r.WithContext(ctx))
+				return
+			}
+			bearer := strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ")
+			unsafe := r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions
+			if unsafe && !bearer && !csrfExempt[r.URL.Path] && r.Header.Get("Origin") != sec.origin() {
+				problem(w, r.WithContext(ctx), http.StatusForbidden, "csrf_origin_mismatch", "Cross-site request refused.")
+				return
+			}
+			if c, err := r.Cookie(sec.cookieName()); err == nil && ids != nil && !bearer {
+				if p, err := ids.Authenticate(ctx, c.Value); err == nil {
+					ctx = context.WithValue(ctx, principalKey{}, p)
+				}
+			}
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+}
+
+// --- handlers ---
+
+func (h *handlers) prob(ctx context.Context, status int, code, title string, fields ...api.FieldError) api.Problem {
+	p := api.Problem{Type: "about:blank", Title: title, Status: int32(status), Code: code, RequestId: RequestID(ctx)}
+	if len(fields) > 0 {
+		p.FieldErrors = &fields
+	}
+	return p
+}
+
+// identityProblem maps service errors to safe, stable problem responses.
+func (h *handlers) identityProblem(ctx context.Context, err error) (int, api.Problem) {
+	field := func(f, code, msg string) api.FieldError { return api.FieldError{Field: f, Code: code, Message: &msg} }
+	switch {
+	case errors.Is(err, identity.ErrInvalidEmail):
+		return 422, h.prob(ctx, 422, "validation_failed", "Invalid input.", field("email", "invalid", "Enter a valid email address."))
+	case errors.Is(err, identity.ErrWeakPassword):
+		return 422, h.prob(ctx, 422, "validation_failed", "Invalid input.", field("password", "length", "Use 12 to 256 characters."))
+	case errors.Is(err, identity.ErrInvalidName):
+		return 422, h.prob(ctx, 422, "validation_failed", "Invalid input.", field("displayName", "length", "Use 1 to 200 characters."))
+	case errors.Is(err, identity.ErrBadSetupToken):
+		return 403, h.prob(ctx, 403, "invalid_setup_token", "The setup token is invalid or expired.")
+	case errors.Is(err, identity.ErrSetupDone):
+		return 409, h.prob(ctx, 409, "setup_completed", "This instance is already set up.")
+	case errors.Is(err, identity.ErrInvalidLogin):
+		return 401, h.prob(ctx, 401, "invalid_credentials", "Incorrect email or password.")
+	case errors.Is(err, identity.ErrRateLimited):
+		return 429, h.prob(ctx, 429, "rate_limited", "Too many attempts. Try again in a minute.")
+	case errors.Is(err, identity.ErrNotFound):
+		return 404, h.prob(ctx, 404, "not_found", "Not found.")
+	default:
+		return 0, api.Problem{}
+	}
+}
+
+// signedIn returns the principal, refusing MFA-pending sessions.
+func (h *handlers) signedIn(ctx context.Context) (identity.Principal, *api.Problem, int) {
+	p, ok := principalFrom(ctx)
+	if !ok {
+		pr := h.prob(ctx, 401, "unauthenticated", "Sign in required.")
+		return p, &pr, 401
+	}
+	if p.MFAPending {
+		pr := h.prob(ctx, 401, "mfa_required", "Second factor required.")
+		return p, &pr, 401
+	}
+	return p, nil, 0
+}
+
+func (h *handlers) GetInstance(ctx context.Context, _ api.GetInstanceRequestObject) (api.GetInstanceResponseObject, error) {
+	required, err := h.Identity.SetupRequired(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetInstance200JSONResponse{SetupRequired: required, Version: h.Version}, nil
+}
+
+func (h *handlers) CompleteSetup(ctx context.Context, req api.CompleteSetupRequestObject) (api.CompleteSetupResponseObject, error) {
+	b := req.Body
+	res, err := h.Identity.Setup(ctx, metaFrom(ctx), b.SetupToken, b.Email, b.DisplayName, b.Password)
+	if code, p := h.identityProblem(ctx, err); code != 0 {
+		return api.CompleteSetupdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: p}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	cookie := h.Sec.sessionCookie(res.Secret, res.ExpiresAt)
+	return api.CompleteSetup201JSONResponse{Body: me(res), Headers: api.CompleteSetup201ResponseHeaders{SetCookie: &cookie}}, nil
+}
+
+func me(res identity.SessionResult) api.Me {
+	u := res.User
+	return api.Me{Id: u.ID, Email: u.Email, DisplayName: u.DisplayName, IsInstanceAdmin: u.IsInstanceAdmin}
+}
+
+func (h *handlers) Login(ctx context.Context, req api.LoginRequestObject) (api.LoginResponseObject, error) {
+	res, err := h.Identity.Login(ctx, metaFrom(ctx), req.Body.Email, req.Body.Password)
+	if code, p := h.identityProblem(ctx, err); code != 0 {
+		return api.LogindefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: p}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	cookie := h.Sec.sessionCookie(res.Secret, res.ExpiresAt)
+	out := api.LoginResult{MfaRequired: res.MFARequired}
+	if !res.MFARequired {
+		m := me(res)
+		out.User = &m
+	}
+	return api.Login200JSONResponse{Body: out, Headers: api.Login200ResponseHeaders{SetCookie: &cookie}}, nil
+}
+
+func (h *handlers) Logout(ctx context.Context, _ api.LogoutRequestObject) (api.LogoutResponseObject, error) {
+	clear := h.Sec.sessionCookie("", time.Time{})
+	if p, ok := principalFrom(ctx); ok { // MFA-pending sessions may log out too
+		if err := h.Identity.Logout(ctx, metaFrom(ctx), p); err != nil {
+			return nil, err
+		}
+	}
+	return api.Logout204Response{Headers: api.Logout204ResponseHeaders{SetCookie: &clear}}, nil
+}
+
+func (h *handlers) GetMe(ctx context.Context, _ api.GetMeRequestObject) (api.GetMeResponseObject, error) {
+	p, pr, code := h.signedIn(ctx)
+	if pr != nil {
+		return api.GetMedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: *pr}, nil
+	}
+	u, err := h.Identity.User(ctx, p.UserID)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetMe200JSONResponse(me(identity.SessionResult{User: u})), nil
+}
+
+func (h *handlers) ListMySessions(ctx context.Context, _ api.ListMySessionsRequestObject) (api.ListMySessionsResponseObject, error) {
+	p, pr, code := h.signedIn(ctx)
+	if pr != nil {
+		return api.ListMySessionsdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: *pr}, nil
+	}
+	rows, err := h.Identity.Sessions(ctx, p.UserID)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]api.SessionInfo, len(rows))
+	for i, r := range rows {
+		items[i] = api.SessionInfo{Id: r.ID, Kind: api.SessionInfoKind(r.Kind), AuthMethod: r.AuthMethod, ClientLabel: r.ClientLabel,
+			CreatedAt: r.CreatedAt, LastSeenAt: r.LastSeenAt, ExpiresAt: r.AbsoluteExpiresAt, Current: r.ID == p.SessionID}
+	}
+	return api.ListMySessions200JSONResponse{Items: items}, nil
+}
+
+func (h *handlers) RevokeMySession(ctx context.Context, req api.RevokeMySessionRequestObject) (api.RevokeMySessionResponseObject, error) {
+	p, pr, code := h.signedIn(ctx)
+	if pr != nil {
+		return api.RevokeMySessiondefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: *pr}, nil
+	}
+	err := h.Identity.RevokeSession(ctx, metaFrom(ctx), p, uuid.UUID(req.Session))
+	if code, pb := h.identityProblem(ctx, err); code != 0 {
+		return api.RevokeMySessiondefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: pb}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return api.RevokeMySession204Response{}, nil
+}

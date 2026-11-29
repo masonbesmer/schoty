@@ -10,7 +10,7 @@ CONTRACT := packages/api-contract/openapi.yaml
 SWIFT_SDK := packages/sdk-swift
 IOS := apps/ios
 
-.PHONY: bootstrap generate generate-go generate-ts generate-swift generate-editor check-generated lint \
+.PHONY: bootstrap generate generate-go generate-sqlc generate-ts generate-swift generate-editor check-generated lint \
         test-unit test-integration test-contract test-e2e test-ios build compose-smoke test-restore verify
 
 bootstrap:
@@ -18,10 +18,13 @@ bootstrap:
 	pnpm install --frozen-lockfile
 	cd $(SERVER) && go mod download
 
-generate: generate-go generate-ts generate-swift generate-editor
+generate: generate-go generate-sqlc generate-ts generate-swift generate-editor
 
 generate-go:
 	cd $(SERVER) && go tool oapi-codegen -config internal/api/oapi-codegen.yaml ../../$(CONTRACT)
+
+generate-sqlc:
+	cd $(SERVER) && go tool sqlc generate
 
 generate-ts:
 	pnpm --filter @atlas/sdk generate
@@ -36,7 +39,7 @@ generate-swift:
 
 # Fails if regenerating changes any committed generated file.
 check-generated: generate
-	git diff --exit-code -- $(SERVER)/internal/api packages/sdk-typescript/src $(SWIFT_SDK)/Sources $(IOS)/Resources/Editor
+	git diff --exit-code -- $(SERVER)/internal/api $(SERVER)/internal/db/sqlcdb packages/sdk-typescript/src $(SWIFT_SDK)/Sources $(IOS)/Resources/Editor
 
 lint:
 	cd $(SERVER) && unformatted="$$(gofmt -l .)" && if [ -n "$$unformatted" ]; then echo "$$unformatted"; exit 1; fi

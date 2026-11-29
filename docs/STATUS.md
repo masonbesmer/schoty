@@ -121,4 +121,12 @@ G0 is **not passed**: OIDC (item 2) and the live GitHub test (item 6) remain. Bo
 - `docker buildx build --platform linux/amd64,linux/arm64` → exit 0 (image 26.8 MB arm64). AMD64 image built by cross-compilation only, **not run** on AMD64 hardware.
 - Not yet: sqlc (first generated queries arrive with P1-2 identity tables), "no external requests" network-isolation check (M01), attachment volume use.
 
+### P1-2 slice A — setup, password login, browser sessions (2026-11-29, lead agent)
+- Migration 00002 identity tables (all secrets hashed; audit append-only for the app role); sqlc v1.31.1 generates queries (`make generate-sqlc`, checked by `check-generated`).
+- Guarded bootstrap: `atlas admin setup-token` (operator CLI, 1 h, single use) → `POST /api/v1/setup`; instance row lock makes setup race-safe (10 concurrent attempts → 1 admin).
+- Argon2id (m=19 MiB, t=2, p=1; 19 ms/hash on this Mac), timing-equalized unknown accounts, rehash-on-login, per-IP (20/min) and per-account (5/min) limits, generic errors.
+- Browser sessions: opaque 256-bit cookie (`__Host-atlas_session`, HttpOnly, Secure, SameSite=Lax over HTTPS), hashed at rest, idle 7 d / absolute 30 d, disabled users cut off immediately; `/me`, `/me/sessions`, revoke own sessions only (404 otherwise); logout.
+- CSRF: every non-bearer unsafe `/api` request must carry this instance's Origin (also blocks login CSRF). `X-Forwarded-For` honored only from configured trusted proxies.
+- Tests: `make test-integration` exit 0 (service + HTTP flows incl. CSRF, 401/403/409/422, cookie attributes, audit has no secrets, app role cannot delete audit rows); unit tests for client IP.
+
 Commands that currently fail by design: `make verify` (test-e2e, test-restore not implemented). CI workflow never executed (no remote).

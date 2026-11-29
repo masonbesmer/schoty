@@ -1,0 +1,322 @@
+// Package identity owns accounts, credentials, sessions and the security audit trail.
+package identity
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"net/netip"
+	"strings"
+	"time"
+
+	"atlas/internal/db/sqlcdb"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+var (
+	ErrSetupDone       = errors.New("identity: setup already completed")
+	ErrBadSetupToken   = errors.New("identity: invalid or expired setup token")
+	ErrInvalidLogin    = errors.New("identity: invalid email or password") // never says which
+	ErrRateLimited     = errors.New("identity: too many attempts")
+	ErrUnauthenticated = errors.New("identity: not signed in")
+	ErrEmailTaken      = errors.New("identity: email already registered")
+	ErrInvalidName     = errors.New("identity: display name must be 1–200 characters")
+	ErrNotFound        = errors.New("identity: not found")
+)
+
+const (
+	SessionIdle      = 7 * 24 * time.Hour  // docs/03
+	SessionAbsolute  = 30 * 24 * time.Hour // docs/03
+	MFAPendingTTL    = 10 * time.Minute
+	SetupTokenTTL    = time.Hour
+	touchGranularity = time.Minute
+)
+
+// Meta describes the request for rate limiting and audit.
+type Meta struct {
+	IP        netip.Addr
+	RequestID string
+	UserAgent string
+}
+
+type Service struct {
+	pool      *pgxpool.Pool
+	q         *sqlcdb.Queries
+	now       func() time.Time
+	loginIP   *Limiter
+	loginUser *Limiter
+}
+
+func New(pool *pgxpool.Pool) *Service {
+	return &Service{
+		pool: pool, q: sqlcdb.New(pool), now: time.Now,
+		loginIP:   NewLimiter(20, time.Minute),
+		loginUser: NewLimiter(5, time.Minute),
+	}
+}
+
+// Principal is the authenticated caller of a request.
+type Principal struct {
+	UserID     uuid.UUID
+	SessionID  uuid.UUID
+	MFAPending bool
+	RecentAuth time.Time
+}
+
+// SessionResult is returned to the HTTP layer, which sets the cookie.
+type SessionResult struct {
+	Secret      string
+	ExpiresAt   time.Time
+	User        sqlcdb.User
+	MFARequired bool
+}
+
+func (s *Service) tx(ctx context.Context, fn func(q *sqlcdb.Queries) error) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return fn(s.q.WithTx(tx)) })
+}
+
+func (s *Service) audit(ctx context.Context, q *sqlcdb.Queries, m Meta, actor *uuid.UUID, action string, targetType, targetID string, details map[string]any) error {
+	b, _ := json.Marshal(details)
+	if details == nil {
+		b = []byte("{}")
+	}
+	p := sqlcdb.InsertAuditParams{ActorUserID: actor, Action: action, Details: b}
+	if targetType != "" {
+		p.TargetType, p.TargetID = &targetType, &targetID
+	}
+	if m.IP.IsValid() {
+		p.ClientIp = &m.IP
+	}
+	if m.RequestID != "" {
+		p.RequestID = &m.RequestID
+	}
+	return q.InsertAudit(ctx, p)
+}
+
+// --- bootstrap ---
+
+// SetupRequired reports whether the instance still needs its first administrator.
+func (s *Service) SetupRequired(ctx context.Context) (bool, error) {
+	var done bool
+	err := s.pool.QueryRow(ctx, `SELECT setup_completed_at IS NOT NULL FROM instance_settings`).Scan(&done)
+	return !done, err
+}
+
+// CreateSetupToken is called by the operator CLI (`atlas admin setup-token`). It is never
+// exposed over HTTP; possession of database access is the bootstrap trust anchor.
+func (s *Service) CreateSetupToken(ctx context.Context) (string, error) {
+	required, err := s.SetupRequired(ctx)
+	if err != nil {
+		return "", err
+	}
+	if !required {
+		return "", ErrSetupDone
+	}
+	token, hash := NewSecret()
+	return token, s.q.InsertSetupToken(ctx, sqlcdb.InsertSetupTokenParams{TokenHash: hash, ExpiresAt: s.now().Add(SetupTokenTTL)})
+}
+
+// Setup creates the first instance administrator exactly once. The instance_settings row
+// lock serializes concurrent attempts; the token is single-use.
+func (s *Service) Setup(ctx context.Context, m Meta, token, email, name, password string) (SessionResult, error) {
+	display, normalized, err := NormalizeEmail(email)
+	if err != nil {
+		return SessionResult{}, err
+	}
+	name = strings.TrimSpace(name)
+	if name == "" || len([]rune(name)) > 200 {
+		return SessionResult{}, ErrInvalidName
+	}
+	if err := ValidatePassword(password); err != nil {
+		return SessionResult{}, err
+	}
+	hash, err := HashPassword(password)
+	if err != nil {
+		return SessionResult{}, err
+	}
+	var res SessionResult
+	err = s.tx(ctx, func(q *sqlcdb.Queries) error {
+		done, err := q.InstanceSetupCompleted(ctx) // FOR UPDATE
+		if err != nil {
+			return err
+		}
+		if done {
+			return ErrSetupDone
+		}
+		if _, err := q.ConsumeSetupToken(ctx, HashSecret(token)); errors.Is(err, pgx.ErrNoRows) {
+			return ErrBadSetupToken
+		} else if err != nil {
+			return err
+		}
+		u, err := q.InsertUser(ctx, sqlcdb.InsertUserParams{Email: display, EmailNormalized: normalized, DisplayName: name, IsInstanceAdmin: true, WebauthnHandle: randomHandle()})
+		if err != nil {
+			return err
+		}
+		if err := q.UpsertPassword(ctx, sqlcdb.UpsertPasswordParams{UserID: u.ID, Hash: hash}); err != nil {
+			return err
+		}
+		if err := q.MarkSetupCompleted(ctx); err != nil {
+			return err
+		}
+		if err := q.DeleteAllSetupTokens(ctx); err != nil {
+			return err
+		}
+		res, err = s.newBrowserSession(ctx, q, u, "setup", false, m)
+		if err != nil {
+			return err
+		}
+		return s.audit(ctx, q, m, &u.ID, "instance.setup", "user", u.ID.String(), nil)
+	})
+	if err != nil {
+		if !errors.Is(err, ErrSetupDone) {
+			_ = s.audit(ctx, s.q, m, nil, "instance.setup_failed", "", "", map[string]any{"reason": err.Error()})
+		}
+		return SessionResult{}, err
+	}
+	return res, nil
+}
+
+func randomHandle() []byte {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return b
+}
+
+func (s *Service) newBrowserSession(ctx context.Context, q *sqlcdb.Queries, u sqlcdb.User, method string, mfaPending bool, m Meta) (SessionResult, error) {
+	secret, hash := NewSecret()
+	now := s.now()
+	abs := now.Add(SessionAbsolute)
+	idle := now.Add(SessionIdle)
+	if mfaPending {
+		abs, idle = now.Add(MFAPendingTTL), now.Add(MFAPendingTTL)
+	}
+	_, err := q.InsertSession(ctx, sqlcdb.InsertSessionParams{
+		UserID: u.ID, Kind: "browser", SecretHash: hash, MfaPending: mfaPending, AuthMethod: method,
+		ClientLabel: truncate(m.UserAgent, 200), IdleExpiresAt: idle, AbsoluteExpiresAt: abs,
+	})
+	return SessionResult{Secret: secret, ExpiresAt: abs, User: u, MFARequired: mfaPending}, err
+}
+
+func truncate(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
+}
+
+// --- password login ---
+
+// Login verifies a password. With a confirmed TOTP factor the session starts MFA-pending
+// and grants nothing until /auth/totp/verify (P1-2 slice C).
+func (s *Service) Login(ctx context.Context, m Meta, email, password string) (SessionResult, error) {
+	_, normalized, err := NormalizeEmail(email)
+	ipKey := "ip:" + m.IP.String()
+	if !s.loginIP.Allow(ipKey) || (err == nil && !s.loginUser.Allow("user:"+normalized)) {
+		_ = s.audit(ctx, s.q, m, nil, "auth.login_rate_limited", "", "", nil)
+		return SessionResult{}, ErrRateLimited
+	}
+	if err != nil {
+		VerifyPassword(dummyHash, password)
+		return SessionResult{}, ErrInvalidLogin
+	}
+	u, uerr := s.q.GetUserByEmail(ctx, normalized)
+	hash := dummyHash
+	if uerr == nil {
+		if h, err := s.q.GetPasswordHash(ctx, u.ID); err == nil {
+			hash = h
+		}
+	} else if !errors.Is(uerr, pgx.ErrNoRows) {
+		return SessionResult{}, uerr
+	}
+	ok, rehash := VerifyPassword(hash, password)
+	if uerr != nil || !ok || hash == dummyHash || u.Status != "active" {
+		var actor *uuid.UUID
+		if uerr == nil {
+			actor = &u.ID
+		}
+		_ = s.audit(ctx, s.q, m, actor, "auth.login_failed", "", "", nil)
+		return SessionResult{}, ErrInvalidLogin
+	}
+	mfa, err := s.hasConfirmedTOTP(ctx, u.ID)
+	if err != nil {
+		return SessionResult{}, err
+	}
+	var res SessionResult
+	err = s.tx(ctx, func(q *sqlcdb.Queries) error {
+		if rehash {
+			if h, err := HashPassword(password); err == nil {
+				_ = q.UpsertPassword(ctx, sqlcdb.UpsertPasswordParams{UserID: u.ID, Hash: h})
+			}
+		}
+		var err error
+		if res, err = s.newBrowserSession(ctx, q, u, "password", mfa, m); err != nil {
+			return err
+		}
+		return s.audit(ctx, q, m, &u.ID, "auth.login", "user", u.ID.String(), map[string]any{"mfa_pending": mfa})
+	})
+	return res, err
+}
+
+func (s *Service) hasConfirmedTOTP(ctx context.Context, user uuid.UUID) (bool, error) {
+	var ok bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM totp_factors WHERE user_id = $1 AND confirmed_at IS NOT NULL)`, user).Scan(&ok)
+	return ok, err
+}
+
+// --- session use ---
+
+// Authenticate resolves a browser session secret. MFA-pending sessions authenticate but
+// carry MFAPending; the HTTP layer only lets them reach the MFA endpoints.
+func (s *Service) Authenticate(ctx context.Context, secret string) (Principal, error) {
+	if secret == "" || len(secret) > 100 {
+		return Principal{}, ErrUnauthenticated
+	}
+	row, err := s.q.GetActiveSessionBySecret(ctx, HashSecret(secret))
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && row.UserStatus != "active") {
+		return Principal{}, ErrUnauthenticated
+	}
+	if err != nil {
+		return Principal{}, err
+	}
+	if now := s.now(); now.Sub(row.LastSeenAt) > touchGranularity && !row.MfaPending {
+		_ = s.q.TouchSession(ctx, sqlcdb.TouchSessionParams{ID: row.ID, IdleExpiresAt: now.Add(SessionIdle)})
+	}
+	return Principal{UserID: row.UserID, SessionID: row.ID, MFAPending: row.MfaPending, RecentAuth: row.RecentAuthAt}, nil
+}
+
+func (s *Service) Logout(ctx context.Context, m Meta, p Principal) error {
+	return s.tx(ctx, func(q *sqlcdb.Queries) error {
+		if _, err := q.RevokeSession(ctx, sqlcdb.RevokeSessionParams{ID: p.SessionID, UserID: p.UserID}); err != nil {
+			return err
+		}
+		return s.audit(ctx, q, m, &p.UserID, "auth.logout", "session", p.SessionID.String(), nil)
+	})
+}
+
+func (s *Service) User(ctx context.Context, id uuid.UUID) (sqlcdb.User, error) {
+	return s.q.GetUser(ctx, id)
+}
+
+func (s *Service) Sessions(ctx context.Context, user uuid.UUID) ([]sqlcdb.ListUserSessionsRow, error) {
+	return s.q.ListUserSessions(ctx, user)
+}
+
+// RevokeSession ends one of the caller's own sessions (404 for anyone else's).
+func (s *Service) RevokeSession(ctx context.Context, m Meta, p Principal, id uuid.UUID) error {
+	return s.tx(ctx, func(q *sqlcdb.Queries) error {
+		n, err := q.RevokeSession(ctx, sqlcdb.RevokeSessionParams{ID: id, UserID: p.UserID})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return ErrNotFound
+		}
+		return s.audit(ctx, q, m, &p.UserID, "auth.session_revoked", "session", id.String(), nil)
+	})
+}
