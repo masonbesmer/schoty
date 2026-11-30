@@ -54,6 +54,7 @@ type InstanceSetting struct {
 	Singleton        bool
 	SetupCompletedAt *time.Time
 	CreatedAt        time.Time
+	InstanceID       uuid.UUID
 }
 
 type Invite struct {

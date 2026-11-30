@@ -1,39 +1,64 @@
-import { createAtlasClient } from "@atlas/sdk";
 import { useEffect, useState } from "react";
+import { Account } from "./Account.tsx";
+import { AuthFrame, Consent, Invite, Login, Reset, Setup, type Instance, type Me } from "./Auth.tsx";
+import { Workspace } from "./Workspace.tsx";
+import { api, data, message, safeNext } from "./api.ts";
+import { Alert } from "./forms.tsx";
 
-const client = createAtlasClient();
+type Context = { instance: Instance; user?: Me | undefined; mfaPending: boolean };
 
-type Readiness = { state: "loading" } | { state: "ready"; version: string } | { state: "not_ready"; failed: string[] } | { state: "unreachable" };
-
-/** Instance status shell (P1-1). Sign-in and the app shell arrive in P1-5. */
 export function App() {
-  const [status, setStatus] = useState<Readiness>({ state: "loading" });
-
+  const [context, setContext] = useState<Context>();
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
+  const path = location.pathname;
   useEffect(() => {
-    const ctl = { cancelled: false };
-    void (async () => {
-      try {
-        const [health, ready] = await Promise.all([client.GET("/health"), client.GET("/ready")]);
-        if (ctl.cancelled) return;
-        const body = ready.data ?? ready.error;
-        if (ready.response.ok && health.data) setStatus({ state: "ready", version: health.data.version });
-        else setStatus({ state: "not_ready", failed: body.checks.filter((c) => !c.ok).map((c) => c.name) });
-      } catch {
-        if (!ctl.cancelled) setStatus({ state: "unreachable" });
-      }
-    })();
-    return () => { ctl.cancelled = true; };
-  }, []);
+    const request = new AbortController();
+    void Promise.all([api.GET("/instance", { signal: request.signal }), api.GET("/me", { signal: request.signal })])
+      .then(([instance, current]) => {
+        if (request.signal.aborted) return;
+        if (current.response.status !== 401) data(current);
+        setContext({ instance: data(instance), user: current.data, mfaPending: current.error?.code === "mfa_required" });
+      }).catch((reason: unknown) => { if (!request.signal.aborted) setError(message(reason)); });
+    return () => { request.abort(); };
+  }, [retry]);
 
-  return (
-    <main style={{ fontFamily: "system-ui, sans-serif", maxWidth: "36rem", margin: "4rem auto", padding: "0 1rem" }}>
-      <h1>Atlas</h1>
-      <p role="status" aria-live="polite">
-        {status.state === "loading" && "Checking server…"}
-        {status.state === "ready" && `Server ready · version ${status.version}`}
-        {status.state === "not_ready" && `Server not ready: ${status.failed.join(", ") || "unknown"}`}
-        {status.state === "unreachable" && "Server unreachable."}
-      </p>
-    </main>
-  );
+  const redirect = context ? routeRedirect(context, path) : undefined;
+  useEffect(() => { if (redirect) location.replace(redirect); }, [redirect]);
+  useEffect(() => {
+    const refreshOnRestore = (event: PageTransitionEvent) => { if (event.persisted) location.reload(); };
+    window.addEventListener("pageshow", refreshOnRestore);
+    return () => { window.removeEventListener("pageshow", refreshOnRestore); };
+  }, []);
+  let view;
+  if (error) view = <AuthFrame title="Atlas unavailable"><Alert>{error}</Alert>
+    <button onClick={() => { setError(""); setRetry(retry + 1); }}>Retry</button></AuthFrame>;
+  else if (!context || redirect) view = <AuthFrame title="Atlas"><p role="status">Connecting…</p></AuthFrame>;
+  else {
+    const { instance, user, mfaPending } = context;
+    switch (path) {
+      case "/setup": view = <Setup />; break;
+      case "/login": view = <Login instance={instance} user={user} mfaPending={mfaPending} />; break;
+      case "/invite": view = <Invite user={user} />; break;
+      case "/reset": view = <Reset />; break;
+      case "/authorize": view = user && <Consent user={user} />; break;
+      case "/account": view = user && <Account instance={instance} user={user} />; break;
+      case "/": view = user && <Workspace user={user} />; break;
+      default: view = <AuthFrame title="Page not found"><a href="/">Back to Atlas</a></AuthFrame>;
+    }
+  }
+  return <><a className="skip" href="#main-content">Skip to content</a>{view}</>;
+}
+
+function routeRedirect({ instance, user, mfaPending }: Context, path: string) {
+  if (instance.setupRequired) return path === "/setup" ? undefined : "/setup";
+  if (path === "/setup") return "/";
+  if (path === "/login") {
+    const params = new URLSearchParams(location.search);
+    return user && !params.has("error") ? safeNext(params.get("next")) : undefined;
+  }
+  if (!user && path !== "/invite" && path !== "/reset") {
+    return "/login?" + new URLSearchParams({ next: safeNext(path + location.search), ...(mfaPending && { mfa: "1" }) }).toString();
+  }
+  return undefined;
 }

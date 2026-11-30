@@ -65,6 +65,9 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /auth/recovery`.
     /// - Remark: Generated from `#/paths//auth/recovery/post(useRecoveryCode)`.
     func useRecoveryCode(_ input: Operations.UseRecoveryCode.Input) async throws -> Operations.UseRecoveryCode.Output
+    /// - Remark: HTTP `GET /me/totp`.
+    /// - Remark: Generated from `#/paths//me/totp/get(getTotpStatus)`.
+    func getTotpStatus(_ input: Operations.GetTotpStatus.Input) async throws -> Operations.GetTotpStatus.Output
     /// - Remark: HTTP `POST /me/totp`.
     /// - Remark: Generated from `#/paths//me/totp/post(beginTotp)`.
     func beginTotp(_ input: Operations.BeginTotp.Input) async throws -> Operations.BeginTotp.Output
@@ -418,6 +421,11 @@ extension APIProtocol {
             headers: headers,
             body: body
         ))
+    }
+    /// - Remark: HTTP `GET /me/totp`.
+    /// - Remark: Generated from `#/paths//me/totp/get(getTotpStatus)`.
+    public func getTotpStatus(headers: Operations.GetTotpStatus.Input.Headers = .init()) async throws -> Operations.GetTotpStatus.Output {
+        try await getTotpStatus(Operations.GetTotpStatus.Input(headers: headers))
     }
     /// - Remark: HTTP `POST /me/totp`.
     /// - Remark: Generated from `#/paths//me/totp/post(beginTotp)`.

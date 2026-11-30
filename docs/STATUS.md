@@ -1,11 +1,11 @@
 # Implementation status
 
-P1-1, the P1-2 identity API, the P1-3 access APIs, and P1-4 outbox dispatch are complete. G0 still needs a real OIDC provider and live GitHub evidence. See `docs/HANDOFF.md` for P1-5.
+P1-1 through P1-5 are implemented. See `docs/HANDOFF.md` for G1 review and Phase 2. Product LAN and physical device evidence, a real OIDC provider, and live GitHub remain open.
 
 | Gate | State | Evidence |
 |---|---|---|
 | G0 compatibility | Blocked (partial pass) | See "Gate G0 evaluation" |
-| G1 infrastructure and identity | In progress | P1-1, P1-2 API, P1-3, and P1-4. Client flows remain. |
+| G1 infrastructure and identity | Review pending | P1-1 through P1-5. Local browser and simulator passed. Product LAN and physical device evidence remain. |
 | G2 issue domain | Not started | — |
 | G3 web | Not started | — |
 | G4 native iOS | Not started | — |
@@ -203,3 +203,13 @@ API-level identity is complete: guarded setup, passwords, invites, admin reset, 
 - `TestOutboxDeliveryRechecksGrantMembershipAndSession` verifies that the current resource policy and the authenticated session are checked at handoff. Revoked grants and memberships cannot replay staged project metadata and a failed handoff is retryable. The native credential test verifies deadline enforcement.
 - `make check-generated lint test-unit test-contract test-integration build` and `make compose-smoke` exited 0. Compose exercised startup, guarded setup, restart, and staging by the running worker. The public contract and iOS sources had no changes.
 - ADR 0012 records the staging order, deduplication and authorization boundary. P1-5 client flows are next. P3-4 still owns WebSocket transport, opaque external cursors, and M12 end-to-end live-update evidence.
+
+### P1-5 — product web and native authentication (2026-11-30, Codex)
+
+- The browser routes provide setup, password and passkey sign-in, authenticator and recovery verification, invitation redemption, password reset, optional SSO and linking, and native consent. Account security manages factors and sessions. The shell lists actual organizations and projects and clears scope on switching or logout. Instance-only and organization invitation tokens are pasted into forms.
+- iOS opens the product system browser flow and uses generated Swift code for PKCE exchange, refresh, scoped reads, and logout. The device-only Keychain keys credentials by normalized server address, stable installation ID, and account ID. Switching clears rendered data and ignores late results. The app rejects cross-origin redirects and checks installation identity before transmitting credentials.
+- Migration 00007 provides the stable installation ID. The migration integration test confirms it survives upgrade, initial setup, and migration rerun. `GET /me/totp` provides confirmed status for security settings. ADR 0013 records the client and credential decisions.
+- `make test-e2e` exited 0 with six Playwright browser tests against a disposable Atlas server and PostgreSQL. It covered setup, organization switch, password errors, a discoverable passkey, invitation and reset, native browser consent and session revocation, SSO affordance and provider error, and authenticator and recovery sign-in. Real external IdP evidence remains open. Existing Go tests exercise an in-process IdP fixture.
+- `ATLAS_AUTH_PORT=18082 make test-ios-product` exited 0. XcodeGen reproduced the checked-in project. The unsigned generic iOS build and iOS 27.2 Duo simulator suite passed with 16 passes, zero failures, and two opt-in hardware skips. The live-product XCTest obtained an authorization code through the consent API, then used the app's production Swift code for exchange, Keychain refresh after a new session actor, and server-side revocation. Swift tests also verified late-response isolation, single refresh, and replacement-instance rejection. The full system browser presentation on physical hardware was outside this run.
+- `make check-generated lint test-unit test-contract test-integration build` and `make compose-smoke` exited 0. The P0 auth proof binary was retired. The adaptive layout and editor proofs remain debug-only.
+- G1 review is next. Product native consent and passkey behavior over trusted LAN HTTPS on a physical Duo still need verification when hardware authorization is available. The browser issue E2E scenarios remain P3-2 and iOS daily issue workflows remain Phase 4.

@@ -127,6 +127,11 @@ func (s *Service) audit(ctx context.Context, q *sqlcdb.Queries, m Meta, actor *u
 
 // --- bootstrap ---
 
+// InstanceID is the stable identity of this database installation.
+func (s *Service) InstanceID(ctx context.Context) (uuid.UUID, error) {
+	return s.q.GetInstanceIdentity(ctx)
+}
+
 // SetupRequired reports whether the instance still needs its first administrator.
 func (s *Service) SetupRequired(ctx context.Context) (bool, error) {
 	var done bool

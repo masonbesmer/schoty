@@ -124,3 +124,15 @@ func (h *handlers) UseRecoveryCode(ctx context.Context, req api.UseRecoveryCodeR
 	cookie := h.Sec.sessionCookie(res.Secret, res.ExpiresAt)
 	return api.UseRecoveryCode200JSONResponse{Body: me(res), Headers: api.UseRecoveryCode200ResponseHeaders{SetCookie: &cookie}}, nil
 }
+
+func (h *handlers) GetTotpStatus(ctx context.Context, _ api.GetTotpStatusRequestObject) (api.GetTotpStatusResponseObject, error) {
+	p, problem, status := h.signedIn(ctx)
+	if problem != nil {
+		return api.GetTotpStatusdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+	}
+	enabled, err := h.Identity.TOTPEnabled(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetTotpStatus200JSONResponse{Enabled: enabled}, nil
+}

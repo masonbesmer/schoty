@@ -16,6 +16,7 @@ final class LaunchUITests: XCTestCase {
     @MainActor
     func testDraftSurvivesSelectionChange() {
         let app = XCUIApplication()
+        app.launchArguments = ["-layout-proof"]
         app.launch()
         app.buttons["sample-1"].tap()
         let draft = app.textFields["draftField"].firstMatch.exists ? app.textFields["draftField"] : app.textViews["draftField"]
@@ -31,6 +32,7 @@ final class LaunchUITests: XCTestCase {
     @MainActor
     func testEditorDraftSurvivesRelayout() {
         let app = XCUIApplication()
+        app.launchArguments = ["-layout-proof"]
         app.launch()
         app.buttons["sample-2"].tap()
         let editable = app.webViews.firstMatch.textViews.firstMatch

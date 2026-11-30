@@ -11,7 +11,7 @@ SWIFT_SDK := packages/sdk-swift
 IOS := apps/ios
 
 .PHONY: bootstrap generate generate-go generate-sqlc generate-ts generate-swift generate-editor check-generated lint \
-        test-unit test-integration test-contract test-e2e test-ios build compose-smoke test-restore verify
+        test-unit test-integration test-contract test-e2e test-ios test-ios-product build compose-smoke test-restore verify
 
 bootstrap:
 	command -v pnpm >/dev/null || npm install -g pnpm@11.10.0
@@ -65,7 +65,10 @@ test-integration:
 	  status=$${PIPESTATUS[0]}; cd ../.. && $(TEST_COMPOSE) down; exit $$status
 
 test-e2e:
-	@echo "test-e2e: not implemented yet (P3-2)" >&2; exit 1
+	./deploy/test-client-auth.sh browser
+
+test-ios-product:
+	./deploy/test-client-auth.sh ios
 
 # Regenerates the committed Xcode project (must be unchanged), builds for device and
 # simulator without signing, then runs unit + UI tests. SIMULATOR_ID overrides the
@@ -90,4 +93,4 @@ compose-smoke:
 test-restore:
 	@echo "test-restore: not implemented yet (P5-3)" >&2; exit 1
 
-verify: check-generated lint test-unit test-contract test-integration test-ios build
+verify: check-generated lint test-unit test-contract test-integration test-e2e test-ios build

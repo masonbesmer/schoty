@@ -9,6 +9,7 @@ final class ManualPostureTourUITests: XCTestCase {
     func testManualPostureTour() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["ATLAS_MANUAL_POSTURE"] == "1", "manual hardware test")
         let app = XCUIApplication()
+        app.launchArguments = ["-layout-proof"]
         app.launch()
         app.buttons["sample-1"].tap()
         let editable = app.webViews.firstMatch.textViews.firstMatch

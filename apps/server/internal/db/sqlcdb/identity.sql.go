@@ -243,6 +243,17 @@ func (q *Queries) GetActiveSessionBySecret(ctx context.Context, secretHash []byt
 	return i, err
 }
 
+const getInstanceIdentity = `-- name: GetInstanceIdentity :one
+SELECT instance_id FROM instance_settings WHERE singleton
+`
+
+func (q *Queries) GetInstanceIdentity(ctx context.Context) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getInstanceIdentity)
+	var instance_id uuid.UUID
+	err := row.Scan(&instance_id)
+	return instance_id, err
+}
+
 const getOIDCIdentity = `-- name: GetOIDCIdentity :one
 SELECT i.user_id, u.status FROM oidc_identities i JOIN users u ON u.id = i.user_id WHERE i.issuer = $1 AND i.subject = $2
 `

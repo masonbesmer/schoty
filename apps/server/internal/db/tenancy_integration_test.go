@@ -205,3 +205,39 @@ func TestOutboxDispatchMigrationStagesExistingEvents(t *testing.T) {
 		t.Fatalf("legacy dispatches were visible without scope: %d (%v)", count, err)
 	}
 }
+
+func TestInstanceIdentitySurvivesMigrationAndSetup(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := t.Context()
+	sqlDB := stdlib.OpenDBFromPool(d.Owner)
+	defer sqlDB.Close()
+	migrations, err := goose.NewProvider(goose.DialectPostgres, sqlDB, os.DirFS("migrations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := migrations.DownTo(ctx, 6); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(ctx, d.Owner); err != nil {
+		t.Fatal(err)
+	}
+	ids := identity.New(d.App)
+	before, err := ids.InstanceID(ctx)
+	if err != nil || before == uuid.Nil {
+		t.Fatalf("instance identity after upgrade: %v", err)
+	}
+	token, err := ids.CreateSetupToken(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ids.Setup(ctx, identity.Meta{}, token, "upgrade@example.test", "Owner", "fixture password for upgrade"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(ctx, d.Owner); err != nil {
+		t.Fatal(err)
+	}
+	after, err := identity.New(d.App).InstanceID(ctx)
+	if err != nil || before != after {
+		t.Fatalf("instance identity changed after setup or restart: %v", err)
+	}
+}

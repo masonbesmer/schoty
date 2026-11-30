@@ -1,0 +1,221 @@
+import Observation
+import SwiftUI
+
+@MainActor @Observable
+final class AccountScreenModel {
+    private let accounts: Accounts
+    private let browser = NativeBrowser()
+    private var operation: Task<Void, Never>?
+    private var loadID = UUID()
+
+    private(set) var profiles: [ServerAccount] = []
+    private(set) var active: ServerAccount?
+    private(set) var organizations: [ProductOrg] = []
+    private(set) var organization: ProductOrg?
+    private(set) var projects: [ProductProject] = []
+    private(set) var busy = false
+    private(set) var authenticationBusy = false
+    private(set) var error: String?
+
+    init(accounts: Accounts = Accounts()) { self.accounts = accounts }
+
+    func restore() async {
+        do { profiles = try await accounts.profiles() }
+        catch { self.error = Self.message(error) }
+    }
+
+    func signIn(_ input: String) async {
+        guard !authenticationBusy else { return }
+        authenticationBusy = true
+        error = nil
+        defer { authenticationBusy = false }
+        do {
+            let server = try normalizeServerURL(input)
+            let instance = try await accounts.instance(at: server)
+            let pkce = PKCE.random()
+            let code = try await browser.authorize(server: server, pkce: pkce)
+            let account = try await accounts.completeSignIn(server: server, instanceID: instance, code: code, verifier: pkce.verifier)
+            profiles = try await accounts.profiles()
+            select(account)
+        } catch SignInError.cancelled {
+            return
+        } catch {
+            self.error = Self.message(error)
+        }
+    }
+
+    func select(_ account: ServerAccount) {
+        operation?.cancel()
+        active = account
+        organizations = []
+        organization = nil
+        projects = []
+        error = nil
+        busy = true
+        let id = UUID()
+        loadID = id
+        operation = Task {
+            do {
+                let items = try await accounts.organizations(for: account.id)
+                guard loadID == id, !Task.isCancelled else { return }
+                organizations = items
+                busy = false
+                if let first = items.first { selectOrganization(first) }
+            } catch { await handle(error, id: id) }
+        }
+    }
+
+    func selectOrganization(_ org: ProductOrg) {
+        guard let account = active, organizations.contains(where: { $0.id == org.id }) else { return }
+        operation?.cancel()
+        organization = org
+        projects = []
+        error = nil
+        busy = true
+        let id = UUID()
+        loadID = id
+        operation = Task {
+            do {
+                let items = try await accounts.projects(for: account.id, org: org.id)
+                guard loadID == id, !Task.isCancelled else { return }
+                projects = items
+                busy = false
+            } catch { await handle(error, id: id) }
+        }
+    }
+
+    func reload() {
+        if let organization { selectOrganization(organization) }
+        else if let active { select(active) }
+        else { Task { await restore() } }
+    }
+
+    func remove(_ account: ServerAccount, locally: Bool) async {
+        authenticationBusy = true
+        defer { authenticationBusy = false }
+        do {
+            if locally { try await accounts.forget(account.id) }
+            else { try await accounts.signOut(account.id) }
+            if active?.id == account.id { clearSelection() }
+            profiles = try await accounts.profiles()
+        } catch { self.error = Self.message(error) }
+    }
+
+    private func handle(_ reason: any Error, id: UUID) async {
+        guard loadID == id, !Task.isCancelled else { return }
+        busy = false
+        if case AccountError.signInRequired = reason {
+            clearSelection()
+            let clearedID = loadID
+            await restore()
+            guard loadID == clearedID else { return }
+        }
+        error = Self.message(reason)
+    }
+
+    private func clearSelection() {
+        operation?.cancel()
+        loadID = UUID()
+        active = nil
+        organizations = []
+        organization = nil
+        projects = []
+        busy = false
+    }
+
+    private static func message(_ error: any Error) -> String {
+        switch error {
+        case ServerURLError.insecureRemote: return "HTTPS is required for non-loopback servers."
+        case ServerURLError.invalid: return "Enter a valid server address."
+        case SignInError.stateMismatch, SignInError.badCallback: return "The sign-in response could not be verified. Try again."
+        case SignInError.noWindow: return "The sign-in browser could not open. Try again."
+        case AccountError.storage: return "Could not access this device’s Keychain."
+        case AccountError.differentInstance: return "This address now points to a different Atlas instance. Sign in again to use it."
+        case AccountError.signInRequired: return "Your session has ended. Sign in again."
+        case AccountError.response(403), AccountError.response(404): return "This workspace is no longer available to this account."
+        case AccountError.response: return "The server could not complete the request."
+        default: return ServerHealthModel.message(for: error)
+        }
+    }
+}
+
+struct AccountScreen: View {
+    @State private var model = AccountScreenModel()
+    @State private var health = ServerHealthModel()
+    @State private var pendingForget: ServerAccount?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let error = model.error {
+                    Section {
+                        Label(error, systemImage: "exclamationmark.circle").foregroundStyle(.red)
+                        Button("Retry", action: model.reload)
+                    }
+                }
+                Section("Server") {
+                    HealthSection(model: health)
+                    Button("Sign in with browser") { Task { await model.signIn(health.address) } }
+                        .disabled(model.authenticationBusy)
+                        .accessibilityIdentifier("signIn")
+                    if model.authenticationBusy { ProgressView("Working…") }
+                }
+                if !model.profiles.isEmpty {
+                    Section("Accounts") {
+                        ForEach(model.profiles) { account in
+                            Button {
+                                model.select(account)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Label(account.name, systemImage: model.active?.id == account.id ? "checkmark.circle.fill" : "person.crop.circle")
+                                    Text(account.email).font(.subheadline)
+                                    Text(account.id.server.absoluteString).font(.footnote).foregroundStyle(.secondary)
+                                }
+                            }
+                            .disabled(model.authenticationBusy)
+                            .contextMenu {
+                                Button("Forget on this device", role: .destructive) { pendingForget = account }
+                            }
+                        }
+                    }
+                }
+                if let account = model.active {
+                    Section("Workspace") {
+                        if !model.organizations.isEmpty {
+                            Picker("Organization", selection: Binding(
+                                get: { model.organization?.id ?? "" },
+                                set: { id in
+                                    if let item = model.organizations.first(where: { $0.id == id }) { model.selectOrganization(item) }
+                                }
+                            )) {
+                                ForEach(model.organizations, id: \.id) { Text($0.name).tag($0.id) }
+                            }
+                        }
+                        if model.busy { ProgressView("Loading workspace…") }
+                        else if model.projects.isEmpty && model.error == nil { Text("No projects are available.").foregroundStyle(.secondary) }
+                        ForEach(model.projects, id: \.id) { project in
+                            VStack(alignment: .leading) {
+                                Text(project.name)
+                                Text(project.key).font(.caption.monospaced()).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    Section {
+                        Button("Sign out on this device", role: .destructive) { Task { await model.remove(account, locally: false) } }
+                            .disabled(model.authenticationBusy)
+                    }
+                }
+            }
+            .navigationTitle("Atlas")
+            .task { await model.restore() }
+            .confirmationDialog("Forget this account?", isPresented: Binding(
+                get: { pendingForget != nil },
+                set: { if !$0 { pendingForget = nil } }
+            ), presenting: pendingForget) { account in
+                Button("Forget on this device", role: .destructive) { Task { await model.remove(account, locally: true) } }
+            } message: { _ in
+                Text("Atlas will remove the saved credentials from this device. The server session may remain active.")
+            }
+        }
+    }
+}

@@ -855,6 +855,8 @@ extension Components {
         }
         /// - Remark: Generated from `#/components/schemas/Instance`.
         public struct Instance: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Instance/instanceId`.
+            public var instanceId: Swift.String
             /// - Remark: Generated from `#/components/schemas/Instance/setupRequired`.
             public var setupRequired: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/Instance/version`.
@@ -868,22 +870,26 @@ extension Components {
             /// Creates a new `Instance`.
             ///
             /// - Parameters:
+            ///   - instanceId:
             ///   - setupRequired:
             ///   - version:
             ///   - passkeysAvailable:
             ///   - oidcProvider: Display name of the configured single sign-on provider, if any.
             public init(
+                instanceId: Swift.String,
                 setupRequired: Swift.Bool,
                 version: Swift.String,
                 passkeysAvailable: Swift.Bool,
                 oidcProvider: Swift.String? = nil
             ) {
+                self.instanceId = instanceId
                 self.setupRequired = setupRequired
                 self.version = version
                 self.passkeysAvailable = passkeysAvailable
                 self.oidcProvider = oidcProvider
             }
             public enum CodingKeys: String, CodingKey {
+                case instanceId
                 case setupRequired
                 case version
                 case passkeysAvailable
@@ -1276,6 +1282,21 @@ extension Components {
             }
             public enum CodingKeys: String, CodingKey {
                 case code
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/TotpStatus`.
+        public struct TotpStatus: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TotpStatus/enabled`.
+            public var enabled: Swift.Bool
+            /// Creates a new `TotpStatus`.
+            ///
+            /// - Parameters:
+            ///   - enabled:
+            public init(enabled: Swift.Bool) {
+                self.enabled = enabled
+            }
+            public enum CodingKeys: String, CodingKey {
+                case enabled
             }
         }
         /// - Remark: Generated from `#/components/schemas/TotpEnrollment`.

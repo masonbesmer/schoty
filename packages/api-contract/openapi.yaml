@@ -267,6 +267,16 @@ paths:
               schema: { $ref: "#/components/schemas/Me" }
         default: { $ref: "#/components/responses/Problem" }
   /me/totp:
+    get:
+      operationId: getTotpStatus
+      tags: [auth]
+      responses:
+        "200":
+          description: Current authenticator enrollment status.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TotpStatus" }
+        default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: beginTotp
       tags: [auth]
@@ -1314,8 +1324,9 @@ components:
         version: { type: string }
     Instance:
       type: object
-      required: [setupRequired, version, passkeysAvailable]
+      required: [instanceId, setupRequired, version, passkeysAvailable]
       properties:
+        instanceId: { type: string, format: uuid }
         setupRequired: { type: boolean }
         version: { type: string }
         passkeysAvailable: { type: boolean }
@@ -1424,6 +1435,11 @@ components:
       required: [code]
       properties:
         code: { type: string, maxLength: 40 }
+    TotpStatus:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
     TotpEnrollment:
       type: object
       required: [secret, otpauthUri]

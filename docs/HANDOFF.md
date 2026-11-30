@@ -1,4 +1,4 @@
-# Agent handoff — P1-4 outbox dispatch (2026-11-30)
+# Agent handoff — P1-5 client authentication (2026-11-30)
 
 You are picking up the Atlas build as lead implementation agent. This file tells you where things stand, how to verify it, how the code is organised, and exactly what to do next. It does not replace the spec: `AGENTS.md` and `docs/00`–`12` are authoritative, `docs/STATUS.md` is the evidence ledger, `docs/adr/` records every decision taken so far.
 
@@ -6,14 +6,14 @@ You are picking up the Atlas build as lead implementation agent. This file tells
 1. `AGENTS.md` — operating rules (no fabricated results, no push/sign/publish without operator authorization, ADR for security/schema/contract changes).
 2. This file.
 3. `docs/STATUS.md` — task log with commands and outcomes; G0 evaluation table.
-4. `docs/adr/0001`–`0012` — pins and decisions you must stay consistent with.
+4. `docs/adr/0001`–`0013` — pins and decisions you must stay consistent with.
 5. `docs/10-implementation.md` (Phase 1 table) and `docs/11-acceptance.md` (M01–M20).
 6. For P1-3 specifically: `docs/03-security.md` (role table), `docs/02-domain.md` (entity catalog: organizations, org_memberships, teams, team_memberships, projects, project_grants).
 
 ## 2. Where things stand
 - The current implementation is on local branch `codex/p1-3-tenancy`, based on `main` at `a556be9`. No remote is configured and CI (`.github/workflows/ci.yml`) has never run.
 - Phases done: Phase 0 proofs (with blockers below), **P1-1** (server, Compose, ops) and **P1-2** (identity, API level).
-- Gate status: G0 blocked on a real OIDC provider and live GitHub. G1 is in progress. P1-3 has the organization, team, project, membership, and grant APIs. P1-4 outbox dispatch is in place. P1-5 client flows are next.
+- Gate status: G0 blocked on a real OIDC provider and live GitHub. G1 is in progress. P1-3 has the organization, team, project, membership, and grant APIs. P1-4 outbox dispatch and P1-5 client auth are in place. G1 product LAN and device evidence is still open.
 
 | Area | State | Evidence |
 |---|---|---|
@@ -21,15 +21,15 @@ You are picking up the Atlas build as lead implementation agent. This file tells
 | iOS project, Duo layout | Done on simulator **and physical Duo** (closed/partial/open, draft kept) | ADR 0003, `docs/evidence/p0-4*` |
 | Rich-text editor + WKWebView bridge | Done (lossless round trip on device) | ADR 0005 |
 | Tenancy (composite FKs + RLS), River outbox, rank keys | Done | ADR 0004 |
-| LAN TLS + passkey + native PKCE on hardware | Done via proof binary `cmd/authpoc` | ADR 0007, `docs/evidence/p0-5` |
+| LAN TLS + passkey + native PKCE on hardware | Phase 0 proof, before the product server flow | ADR 0007, `docs/evidence/p0-5` |
 | Server/Compose/metrics/readiness | Done, `make compose-smoke` PASS | STATUS P1-1 |
 | Identity API (setup, passwords, invites, reset, sessions, TOTP, passkeys, native code flow, OIDC) | Done at API level | ADR 0008, STATUS P1-2 |
 | Org access foundation | Membership schema and scoped discovery, organization API, policy matrix, first workspace/team/private project at setup | ADR 0009, STATUS P1-3A |
 | Organization membership and invitations | Scoped issuance, listing, revocation, same-account redemption, versioned role changes, removal, and last-owner protection | ADR 0010, STATUS P1-3B |
 | Team and project administration | Team rosters, scoped grants, project archive and restore, and the P1-3 two-org policy matrix | ADR 0011, STATUS P1-3C |
 | Outbox dispatch and internal delivery | Transactional River enqueue, durable deduplication, and session and resource rechecks | ADR 0012, STATUS P1-4 |
-| Web UI | Only a readiness page | P1-5 |
-| iOS sign-in against product server | **Not done**; app still targets `authpoc` endpoints | P1-5 / P4-1 |
+| Web UI | Auth, security settings, and scoped organization/project shell | P1-5 |
+| iOS sign-in against product server | PKCE, Keychain, refresh, bearer access, and server/account switching | P1-5 |
 
 ## 3. Verify the checkpoint (run before changing anything)
 Prereqs are in `docs/STATUS.md` P0-1 (Go 1.27.4, Node 26 + pnpm 11.10.0, Docker Desktop running, Xcode 27.2, XcodeGen). Start Docker Desktop first if `docker info` fails.
@@ -42,14 +42,13 @@ make test-integration          # real PostgreSQL 18 in disposable compose projec
 make compose-smoke             # fresh install of the 2 services, ~2–4 min
 make test-ios                  # optional, macOS: regen-diff + device/sim build + tests on "iPhone Duo" simulator
 ```
-See STATUS P1-4 for the latest results. `make test-e2e` and `make test-restore` still exit 1 with their owning task IDs. Release verification requires both even though the current `make verify` target omits them.
+See STATUS P1-5 for the latest results. `make test-e2e` runs browser auth. `make test-ios-product` adds a product-server simulator test. `make test-restore` remains assigned to P5-3.
 
 ## 4. Code map
 ```
 packages/api-contract/openapi.yaml   ← single source of truth for the HTTP API
 apps/server/
   cmd/server/main.go                 atlas serve|migrate|config check|healthcheck|admin setup-token
-  cmd/authpoc/                       P0-5 proof binary only (in-memory); do not extend, delete after P1-5
   internal/api/api.gen.go            GENERATED (oapi-codegen strict chi server)
   internal/config/                   env config; secrets only via *_FILE
   internal/db/migrations/            goose SQL, embedded (deviation from docs/01 layout, ADR 0004)
@@ -64,8 +63,8 @@ apps/server/
   internal/rank/                     fractional rank keys
   internal/git/github/               webhook verify + normalize (fixtures only so far)
   internal/web/                      embeds apps/web build output (dist is git-ignored except .gitkeep)
-apps/web/                            React 19 + strict TS readiness page (P1-5 builds the real shell)
-apps/ios/                            project.yml → committed Atlas.xcodeproj; Sources/{App,Layout,Editor,Health}
+apps/web/                            React auth, account security, and organization/project shell
+apps/ios/                            project.yml → committed Atlas.xcodeproj; Sources/{App,Accounts,Layout,Editor,Health}
 packages/sdk-typescript|sdk-swift    GENERATED clients (+ hand-written Middleware.swift / index.ts wrappers)
 packages/editor/                     shared Tiptap schema, bridge, mobile bundle → apps/ios/Resources/Editor
 deploy/                              Dockerfile, compose.test.yaml, init-secrets.sh, compose-smoke.sh
@@ -93,12 +92,10 @@ The organization, team, project, membership, and grant APIs pass the P1-3 two-or
 ### P1-4 checkpoint
 `outbox.Writer.Append` is the write path for tenant outbox rows. It inserts the River job inside the mutation transaction. `outbox.Delivery.Deliver` is the internal authorization boundary for replay. P3-4 must use it at actual handoff and keep external cursors opaque and bound to their authorized scope. See ADR 0012.
 
-### P1-5 — web auth/app shell and iOS account/server switch (next)
-- Web pages the API already redirects to: `/login` (password → `/login?mfa=1` TOTP/recovery, passkey button when `/instance.passkeysAvailable`, SSO button when `oidcProvider`, show `?error=` codes from OIDC), `/setup`, `/invite/<token>`, `/reset/<token>`, and **`/authorize` consent page** (shows app + account, POSTs `POST /api/v1/auth/authorize`, then navigates to `redirectTo`). Without the consent page the native flow cannot complete.
-- iOS: replace `Sources/Health/NativeSignIn.swift` authpoc calls with `/api/v1/auth/authorize` + JSON `/api/v1/auth/token` (`grantType`), Keychain storage per server/account, refresh handling, bearer middleware on the generated client; then delete `cmd/authpoc`.
-- Re-run the on-device passkey/consent flow (see §8) as evidence.
+### P1-5 checkpoint
+The browser auth pages and workspace shell use the product API. The iOS account picker uses the consent flow, device-only Keychain storage and server-verified instance IDs. See ADR 0013. The Playwright tests cover browser consent. The product-server simulator test exercises the generated Swift client, exchange, refresh and revocation. Hardware validation still needs operator authorization and a trusted LAN deployment.
 
-Then G1 review (docs/10), then Phase 2.
+Continue with G1 review and Phase 2. Real IdP and live GitHub evidence remain separate G0 items.
 
 ## 7. Open blockers and operator decisions
 | Item | Blocks | What is needed |

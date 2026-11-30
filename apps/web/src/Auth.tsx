@@ -1,0 +1,202 @@
+import type { components } from "@atlas/sdk";
+import { useState, type ReactNode } from "react";
+import { api, check, data, safeNext } from "./api.ts";
+import { Alert, Field, Form, useAction, val } from "./forms.tsx";
+import { passkeyLogin, supportsPasskeys } from "./passkeys.ts";
+
+export type Instance = components["schemas"]["Instance"];
+export type Me = components["schemas"]["Me"];
+const query = new URLSearchParams(location.search);
+const ssoNext = "atlas.sso.next";
+
+function loginPath(next: string, mfa = false) {
+  return "/login?" + new URLSearchParams({ next, ...(mfa && { mfa: "1" }) }).toString();
+}
+
+function finish(next: string) {
+  sessionStorage.removeItem(ssoNext);
+  location.replace(next);
+}
+
+export function AuthFrame({ title, children }: { title: string; children: ReactNode }) {
+  return <main className="auth-layout" id="main-content">
+    <div className="auth-band"><a className="brand" href="/"><span aria-hidden="true" className="mark">A</span>Atlas</a></div>
+    <section className="auth-card">
+      <h1>{title}</h1>
+      {children}
+    </section>
+  </main>;
+}
+
+const ssoErrors: Record<string, string> = {
+  sso_cancelled: "Single sign-on was cancelled.",
+  sso_unavailable: "Single sign-on is currently unavailable.",
+  sso_failed: "Single sign-on could not be verified.",
+  sso_not_linked: "Sign in to Atlas first, then link your single sign-on account in Account settings.",
+  sso_linked_elsewhere: "This single sign-on account is already linked.",
+  recent_auth_required: "Confirm your password before linking single sign-on.",
+  sign_in_required: "Sign in to Atlas to continue.",
+};
+
+export function Login({ instance, mfaPending, user }: { instance: Instance; mfaPending: boolean; user?: Me | undefined }) {
+  const action = useAction();
+  const [recovery, setRecovery] = useState(false);
+  const ssoError = query.get("error");
+  const next = safeNext(query.get("next") ?? (ssoError ? sessionStorage.getItem(ssoNext) : null));
+  const mfa = mfaPending;
+  return <AuthFrame title={mfa ? "Verify your sign-in" : "Sign in"}>
+    <Alert>{ssoError && (Object.hasOwn(ssoErrors, ssoError) ? ssoErrors[ssoError] : "Single sign-on could not be completed.")}</Alert>
+    <Alert>{action.error}</Alert>
+    {query.get("reset") === "1" && <p role="status">Password updated. Sign in with your new password.</p>}
+    {user && <p><a href={next}>Continue as {user.displayName}</a></p>}
+    {mfa ? <>
+      <Form busy={action.busy} submit={(fields) => void action.run(async () => {
+        const body = { code: val(fields, "code") };
+        check(await (recovery ? api.POST("/auth/recovery", { body }) : api.POST("/auth/totp/verify", { body })));
+        finish(next);
+      })}>
+        <Field key={String(recovery)} name="code" label={recovery ? "Recovery code" : "Authenticator code"}
+          inputMode={recovery ? "text" : "numeric"} autoComplete="one-time-code" />
+        <button>Verify</button>
+      </Form>
+      <div className="actions">
+        <button className="quiet" disabled={action.busy} onClick={() => { setRecovery(!recovery); }}>
+          {recovery ? "Use an authenticator code" : "Use a recovery code"}
+        </button>
+        <button className="quiet" disabled={action.busy} onClick={() => void action.run(async () => {
+          check(await api.POST("/auth/logout"));
+          location.replace(loginPath(next));
+        })}>Start over</button>
+      </div>
+    </> : <>
+      <Form busy={action.busy} submit={(fields) => void action.run(async () => {
+        const result = data(await api.POST("/auth/login", { body: { email: val(fields, "email"), password: val(fields, "password") } }));
+        if (result.mfaRequired) location.replace(loginPath(next, true));
+        else finish(next);
+      })}>
+        <Field name="email" label="Email" type="email" autoComplete="username" />
+        <Field name="password" label="Password" type="password" autoComplete="current-password" />
+        <button>Sign in</button>
+      </Form>
+      {(instance.passkeysAvailable && supportsPasskeys() || instance.oidcProvider) && <div className="actions alternate">
+        {instance.passkeysAvailable && supportsPasskeys() && <button className="secondary" disabled={action.busy}
+          onClick={() => void action.run(async () => { await passkeyLogin(); finish(next); })}>Use a passkey</button>}
+        {instance.oidcProvider && <button className="secondary" disabled={action.busy} onClick={() => {
+          sessionStorage.setItem(ssoNext, next);
+          location.assign("/api/v1/auth/oidc/start?" + new URLSearchParams({ mode: "login", next }).toString());
+        }}>Continue with {instance.oidcProvider}</button>}
+      </div>}
+      <nav className="auth-links"><a href="/invite">Accept an invitation</a><a href="/reset">Reset password</a></nav>
+    </>}
+  </AuthFrame>;
+}
+
+export function Setup() {
+  const action = useAction();
+  return <AuthFrame title="Set up Atlas">
+    <p>Create the first administrator. Atlas will create your workspace and starter project.</p>
+    <p className="instruction">Generate the setup token with <code>atlas admin setup-token</code>.</p>
+    <Alert>{action.error}</Alert>
+    <Form busy={action.busy} submit={(fields) => void action.run(async () => {
+      check(await api.POST("/setup", { body: {
+        setupToken: val(fields, "token").trim(), email: val(fields, "email"), displayName: val(fields, "name"),
+        password: val(fields, "password"),
+      }}));
+      finish("/");
+    })}>
+      <Field name="token" label="Setup token" type="password" autoComplete="off" />
+      <Field name="name" label="Display name" autoComplete="name" maxLength={200} />
+      <Field name="email" label="Email" type="email" autoComplete="email" />
+      <Field name="password" label="Password" type="password" autoComplete="new-password" minLength={12} maxLength={256} />
+      <button>Create workspace</button>
+    </Form>
+  </AuthFrame>;
+}
+
+export function Invite({ user }: { user?: Me | undefined }) {
+  const action = useAction();
+  const [scoped, setScoped] = useState(Boolean(user));
+  return <AuthFrame title="Accept an invitation">
+    <p>Enter the token from your administrator. For an organization invitation, also enter its organization ID.</p>
+    {user && <p>Accepting as {user.email}. <button className="quiet" disabled={action.busy} onClick={() => void action.run(async () => {
+      check(await api.POST("/auth/logout"));
+      location.reload();
+    })}>Sign out</button></p>}
+    <Alert>{action.error}</Alert>
+    <Form busy={action.busy} submit={(fields) => void action.run(async () => {
+      const token = val(fields, "token").trim();
+      const credentials = user ? {} : { displayName: val(fields, "name"), password: val(fields, "password") };
+      if (scoped) {
+        const joined = data(await api.POST("/orgs/{org}/invites/redeem", {
+          params: { path: { org: val(fields, "org").trim() } }, body: { token, ...credentials },
+        }));
+        finish("/?org=" + encodeURIComponent(joined.organizationId));
+      } else {
+        check(await api.POST("/invites/redeem", {
+          body: { token, displayName: val(fields, "name"), password: val(fields, "password") },
+        }));
+        finish("/");
+      }
+    })}>
+      {!user && <label className="check"><input type="checkbox" checked={scoped} onChange={(event) => { setScoped(event.target.checked); }} /> Organization invitation</label>}
+      {scoped && <Field name="org" label="Organization ID" autoComplete="off"
+        pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" />}
+      <Field name="token" label="Invitation token" type="password" autoComplete="off" />
+      {!user && <>
+        <Field name="name" label="Display name" autoComplete="name" maxLength={200} />
+        <Field name="password" label="Password" type="password" autoComplete="new-password" minLength={12} maxLength={256} />
+      </>}
+      <button>Accept invitation</button>
+    </Form>
+    {!user && <p>Already have an account? <a href="/login">Sign in</a>, then return here with your token.</p>}
+  </AuthFrame>;
+}
+
+export function Reset() {
+  const action = useAction();
+  return <AuthFrame title="Reset password">
+    <p>Use the recovery token from your administrator.</p>
+    <Alert>{action.error}</Alert>
+    <Form busy={action.busy} submit={(fields) => void action.run(async () => {
+      check(await api.POST("/auth/password-reset", { body: { token: val(fields, "token").trim(), password: val(fields, "password") } }));
+      location.replace("/login?reset=1");
+    })}>
+      <Field name="token" label="Recovery token" type="password" autoComplete="off" />
+      <Field name="password" label="New password" type="password" autoComplete="new-password" minLength={12} maxLength={256} />
+      <button>Reset password</button>
+    </Form>
+    <a href="/login">Back to sign-in</a>
+  </AuthFrame>;
+}
+
+export function Consent({ user }: { user: Me }) {
+  const action = useAction();
+  const state = query.get("state") ?? "";
+  const challenge = query.get("code_challenge") ?? "";
+  const valid = query.get("client_id") === "atlas-ios" && query.get("redirect_uri") === "atlas://auth/callback" &&
+    query.get("code_challenge_method") === "S256" && /^[A-Za-z0-9_-]{43}$/u.test(challenge) &&
+    /^[A-Za-z0-9_-]{16,128}$/u.test(state);
+  return <AuthFrame title="Connect Atlas for iOS">
+    {valid ? <>
+      <p>Allow Atlas for iOS on this device to sign in as <strong>{user.displayName}</strong> ({user.email})?</p>
+      <Alert>{action.error}</Alert>
+      <div className="actions">
+        <button disabled={action.busy} onClick={() => void action.run(async () => {
+          const result = data(await api.POST("/auth/authorize", { body: {
+            clientId: "atlas-ios", redirectUri: "atlas://auth/callback", codeChallenge: challenge, codeChallengeMethod: "S256", state,
+          } }));
+          const target = new URL(result.redirectTo);
+          if (target.protocol !== "atlas:" || target.host !== "auth" || target.pathname !== "/callback" ||
+              target.searchParams.get("state") !== state || !target.searchParams.get("code")) throw new Error("Invalid callback.");
+          location.replace(target.href);
+        })}>Allow sign-in</button>
+        <button className="secondary" disabled={action.busy}
+          onClick={() => { location.replace("atlas://auth/callback?" + new URLSearchParams({ error: "access_denied", state }).toString()); }}>Cancel</button>
+      </div>
+      <button className="quiet" disabled={action.busy} onClick={() => void action.run(async () => {
+        check(await api.POST("/auth/logout"));
+        location.replace(loginPath(location.pathname + location.search));
+      })}>Use another account</button>
+    </> : <Alert>This sign-in request is invalid. Start again in the iOS app.</Alert>}
+  </AuthFrame>;
+}

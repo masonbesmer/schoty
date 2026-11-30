@@ -1,0 +1,35 @@
+import { useState, type SubmitEvent, type InputHTMLAttributes, type ReactNode } from "react";
+import { message } from "./api.ts";
+
+export function useAction() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function run(action: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try { await action(); } catch (reason) { setError(message(reason)); }
+    finally { setBusy(false); }
+  }
+  return { busy, error, run };
+}
+
+export function Form({ children, busy, submit }: { children: ReactNode; busy: boolean; submit: (fields: FormData) => void }) {
+  function onSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    submit(new FormData(event.currentTarget));
+  }
+  return <form onSubmit={onSubmit}><fieldset disabled={busy}>{children}</fieldset></form>;
+}
+
+export function Field({ label, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
+  return <label className="field"><span>{label}</span><input required {...props} /></label>;
+}
+
+export function val(fields: FormData, key: string) {
+  const value = fields.get(key);
+  return typeof value === "string" ? value : "";
+}
+export function Alert({ children }: { children: ReactNode }) {
+  return children ? <p className="notice error" role="alert">{children}</p> : null;
+}

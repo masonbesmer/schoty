@@ -284,7 +284,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["getTotpStatus"];
         put?: never;
         post: operations["beginTotp"];
         delete: operations["disableTotp"];
@@ -1014,6 +1014,8 @@ export interface components {
             version: string;
         };
         Instance: {
+            /** Format: uuid */
+            instanceId: string;
             setupRequired: boolean;
             version: string;
             passkeysAvailable: boolean;
@@ -1097,6 +1099,9 @@ export interface components {
         };
         CodeRequest: {
             code: string;
+        };
+        TotpStatus: {
+            enabled: boolean;
         };
         TotpEnrollment: {
             secret: string;
@@ -1711,6 +1716,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getTotpStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current authenticator enrollment status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TotpStatus"];
                 };
             };
             default: components["responses"]["Problem"];

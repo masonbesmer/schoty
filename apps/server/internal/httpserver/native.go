@@ -38,8 +38,11 @@ func (h *handlers) ApproveNative(ctx context.Context, req api.ApproveNativeReque
 		return api.ApproveNativedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: *pr}, nil
 	}
 	b := req.Body
+	if len(b.State) < 16 || len(b.State) > 200 {
+		return api.ApproveNativedefaultApplicationProblemPlusJSONResponse{StatusCode: 400, Body: h.prob(ctx, 400, "invalid_authorize_request", "This sign-in request is not valid.")}, nil
+	}
 	authCode, err := h.Identity.IssueAuthCode(ctx, metaFrom(ctx), p, b.ClientId, b.RedirectUri, b.CodeChallenge, string(b.CodeChallengeMethod))
-	if errors.Is(err, identity.ErrInvalidClient) || errors.Is(err, identity.ErrInvalidGrant) || len(b.State) < 16 {
+	if errors.Is(err, identity.ErrInvalidClient) || errors.Is(err, identity.ErrInvalidGrant) {
 		return api.ApproveNativedefaultApplicationProblemPlusJSONResponse{StatusCode: 400, Body: h.prob(ctx, 400, "invalid_authorize_request", "This sign-in request is not valid.")}, nil
 	} else if err != nil {
 		return nil, err

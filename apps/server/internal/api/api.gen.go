@@ -348,6 +348,8 @@ type HealthStatus string
 
 // Instance defines model for Instance.
 type Instance struct {
+	InstanceId openapi_types.UUID `json:"instanceId"`
+
 	// OidcProvider Display name of the configured single sign-on provider, if any.
 	OidcProvider      *string `json:"oidcProvider,omitempty"`
 	PasskeysAvailable bool    `json:"passkeysAvailable"`
@@ -837,6 +839,11 @@ type TotpEnrollment struct {
 	Secret     string `json:"secret"`
 }
 
+// TotpStatus defines model for TotpStatus.
+type TotpStatus struct {
+	Enabled bool `json:"enabled"`
+}
+
 // Cursor defines model for Cursor.
 type Cursor = string
 
@@ -1181,6 +1188,9 @@ type ServerInterface interface {
 	// (DELETE /me/totp)
 	DisableTotp(w http.ResponseWriter, r *http.Request)
 
+	// (GET /me/totp)
+	GetTotpStatus(w http.ResponseWriter, r *http.Request)
+
 	// (POST /me/totp)
 	BeginTotp(w http.ResponseWriter, r *http.Request)
 
@@ -1424,6 +1434,11 @@ func (_ Unimplemented) RevokeMySession(w http.ResponseWriter, r *http.Request, s
 
 // (DELETE /me/totp)
 func (_ Unimplemented) DisableTotp(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /me/totp)
+func (_ Unimplemented) GetTotpStatus(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2185,6 +2200,20 @@ func (siw *ServerInterfaceWrapper) DisableTotp(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DisableTotp(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetTotpStatus operation middleware
+func (siw *ServerInterfaceWrapper) GetTotpStatus(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTotpStatus(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3898,6 +3927,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Delete(options.BaseURL+"/me/totp", wrapper.DisableTotp)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/me/totp", wrapper.GetTotpStatus)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/me/totp", wrapper.BeginTotp)
 	})
 	r.Group(func(r chi.Router) {
@@ -5125,6 +5157,44 @@ type DisableTotpdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response DisableTotpdefaultApplicationProblemPlusJSONResponse) VisitDisableTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTotpStatusRequestObject struct {
+}
+
+type GetTotpStatusResponseObject interface {
+	VisitGetTotpStatusResponse(w http.ResponseWriter) error
+}
+
+type GetTotpStatus200JSONResponse TotpStatus
+
+func (response GetTotpStatus200JSONResponse) VisitGetTotpStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTotpStatusdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetTotpStatusdefaultApplicationProblemPlusJSONResponse) VisitGetTotpStatusResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -6948,6 +7018,9 @@ type StrictServerInterface interface {
 	// (DELETE /me/totp)
 	DisableTotp(ctx context.Context, request DisableTotpRequestObject) (DisableTotpResponseObject, error)
 
+	// (GET /me/totp)
+	GetTotpStatus(ctx context.Context, request GetTotpStatusRequestObject) (GetTotpStatusResponseObject, error)
+
 	// (POST /me/totp)
 	BeginTotp(ctx context.Context, request BeginTotpRequestObject) (BeginTotpResponseObject, error)
 
@@ -7849,6 +7922,30 @@ func (sh *strictHandler) DisableTotp(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DisableTotpResponseObject); ok {
 		if err := validResponse.VisitDisableTotpResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetTotpStatus operation middleware
+func (sh *strictHandler) GetTotpStatus(w http.ResponseWriter, r *http.Request) {
+	var request GetTotpStatusRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetTotpStatus(ctx, request.(GetTotpStatusRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetTotpStatus")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetTotpStatusResponseObject); ok {
+		if err := validResponse.VisitGetTotpStatusResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

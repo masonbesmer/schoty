@@ -15,14 +15,14 @@ func normalizeServerURL(_ input: String) throws -> URL {
     if !text.contains("://") { text = "https://" + text }
     guard var c = URLComponents(string: text), let scheme = c.scheme?.lowercased(),
           let host = c.host?.lowercased(), !host.isEmpty, c.user == nil, c.password == nil,
+          c.query == nil, c.fragment == nil,
           scheme == "https" || scheme == "http"
     else { throw ServerURLError.invalid }
     let loopback = host == "localhost" || host == "127.0.0.1" || host == "::1"
     if scheme == "http", !loopback { throw ServerURLError.insecureRemote }
     c.scheme = scheme
     c.host = host
-    c.query = nil
-    c.fragment = nil
+    if (scheme == "https" && c.port == 443) || (scheme == "http" && c.port == 80) { c.port = nil }
     var path = c.path
     while path.hasSuffix("/") { path.removeLast() }
     if !path.hasSuffix("/api/v1") { path += "/api/v1" }

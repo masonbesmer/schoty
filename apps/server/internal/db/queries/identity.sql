@@ -181,3 +181,6 @@ SELECT i.user_id, u.status FROM oidc_identities i JOIN users u ON u.id = i.user_
 
 -- name: InsertOIDCIdentity :exec
 INSERT INTO oidc_identities (issuer, subject, user_id) VALUES ($1, $2, $3);
+
+-- name: GetInstanceIdentity :one
+SELECT instance_id FROM instance_settings WHERE singleton;

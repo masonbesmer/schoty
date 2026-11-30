@@ -123,6 +123,11 @@ type TOTPEnrollment struct {
 	OTPAuthURI string // for QR codes
 }
 
+// TOTPEnabled reports the caller's confirmed authenticator enrollment.
+func (s *Service) TOTPEnabled(ctx context.Context, p Principal) (bool, error) {
+	return s.hasConfirmedTOTP(ctx, p.UserID)
+}
+
 // BeginTOTP creates (or replaces) an unconfirmed factor. A confirmed factor must be
 // disabled first, so an attacker with a hijacked recent session cannot silently swap it.
 func (s *Service) BeginTOTP(ctx context.Context, m Meta, p Principal, issuer string) (TOTPEnrollment, error) {
