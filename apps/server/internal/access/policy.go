@@ -46,12 +46,12 @@ func (p Project) role() ProjectRole {
 		return ""
 	}
 	if p.Organization.Role == Guest {
-		if p.UserGrant == GuestCommenter || p.UserGrant == Viewer {
+		if p.UserGrant.GuestAllowed() {
 			return p.UserGrant
 		}
 		return ""
 	}
-	if p.Organization.CanManage() || p.OwningTeamRole == "lead" {
+	if p.Organization.CanManage() || p.OwningTeamRole == TeamLead {
 		return Manager
 	}
 
@@ -64,7 +64,7 @@ func (p Project) role() ProjectRole {
 	if projectRank(best) > 0 {
 		return best
 	}
-	if p.OwningTeamRole == "member" {
+	if p.OwningTeamRole == TeamMember {
 		return Contributor
 	}
 	if p.OrganizationVisible {
@@ -107,3 +107,33 @@ func (o Organization) CanManageRole(role OrgRole) bool {
 	return o.CanManage() && (role == Member || role == Guest ||
 		o.Role == Owner && (role == Owner || role == Admin))
 }
+
+const (
+	TeamLead   = "lead"
+	TeamMember = "member"
+)
+
+type Team struct {
+	Organization
+	Role string
+}
+
+func (t Team) CanRead() bool {
+	return t.Organization.CanRead() && t.Organization.Role != Guest
+}
+
+func (t Team) CanReadRoster() bool {
+	return t.CanRead() && (t.Organization.CanManage() || t.Role == TeamLead || t.Role == TeamMember)
+}
+
+func (t Team) CanAdminister() bool {
+	return t.CanRead() && (t.Organization.CanManage() || t.Role == TeamLead)
+}
+
+func (t Team) CanChangeMember(old, next string) bool {
+	return t.CanAdminister() && (t.Organization.CanManage() || old != TeamLead && next != TeamLead)
+}
+
+func (r ProjectRole) Valid() bool { return projectRank(r) > 0 }
+
+func (r ProjectRole) GuestAllowed() bool { return r == Viewer || r == GuestCommenter }

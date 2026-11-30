@@ -366,6 +366,466 @@ extension Components {
                 case name
             }
         }
+        /// - Remark: Generated from `#/components/schemas/TeamRole`.
+        @frozen public enum TeamRole: String, Codable, Hashable, Sendable, CaseIterable {
+            case lead = "lead"
+            case member = "member"
+        }
+        /// - Remark: Generated from `#/components/schemas/ProjectVisibility`.
+        @frozen public enum ProjectVisibility: String, Codable, Hashable, Sendable, CaseIterable {
+            case _private = "private"
+            case organization = "organization"
+        }
+        /// - Remark: Generated from `#/components/schemas/ProjectGrantRole`.
+        @frozen public enum ProjectGrantRole: String, Codable, Hashable, Sendable, CaseIterable {
+            case manager = "manager"
+            case contributor = "contributor"
+            case viewer = "viewer"
+            case guestCommenter = "guest-commenter"
+        }
+        /// - Remark: Generated from `#/components/schemas/Team`.
+        public struct Team: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Team/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Team/slug`.
+            public var slug: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Team/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Team/version`.
+            public var version: Swift.Int64
+            /// Creates a new `Team`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - slug:
+            ///   - name:
+            ///   - version:
+            public init(
+                id: Swift.String,
+                slug: Swift.String,
+                name: Swift.String,
+                version: Swift.Int64
+            ) {
+                self.id = id
+                self.slug = slug
+                self.name = name
+                self.version = version
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case slug
+                case name
+                case version
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/TeamPage`.
+        public struct TeamPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TeamPage/items`.
+            public var items: [Components.Schemas.Team]
+            /// - Remark: Generated from `#/components/schemas/TeamPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `TeamPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.Team],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/TeamCreate`.
+        public struct TeamCreate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TeamCreate/slug`.
+            public var slug: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TeamCreate/name`.
+            public var name: Swift.String
+            /// Creates a new `TeamCreate`.
+            ///
+            /// - Parameters:
+            ///   - slug:
+            ///   - name:
+            public init(
+                slug: Swift.String,
+                name: Swift.String
+            ) {
+                self.slug = slug
+                self.name = name
+            }
+            public enum CodingKeys: String, CodingKey {
+                case slug
+                case name
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/TeamUpdate`.
+        public struct TeamUpdate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TeamUpdate/name`.
+            public var name: Swift.String
+            /// Creates a new `TeamUpdate`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            public init(name: Swift.String) {
+                self.name = name
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/TeamMember`.
+        public struct TeamMember: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TeamMember/userId`.
+            public var userId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TeamMember/displayName`.
+            public var displayName: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TeamMember/role`.
+            public var role: Components.Schemas.TeamRole
+            /// - Remark: Generated from `#/components/schemas/TeamMember/active`.
+            public var active: Swift.Bool
+            /// Creates a new `TeamMember`.
+            ///
+            /// - Parameters:
+            ///   - userId:
+            ///   - displayName:
+            ///   - role:
+            ///   - active:
+            public init(
+                userId: Swift.String,
+                displayName: Swift.String,
+                role: Components.Schemas.TeamRole,
+                active: Swift.Bool
+            ) {
+                self.userId = userId
+                self.displayName = displayName
+                self.role = role
+                self.active = active
+            }
+            public enum CodingKeys: String, CodingKey {
+                case userId
+                case displayName
+                case role
+                case active
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/TeamMemberPage`.
+        public struct TeamMemberPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TeamMemberPage/items`.
+            public var items: [Components.Schemas.TeamMember]
+            /// - Remark: Generated from `#/components/schemas/TeamMemberPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `TeamMemberPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.TeamMember],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/TeamMemberInput`.
+        public struct TeamMemberInput: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TeamMemberInput/role`.
+            public var role: Components.Schemas.TeamRole
+            /// Creates a new `TeamMemberInput`.
+            ///
+            /// - Parameters:
+            ///   - role:
+            public init(role: Components.Schemas.TeamRole) {
+                self.role = role
+            }
+            public enum CodingKeys: String, CodingKey {
+                case role
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ProjectCapabilities`.
+        public struct ProjectCapabilities: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ProjectCapabilities/administer`.
+            public var administer: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/ProjectCapabilities/mutateIssues`.
+            public var mutateIssues: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/ProjectCapabilities/comment`.
+            public var comment: Swift.Bool
+            /// Creates a new `ProjectCapabilities`.
+            ///
+            /// - Parameters:
+            ///   - administer:
+            ///   - mutateIssues:
+            ///   - comment:
+            public init(
+                administer: Swift.Bool,
+                mutateIssues: Swift.Bool,
+                comment: Swift.Bool
+            ) {
+                self.administer = administer
+                self.mutateIssues = mutateIssues
+                self.comment = comment
+            }
+            public enum CodingKeys: String, CodingKey {
+                case administer
+                case mutateIssues
+                case comment
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/Project`.
+        public struct Project: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Project/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Project/owningTeamId`.
+            public var owningTeamId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Project/slug`.
+            public var slug: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Project/key`.
+            public var key: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Project/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Project/visibility`.
+            public var visibility: Components.Schemas.ProjectVisibility
+            /// - Remark: Generated from `#/components/schemas/Project/version`.
+            public var version: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/Project/archivedAt`.
+            public var archivedAt: Foundation.Date?
+            /// - Remark: Generated from `#/components/schemas/Project/capabilities`.
+            public var capabilities: Components.Schemas.ProjectCapabilities
+            /// Creates a new `Project`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - owningTeamId:
+            ///   - slug:
+            ///   - key:
+            ///   - name:
+            ///   - visibility:
+            ///   - version:
+            ///   - archivedAt:
+            ///   - capabilities:
+            public init(
+                id: Swift.String,
+                owningTeamId: Swift.String,
+                slug: Swift.String,
+                key: Swift.String,
+                name: Swift.String,
+                visibility: Components.Schemas.ProjectVisibility,
+                version: Swift.Int64,
+                archivedAt: Foundation.Date? = nil,
+                capabilities: Components.Schemas.ProjectCapabilities
+            ) {
+                self.id = id
+                self.owningTeamId = owningTeamId
+                self.slug = slug
+                self.key = key
+                self.name = name
+                self.visibility = visibility
+                self.version = version
+                self.archivedAt = archivedAt
+                self.capabilities = capabilities
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case owningTeamId
+                case slug
+                case key
+                case name
+                case visibility
+                case version
+                case archivedAt
+                case capabilities
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ProjectPage`.
+        public struct ProjectPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ProjectPage/items`.
+            public var items: [Components.Schemas.Project]
+            /// - Remark: Generated from `#/components/schemas/ProjectPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `ProjectPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.Project],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ProjectCreate`.
+        public struct ProjectCreate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ProjectCreate/owningTeamId`.
+            public var owningTeamId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ProjectCreate/slug`.
+            public var slug: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ProjectCreate/key`.
+            public var key: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ProjectCreate/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ProjectCreate/visibility`.
+            public var visibility: Components.Schemas.ProjectVisibility?
+            /// Creates a new `ProjectCreate`.
+            ///
+            /// - Parameters:
+            ///   - owningTeamId:
+            ///   - slug:
+            ///   - key:
+            ///   - name:
+            ///   - visibility:
+            public init(
+                owningTeamId: Swift.String,
+                slug: Swift.String,
+                key: Swift.String,
+                name: Swift.String,
+                visibility: Components.Schemas.ProjectVisibility? = nil
+            ) {
+                self.owningTeamId = owningTeamId
+                self.slug = slug
+                self.key = key
+                self.name = name
+                self.visibility = visibility
+            }
+            public enum CodingKeys: String, CodingKey {
+                case owningTeamId
+                case slug
+                case key
+                case name
+                case visibility
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ProjectUpdate`.
+        public struct ProjectUpdate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ProjectUpdate/name`.
+            public var name: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/ProjectUpdate/visibility`.
+            public var visibility: Components.Schemas.ProjectVisibility?
+            /// - Remark: Generated from `#/components/schemas/ProjectUpdate/owningTeamId`.
+            public var owningTeamId: Swift.String?
+            /// Creates a new `ProjectUpdate`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - visibility:
+            ///   - owningTeamId:
+            public init(
+                name: Swift.String? = nil,
+                visibility: Components.Schemas.ProjectVisibility? = nil,
+                owningTeamId: Swift.String? = nil
+            ) {
+                self.name = name
+                self.visibility = visibility
+                self.owningTeamId = owningTeamId
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case visibility
+                case owningTeamId
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ProjectGrant`.
+        public struct ProjectGrant: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ProjectGrant/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ProjectGrant/userId`.
+            public var userId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/ProjectGrant/teamId`.
+            public var teamId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/ProjectGrant/role`.
+            public var role: Components.Schemas.ProjectGrantRole
+            /// Creates a new `ProjectGrant`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - userId:
+            ///   - teamId:
+            ///   - role:
+            public init(
+                id: Swift.String,
+                userId: Swift.String? = nil,
+                teamId: Swift.String? = nil,
+                role: Components.Schemas.ProjectGrantRole
+            ) {
+                self.id = id
+                self.userId = userId
+                self.teamId = teamId
+                self.role = role
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case userId
+                case teamId
+                case role
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ProjectGrantPage`.
+        public struct ProjectGrantPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ProjectGrantPage/items`.
+            public var items: [Components.Schemas.ProjectGrant]
+            /// - Remark: Generated from `#/components/schemas/ProjectGrantPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `ProjectGrantPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.ProjectGrant],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ProjectGrantCreate`.
+        public struct ProjectGrantCreate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ProjectGrantCreate/userId`.
+            public var userId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/ProjectGrantCreate/teamId`.
+            public var teamId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/ProjectGrantCreate/role`.
+            public var role: Components.Schemas.ProjectGrantRole
+            /// Creates a new `ProjectGrantCreate`.
+            ///
+            /// - Parameters:
+            ///   - userId:
+            ///   - teamId:
+            ///   - role:
+            public init(
+                userId: Swift.String? = nil,
+                teamId: Swift.String? = nil,
+                role: Components.Schemas.ProjectGrantRole
+            ) {
+                self.userId = userId
+                self.teamId = teamId
+                self.role = role
+            }
+            public enum CodingKeys: String, CodingKey {
+                case userId
+                case teamId
+                case role
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/Health`.
         public struct Health: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/Health/status`.

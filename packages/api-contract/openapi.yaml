@@ -662,6 +662,303 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/OrgInviteRedeemed" }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/teams:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      operationId: listTeams
+      tags: [organizations]
+      description: Lists teams for non-guest organization members.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: The authorized result.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TeamPage" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createTeam
+      tags: [organizations]
+      description: Creates a team as an organization owner or admin.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TeamCreate" }
+      responses:
+        "201":
+          description: The authorized result.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Team" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/teams/{team}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/TeamID" }
+    get:
+      operationId: getTeam
+      tags: [organizations]
+      description: Returns team details to non-guest organization members.
+      responses:
+        "200":
+          description: The authorized result.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Team" }
+        default: { $ref: "#/components/responses/Problem" }
+    patch:
+      operationId: updateTeam
+      tags: [organizations]
+      description: Renames the team using its current ETag. Requires organization administration or team leadership.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TeamUpdate" }
+      responses:
+        "200":
+          description: The authorized result.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Team" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/teams/{team}/members:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/TeamID" }
+    get:
+      operationId: listTeamMembers
+      tags: [organizations]
+      description: Returns the roster to organization admins and members of the team.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: The authorized result.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TeamMemberPage" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/teams/{team}/members/{teamUser}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/TeamID" }
+      - { $ref: "#/components/parameters/TeamUserID" }
+    put:
+      operationId: setTeamMember
+      tags: [organizations]
+      description: Adds or updates an active non-guest organization member. Requires recent sign-in and the team ETag. Organization owners and admins manage lead roles.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TeamMemberInput" }
+      responses:
+        "200":
+          description: The authorized result.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TeamMember" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: removeTeamMember
+      tags: [organizations]
+      description: Removes the membership using the team ETag and recent sign-in. Organization owners and admins manage lead roles.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      responses:
+        "204":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      operationId: listProjects
+      tags: [organizations]
+      description: Lists only accessible projects. Archived projects are included when requested.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/IncludeArchived" }
+      responses:
+        "200":
+          description: The authorized result.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProjectPage" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createProject
+      tags: [organizations]
+      description: Creates a project as an organization owner or admin or as lead of the owning team. Default visibility is private.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProjectCreate" }
+      responses:
+        "201":
+          description: The authorized result.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Project" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+    get:
+      operationId: getProject
+      tags: [organizations]
+      description: Returns an accessible project, including an archived project.
+      responses:
+        "200":
+          description: The authorized result.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Project" }
+        default: { $ref: "#/components/responses/Problem" }
+    patch:
+      operationId: updateProject
+      tags: [organizations]
+      description: Updates project settings using the project ETag. Organization owners and admins can change the owning team.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProjectUpdate" }
+      responses:
+        "200":
+          description: The authorized result.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Project" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/archive:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+    post:
+      operationId: archiveProject
+      tags: [organizations]
+      description: Changes the archive state as a project manager using the project ETag.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      responses:
+        "200":
+          description: The authorized result.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Project" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/restore:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+    post:
+      operationId: restoreProject
+      tags: [organizations]
+      description: Changes the archive state as a project manager using the project ETag.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      responses:
+        "200":
+          description: The authorized result.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Project" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/grants:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+    get:
+      operationId: listProjectGrants
+      tags: [organizations]
+      description: Lists project grants for project managers.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: The authorized result.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProjectGrantPage" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createProjectGrant
+      tags: [organizations]
+      description: Grants access to exactly one user or team. Requires recent sign-in and the project ETag.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProjectGrantCreate" }
+      responses:
+        "201":
+          description: The authorized result.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProjectGrant" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/grants/{grant}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/GrantID" }
+    delete:
+      operationId: revokeProjectGrant
+      tags: [organizations]
+      description: Revokes a project grant using the project ETag and recent sign-in.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      responses:
+        "204":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/issues:
     parameters:
       - $ref: "#/components/parameters/Org"
@@ -730,6 +1027,31 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    TeamID:
+      name: team
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    TeamUserID:
+      name: teamUser
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ProjectID:
+      name: project
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    GrantID:
+      name: grant
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    IncludeArchived:
+      name: includeArchived
+      in: query
+      required: false
+      schema: { type: boolean, default: false }
     IssueID:
       name: issue
       in: path
@@ -869,6 +1191,121 @@ components:
       required: [name]
       properties:
         name: { type: string, minLength: 1, maxLength: 200 }
+    TeamRole:
+      type: string
+      enum: [lead, member]
+    ProjectVisibility:
+      type: string
+      enum: [private, organization]
+    ProjectGrantRole:
+      type: string
+      enum: [manager, contributor, viewer, guest-commenter]
+    Team:
+      type: object
+      required: [id, slug, name, version]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string, pattern: '^[a-z0-9][a-z0-9-]{1,62}$' }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        version: { type: integer, format: int64 }
+    TeamPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Team" } }
+        nextCursor: { type: string }
+    TeamCreate:
+      type: object
+      required: [slug, name]
+      properties:
+        slug: { type: string, pattern: '^[a-z0-9][a-z0-9-]{1,62}$' }
+        name: { type: string, minLength: 1, maxLength: 200 }
+    TeamUpdate:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+    TeamMember:
+      type: object
+      required: [userId, displayName, role, active]
+      properties:
+        userId: { type: string, format: uuid }
+        displayName: { type: string, minLength: 1, maxLength: 200 }
+        role: { $ref: "#/components/schemas/TeamRole" }
+        active: { type: boolean }
+    TeamMemberPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/TeamMember" } }
+        nextCursor: { type: string }
+    TeamMemberInput:
+      type: object
+      required: [role]
+      properties:
+        role: { $ref: "#/components/schemas/TeamRole" }
+    ProjectCapabilities:
+      type: object
+      required: [administer, mutateIssues, comment]
+      properties:
+        administer: { type: boolean }
+        mutateIssues: { type: boolean }
+        comment: { type: boolean }
+    Project:
+      type: object
+      required: [id, owningTeamId, slug, key, name, visibility, version, capabilities]
+      properties:
+        id: { type: string, format: uuid }
+        owningTeamId: { type: string, format: uuid }
+        slug: { type: string, pattern: '^[a-z0-9][a-z0-9-]{1,62}$' }
+        key: { type: string, pattern: '^[A-Z][A-Z0-9]{1,9}$' }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        visibility: { $ref: "#/components/schemas/ProjectVisibility" }
+        version: { type: integer, format: int64 }
+        archivedAt: { type: string, format: date-time }
+        capabilities: { $ref: "#/components/schemas/ProjectCapabilities" }
+    ProjectPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Project" } }
+        nextCursor: { type: string }
+    ProjectCreate:
+      type: object
+      required: [owningTeamId, slug, key, name]
+      properties:
+        owningTeamId: { type: string, format: uuid }
+        slug: { type: string, pattern: '^[a-z0-9][a-z0-9-]{1,62}$' }
+        key: { type: string, pattern: '^[A-Z][A-Z0-9]{1,9}$' }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        visibility: { $ref: "#/components/schemas/ProjectVisibility" }
+    ProjectUpdate:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        visibility: { $ref: "#/components/schemas/ProjectVisibility" }
+        owningTeamId: { type: string, format: uuid }
+    ProjectGrant:
+      type: object
+      required: [id, role]
+      properties:
+        id: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        teamId: { type: string, format: uuid }
+        role: { $ref: "#/components/schemas/ProjectGrantRole" }
+    ProjectGrantPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ProjectGrant" } }
+        nextCursor: { type: string }
+    ProjectGrantCreate:
+      type: object
+      required: [role]
+      properties:
+        userId: { type: string, format: uuid }
+        teamId: { type: string, format: uuid }
+        role: { $ref: "#/components/schemas/ProjectGrantRole" }
     Health:
       type: object
       required: [status, version]

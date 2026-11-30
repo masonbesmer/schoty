@@ -196,14 +196,22 @@ func (s *Service) UpdateOrganization(ctx context.Context, user, org uuid.UUID, m
 	return result, err
 }
 
-// The organization row serializes authorization changes and keeps list data and its ETag consistent.
 func (s *Service) inManagedOrganization(ctx context.Context, user, org uuid.UUID, write bool, fn func(*sqlcdb.Queries, Organization) error) error {
+	return s.inOrganization(ctx, user, org, write, managedOrganization, fn)
+}
+
+// The organization row serializes access changes with resource administration and
+// keeps paged reads and their version tags consistent.
+func (s *Service) inOrganization(ctx context.Context, user, org uuid.UUID, write bool,
+	authorize func(context.Context, *sqlcdb.Queries, uuid.UUID, uuid.UUID) (Organization, error),
+	fn func(*sqlcdb.Queries, Organization) error,
+) error {
 	if org == uuid.Nil {
 		return ErrNotFound
 	}
 	return db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
 		q := sqlcdb.New(tx)
-		if _, err := managedOrganization(ctx, q, user, org); err != nil {
+		if _, err := authorize(ctx, q, user, org); err != nil {
 			return err
 		}
 		lock := q.ShareOrganizationLock
@@ -215,7 +223,7 @@ func (s *Service) inManagedOrganization(ctx context.Context, user, org uuid.UUID
 		} else if err != nil {
 			return err
 		}
-		current, err := managedOrganization(ctx, q, user, org)
+		current, err := authorize(ctx, q, user, org)
 		if err != nil {
 			return err
 		}

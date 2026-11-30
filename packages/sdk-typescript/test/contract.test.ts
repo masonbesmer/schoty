@@ -83,4 +83,26 @@ describe("contract fixtures", () => {
     expect(data).toEqual({ organizationId, role: "guest" });
     expect(response.headers.get("set-cookie")).toBeNull();
   });
+
+  it("sends a versioned project grant to a team", async () => {
+    const org = "7c1d2b40-0000-4000-8000-000000000001";
+    const project = "7c1d2b40-0000-4000-8000-000000000002";
+    const teamId = "7c1d2b40-0000-4000-8000-000000000003";
+    const grant = { id: "7c1d2b40-0000-4000-8000-000000000004", teamId, role: "viewer" };
+    const client = createAtlasClient({
+      baseUrl: "http://test/api/v1",
+      fetch: async (req: Request) => {
+        expect(new URL(req.url).pathname).toBe(`/api/v1/orgs/${org}/projects/${project}/grants`);
+        expect(req.headers.get("if-match")).toBe('"4"');
+        expect(await req.json()).toEqual({ teamId, role: "viewer" });
+        return Response.json(grant, { status: 201, headers: { etag: '"5"' } });
+      },
+    });
+    const { data, response } = await client.POST("/orgs/{org}/projects/{project}/grants", {
+      params: { path: { org, project }, header: { "If-Match": '"4"' } },
+      body: { teamId, role: "viewer" },
+    });
+    expect(data).toEqual(grant);
+    expect(response.headers.get("etag")).toBe('"5"');
+  });
 });

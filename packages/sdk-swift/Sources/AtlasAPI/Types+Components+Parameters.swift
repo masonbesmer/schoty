@@ -12,6 +12,16 @@ extension Components {
     public enum Parameters {
         /// - Remark: Generated from `#/components/parameters/Org`.
         public typealias Org = Swift.String
+        /// - Remark: Generated from `#/components/parameters/TeamID`.
+        public typealias TeamID = Swift.String
+        /// - Remark: Generated from `#/components/parameters/TeamUserID`.
+        public typealias TeamUserID = Swift.String
+        /// - Remark: Generated from `#/components/parameters/ProjectID`.
+        public typealias ProjectID = Swift.String
+        /// - Remark: Generated from `#/components/parameters/GrantID`.
+        public typealias GrantID = Swift.String
+        /// - Remark: Generated from `#/components/parameters/IncludeArchived`.
+        public typealias IncludeArchived = Swift.Bool
         /// - Remark: Generated from `#/components/parameters/IssueID`.
         public typealias IssueID = Swift.String
         /// - Remark: Generated from `#/components/parameters/Cursor`.

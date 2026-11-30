@@ -26,7 +26,7 @@ func Bootstrap(ctx context.Context, tx pgx.Tx, owner uuid.UUID, meta AuditMeta) 
 	if err := record(ctx, q, owner, meta, org.ID, "team.created", "team", team.ID, team.Version); err != nil {
 		return err
 	}
-	project, err := q.CreateProject(ctx, sqlcdb.CreateProjectParams{OrgID: org.ID, OwningTeamID: team.ID, Slug: "starter", Key: "START", Name: "Starter"})
+	project, err := q.CreateProject(ctx, sqlcdb.CreateProjectParams{OrgID: org.ID, OwningTeamID: team.ID, Slug: "starter", Key: "START", Name: "Starter", Visibility: "private"})
 	if err != nil {
 		return err
 	}

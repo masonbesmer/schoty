@@ -1,11 +1,11 @@
 # Implementation status
 
-P1-1 and the P1-2 API are complete. P1-3A adds organization access and the starter workspace. P1-3B covers organization invitations and membership. G0 still needs a real OIDC provider and live GitHub evidence. See `docs/HANDOFF.md` for team and project administration.
+P1-1, the P1-2 identity API, and the P1-3 access APIs are complete. G0 still needs a real OIDC provider and live GitHub evidence. See `docs/HANDOFF.md` for P1-4.
 
 | Gate | State | Evidence |
 |---|---|---|
 | G0 compatibility | Blocked (partial pass) | See "Gate G0 evaluation" |
-| G1 infrastructure and identity | In progress | P1-1, P1-2 API, P1-3A, and P1-3B. Team and project administration, jobs, and client flows remain. |
+| G1 infrastructure and identity | In progress | P1-1, P1-2 API, and P1-3. Jobs and client flows remain. |
 | G2 issue domain | Not started | — |
 | G3 web | Not started | — |
 | G4 native iOS | Not started | — |
@@ -185,3 +185,12 @@ API-level identity is complete: guarded setup, passwords, invites, admin reset, 
 - PostgreSQL coverage includes cross-organization lookup and token rejection, expiration, revocation after issuer demotion, existing-account acceptance bound to the invited email, replay, rollback of account and membership creation, guest grant cleanup, stale edits, and concurrent last-owner protection. An invite accepted by an existing account leaves its session unchanged.
 - `make check-generated lint test-unit test-contract test-integration build` and `make compose-smoke` exited 0. `make test-ios` exited 0 with reproducible XcodeGen output, an unsigned iOS build, and 13 passes with two opt-in hardware skips on the iOS 27.2 Duo simulator. No physical device test was run.
 - Team and project administration and the full two-org project permission matrix are next under P1-3. M03/M04 and G1 remain open. Invite web forms remain in P1-5 and access administration UI in P3-3.
+
+### P1-3C — team and project administration (2026-11-30, Codex)
+
+- Team list, create, read, rename, and roster operations are available. Project list, create, read, settings, grants, archive, and restore are available. Both use scoped authorization and existing schema 00004. Team membership and grant mutations advance their resource versions and commit with audit and outbox entries. ADR 0011 records delegated authority, visibility, and lifecycle decisions.
+- `TestTwoOrganizationPermissionMatrix` exercises 15 caller cases through real HTTP routes and PostgreSQL 18 against two organizations, distinct private Engineering and Product projects, a shared project, and an independent project in org B. It checks exact authorized paginated lists, UUID guessing, team rosters, effective issue and comment permissions, project administration, and denials. Cross-org team, user, grant, and ownership references are rejected. A removed member loses access on an existing session. Removing a team grant and changing project ownership also apply on current sessions.
+- `TestProjectArchiveRestoreAndConcurrentPreconditions` checks version races, rollback on outbox failure, archived capabilities, the archived list filter, and restore with the same project counter and corresponding audit and outbox events.
+- `make check-generated lint test-unit test-contract test-integration build` and `make compose-smoke` exited 0. `make test-ios` exited 0, with reproducible XcodeGen output, an unsigned generic iOS build, and 13 passes and two opt-in hardware skips on the iOS 27.2 Duo simulator. No physical device test was run.
+- `make test-e2e` exited 2 with `test-e2e: not implemented yet (P3-2)`. The two-org matrix ran through the actual HTTP API and PostgreSQL. P3-2 owns the browser E2E gate.
+- P1-3 API scope is complete. The full M04 release gate still includes issue aliases, cross-project references, search, files, and event replay from later phases. Access administration UI is P3-3. P1-4 outbox dispatch is next. G1 remains open.

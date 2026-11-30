@@ -36,8 +36,8 @@ INSERT INTO teams (org_id, slug, name) VALUES ($1, $2, $3) RETURNING *;
 INSERT INTO team_memberships (org_id, team_id, user_id, role) VALUES ($1, $2, $3, $4);
 
 -- name: CreateProject :one
-INSERT INTO projects (org_id, owning_team_id, slug, key, name)
-VALUES ($1, $2, $3, $4, $5) RETURNING *;
+INSERT INTO projects (org_id, owning_team_id, slug, key, name, visibility)
+VALUES ($1, $2, $3, $4, $5, $6) RETURNING *;
 
 -- name: CreateProjectCounter :exec
 INSERT INTO project_counters (org_id, project_id) VALUES ($1, $2);

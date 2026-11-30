@@ -106,8 +106,8 @@ func (q *Queries) CreateOrganization(ctx context.Context, arg CreateOrganization
 }
 
 const createProject = `-- name: CreateProject :one
-INSERT INTO projects (org_id, owning_team_id, slug, key, name)
-VALUES ($1, $2, $3, $4, $5) RETURNING org_id, id, key, name, created_at, owning_team_id, slug, visibility, archived_at, version
+INSERT INTO projects (org_id, owning_team_id, slug, key, name, visibility)
+VALUES ($1, $2, $3, $4, $5, $6) RETURNING org_id, id, key, name, created_at, owning_team_id, slug, visibility, archived_at, version
 `
 
 type CreateProjectParams struct {
@@ -116,6 +116,7 @@ type CreateProjectParams struct {
 	Slug         string
 	Key          string
 	Name         string
+	Visibility   string
 }
 
 func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (Project, error) {
@@ -125,6 +126,7 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 		arg.Slug,
 		arg.Key,
 		arg.Name,
+		arg.Visibility,
 	)
 	var i Project
 	err := row.Scan(

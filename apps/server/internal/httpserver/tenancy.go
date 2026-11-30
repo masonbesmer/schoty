@@ -41,15 +41,29 @@ func (h *handlers) tenancyProblem(ctx context.Context, err error) (int, api.Prob
 	case errors.Is(err, tenancy.ErrInvalidSlug):
 		status, code, message = http.StatusUnprocessableEntity, "invalid_slug", "Use 2 to 63 lowercase letters, digits, or hyphens. Start with a letter or digit."
 	case errors.Is(err, tenancy.ErrSlugTaken):
-		status, code, message = http.StatusConflict, "slug_taken", "That organization slug is already in use."
+		status, code, message = http.StatusConflict, "slug_taken", "That slug is already in use."
 	case errors.Is(err, tenancy.ErrVersionMissing):
 		status, code, message = http.StatusPreconditionRequired, "version_required", "Send the current ETag in If-Match."
 	case errors.Is(err, tenancy.ErrVersionInvalid):
 		status, code, message = http.StatusBadRequest, "invalid_version", "If-Match must contain one strong version ETag."
 	case errors.Is(err, tenancy.ErrVersionStale):
-		status, code, message = http.StatusPreconditionFailed, "stale_version", "The organization changed. Fetch it again before editing."
+		status, code, message = http.StatusPreconditionFailed, "stale_version", "The resource changed. Fetch it again before editing."
 	case errors.Is(err, tenancy.ErrInvalidRole):
-		status, code, message = http.StatusUnprocessableEntity, "invalid_role", "Choose a permitted organization role."
+		status, code, message = http.StatusUnprocessableEntity, "invalid_role", "Choose a permitted role."
+	case errors.Is(err, tenancy.ErrInvalidProjectKey):
+		status, code, message = http.StatusUnprocessableEntity, "invalid_project_key", "Use 2 to 10 uppercase letters or digits. Start with a letter."
+	case errors.Is(err, tenancy.ErrProjectKeyTaken):
+		status, code, message = http.StatusConflict, "project_key_taken", "That project key is already in use."
+	case errors.Is(err, tenancy.ErrInvalidVisibility):
+		status, code, message = http.StatusUnprocessableEntity, "invalid_visibility", "Choose private or organization visibility."
+	case errors.Is(err, tenancy.ErrEmptyProjectPatch):
+		status, code, message = http.StatusUnprocessableEntity, "empty_project_patch", "Provide at least one project setting."
+	case errors.Is(err, tenancy.ErrIneligibleMember):
+		status, code, message = http.StatusUnprocessableEntity, "ineligible_member", "That member cannot receive this access."
+	case errors.Is(err, tenancy.ErrGrantTarget):
+		status, code, message = http.StatusUnprocessableEntity, "invalid_grant_target", "Specify one user or one team."
+	case errors.Is(err, tenancy.ErrGrantExists):
+		status, code, message = http.StatusConflict, "grant_exists", "A grant already exists for that user or team."
 	case errors.Is(err, tenancy.ErrLastOwner):
 		status, code, message = http.StatusConflict, "last_owner", "At least one active owner must remain."
 	case errors.Is(err, tenancy.ErrOpenInvite):

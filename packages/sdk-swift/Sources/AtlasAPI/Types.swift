@@ -168,6 +168,86 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /orgs/{org}/invites/redeem`.
     /// - Remark: Generated from `#/paths//orgs/{org}/invites/redeem/post(redeemOrganizationInvite)`.
     func redeemOrganizationInvite(_ input: Operations.RedeemOrganizationInvite.Input) async throws -> Operations.RedeemOrganizationInvite.Output
+    /// Lists teams for non-guest organization members.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/teams`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/teams/get(listTeams)`.
+    func listTeams(_ input: Operations.ListTeams.Input) async throws -> Operations.ListTeams.Output
+    /// Creates a team as an organization owner or admin.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/teams`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/teams/post(createTeam)`.
+    func createTeam(_ input: Operations.CreateTeam.Input) async throws -> Operations.CreateTeam.Output
+    /// Returns team details to non-guest organization members.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/teams/{team}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/teams/{team}/get(getTeam)`.
+    func getTeam(_ input: Operations.GetTeam.Input) async throws -> Operations.GetTeam.Output
+    /// Renames the team using its current ETag. Requires organization administration or team leadership.
+    ///
+    /// - Remark: HTTP `PATCH /orgs/{org}/teams/{team}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/teams/{team}/patch(updateTeam)`.
+    func updateTeam(_ input: Operations.UpdateTeam.Input) async throws -> Operations.UpdateTeam.Output
+    /// Returns the roster to organization admins and members of the team.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/teams/{team}/members`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/teams/{team}/members/get(listTeamMembers)`.
+    func listTeamMembers(_ input: Operations.ListTeamMembers.Input) async throws -> Operations.ListTeamMembers.Output
+    /// Adds or updates an active non-guest organization member. Requires recent sign-in and the team ETag. Organization owners and admins manage lead roles.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/teams/{team}/members/{teamUser}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/teams/{team}/members/{teamUser}/put(setTeamMember)`.
+    func setTeamMember(_ input: Operations.SetTeamMember.Input) async throws -> Operations.SetTeamMember.Output
+    /// Removes the membership using the team ETag and recent sign-in. Organization owners and admins manage lead roles.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/teams/{team}/members/{teamUser}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/teams/{team}/members/{teamUser}/delete(removeTeamMember)`.
+    func removeTeamMember(_ input: Operations.RemoveTeamMember.Input) async throws -> Operations.RemoveTeamMember.Output
+    /// Lists only accessible projects. Archived projects are included when requested.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/get(listProjects)`.
+    func listProjects(_ input: Operations.ListProjects.Input) async throws -> Operations.ListProjects.Output
+    /// Creates a project as an organization owner or admin or as lead of the owning team. Default visibility is private.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/post(createProject)`.
+    func createProject(_ input: Operations.CreateProject.Input) async throws -> Operations.CreateProject.Output
+    /// Returns an accessible project, including an archived project.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/get(getProject)`.
+    func getProject(_ input: Operations.GetProject.Input) async throws -> Operations.GetProject.Output
+    /// Updates project settings using the project ETag. Organization owners and admins can change the owning team.
+    ///
+    /// - Remark: HTTP `PATCH /orgs/{org}/projects/{project}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/patch(updateProject)`.
+    func updateProject(_ input: Operations.UpdateProject.Input) async throws -> Operations.UpdateProject.Output
+    /// Changes the archive state as a project manager using the project ETag.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/archive`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/archive/post(archiveProject)`.
+    func archiveProject(_ input: Operations.ArchiveProject.Input) async throws -> Operations.ArchiveProject.Output
+    /// Changes the archive state as a project manager using the project ETag.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/restore`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/restore/post(restoreProject)`.
+    func restoreProject(_ input: Operations.RestoreProject.Input) async throws -> Operations.RestoreProject.Output
+    /// Lists project grants for project managers.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/grants`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/grants/get(listProjectGrants)`.
+    func listProjectGrants(_ input: Operations.ListProjectGrants.Input) async throws -> Operations.ListProjectGrants.Output
+    /// Grants access to exactly one user or team. Requires recent sign-in and the project ETag.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/grants`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/grants/post(createProjectGrant)`.
+    func createProjectGrant(_ input: Operations.CreateProjectGrant.Input) async throws -> Operations.CreateProjectGrant.Output
+    /// Revokes a project grant using the project ETag and recent sign-in.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/projects/{project}/grants/{grant}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/grants/{grant}/delete(revokeProjectGrant)`.
+    func revokeProjectGrant(_ input: Operations.RevokeProjectGrant.Input) async throws -> Operations.RevokeProjectGrant.Output
     /// - Remark: HTTP `GET /orgs/{org}/issues`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/get(listIssues)`.
     func listIssues(_ input: Operations.ListIssues.Input) async throws -> Operations.ListIssues.Output
@@ -610,6 +690,234 @@ extension APIProtocol {
             path: path,
             headers: headers,
             body: body
+        ))
+    }
+    /// Lists teams for non-guest organization members.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/teams`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/teams/get(listTeams)`.
+    public func listTeams(
+        path: Operations.ListTeams.Input.Path,
+        query: Operations.ListTeams.Input.Query = .init(),
+        headers: Operations.ListTeams.Input.Headers = .init()
+    ) async throws -> Operations.ListTeams.Output {
+        try await listTeams(Operations.ListTeams.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Creates a team as an organization owner or admin.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/teams`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/teams/post(createTeam)`.
+    public func createTeam(
+        path: Operations.CreateTeam.Input.Path,
+        headers: Operations.CreateTeam.Input.Headers = .init(),
+        body: Operations.CreateTeam.Input.Body
+    ) async throws -> Operations.CreateTeam.Output {
+        try await createTeam(Operations.CreateTeam.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Returns team details to non-guest organization members.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/teams/{team}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/teams/{team}/get(getTeam)`.
+    public func getTeam(
+        path: Operations.GetTeam.Input.Path,
+        headers: Operations.GetTeam.Input.Headers = .init()
+    ) async throws -> Operations.GetTeam.Output {
+        try await getTeam(Operations.GetTeam.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Renames the team using its current ETag. Requires organization administration or team leadership.
+    ///
+    /// - Remark: HTTP `PATCH /orgs/{org}/teams/{team}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/teams/{team}/patch(updateTeam)`.
+    public func updateTeam(
+        path: Operations.UpdateTeam.Input.Path,
+        headers: Operations.UpdateTeam.Input.Headers = .init(),
+        body: Operations.UpdateTeam.Input.Body
+    ) async throws -> Operations.UpdateTeam.Output {
+        try await updateTeam(Operations.UpdateTeam.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Returns the roster to organization admins and members of the team.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/teams/{team}/members`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/teams/{team}/members/get(listTeamMembers)`.
+    public func listTeamMembers(
+        path: Operations.ListTeamMembers.Input.Path,
+        query: Operations.ListTeamMembers.Input.Query = .init(),
+        headers: Operations.ListTeamMembers.Input.Headers = .init()
+    ) async throws -> Operations.ListTeamMembers.Output {
+        try await listTeamMembers(Operations.ListTeamMembers.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Adds or updates an active non-guest organization member. Requires recent sign-in and the team ETag. Organization owners and admins manage lead roles.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/teams/{team}/members/{teamUser}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/teams/{team}/members/{teamUser}/put(setTeamMember)`.
+    public func setTeamMember(
+        path: Operations.SetTeamMember.Input.Path,
+        headers: Operations.SetTeamMember.Input.Headers = .init(),
+        body: Operations.SetTeamMember.Input.Body
+    ) async throws -> Operations.SetTeamMember.Output {
+        try await setTeamMember(Operations.SetTeamMember.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Removes the membership using the team ETag and recent sign-in. Organization owners and admins manage lead roles.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/teams/{team}/members/{teamUser}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/teams/{team}/members/{teamUser}/delete(removeTeamMember)`.
+    public func removeTeamMember(
+        path: Operations.RemoveTeamMember.Input.Path,
+        headers: Operations.RemoveTeamMember.Input.Headers = .init()
+    ) async throws -> Operations.RemoveTeamMember.Output {
+        try await removeTeamMember(Operations.RemoveTeamMember.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Lists only accessible projects. Archived projects are included when requested.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/get(listProjects)`.
+    public func listProjects(
+        path: Operations.ListProjects.Input.Path,
+        query: Operations.ListProjects.Input.Query = .init(),
+        headers: Operations.ListProjects.Input.Headers = .init()
+    ) async throws -> Operations.ListProjects.Output {
+        try await listProjects(Operations.ListProjects.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Creates a project as an organization owner or admin or as lead of the owning team. Default visibility is private.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/post(createProject)`.
+    public func createProject(
+        path: Operations.CreateProject.Input.Path,
+        headers: Operations.CreateProject.Input.Headers = .init(),
+        body: Operations.CreateProject.Input.Body
+    ) async throws -> Operations.CreateProject.Output {
+        try await createProject(Operations.CreateProject.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Returns an accessible project, including an archived project.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/get(getProject)`.
+    public func getProject(
+        path: Operations.GetProject.Input.Path,
+        headers: Operations.GetProject.Input.Headers = .init()
+    ) async throws -> Operations.GetProject.Output {
+        try await getProject(Operations.GetProject.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Updates project settings using the project ETag. Organization owners and admins can change the owning team.
+    ///
+    /// - Remark: HTTP `PATCH /orgs/{org}/projects/{project}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/patch(updateProject)`.
+    public func updateProject(
+        path: Operations.UpdateProject.Input.Path,
+        headers: Operations.UpdateProject.Input.Headers = .init(),
+        body: Operations.UpdateProject.Input.Body
+    ) async throws -> Operations.UpdateProject.Output {
+        try await updateProject(Operations.UpdateProject.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Changes the archive state as a project manager using the project ETag.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/archive`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/archive/post(archiveProject)`.
+    public func archiveProject(
+        path: Operations.ArchiveProject.Input.Path,
+        headers: Operations.ArchiveProject.Input.Headers = .init()
+    ) async throws -> Operations.ArchiveProject.Output {
+        try await archiveProject(Operations.ArchiveProject.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Changes the archive state as a project manager using the project ETag.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/restore`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/restore/post(restoreProject)`.
+    public func restoreProject(
+        path: Operations.RestoreProject.Input.Path,
+        headers: Operations.RestoreProject.Input.Headers = .init()
+    ) async throws -> Operations.RestoreProject.Output {
+        try await restoreProject(Operations.RestoreProject.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Lists project grants for project managers.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/grants`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/grants/get(listProjectGrants)`.
+    public func listProjectGrants(
+        path: Operations.ListProjectGrants.Input.Path,
+        query: Operations.ListProjectGrants.Input.Query = .init(),
+        headers: Operations.ListProjectGrants.Input.Headers = .init()
+    ) async throws -> Operations.ListProjectGrants.Output {
+        try await listProjectGrants(Operations.ListProjectGrants.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Grants access to exactly one user or team. Requires recent sign-in and the project ETag.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/grants`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/grants/post(createProjectGrant)`.
+    public func createProjectGrant(
+        path: Operations.CreateProjectGrant.Input.Path,
+        headers: Operations.CreateProjectGrant.Input.Headers = .init(),
+        body: Operations.CreateProjectGrant.Input.Body
+    ) async throws -> Operations.CreateProjectGrant.Output {
+        try await createProjectGrant(Operations.CreateProjectGrant.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Revokes a project grant using the project ETag and recent sign-in.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/projects/{project}/grants/{grant}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/grants/{grant}/delete(revokeProjectGrant)`.
+    public func revokeProjectGrant(
+        path: Operations.RevokeProjectGrant.Input.Path,
+        headers: Operations.RevokeProjectGrant.Input.Headers = .init()
+    ) async throws -> Operations.RevokeProjectGrant.Output {
+        try await revokeProjectGrant(Operations.RevokeProjectGrant.Input(
+            path: path,
+            headers: headers
         ))
     }
     /// - Remark: HTTP `GET /orgs/{org}/issues`.

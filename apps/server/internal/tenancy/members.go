@@ -101,6 +101,17 @@ func (s *Service) changeOrganizationMember(ctx context.Context, actor, org, user
 			}
 		}
 
+		// Invalidate the resource tags before membership cascades or guest cleanup remove rows.
+		if next == nil || *next == access.Guest {
+			if err := q.BumpTeamsForRemovedOrgMember(ctx, sqlcdb.BumpTeamsForRemovedOrgMemberParams{OrgID: org, UserID: user}); err != nil {
+				return err
+			}
+			if err := q.BumpProjectsForRemovedOrgGrants(ctx, sqlcdb.BumpProjectsForRemovedOrgGrantsParams{
+				OrgID: org, UserID: &user, ElevatedOnly: next != nil,
+			}); err != nil {
+				return err
+			}
+		}
 		action := "organization.member_removed"
 		if next == nil {
 			if err := q.DeleteOrgMember(ctx, sqlcdb.DeleteOrgMemberParams{OrgID: org, UserID: user}); err != nil {
