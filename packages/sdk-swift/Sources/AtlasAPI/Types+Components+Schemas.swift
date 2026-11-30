@@ -17,6 +17,253 @@ extension Components {
             case member = "member"
             case guest = "guest"
         }
+        /// - Remark: Generated from `#/components/schemas/OrgMember`.
+        public struct OrgMember: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/OrgMember/userId`.
+            public var userId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/OrgMember/email`.
+            public var email: Swift.String
+            /// - Remark: Generated from `#/components/schemas/OrgMember/displayName`.
+            public var displayName: Swift.String
+            /// - Remark: Generated from `#/components/schemas/OrgMember/role`.
+            public var role: Components.Schemas.OrgRole
+            /// - Remark: Generated from `#/components/schemas/OrgMember/active`.
+            public var active: Swift.Bool
+            /// Creates a new `OrgMember`.
+            ///
+            /// - Parameters:
+            ///   - userId:
+            ///   - email:
+            ///   - displayName:
+            ///   - role:
+            ///   - active:
+            public init(
+                userId: Swift.String,
+                email: Swift.String,
+                displayName: Swift.String,
+                role: Components.Schemas.OrgRole,
+                active: Swift.Bool
+            ) {
+                self.userId = userId
+                self.email = email
+                self.displayName = displayName
+                self.role = role
+                self.active = active
+            }
+            public enum CodingKeys: String, CodingKey {
+                case userId
+                case email
+                case displayName
+                case role
+                case active
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/OrgMemberPage`.
+        public struct OrgMemberPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/OrgMemberPage/items`.
+            public var items: [Components.Schemas.OrgMember]
+            /// - Remark: Generated from `#/components/schemas/OrgMemberPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `OrgMemberPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.OrgMember],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/OrgMemberUpdate`.
+        public struct OrgMemberUpdate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/OrgMemberUpdate/role`.
+            public var role: Components.Schemas.OrgRole
+            /// Creates a new `OrgMemberUpdate`.
+            ///
+            /// - Parameters:
+            ///   - role:
+            public init(role: Components.Schemas.OrgRole) {
+                self.role = role
+            }
+            public enum CodingKeys: String, CodingKey {
+                case role
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/OrgInvitedRole`.
+        @frozen public enum OrgInvitedRole: String, Codable, Hashable, Sendable, CaseIterable {
+            case admin = "admin"
+            case member = "member"
+            case guest = "guest"
+        }
+        /// - Remark: Generated from `#/components/schemas/OrgInvite`.
+        public struct OrgInvite: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/OrgInvite/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/OrgInvite/email`.
+            public var email: Swift.String
+            /// - Remark: Generated from `#/components/schemas/OrgInvite/role`.
+            public var role: Components.Schemas.OrgInvitedRole
+            /// - Remark: Generated from `#/components/schemas/OrgInvite/createdAt`.
+            public var createdAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/OrgInvite/expiresAt`.
+            public var expiresAt: Foundation.Date
+            /// Creates a new `OrgInvite`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - email:
+            ///   - role:
+            ///   - createdAt:
+            ///   - expiresAt:
+            public init(
+                id: Swift.String,
+                email: Swift.String,
+                role: Components.Schemas.OrgInvitedRole,
+                createdAt: Foundation.Date,
+                expiresAt: Foundation.Date
+            ) {
+                self.id = id
+                self.email = email
+                self.role = role
+                self.createdAt = createdAt
+                self.expiresAt = expiresAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case email
+                case role
+                case createdAt
+                case expiresAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/OrgInvitePage`.
+        public struct OrgInvitePage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/OrgInvitePage/items`.
+            public var items: [Components.Schemas.OrgInvite]
+            /// - Remark: Generated from `#/components/schemas/OrgInvitePage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `OrgInvitePage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.OrgInvite],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/OrgInviteCreate`.
+        public struct OrgInviteCreate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/OrgInviteCreate/email`.
+            public var email: Swift.String
+            /// - Remark: Generated from `#/components/schemas/OrgInviteCreate/role`.
+            public var role: Components.Schemas.OrgInvitedRole
+            /// Creates a new `OrgInviteCreate`.
+            ///
+            /// - Parameters:
+            ///   - email:
+            ///   - role:
+            public init(
+                email: Swift.String,
+                role: Components.Schemas.OrgInvitedRole
+            ) {
+                self.email = email
+                self.role = role
+            }
+            public enum CodingKeys: String, CodingKey {
+                case email
+                case role
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/OrgInviteCreated`.
+        public struct OrgInviteCreated: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/OrgInviteCreated/invite`.
+            public var invite: Components.Schemas.OrgInvite
+            /// - Remark: Generated from `#/components/schemas/OrgInviteCreated/token`.
+            public var token: Swift.String
+            /// Creates a new `OrgInviteCreated`.
+            ///
+            /// - Parameters:
+            ///   - invite:
+            ///   - token:
+            public init(
+                invite: Components.Schemas.OrgInvite,
+                token: Swift.String
+            ) {
+                self.invite = invite
+                self.token = token
+            }
+            public enum CodingKeys: String, CodingKey {
+                case invite
+                case token
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/OrgInviteRedeem`.
+        public struct OrgInviteRedeem: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/OrgInviteRedeem/token`.
+            public var token: Swift.String
+            /// - Remark: Generated from `#/components/schemas/OrgInviteRedeem/displayName`.
+            public var displayName: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/OrgInviteRedeem/password`.
+            public var password: Swift.String?
+            /// Creates a new `OrgInviteRedeem`.
+            ///
+            /// - Parameters:
+            ///   - token:
+            ///   - displayName:
+            ///   - password:
+            public init(
+                token: Swift.String,
+                displayName: Swift.String? = nil,
+                password: Swift.String? = nil
+            ) {
+                self.token = token
+                self.displayName = displayName
+                self.password = password
+            }
+            public enum CodingKeys: String, CodingKey {
+                case token
+                case displayName
+                case password
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/OrgInviteRedeemed`.
+        public struct OrgInviteRedeemed: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/OrgInviteRedeemed/organizationId`.
+            public var organizationId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/OrgInviteRedeemed/role`.
+            public var role: Components.Schemas.OrgInvitedRole
+            /// Creates a new `OrgInviteRedeemed`.
+            ///
+            /// - Parameters:
+            ///   - organizationId:
+            ///   - role:
+            public init(
+                organizationId: Swift.String,
+                role: Components.Schemas.OrgInvitedRole
+            ) {
+                self.organizationId = organizationId
+                self.role = role
+            }
+            public enum CodingKeys: String, CodingKey {
+                case organizationId
+                case role
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/Organization`.
         public struct Organization: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/Organization/id`.

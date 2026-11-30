@@ -37,3 +37,23 @@ func TestProjectPermissions(t *testing.T) {
 		})
 	}
 }
+
+func TestOrganizationRoleAdministration(t *testing.T) {
+	targets := []OrgRole{Owner, Admin, Member, Guest, "unknown"}
+	for _, tt := range []struct {
+		actor Organization
+		want  [5]bool
+	}{
+		{Organization{Active: true, Role: Owner}, [5]bool{true, true, true, true, false}},
+		{Organization{Active: true, Role: Admin}, [5]bool{false, false, true, true, false}},
+		{Organization{Active: true, Role: Member}, [5]bool{}},
+		{Organization{Active: true, Role: Guest}, [5]bool{}},
+		{Organization{Role: Owner}, [5]bool{}},
+	} {
+		for i, target := range targets {
+			if tt.actor.CanManageRole(target) != tt.want[i] {
+				t.Errorf("actor %+v cannot manage %q as expected", tt.actor, target)
+			}
+		}
+	}
+}

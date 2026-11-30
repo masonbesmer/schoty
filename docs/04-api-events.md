@@ -9,7 +9,7 @@ Mutating issue/board/workflow operations require `If-Match` using strong version
 | Group | Methods and paths relative to /api/v1 |
 |---|---|
 | Setup/auth | GET /instance, POST /setup, POST /auth/login, /auth/logout, /auth/refresh, /auth/totp/verify, /auth/recovery; passkey registration/assertion options and finish; OIDC start/callback; GET /auth/authorize, POST /auth/token; GET /me, /me/sessions, DELETE /me/sessions/{id} |
-| Orgs/teams | GET/POST /orgs; GET/PATCH /orgs/{org}; GET/POST /orgs/{org}/members, /invites, /teams; GET/PATCH /orgs/{org}/teams/{team}; team members add/remove; invite redemption |
+| Orgs/teams | GET/POST /orgs; GET/PATCH /orgs/{org}; GET /orgs/{org}/members; PATCH/DELETE /orgs/{org}/members/{user}; GET/POST /orgs/{org}/invites; DELETE /orgs/{org}/invites/{invite}; POST /orgs/{org}/invites/redeem; GET/POST /orgs/{org}/teams; GET/PATCH /orgs/{org}/teams/{team}; team members add/remove |
 | Projects | GET/POST /orgs/{org}/projects; GET/PATCH /orgs/{org}/projects/{project}; grants list/create/revoke; archive, restore; issue type, label, field and workflow bindings |
 | Issues | GET/POST /orgs/{org}/issues; GET/PATCH/DELETE /orgs/{org}/issues/{id}; GET /orgs/{org}/issues/by-key/{key}; POST /issues/{id}/transition, /move, /restore; children, relations, references, assignees, activity under org/issue path; DELETE links by ID |
 | Config | CRUD /orgs/{org}/issue-types, /fields, /labels, /workflows; POST /workflows/{id}/draft, /preview, /publish; GET /versions; all workflow URLs org-scoped |

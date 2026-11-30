@@ -100,6 +100,20 @@ type OidcIdentity struct {
 	CreatedAt time.Time
 }
 
+type OrgInvite struct {
+	OrgID           uuid.UUID
+	ID              uuid.UUID
+	TokenHash       []byte
+	EmailNormalized string
+	Role            string
+	CreatedBy       uuid.UUID
+	CreatedAt       time.Time
+	ExpiresAt       time.Time
+	RedeemedAt      *time.Time
+	RedeemedUserID  *uuid.UUID
+	RevokedAt       *time.Time
+}
+
 type OrgMembership struct {
 	OrgID     uuid.UUID
 	UserID    uuid.UUID

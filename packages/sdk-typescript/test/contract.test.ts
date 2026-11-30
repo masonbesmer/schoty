@@ -64,4 +64,23 @@ describe("contract fixtures", () => {
     expect(data).toEqual(org);
     expect(response.headers.get("etag")).toBe('"17"');
   });
+
+  it("accepts a scoped invitation with a token-only body and an existing session", async () => {
+    const organizationId = "7c1d2b40-0000-4000-8000-000000000001";
+    const token = "a".repeat(43);
+    const client = createAtlasClient({
+      baseUrl: "http://test/api/v1",
+      fetch: async (req: Request) => {
+        expect(new URL(req.url).pathname).toBe(`/api/v1/orgs/${organizationId}/invites/redeem`);
+        expect(await req.json()).toEqual({ token });
+        return Response.json({ organizationId, role: "guest" }, { status: 201 });
+      },
+    });
+    const { data, response } = await client.POST("/orgs/{org}/invites/redeem", {
+      params: { path: { org: organizationId } },
+      body: { token },
+    });
+    expect(data).toEqual({ organizationId, role: "guest" });
+    expect(response.headers.get("set-cookie")).toBeNull();
+  });
 });

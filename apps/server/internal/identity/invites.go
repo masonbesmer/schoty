@@ -41,7 +41,7 @@ type InviteResult struct {
 }
 
 // CreateInvite issues a single-use invitation bound to one email address. Delivery is
-// manual (copy the link); Atlas needs no mail server. Org grants attach in P1-3.
+// manual (copy the link); Atlas needs no mail server. This endpoint issues instance-only invitations.
 func (s *Service) CreateInvite(ctx context.Context, m Meta, p Principal, email string) (InviteResult, error) {
 	if err := s.requireAdmin(ctx, p); err != nil {
 		return InviteResult{}, err

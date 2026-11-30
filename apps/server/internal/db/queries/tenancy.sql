@@ -45,3 +45,89 @@ INSERT INTO project_counters (org_id, project_id) VALUES ($1, $2);
 -- name: AppendTenantEvent :exec
 INSERT INTO outbox_events (org_id, type, resource_type, resource_id, version)
 VALUES ($1, $2, $3, $4, $5);
+
+-- name: BumpOrganizationVersion :one
+UPDATE organizations SET version = version + 1 WHERE id = $1 RETURNING version;
+
+-- name: ListOrgMembers :many
+SELECT m.user_id, u.email, u.display_name, m.role, u.status = 'active' AS active
+FROM org_memberships m JOIN users u ON u.id = m.user_id
+WHERE m.org_id = sqlc.arg(org_id) AND m.user_id > sqlc.arg(after_id)
+ORDER BY m.user_id LIMIT sqlc.arg(page_size);
+
+-- name: GetOrgMember :one
+SELECT m.user_id, u.email, u.display_name, m.role, u.status = 'active' AS active
+FROM org_memberships m JOIN users u ON u.id = m.user_id
+WHERE m.org_id = $1 AND m.user_id = $2;
+
+-- name: IsOrgMemberByEmail :one
+SELECT EXISTS (
+  SELECT FROM org_memberships m JOIN users u ON u.id = m.user_id
+  WHERE m.org_id = $1 AND u.email_normalized = $2
+);
+
+-- name: HasOtherActiveOwner :one
+SELECT EXISTS (
+  SELECT FROM org_memberships m JOIN users u ON u.id = m.user_id
+  WHERE m.org_id = $1 AND m.user_id <> $2 AND m.role = 'owner' AND u.status = 'active'
+);
+
+-- name: UpdateOrgMemberRole :exec
+UPDATE org_memberships SET role = $3 WHERE org_id = $1 AND user_id = $2;
+
+-- name: DeleteOrgMember :exec
+DELETE FROM org_memberships WHERE org_id = $1 AND user_id = $2;
+
+-- name: DeleteOrgMemberTeamMemberships :exec
+DELETE FROM team_memberships WHERE org_id = $1 AND user_id = $2;
+
+-- name: DeleteOrgMemberElevatedProjectGrants :exec
+DELETE FROM project_grants WHERE org_id = $1 AND user_id = $2 AND role IN ('manager', 'contributor');
+
+-- name: InsertOrgInvite :one
+INSERT INTO org_invites (org_id, token_hash, email_normalized, role, created_by, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, email_normalized, role, created_at, expires_at;
+
+-- name: ListOpenOrgInvites :many
+SELECT id, email_normalized, role, created_at, expires_at
+FROM org_invites
+WHERE org_id = sqlc.arg(org_id) AND id > sqlc.arg(after_id)
+  AND redeemed_at IS NULL AND revoked_at IS NULL AND expires_at > statement_timestamp()
+ORDER BY id LIMIT sqlc.arg(page_size);
+
+-- name: GetOpenOrgInviteByID :one
+SELECT role FROM org_invites
+WHERE org_id = $1 AND id = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
+  AND expires_at > statement_timestamp();
+
+-- name: GetOpenOrgInviteByHash :one
+SELECT id, email_normalized, role, created_by
+FROM org_invites
+WHERE org_id = $1 AND token_hash = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
+  AND expires_at > statement_timestamp();
+
+-- name: RetireExpiredOrgInvites :exec
+UPDATE org_invites SET revoked_at = statement_timestamp()
+WHERE org_id = $1 AND email_normalized = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
+  AND expires_at <= statement_timestamp();
+
+-- name: RevokeOrgInvite :execrows
+UPDATE org_invites SET revoked_at = statement_timestamp()
+WHERE org_id = $1 AND id = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
+  AND expires_at > statement_timestamp();
+
+-- name: RevokeOrgInvitesByIssuer :exec
+UPDATE org_invites SET revoked_at = statement_timestamp()
+WHERE org_id = $1 AND created_by = $2 AND redeemed_at IS NULL AND revoked_at IS NULL;
+
+-- name: CompleteOrgInvite :execrows
+UPDATE org_invites SET redeemed_at = statement_timestamp(), redeemed_user_id = $3
+WHERE org_id = $1 AND id = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
+  AND expires_at > statement_timestamp();
+
+-- name: ShareOrganizationLock :one
+SELECT id FROM organizations WHERE id = $1 FOR SHARE;
+
+-- name: LockInvitedAccount :one
+SELECT id FROM users WHERE id = $1 AND email_normalized = $2 AND status = 'active' FOR SHARE;

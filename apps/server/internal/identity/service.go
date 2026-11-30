@@ -46,17 +46,18 @@ type Meta struct {
 }
 
 type Service struct {
-	pool       *pgxpool.Pool
-	q          *sqlcdb.Queries
-	now        func() time.Time
-	masterKey  []byte
-	webauthn   *webauthn.WebAuthn
-	oidc       *oidcState
-	loginIP    *Limiter // all attempts per client IP
-	loginPair  *Limiter // failures per account+IP
-	loginAcct  *Limiter // failures per account across all IPs (distributed guessing cap)
-	loginUser  *Limiter // re-authentication attempts per signed-in user
-	mfaLimiter *Limiter
+	pool          *pgxpool.Pool
+	q             *sqlcdb.Queries
+	now           func() time.Time
+	masterKey     []byte
+	webauthn      *webauthn.WebAuthn
+	oidc          *oidcState
+	loginIP       *Limiter // all attempts per client IP
+	loginPair     *Limiter // failures per account+IP
+	loginAcct     *Limiter // failures per account across all IPs (distributed guessing cap)
+	loginUser     *Limiter // re-authentication attempts per signed-in user
+	mfaLimiter    *Limiter
+	inviteLimiter *Limiter
 }
 
 type Option func(*Service)
@@ -70,11 +71,12 @@ func WithClock(now func() time.Time) Option { return func(s *Service) { s.now = 
 func New(pool *pgxpool.Pool, opts ...Option) *Service {
 	s := &Service{
 		pool: pool, q: sqlcdb.New(pool), now: time.Now,
-		loginIP:    NewLimiter(20, time.Minute),
-		loginPair:  NewLimiter(5, time.Minute),
-		loginAcct:  NewLimiter(100, 15*time.Minute),
-		loginUser:  NewLimiter(5, time.Minute),
-		mfaLimiter: NewLimiter(5, time.Minute),
+		loginIP:       NewLimiter(20, time.Minute),
+		loginPair:     NewLimiter(5, time.Minute),
+		loginAcct:     NewLimiter(100, 15*time.Minute),
+		loginUser:     NewLimiter(5, time.Minute),
+		mfaLimiter:    NewLimiter(5, time.Minute),
+		inviteLimiter: NewLimiter(20, time.Minute),
 	}
 	for _, o := range opts {
 		o(s)

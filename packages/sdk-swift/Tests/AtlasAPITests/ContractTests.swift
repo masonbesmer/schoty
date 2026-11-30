@@ -12,8 +12,12 @@ private func fixture(_ name: String) throws -> Data {
 /// Serves a canned response and records the outgoing request.
 private final class FixtureTransport: ClientTransport, @unchecked Sendable {
     let responseBody: Data
+    let status: HTTPResponse.Status
     var sent: (HTTPRequest, Data?)?
-    init(_ body: Data) { responseBody = body }
+    init(_ body: Data, status: HTTPResponse.Status = .ok) {
+        responseBody = body
+        self.status = status
+    }
     func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
         var data: Data?
         if let body { data = try await Data(collecting: body, upTo: 1 << 20) }
@@ -21,7 +25,7 @@ private final class FixtureTransport: ClientTransport, @unchecked Sendable {
         var fields = HTTPFields()
         fields[.contentType] = "application/json"
         fields[.eTag] = "\"17\""
-        return (HTTPResponse(status: .ok, headerFields: fields), HTTPBody(responseBody))
+        return (HTTPResponse(status: status, headerFields: fields), HTTPBody(responseBody))
     }
 }
 
@@ -86,4 +90,24 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     let org = try success.body.json
     #expect(org.role == .owner)
     #expect(org.version == 17)
+}
+
+@Test func existingInviteeSendsOnlyTokenAndKeepsSession() async throws {
+    let orgID = "7c1d2b40-0000-4000-8000-000000000001"
+    let token = String(repeating: "a", count: 43)
+    let payload = """
+    {"organizationId":"\(orgID)","role":"guest"}
+    """
+    let transport = FixtureTransport(Data(payload.utf8), status: .created)
+    let client = Client.atlas(serverURL: URL(string: "https://atlas.test/api/v1")!, transport: transport)
+    let response = try await client.redeemOrganizationInvite(path: .init(org: orgID), body: .json(.init(token: token)))
+    let (request, body) = try #require(transport.sent)
+    #expect(request.method == .post)
+    #expect(request.path == "/orgs/\(orgID)/invites/redeem")
+    #expect(try json(try #require(body)) == ["token": token])
+    let redeemed = try response.created
+    #expect(redeemed.headers.setCookie == nil)
+    let membership = try redeemed.body.json
+    #expect(membership.organizationId == orgID)
+    #expect(membership.role == .guest)
 }

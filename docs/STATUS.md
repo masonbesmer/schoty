@@ -1,11 +1,11 @@
 # Implementation status
 
-P1-1 and the P1-2 API are complete. P1-3A adds organization access and the starter workspace. G0 still needs a real OIDC provider and live GitHub evidence. See `docs/HANDOFF.md` for the next P1-3 slice.
+P1-1 and the P1-2 API are complete. P1-3A adds organization access and the starter workspace. P1-3B covers organization invitations and membership. G0 still needs a real OIDC provider and live GitHub evidence. See `docs/HANDOFF.md` for team and project administration.
 
 | Gate | State | Evidence |
 |---|---|---|
 | G0 compatibility | Blocked (partial pass) | See "Gate G0 evaluation" |
-| G1 infrastructure and identity | In progress | P1-1, P1-2 API, and P1-3A. Scoped invitations, team and project administration, jobs, and client flows remain. |
+| G1 infrastructure and identity | In progress | P1-1, P1-2 API, P1-3A, and P1-3B. Team and project administration, jobs, and client flows remain. |
 | G2 issue domain | Not started | — |
 | G3 web | Not started | — |
 | G4 native iOS | Not started | — |
@@ -176,3 +176,12 @@ API-level identity is complete: guarded setup, passwords, invites, admin reset, 
 - `make test-ios` initially exited 2 with Xcode exit 65 because the opt-in LAN HTTPS test failed with `XCTUnwrap failed: expected non-nil value of type "String" - manual hardware test` when the URL was absent. It now skips when the runner has no URL. The rerun exited 0 with unchanged XcodeGen output, an unsigned generic iOS build, and 13 passes, two opt-in skips, and zero failures on the iOS 27.2 Duo simulator. No signing, installation, or physical device testing was performed in this slice.
 - `make test-e2e` and `make test-restore` both exited 2. Their targets reported `not implemented yet (P3-2)` and `not implemented yet (P5-3)` respectively. They remain release gates. The current `make verify` target omits both. CI has never run because there is no remote.
 - Next is P1-3B, organization-scoped invitation redemption, membership administration, and last-owner protection. Team and project endpoints and the full two-org permission integration matrix follow. P1-3, M03/M04, and G1 remain open.
+
+### P1-3B — organization invitations and membership (2026-11-30, Codex)
+
+- Retried P1-3A after the operator unlocked Bitwarden. Git created signed local commit `9460c65`. `git log -1 --format='%h %G? %s'` reported `G` for its signature.
+- Migration 00005 adds tenant-scoped invitation storage. The schema 4 → 5 integration test redeems an instance invitation issued before migration and confirms it still creates only an account. Organization invitations store SHA-256 token hashes and use a separate scoped endpoint to preserve the instance API contract.
+- Owners appoint owners and admins. Admins can manage members and guests. Invitation creation and revocation, membership edits, and existing-account acceptance use recent sign-in. Review the role limits, invite lifecycle, and organization ETag in ADR 0010.
+- PostgreSQL coverage includes cross-organization lookup and token rejection, expiration, revocation after issuer demotion, existing-account acceptance bound to the invited email, replay, rollback of account and membership creation, guest grant cleanup, stale edits, and concurrent last-owner protection. An invite accepted by an existing account leaves its session unchanged.
+- `make check-generated lint test-unit test-contract test-integration build` and `make compose-smoke` exited 0. `make test-ios` exited 0 with reproducible XcodeGen output, an unsigned iOS build, and 13 passes with two opt-in hardware skips on the iOS 27.2 Duo simulator. No physical device test was run.
+- Team and project administration and the full two-org project permission matrix are next under P1-3. M03/M04 and G1 remain open. Invite web forms remain in P1-5 and access administration UI in P3-3.

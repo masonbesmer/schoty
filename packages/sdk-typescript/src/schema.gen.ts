@@ -494,6 +494,105 @@ export interface paths {
         patch: operations["updateOrganization"];
         trace?: never;
     };
+    "/orgs/{org}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        /** @description Lists members for an organization owner or admin. */
+        get: operations["listOrganizationMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/members/{user}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                user: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Requires recent authentication and the current organization ETag. The last active owner cannot be removed. */
+        delete: operations["removeOrganizationMember"];
+        options?: never;
+        head?: never;
+        /** @description Requires recent authentication and the current organization ETag. Only owners can appoint or change owners and admins. */
+        patch: operations["updateOrganizationMember"];
+        trace?: never;
+    };
+    "/orgs/{org}/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        /** @description Active invitations visible to the organization owner or admin. */
+        get: operations["listOrganizationInvites"];
+        put?: never;
+        /** @description Requires recent authentication. Owners can invite an admin, member, or guest. Admins can invite a member or guest. */
+        post: operations["createOrganizationInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/invites/{invite}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                invite: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Revokes an open invitation. Requires recent authentication and authority over the invited role. */
+        delete: operations["revokeOrganizationInvite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/invites/redeem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description An invitee without an account supplies a display name and password. An existing invitee sends the token using a recently authenticated session for the invited email. */
+        post: operations["redeemOrganizationInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/issues": {
         parameters: {
             query?: never;
@@ -537,6 +636,55 @@ export interface components {
     schemas: {
         /** @enum {string} */
         OrgRole: "owner" | "admin" | "member" | "guest";
+        OrgMember: {
+            /** Format: uuid */
+            userId: string;
+            email: string;
+            displayName: string;
+            role: components["schemas"]["OrgRole"];
+            active: boolean;
+        };
+        OrgMemberPage: {
+            items: components["schemas"]["OrgMember"][];
+            nextCursor?: string;
+        };
+        OrgMemberUpdate: {
+            role: components["schemas"]["OrgRole"];
+        };
+        /** @enum {string} */
+        OrgInvitedRole: "admin" | "member" | "guest";
+        OrgInvite: {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            role: components["schemas"]["OrgInvitedRole"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        OrgInvitePage: {
+            items: components["schemas"]["OrgInvite"][];
+            nextCursor?: string;
+        };
+        OrgInviteCreate: {
+            email: string;
+            role: components["schemas"]["OrgInvitedRole"];
+        };
+        OrgInviteCreated: {
+            invite: components["schemas"]["OrgInvite"];
+            token: string;
+        };
+        OrgInviteRedeem: {
+            token: string;
+            displayName?: string;
+            password?: string;
+        };
+        OrgInviteRedeemed: {
+            /** Format: uuid */
+            organizationId: string;
+            role: components["schemas"]["OrgInvitedRole"];
+        };
         Organization: {
             /** Format: uuid */
             id: string;
@@ -1682,6 +1830,194 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Organization"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listOrganizationMembers: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Members and the organization version. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgMemberPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    removeOrganizationMember: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Membership removed and organization version advanced. */
+            204: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateOrganizationMember: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrgMemberUpdate"];
+            };
+        };
+        responses: {
+            /** @description Updated member and organization version. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgMember"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listOrganizationInvites: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active invitations without credentials. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgInvitePage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createOrganizationInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrgInviteCreate"];
+            };
+        };
+        responses: {
+            /** @description Invitation and its one-time token. Share the token out of band. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgInviteCreated"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    revokeOrganizationInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                invite: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Invitation revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    redeemOrganizationInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrgInviteRedeem"];
+            };
+        };
+        responses: {
+            /** @description Membership created. A session cookie is issued only when creating an account. */
+            201: {
+                headers: {
+                    "Set-Cookie": components["headers"]["SetCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgInviteRedeemed"];
                 };
             };
             default: components["responses"]["Problem"];

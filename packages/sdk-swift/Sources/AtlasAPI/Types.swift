@@ -133,6 +133,41 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `PATCH /orgs/{org}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/patch(updateOrganization)`.
     func updateOrganization(_ input: Operations.UpdateOrganization.Input) async throws -> Operations.UpdateOrganization.Output
+    /// Lists members for an organization owner or admin.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/members`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/members/get(listOrganizationMembers)`.
+    func listOrganizationMembers(_ input: Operations.ListOrganizationMembers.Input) async throws -> Operations.ListOrganizationMembers.Output
+    /// Requires recent authentication and the current organization ETag. Only owners can appoint or change owners and admins.
+    ///
+    /// - Remark: HTTP `PATCH /orgs/{org}/members/{user}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/members/{user}/patch(updateOrganizationMember)`.
+    func updateOrganizationMember(_ input: Operations.UpdateOrganizationMember.Input) async throws -> Operations.UpdateOrganizationMember.Output
+    /// Requires recent authentication and the current organization ETag. The last active owner cannot be removed.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/members/{user}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/members/{user}/delete(removeOrganizationMember)`.
+    func removeOrganizationMember(_ input: Operations.RemoveOrganizationMember.Input) async throws -> Operations.RemoveOrganizationMember.Output
+    /// Active invitations visible to the organization owner or admin.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/invites`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/invites/get(listOrganizationInvites)`.
+    func listOrganizationInvites(_ input: Operations.ListOrganizationInvites.Input) async throws -> Operations.ListOrganizationInvites.Output
+    /// Requires recent authentication. Owners can invite an admin, member, or guest. Admins can invite a member or guest.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/invites`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/invites/post(createOrganizationInvite)`.
+    func createOrganizationInvite(_ input: Operations.CreateOrganizationInvite.Input) async throws -> Operations.CreateOrganizationInvite.Output
+    /// Revokes an open invitation. Requires recent authentication and authority over the invited role.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/invites/{invite}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/invites/{invite}/delete(revokeOrganizationInvite)`.
+    func revokeOrganizationInvite(_ input: Operations.RevokeOrganizationInvite.Input) async throws -> Operations.RevokeOrganizationInvite.Output
+    /// An invitee without an account supplies a display name and password. An existing invitee sends the token using a recently authenticated session for the invited email.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/invites/redeem`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/invites/redeem/post(redeemOrganizationInvite)`.
+    func redeemOrganizationInvite(_ input: Operations.RedeemOrganizationInvite.Input) async throws -> Operations.RedeemOrganizationInvite.Output
     /// - Remark: HTTP `GET /orgs/{org}/issues`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/get(listIssues)`.
     func listIssues(_ input: Operations.ListIssues.Input) async throws -> Operations.ListIssues.Output
@@ -471,6 +506,107 @@ extension APIProtocol {
         body: Operations.UpdateOrganization.Input.Body
     ) async throws -> Operations.UpdateOrganization.Output {
         try await updateOrganization(Operations.UpdateOrganization.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Lists members for an organization owner or admin.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/members`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/members/get(listOrganizationMembers)`.
+    public func listOrganizationMembers(
+        path: Operations.ListOrganizationMembers.Input.Path,
+        query: Operations.ListOrganizationMembers.Input.Query = .init(),
+        headers: Operations.ListOrganizationMembers.Input.Headers = .init()
+    ) async throws -> Operations.ListOrganizationMembers.Output {
+        try await listOrganizationMembers(Operations.ListOrganizationMembers.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Requires recent authentication and the current organization ETag. Only owners can appoint or change owners and admins.
+    ///
+    /// - Remark: HTTP `PATCH /orgs/{org}/members/{user}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/members/{user}/patch(updateOrganizationMember)`.
+    public func updateOrganizationMember(
+        path: Operations.UpdateOrganizationMember.Input.Path,
+        headers: Operations.UpdateOrganizationMember.Input.Headers = .init(),
+        body: Operations.UpdateOrganizationMember.Input.Body
+    ) async throws -> Operations.UpdateOrganizationMember.Output {
+        try await updateOrganizationMember(Operations.UpdateOrganizationMember.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Requires recent authentication and the current organization ETag. The last active owner cannot be removed.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/members/{user}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/members/{user}/delete(removeOrganizationMember)`.
+    public func removeOrganizationMember(
+        path: Operations.RemoveOrganizationMember.Input.Path,
+        headers: Operations.RemoveOrganizationMember.Input.Headers = .init()
+    ) async throws -> Operations.RemoveOrganizationMember.Output {
+        try await removeOrganizationMember(Operations.RemoveOrganizationMember.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Active invitations visible to the organization owner or admin.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/invites`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/invites/get(listOrganizationInvites)`.
+    public func listOrganizationInvites(
+        path: Operations.ListOrganizationInvites.Input.Path,
+        query: Operations.ListOrganizationInvites.Input.Query = .init(),
+        headers: Operations.ListOrganizationInvites.Input.Headers = .init()
+    ) async throws -> Operations.ListOrganizationInvites.Output {
+        try await listOrganizationInvites(Operations.ListOrganizationInvites.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Requires recent authentication. Owners can invite an admin, member, or guest. Admins can invite a member or guest.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/invites`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/invites/post(createOrganizationInvite)`.
+    public func createOrganizationInvite(
+        path: Operations.CreateOrganizationInvite.Input.Path,
+        headers: Operations.CreateOrganizationInvite.Input.Headers = .init(),
+        body: Operations.CreateOrganizationInvite.Input.Body
+    ) async throws -> Operations.CreateOrganizationInvite.Output {
+        try await createOrganizationInvite(Operations.CreateOrganizationInvite.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Revokes an open invitation. Requires recent authentication and authority over the invited role.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/invites/{invite}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/invites/{invite}/delete(revokeOrganizationInvite)`.
+    public func revokeOrganizationInvite(
+        path: Operations.RevokeOrganizationInvite.Input.Path,
+        headers: Operations.RevokeOrganizationInvite.Input.Headers = .init()
+    ) async throws -> Operations.RevokeOrganizationInvite.Output {
+        try await revokeOrganizationInvite(Operations.RevokeOrganizationInvite.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// An invitee without an account supplies a display name and password. An existing invitee sends the token using a recently authenticated session for the invited email.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/invites/redeem`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/invites/redeem/post(redeemOrganizationInvite)`.
+    public func redeemOrganizationInvite(
+        path: Operations.RedeemOrganizationInvite.Input.Path,
+        headers: Operations.RedeemOrganizationInvite.Input.Headers = .init(),
+        body: Operations.RedeemOrganizationInvite.Input.Body
+    ) async throws -> Operations.RedeemOrganizationInvite.Output {
+        try await redeemOrganizationInvite(Operations.RedeemOrganizationInvite.Input(
             path: path,
             headers: headers,
             body: body

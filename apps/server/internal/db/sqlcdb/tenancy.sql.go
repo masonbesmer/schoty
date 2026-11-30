@@ -7,6 +7,7 @@ package sqlcdb
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -33,6 +34,37 @@ func (q *Queries) AppendTenantEvent(ctx context.Context, arg AppendTenantEventPa
 		arg.Version,
 	)
 	return err
+}
+
+const bumpOrganizationVersion = `-- name: BumpOrganizationVersion :one
+UPDATE organizations SET version = version + 1 WHERE id = $1 RETURNING version
+`
+
+func (q *Queries) BumpOrganizationVersion(ctx context.Context, id uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, bumpOrganizationVersion, id)
+	var version int64
+	err := row.Scan(&version)
+	return version, err
+}
+
+const completeOrgInvite = `-- name: CompleteOrgInvite :execrows
+UPDATE org_invites SET redeemed_at = statement_timestamp(), redeemed_user_id = $3
+WHERE org_id = $1 AND id = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
+  AND expires_at > statement_timestamp()
+`
+
+type CompleteOrgInviteParams struct {
+	OrgID          uuid.UUID
+	ID             uuid.UUID
+	RedeemedUserID *uuid.UUID
+}
+
+func (q *Queries) CompleteOrgInvite(ctx context.Context, arg CompleteOrgInviteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, completeOrgInvite, arg.OrgID, arg.ID, arg.RedeemedUserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const createOrgMembership = `-- name: CreateOrgMembership :exec
@@ -169,6 +201,48 @@ func (q *Queries) CreateTeamMembership(ctx context.Context, arg CreateTeamMember
 	return err
 }
 
+const deleteOrgMember = `-- name: DeleteOrgMember :exec
+DELETE FROM org_memberships WHERE org_id = $1 AND user_id = $2
+`
+
+type DeleteOrgMemberParams struct {
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) DeleteOrgMember(ctx context.Context, arg DeleteOrgMemberParams) error {
+	_, err := q.db.Exec(ctx, deleteOrgMember, arg.OrgID, arg.UserID)
+	return err
+}
+
+const deleteOrgMemberElevatedProjectGrants = `-- name: DeleteOrgMemberElevatedProjectGrants :exec
+DELETE FROM project_grants WHERE org_id = $1 AND user_id = $2 AND role IN ('manager', 'contributor')
+`
+
+type DeleteOrgMemberElevatedProjectGrantsParams struct {
+	OrgID  uuid.UUID
+	UserID *uuid.UUID
+}
+
+func (q *Queries) DeleteOrgMemberElevatedProjectGrants(ctx context.Context, arg DeleteOrgMemberElevatedProjectGrantsParams) error {
+	_, err := q.db.Exec(ctx, deleteOrgMemberElevatedProjectGrants, arg.OrgID, arg.UserID)
+	return err
+}
+
+const deleteOrgMemberTeamMemberships = `-- name: DeleteOrgMemberTeamMemberships :exec
+DELETE FROM team_memberships WHERE org_id = $1 AND user_id = $2
+`
+
+type DeleteOrgMemberTeamMembershipsParams struct {
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) DeleteOrgMemberTeamMemberships(ctx context.Context, arg DeleteOrgMemberTeamMembershipsParams) error {
+	_, err := q.db.Exec(ctx, deleteOrgMemberTeamMemberships, arg.OrgID, arg.UserID)
+	return err
+}
+
 const getMyOrganization = `-- name: GetMyOrganization :one
 SELECT o.id, o.slug, o.name, o.version, m.role
 FROM organizations o
@@ -201,6 +275,168 @@ func (q *Queries) GetMyOrganization(ctx context.Context, arg GetMyOrganizationPa
 		&i.Role,
 	)
 	return i, err
+}
+
+const getOpenOrgInviteByHash = `-- name: GetOpenOrgInviteByHash :one
+SELECT id, email_normalized, role, created_by
+FROM org_invites
+WHERE org_id = $1 AND token_hash = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
+  AND expires_at > statement_timestamp()
+`
+
+type GetOpenOrgInviteByHashParams struct {
+	OrgID     uuid.UUID
+	TokenHash []byte
+}
+
+type GetOpenOrgInviteByHashRow struct {
+	ID              uuid.UUID
+	EmailNormalized string
+	Role            string
+	CreatedBy       uuid.UUID
+}
+
+func (q *Queries) GetOpenOrgInviteByHash(ctx context.Context, arg GetOpenOrgInviteByHashParams) (GetOpenOrgInviteByHashRow, error) {
+	row := q.db.QueryRow(ctx, getOpenOrgInviteByHash, arg.OrgID, arg.TokenHash)
+	var i GetOpenOrgInviteByHashRow
+	err := row.Scan(
+		&i.ID,
+		&i.EmailNormalized,
+		&i.Role,
+		&i.CreatedBy,
+	)
+	return i, err
+}
+
+const getOpenOrgInviteByID = `-- name: GetOpenOrgInviteByID :one
+SELECT role FROM org_invites
+WHERE org_id = $1 AND id = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
+  AND expires_at > statement_timestamp()
+`
+
+type GetOpenOrgInviteByIDParams struct {
+	OrgID uuid.UUID
+	ID    uuid.UUID
+}
+
+func (q *Queries) GetOpenOrgInviteByID(ctx context.Context, arg GetOpenOrgInviteByIDParams) (string, error) {
+	row := q.db.QueryRow(ctx, getOpenOrgInviteByID, arg.OrgID, arg.ID)
+	var role string
+	err := row.Scan(&role)
+	return role, err
+}
+
+const getOrgMember = `-- name: GetOrgMember :one
+SELECT m.user_id, u.email, u.display_name, m.role, u.status = 'active' AS active
+FROM org_memberships m JOIN users u ON u.id = m.user_id
+WHERE m.org_id = $1 AND m.user_id = $2
+`
+
+type GetOrgMemberParams struct {
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+}
+
+type GetOrgMemberRow struct {
+	UserID      uuid.UUID
+	Email       string
+	DisplayName string
+	Role        string
+	Active      bool
+}
+
+func (q *Queries) GetOrgMember(ctx context.Context, arg GetOrgMemberParams) (GetOrgMemberRow, error) {
+	row := q.db.QueryRow(ctx, getOrgMember, arg.OrgID, arg.UserID)
+	var i GetOrgMemberRow
+	err := row.Scan(
+		&i.UserID,
+		&i.Email,
+		&i.DisplayName,
+		&i.Role,
+		&i.Active,
+	)
+	return i, err
+}
+
+const hasOtherActiveOwner = `-- name: HasOtherActiveOwner :one
+SELECT EXISTS (
+  SELECT FROM org_memberships m JOIN users u ON u.id = m.user_id
+  WHERE m.org_id = $1 AND m.user_id <> $2 AND m.role = 'owner' AND u.status = 'active'
+)
+`
+
+type HasOtherActiveOwnerParams struct {
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) HasOtherActiveOwner(ctx context.Context, arg HasOtherActiveOwnerParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasOtherActiveOwner, arg.OrgID, arg.UserID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const insertOrgInvite = `-- name: InsertOrgInvite :one
+INSERT INTO org_invites (org_id, token_hash, email_normalized, role, created_by, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, email_normalized, role, created_at, expires_at
+`
+
+type InsertOrgInviteParams struct {
+	OrgID           uuid.UUID
+	TokenHash       []byte
+	EmailNormalized string
+	Role            string
+	CreatedBy       uuid.UUID
+	ExpiresAt       time.Time
+}
+
+type InsertOrgInviteRow struct {
+	ID              uuid.UUID
+	EmailNormalized string
+	Role            string
+	CreatedAt       time.Time
+	ExpiresAt       time.Time
+}
+
+func (q *Queries) InsertOrgInvite(ctx context.Context, arg InsertOrgInviteParams) (InsertOrgInviteRow, error) {
+	row := q.db.QueryRow(ctx, insertOrgInvite,
+		arg.OrgID,
+		arg.TokenHash,
+		arg.EmailNormalized,
+		arg.Role,
+		arg.CreatedBy,
+		arg.ExpiresAt,
+	)
+	var i InsertOrgInviteRow
+	err := row.Scan(
+		&i.ID,
+		&i.EmailNormalized,
+		&i.Role,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
+const isOrgMemberByEmail = `-- name: IsOrgMemberByEmail :one
+SELECT EXISTS (
+  SELECT FROM org_memberships m JOIN users u ON u.id = m.user_id
+  WHERE m.org_id = $1 AND u.email_normalized = $2
+)
+`
+
+type IsOrgMemberByEmailParams struct {
+	OrgID           uuid.UUID
+	EmailNormalized string
+}
+
+func (q *Queries) IsOrgMemberByEmail(ctx context.Context, arg IsOrgMemberByEmailParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isOrgMemberByEmail, arg.OrgID, arg.EmailNormalized)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const listMyOrganizations = `-- name: ListMyOrganizations :many
@@ -253,6 +489,101 @@ func (q *Queries) ListMyOrganizations(ctx context.Context, arg ListMyOrganizatio
 	return items, nil
 }
 
+const listOpenOrgInvites = `-- name: ListOpenOrgInvites :many
+SELECT id, email_normalized, role, created_at, expires_at
+FROM org_invites
+WHERE org_id = $1 AND id > $2
+  AND redeemed_at IS NULL AND revoked_at IS NULL AND expires_at > statement_timestamp()
+ORDER BY id LIMIT $3
+`
+
+type ListOpenOrgInvitesParams struct {
+	OrgID    uuid.UUID
+	AfterID  uuid.UUID
+	PageSize int32
+}
+
+type ListOpenOrgInvitesRow struct {
+	ID              uuid.UUID
+	EmailNormalized string
+	Role            string
+	CreatedAt       time.Time
+	ExpiresAt       time.Time
+}
+
+func (q *Queries) ListOpenOrgInvites(ctx context.Context, arg ListOpenOrgInvitesParams) ([]ListOpenOrgInvitesRow, error) {
+	rows, err := q.db.Query(ctx, listOpenOrgInvites, arg.OrgID, arg.AfterID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOpenOrgInvitesRow
+	for rows.Next() {
+		var i ListOpenOrgInvitesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmailNormalized,
+			&i.Role,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOrgMembers = `-- name: ListOrgMembers :many
+SELECT m.user_id, u.email, u.display_name, m.role, u.status = 'active' AS active
+FROM org_memberships m JOIN users u ON u.id = m.user_id
+WHERE m.org_id = $1 AND m.user_id > $2
+ORDER BY m.user_id LIMIT $3
+`
+
+type ListOrgMembersParams struct {
+	OrgID    uuid.UUID
+	AfterID  uuid.UUID
+	PageSize int32
+}
+
+type ListOrgMembersRow struct {
+	UserID      uuid.UUID
+	Email       string
+	DisplayName string
+	Role        string
+	Active      bool
+}
+
+func (q *Queries) ListOrgMembers(ctx context.Context, arg ListOrgMembersParams) ([]ListOrgMembersRow, error) {
+	rows, err := q.db.Query(ctx, listOrgMembers, arg.OrgID, arg.AfterID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOrgMembersRow
+	for rows.Next() {
+		var i ListOrgMembersRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.Email,
+			&i.DisplayName,
+			&i.Role,
+			&i.Active,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockInstanceAdministrator = `-- name: LockInstanceAdministrator :one
 SELECT id FROM users WHERE id = $1 AND status = 'active' AND is_instance_admin FOR SHARE
 `
@@ -264,6 +595,22 @@ func (q *Queries) LockInstanceAdministrator(ctx context.Context, id uuid.UUID) (
 	return id_2, err
 }
 
+const lockInvitedAccount = `-- name: LockInvitedAccount :one
+SELECT id FROM users WHERE id = $1 AND email_normalized = $2 AND status = 'active' FOR SHARE
+`
+
+type LockInvitedAccountParams struct {
+	ID              uuid.UUID
+	EmailNormalized string
+}
+
+func (q *Queries) LockInvitedAccount(ctx context.Context, arg LockInvitedAccountParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockInvitedAccount, arg.ID, arg.EmailNormalized)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const lockOrganization = `-- name: LockOrganization :one
 SELECT id FROM organizations WHERE id = $1 FOR UPDATE
 `
@@ -273,6 +620,82 @@ func (q *Queries) LockOrganization(ctx context.Context, id uuid.UUID) (uuid.UUID
 	var id_2 uuid.UUID
 	err := row.Scan(&id_2)
 	return id_2, err
+}
+
+const retireExpiredOrgInvites = `-- name: RetireExpiredOrgInvites :exec
+UPDATE org_invites SET revoked_at = statement_timestamp()
+WHERE org_id = $1 AND email_normalized = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
+  AND expires_at <= statement_timestamp()
+`
+
+type RetireExpiredOrgInvitesParams struct {
+	OrgID           uuid.UUID
+	EmailNormalized string
+}
+
+func (q *Queries) RetireExpiredOrgInvites(ctx context.Context, arg RetireExpiredOrgInvitesParams) error {
+	_, err := q.db.Exec(ctx, retireExpiredOrgInvites, arg.OrgID, arg.EmailNormalized)
+	return err
+}
+
+const revokeOrgInvite = `-- name: RevokeOrgInvite :execrows
+UPDATE org_invites SET revoked_at = statement_timestamp()
+WHERE org_id = $1 AND id = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
+  AND expires_at > statement_timestamp()
+`
+
+type RevokeOrgInviteParams struct {
+	OrgID uuid.UUID
+	ID    uuid.UUID
+}
+
+func (q *Queries) RevokeOrgInvite(ctx context.Context, arg RevokeOrgInviteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeOrgInvite, arg.OrgID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const revokeOrgInvitesByIssuer = `-- name: RevokeOrgInvitesByIssuer :exec
+UPDATE org_invites SET revoked_at = statement_timestamp()
+WHERE org_id = $1 AND created_by = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
+`
+
+type RevokeOrgInvitesByIssuerParams struct {
+	OrgID     uuid.UUID
+	CreatedBy uuid.UUID
+}
+
+func (q *Queries) RevokeOrgInvitesByIssuer(ctx context.Context, arg RevokeOrgInvitesByIssuerParams) error {
+	_, err := q.db.Exec(ctx, revokeOrgInvitesByIssuer, arg.OrgID, arg.CreatedBy)
+	return err
+}
+
+const shareOrganizationLock = `-- name: ShareOrganizationLock :one
+SELECT id FROM organizations WHERE id = $1 FOR SHARE
+`
+
+func (q *Queries) ShareOrganizationLock(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, shareOrganizationLock, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
+const updateOrgMemberRole = `-- name: UpdateOrgMemberRole :exec
+UPDATE org_memberships SET role = $3 WHERE org_id = $1 AND user_id = $2
+`
+
+type UpdateOrgMemberRoleParams struct {
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+	Role   string
+}
+
+func (q *Queries) UpdateOrgMemberRole(ctx context.Context, arg UpdateOrgMemberRoleParams) error {
+	_, err := q.db.Exec(ctx, updateOrgMemberRole, arg.OrgID, arg.UserID, arg.Role)
+	return err
 }
 
 const updateOrganizationName = `-- name: UpdateOrganizationName :one

@@ -48,8 +48,22 @@ func (h *handlers) tenancyProblem(ctx context.Context, err error) (int, api.Prob
 		status, code, message = http.StatusBadRequest, "invalid_version", "If-Match must contain one strong version ETag."
 	case errors.Is(err, tenancy.ErrVersionStale):
 		status, code, message = http.StatusPreconditionFailed, "stale_version", "The organization changed. Fetch it again before editing."
+	case errors.Is(err, tenancy.ErrInvalidRole):
+		status, code, message = http.StatusUnprocessableEntity, "invalid_role", "Choose a permitted organization role."
+	case errors.Is(err, tenancy.ErrLastOwner):
+		status, code, message = http.StatusConflict, "last_owner", "At least one active owner must remain."
+	case errors.Is(err, tenancy.ErrOpenInvite):
+		status, code, message = http.StatusConflict, "invite_exists", "An open invitation already exists for this email."
+	case errors.Is(err, tenancy.ErrAlreadyMember):
+		status, code, message = http.StatusConflict, "already_member", "This email already belongs to an organization member."
+	case errors.Is(err, tenancy.ErrInvalidInvite):
+		status, code, message = http.StatusBadRequest, "invalid_token", "This invitation is invalid, already used, or expired."
+	case errors.Is(err, identity.ErrInviteSignIn):
+		status, code, message = http.StatusConflict, "invite_sign_in_required", "Sign in with the invited account to accept this invitation."
+	case errors.Is(err, identity.ErrInviteCredentials):
+		status, code, message = http.StatusUnprocessableEntity, "invalid_invite_credentials", "Provide a display name and password to create an account. Send only the token when signed in."
 	default:
-		return 0, api.Problem{}
+		return h.identityProblem(ctx, err)
 	}
 	return status, h.prob(ctx, status, code, message)
 }
@@ -59,11 +73,7 @@ func (h *handlers) ListOrganizations(ctx context.Context, req api.ListOrganizati
 	if problem != nil {
 		return api.ListOrganizationsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	limit := int32(50)
-	if req.Params.Limit != nil {
-		limit = *req.Params.Limit
-	}
-	page, err := h.tenancy.ListOrganizations(ctx, p.UserID, req.Params.Cursor, limit)
+	page, err := h.tenancy.ListOrganizations(ctx, p.UserID, req.Params.Cursor, pageLimit(req.Params.Limit))
 	if code, problem := h.tenancyProblem(ctx, err); code != 0 {
 		return api.ListOrganizationsdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
@@ -126,4 +136,23 @@ func (h *handlers) UpdateOrganization(ctx context.Context, req api.UpdateOrganiz
 	return api.UpdateOrganization200JSONResponse{
 		Body: organizationValue(org), Headers: api.UpdateOrganization200ResponseHeaders{ETag: versionTag(org.Version)},
 	}, nil
+}
+
+func pageLimit(limit *int32) int32 {
+	if limit == nil {
+		return 50
+	}
+	return *limit
+}
+
+func (h *handlers) recentlySignedIn(ctx context.Context) (identity.Principal, *api.Problem, int) {
+	p, problem, status := h.signedIn(ctx)
+	if problem != nil {
+		return p, problem, status
+	}
+	if err := h.Identity.RequireRecentAuth(p); err != nil {
+		status, problem := h.tenancyProblem(ctx, err)
+		return p, &problem, status
+	}
+	return p, nil, 0
 }

@@ -60,19 +60,12 @@ type Service struct {
 func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
 
 func (s *Service) ListOrganizations(ctx context.Context, user uuid.UUID, cursor *string, limit int32) (OrganizationPage, error) {
-	var after uuid.UUID
-	if cursor != nil {
-		raw, err := base64.RawURLEncoding.Strict().DecodeString(*cursor)
-		if err != nil || len(raw) != len(after) || len(*cursor) != 22 {
-			return OrganizationPage{}, ErrInvalidPage
-		}
-		after = uuid.UUID(raw)
-	}
-	if limit < 1 || limit > 100 {
-		return OrganizationPage{}, ErrInvalidPage
+	after, err := pageStart(cursor, limit)
+	if err != nil {
+		return OrganizationPage{}, err
 	}
 	page := OrganizationPage{Items: make([]Organization, 0)}
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT set_config('atlas.user_id', $1, true)`, user.String()); err != nil {
 			return err
 		}
@@ -82,8 +75,7 @@ func (s *Service) ListOrganizations(ctx context.Context, user uuid.UUID, cursor 
 		}
 		if len(rows) > int(limit) {
 			rows = rows[:limit]
-			next := base64.RawURLEncoding.EncodeToString(rows[limit-1].ID[:])
-			page.NextCursor = &next
+			page.NextCursor = encodeCursor(rows[limit-1].ID)
 		}
 		for _, row := range rows {
 			page.Items = append(page.Items, Organization(row))
@@ -91,6 +83,28 @@ func (s *Service) ListOrganizations(ctx context.Context, user uuid.UUID, cursor 
 		return nil
 	})
 	return page, err
+}
+
+func pageStart(cursor *string, limit int32) (uuid.UUID, error) {
+	if limit < 1 || limit > 100 {
+		return uuid.Nil, ErrInvalidPage
+	}
+	if cursor == nil {
+		return uuid.Nil, nil
+	}
+	if len(*cursor) != 22 {
+		return uuid.Nil, ErrInvalidPage
+	}
+	raw, err := base64.RawURLEncoding.Strict().DecodeString(*cursor)
+	if err != nil || len(raw) != len(uuid.Nil) {
+		return uuid.Nil, ErrInvalidPage
+	}
+	return uuid.UUID(raw), nil
+}
+
+func encodeCursor(id uuid.UUID) *string {
+	value := base64.RawURLEncoding.EncodeToString(id[:])
+	return &value
 }
 
 func (s *Service) GetOrganization(ctx context.Context, user, org uuid.UUID) (Organization, error) {
@@ -162,32 +176,8 @@ func createOrganization(ctx context.Context, tx pgx.Tx, user uuid.UUID, meta Aud
 }
 
 func (s *Service) UpdateOrganization(ctx context.Context, user, org uuid.UUID, meta AuditMeta, name string, ifMatch *string) (Organization, error) {
-	if org == uuid.Nil {
-		return Organization{}, ErrNotFound
-	}
 	var result Organization
-	err := db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
-		q := sqlcdb.New(tx)
-		membership, err := getOrganization(ctx, q, user, org)
-		if err != nil {
-			return err
-		}
-		if !(access.Organization{Active: true, Role: access.OrgRole(membership.Role)}).CanManage() {
-			return ErrForbidden
-		}
-		// Access changes and org writes serialize on this row.
-		if _, err := q.LockOrganization(ctx, org); errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
-		} else if err != nil {
-			return err
-		}
-		current, err := getOrganization(ctx, q, user, org)
-		if err != nil {
-			return err
-		}
-		if !(access.Organization{Active: true, Role: access.OrgRole(current.Role)}).CanManage() {
-			return ErrForbidden
-		}
+	err := s.inManagedOrganization(ctx, user, org, true, func(q *sqlcdb.Queries, current Organization) error {
 		if err := checkVersion(ifMatch, current.Version); err != nil {
 			return err
 		}
@@ -204,6 +194,48 @@ func (s *Service) UpdateOrganization(ctx context.Context, user, org uuid.UUID, m
 		return record(ctx, q, user, meta, org, "organization.updated", "organization", org, row.Version)
 	})
 	return result, err
+}
+
+// The organization row serializes authorization changes and keeps list data and its ETag consistent.
+func (s *Service) inManagedOrganization(ctx context.Context, user, org uuid.UUID, write bool, fn func(*sqlcdb.Queries, Organization) error) error {
+	if org == uuid.Nil {
+		return ErrNotFound
+	}
+	return db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
+		q := sqlcdb.New(tx)
+		if _, err := managedOrganization(ctx, q, user, org); err != nil {
+			return err
+		}
+		lock := q.ShareOrganizationLock
+		if write {
+			lock = q.LockOrganization
+		}
+		if _, err := lock(ctx, org); errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		current, err := managedOrganization(ctx, q, user, org)
+		if err != nil {
+			return err
+		}
+		return fn(q, current)
+	})
+}
+
+func managedOrganization(ctx context.Context, q *sqlcdb.Queries, user, org uuid.UUID) (Organization, error) {
+	current, err := getOrganization(ctx, q, user, org)
+	if err != nil {
+		return Organization{}, err
+	}
+	if !current.policy().CanManage() {
+		return Organization{}, ErrForbidden
+	}
+	return current, nil
+}
+
+func (o Organization) policy() access.Organization {
+	return access.Organization{Active: true, Role: access.OrgRole(o.Role)}
 }
 
 func normalizeName(name string) (string, error) {

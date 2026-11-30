@@ -9,6 +9,7 @@ import (
 
 	"atlas/internal/db"
 	"atlas/internal/db/dbtest"
+	"atlas/internal/identity"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -113,5 +114,51 @@ func TestOrganizationAccessMigrationPreservesExistingProjects(t *testing.T) {
 	var count int
 	if err := d.App.QueryRow(ctx, `SELECT count(*) FROM projects`).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("unscoped runtime role saw %d projects: %v", count, err)
+	}
+}
+
+func TestOrganizationInviteMigrationPreservesPendingInstanceInvites(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := context.Background()
+	sqlDB := stdlib.OpenDBFromPool(d.Owner)
+	defer sqlDB.Close()
+	migrations, err := goose.NewProvider(goose.DialectPostgres, sqlDB, os.DirFS("migrations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := migrations.DownTo(ctx, 4); err != nil {
+		t.Fatal(err)
+	}
+
+	service := identity.New(d.App)
+	meta := identity.Meta{}
+	const password = "correct horse battery staple"
+	token, err := service.CreateSetupToken(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	setup, err := service.Setup(ctx, meta, token, "owner@example.com", "Owner", password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := service.Authenticate(ctx, setup.Secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	invite, err := service.CreateInvite(ctx, meta, owner, "legacy@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(ctx, d.Owner); err != nil {
+		t.Fatal(err)
+	}
+
+	legacy, err := service.RedeemInvite(ctx, meta, invite.Token, "Legacy Invitee", password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	if err := d.Owner.QueryRow(ctx, "SELECT count(*) FROM org_memberships WHERE user_id=$1", legacy.User.ID).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("instance-only invite produced %d memberships: %v", count, err)
 	}
 }

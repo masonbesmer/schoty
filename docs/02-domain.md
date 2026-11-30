@@ -7,7 +7,7 @@ This is a logical schema with normative constraints; Phase 1 turns it into execu
 |---|---|
 | instance_settings, users | singleton bootstrap state; user email normalized unique, display name, status; no plaintext passwords |
 | credentials, passkeys, totp_factors, recovery_codes, sessions, oidc_connections, oidc_identities | user/issuer/subject binding; hashed token/recovery data; encrypted TOTP; device-scoped sessions, expiry/revocation |
-| organizations, org_memberships, invites | org slug unique; membership role owner/admin/member/guest, unique org/user; invite token hash expiry and intended recipient; scoped invite grants |
+| organizations, org_memberships, invites, org_invites | org slug unique; membership role owner/admin/member/guest, unique org/user; invite token hash expiry and intended recipient; scoped invite grants |
 | teams, team_memberships | org, name/slug, team role lead/member, membership FK; guest grants explicit only |
 | projects, project_grants | org, owning_team_id, stable slug, current key, visibility, archived state; grants to user/team with role; unique org/key incl reserved historical prefixes |
 | project_counters | one row/project, monotonic bigint; increment under lock; never recycle numbers |

@@ -101,3 +101,9 @@ func (p Project) CanComment() bool {
 	role := p.role()
 	return !p.Archived && (role == Manager || role == Contributor || role == GuestCommenter)
 }
+
+// CanManageRole controls both the current and proposed role in a membership change.
+func (o Organization) CanManageRole(role OrgRole) bool {
+	return o.CanManage() && (role == Member || role == Guest ||
+		o.Role == Owner && (role == Owner || role == Admin))
+}
