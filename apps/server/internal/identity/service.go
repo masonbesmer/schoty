@@ -47,6 +47,7 @@ type Meta struct {
 
 type Service struct {
 	pool          *pgxpool.Pool
+	tenant        *tenancy.Service
 	q             *sqlcdb.Queries
 	now           func() time.Time
 	masterKey     []byte
@@ -70,7 +71,7 @@ func WithClock(now func() time.Time) Option { return func(s *Service) { s.now = 
 
 func New(pool *pgxpool.Pool, opts ...Option) *Service {
 	s := &Service{
-		pool: pool, q: sqlcdb.New(pool), now: time.Now,
+		pool: pool, q: sqlcdb.New(pool), now: time.Now, tenant: tenancy.New(pool),
 		loginIP:       NewLimiter(20, time.Minute),
 		loginPair:     NewLimiter(5, time.Minute),
 		loginAcct:     NewLimiter(100, 15*time.Minute),
@@ -86,11 +87,12 @@ func New(pool *pgxpool.Pool, opts ...Option) *Service {
 
 // Principal is the authenticated caller of a request.
 type Principal struct {
-	UserID     uuid.UUID
-	SessionID  uuid.UUID
-	MFAPending bool
-	RecentAuth time.Time
-	AuthMethod string // how the session was established (password, passkey, ...)
+	UserID          uuid.UUID
+	SessionID       uuid.UUID
+	MFAPending      bool
+	RecentAuth      time.Time
+	AuthMethod      string     // how the session was established (password, passkey, ...)
+	AccessExpiresAt *time.Time // present for a verified native access token
 }
 
 // SessionResult is returned to the HTTP layer, which sets the cookie.
@@ -199,7 +201,7 @@ func (s *Service) Setup(ctx context.Context, m Meta, token, email, name, passwor
 		if err := s.audit(ctx, q, m, &u.ID, "instance.setup", "user", u.ID.String(), nil); err != nil {
 			return err
 		}
-		return tenancy.Bootstrap(ctx, tx, u.ID, tenancy.AuditMeta{IP: m.IP, RequestID: m.RequestID})
+		return s.tenant.Bootstrap(ctx, tx, u.ID, tenancy.AuditMeta{IP: m.IP, RequestID: m.RequestID})
 	})
 	if err != nil {
 		if !errors.Is(err, ErrSetupDone) {

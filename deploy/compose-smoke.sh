@@ -39,4 +39,11 @@ items = json.load(sys.stdin)["items"]
 assert len(items) == 1 and items[0]["slug"] == "workspace" and items[0]["role"] == "owner"
 '
 test "$(dc exec -T db psql -U atlas_owner -d atlas -tAc "SELECT count(*) FROM projects WHERE key='START' AND visibility='private'")" = 1
+step "River dispatches the committed setup events"
+for _ in {1..20}; do
+  dispatches="$(dc exec -T db psql -U atlas_owner -d atlas -tAc "SELECT count(*) FROM outbox_dispatches")"
+  [ "$dispatches" = 3 ] && break
+  sleep 1
+done
+test "$dispatches" = 3
 step "compose-smoke: PASS"

@@ -12,3 +12,7 @@ Restore offline maintenance into empty target database/storage or explicitly con
 
 ## Upgrades and release
 Versioned images and migration history. Single migration lock, preflight version and space, recommend verified backup before upgrade, refuse unsupported jumps; prefer backward-compatible expand/contract migrations and document irreversible changes. Rollback supported via verified pre-upgrade restore when schema incompatible, not blind downgrade. No unattended auto-update by default. CI builds multiarch images, SBOM and dependency scan, tagged releases with checksums; publish only authorized repository. Export/import machine-readable versioned org dataset with attachments manifest and documented unsupported features; no credentials included in org export. MVP export foundation JSON/Markdown, later import adapters and migrations. Security policy, contributing docs and Apache 2.0 NOTICE and third-party licenses before public release.
+
+### Outbox dispatch
+
+`atlas serve` runs the two-worker River outbox queue using the app database role. It starts after migrations. Pending work survives restart, and failed work retries automatically up to 12 attempts. The durable replay index and the canonical outbox are PostgreSQL data. To investigate exhausted attempts, inspect `id`, `attempt`, and `attempted_at` on `river_job` rows with `kind = 'atlas_outbox_dispatch'` and `state = 'discarded'`. Preserve the outbox rows while investigating. Compose smoke checks that the serving process stages the setup events after a restart.

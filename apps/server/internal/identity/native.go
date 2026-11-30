@@ -211,5 +211,5 @@ func (s *Service) AuthenticateBearer(ctx context.Context, token string) (Princip
 	} else if err != nil {
 		return Principal{}, err
 	}
-	return Principal{UserID: row.UserID, SessionID: row.SessionID, RecentAuth: row.RecentAuthAt}, nil
+	return Principal{UserID: row.UserID, SessionID: row.SessionID, RecentAuth: row.RecentAuthAt, AccessExpiresAt: &row.AccessExpiresAt}, nil
 }

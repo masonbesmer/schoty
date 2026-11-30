@@ -1,0 +1,173 @@
+package outbox
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"atlas/internal/access"
+	"atlas/internal/db"
+	"atlas/internal/db/sqlcdb"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+const DeliveryBatchSize = 50
+
+var ErrDeliveryDenied = errors.New("outbox: delivery not authorized")
+
+// Recipient is established by the trusted transport after authenticating a
+// connection. Native connections also carry their verified access-token expiry.
+type Recipient struct {
+	UserID          uuid.UUID
+	SessionID       uuid.UUID
+	AccessExpiresAt *time.Time
+}
+
+// Event is the allowlisted metadata available for delivery. Raw outbox payloads
+// and both global database sequences remain internal.
+type Event struct {
+	ID           uuid.UUID
+	Type         string
+	ResourceType string
+	ResourceID   uuid.UUID
+	Version      *int64
+	OccurredAt   time.Time
+}
+
+type Delivery struct {
+	pool *pgxpool.Pool
+}
+
+func NewDelivery(pool *pgxpool.Pool) *Delivery { return &Delivery{pool: pool} }
+
+// Deliver hands off up to DeliveryBatchSize staged events. It holds shared
+// organization and identity locks through handoff, so revocation and delivery are
+// ordered. send must be synchronous, bounded, and must not re-enter the database.
+// A transport must call this at actual delivery, with no intermediary payload queue.
+//
+// The returned position (including skipped events) is for server-side use only.
+// After a sender failure it points before the failed handoff. A transport must bind
+// any external cursor to its authorized scope and deduplicate by Event.ID.
+func (d *Delivery) Deliver(ctx context.Context, org uuid.UUID, recipient Recipient, after int64, send func(context.Context, Event) error) (int64, error) {
+	if org == uuid.Nil || recipient.UserID == uuid.Nil || recipient.SessionID == uuid.Nil || after < 0 {
+		return after, ErrDeliveryDenied
+	}
+
+	position := after
+	err := db.InOrgTx(ctx, d.pool, org, func(tx pgx.Tx) error {
+		q := sqlcdb.New(tx)
+		member := sqlcdb.GetMyOrganizationParams{UserID: recipient.UserID, OrgID: org}
+		if _, err := q.GetMyOrganization(ctx, member); err != nil {
+			return missingDelivery(err)
+		}
+		if _, err := q.ShareOrganizationLock(ctx, org); err != nil {
+			return missingDelivery(err)
+		}
+		membership, err := q.GetMyOrganization(ctx, member)
+		if err != nil {
+			return missingDelivery(err)
+		}
+		policy := access.Organization{Active: true, Role: access.OrgRole(membership.Role)}
+		if !policy.CanRead() {
+			return ErrDeliveryDenied
+		}
+
+		session := sqlcdb.LockOutboxRecipientParams{UserID: recipient.UserID, SessionID: recipient.SessionID, AccessExpiresAt: recipient.AccessExpiresAt}
+		if _, err := q.LockOutboxRecipient(ctx, session); err != nil {
+			return missingDelivery(err)
+		}
+		rows, err := q.ListStagedOutboxEvents(ctx, sqlcdb.ListStagedOutboxEventsParams{OrgID: org, AfterPosition: after, PageSize: DeliveryBatchSize})
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			allowed, err := canDeliver(ctx, q, org, recipient.UserID, policy, row)
+			if err != nil {
+				return err
+			}
+			if allowed {
+				// An idle or absolute deadline can elapse even while row locks are held.
+				if _, err := q.LockOutboxRecipient(ctx, session); err != nil {
+					return missingDelivery(err)
+				}
+				if err := send(ctx, deliveryEvent(org, row)); err != nil {
+					return err
+				}
+			}
+			position = row.Position
+		}
+		return nil
+	})
+	return position, err
+}
+
+func deliveryEvent(org uuid.UUID, row sqlcdb.ListStagedOutboxEventsRow) Event {
+	event := Event{ID: row.EventID, Type: row.Type, ResourceType: row.ResourceType,
+		ResourceID: row.ResourceID, Version: row.Version, OccurredAt: row.OccurredAt}
+	// These events invalidate organization collections. The underlying user
+	// might already have left, and invite identifiers are unnecessary.
+	if row.ResourceType == "organization_invite" || row.ResourceType == "organization_membership" {
+		event.ResourceType, event.ResourceID = "organization", org
+	}
+	return event
+}
+
+func missingDelivery(err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrDeliveryDenied
+	}
+	return err
+}
+
+func canDeliver(ctx context.Context, q *sqlcdb.Queries, org, user uuid.UUID, current access.Organization, event sqlcdb.ListStagedOutboxEventsRow) (bool, error) {
+	switch event.Type {
+	case "organization.created", "organization.updated":
+		return event.ResourceType == "organization" && event.ResourceID == org, nil
+	case "organization.member_added", "organization.member_removed", "organization.member_role_changed":
+		return event.ResourceType == "organization_membership" && current.CanManage(), nil
+	case "organization.invite_created", "organization.invite_revoked", "organization.invite_redeemed":
+		return event.ResourceType == "organization_invite" && current.CanManage(), nil
+	case "team.created", "team.updated", "team.member_set", "team.member_removed":
+		if event.ResourceType != "team" {
+			return false, nil
+		}
+		policy := access.Team{Organization: current}
+		if !policy.CanRead() {
+			return false, nil
+		}
+		if _, err := q.GetTeam(ctx, sqlcdb.GetTeamParams{OrgID: org, ID: event.ResourceID}); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return false, nil
+			}
+			return false, err
+		}
+		if event.Type == "team.created" || event.Type == "team.updated" {
+			return true, nil
+		}
+		role, err := q.GetTeamRole(ctx, sqlcdb.GetTeamRoleParams{OrgID: org, TeamID: event.ResourceID, UserID: user})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return false, err
+		}
+		policy.Role = role
+		return policy.CanReadRoster(), nil
+	case "project.created", "project.updated", "project.archived", "project.restored", "project.grant_created", "project.grant_revoked":
+		if event.ResourceType != "project" {
+			return false, nil
+		}
+		rows, err := q.ListProjectAccess(ctx, sqlcdb.ListProjectAccessParams{OrgID: org, ActorID: user,
+			ProjectID: &event.ResourceID, IncludeArchived: true, PageSize: 1})
+		if err != nil || len(rows) == 0 {
+			return false, err
+		}
+		policy := access.ProjectFromRow(rows[0], current)
+		if event.Type == "project.grant_created" || event.Type == "project.grant_revoked" {
+			return policy.CanAdminister(), nil
+		}
+		return policy.CanRead(), nil
+	default:
+		return false, nil
+	}
+}

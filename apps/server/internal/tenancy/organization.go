@@ -14,6 +14,7 @@ import (
 	"atlas/internal/access"
 	"atlas/internal/db"
 	"atlas/internal/db/sqlcdb"
+	"atlas/internal/outbox"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -54,10 +55,23 @@ type OrganizationPage struct {
 }
 
 type Service struct {
-	pool *pgxpool.Pool
+	pool   *pgxpool.Pool
+	writer *outbox.Writer
 }
 
-func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
+func New(pool *pgxpool.Pool) *Service {
+	return &Service{pool: pool, writer: outbox.NewWriter()}
+}
+
+type tenantTx struct {
+	*sqlcdb.Queries
+	tx     pgx.Tx
+	writer *outbox.Writer
+}
+
+func (s *Service) tenantTx(tx pgx.Tx) *tenantTx {
+	return &tenantTx{Queries: sqlcdb.New(tx), tx: tx, writer: s.writer}
+}
 
 func (s *Service) ListOrganizations(ctx context.Context, user uuid.UUID, cursor *string, limit int32) (OrganizationPage, error) {
 	after, err := pageStart(cursor, limit)
@@ -69,7 +83,7 @@ func (s *Service) ListOrganizations(ctx context.Context, user uuid.UUID, cursor 
 		if _, err := tx.Exec(ctx, `SELECT set_config('atlas.user_id', $1, true)`, user.String()); err != nil {
 			return err
 		}
-		rows, err := sqlcdb.New(tx).ListMyOrganizations(ctx, sqlcdb.ListMyOrganizationsParams{UserID: user, AfterID: after, PageSize: limit + 1})
+		rows, err := s.tenantTx(tx).ListMyOrganizations(ctx, sqlcdb.ListMyOrganizationsParams{UserID: user, AfterID: after, PageSize: limit + 1})
 		if err != nil {
 			return err
 		}
@@ -114,13 +128,13 @@ func (s *Service) GetOrganization(ctx context.Context, user, org uuid.UUID) (Org
 	var result Organization
 	err := db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
 		var err error
-		result, err = getOrganization(ctx, sqlcdb.New(tx), user, org)
+		result, err = getOrganization(ctx, s.tenantTx(tx), user, org)
 		return err
 	})
 	return result, err
 }
 
-func getOrganization(ctx context.Context, q *sqlcdb.Queries, user, org uuid.UUID) (Organization, error) {
+func getOrganization(ctx context.Context, q *tenantTx, user, org uuid.UUID) (Organization, error) {
 	row, err := q.GetMyOrganization(ctx, sqlcdb.GetMyOrganizationParams{OrgID: org, UserID: user})
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrNotFound
@@ -131,20 +145,20 @@ func getOrganization(ctx context.Context, q *sqlcdb.Queries, user, org uuid.UUID
 func (s *Service) CreateOrganization(ctx context.Context, user uuid.UUID, meta AuditMeta, slug, name string) (Organization, error) {
 	var result Organization
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		q := sqlcdb.New(tx)
+		q := s.tenantTx(tx)
 		if _, err := q.LockInstanceAdministrator(ctx, user); errors.Is(err, pgx.ErrNoRows) {
 			return ErrForbidden
 		} else if err != nil {
 			return err
 		}
 		var err error
-		result, err = createOrganization(ctx, tx, user, meta, slug, name)
+		result, err = s.createOrganization(ctx, tx, user, meta, slug, name)
 		return err
 	})
 	return result, err
 }
 
-func createOrganization(ctx context.Context, tx pgx.Tx, user uuid.UUID, meta AuditMeta, slug, name string) (Organization, error) {
+func (s *Service) createOrganization(ctx context.Context, tx pgx.Tx, user uuid.UUID, meta AuditMeta, slug, name string) (Organization, error) {
 	if !slugPattern.MatchString(slug) {
 		return Organization{}, ErrInvalidSlug
 	}
@@ -159,7 +173,7 @@ func createOrganization(ctx context.Context, tx pgx.Tx, user uuid.UUID, meta Aud
 	if err := db.ScopeOrg(ctx, tx, org); err != nil {
 		return Organization{}, err
 	}
-	q := sqlcdb.New(tx)
+	q := s.tenantTx(tx)
 	row, err := q.CreateOrganization(ctx, sqlcdb.CreateOrganizationParams{ID: org, Slug: slug, Name: name})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "organizations_slug_key" {
@@ -177,7 +191,7 @@ func createOrganization(ctx context.Context, tx pgx.Tx, user uuid.UUID, meta Aud
 
 func (s *Service) UpdateOrganization(ctx context.Context, user, org uuid.UUID, meta AuditMeta, name string, ifMatch *string) (Organization, error) {
 	var result Organization
-	err := s.inManagedOrganization(ctx, user, org, true, func(q *sqlcdb.Queries, current Organization) error {
+	err := s.inManagedOrganization(ctx, user, org, true, func(q *tenantTx, current Organization) error {
 		if err := checkVersion(ifMatch, current.Version); err != nil {
 			return err
 		}
@@ -196,21 +210,21 @@ func (s *Service) UpdateOrganization(ctx context.Context, user, org uuid.UUID, m
 	return result, err
 }
 
-func (s *Service) inManagedOrganization(ctx context.Context, user, org uuid.UUID, write bool, fn func(*sqlcdb.Queries, Organization) error) error {
+func (s *Service) inManagedOrganization(ctx context.Context, user, org uuid.UUID, write bool, fn func(*tenantTx, Organization) error) error {
 	return s.inOrganization(ctx, user, org, write, managedOrganization, fn)
 }
 
 // The organization row serializes access changes with resource administration and
 // keeps paged reads and their version tags consistent.
 func (s *Service) inOrganization(ctx context.Context, user, org uuid.UUID, write bool,
-	authorize func(context.Context, *sqlcdb.Queries, uuid.UUID, uuid.UUID) (Organization, error),
-	fn func(*sqlcdb.Queries, Organization) error,
+	authorize func(context.Context, *tenantTx, uuid.UUID, uuid.UUID) (Organization, error),
+	fn func(*tenantTx, Organization) error,
 ) error {
 	if org == uuid.Nil {
 		return ErrNotFound
 	}
 	return db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
-		q := sqlcdb.New(tx)
+		q := s.tenantTx(tx)
 		if _, err := authorize(ctx, q, user, org); err != nil {
 			return err
 		}
@@ -231,7 +245,7 @@ func (s *Service) inOrganization(ctx context.Context, user, org uuid.UUID, write
 	})
 }
 
-func managedOrganization(ctx context.Context, q *sqlcdb.Queries, user, org uuid.UUID) (Organization, error) {
+func managedOrganization(ctx context.Context, q *tenantTx, user, org uuid.UUID) (Organization, error) {
 	current, err := getOrganization(ctx, q, user, org)
 	if err != nil {
 		return Organization{}, err
@@ -272,7 +286,7 @@ func checkVersion(tag *string, version int64) error {
 	return nil
 }
 
-func record(ctx context.Context, q *sqlcdb.Queries, user uuid.UUID, meta AuditMeta, org uuid.UUID, action, resource string, id uuid.UUID, version int64) error {
+func record(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMeta, org uuid.UUID, action, resource string, id uuid.UUID, version int64) error {
 	target := id.String()
 	row := sqlcdb.InsertAuditParams{ActorUserID: &user, OrgID: &org, Action: action, TargetType: &resource, TargetID: &target, Details: []byte("{}")}
 	if meta.IP.IsValid() {
@@ -284,5 +298,5 @@ func record(ctx context.Context, q *sqlcdb.Queries, user uuid.UUID, meta AuditMe
 	if err := q.InsertAudit(ctx, row); err != nil {
 		return err
 	}
-	return q.AppendTenantEvent(ctx, sqlcdb.AppendTenantEventParams{OrgID: org, Type: action, ResourceType: resource, ResourceID: id, Version: &version})
+	return q.writer.Append(ctx, q.tx, sqlcdb.AppendTenantEventParams{OrgID: org, Type: action, ResourceType: resource, ResourceID: id, Version: &version})
 }

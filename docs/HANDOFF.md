@@ -1,4 +1,4 @@
-# Agent handoff — P1-3 team and project administration (2026-11-30)
+# Agent handoff — P1-4 outbox dispatch (2026-11-30)
 
 You are picking up the Atlas build as lead implementation agent. This file tells you where things stand, how to verify it, how the code is organised, and exactly what to do next. It does not replace the spec: `AGENTS.md` and `docs/00`–`12` are authoritative, `docs/STATUS.md` is the evidence ledger, `docs/adr/` records every decision taken so far.
 
@@ -6,14 +6,14 @@ You are picking up the Atlas build as lead implementation agent. This file tells
 1. `AGENTS.md` — operating rules (no fabricated results, no push/sign/publish without operator authorization, ADR for security/schema/contract changes).
 2. This file.
 3. `docs/STATUS.md` — task log with commands and outcomes; G0 evaluation table.
-4. `docs/adr/0001`–`0011` — pins and decisions you must stay consistent with.
+4. `docs/adr/0001`–`0012` — pins and decisions you must stay consistent with.
 5. `docs/10-implementation.md` (Phase 1 table) and `docs/11-acceptance.md` (M01–M20).
 6. For P1-3 specifically: `docs/03-security.md` (role table), `docs/02-domain.md` (entity catalog: organizations, org_memberships, teams, team_memberships, projects, project_grants).
 
 ## 2. Where things stand
 - The current implementation is on local branch `codex/p1-3-tenancy`, based on `main` at `a556be9`. No remote is configured and CI (`.github/workflows/ci.yml`) has never run.
 - Phases done: Phase 0 proofs (with blockers below), **P1-1** (server, Compose, ops) and **P1-2** (identity, API level).
-- Gate status: G0 blocked on a real OIDC provider and live GitHub. G1 is in progress. P1-3 has the organization, team, project, membership, and grant APIs. P1-4 and P1-5 follow.
+- Gate status: G0 blocked on a real OIDC provider and live GitHub. G1 is in progress. P1-3 has the organization, team, project, membership, and grant APIs. P1-4 outbox dispatch is in place. P1-5 client flows are next.
 
 | Area | State | Evidence |
 |---|---|---|
@@ -27,6 +27,7 @@ You are picking up the Atlas build as lead implementation agent. This file tells
 | Org access foundation | Membership schema and scoped discovery, organization API, policy matrix, first workspace/team/private project at setup | ADR 0009, STATUS P1-3A |
 | Organization membership and invitations | Scoped issuance, listing, revocation, same-account redemption, versioned role changes, removal, and last-owner protection | ADR 0010, STATUS P1-3B |
 | Team and project administration | Team rosters, scoped grants, project archive and restore, and the P1-3 two-org policy matrix | ADR 0011, STATUS P1-3C |
+| Outbox dispatch and internal delivery | Transactional River enqueue, durable deduplication, and session and resource rechecks | ADR 0012, STATUS P1-4 |
 | Web UI | Only a readiness page | P1-5 |
 | iOS sign-in against product server | **Not done**; app still targets `authpoc` endpoints | P1-5 / P4-1 |
 
@@ -41,7 +42,7 @@ make test-integration          # real PostgreSQL 18 in disposable compose projec
 make compose-smoke             # fresh install of the 2 services, ~2–4 min
 make test-ios                  # optional, macOS: regen-diff + device/sim build + tests on "iPhone Duo" simulator
 ```
-See STATUS P1-3C for the latest results. `make test-e2e` and `make test-restore` still exit 1 with their owning task IDs. Release verification requires both even though the current `make verify` target omits them.
+See STATUS P1-4 for the latest results. `make test-e2e` and `make test-restore` still exit 1 with their owning task IDs. Release verification requires both even though the current `make verify` target omits them.
 
 ## 4. Code map
 ```
@@ -58,6 +59,7 @@ apps/server/
   internal/httpserver/               router, middleware (request id, log, recover, CSRF/Origin, auth), handlers
   internal/identity/                 all account/session/MFA/passkey/native/OIDC logic + audit
   internal/access/                   pure organization and project permission decisions
+  internal/outbox/                   transactional River writer, dispatcher, and authorized delivery
   internal/tenancy/                  organization and membership services, scoped invitations, tenant audit/outbox writes, bootstrap
   internal/rank/                     fractional rank keys
   internal/git/github/               webhook verify + normalize (fixtures only so far)
@@ -88,10 +90,10 @@ Security invariants already relied on (keep them true):
 ### P1-3 checkpoint
 The organization, team, project, membership, and grant APIs pass the P1-3 two-org permission matrix. Use the project policy for future issue, search, attachment, and replay endpoints. Issue key aliases and cross-project issue references belong to Phase 2. Access administration screens belong to P3-3.
 
-### P1-4 — audit/outbox/jobs foundation (next)
-River is chosen (ADR 0004). Build the outbox dispatcher worker (per-org RLS scope or dedicated role — decide in an ADR), retry/dedup, and permission re-check on delivery. `audit_events` exists (append-only) from P1-2.
+### P1-4 checkpoint
+`outbox.Writer.Append` is the write path for tenant outbox rows. It inserts the River job inside the mutation transaction. `outbox.Delivery.Deliver` is the internal authorization boundary for replay. P3-4 must use it at actual handoff and keep external cursors opaque and bound to their authorized scope. See ADR 0012.
 
-### P1-5 — web auth/app shell and iOS account/server switch
+### P1-5 — web auth/app shell and iOS account/server switch (next)
 - Web pages the API already redirects to: `/login` (password → `/login?mfa=1` TOTP/recovery, passkey button when `/instance.passkeysAvailable`, SSO button when `oidcProvider`, show `?error=` codes from OIDC), `/setup`, `/invite/<token>`, `/reset/<token>`, and **`/authorize` consent page** (shows app + account, POSTs `POST /api/v1/auth/authorize`, then navigates to `redirectTo`). Without the consent page the native flow cannot complete.
 - iOS: replace `Sources/Health/NativeSignIn.swift` authpoc calls with `/api/v1/auth/authorize` + JSON `/api/v1/auth/token` (`grantType`), Keychain storage per server/account, refresh handling, bearer middleware on the generated client; then delete `cmd/authpoc`.
 - Re-run the on-device passkey/consent flow (see §8) as evidence.

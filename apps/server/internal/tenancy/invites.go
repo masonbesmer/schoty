@@ -32,7 +32,7 @@ func (s *Service) ListOrganizationInvites(ctx context.Context, actor, org uuid.U
 		return InvitePage{}, err
 	}
 	var page InvitePage
-	err = s.inManagedOrganization(ctx, actor, org, false, func(q *sqlcdb.Queries, _ Organization) error {
+	err = s.inManagedOrganization(ctx, actor, org, false, func(q *tenantTx, _ Organization) error {
 		rows, err := q.ListOpenOrgInvites(ctx, sqlcdb.ListOpenOrgInvitesParams{OrgID: org, AfterID: after, PageSize: limit + 1})
 		if err != nil {
 			return err
@@ -53,7 +53,7 @@ func (s *Service) ListOrganizationInvites(ctx context.Context, actor, org uuid.U
 func (s *Service) CreateOrganizationInvite(ctx context.Context, params sqlcdb.InsertOrgInviteParams, meta AuditMeta) (Invite, error) {
 	var result Invite
 	org, issuer := params.OrgID, params.CreatedBy
-	err := s.inManagedOrganization(ctx, issuer, org, true, func(q *sqlcdb.Queries, current Organization) error {
+	err := s.inManagedOrganization(ctx, issuer, org, true, func(q *tenantTx, current Organization) error {
 		role := access.OrgRole(params.Role)
 		if role != access.Admin && role != access.Member && role != access.Guest {
 			return ErrInvalidRole
@@ -86,7 +86,7 @@ func (s *Service) CreateOrganizationInvite(ctx context.Context, params sqlcdb.In
 }
 
 func (s *Service) RevokeOrganizationInvite(ctx context.Context, actor, org, invite uuid.UUID, meta AuditMeta) error {
-	return s.inManagedOrganization(ctx, actor, org, true, func(q *sqlcdb.Queries, current Organization) error {
+	return s.inManagedOrganization(ctx, actor, org, true, func(q *tenantTx, current Organization) error {
 		role, err := q.GetOpenOrgInviteByID(ctx, sqlcdb.GetOpenOrgInviteByIDParams{OrgID: org, ID: invite})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
@@ -116,7 +116,7 @@ func (s *Service) RedeemOrganizationInvite(ctx context.Context, org uuid.UUID, h
 	}
 	var role string
 	err := db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
-		q := sqlcdb.New(tx)
+		q := s.tenantTx(tx)
 		params := sqlcdb.GetOpenOrgInviteByHashParams{OrgID: org, TokenHash: hash}
 		// Require a matching secret before locking an organization on behalf of an anonymous caller.
 		if _, err := q.GetOpenOrgInviteByHash(ctx, params); errors.Is(err, pgx.ErrNoRows) {
@@ -151,7 +151,7 @@ func (s *Service) RedeemOrganizationInvite(ctx context.Context, org uuid.UUID, h
 		if member {
 			return ErrInvalidInvite
 		}
-		user, err := resolve(q, invite.EmailNormalized)
+		user, err := resolve(q.Queries, invite.EmailNormalized)
 		if err != nil {
 			return err
 		}

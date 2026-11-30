@@ -29,7 +29,7 @@ func (s *Service) ListProjectGrants(ctx context.Context, actor, org, project uui
 		return GrantPage{}, err
 	}
 	var result GrantPage
-	err = s.inProject(ctx, actor, org, project, false, func(q *sqlcdb.Queries, current Project) error {
+	err = s.inProject(ctx, actor, org, project, false, func(q *tenantTx, current Project) error {
 		if !current.Policy.CanAdminister() {
 			return ErrForbidden
 		}
@@ -51,7 +51,7 @@ func (s *Service) CreateProjectGrant(ctx context.Context, actor uuid.UUID, input
 	var result sqlcdb.ProjectGrant
 	var version int64
 	org, project := input.OrgID, input.ProjectID
-	err := s.inProject(ctx, actor, org, project, true, func(q *sqlcdb.Queries, current Project) error {
+	err := s.inProject(ctx, actor, org, project, true, func(q *tenantTx, current Project) error {
 		if err := manageProject(current, tag); err != nil {
 			return err
 		}
@@ -82,7 +82,7 @@ func (s *Service) CreateProjectGrant(ctx context.Context, actor uuid.UUID, input
 
 func (s *Service) RevokeProjectGrant(ctx context.Context, actor, org, project, grant uuid.UUID, meta AuditMeta, tag *string) (int64, error) {
 	var version int64
-	err := s.inProject(ctx, actor, org, project, true, func(q *sqlcdb.Queries, current Project) error {
+	err := s.inProject(ctx, actor, org, project, true, func(q *tenantTx, current Project) error {
 		if err := manageProject(current, tag); err != nil {
 			return err
 		}
@@ -99,7 +99,7 @@ func (s *Service) RevokeProjectGrant(ctx context.Context, actor, org, project, g
 	return version, err
 }
 
-func validateGrantTarget(ctx context.Context, q *sqlcdb.Queries, input sqlcdb.InsertProjectGrantParams, role access.ProjectRole) error {
+func validateGrantTarget(ctx context.Context, q *tenantTx, input sqlcdb.InsertProjectGrantParams, role access.ProjectRole) error {
 	if input.TeamID != nil {
 		_, err := getTeam(ctx, q, input.OrgID, *input.TeamID)
 		return err
@@ -117,7 +117,7 @@ func validateGrantTarget(ctx context.Context, q *sqlcdb.Queries, input sqlcdb.In
 	return nil
 }
 
-func recordGrantChange(ctx context.Context, q *sqlcdb.Queries, actor uuid.UUID, meta AuditMeta, org, project uuid.UUID, action string) (int64, error) {
+func recordGrantChange(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, org, project uuid.UUID, action string) (int64, error) {
 	version, err := q.BumpProjectVersion(ctx, sqlcdb.BumpProjectVersionParams{OrgID: org, ID: project})
 	if err != nil {
 		return 0, err

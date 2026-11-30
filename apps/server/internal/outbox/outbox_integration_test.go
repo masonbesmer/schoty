@@ -1,0 +1,358 @@
+//go:build integration
+
+package outbox_test
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"atlas/internal/db"
+	"atlas/internal/db/dbtest"
+	"atlas/internal/db/sqlcdb"
+	"atlas/internal/identity"
+	"atlas/internal/outbox"
+	"atlas/internal/tenancy"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+)
+
+const testPassword = "correct horse battery staple"
+const jobKind = "atlas_outbox_dispatch"
+
+func check(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func runQueue(t *testing.T, d *dbtest.DB) {
+	t.Helper()
+	queue, err := outbox.NewQueue(d.App, slog.New(slog.DiscardHandler))
+	check(t, err)
+	check(t, queue.Start(t.Context()))
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := queue.Stop(ctx); err != nil {
+			t.Error(err)
+		}
+	})
+}
+
+func waitFor(t *testing.T, detail string, condition func() bool) {
+	t.Helper()
+	ticker := time.NewTicker(25 * time.Millisecond)
+	defer ticker.Stop()
+	timeout := time.NewTimer(40 * time.Second)
+	defer timeout.Stop()
+	for {
+		if condition() {
+			return
+		}
+		select {
+		case <-ticker.C:
+		case <-timeout.C:
+			t.Fatalf("timed out waiting for %s", detail)
+		}
+	}
+}
+
+func staged(t *testing.T, d *dbtest.DB, want int) {
+	t.Helper()
+	waitFor(t, "committed outbox events to stage", func() bool {
+		var count int
+		check(t, d.Owner.QueryRow(t.Context(), "SELECT count(*) FROM outbox_dispatches").Scan(&count))
+		return count == want
+	})
+}
+
+type workspace struct {
+	owner   identity.Principal
+	org     uuid.UUID
+	project uuid.UUID
+}
+
+func bootstrap(t *testing.T, d *dbtest.DB, ids *identity.Service) workspace {
+	t.Helper()
+	token, err := ids.CreateSetupToken(t.Context())
+	check(t, err)
+	res, err := ids.Setup(t.Context(), identity.Meta{}, token, "owner@example.test", "Owner", testPassword)
+	check(t, err)
+	principal, err := ids.Authenticate(t.Context(), res.Secret)
+	check(t, err)
+	var org, project uuid.UUID
+	check(t, d.Owner.QueryRow(t.Context(), `SELECT p.org_id, p.id FROM projects p WHERE p.slug = 'starter'`).Scan(&org, &project))
+	return workspace{owner: principal, org: org, project: project}
+}
+
+func recipient(p identity.Principal) outbox.Recipient {
+	return outbox.Recipient{UserID: p.UserID, SessionID: p.SessionID, AccessExpiresAt: p.AccessExpiresAt}
+}
+
+func TestOutboxProductionWriteRollsBackWithRiverJob(t *testing.T) {
+	d := dbtest.New(t)
+	ids := identity.New(d.App)
+	ctx := t.Context()
+	token, err := ids.CreateSetupToken(ctx)
+	check(t, err)
+	check(t, exec(ctx, d, `ALTER TABLE river_job ADD CONSTRAINT reject_dispatch_test CHECK (kind <> 'atlas_outbox_dispatch')`))
+	_, err = ids.Setup(ctx, identity.Meta{}, token, "owner@example.test", "Owner", testPassword)
+	if err == nil {
+		t.Fatal("setup succeeded when its dispatch enqueue failed")
+	}
+	var users, orgs, scopedAudit, events, jobs, deliveries int
+	check(t, d.Owner.QueryRow(ctx, `SELECT
+		(SELECT count(*) FROM users), (SELECT count(*) FROM organizations),
+		(SELECT count(*) FROM audit_events WHERE org_id IS NOT NULL),
+		(SELECT count(*) FROM outbox_events), (SELECT count(*) FROM river_job),
+		(SELECT count(*) FROM outbox_dispatches)`).Scan(&users, &orgs, &scopedAudit, &events, &jobs, &deliveries))
+	if users+orgs+scopedAudit+events+jobs+deliveries != 0 {
+		t.Fatalf("partial commit: users=%d orgs=%d scoped audit=%d events=%d jobs=%d dispatches=%d", users, orgs, scopedAudit, events, jobs, deliveries)
+	}
+	check(t, exec(ctx, d, `ALTER TABLE river_job DROP CONSTRAINT reject_dispatch_test`))
+	_, err = ids.Setup(ctx, identity.Meta{}, token, "owner@example.test", "Owner", testPassword)
+	check(t, err)
+	check(t, d.Owner.QueryRow(ctx, "SELECT count(*) FROM river_job WHERE kind=$1", jobKind).Scan(&jobs))
+	if jobs != 3 {
+		t.Fatalf("guarded setup queued %d jobs, want three", jobs)
+	}
+	runQueue(t, d)
+	staged(t, d, 3)
+}
+
+func exec(ctx context.Context, d *dbtest.DB, sql string, args ...any) error {
+	_, err := d.Owner.Exec(ctx, sql, args...)
+	return err
+}
+
+type jobCoordinates struct {
+	OrgID uuid.UUID `json:"org_id"`
+	Seq   int64     `json:"seq"`
+}
+
+func (jobCoordinates) Kind() string { return jobKind }
+
+func appendProjectEvent(t *testing.T, d *dbtest.DB, org, project uuid.UUID, version int64) (int64, uuid.UUID) {
+	t.Helper()
+	ctx := t.Context()
+	writer := outbox.NewWriter()
+	check(t, db.InOrgTx(ctx, d.App, org, func(tx pgx.Tx) error {
+		return writer.Append(ctx, tx, sqlcdb.AppendTenantEventParams{OrgID: org, Type: "project.updated",
+			ResourceType: "project", ResourceID: project, Version: &version})
+	}))
+	var seq int64
+	var id uuid.UUID
+	check(t, d.Owner.QueryRow(ctx, `SELECT seq, event_id FROM outbox_events WHERE org_id=$1 AND resource_id=$2
+		AND type='project.updated' AND version=$3`, org, project, version).Scan(&seq, &id))
+	return seq, id
+}
+
+func TestOutboxRiverRetryDeduplicatesAndDoesNotSkipLateEvent(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := t.Context()
+	ws := bootstrap(t, d, identity.New(d.App))
+	earlySeq, earlyID := appendProjectEvent(t, d, ws.org, ws.project, 2)
+	_, laterID := appendProjectEvent(t, d, ws.org, ws.project, 3)
+	// PostgreSQL fails just one dispatch. The River job must transition to retryable
+	// and recover automatically once the staging write can succeed.
+	check(t, exec(ctx, d, fmt.Sprintf("ALTER TABLE outbox_dispatches ADD CONSTRAINT block_early_test CHECK (event_seq <> %d)", earlySeq)))
+	runQueue(t, d)
+	var attempt int
+	waitFor(t, "failed River attempt and a later committed event", func() bool {
+		var state string
+		var otherDispatches int
+		check(t, d.Owner.QueryRow(ctx, `SELECT state::text, attempt,
+			(SELECT count(*) FROM outbox_dispatches)
+			FROM river_job WHERE kind=$1 AND (args->>'seq')::bigint=$2`, jobKind, earlySeq).Scan(&state, &attempt, &otherDispatches))
+		return attempt >= 1 && state == "retryable" && otherDispatches == 4
+	})
+	pos, events, err := collect(t, d, ws.org, recipient(ws.owner), 0)
+	check(t, err)
+	if !containsID(events, laterID) || containsID(events, earlyID) {
+		t.Fatal("later job must be visible while earlier job awaits retry")
+	}
+	check(t, exec(ctx, d, "ALTER TABLE outbox_dispatches DROP CONSTRAINT block_early_test"))
+	waitFor(t, "River to retry and complete the failed job", func() bool {
+		var state string
+		check(t, d.Owner.QueryRow(ctx, `SELECT state::text, attempt FROM river_job WHERE kind=$1 AND (args->>'seq')::bigint=$2`,
+			jobKind, earlySeq).Scan(&state, &attempt))
+		return state == "completed" && attempt > 1
+	})
+
+	// Simulate a repeat queue delivery beyond the queue's insert-time uniqueness.
+	producer, err := river.NewClient(riverpgxv5.New(d.App), &river.Config{})
+	check(t, err)
+	repeat, err := producer.Insert(ctx, jobCoordinates{OrgID: ws.org, Seq: earlySeq}, &river.InsertOpts{Queue: "outbox"})
+	check(t, err)
+	var foreign uuid.UUID
+	check(t, d.Owner.QueryRow(ctx, "INSERT INTO organizations (slug,name) VALUES ('foreign-org','Foreign') RETURNING id").Scan(&foreign))
+	wrongOrg, err := producer.Insert(ctx, jobCoordinates{OrgID: foreign, Seq: earlySeq}, &river.InsertOpts{Queue: "outbox"})
+	check(t, err)
+	waitFor(t, "repeat and mismatched-tenant jobs to complete", func() bool {
+		var complete int
+		check(t, d.Owner.QueryRow(ctx, "SELECT count(*) FROM river_job WHERE id IN ($1,$2) AND state='completed'", repeat.Job.ID, wrongOrg.Job.ID).Scan(&complete))
+		return complete == 2
+	})
+	_, late, err := collect(t, d, ws.org, recipient(ws.owner), pos)
+	check(t, err)
+	if len(late) != 1 || late[0].ID != earlyID {
+		t.Fatal("resuming after the later job must return the late retry exactly once")
+	}
+	var count, foreignCount, unscoped int
+	check(t, d.Owner.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE org_id=$2)
+		FROM outbox_dispatches WHERE event_seq=$1`, earlySeq, foreign).Scan(&count, &foreignCount))
+	check(t, d.App.QueryRow(ctx, "SELECT count(*) FROM outbox_dispatches").Scan(&unscoped))
+	if count != 1 || foreignCount != 0 || unscoped != 0 {
+		t.Fatalf("dispatch scope or deduplication failed: count=%d foreign=%d unscoped=%d", count, foreignCount, unscoped)
+	}
+}
+
+func collect(t *testing.T, d *dbtest.DB, org uuid.UUID, target outbox.Recipient, after int64) (int64, []outbox.Event, error) {
+	t.Helper()
+	var events []outbox.Event
+	position, err := outbox.NewDelivery(d.App).Deliver(t.Context(), org, target, after, func(_ context.Context, event outbox.Event) error {
+		events = append(events, event)
+		return nil
+	})
+	return position, events, err
+}
+
+func containsID(events []outbox.Event, id uuid.UUID) bool {
+	return slices.ContainsFunc(events, func(event outbox.Event) bool { return event.ID == id })
+}
+
+func TestOutboxDeliveryRechecksGrantMembershipAndSession(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := t.Context()
+	ids := identity.New(d.App)
+	ws := bootstrap(t, d, ids)
+	service := tenancy.New(d.App)
+	meta := tenancy.AuditMeta{}
+	_, token, err := ids.CreateOrganizationInvite(ctx, identity.Meta{}, ws.owner, ws.org, "viewer@example.test", "member")
+	check(t, err)
+	name, pw := "Viewer", testPassword
+	session, _, err := ids.RedeemOrganizationInvite(ctx, identity.Meta{}, nil, ws.org, token, &name, &pw)
+	check(t, err)
+	viewer, err := ids.Authenticate(ctx, session.Secret)
+	check(t, err)
+	subscription := recipient(viewer)
+
+	tag := `"1"`
+	grant, version, err := service.CreateProjectGrant(ctx, ws.owner.UserID, sqlcdb.InsertProjectGrantParams{
+		OrgID: ws.org, ProjectID: ws.project, UserID: &viewer.UserID, Role: "viewer",
+	}, meta, &tag)
+	check(t, err)
+	_, update := appendProjectEvent(t, d, ws.org, ws.project, version+1)
+	// A valid organization member cannot use a session borrowed from a different user.
+	_, events, err := collect(t, d, ws.org, outbox.Recipient{UserID: viewer.UserID, SessionID: ws.owner.SessionID}, 0)
+	if !errors.Is(err, outbox.ErrDeliveryDenied) || len(events) != 0 {
+		t.Fatalf("mismatched session delivery: %v", err)
+	}
+	runQueue(t, d)
+	staged(t, d, 8) // setup (3), invite/create + redeem and membership (3), grant and update (2)
+
+	_, events, err = collect(t, d, ws.org, subscription, 0)
+	check(t, err)
+	if !containsID(events, update) {
+		t.Fatal("authorized viewer did not receive project update")
+	}
+	for _, event := range events {
+		if event.Type == "project.grant_created" || strings.HasPrefix(event.Type, "organization.invite_") || strings.HasPrefix(event.Type, "organization.member_") {
+			t.Fatalf("viewer received restricted metadata: %s", event.Type)
+		}
+	}
+
+	failure := errors.New("test transport refused handoff")
+	position, err := outbox.NewDelivery(d.App).Deliver(ctx, ws.org, subscription, 0, func(_ context.Context, event outbox.Event) error {
+		if event.ID == update {
+			return failure
+		}
+		return nil
+	})
+	if !errors.Is(err, failure) {
+		t.Fatalf("expected transport failure, got %v", err)
+	}
+	_, events, err = collect(t, d, ws.org, subscription, position)
+	check(t, err)
+	if !containsID(events, update) {
+		t.Fatal("failed handoff advanced beyond the undelivered event")
+	}
+
+	tag = fmt.Sprintf("%q", fmt.Sprint(version))
+	_, err = service.RevokeProjectGrant(ctx, ws.owner.UserID, ws.org, ws.project, grant.ID, meta, &tag)
+	check(t, err)
+	// The project update was staged while permission existed. Replaying it on
+	// the original session must still consult the current project policy.
+	_, events, err = collect(t, d, ws.org, subscription, 0)
+	check(t, err)
+	for _, event := range events {
+		if event.ResourceType == "project" {
+			t.Fatal("revoked viewer received project metadata")
+		}
+	}
+	org, err := service.GetOrganization(ctx, ws.owner.UserID, ws.org)
+	check(t, err)
+	tag = fmt.Sprintf("%q", fmt.Sprint(org.Version))
+	_, err = service.RemoveOrganizationMember(ctx, ws.owner.UserID, ws.org, viewer.UserID, meta, &tag)
+	check(t, err)
+	_, events, err = collect(t, d, ws.org, subscription, 0)
+	if !errors.Is(err, outbox.ErrDeliveryDenied) || len(events) != 0 {
+		t.Fatalf("revoked membership delivery: %v", err)
+	}
+	check(t, ids.Logout(ctx, identity.Meta{}, ws.owner))
+	_, events, err = collect(t, d, ws.org, recipient(ws.owner), 0)
+	if !errors.Is(err, outbox.ErrDeliveryDenied) || len(events) != 0 {
+		t.Fatalf("revoked session delivery: %v", err)
+	}
+}
+
+func TestOutboxDeliveryChecksNativeCredentialDeadline(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := t.Context()
+	ids := identity.New(d.App)
+	ws := bootstrap(t, d, ids)
+	runQueue(t, d)
+	staged(t, d, 3)
+
+	const clientID, redirect = "atlas-ios", "atlas://auth/callback"
+	verifier, _ := identity.NewSecret()
+	hash := sha256.Sum256([]byte(verifier))
+	code, err := ids.IssueAuthCode(ctx, identity.Meta{}, ws.owner, clientID, redirect, base64.RawURLEncoding.EncodeToString(hash[:]), "S256")
+	check(t, err)
+	tokens, err := ids.ExchangeCode(ctx, identity.Meta{}, code, verifier, clientID, redirect, "Test device")
+	check(t, err)
+	bearer, err := ids.AuthenticateBearer(ctx, tokens.AccessToken)
+	check(t, err)
+	target := recipient(bearer)
+	if target.AccessExpiresAt == nil {
+		t.Fatal("native principal lacks a verified access token deadline")
+	}
+	_, events, err := collect(t, d, ws.org, target, 0)
+	check(t, err)
+	if len(events) != 3 {
+		t.Fatalf("authenticated native delivery returned %d events", len(events))
+	}
+	target.AccessExpiresAt = nil
+	_, events, err = collect(t, d, ws.org, target, 0)
+	if !errors.Is(err, outbox.ErrDeliveryDenied) || len(events) != 0 {
+		t.Fatalf("native delivery without a credential deadline: %v", err)
+	}
+	elapsed := time.Now().Add(-time.Minute)
+	target.AccessExpiresAt = &elapsed
+	_, events, err = collect(t, d, ws.org, target, 0)
+	if !errors.Is(err, outbox.ErrDeliveryDenied) || len(events) != 0 {
+		t.Fatalf("delivery after native credential expiry: %v", err)
+	}
+}

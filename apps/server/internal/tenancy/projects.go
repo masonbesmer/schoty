@@ -54,7 +54,7 @@ func (s *Service) ListProjects(ctx context.Context, actor, org uuid.UUID, cursor
 		return ProjectPage{}, err
 	}
 	var page ProjectPage
-	err = s.inOrganization(ctx, actor, org, false, getOrganization, func(q *sqlcdb.Queries, current Organization) error {
+	err = s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
 		const batch = 100
 		params := sqlcdb.ListProjectAccessParams{ActorID: actor, OrgID: org, AfterID: after, IncludeArchived: includeArchived, PageSize: batch}
 		for {
@@ -84,7 +84,7 @@ func (s *Service) ListProjects(ctx context.Context, actor, org uuid.UUID, cursor
 
 func (s *Service) GetProject(ctx context.Context, actor, org, project uuid.UUID) (Project, error) {
 	var result Project
-	err := s.inProject(ctx, actor, org, project, false, func(_ *sqlcdb.Queries, row Project) error {
+	err := s.inProject(ctx, actor, org, project, false, func(_ *tenantTx, row Project) error {
 		result = row
 		return nil
 	})
@@ -93,7 +93,7 @@ func (s *Service) GetProject(ctx context.Context, actor, org, project uuid.UUID)
 
 func (s *Service) CreateProject(ctx context.Context, actor, org uuid.UUID, meta AuditMeta, input ProjectCreate) (Project, error) {
 	var result Project
-	err := s.inOrganization(ctx, actor, org, true, getOrganization, func(q *sqlcdb.Queries, current Organization) error {
+	err := s.inOrganization(ctx, actor, org, true, getOrganization, func(q *tenantTx, current Organization) error {
 		team := access.Team{Organization: current.policy()}
 		if !team.CanRead() {
 			return ErrForbidden
@@ -143,7 +143,7 @@ func (s *Service) CreateProject(ctx context.Context, actor, org uuid.UUID, meta 
 
 func (s *Service) UpdateProject(ctx context.Context, actor, org, project uuid.UUID, meta AuditMeta, input ProjectUpdate, tag *string) (Project, error) {
 	var result Project
-	err := s.inProject(ctx, actor, org, project, true, func(q *sqlcdb.Queries, current Project) error {
+	err := s.inProject(ctx, actor, org, project, true, func(q *tenantTx, current Project) error {
 		if err := manageProject(current, tag); err != nil {
 			return err
 		}
@@ -190,7 +190,7 @@ func (s *Service) UpdateProject(ctx context.Context, actor, org, project uuid.UU
 
 func (s *Service) SetProjectArchived(ctx context.Context, actor, org, project uuid.UUID, meta AuditMeta, archive bool, tag *string) (Project, error) {
 	var result Project
-	err := s.inProject(ctx, actor, org, project, true, func(q *sqlcdb.Queries, current Project) error {
+	err := s.inProject(ctx, actor, org, project, true, func(q *tenantTx, current Project) error {
 		if err := manageProject(current, tag); err != nil {
 			return err
 		}
@@ -212,8 +212,8 @@ func (s *Service) SetProjectArchived(ctx context.Context, actor, org, project uu
 	return result, err
 }
 
-func (s *Service) inProject(ctx context.Context, actor, org, id uuid.UUID, write bool, fn func(*sqlcdb.Queries, Project) error) error {
-	return s.inOrganization(ctx, actor, org, write, getOrganization, func(q *sqlcdb.Queries, current Organization) error {
+func (s *Service) inProject(ctx context.Context, actor, org, id uuid.UUID, write bool, fn func(*tenantTx, Project) error) error {
+	return s.inOrganization(ctx, actor, org, write, getOrganization, func(q *tenantTx, current Organization) error {
 		rows, err := q.ListProjectAccess(ctx, sqlcdb.ListProjectAccessParams{ActorID: actor, OrgID: org, ProjectID: &id, IncludeArchived: true, PageSize: 1})
 		if err != nil {
 			return err
@@ -230,12 +230,7 @@ func (s *Service) inProject(ctx context.Context, actor, org, id uuid.UUID, write
 }
 
 func projectWithAccess(row sqlcdb.ListProjectAccessRow, org access.Organization) Project {
-	p := access.Project{Organization: org, OrganizationVisible: row.Project.Visibility == organizationProject, Archived: row.Project.ArchivedAt != nil,
-		OwningTeamRole: row.OwningTeamRole, UserGrant: access.ProjectRole(row.UserGrant)}
-	for _, grant := range row.TeamGrants {
-		p.TeamGrants = append(p.TeamGrants, access.ProjectRole(grant))
-	}
-	return Project{Project: row.Project, Policy: p}
+	return Project{Project: row.Project, Policy: access.ProjectFromRow(row, org)}
 }
 
 func manageProject(p Project, tag *string) error {

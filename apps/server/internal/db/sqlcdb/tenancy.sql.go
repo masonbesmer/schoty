@@ -12,30 +12,6 @@ import (
 	"github.com/google/uuid"
 )
 
-const appendTenantEvent = `-- name: AppendTenantEvent :exec
-INSERT INTO outbox_events (org_id, type, resource_type, resource_id, version)
-VALUES ($1, $2, $3, $4, $5)
-`
-
-type AppendTenantEventParams struct {
-	OrgID        uuid.UUID
-	Type         string
-	ResourceType string
-	ResourceID   uuid.UUID
-	Version      *int64
-}
-
-func (q *Queries) AppendTenantEvent(ctx context.Context, arg AppendTenantEventParams) error {
-	_, err := q.db.Exec(ctx, appendTenantEvent,
-		arg.OrgID,
-		arg.Type,
-		arg.ResourceType,
-		arg.ResourceID,
-		arg.Version,
-	)
-	return err
-}
-
 const bumpOrganizationVersion = `-- name: BumpOrganizationVersion :one
 UPDATE organizations SET version = version + 1 WHERE id = $1 RETURNING version
 `

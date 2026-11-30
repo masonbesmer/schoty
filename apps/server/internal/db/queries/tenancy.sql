@@ -42,10 +42,6 @@ VALUES ($1, $2, $3, $4, $5, $6) RETURNING *;
 -- name: CreateProjectCounter :exec
 INSERT INTO project_counters (org_id, project_id) VALUES ($1, $2);
 
--- name: AppendTenantEvent :exec
-INSERT INTO outbox_events (org_id, type, resource_type, resource_id, version)
-VALUES ($1, $2, $3, $4, $5);
-
 -- name: BumpOrganizationVersion :one
 UPDATE organizations SET version = version + 1 WHERE id = $1 RETURNING version;
 

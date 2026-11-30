@@ -174,22 +174,28 @@ func (q *Queries) ExtendNativeSession(ctx context.Context, arg ExtendNativeSessi
 }
 
 const getActiveAccessToken = `-- name: GetActiveAccessToken :one
-SELECT s.id AS session_id, s.user_id, s.recent_auth_at
+SELECT s.id AS session_id, s.user_id, s.recent_auth_at, a.expires_at AS access_expires_at
 FROM native_access_tokens a JOIN sessions s ON s.id = a.session_id JOIN users u ON u.id = s.user_id
 WHERE a.token_hash = $1 AND a.expires_at > now() AND s.revoked_at IS NULL AND s.absolute_expires_at > now()
   AND s.idle_expires_at > now() AND u.status = 'active'
 `
 
 type GetActiveAccessTokenRow struct {
-	SessionID    uuid.UUID
-	UserID       uuid.UUID
-	RecentAuthAt time.Time
+	SessionID       uuid.UUID
+	UserID          uuid.UUID
+	RecentAuthAt    time.Time
+	AccessExpiresAt time.Time
 }
 
 func (q *Queries) GetActiveAccessToken(ctx context.Context, tokenHash []byte) (GetActiveAccessTokenRow, error) {
 	row := q.db.QueryRow(ctx, getActiveAccessToken, tokenHash)
 	var i GetActiveAccessTokenRow
-	err := row.Scan(&i.SessionID, &i.UserID, &i.RecentAuthAt)
+	err := row.Scan(
+		&i.SessionID,
+		&i.UserID,
+		&i.RecentAuthAt,
+		&i.AccessExpiresAt,
+	)
 	return i, err
 }
 

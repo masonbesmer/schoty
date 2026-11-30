@@ -129,6 +129,13 @@ type Organization struct {
 	Version   int64
 }
 
+type OutboxDispatch struct {
+	OrgID        uuid.UUID
+	EventSeq     int64
+	Position     int64
+	DispatchedAt time.Time
+}
+
 type OutboxEvent struct {
 	Seq          int64
 	OrgID        uuid.UUID

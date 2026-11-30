@@ -1,11 +1,11 @@
 # Implementation status
 
-P1-1, the P1-2 identity API, and the P1-3 access APIs are complete. G0 still needs a real OIDC provider and live GitHub evidence. See `docs/HANDOFF.md` for P1-4.
+P1-1, the P1-2 identity API, the P1-3 access APIs, and P1-4 outbox dispatch are complete. G0 still needs a real OIDC provider and live GitHub evidence. See `docs/HANDOFF.md` for P1-5.
 
 | Gate | State | Evidence |
 |---|---|---|
 | G0 compatibility | Blocked (partial pass) | See "Gate G0 evaluation" |
-| G1 infrastructure and identity | In progress | P1-1, P1-2 API, and P1-3. Jobs and client flows remain. |
+| G1 infrastructure and identity | In progress | P1-1, P1-2 API, P1-3, and P1-4. Client flows remain. |
 | G2 issue domain | Not started | — |
 | G3 web | Not started | — |
 | G4 native iOS | Not started | — |
@@ -194,3 +194,12 @@ API-level identity is complete: guarded setup, passwords, invites, admin reset, 
 - `make check-generated lint test-unit test-contract test-integration build` and `make compose-smoke` exited 0. `make test-ios` exited 0, with reproducible XcodeGen output, an unsigned generic iOS build, and 13 passes and two opt-in hardware skips on the iOS 27.2 Duo simulator. No physical device test was run.
 - `make test-e2e` exited 2 with `test-e2e: not implemented yet (P3-2)`. The two-org matrix ran through the actual HTTP API and PostgreSQL. P3-2 owns the browser E2E gate.
 - P1-3 API scope is complete. The full M04 release gate still includes issue aliases, cross-project references, search, files, and event replay from later phases. Access administration UI is P3-3. P1-4 outbox dispatch is next. G1 remains open.
+
+### P1-4 — River outbox dispatch and authorized delivery (2026-11-30, Codex)
+
+- Tenant mutations enqueue their River job alongside the audit and canonical outbox rows. The serving process starts the bounded queue using the runtime app role. Migration 00006 backfills existing events and adds a tenant-scoped staging index. Tests cover upgrade from schema 5 and confirm unscoped reads cannot see dispatch records.
+- `TestOutboxProductionWriteRollsBackWithRiverJob` injects a queue write failure into the real setup flow and verifies rollback of identity, workspace, tenant audit, outbox, and job rows. The same setup token succeeds after the failure is removed.
+- `TestOutboxRiverRetryDeduplicatesAndDoesNotSkipLateEvent` observes a PostgreSQL staging failure, automatic River retry, resume across a late dispatch, duplicate jobs, and a mismatched-tenant job. The retry path produced one durable record. The final run took 20.22 seconds with the pinned River scheduler and backoff.
+- `TestOutboxDeliveryRechecksGrantMembershipAndSession` verifies that the current resource policy and the authenticated session are checked at handoff. Revoked grants and memberships cannot replay staged project metadata and a failed handoff is retryable. The native credential test verifies deadline enforcement.
+- `make check-generated lint test-unit test-contract test-integration build` and `make compose-smoke` exited 0. Compose exercised startup, guarded setup, restart, and staging by the running worker. The public contract and iOS sources had no changes.
+- ADR 0012 records the staging order, deduplication and authorization boundary. P1-5 client flows are next. P3-4 still owns WebSocket transport, opaque external cursors, and M12 end-to-end live-update evidence.

@@ -162,3 +162,46 @@ func TestOrganizationInviteMigrationPreservesPendingInstanceInvites(t *testing.T
 		t.Fatalf("instance-only invite produced %d memberships: %v", count, err)
 	}
 }
+
+func TestOutboxDispatchMigrationStagesExistingEvents(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := t.Context()
+	sqlDB := stdlib.OpenDBFromPool(d.Owner)
+	defer sqlDB.Close()
+	migrations, err := goose.NewProvider(goose.DialectPostgres, sqlDB, os.DirFS("migrations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := migrations.DownTo(ctx, 5); err != nil {
+		t.Fatal(err)
+	}
+
+	var org uuid.UUID
+	if err := d.Owner.QueryRow(ctx, "INSERT INTO organizations (slug,name) VALUES ('legacy-org','Legacy') RETURNING id").Scan(&org); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Owner.Exec(ctx, `INSERT INTO outbox_events (org_id,type,resource_type,resource_id,version)
+		VALUES ($1,'organization.created','organization',$1,1),($1,'organization.updated','organization',$1,2)`, org); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(ctx, d.Owner); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(ctx, d.Owner); err != nil {
+		t.Fatal(err)
+	}
+	var versions []int64
+	if err := db.InOrgTx(ctx, d.App, org, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT array_agg(e.version ORDER BY d.position)
+			FROM outbox_dispatches d JOIN outbox_events e ON (e.org_id,e.seq)=(d.org_id,d.event_seq)`).Scan(&versions)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(versions) != 2 || versions[0] != 1 || versions[1] != 2 {
+		t.Fatalf("unexpected staged legacy versions: %v", versions)
+	}
+	var count int
+	if err := d.App.QueryRow(ctx, "SELECT count(*) FROM outbox_dispatches").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("legacy dispatches were visible without scope: %d (%v)", count, err)
+	}
+}

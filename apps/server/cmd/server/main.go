@@ -26,6 +26,7 @@ import (
 	"atlas/internal/db"
 	"atlas/internal/httpserver"
 	"atlas/internal/identity"
+	"atlas/internal/outbox"
 	"atlas/internal/web"
 )
 
@@ -125,6 +126,21 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	if v, err := db.SchemaVersion(ctx, pool); err != nil || v != db.LatestVersion() {
 		return fmt.Errorf("schema version %d, binary expects %d: run `atlas migrate` (err: %v)", v, db.LatestVersion(), err)
 	}
+	queue, err := outbox.NewQueue(pool, log)
+	if err != nil {
+		return fmt.Errorf("configure outbox queue: %w", err)
+	}
+	if err := queue.Start(ctx); err != nil {
+		return fmt.Errorf("start outbox queue: %w", err)
+	}
+	defer func() {
+		stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := queue.Stop(stopCtx); err != nil {
+			log.Error("outbox queue shutdown", "err", err)
+		}
+	}()
+
 	srv := &http.Server{
 		Addr: cfg.Listen,
 		Handler: httpserver.New(httpserver.Deps{Log: log, Pool: pool, Version: version, MetricsToken: cfg.MetricsToken, Web: web.FS(),

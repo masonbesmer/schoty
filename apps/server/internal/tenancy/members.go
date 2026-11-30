@@ -30,7 +30,7 @@ func (s *Service) ListOrganizationMembers(ctx context.Context, user, org uuid.UU
 		return MemberPage{}, err
 	}
 	var page MemberPage
-	err = s.inManagedOrganization(ctx, user, org, false, func(q *sqlcdb.Queries, current Organization) error {
+	err = s.inManagedOrganization(ctx, user, org, false, func(q *tenantTx, current Organization) error {
 		rows, err := q.ListOrgMembers(ctx, sqlcdb.ListOrgMembersParams{OrgID: org, AfterID: after, PageSize: limit + 1})
 		if err != nil {
 			return err
@@ -64,7 +64,7 @@ func (s *Service) RemoveOrganizationMember(ctx context.Context, actor, org, user
 func (s *Service) changeOrganizationMember(ctx context.Context, actor, org, user uuid.UUID, meta AuditMeta, next *access.OrgRole, ifMatch *string) (Member, int64, error) {
 	var member Member
 	var version int64
-	err := s.inManagedOrganization(ctx, actor, org, true, func(q *sqlcdb.Queries, current Organization) error {
+	err := s.inManagedOrganization(ctx, actor, org, true, func(q *tenantTx, current Organization) error {
 		target, err := q.GetOrgMember(ctx, sqlcdb.GetOrgMemberParams{OrgID: org, UserID: user})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
@@ -131,7 +131,7 @@ func (s *Service) changeOrganizationMember(ctx context.Context, actor, org, user
 	return member, version, err
 }
 
-func setMemberRole(ctx context.Context, q *sqlcdb.Queries, org, user uuid.UUID, role access.OrgRole) error {
+func setMemberRole(ctx context.Context, q *tenantTx, org, user uuid.UUID, role access.OrgRole) error {
 	if role == access.Guest {
 		if err := q.DeleteOrgMemberTeamMemberships(ctx, sqlcdb.DeleteOrgMemberTeamMembershipsParams{OrgID: org, UserID: user}); err != nil {
 			return err
@@ -143,7 +143,7 @@ func setMemberRole(ctx context.Context, q *sqlcdb.Queries, org, user uuid.UUID, 
 	return q.UpdateOrgMemberRole(ctx, sqlcdb.UpdateOrgMemberRoleParams{OrgID: org, UserID: user, Role: string(role)})
 }
 
-func recordMembershipChange(ctx context.Context, q *sqlcdb.Queries, actor uuid.UUID, meta AuditMeta, org, user uuid.UUID, action string) (int64, error) {
+func recordMembershipChange(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, org, user uuid.UUID, action string) (int64, error) {
 	version, err := q.BumpOrganizationVersion(ctx, org)
 	if err != nil {
 		return 0, err

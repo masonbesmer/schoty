@@ -31,7 +31,7 @@ func (s *Service) CreateOrganizationInvite(ctx context.Context, m Meta, p Princi
 		return tenancy.Invite{}, "", err
 	}
 	token, hash := NewSecret()
-	invite, err := tenancy.New(s.pool).CreateOrganizationInvite(ctx, sqlcdb.InsertOrgInviteParams{
+	invite, err := s.tenant.CreateOrganizationInvite(ctx, sqlcdb.InsertOrgInviteParams{
 		OrgID: org, TokenHash: hash, EmailNormalized: normalized, Role: role, CreatedBy: p.UserID, ExpiresAt: s.now().Add(InviteTTL),
 	}, tenancy.AuditMeta{IP: m.IP, RequestID: m.RequestID})
 	if err != nil {
@@ -57,7 +57,7 @@ func (s *Service) RedeemOrganizationInvite(ctx context.Context, m Meta, p *Princ
 	}
 
 	var session SessionResult
-	role, err := tenancy.New(s.pool).RedeemOrganizationInvite(ctx, org, HashSecret(token), tenancy.AuditMeta{IP: m.IP, RequestID: m.RequestID},
+	role, err := s.tenant.RedeemOrganizationInvite(ctx, org, HashSecret(token), tenancy.AuditMeta{IP: m.IP, RequestID: m.RequestID},
 		func(q *sqlcdb.Queries, email string) (uuid.UUID, error) {
 			if p != nil {
 				id, err := q.LockInvitedAccount(ctx, sqlcdb.LockInvitedAccountParams{ID: p.UserID, EmailNormalized: email})

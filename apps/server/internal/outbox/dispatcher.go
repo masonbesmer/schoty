@@ -1,0 +1,91 @@
+// Package outbox publishes committed tenant events to a durable replay index.
+package outbox
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"atlas/internal/db"
+	"atlas/internal/db/sqlcdb"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+)
+
+const dispatchQueue = "outbox"
+
+type dispatchArgs struct {
+	OrgID uuid.UUID `json:"org_id"`
+	Seq   int64     `json:"seq"`
+}
+
+func (dispatchArgs) Kind() string { return "atlas_outbox_dispatch" }
+
+func (dispatchArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{
+		Queue: dispatchQueue, MaxAttempts: 12, UniqueOpts: river.UniqueOpts{ByArgs: true},
+	}
+}
+
+// Writer uses an insert-only River client. It needs the caller's transaction
+// rather than a pool, so an event cannot be committed without its dispatch job.
+type Writer struct {
+	client *river.Client[pgx.Tx]
+}
+
+func NewWriter() *Writer {
+	client, err := river.NewClient(riverpgxv5.New(nil), &river.Config{})
+	if err != nil {
+		panic(fmt.Errorf("initialize transactional outbox writer: %w", err))
+	}
+	return &Writer{client: client}
+}
+
+func (w *Writer) Append(ctx context.Context, tx pgx.Tx, event sqlcdb.AppendTenantEventParams) error {
+	seq, err := sqlcdb.New(tx).AppendTenantEvent(ctx, event)
+	if err != nil {
+		return err
+	}
+	_, err = w.client.InsertTx(ctx, tx, dispatchArgs{OrgID: event.OrgID, Seq: seq}, nil)
+	return err
+}
+
+// NewQueue registers a bounded worker using the existing app role. River owns
+// retries, abandoned-job rescue, and job retention.
+func NewQueue(pool *pgxpool.Pool, log *slog.Logger) (*river.Client[pgx.Tx], error) {
+	workers := river.NewWorkers()
+	river.AddWorker(workers, &dispatchWorker{pool: pool})
+	return river.NewClient(riverpgxv5.New(pool), &river.Config{
+		Logger: log, JobTimeout: 10 * time.Second, Workers: workers,
+		Queues: map[string]river.QueueConfig{dispatchQueue: {MaxWorkers: 2}},
+	})
+}
+
+type dispatchWorker struct {
+	river.WorkerDefaults[dispatchArgs]
+	pool *pgxpool.Pool
+}
+
+func (w *dispatchWorker) Work(ctx context.Context, job *river.Job[dispatchArgs]) error {
+	if job.Args.OrgID == uuid.Nil || job.Args.Seq <= 0 {
+		return river.JobCancel(errors.New("invalid outbox job coordinates"))
+	}
+
+	return db.InOrgTx(ctx, w.pool, job.Args.OrgID, func(tx pgx.Tx) error {
+		q := sqlcdb.New(tx)
+		// Positions must become visible in allocation order within this tenant.
+		// This also coordinates with replay and application authorization changes.
+		if _, err := q.LockOrganization(ctx, job.Args.OrgID); errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		return q.StageOutboxDispatch(ctx, sqlcdb.StageOutboxDispatchParams{OrgID: job.Args.OrgID, Seq: job.Args.Seq})
+	})
+}

@@ -30,4 +30,6 @@ WebSocket `/api/v1/events` on same origin. Browser cookie handshake validates Or
 
 Outbox inserted in transaction. Worker leases and dispatches at least once; consumers idempotent. LISTEN/NOTIFY only wakes subscribers. Bounded event size/queue; slow clients disconnect and resync. Presence ephemeral TTL (proposed heartbeat 20s, expiry 60s) per permitted issue/view, no typing content; never show hidden users across tenant boundaries. Presence is advisory, not a lock.
 
+P1-4 stages committed events through River. The replay index uses staging order under the organization lock so retries cannot fall behind a cursor. Internal delivery rechecks session, organization membership, and resource permissions before handing off metadata. P3-4 owns the WebSocket, transport cursors, and permission-revoked signals. See ADR 0012.
+
 Search: PostgreSQL full-text + trigram fallback, rank plus stable ID tie-break, explicit filters for projects/type/status/assignee/labels/date/custom field; authorization before ranking and counts. No raw SQL or regex query language; typed AST validated against readable fields, size/depth limits. Index documents synchronously initially; later outbox indexing may be eventually consistent only with recheck of visibility.
