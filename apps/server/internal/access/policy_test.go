@@ -1,0 +1,39 @@
+package access
+
+import "testing"
+
+func TestProjectPermissions(t *testing.T) {
+	org := func(role OrgRole) Organization { return Organization{Active: true, Role: role} }
+	tests := []struct {
+		name    string
+		project Project
+		want    [4]bool // read, administer, mutate issues, comment
+	}{
+		{"no membership", Project{Organization: org(""), OrganizationVisible: true, UserGrant: Manager}, [4]bool{}},
+		{"disabled owner", Project{Organization: Organization{Role: Owner}, UserGrant: Manager}, [4]bool{}},
+		{"org owner", Project{Organization: org(Owner)}, [4]bool{true, true, true, true}},
+		{"org admin", Project{Organization: org(Admin)}, [4]bool{true, true, true, true}},
+		{"private", Project{Organization: org(Member)}, [4]bool{}},
+		{"org visible", Project{Organization: org(Member), OrganizationVisible: true}, [4]bool{true, false, false, false}},
+		{"owning team member", Project{Organization: org(Member), OwningTeamRole: "member"}, [4]bool{true, false, true, true}},
+		{"owning team lead", Project{Organization: org(Member), OwningTeamRole: "lead"}, [4]bool{true, true, true, true}},
+		{"explicit viewer overrides member", Project{Organization: org(Member), OwningTeamRole: "member", UserGrant: Viewer}, [4]bool{true, false, false, false}},
+		{"direct manager", Project{Organization: org(Member), UserGrant: Manager}, [4]bool{true, true, true, true}},
+		{"grantee team", Project{Organization: org(Member), TeamGrants: []ProjectRole{Contributor}}, [4]bool{true, false, true, true}},
+		{"highest explicit grant", Project{Organization: org(Member), UserGrant: Viewer, TeamGrants: []ProjectRole{GuestCommenter, Manager}}, [4]bool{true, true, true, true}},
+		{"guest with stale team membership", Project{Organization: org(Guest), OrganizationVisible: true, OwningTeamRole: "lead", TeamGrants: []ProjectRole{Manager}}, [4]bool{}},
+		{"guest with stale elevated grant", Project{Organization: org(Guest), UserGrant: Contributor}, [4]bool{}},
+		{"guest viewer", Project{Organization: org(Guest), UserGrant: Viewer}, [4]bool{true, false, false, false}},
+		{"guest commenter", Project{Organization: org(Guest), UserGrant: GuestCommenter}, [4]bool{true, false, false, true}},
+		{"archived", Project{Organization: org(Owner), Archived: true}, [4]bool{true, true, false, false}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := tt.project
+			got := [4]bool{p.CanRead(), p.CanAdminister(), p.CanMutateIssues(), p.CanComment()}
+			if got != tt.want {
+				t.Fatalf("read/administer/mutate/comment = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

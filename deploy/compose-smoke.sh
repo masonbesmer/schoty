@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fresh-install smoke test (M01): builds the image, starts the two services in a
-# disposable compose project, checks health/readiness/metrics/web/DB isolation, writes a
-# row, restarts everything, and checks the row survived. Only this project's volumes are removed.
+# disposable compose project, checks health/readiness/metrics/web/DB isolation, completes
+# setup, then verifies the same session and workspace after restart.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export COMPOSE_PROJECT_NAME=atlas-smoke ATLAS_PORT=${ATLAS_SMOKE_PORT:-18080}
@@ -24,9 +24,19 @@ step "database not published"; ! dc port db 5432 >/dev/null 2>&1
 step "app runs as non-root and the app role cannot bypass RLS"
 test "$(docker inspect -f '{{.Config.User}}' "$(dc ps -q app)")" = "nonroot:nonroot"
 dc exec -T db psql -U atlas_owner -d atlas -tAc "SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname='atlas_app'" | grep -qx f
-step "write, full restart, read back"
-dc exec -T db psql -U atlas_owner -d atlas -qc "INSERT INTO organizations (slug, name) VALUES ('smoke-org', 'Smoke')"
+step "guarded setup, full restart, read back"
+setup_token="$(dc exec -T app /usr/local/bin/atlas admin setup-token | sed -n '2p')"
+setup_password="$(openssl rand -hex 24)"
+cookie_jar="$ATLAS_SECRETS_DIR/smoke-cookie"
+printf '{"setupToken":"%s","email":"operator@example.test","displayName":"Smoke Operator","password":"%s"}' "$setup_token" "$setup_password" |
+  curl -fsS -o /dev/null -c "$cookie_jar" -H "Origin: $ATLAS_BASE_URL" -H 'Content-Type: application/json' --data-binary @- "$base/api/v1/setup"
+unset setup_token setup_password
 dc down; dc up -d --wait --wait-timeout 120
 curl -fsS "$base/api/v1/ready" | grep -q '"ready"'
-test "$(dc exec -T db psql -U atlas_owner -d atlas -tAc "SELECT count(*) FROM organizations WHERE slug='smoke-org'")" = 1
+curl -fsS -b "$cookie_jar" "$base/api/v1/orgs" | python3 -c '
+import json, sys
+items = json.load(sys.stdin)["items"]
+assert len(items) == 1 and items[0]["slug"] == "workspace" and items[0]["role"] == "owner"
+'
+test "$(dc exec -T db psql -U atlas_owner -d atlas -tAc "SELECT count(*) FROM projects WHERE key='START' AND visibility='private'")" = 1
 step "compose-smoke: PASS"

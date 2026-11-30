@@ -1,11 +1,11 @@
 # Implementation status
 
-Current state: P1-1 and P1-2 (API) done; G0 open only for OIDC-with-real-IdP and live GitHub. Next agent: start with docs/HANDOFF.md.
+P1-1 and the P1-2 API are complete. P1-3A adds organization access and the starter workspace. G0 still needs a real OIDC provider and live GitHub evidence. See `docs/HANDOFF.md` for the next P1-3 slice.
 
 | Gate | State | Evidence |
 |---|---|---|
 | G0 compatibility | Blocked (partial pass) | See "Gate G0 evaluation" |
-| G1 infrastructure and identity | In progress | P1-1, P1-2 (API) done |
+| G1 infrastructure and identity | In progress | P1-1, P1-2 API, and P1-3A. Scoped invitations, team and project administration, jobs, and client flows remain. |
 | G2 issue domain | Not started | — |
 | G3 web | Not started | — |
 | G4 native iOS | Not started | — |
@@ -166,4 +166,13 @@ G0 is **not passed**: OIDC (item 2) and the live GitHub test (item 6) remain. Bo
 ### P1-2 summary
 API-level identity is complete: guarded setup, passwords, invites, admin reset, browser sessions, TOTP + recovery, passkeys, native code flow, OIDC, audit, rate limits, revocation. Gate items still open: browser login UI and iOS sign-in against these endpoints (P1-5), real Authentik test.
 
-Commands that currently fail by design: `make verify` (test-e2e, test-restore not implemented). CI workflow never executed (no remote).
+### P1-3A — organization access and starter workspace (2026-11-30, Codex)
+
+- The checkpoint was clean on `main` at `a556be9`. Confirmed Apple Silicon macOS 27.3, Git 2.54.0, Go 1.27.4, Node 26.13.1, pnpm 11.10.0, Docker 29.9.3, Compose v5.7.1, Xcode 27.2 (27B52), device and simulator iOS SDK 27.2, and XcodeGen 2.49.0. The iOS 27.2 Duo simulator and a paired physical Duo were available. The iOS 26 simulator runtime remains unavailable.
+- Baseline `make bootstrap`, `make check-generated lint test-unit test-contract`, `make test-integration`, and `make compose-smoke` exited 0 before the slice. Implemented on local branch `codex/p1-3-tenancy`.
+- Migration 00004 adds the organization, team, and project access schema and protects tenant audit rows. The PostgreSQL 18 integration suite verifies upgrade from schema 3 with a retained project and issue, cross-tenant reference rejection, scoped audit isolation, stale update rejection, and immediate access loss after membership revocation. Concurrent setup yields one owner and private starter project. An injected outbox write failure rolls back both identity and workspace setup.
+- Organization list, creation, read, and rename are available through the regenerated Go, TypeScript, and Swift API. Creation requires recent authentication and instance administration. Reads require an active membership. Rename is limited to org owners and admins and requires a current ETag. ADR 0009 records the migration, permission defaults, and setup behavior for fresh and upgraded installs.
+- `make check-generated lint test-unit test-contract test-integration` and `make build` exited 0. The updated `make compose-smoke` exited 0 after checking the API-created workspace and original session following a full Compose restart.
+- `make test-ios` initially exited 2 with Xcode exit 65 because the opt-in LAN HTTPS test failed with `XCTUnwrap failed: expected non-nil value of type "String" - manual hardware test` when the URL was absent. It now skips when the runner has no URL. The rerun exited 0 with unchanged XcodeGen output, an unsigned generic iOS build, and 13 passes, two opt-in skips, and zero failures on the iOS 27.2 Duo simulator. No signing, installation, or physical device testing was performed in this slice.
+- `make test-e2e` and `make test-restore` both exited 2. Their targets reported `not implemented yet (P3-2)` and `not implemented yet (P5-3)` respectively. They remain release gates. The current `make verify` target omits both. CI has never run because there is no remote.
+- Next is P1-3B, organization-scoped invitation redemption, membership administration, and last-owner protection. Team and project endpoints and the full two-org permission integration matrix follow. P1-3, M03/M04, and G1 remain open.

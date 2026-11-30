@@ -70,6 +70,21 @@ func TestSetupIsSingleUseAndRaceSafe(t *testing.T) {
 	if wins.Load() != 1 || admins != 1 {
 		t.Fatalf("wins=%d admins=%d", wins.Load(), admins)
 	}
+	var starter, events, audits int
+	if err := d.Owner.QueryRow(ctx, `
+		SELECT
+		  (SELECT count(*) FROM organizations o
+		   JOIN org_memberships m ON m.org_id = o.id AND m.role = 'owner'
+		   JOIN users u ON u.id = m.user_id AND u.is_instance_admin
+		   JOIN teams t ON t.org_id = o.id
+		   JOIN team_memberships tm ON tm.org_id = o.id AND tm.team_id = t.id AND tm.user_id = u.id AND tm.role = 'lead'
+		   JOIN projects p ON p.org_id = o.id AND p.owning_team_id = t.id AND p.visibility = 'private'
+		   JOIN project_counters c ON c.org_id = o.id AND c.project_id = p.id AND c.next_number = 1),
+		  (SELECT count(*) FROM outbox_events),
+		  (SELECT count(*) FROM audit_events WHERE org_id IS NOT NULL)
+	`).Scan(&starter, &events, &audits); err != nil || starter != 1 || events != 3 || audits != 3 {
+		t.Fatalf("starter=%d events=%d audits=%d err=%v", starter, events, audits, err)
+	}
 	if _, err := s.CreateSetupToken(ctx); !errors.Is(err, identity.ErrSetupDone) {
 		t.Fatal("no setup tokens after setup")
 	}
@@ -77,6 +92,36 @@ func TestSetupIsSingleUseAndRaceSafe(t *testing.T) {
 	_ = d.Owner.QueryRow(ctx, `SELECT count(*) FROM setup_tokens`).Scan(&left)
 	if left != 0 {
 		t.Fatalf("%d unused setup tokens left", left)
+	}
+}
+
+func TestSetupRollsBackWorkspaceAndIdentityTogether(t *testing.T) {
+	d := dbtest.New(t)
+	s := identity.New(d.App)
+	ctx := context.Background()
+	token, err := s.CreateSetupToken(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Owner.Exec(ctx, `ALTER TABLE outbox_events ADD CONSTRAINT reject_project_test CHECK (type <> 'project.created')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Setup(ctx, meta("10.0.0.1"), token, "admin@example.com", "Admin", pw); err == nil {
+		t.Fatal("expected project event failure")
+	}
+	var users, orgs, outbox, audits int
+	if err := d.Owner.QueryRow(ctx, `SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM organizations),
+		(SELECT count(*) FROM outbox_events), (SELECT count(*) FROM audit_events WHERE org_id IS NOT NULL)`).Scan(&users, &orgs, &outbox, &audits); err != nil {
+		t.Fatal(err)
+	}
+	if users != 0 || orgs != 0 || outbox != 0 || audits != 0 {
+		t.Fatalf("partial setup: users=%d orgs=%d outbox=%d audits=%d", users, orgs, outbox, audits)
+	}
+	if _, err := d.Owner.Exec(ctx, `ALTER TABLE outbox_events DROP CONSTRAINT reject_project_test`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Setup(ctx, meta("10.0.0.1"), token, "admin@example.com", "Admin", pw); err != nil {
+		t.Fatalf("setup token must remain usable after the transaction rolls back: %v", err)
 	}
 }
 

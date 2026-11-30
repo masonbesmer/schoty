@@ -130,6 +130,8 @@ func authenticate(sec Security, ids *identity.Service) func(http.Handler) http.H
 				next.ServeHTTP(w, r.WithContext(ctx))
 				return
 			}
+			// Session-scoped API responses must never survive a revocation or an account switch.
+			w.Header().Set("Cache-Control", "no-store")
 			if c, err := r.Cookie(sec.oidcCookieName()); err == nil {
 				ctx = context.WithValue(ctx, oidcBindingKey{}, c.Value)
 			}

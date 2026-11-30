@@ -18,7 +18,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /instance`.
     /// - Remark: Generated from `#/paths//instance/get(getInstance)`.
     func getInstance(_ input: Operations.GetInstance.Input) async throws -> Operations.GetInstance.Output
-    /// Creates the first instance administrator with a one-time token from `atlas admin setup-token`.
+    /// Creates the first instance administrator, organization, team, and private project with a one-time token from `atlas admin setup-token`.
     ///
     /// - Remark: HTTP `POST /setup`.
     /// - Remark: Generated from `#/paths//setup/post(completeSetup)`.
@@ -113,6 +113,26 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /auth/oidc/callback`.
     /// - Remark: Generated from `#/paths//auth/oidc/callback/get(oidcCallback)`.
     func oidcCallback(_ input: Operations.OidcCallback.Input) async throws -> Operations.OidcCallback.Output
+    /// Lists only organizations in which the signed-in account has a membership.
+    ///
+    /// - Remark: HTTP `GET /orgs`.
+    /// - Remark: Generated from `#/paths//orgs/get(listOrganizations)`.
+    func listOrganizations(_ input: Operations.ListOrganizations.Input) async throws -> Operations.ListOrganizations.Output
+    /// Requires an instance administrator with recent authentication. The caller becomes the organization's first owner. The unique slug prevents duplicate creation.
+    ///
+    /// - Remark: HTTP `POST /orgs`.
+    /// - Remark: Generated from `#/paths//orgs/post(createOrganization)`.
+    func createOrganization(_ input: Operations.CreateOrganization.Input) async throws -> Operations.CreateOrganization.Output
+    /// Requires a current organization membership.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/get(getOrganization)`.
+    func getOrganization(_ input: Operations.GetOrganization.Input) async throws -> Operations.GetOrganization.Output
+    /// Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428.
+    ///
+    /// - Remark: HTTP `PATCH /orgs/{org}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/patch(updateOrganization)`.
+    func updateOrganization(_ input: Operations.UpdateOrganization.Input) async throws -> Operations.UpdateOrganization.Output
     /// - Remark: HTTP `GET /orgs/{org}/issues`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/get(listIssues)`.
     func listIssues(_ input: Operations.ListIssues.Input) async throws -> Operations.ListIssues.Output
@@ -141,7 +161,7 @@ extension APIProtocol {
     public func getInstance(headers: Operations.GetInstance.Input.Headers = .init()) async throws -> Operations.GetInstance.Output {
         try await getInstance(Operations.GetInstance.Input(headers: headers))
     }
-    /// Creates the first instance administrator with a one-time token from `atlas admin setup-token`.
+    /// Creates the first instance administrator, organization, team, and private project with a one-time token from `atlas admin setup-token`.
     ///
     /// - Remark: HTTP `POST /setup`.
     /// - Remark: Generated from `#/paths//setup/post(completeSetup)`.
@@ -401,6 +421,60 @@ extension APIProtocol {
     /// - Remark: Generated from `#/paths//auth/oidc/callback/get(oidcCallback)`.
     public func oidcCallback(query: Operations.OidcCallback.Input.Query = .init()) async throws -> Operations.OidcCallback.Output {
         try await oidcCallback(Operations.OidcCallback.Input(query: query))
+    }
+    /// Lists only organizations in which the signed-in account has a membership.
+    ///
+    /// - Remark: HTTP `GET /orgs`.
+    /// - Remark: Generated from `#/paths//orgs/get(listOrganizations)`.
+    public func listOrganizations(
+        query: Operations.ListOrganizations.Input.Query = .init(),
+        headers: Operations.ListOrganizations.Input.Headers = .init()
+    ) async throws -> Operations.ListOrganizations.Output {
+        try await listOrganizations(Operations.ListOrganizations.Input(
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Requires an instance administrator with recent authentication. The caller becomes the organization's first owner. The unique slug prevents duplicate creation.
+    ///
+    /// - Remark: HTTP `POST /orgs`.
+    /// - Remark: Generated from `#/paths//orgs/post(createOrganization)`.
+    public func createOrganization(
+        headers: Operations.CreateOrganization.Input.Headers = .init(),
+        body: Operations.CreateOrganization.Input.Body
+    ) async throws -> Operations.CreateOrganization.Output {
+        try await createOrganization(Operations.CreateOrganization.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Requires a current organization membership.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/get(getOrganization)`.
+    public func getOrganization(
+        path: Operations.GetOrganization.Input.Path,
+        headers: Operations.GetOrganization.Input.Headers = .init()
+    ) async throws -> Operations.GetOrganization.Output {
+        try await getOrganization(Operations.GetOrganization.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428.
+    ///
+    /// - Remark: HTTP `PATCH /orgs/{org}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/patch(updateOrganization)`.
+    public func updateOrganization(
+        path: Operations.UpdateOrganization.Input.Path,
+        headers: Operations.UpdateOrganization.Input.Headers = .init(),
+        body: Operations.UpdateOrganization.Input.Body
+    ) async throws -> Operations.UpdateOrganization.Output {
+        try await updateOrganization(Operations.UpdateOrganization.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
     }
     /// - Remark: HTTP `GET /orgs/{org}/issues`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/get(listIssues)`.

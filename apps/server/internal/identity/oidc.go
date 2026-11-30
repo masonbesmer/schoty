@@ -115,7 +115,7 @@ func (s *Service) OIDCStart(ctx context.Context, p *Principal, mode, next string
 		if p == nil {
 			return "", "", ErrUnauthenticated
 		}
-		if err := s.requireRecent(*p); err != nil {
+		if err := s.RequireRecentAuth(*p); err != nil {
 			return "", "", err
 		}
 		user = &p.UserID

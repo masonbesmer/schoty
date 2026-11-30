@@ -10,6 +10,115 @@ public import Foundation
 extension Components {
     /// Types generated from the `#/components/schemas` section of the OpenAPI document.
     public enum Schemas {
+        /// - Remark: Generated from `#/components/schemas/OrgRole`.
+        @frozen public enum OrgRole: String, Codable, Hashable, Sendable, CaseIterable {
+            case owner = "owner"
+            case admin = "admin"
+            case member = "member"
+            case guest = "guest"
+        }
+        /// - Remark: Generated from `#/components/schemas/Organization`.
+        public struct Organization: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Organization/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Organization/slug`.
+            public var slug: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Organization/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Organization/role`.
+            public var role: Components.Schemas.OrgRole
+            /// - Remark: Generated from `#/components/schemas/Organization/version`.
+            public var version: Swift.Int64
+            /// Creates a new `Organization`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - slug:
+            ///   - name:
+            ///   - role:
+            ///   - version:
+            public init(
+                id: Swift.String,
+                slug: Swift.String,
+                name: Swift.String,
+                role: Components.Schemas.OrgRole,
+                version: Swift.Int64
+            ) {
+                self.id = id
+                self.slug = slug
+                self.name = name
+                self.role = role
+                self.version = version
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case slug
+                case name
+                case role
+                case version
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/OrganizationPage`.
+        public struct OrganizationPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/OrganizationPage/items`.
+            public var items: [Components.Schemas.Organization]
+            /// - Remark: Generated from `#/components/schemas/OrganizationPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `OrganizationPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.Organization],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/OrganizationCreate`.
+        public struct OrganizationCreate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/OrganizationCreate/slug`.
+            public var slug: Swift.String
+            /// - Remark: Generated from `#/components/schemas/OrganizationCreate/name`.
+            public var name: Swift.String
+            /// Creates a new `OrganizationCreate`.
+            ///
+            /// - Parameters:
+            ///   - slug:
+            ///   - name:
+            public init(
+                slug: Swift.String,
+                name: Swift.String
+            ) {
+                self.slug = slug
+                self.name = name
+            }
+            public enum CodingKeys: String, CodingKey {
+                case slug
+                case name
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/OrganizationUpdate`.
+        public struct OrganizationUpdate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/OrganizationUpdate/name`.
+            public var name: Swift.String
+            /// Creates a new `OrganizationUpdate`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            public init(name: Swift.String) {
+                self.name = name
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/Health`.
         public struct Health: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/Health/status`.

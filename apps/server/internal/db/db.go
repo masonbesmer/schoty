@@ -119,9 +119,18 @@ func InOrgTx(ctx context.Context, pool *pgxpool.Pool, org uuid.UUID, fn func(pgx
 		return ErrNoOrg
 	}
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT set_config('atlas.org_id', $1, true)`, org.String()); err != nil {
+		if err := ScopeOrg(ctx, tx, org); err != nil {
 			return err
 		}
 		return fn(tx)
 	})
+}
+
+// ScopeOrg applies a tenant scope to an existing transaction, such as instance setup.
+func ScopeOrg(ctx context.Context, tx pgx.Tx, org uuid.UUID) error {
+	if org == uuid.Nil {
+		return ErrNoOrg
+	}
+	_, err := tx.Exec(ctx, `SELECT set_config('atlas.org_id', $1, true)`, org.String())
+	return err
 }

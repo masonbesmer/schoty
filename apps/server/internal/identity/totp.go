@@ -94,7 +94,8 @@ func matchTOTP(secret []byte, code string, now time.Time, lastStep int64) (int64
 
 var b32 = base32.StdEncoding.WithPadding(base32.NoPadding)
 
-func (s *Service) requireRecent(p Principal) error {
+// RequireRecentAuth enforces the step-up window for sensitive actions.
+func (s *Service) RequireRecentAuth(p Principal) error {
 	if p.MFAPending || s.now().Sub(p.RecentAuth) > RecentAuthWindow {
 		return ErrRecentAuthRequired
 	}
@@ -125,7 +126,7 @@ type TOTPEnrollment struct {
 // BeginTOTP creates (or replaces) an unconfirmed factor. A confirmed factor must be
 // disabled first, so an attacker with a hijacked recent session cannot silently swap it.
 func (s *Service) BeginTOTP(ctx context.Context, m Meta, p Principal, issuer string) (TOTPEnrollment, error) {
-	if err := s.requireRecent(p); err != nil {
+	if err := s.RequireRecentAuth(p); err != nil {
 		return TOTPEnrollment{}, err
 	}
 	u, err := s.q.GetUser(ctx, p.UserID)
@@ -157,7 +158,7 @@ func (s *Service) BeginTOTP(ctx context.Context, m Meta, p Principal, issuer str
 
 // ConfirmTOTP activates the factor with a first valid code and returns fresh recovery codes.
 func (s *Service) ConfirmTOTP(ctx context.Context, m Meta, p Principal, code string) ([]string, error) {
-	if err := s.requireRecent(p); err != nil {
+	if err := s.RequireRecentAuth(p); err != nil {
 		return nil, err
 	}
 	var codes []string
@@ -212,7 +213,7 @@ func normalizeRecovery(c string) string {
 
 // DisableTOTP removes the factor and recovery codes (recent password confirmation required).
 func (s *Service) DisableTOTP(ctx context.Context, m Meta, p Principal) error {
-	if err := s.requireRecent(p); err != nil {
+	if err := s.RequireRecentAuth(p); err != nil {
 		return err
 	}
 	return s.tx(ctx, func(q *sqlcdb.Queries) error {

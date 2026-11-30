@@ -100,11 +100,19 @@ type OidcIdentity struct {
 	CreatedAt time.Time
 }
 
+type OrgMembership struct {
+	OrgID     uuid.UUID
+	UserID    uuid.UUID
+	Role      string
+	CreatedAt time.Time
+}
+
 type Organization struct {
 	ID        uuid.UUID
 	Slug      string
 	Name      string
 	CreatedAt time.Time
+	Version   int64
 }
 
 type OutboxEvent struct {
@@ -143,17 +151,32 @@ type PasswordReset struct {
 }
 
 type Project struct {
-	OrgID     uuid.UUID
-	ID        uuid.UUID
-	Key       string
-	Name      string
-	CreatedAt time.Time
+	OrgID        uuid.UUID
+	ID           uuid.UUID
+	Key          string
+	Name         string
+	CreatedAt    time.Time
+	OwningTeamID uuid.UUID
+	Slug         string
+	Visibility   string
+	ArchivedAt   *time.Time
+	Version      int64
 }
 
 type ProjectCounter struct {
 	OrgID      uuid.UUID
 	ProjectID  uuid.UUID
 	NextNumber int64
+}
+
+type ProjectGrant struct {
+	OrgID     uuid.UUID
+	ID        uuid.UUID
+	ProjectID uuid.UUID
+	UserID    *uuid.UUID
+	TeamID    *uuid.UUID
+	Role      string
+	CreatedAt time.Time
 }
 
 type RecoveryCode struct {
@@ -188,6 +211,23 @@ type Session struct {
 type SetupToken struct {
 	TokenHash []byte
 	ExpiresAt time.Time
+	CreatedAt time.Time
+}
+
+type Team struct {
+	OrgID     uuid.UUID
+	ID        uuid.UUID
+	Slug      string
+	Name      string
+	Version   int64
+	CreatedAt time.Time
+}
+
+type TeamMembership struct {
+	OrgID     uuid.UUID
+	TeamID    uuid.UUID
+	UserID    uuid.UUID
+	Role      string
 	CreatedAt time.Time
 }
 

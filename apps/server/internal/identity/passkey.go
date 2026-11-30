@@ -105,7 +105,7 @@ func (s *Service) BeginPasskeyRegistration(ctx context.Context, p Principal) (st
 	if s.webauthn == nil {
 		return "", nil, ErrPasskeyUnavailable
 	}
-	if err := s.requireRecent(p); err != nil {
+	if err := s.RequireRecentAuth(p); err != nil {
 		return "", nil, err
 	}
 	u, err := s.q.GetUser(ctx, p.UserID)
@@ -137,7 +137,7 @@ func (s *Service) FinishPasskeyRegistration(ctx context.Context, m Meta, p Princ
 	if s.webauthn == nil {
 		return ErrPasskeyUnavailable
 	}
-	if err := s.requireRecent(p); err != nil {
+	if err := s.RequireRecentAuth(p); err != nil {
 		return err
 	}
 	parsed, err := protocol.ParseCredentialCreationResponseBody(bytes.NewReader(response))
@@ -253,7 +253,7 @@ func (s *Service) Passkeys(ctx context.Context, p Principal) ([]sqlcdb.PasskeyCr
 }
 
 func (s *Service) DeletePasskey(ctx context.Context, m Meta, p Principal, credentialID []byte) error {
-	if err := s.requireRecent(p); err != nil {
+	if err := s.RequireRecentAuth(p); err != nil {
 		return err
 	}
 	return s.tx(ctx, func(q *sqlcdb.Queries) error {

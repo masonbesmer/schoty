@@ -17,6 +17,7 @@ import (
 	"atlas/internal/api"
 	"atlas/internal/db"
 	"atlas/internal/identity"
+	"atlas/internal/tenancy"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -50,7 +51,7 @@ func New(d Deps) http.Handler {
 	r := chi.NewRouter()
 	r.Use(requestID, recoverer(d.Log), accessLog(d.Log, reqs), authenticate(d.Sec, d.Identity))
 
-	api.HandlerFromMuxWithBaseURL(api.NewStrictHandlerWithOptions(&handlers{d}, nil, api.StrictHTTPServerOptions{
+	api.HandlerFromMuxWithBaseURL(api.NewStrictHandlerWithOptions(&handlers{Deps: d, tenancy: tenancy.New(d.Pool)}, nil, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			problem(w, r, 400, "bad_request", "Malformed request.")
 		},
@@ -82,7 +83,10 @@ func New(d Deps) http.Handler {
 	return r
 }
 
-type handlers struct{ Deps }
+type handlers struct {
+	Deps
+	tenancy *tenancy.Service
+}
 
 func (h *handlers) GetHealth(context.Context, api.GetHealthRequestObject) (api.GetHealthResponseObject, error) {
 	return api.GetHealth200JSONResponse{Status: api.Ok, Version: h.Version}, nil

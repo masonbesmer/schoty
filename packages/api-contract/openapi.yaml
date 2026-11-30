@@ -54,7 +54,7 @@ paths:
       operationId: completeSetup
       tags: [setup]
       security: []
-      description: Creates the first instance administrator with a one-time token from `atlas admin setup-token`.
+      description: Creates the first instance administrator, organization, team, and private project with a one-time token from `atlas admin setup-token`.
       requestBody:
         required: true
         content:
@@ -463,6 +463,75 @@ paths:
           headers:
             Location: { schema: { type: string } }
             Set-Cookie: { $ref: "#/components/headers/SetCookie" }
+  /orgs:
+    get:
+      operationId: listOrganizations
+      tags: [organizations]
+      description: Lists only organizations in which the signed-in account has a membership.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Organizations and the caller's current role in each.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrganizationPage" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createOrganization
+      tags: [organizations]
+      description: Requires an instance administrator with recent authentication. The caller becomes the organization's first owner. The unique slug prevents duplicate creation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrganizationCreate" }
+      responses:
+        "201":
+          description: Organization created.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Organization" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}:
+    parameters:
+      - $ref: "#/components/parameters/Org"
+    get:
+      operationId: getOrganization
+      tags: [organizations]
+      description: Requires a current organization membership.
+      responses:
+        "200":
+          description: Organization and the caller's role.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Organization" }
+        default: { $ref: "#/components/responses/Problem" }
+    patch:
+      operationId: updateOrganization
+      tags: [organizations]
+      description: Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428.
+      parameters:
+        - $ref: "#/components/parameters/VersionPrecondition"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrganizationUpdate" }
+      responses:
+        "200":
+          description: Organization updated.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Organization" }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/issues:
     parameters:
       - $ref: "#/components/parameters/Org"
@@ -552,6 +621,12 @@ components:
       required: true
       description: Strong ETag of the version being modified.
       schema: { type: string }
+    VersionPrecondition:
+      name: If-Match
+      in: header
+      required: false
+      description: Required strong version ETag. Omit to receive 428 Precondition Required.
+      schema: { type: string }
   headers:
     SetCookie:
       description: Session cookie (HttpOnly, SameSite=Lax; Secure over HTTPS).
@@ -566,6 +641,37 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
   schemas:
+    OrgRole:
+      type: string
+      enum: [owner, admin, member, guest]
+    Organization:
+      type: object
+      required: [id, slug, name, role, version]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        name: { type: string }
+        role: { $ref: "#/components/schemas/OrgRole" }
+        version: { type: integer, format: int64 }
+    OrganizationPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Organization" }
+        nextCursor: { type: string }
+    OrganizationCreate:
+      type: object
+      required: [slug, name]
+      properties:
+        slug: { type: string, pattern: '^[a-z0-9][a-z0-9-]{1,62}$' }
+        name: { type: string, minLength: 1, maxLength: 200 }
+    OrganizationUpdate:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
     Health:
       type: object
       required: [status, version]

@@ -9,7 +9,9 @@ final class LANTLSUITests: XCTestCase {
     @MainActor
     func testHealthCheckOverLANHTTPS() throws {
         let env = ProcessInfo.processInfo.environment
-        let url = try XCTUnwrap(env["ATLAS_LAN_URL"], "manual hardware test")
+        guard let url = env["ATLAS_LAN_URL"] else {
+            throw XCTSkip("Set TEST_RUNNER_ATLAS_LAN_URL to run the manual LAN HTTPS test.")
+        }
         let expect = env["ATLAS_LAN_EXPECT"] ?? "ok"
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let app = XCUIApplication()

@@ -38,8 +38,11 @@ func seed(t *testing.T, d *dbtest.DB) fixture {
 	}
 	must(d.Owner.QueryRow(ctx, `INSERT INTO organizations (slug, name) VALUES ('org-a','A') RETURNING id`).Scan(&f.orgA))
 	must(d.Owner.QueryRow(ctx, `INSERT INTO organizations (slug, name) VALUES ('org-b','B') RETURNING id`).Scan(&f.orgB))
-	must(d.Owner.QueryRow(ctx, `INSERT INTO projects (org_id, key, name) VALUES ($1,'ENG','Eng') RETURNING id`, f.orgA).Scan(&f.projA))
-	must(d.Owner.QueryRow(ctx, `INSERT INTO projects (org_id, key, name) VALUES ($1,'OPS','Ops') RETURNING id`, f.orgB).Scan(&f.projB))
+	var teamA, teamB uuid.UUID
+	must(d.Owner.QueryRow(ctx, `INSERT INTO teams (org_id, slug, name) VALUES ($1,'engineering','Engineering') RETURNING id`, f.orgA).Scan(&teamA))
+	must(d.Owner.QueryRow(ctx, `INSERT INTO teams (org_id, slug, name) VALUES ($1,'operations','Operations') RETURNING id`, f.orgB).Scan(&teamB))
+	must(d.Owner.QueryRow(ctx, `INSERT INTO projects (org_id, owning_team_id, slug, key, name) VALUES ($1,$2,'eng','ENG','Eng') RETURNING id`, f.orgA, teamA).Scan(&f.projA))
+	must(d.Owner.QueryRow(ctx, `INSERT INTO projects (org_id, owning_team_id, slug, key, name) VALUES ($1,$2,'ops','OPS','Ops') RETURNING id`, f.orgB, teamB).Scan(&f.projB))
 	_, err := d.Owner.Exec(ctx, `INSERT INTO project_counters (org_id, project_id) VALUES ($1,$2),($3,$4)`, f.orgA, f.projA, f.orgB, f.projB)
 	must(err)
 	return f

@@ -1,0 +1,117 @@
+//go:build integration
+
+package db_test
+
+import (
+	"context"
+	"os"
+	"testing"
+
+	"atlas/internal/db"
+	"atlas/internal/db/dbtest"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
+)
+
+func TestTenantAccessSchemaRejectsCrossOrgRelationships(t *testing.T) {
+	d := dbtest.New(t)
+	f := seed(t, d)
+	ctx := context.Background()
+	var teamA, teamB, user uuid.UUID
+	if err := d.Owner.QueryRow(ctx, `SELECT owning_team_id FROM projects WHERE id = $1`, f.projA).Scan(&teamA); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Owner.QueryRow(ctx, `SELECT owning_team_id FROM projects WHERE id = $1`, f.projB).Scan(&teamB); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Owner.QueryRow(ctx, `INSERT INTO users (email,email_normalized,display_name,webauthn_handle)
+		VALUES ('fixture@example.test','fixture@example.test','Fixture',decode(repeat('11',32),'hex')) RETURNING id`).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Owner.Exec(ctx, `INSERT INTO org_memberships (org_id,user_id,role) VALUES ($1,$2,'member')`, f.orgA, user); err != nil {
+		t.Fatal(err)
+	}
+	inserts := []struct {
+		query string
+		args  []any
+	}{
+		{`UPDATE projects SET owning_team_id = $1 WHERE id = $2`, []any{teamB, f.projA}},
+		{`INSERT INTO team_memberships (org_id,team_id,user_id,role) VALUES ($1,$2,$3,'lead')`, []any{f.orgB, teamB, user}},
+		{`INSERT INTO project_grants (org_id,project_id,team_id,role) VALUES ($1,$2,$3,'viewer')`, []any{f.orgB, f.projB, teamA}},
+		{`INSERT INTO project_grants (org_id,project_id,user_id,role) VALUES ($1,$2,$3,'viewer')`, []any{f.orgB, f.projB, user}},
+	}
+	for _, insert := range inserts {
+		if _, err := d.Owner.Exec(ctx, insert.query, insert.args...); pgCode(err) != "23503" {
+			t.Fatalf("%s: expected cross-org foreign key violation, got %v", insert.query, err)
+		}
+	}
+	err := db.InOrgTx(ctx, d.App, f.orgB, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO teams (org_id,slug,name) VALUES ($1,'cross-org','Other')`, f.orgA)
+		return err
+	})
+	if pgCode(err) != "42501" {
+		t.Fatalf("expected team RLS violation, got %v", err)
+	}
+	if err := db.InOrgTx(ctx, d.App, f.orgA, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO audit_events (org_id,action) VALUES ($1,'fixture.created')`, f.orgA)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	if err := d.App.QueryRow(ctx, `SELECT count(*) FROM audit_events`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("unscoped runtime role saw %d tenant audit events: %v", count, err)
+	}
+	if err := db.InOrgTx(ctx, d.App, f.orgB, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT count(*) FROM audit_events`).Scan(&count)
+	}); err != nil || count != 0 {
+		t.Fatalf("org B saw %d org A audit events: %v", count, err)
+	}
+}
+
+func TestOrganizationAccessMigrationPreservesExistingProjects(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := context.Background()
+	sqlDB := stdlib.OpenDBFromPool(d.Owner)
+	defer sqlDB.Close()
+	migrations, err := goose.NewProvider(goose.DialectPostgres, sqlDB, os.DirFS("migrations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := migrations.DownTo(ctx, 3); err != nil {
+		t.Fatal(err)
+	}
+
+	var org, project uuid.UUID
+	if err := d.Owner.QueryRow(ctx, `INSERT INTO organizations (slug, name) VALUES ('prior-org','Prior Org') RETURNING id`).Scan(&org); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Owner.QueryRow(ctx, `INSERT INTO projects (org_id, key, name) VALUES ($1,'ENG','Engineering') RETURNING id`, org).Scan(&project); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Owner.Exec(ctx, `INSERT INTO issues (org_id, project_id, number, title) VALUES ($1,$2,1,'Existing issue')`, org, project); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(ctx, d.Owner); err != nil {
+		t.Fatal(err)
+	}
+	var slug, team, visibility string
+	var version int64
+	if err := d.Owner.QueryRow(ctx, `
+		SELECT p.slug, t.slug, p.visibility, p.version
+		FROM projects p JOIN teams t ON t.org_id = p.org_id AND t.id = p.owning_team_id
+		JOIN issues i ON i.org_id = p.org_id AND i.project_id = p.id
+		WHERE p.id = $1 AND i.number = 1`, project).Scan(&slug, &team, &visibility, &version); err != nil {
+		t.Fatal(err)
+	}
+	if slug != "eng" || team != "general" || visibility != "private" || version != 1 {
+		t.Fatalf("upgraded project: %q %q %q %d", slug, team, visibility, version)
+	}
+	var count int
+	if err := d.App.QueryRow(ctx, `SELECT count(*) FROM projects`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("unscoped runtime role saw %d projects: %v", count, err)
+	}
+}

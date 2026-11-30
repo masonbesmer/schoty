@@ -22,5 +22,9 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/parameters/IfMatch`.
         public typealias IfMatch = Swift.String
+        /// Required strong version ETag. Omit to receive 428 Precondition Required.
+        ///
+        /// - Remark: Generated from `#/components/parameters/VersionPrecondition`.
+        public typealias VersionPrecondition = Swift.String
     }
 }

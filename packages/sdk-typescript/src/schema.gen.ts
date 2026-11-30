@@ -61,7 +61,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Creates the first instance administrator with a one-time token from `atlas admin setup-token`. */
+        /** @description Creates the first instance administrator, organization, team, and private project with a one-time token from `atlas admin setup-token`. */
         post: operations["completeSetup"];
         delete?: never;
         options?: never;
@@ -456,6 +456,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Lists only organizations in which the signed-in account has a membership. */
+        get: operations["listOrganizations"];
+        put?: never;
+        /** @description Requires an instance administrator with recent authentication. The caller becomes the organization's first owner. The unique slug prevents duplicate creation. */
+        post: operations["createOrganization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        /** @description Requires a current organization membership. */
+        get: operations["getOrganization"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. */
+        patch: operations["updateOrganization"];
+        trace?: never;
+    };
     "/orgs/{org}/issues": {
         parameters: {
             query?: never;
@@ -497,6 +535,28 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @enum {string} */
+        OrgRole: "owner" | "admin" | "member" | "guest";
+        Organization: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            role: components["schemas"]["OrgRole"];
+            /** Format: int64 */
+            version: number;
+        };
+        OrganizationPage: {
+            items: components["schemas"]["Organization"][];
+            nextCursor?: string;
+        };
+        OrganizationCreate: {
+            slug: string;
+            name: string;
+        };
+        OrganizationUpdate: {
+            name: string;
+        };
         Health: {
             /** @enum {string} */
             status: "ok";
@@ -768,6 +828,8 @@ export interface components {
         Limit: number;
         /** @description Strong ETag of the version being modified. */
         IfMatch: string;
+        /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+        VersionPrecondition: string;
     };
     requestBodies: never;
     headers: {
@@ -1518,6 +1580,111 @@ export interface operations {
                 };
                 content?: never;
             };
+        };
+    };
+    listOrganizations: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Organizations and the caller's current role in each. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrganizationCreate"];
+            };
+        };
+        responses: {
+            /** @description Organization created. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organization"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Organization and the caller's role. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organization"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateOrganization: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrganizationUpdate"];
+            };
+        };
+        responses: {
+            /** @description Organization updated. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organization"];
+                };
+            };
+            default: components["responses"]["Problem"];
         };
     };
     listIssues: {

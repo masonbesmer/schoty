@@ -66,3 +66,24 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     #expect(sent["dueDate"] as? NSDictionary == [:], "wrapper present with value omitted means clear")
     #expect(sent["priority"] == nil)
 }
+
+@Test func organizationRenamePreservesETagAndDecodesRole() async throws {
+    let orgID = "7c1d2b40-0000-4000-8000-000000000001"
+    let payload = """
+    {"id":"\(orgID)","slug":"workspace","name":"Renamed","role":"owner","version":17}
+    """
+    let transport = FixtureTransport(Data(payload.utf8))
+    let client = Client.atlas(serverURL: URL(string: "https://atlas.test/api/v1")!, transport: transport)
+    let response = try await client.updateOrganization(
+        path: .init(org: orgID),
+        headers: .init(ifMatch: "\"16\""),
+        body: .json(.init(name: "Renamed"))
+    )
+    let (request, _) = try #require(transport.sent)
+    #expect(request.headerFields[.ifMatch] == "\"16\"")
+    let success = try response.ok
+    #expect(success.headers.eTag == "\"17\"")
+    let org = try success.body.json
+    #expect(org.role == .owner)
+    #expect(org.version == 17)
+}

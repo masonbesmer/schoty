@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"atlas/internal/db/sqlcdb"
+	"atlas/internal/tenancy"
 
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/google/uuid"
@@ -143,7 +144,7 @@ func (s *Service) CreateSetupToken(ctx context.Context) (string, error) {
 	return token, s.q.InsertSetupToken(ctx, sqlcdb.InsertSetupTokenParams{TokenHash: hash, ExpiresAt: s.now().Add(SetupTokenTTL)})
 }
 
-// Setup creates the first instance administrator exactly once. The instance_settings row
+// Setup creates the first instance administrator and starter workspace exactly once. The instance_settings row
 // lock serializes concurrent attempts; the token is single-use.
 func (s *Service) Setup(ctx context.Context, m Meta, token, email, name, password string) (SessionResult, error) {
 	display, normalized, err := NormalizeEmail(email)
@@ -162,7 +163,8 @@ func (s *Service) Setup(ctx context.Context, m Meta, token, email, name, passwor
 		return SessionResult{}, err
 	}
 	var res SessionResult
-	err = s.tx(ctx, func(q *sqlcdb.Queries) error {
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
 		done, err := q.InstanceSetupCompleted(ctx) // FOR UPDATE
 		if err != nil {
 			return err
@@ -192,11 +194,14 @@ func (s *Service) Setup(ctx context.Context, m Meta, token, email, name, passwor
 		if err != nil {
 			return err
 		}
-		return s.audit(ctx, q, m, &u.ID, "instance.setup", "user", u.ID.String(), nil)
+		if err := s.audit(ctx, q, m, &u.ID, "instance.setup", "user", u.ID.String(), nil); err != nil {
+			return err
+		}
+		return tenancy.Bootstrap(ctx, tx, u.ID, tenancy.AuditMeta{IP: m.IP, RequestID: m.RequestID})
 	})
 	if err != nil {
 		if !errors.Is(err, ErrSetupDone) {
-			_ = s.audit(ctx, s.q, m, nil, "instance.setup_failed", "", "", map[string]any{"reason": err.Error()})
+			_ = s.audit(ctx, s.q, m, nil, "instance.setup_failed", "", "", nil)
 		}
 		return SessionResult{}, err
 	}

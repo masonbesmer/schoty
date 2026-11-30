@@ -44,4 +44,24 @@ describe("contract fixtures", () => {
     });
     expect(error).toBeUndefined();
   });
+
+  it("renames an organization with a strong ETag and returns the caller's role", async () => {
+    const id = "7c1d2b40-0000-4000-8000-000000000001";
+    const org = { id, slug: "workspace", name: "Renamed", role: "owner", version: 17 };
+    const client = createAtlasClient({
+      baseUrl: "http://test/api/v1",
+      fetch: async (req: Request) => {
+        expect(new URL(req.url).pathname).toBe(`/api/v1/orgs/${id}`);
+        expect(req.headers.get("if-match")).toBe('"16"');
+        expect(await req.json()).toEqual({ name: org.name });
+        return Response.json(org, { headers: { etag: '"17"' } });
+      },
+    });
+    const { data, response } = await client.PATCH("/orgs/{org}", {
+      params: { path: { org: id }, header: { "If-Match": '"16"' } },
+      body: { name: org.name },
+    });
+    expect(data).toEqual(org);
+    expect(response.headers.get("etag")).toBe('"17"');
+  });
 });

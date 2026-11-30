@@ -1,0 +1,248 @@
+// Package tenancy manages organizations and their access configuration.
+package tenancy
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"net/netip"
+	"regexp"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"atlas/internal/access"
+	"atlas/internal/db"
+	"atlas/internal/db/sqlcdb"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+var (
+	ErrNotFound       = errors.New("tenancy: not found")
+	ErrForbidden      = errors.New("tenancy: forbidden")
+	ErrInvalidPage    = errors.New("tenancy: invalid page")
+	ErrInvalidName    = errors.New("tenancy: invalid name")
+	ErrInvalidSlug    = errors.New("tenancy: invalid slug")
+	ErrSlugTaken      = errors.New("tenancy: slug in use")
+	ErrVersionMissing = errors.New("tenancy: version required")
+	ErrVersionInvalid = errors.New("tenancy: invalid version")
+	ErrVersionStale   = errors.New("tenancy: stale version")
+)
+
+var slugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,62}$`)
+
+type AuditMeta struct {
+	IP        netip.Addr
+	RequestID string
+}
+
+type Organization struct {
+	ID      uuid.UUID
+	Slug    string
+	Name    string
+	Version int64
+	Role    string
+}
+
+type OrganizationPage struct {
+	Items      []Organization
+	NextCursor *string
+}
+
+type Service struct {
+	pool *pgxpool.Pool
+}
+
+func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
+
+func (s *Service) ListOrganizations(ctx context.Context, user uuid.UUID, cursor *string, limit int32) (OrganizationPage, error) {
+	var after uuid.UUID
+	if cursor != nil {
+		raw, err := base64.RawURLEncoding.Strict().DecodeString(*cursor)
+		if err != nil || len(raw) != len(after) || len(*cursor) != 22 {
+			return OrganizationPage{}, ErrInvalidPage
+		}
+		after = uuid.UUID(raw)
+	}
+	if limit < 1 || limit > 100 {
+		return OrganizationPage{}, ErrInvalidPage
+	}
+	page := OrganizationPage{Items: make([]Organization, 0)}
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT set_config('atlas.user_id', $1, true)`, user.String()); err != nil {
+			return err
+		}
+		rows, err := sqlcdb.New(tx).ListMyOrganizations(ctx, sqlcdb.ListMyOrganizationsParams{UserID: user, AfterID: after, PageSize: limit + 1})
+		if err != nil {
+			return err
+		}
+		if len(rows) > int(limit) {
+			rows = rows[:limit]
+			next := base64.RawURLEncoding.EncodeToString(rows[limit-1].ID[:])
+			page.NextCursor = &next
+		}
+		for _, row := range rows {
+			page.Items = append(page.Items, Organization(row))
+		}
+		return nil
+	})
+	return page, err
+}
+
+func (s *Service) GetOrganization(ctx context.Context, user, org uuid.UUID) (Organization, error) {
+	if org == uuid.Nil {
+		return Organization{}, ErrNotFound
+	}
+	var result Organization
+	err := db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
+		var err error
+		result, err = getOrganization(ctx, sqlcdb.New(tx), user, org)
+		return err
+	})
+	return result, err
+}
+
+func getOrganization(ctx context.Context, q *sqlcdb.Queries, user, org uuid.UUID) (Organization, error) {
+	row, err := q.GetMyOrganization(ctx, sqlcdb.GetMyOrganizationParams{OrgID: org, UserID: user})
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return Organization(row), err
+}
+
+func (s *Service) CreateOrganization(ctx context.Context, user uuid.UUID, meta AuditMeta, slug, name string) (Organization, error) {
+	var result Organization
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := sqlcdb.New(tx)
+		if _, err := q.LockInstanceAdministrator(ctx, user); errors.Is(err, pgx.ErrNoRows) {
+			return ErrForbidden
+		} else if err != nil {
+			return err
+		}
+		var err error
+		result, err = createOrganization(ctx, tx, user, meta, slug, name)
+		return err
+	})
+	return result, err
+}
+
+func createOrganization(ctx context.Context, tx pgx.Tx, user uuid.UUID, meta AuditMeta, slug, name string) (Organization, error) {
+	if !slugPattern.MatchString(slug) {
+		return Organization{}, ErrInvalidSlug
+	}
+	name, err := normalizeName(name)
+	if err != nil {
+		return Organization{}, err
+	}
+	org, err := uuid.NewV7()
+	if err != nil {
+		return Organization{}, err
+	}
+	if err := db.ScopeOrg(ctx, tx, org); err != nil {
+		return Organization{}, err
+	}
+	q := sqlcdb.New(tx)
+	row, err := q.CreateOrganization(ctx, sqlcdb.CreateOrganizationParams{ID: org, Slug: slug, Name: name})
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "organizations_slug_key" {
+		return Organization{}, ErrSlugTaken
+	}
+	if err != nil {
+		return Organization{}, err
+	}
+	if err := q.CreateOrgMembership(ctx, sqlcdb.CreateOrgMembershipParams{OrgID: org, UserID: user, Role: string(access.Owner)}); err != nil {
+		return Organization{}, err
+	}
+	err = record(ctx, q, user, meta, org, "organization.created", "organization", org, row.Version)
+	return Organization{ID: org, Slug: row.Slug, Name: row.Name, Version: row.Version, Role: string(access.Owner)}, err
+}
+
+func (s *Service) UpdateOrganization(ctx context.Context, user, org uuid.UUID, meta AuditMeta, name string, ifMatch *string) (Organization, error) {
+	if org == uuid.Nil {
+		return Organization{}, ErrNotFound
+	}
+	var result Organization
+	err := db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
+		q := sqlcdb.New(tx)
+		membership, err := getOrganization(ctx, q, user, org)
+		if err != nil {
+			return err
+		}
+		if !(access.Organization{Active: true, Role: access.OrgRole(membership.Role)}).CanManage() {
+			return ErrForbidden
+		}
+		// Access changes and org writes serialize on this row.
+		if _, err := q.LockOrganization(ctx, org); errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		current, err := getOrganization(ctx, q, user, org)
+		if err != nil {
+			return err
+		}
+		if !(access.Organization{Active: true, Role: access.OrgRole(current.Role)}).CanManage() {
+			return ErrForbidden
+		}
+		if err := checkVersion(ifMatch, current.Version); err != nil {
+			return err
+		}
+		name, err := normalizeName(name)
+		if err != nil {
+			return err
+		}
+		row, err := q.UpdateOrganizationName(ctx, sqlcdb.UpdateOrganizationNameParams{ID: org, Name: name})
+		if err != nil {
+			return err
+		}
+		current.Name, current.Version = row.Name, row.Version
+		result = current
+		return record(ctx, q, user, meta, org, "organization.updated", "organization", org, row.Version)
+	})
+	return result, err
+}
+
+func normalizeName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || strings.ContainsRune(name, 0) || utf8.RuneCountInString(name) > 200 {
+		return "", ErrInvalidName
+	}
+	return name, nil
+}
+
+func checkVersion(tag *string, version int64) error {
+	if tag == nil {
+		return ErrVersionMissing
+	}
+	if len(*tag) < 3 || (*tag)[0] != '"' || (*tag)[len(*tag)-1] != '"' {
+		return ErrVersionInvalid
+	}
+	raw := (*tag)[1 : len(*tag)-1]
+	want, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || want < 1 || strconv.FormatInt(want, 10) != raw {
+		return ErrVersionInvalid
+	}
+	if want != version {
+		return ErrVersionStale
+	}
+	return nil
+}
+
+func record(ctx context.Context, q *sqlcdb.Queries, user uuid.UUID, meta AuditMeta, org uuid.UUID, action, resource string, id uuid.UUID, version int64) error {
+	target := id.String()
+	row := sqlcdb.InsertAuditParams{ActorUserID: &user, OrgID: &org, Action: action, TargetType: &resource, TargetID: &target, Details: []byte("{}")}
+	if meta.IP.IsValid() {
+		row.ClientIp = &meta.IP
+	}
+	if meta.RequestID != "" {
+		row.RequestID = &meta.RequestID
+	}
+	if err := q.InsertAudit(ctx, row); err != nil {
+		return err
+	}
+	return q.AppendTenantEvent(ctx, sqlcdb.AppendTenantEventParams{OrgID: org, Type: action, ResourceType: resource, ResourceID: id, Version: &version})
+}
