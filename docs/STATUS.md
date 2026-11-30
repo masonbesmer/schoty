@@ -1,11 +1,11 @@
 # Implementation status
 
-P1-1 through P1-5 are implemented. See `docs/HANDOFF.md` for G1 review and Phase 2. Product LAN and physical device evidence, a real OIDC provider, and live GitHub remain open.
+G1 passed at the P1-5 product checkpoint, including password and passkey sign-in on a physical Duo over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub evidence. See `docs/HANDOFF.md` for Phase 2.
 
 | Gate | State | Evidence |
 |---|---|---|
 | G0 compatibility | Blocked (partial pass) | See "Gate G0 evaluation" |
-| G1 infrastructure and identity | Review pending | P1-1 through P1-5. Local browser and simulator passed. Product LAN and physical device evidence remain. |
+| G1 infrastructure and identity | Passed | Fresh setup, invitation, isolation, generated API, and LAN-only operation verified. Physical Duo password and passkey sign-in passed. See `docs/evidence/g1/`. |
 | G2 issue domain | Not started | — |
 | G3 web | Not started | — |
 | G4 native iOS | Not started | — |
@@ -213,3 +213,10 @@ API-level identity is complete: guarded setup, passwords, invites, admin reset, 
 - `ATLAS_AUTH_PORT=18082 make test-ios-product` exited 0. XcodeGen reproduced the checked-in project. The unsigned generic iOS build and iOS 27.2 Duo simulator suite passed with 16 passes, zero failures, and two opt-in hardware skips. The live-product XCTest obtained an authorization code through the consent API, then used the app's production Swift code for exchange, Keychain refresh after a new session actor, and server-side revocation. Swift tests also verified late-response isolation, single refresh, and replacement-instance rejection. The full system browser presentation on physical hardware was outside this run.
 - `make check-generated lint test-unit test-contract test-integration build` and `make compose-smoke` exited 0. The P0 auth proof binary was retired. The adaptive layout and editor proofs remain debug-only.
 - G1 review is next. Product native consent and passkey behavior over trusted LAN HTTPS on a physical Duo still need verification when hardware authorization is available. The browser issue E2E scenarios remain P3-2 and iOS daily issue workflows remain Phase 4.
+
+### G1 review — trusted LAN product sign-in (2026-11-30, Codex)
+
+- Reviewed product commit `8a28c1a` on Apple Silicon. `make check-generated lint test-unit test-contract test-integration build`, `make compose-smoke`, `make test-e2e`, and `ATLAS_AUTH_PORT=18082 make test-ios-product` exited 0. Playwright passed six tests. The iOS 27.2 Duo simulator passed 16 tests, including the real product-server test, with two manual hardware tests skipped.
+- Fresh verified-HTTPS setup, scoped invitation redemption and separate password sign-in, project isolation, grant and revocation all passed against a disposable database. The Atlas process allowed outbound sockets only to loopback. A probe under the same policy reached the loopback database and received `EPERM` for a non-loopback socket. The phone's network settings and existing certificate trust were unchanged.
+- With operator authorization, the Debug build signed, passed `codesign --verify --strict`, installed through CoreDevice, and launched on the physical iPhone Duo with iOS 27.3. The operator confirmed Starter loaded after password and passkey sign-in. Redacted server records confirm LAN passkey registration, native consent and PKCE exchange for password and two passkey sign-ins, authorized workspace reads, and passkey session logout. Commands, acceptance matrix, and redacted logs are in [G1 evidence](evidence/g1/README.md).
+- G1 is passed. G0 stays open for a real OIDC provider and authorized live GitHub. No iOS 26 runtime or AMD64 runtime hardware was available. Full issue workflows, Duo issue/posture acceptance, restore, and remote CI remain release evidence. Phase 2 begins with P2-1.

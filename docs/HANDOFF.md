@@ -1,4 +1,4 @@
-# Agent handoff — P1-5 client authentication (2026-11-30)
+# Agent handoff — G1 reviewed (2026-11-30)
 
 You are picking up the Atlas build as lead implementation agent. This file tells you where things stand, how to verify it, how the code is organised, and exactly what to do next. It does not replace the spec: `AGENTS.md` and `docs/00`–`12` are authoritative, `docs/STATUS.md` is the evidence ledger, `docs/adr/` records every decision taken so far.
 
@@ -12,8 +12,8 @@ You are picking up the Atlas build as lead implementation agent. This file tells
 
 ## 2. Where things stand
 - The current implementation is on local branch `codex/p1-3-tenancy`, based on `main` at `a556be9`. No remote is configured and CI (`.github/workflows/ci.yml`) has never run.
-- Phases done: Phase 0 proofs (with blockers below), **P1-1** (server, Compose, ops) and **P1-2** (identity, API level).
-- Gate status: G0 blocked on a real OIDC provider and live GitHub. G1 is in progress. P1-3 has the organization, team, project, membership, and grant APIs. P1-4 outbox dispatch and P1-5 client auth are in place. G1 product LAN and device evidence is still open.
+- Phases done: Phase 0 proofs (with blockers below), **Phase 1** (server, identity, access, outbox, and product auth clients).
+- Gate status: G0 blocked on a real OIDC provider and live GitHub. G1 passed all five acceptance checks, with product password and passkey sign-in verified on the physical Duo over trusted LAN HTTPS. See `docs/evidence/g1/README.md`.
 
 | Area | State | Evidence |
 |---|---|---|
@@ -21,7 +21,7 @@ You are picking up the Atlas build as lead implementation agent. This file tells
 | iOS project, Duo layout | Done on simulator **and physical Duo** (closed/partial/open, draft kept) | ADR 0003, `docs/evidence/p0-4*` |
 | Rich-text editor + WKWebView bridge | Done (lossless round trip on device) | ADR 0005 |
 | Tenancy (composite FKs + RLS), River outbox, rank keys | Done | ADR 0004 |
-| LAN TLS + passkey + native PKCE on hardware | Phase 0 proof, before the product server flow | ADR 0007, `docs/evidence/p0-5` |
+| LAN TLS + passkey + native PKCE on hardware | Product password and passkey sign-in passed on the physical Duo | `docs/evidence/g1/` |
 | Server/Compose/metrics/readiness | Done, `make compose-smoke` PASS | STATUS P1-1 |
 | Identity API (setup, passwords, invites, reset, sessions, TOTP, passkeys, native code flow, OIDC) | Done at API level | ADR 0008, STATUS P1-2 |
 | Org access foundation | Membership schema and scoped discovery, organization API, policy matrix, first workspace/team/private project at setup | ADR 0009, STATUS P1-3A |
@@ -42,7 +42,7 @@ make test-integration          # real PostgreSQL 18 in disposable compose projec
 make compose-smoke             # fresh install of the 2 services, ~2–4 min
 make test-ios                  # optional, macOS: regen-diff + device/sim build + tests on "iPhone Duo" simulator
 ```
-See STATUS P1-5 for the latest results. `make test-e2e` runs browser auth. `make test-ios-product` adds a product-server simulator test. `make test-restore` remains assigned to P5-3.
+See the STATUS G1 review for the latest results. `make test-e2e` runs browser auth. `make test-ios-product` adds a product-server simulator test. `make test-restore` remains assigned to P5-3.
 
 ## 4. Code map
 ```
@@ -93,9 +93,9 @@ The organization, team, project, membership, and grant APIs pass the P1-3 two-or
 `outbox.Writer.Append` is the write path for tenant outbox rows. It inserts the River job inside the mutation transaction. `outbox.Delivery.Deliver` is the internal authorization boundary for replay. P3-4 must use it at actual handoff and keep external cursors opaque and bound to their authorized scope. See ADR 0012.
 
 ### P1-5 checkpoint
-The browser auth pages and workspace shell use the product API. The iOS account picker uses the consent flow, device-only Keychain storage and server-verified instance IDs. See ADR 0013. The Playwright tests cover browser consent. The product-server simulator test exercises the generated Swift client, exchange, refresh and revocation. Hardware validation still needs operator authorization and a trusted LAN deployment.
+The browser auth pages and workspace shell use the product API. The iOS account picker uses the consent flow, device-only Keychain storage and server-verified instance IDs. See ADR 0013. The Playwright tests cover browser consent. The product-server simulator test exercises the generated Swift client, exchange, refresh and revocation. The operator completed the trusted LAN authentication run on a signed physical Duo build during G1.
 
-Continue with G1 review and Phase 2. Real IdP and live GitHub evidence remain separate G0 items.
+Continue with Phase 2 at P2-1. Real IdP and live GitHub evidence remain separate G0 items.
 
 ## 7. Open blockers and operator decisions
 | Item | Blocks | What is needed |

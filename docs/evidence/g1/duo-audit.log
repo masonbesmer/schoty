@@ -1,0 +1,12 @@
+13:47:50|auth.login|password
+13:47:53|native.code_issued|-
+13:47:53|native.session_created|password
+13:48:37|auth.login|password
+13:49:25|passkey.registered|-
+13:49:46|auth.login|passkey
+13:49:50|native.code_issued|-
+13:49:50|native.session_created|passkey
+13:49:57|auth.logout|passkey
+13:50:03|auth.login|passkey
+13:50:04|native.code_issued|-
+13:50:04|native.session_created|passkey
