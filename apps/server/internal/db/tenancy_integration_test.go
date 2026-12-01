@@ -483,3 +483,57 @@ func TestSearchMigrationBackfillsAuthoredTextAndPreservesLegacyViews(t *testing.
 		}
 	}
 }
+
+func TestBoardMigrationKeepsProofRanksAndRollsBack(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := t.Context()
+	sqlDB := stdlib.OpenDBFromPool(d.Owner)
+	defer sqlDB.Close()
+	migrations, err := goose.NewProvider(goose.DialectPostgres, sqlDB, os.DirFS("migrations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := migrations.DownTo(ctx, 13); err != nil {
+		t.Fatal(err)
+	}
+	f := seed(t, d)
+	var issue, other, view uuid.UUID
+	if err := d.Owner.QueryRow(ctx, `INSERT INTO issues (org_id,project_id,number,title) VALUES ($1,$2,1,'Ranked'),($1,$2,2,'Other') RETURNING id`,
+		f.orgA, f.projA).Scan(&issue); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Owner.QueryRow(ctx, `SELECT id FROM issues WHERE org_id=$1 AND number=2`, f.orgA).Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Owner.QueryRow(ctx, `INSERT INTO saved_views (org_id,name) VALUES ($1,'Proof') RETURNING id`, f.orgA).Scan(&view); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Owner.Exec(ctx, `INSERT INTO board_ranks (org_id,view_id,issue_id,rank) VALUES ($1,$2,$3,'V')`, f.orgA, view, issue); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(ctx, d.Owner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Owner.Exec(ctx, `INSERT INTO board_ranks (org_id,view_id,issue_id,rank) VALUES ($1,$2,$3,'V')`, f.orgA, view, other); pgCode(err) != "23505" {
+		t.Fatalf("proof ranks lost uniqueness without a column: %v", err)
+	}
+	var column uuid.UUID
+	if err := d.Owner.QueryRow(ctx, `INSERT INTO board_columns (org_id,view_id,name,position) VALUES ($1,$2,'Doing',0) RETURNING id`,
+		f.orgA, view).Scan(&column); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Owner.Exec(ctx, `INSERT INTO board_ranks (org_id,view_id,issue_id,column_id,rank) VALUES ($1,$2,$3,$4,'V')`, f.orgA, view, other, column); err != nil {
+		t.Fatalf("same key in a column conflicted with the proof rank: %v", err)
+	}
+	if _, err := d.Owner.Exec(ctx, `INSERT INTO column_status_mappings (org_id,view_id,column_id,project_id,type_key,status) VALUES ($1,$2,$3,$4,'task','backlog')`,
+		f.orgA, uuid.New(), column, f.projA); pgCode(err) != "23503" {
+		t.Fatalf("mapping accepted a column of another view: %v", err)
+	}
+	if _, err := migrations.DownTo(ctx, 13); err != nil {
+		t.Fatal(err)
+	}
+	var ranks int
+	if err := d.Owner.QueryRow(ctx, `SELECT count(*) FROM board_ranks WHERE view_id=$1 AND issue_id=$2 AND rank='V'`, view, issue).Scan(&ranks); err != nil || ranks != 1 {
+		t.Fatalf("rollback dropped proof rank: %d %v", ranks, err)
+	}
+}

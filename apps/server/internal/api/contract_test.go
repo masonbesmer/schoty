@@ -74,3 +74,10 @@ func TestSavedViewFixtureRoundTrip(t *testing.T) {
 		t.Fatal("missing saved view ownership or recursive filter")
 	}
 }
+
+func TestBoardColumnsFixtureRoundTrip(t *testing.T) {
+	board := roundTrip[BoardColumns](t, "board-columns.json")
+	if len(board.Columns) != 2 || !board.Columns[0].Mappings[0].Default || board.UnmappedCount != 2 {
+		t.Fatal("missing board columns, defaults, or unmapped count")
+	}
+}

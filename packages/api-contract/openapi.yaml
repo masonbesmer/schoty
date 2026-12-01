@@ -1989,6 +1989,111 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IssueQueryPage" }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/views/{view}/columns:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ViewID" }
+    get:
+      operationId: getBoardColumns
+      tags: [views]
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BoardColumns" }
+        default: { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: replaceBoardColumns
+      tags: [views]
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BoardColumnsInput" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BoardColumns" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/views/{view}/cards:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ViewID" }
+    get:
+      operationId: listBoardCards
+      tags: [views]
+      parameters:
+        - name: column
+          in: query
+          required: false
+          description: Column ID. Omit to list the unmapped group.
+          schema: { type: string, format: uuid }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BoardCardPage" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/views/{view}/move-card:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ViewID" }
+    post:
+      operationId: moveBoardCard
+      tags: [views]
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+        - { $ref: "#/components/parameters/IssueIdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BoardMove" }
+      responses:
+        "200":
+          description: Operation completed. The ETag is the issue version.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BoardMoveResult" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/views/{view}/reorder:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ViewID" }
+    post:
+      operationId: reorderBoardCard
+      tags: [views]
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+        - { $ref: "#/components/parameters/IssueIdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BoardReorder" }
+      responses:
+        "200":
+          description: Operation completed. The ETag is the issue version.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BoardMoveResult" }
+        default: { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     sessionCookie:
@@ -2624,6 +2729,9 @@ components:
         fieldErrors:
           type: array
           items: { $ref: "#/components/schemas/FieldError" }
+        transitions:
+          type: array
+          items: { $ref: "#/components/schemas/AvailableTransition" }
     FieldError:
       type: object
       required: [field, code]
@@ -2745,6 +2853,11 @@ components:
         mappings:
           type: array
           items: { $ref: "#/components/schemas/WorkflowStatusMapping" }
+        disableBoardMappings:
+          type: array
+          maxItems: 50
+          description: Removed statuses whose board column mappings are deleted instead of re-pointed.
+          items: { type: string }
     WorkflowPublish:
       type: object
       required: [mappings, previewToken]
@@ -2753,6 +2866,11 @@ components:
         mappings:
           type: array
           items: { $ref: "#/components/schemas/WorkflowStatusMapping" }
+        disableBoardMappings:
+          type: array
+          maxItems: 50
+          description: Removed statuses whose board column mappings are deleted instead of re-pointed.
+          items: { type: string }
     WorkflowStatusImpact:
       type: object
       required: [status, count]
@@ -2761,7 +2879,7 @@ components:
         count: { type: integer, format: int32 }
     WorkflowPreview:
       type: object
-      required: [previewToken, issueCount, bindingCount, removedStatuses, changedRequiredFields, incompatibleBindings, missingMappings]
+      required: [previewToken, issueCount, bindingCount, removedStatuses, changedRequiredFields, incompatibleBindings, missingMappings, boardMappings, missingBoardMappings]
       properties:
         previewToken: { type: string }
         issueCount: { type: integer, format: int32 }
@@ -2776,6 +2894,13 @@ components:
           type: array
           items: { $ref: "#/components/schemas/FieldBindingLocation" }
         missingMappings:
+          type: array
+          items: { type: string }
+        boardMappings:
+          type: array
+          description: Board column mappings that reference each removed status.
+          items: { $ref: "#/components/schemas/WorkflowStatusImpact" }
+        missingBoardMappings:
           type: array
           items: { type: string }
     IssueTransition:
@@ -2900,6 +3025,89 @@ components:
         query:
           $ref: "#/components/schemas/IssueQuery"
           description: Omitted when the caller cannot inspect every saved filter reference.
+    BoardColumnMapping:
+      type: object
+      required: [projectId, type, status, default]
+      properties:
+        projectId: { type: string, format: uuid }
+        type: { type: string }
+        status: { type: string }
+        default: { type: boolean }
+    BoardColumnInput:
+      type: object
+      required: [name, mappings]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        mappings:
+          type: array
+          items: { $ref: "#/components/schemas/BoardColumnMapping" }
+    BoardColumnsInput:
+      type: object
+      required: [columns]
+      properties:
+        columns:
+          type: array
+          maxItems: 50
+          items: { $ref: "#/components/schemas/BoardColumnInput" }
+    BoardColumn:
+      type: object
+      required: [id, name, mappings]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        mappings:
+          type: array
+          items: { $ref: "#/components/schemas/BoardColumnMapping" }
+    BoardColumns:
+      type: object
+      required: [viewVersion, boardVersion, canEdit, manualRank, columns, unmappedCount]
+      properties:
+        viewVersion: { type: integer, format: int64 }
+        boardVersion: { type: integer, format: int64 }
+        canEdit: { type: boolean }
+        manualRank: { type: boolean }
+        columns:
+          type: array
+          items: { $ref: "#/components/schemas/BoardColumn" }
+        unmappedCount: { type: integer, format: int64 }
+    BoardCardPage:
+      type: object
+      required: [items, total, boardVersion]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Issue" }
+        total: { type: integer, format: int64 }
+        boardVersion: { type: integer, format: int64 }
+        nextCursor: { type: string }
+    BoardReorder:
+      type: object
+      required: [issueId]
+      properties:
+        issueId: { type: string, format: uuid }
+        previousId: { type: string, format: uuid }
+        nextId: { type: string, format: uuid }
+    BoardMove:
+      type: object
+      required: [issueId, columnId]
+      properties:
+        issueId: { type: string, format: uuid }
+        columnId: { type: string, format: uuid }
+        previousId: { type: string, format: uuid }
+        nextId: { type: string, format: uuid }
+        transitionId: { type: string, format: uuid }
+        fields: { $ref: "#/components/schemas/IssueFieldValues" }
+        acknowledgedWarnings:
+          type: array
+          items: { type: string }
+    BoardMoveResult:
+      type: object
+      required: [issue, columnId, boardVersion]
+      properties:
+        issue: { $ref: "#/components/schemas/Issue" }
+        columnId: { type: string, format: uuid }
+        boardVersion: { type: integer, format: int64 }
     SavedViewPage:
       type: object
       required: [items]

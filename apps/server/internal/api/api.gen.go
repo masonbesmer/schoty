@@ -761,6 +761,76 @@ type AvailableTransition struct {
 	To   string             `json:"to"`
 }
 
+// BoardCardPage defines model for BoardCardPage.
+type BoardCardPage struct {
+	BoardVersion int64   `json:"boardVersion"`
+	Items        []Issue `json:"items"`
+	NextCursor   *string `json:"nextCursor,omitempty"`
+	Total        int64   `json:"total"`
+}
+
+// BoardColumn defines model for BoardColumn.
+type BoardColumn struct {
+	Id       openapi_types.UUID   `json:"id"`
+	Mappings []BoardColumnMapping `json:"mappings"`
+	Name     string               `json:"name"`
+}
+
+// BoardColumnInput defines model for BoardColumnInput.
+type BoardColumnInput struct {
+	Id       *openapi_types.UUID  `json:"id,omitempty"`
+	Mappings []BoardColumnMapping `json:"mappings"`
+	Name     string               `json:"name"`
+}
+
+// BoardColumnMapping defines model for BoardColumnMapping.
+type BoardColumnMapping struct {
+	Default   bool               `json:"default"`
+	ProjectId openapi_types.UUID `json:"projectId"`
+	Status    string             `json:"status"`
+	Type      string             `json:"type"`
+}
+
+// BoardColumns defines model for BoardColumns.
+type BoardColumns struct {
+	BoardVersion  int64         `json:"boardVersion"`
+	CanEdit       bool          `json:"canEdit"`
+	Columns       []BoardColumn `json:"columns"`
+	ManualRank    bool          `json:"manualRank"`
+	UnmappedCount int64         `json:"unmappedCount"`
+	ViewVersion   int64         `json:"viewVersion"`
+}
+
+// BoardColumnsInput defines model for BoardColumnsInput.
+type BoardColumnsInput struct {
+	Columns []BoardColumnInput `json:"columns"`
+}
+
+// BoardMove defines model for BoardMove.
+type BoardMove struct {
+	AcknowledgedWarnings *[]string           `json:"acknowledgedWarnings,omitempty"`
+	ColumnId             openapi_types.UUID  `json:"columnId"`
+	Fields               *IssueFieldValues   `json:"fields,omitempty"`
+	IssueId              openapi_types.UUID  `json:"issueId"`
+	NextId               *openapi_types.UUID `json:"nextId,omitempty"`
+	PreviousId           *openapi_types.UUID `json:"previousId,omitempty"`
+	TransitionId         *openapi_types.UUID `json:"transitionId,omitempty"`
+}
+
+// BoardMoveResult defines model for BoardMoveResult.
+type BoardMoveResult struct {
+	BoardVersion int64              `json:"boardVersion"`
+	ColumnId     openapi_types.UUID `json:"columnId"`
+	Issue        Issue              `json:"issue"`
+}
+
+// BoardReorder defines model for BoardReorder.
+type BoardReorder struct {
+	IssueId    openapi_types.UUID  `json:"issueId"`
+	NextId     *openapi_types.UUID `json:"nextId,omitempty"`
+	PreviousId *openapi_types.UUID `json:"previousId,omitempty"`
+}
+
 // CodeRequest defines model for CodeRequest.
 type CodeRequest struct {
 	Code string `json:"code"`
@@ -1365,15 +1435,16 @@ type Priority string
 
 // Problem defines model for Problem.
 type Problem struct {
-	Code           string        `json:"code"`
-	CurrentVersion *int64        `json:"currentVersion,omitempty"`
-	Detail         *string       `json:"detail,omitempty"`
-	FieldErrors    *[]FieldError `json:"fieldErrors,omitempty"`
-	RequestId      string        `json:"requestId"`
-	Status         int32         `json:"status"`
-	Title          string        `json:"title"`
-	Type           string        `json:"type"`
-	Warnings       *[]string     `json:"warnings,omitempty"`
+	Code           string                 `json:"code"`
+	CurrentVersion *int64                 `json:"currentVersion,omitempty"`
+	Detail         *string                `json:"detail,omitempty"`
+	FieldErrors    *[]FieldError          `json:"fieldErrors,omitempty"`
+	RequestId      string                 `json:"requestId"`
+	Status         int32                  `json:"status"`
+	Title          string                 `json:"title"`
+	Transitions    *[]AvailableTransition `json:"transitions,omitempty"`
+	Type           string                 `json:"type"`
+	Warnings       *[]string              `json:"warnings,omitempty"`
 }
 
 // Project defines model for Project.
@@ -1746,7 +1817,9 @@ type WorkflowInput struct {
 
 // WorkflowMappings defines model for WorkflowMappings.
 type WorkflowMappings struct {
-	Mappings []WorkflowStatusMapping `json:"mappings"`
+	// DisableBoardMappings Removed statuses whose board column mappings are deleted instead of re-pointed.
+	DisableBoardMappings *[]string               `json:"disableBoardMappings,omitempty"`
+	Mappings             []WorkflowStatusMapping `json:"mappings"`
 }
 
 // WorkflowPage defines model for WorkflowPage.
@@ -1757,10 +1830,14 @@ type WorkflowPage struct {
 
 // WorkflowPreview defines model for WorkflowPreview.
 type WorkflowPreview struct {
-	BindingCount          int32                  `json:"bindingCount"`
+	BindingCount int32 `json:"bindingCount"`
+
+	// BoardMappings Board column mappings that reference each removed status.
+	BoardMappings         []WorkflowStatusImpact `json:"boardMappings"`
 	ChangedRequiredFields []openapi_types.UUID   `json:"changedRequiredFields"`
 	IncompatibleBindings  []FieldBindingLocation `json:"incompatibleBindings"`
 	IssueCount            int32                  `json:"issueCount"`
+	MissingBoardMappings  []string               `json:"missingBoardMappings"`
 	MissingMappings       []string               `json:"missingMappings"`
 	PreviewToken          string                 `json:"previewToken"`
 	RemovedStatuses       []WorkflowStatusImpact `json:"removedStatuses"`
@@ -1768,8 +1845,10 @@ type WorkflowPreview struct {
 
 // WorkflowPublish defines model for WorkflowPublish.
 type WorkflowPublish struct {
-	Mappings     []WorkflowStatusMapping `json:"mappings"`
-	PreviewToken string                  `json:"previewToken"`
+	// DisableBoardMappings Removed statuses whose board column mappings are deleted instead of re-pointed.
+	DisableBoardMappings *[]string               `json:"disableBoardMappings,omitempty"`
+	Mappings             []WorkflowStatusMapping `json:"mappings"`
+	PreviewToken         string                  `json:"previewToken"`
 }
 
 // WorkflowRule defines model for WorkflowRule.
@@ -2331,6 +2410,38 @@ type UpdateSavedViewParams struct {
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
 
+// ListBoardCardsParams defines parameters for ListBoardCards.
+type ListBoardCardsParams struct {
+	// Column Column ID. Omit to list the unmapped group.
+	Column *openapi_types.UUID `form:"column,omitempty" json:"column,omitempty"`
+	Cursor *Cursor             `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit              `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ReplaceBoardColumnsParams defines parameters for ReplaceBoardColumns.
+type ReplaceBoardColumnsParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// MoveBoardCardParams defines parameters for MoveBoardCard.
+type MoveBoardCardParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+
+	// IdempotencyKey Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
+	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
+}
+
+// ReorderBoardCardParams defines parameters for ReorderBoardCard.
+type ReorderBoardCardParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+
+	// IdempotencyKey Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
+	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
+}
+
 // ListSavedViewResultsParams defines parameters for ListSavedViewResults.
 type ListSavedViewResultsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -2510,6 +2621,15 @@ type CreateSavedViewJSONRequestBody = SavedViewInput
 
 // UpdateSavedViewJSONRequestBody defines body for UpdateSavedView for application/json ContentType.
 type UpdateSavedViewJSONRequestBody = SavedViewInput
+
+// ReplaceBoardColumnsJSONRequestBody defines body for ReplaceBoardColumns for application/json ContentType.
+type ReplaceBoardColumnsJSONRequestBody = BoardColumnsInput
+
+// MoveBoardCardJSONRequestBody defines body for MoveBoardCard for application/json ContentType.
+type MoveBoardCardJSONRequestBody = BoardMove
+
+// ReorderBoardCardJSONRequestBody defines body for ReorderBoardCard for application/json ContentType.
+type ReorderBoardCardJSONRequestBody = BoardReorder
 
 // CreateWorkflowJSONRequestBody defines body for CreateWorkflow for application/json ContentType.
 type CreateWorkflowJSONRequestBody = WorkflowInput
@@ -2843,6 +2963,21 @@ type ServerInterface interface {
 
 	// (PUT /orgs/{org}/views/{view})
 	UpdateSavedView(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params UpdateSavedViewParams)
+
+	// (GET /orgs/{org}/views/{view}/cards)
+	ListBoardCards(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params ListBoardCardsParams)
+
+	// (GET /orgs/{org}/views/{view}/columns)
+	GetBoardColumns(w http.ResponseWriter, r *http.Request, org Org, view ViewID)
+
+	// (PUT /orgs/{org}/views/{view}/columns)
+	ReplaceBoardColumns(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params ReplaceBoardColumnsParams)
+
+	// (POST /orgs/{org}/views/{view}/move-card)
+	MoveBoardCard(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params MoveBoardCardParams)
+
+	// (POST /orgs/{org}/views/{view}/reorder)
+	ReorderBoardCard(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params ReorderBoardCardParams)
 
 	// (GET /orgs/{org}/views/{view}/results)
 	ListSavedViewResults(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params ListSavedViewResultsParams)
@@ -3398,6 +3533,31 @@ func (_ Unimplemented) GetSavedView(w http.ResponseWriter, r *http.Request, org 
 
 // (PUT /orgs/{org}/views/{view})
 func (_ Unimplemented) UpdateSavedView(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params UpdateSavedViewParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/views/{view}/cards)
+func (_ Unimplemented) ListBoardCards(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params ListBoardCardsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/views/{view}/columns)
+func (_ Unimplemented) GetBoardColumns(w http.ResponseWriter, r *http.Request, org Org, view ViewID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /orgs/{org}/views/{view}/columns)
+func (_ Unimplemented) ReplaceBoardColumns(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params ReplaceBoardColumnsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/views/{view}/move-card)
+func (_ Unimplemented) MoveBoardCard(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params MoveBoardCardParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/views/{view}/reorder)
+func (_ Unimplemented) ReorderBoardCard(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params ReorderBoardCardParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -8271,6 +8431,341 @@ func (siw *ServerInterfaceWrapper) UpdateSavedView(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListBoardCards operation middleware
+func (siw *ServerInterfaceWrapper) ListBoardCards(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "view" -------------
+	var view ViewID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "view", chi.URLParam(r, "view"), &view, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListBoardCardsParams
+
+	// ------------- Optional query parameter "column" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "column", r.URL.Query(), &params.Column, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "column"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "column", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBoardCards(w, r, org, view, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBoardColumns operation middleware
+func (siw *ServerInterfaceWrapper) GetBoardColumns(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "view" -------------
+	var view ViewID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "view", chi.URLParam(r, "view"), &view, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBoardColumns(w, r, org, view)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReplaceBoardColumns operation middleware
+func (siw *ServerInterfaceWrapper) ReplaceBoardColumns(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "view" -------------
+	var view ViewID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "view", chi.URLParam(r, "view"), &view, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReplaceBoardColumnsParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReplaceBoardColumns(w, r, org, view, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MoveBoardCard operation middleware
+func (siw *ServerInterfaceWrapper) MoveBoardCard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "view" -------------
+	var view ViewID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "view", chi.URLParam(r, "view"), &view, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params MoveBoardCardParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IssueIdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MoveBoardCard(w, r, org, view, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReorderBoardCard operation middleware
+func (siw *ServerInterfaceWrapper) ReorderBoardCard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "view" -------------
+	var view ViewID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "view", chi.URLParam(r, "view"), &view, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReorderBoardCardParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IssueIdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReorderBoardCard(w, r, org, view, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListSavedViewResults operation middleware
 func (siw *ServerInterfaceWrapper) ListSavedViewResults(w http.ResponseWriter, r *http.Request) {
 
@@ -9311,6 +9806,21 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/views/{view}/results", wrapper.ListSavedViewResults)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/views/{view}/columns", wrapper.GetBoardColumns)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/orgs/{org}/views/{view}/columns", wrapper.ReplaceBoardColumns)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/views/{view}/cards", wrapper.ListBoardCards)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/views/{view}/move-card", wrapper.MoveBoardCard)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/views/{view}/reorder", wrapper.ReorderBoardCard)
 	})
 
 	return r
@@ -14357,6 +14867,277 @@ func (response UpdateSavedViewdefaultApplicationProblemPlusJSONResponse) VisitUp
 	return err
 }
 
+type ListBoardCardsRequestObject struct {
+	Org    Org    `json:"org"`
+	View   ViewID `json:"view"`
+	Params ListBoardCardsParams
+}
+
+type ListBoardCardsResponseObject interface {
+	VisitListBoardCardsResponse(w http.ResponseWriter) error
+}
+
+type ListBoardCards200JSONResponse BoardCardPage
+
+func (response ListBoardCards200JSONResponse) VisitListBoardCardsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBoardCardsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListBoardCardsdefaultApplicationProblemPlusJSONResponse) VisitListBoardCardsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBoardColumnsRequestObject struct {
+	Org  Org    `json:"org"`
+	View ViewID `json:"view"`
+}
+
+type GetBoardColumnsResponseObject interface {
+	VisitGetBoardColumnsResponse(w http.ResponseWriter) error
+}
+
+type GetBoardColumns200ResponseHeaders struct {
+	ETag *string
+}
+
+type GetBoardColumns200JSONResponse struct {
+	Body    BoardColumns
+	Headers GetBoardColumns200ResponseHeaders
+}
+
+func (response GetBoardColumns200JSONResponse) VisitGetBoardColumnsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBoardColumnsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetBoardColumnsdefaultApplicationProblemPlusJSONResponse) VisitGetBoardColumnsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceBoardColumnsRequestObject struct {
+	Org    Org    `json:"org"`
+	View   ViewID `json:"view"`
+	Params ReplaceBoardColumnsParams
+	Body   *ReplaceBoardColumnsJSONRequestBody
+}
+
+type ReplaceBoardColumnsResponseObject interface {
+	VisitReplaceBoardColumnsResponse(w http.ResponseWriter) error
+}
+
+type ReplaceBoardColumns200ResponseHeaders struct {
+	ETag *string
+}
+
+type ReplaceBoardColumns200JSONResponse struct {
+	Body    BoardColumns
+	Headers ReplaceBoardColumns200ResponseHeaders
+}
+
+func (response ReplaceBoardColumns200JSONResponse) VisitReplaceBoardColumnsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceBoardColumnsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReplaceBoardColumnsdefaultApplicationProblemPlusJSONResponse) VisitReplaceBoardColumnsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveBoardCardRequestObject struct {
+	Org    Org    `json:"org"`
+	View   ViewID `json:"view"`
+	Params MoveBoardCardParams
+	Body   *MoveBoardCardJSONRequestBody
+}
+
+type MoveBoardCardResponseObject interface {
+	VisitMoveBoardCardResponse(w http.ResponseWriter) error
+}
+
+type MoveBoardCard200ResponseHeaders struct {
+	ETag *string
+}
+
+type MoveBoardCard200JSONResponse struct {
+	Body    BoardMoveResult
+	Headers MoveBoardCard200ResponseHeaders
+}
+
+func (response MoveBoardCard200JSONResponse) VisitMoveBoardCardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveBoardCarddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response MoveBoardCarddefaultApplicationProblemPlusJSONResponse) VisitMoveBoardCardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReorderBoardCardRequestObject struct {
+	Org    Org    `json:"org"`
+	View   ViewID `json:"view"`
+	Params ReorderBoardCardParams
+	Body   *ReorderBoardCardJSONRequestBody
+}
+
+type ReorderBoardCardResponseObject interface {
+	VisitReorderBoardCardResponse(w http.ResponseWriter) error
+}
+
+type ReorderBoardCard200ResponseHeaders struct {
+	ETag *string
+}
+
+type ReorderBoardCard200JSONResponse struct {
+	Body    BoardMoveResult
+	Headers ReorderBoardCard200ResponseHeaders
+}
+
+func (response ReorderBoardCard200JSONResponse) VisitReorderBoardCardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReorderBoardCarddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReorderBoardCarddefaultApplicationProblemPlusJSONResponse) VisitReorderBoardCardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListSavedViewResultsRequestObject struct {
 	Org    Org    `json:"org"`
 	View   ViewID `json:"view"`
@@ -15212,6 +15993,21 @@ type StrictServerInterface interface {
 
 	// (PUT /orgs/{org}/views/{view})
 	UpdateSavedView(ctx context.Context, request UpdateSavedViewRequestObject) (UpdateSavedViewResponseObject, error)
+
+	// (GET /orgs/{org}/views/{view}/cards)
+	ListBoardCards(ctx context.Context, request ListBoardCardsRequestObject) (ListBoardCardsResponseObject, error)
+
+	// (GET /orgs/{org}/views/{view}/columns)
+	GetBoardColumns(ctx context.Context, request GetBoardColumnsRequestObject) (GetBoardColumnsResponseObject, error)
+
+	// (PUT /orgs/{org}/views/{view}/columns)
+	ReplaceBoardColumns(ctx context.Context, request ReplaceBoardColumnsRequestObject) (ReplaceBoardColumnsResponseObject, error)
+
+	// (POST /orgs/{org}/views/{view}/move-card)
+	MoveBoardCard(ctx context.Context, request MoveBoardCardRequestObject) (MoveBoardCardResponseObject, error)
+
+	// (POST /orgs/{org}/views/{view}/reorder)
+	ReorderBoardCard(ctx context.Context, request ReorderBoardCardRequestObject) (ReorderBoardCardResponseObject, error)
 
 	// (GET /orgs/{org}/views/{view}/results)
 	ListSavedViewResults(ctx context.Context, request ListSavedViewResultsRequestObject) (ListSavedViewResultsResponseObject, error)
@@ -18347,6 +19143,166 @@ func (sh *strictHandler) UpdateSavedView(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateSavedViewResponseObject); ok {
 		if err := validResponse.VisitUpdateSavedViewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListBoardCards operation middleware
+func (sh *strictHandler) ListBoardCards(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params ListBoardCardsParams) {
+	var request ListBoardCardsRequestObject
+
+	request.Org = org
+	request.View = view
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListBoardCards(ctx, request.(ListBoardCardsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListBoardCards")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListBoardCardsResponseObject); ok {
+		if err := validResponse.VisitListBoardCardsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetBoardColumns operation middleware
+func (sh *strictHandler) GetBoardColumns(w http.ResponseWriter, r *http.Request, org Org, view ViewID) {
+	var request GetBoardColumnsRequestObject
+
+	request.Org = org
+	request.View = view
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetBoardColumns(ctx, request.(GetBoardColumnsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBoardColumns")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBoardColumnsResponseObject); ok {
+		if err := validResponse.VisitGetBoardColumnsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReplaceBoardColumns operation middleware
+func (sh *strictHandler) ReplaceBoardColumns(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params ReplaceBoardColumnsParams) {
+	var request ReplaceBoardColumnsRequestObject
+
+	request.Org = org
+	request.View = view
+	request.Params = params
+
+	var body ReplaceBoardColumnsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReplaceBoardColumns(ctx, request.(ReplaceBoardColumnsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReplaceBoardColumns")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReplaceBoardColumnsResponseObject); ok {
+		if err := validResponse.VisitReplaceBoardColumnsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// MoveBoardCard operation middleware
+func (sh *strictHandler) MoveBoardCard(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params MoveBoardCardParams) {
+	var request MoveBoardCardRequestObject
+
+	request.Org = org
+	request.View = view
+	request.Params = params
+
+	var body MoveBoardCardJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.MoveBoardCard(ctx, request.(MoveBoardCardRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MoveBoardCard")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MoveBoardCardResponseObject); ok {
+		if err := validResponse.VisitMoveBoardCardResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReorderBoardCard operation middleware
+func (sh *strictHandler) ReorderBoardCard(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params ReorderBoardCardParams) {
+	var request ReorderBoardCardRequestObject
+
+	request.Org = org
+	request.View = view
+	request.Params = params
+
+	var body ReorderBoardCardJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReorderBoardCard(ctx, request.(ReorderBoardCardRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReorderBoardCard")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReorderBoardCardResponseObject); ok {
+		if err := validResponse.VisitReorderBoardCardResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

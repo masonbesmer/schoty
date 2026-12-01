@@ -337,7 +337,7 @@ func (s *Service) QueryIssues(ctx context.Context, actor, org uuid.UUID, input a
 	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
 		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
 		var err error
-		page, err = m.queryIssues(ctx, input, uuid.Nil, 0, cursor, limit)
+		page, err = m.queryIssues(ctx, input, uuid.Nil, 0, nil, cursor, limit)
 		return err
 	})
 	return page, err
@@ -345,7 +345,7 @@ func (s *Service) QueryIssues(ctx context.Context, actor, org uuid.UUID, input a
 
 // SQL fragments are selected from fixed operations only. Even AST leaf values,
 // cursor values and sorts use bound parameters or allowlisted expressions.
-func (m issueMutation) queryIssues(ctx context.Context, input api.IssueQuery, view uuid.UUID, version int64, cursor *string, limit int32) (QueryIssuePage, error) {
+func (m issueMutation) queryIssues(ctx context.Context, input api.IssueQuery, view uuid.UUID, version int64, board *boardScope, cursor *string, limit int32) (QueryIssuePage, error) {
 	page := QueryIssuePage{Items: []Issue{}}
 	b, err := m.queryBuilder(ctx, view != uuid.Nil)
 	if err != nil {
@@ -359,13 +359,20 @@ func (m issueMutation) queryIssues(ctx context.Context, input api.IssueQuery, vi
 	if err != nil {
 		return page, err
 	}
+	if board != nil {
+		filter = "(" + filter + ") AND " + b.columnCondition(view, board.Column)
+		if board.Column != nil && input.Sort == nil {
+			order = b.rankOrder(view, *board.Column)
+		}
+	}
 	identity, err := resultIdentity(struct {
 		Actor, Org, View uuid.UUID
 		Version          int64
+		Board            *boardScope
 		Query            api.IssueQuery
 		Ordering         issueOrderingIdentity
 	}{
-		m.actor, m.org, view, version, input, issueOrderingIdentity{order.expression, order.direction},
+		m.actor, m.org, view, version, board, input, issueOrderingIdentity{order.expression, order.direction},
 	})
 	if err != nil {
 		return page, err

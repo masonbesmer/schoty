@@ -1,13 +1,13 @@
 # Implementation status
 
-P2-6 authorized search, issue listing, and saved views complete Phase 2. G1 passed on the product checkpoint, including physical Duo sign-in over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub integration evidence. See `docs/HANDOFF.md` for P3-1.
+P3-1 board columns, ranks, and moves start Phase 3 on top of the completed Phase 2 issue domain. G1 passed on the product checkpoint, including physical Duo sign-in over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub integration evidence. See `docs/HANDOFF.md` for P3-2.
 
 | Gate | State | Evidence |
 |---|---|---|
 | G0 compatibility | Blocked (partial pass) | See "Gate G0 evaluation" |
 | G1 infrastructure and identity | Passed | Fresh setup, invitation, isolation, generated API, and LAN-only operation verified. Physical Duo password and passkey sign-in passed. See `docs/evidence/g1/`. |
 | G2 issue domain | Passed locally | PostgreSQL integration covers the issue lifecycle, typed fields, hierarchy, workflows, collaboration, and authorized search, listing, and saved views across private projects. |
-| G3 web | Not started | — |
+| G3 web | In progress | P3-1 board API passed PostgreSQL integration tests. Web screens start in P3-2. |
 | G4 native iOS | Not started | — |
 | G5 MVP | Not started | — |
 
@@ -277,3 +277,13 @@ API-level identity is complete: guarded setup, passwords, invites, admin reset, 
 - `make check-generated lint test-unit test-contract test-integration build` exited 0. The saved-view fixture passed in Go, TypeScript, and Swift. The integration suite included the two-organization permission matrix and outbox regressions.
 - `make compose-smoke` and `make test-e2e` exited 0. Compose setup survived restart and all six browser auth regressions passed. `ATLAS_AUTH_PORT=18082 make test-ios-product` exited 0, with 16 passes, zero failures, and two opt-in hardware skips on the iPhone Duo simulator.
 - P3-1 is next for saved-board columns, workflow mappings, and transactional moves and ranks. The web search and list screens follow in P3-2.
+
+### P3-1 — board columns, ranks, and moves (2026-12-01, Claude Code)
+
+- Migration 00014 adds board columns, per-view status mappings with project/type defaults, per-column rank uniqueness, and a board version on saved views. New endpoints: `GET/PUT /views/{view}/columns`, `GET /views/{view}/cards`, `POST /views/{view}/move-card`, and `POST /views/{view}/reorder`. Problems gain `transitions` for `transition_choice_required`. Workflow preview and publish gain `boardMappings`, `missingBoardMappings`, and `disableBoardMappings`. See [ADR 0020](adr/0020-board-columns-ranks-and-moves.md).
+- Transition application moved into a shared helper, so board moves and `POST /issues/{issue}/transition` run the same condition, field, validator, and warning checks.
+- PostgreSQL 18 integration tests (`boards_integration_test.go`) cover one view across two projects with different workflows, invalid and stale column edits, hidden-project mapping and card redaction, the unmapped group, prompt then explicit choice, column default, move retries, reorder without an issue version change, placement around a card hidden from the caller, a stale neighbor rolling back the transition, cursor invalidation after a reorder, independent ranks per view, sorted views rejecting positioning, a team lead preserving hidden mappings, 12 concurrent moves to one position producing unique ranks, and publication re-pointing a mapping with its default. `TestBoardMigrationKeepsProofRanksAndRollsBack` covers Phase 0 rank rows across 00014 up and down.
+- Baseline before changes: `make check-generated lint test-unit test-contract test-integration` exited 0. After the change, the same command exited 0 with changes staged, because `check-generated` diffs against the index. The integration log had 145 passing tests and no failures. A `board-columns.json` fixture was added to the Go, TypeScript, and Swift contract tests, and `make test-contract` and `make lint` then exited 0.
+- `make compose-smoke` exited 0 (fresh install applied migration 00014). `make test-ios` exited 0 with the regenerated Swift SDK: project regeneration had no diff, the device build compiled, and the iPhone Duo simulator tests passed. `make test-e2e` and `make test-ios-product` were not rerun because no auth or web code changed.
+- Not covered: boards group only by status. Assignee, priority, project, label, and custom-field grouping from docs/05 have no API yet. Keyboard moves and drag/drop belong to the P3-2 UI. Rank rebalancing is still deferred per ADR 0004.
+- P3-2 is next for the web Kanban, list, search, and issue screens on this API.

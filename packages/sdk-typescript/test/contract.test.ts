@@ -172,3 +172,19 @@ it("reads saved view permissions and a recursive query through the generated cli
   expect(data?.query?.filter?.children?.[1]?.value).toBe("2.5");
   expect(response.headers.get("etag")).toBe('"4"');
 });
+
+it("reads board columns and mappings through the generated client", async () => {
+  const board = fixture("board-columns.json");
+  const client = createAtlasClient({
+    baseUrl: "http://test/api/v1",
+    fetch: async (req: Request) => {
+      expect(new URL(req.url).pathname).toBe("/api/v1/orgs/o/views/v/columns");
+      return Response.json(board, { headers: { etag: '"3"' } });
+    },
+  });
+  const { data } = await client.GET("/orgs/{org}/views/{view}/columns", {
+    params: { path: { org: "o", view: "v" } },
+  });
+  expect(data).toEqual(board);
+  expect(data?.columns[0]?.mappings[0]?.default).toBe(true);
+});

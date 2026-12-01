@@ -260,7 +260,7 @@ func (s *Service) ListSavedViewResults(ctx context.Context, actor, org, id uuid.
 		if err := json.Unmarshal(row.Query, &query); err != nil {
 			return err
 		}
-		page, err = m.queryIssues(ctx, query, id, row.Version, cursor, limit)
+		page, err = m.queryIssues(ctx, query, id, row.Version, nil, cursor, limit)
 		return err
 	})
 	return page, err

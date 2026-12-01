@@ -162,37 +162,44 @@ func (s *Service) TransitionIssue(ctx context.Context, actor, org, id uuid.UUID,
 		if idx < 0 {
 			return row, p, p.ID, ErrTransitionUnavailable
 		}
-		edge := def.Transitions[idx]
 		state, err := m.transitionState(ctx, row, p, def)
 		if err != nil {
 			return row, p, p.ID, err
 		}
-		if !flow.Evaluate(edge.Condition, state.leaf) {
-			return row, p, p.ID, ErrTransitionUnavailable
-		}
-		if err := m.applyCustomFields(ctx, row, p.ID, input.Fields, false); err != nil {
-			return row, p, p.ID, err
-		}
-		if input.Fields != nil {
-			if err := m.readTransitionFields(ctx, row.ID, &state); err != nil {
-				return row, p, p.ID, err
-			}
-		}
-		if !flow.Evaluate(edge.Validator, state.leaf) {
-			return row, p, p.ID, ErrTransitionValidator
-		}
-		acknowledged := false
-		if input.AcknowledgedWarnings != nil {
-			warnings := *input.AcknowledgedWarnings
-			if len(warnings) > 1 || len(warnings) == 1 && warnings[0] != blockedWarning {
-				return row, p, p.ID, IssueFieldError{Field: "acknowledgedWarnings", Code: "unknown_warning"}
-			}
-			acknowledged = len(warnings) == 1
-		}
-		if !acknowledged && state.hasIncomplete("blocked-by") {
-			return row, p, p.ID, ErrTransitionWarning
-		}
-		row, err = m.q.SetIssueWorkflowStatus(ctx, sqlcdb.SetIssueWorkflowStatusParams{OrgID: org, ID: row.ID, Status: edge.To})
+		row, err = m.applyTransition(ctx, row, p, def.Transitions[idx], state, input.Fields, input.AcknowledgedWarnings)
 		return row, p, p.ID, err
 	})
+}
+
+// applyTransition rechecks the condition, applies transition fields, runs the
+// validator and warning checks, and writes the new status. Callers hold the
+// issue lock and have resolved the edge from the issue's current status.
+func (m issueMutation) applyTransition(ctx context.Context, row sqlcdb.Issue, p Project, edge api.WorkflowTransition,
+	state transitionState, fields *api.IssueFieldValues, warnings *[]string,
+) (sqlcdb.Issue, error) {
+	if !flow.Evaluate(edge.Condition, state.leaf) {
+		return row, ErrTransitionUnavailable
+	}
+	if err := m.applyCustomFields(ctx, row, p.ID, fields, false); err != nil {
+		return row, err
+	}
+	if fields != nil {
+		if err := m.readTransitionFields(ctx, row.ID, &state); err != nil {
+			return row, err
+		}
+	}
+	if !flow.Evaluate(edge.Validator, state.leaf) {
+		return row, ErrTransitionValidator
+	}
+	acknowledged := false
+	if warnings != nil {
+		if len(*warnings) > 1 || len(*warnings) == 1 && (*warnings)[0] != blockedWarning {
+			return row, IssueFieldError{Field: "acknowledgedWarnings", Code: "unknown_warning"}
+		}
+		acknowledged = len(*warnings) == 1
+	}
+	if !acknowledged && state.hasIncomplete("blocked-by") {
+		return row, ErrTransitionWarning
+	}
+	return m.q.SetIssueWorkflowStatus(ctx, sqlcdb.SetIssueWorkflowStatusParams{OrgID: m.org, ID: row.ID, Status: edge.To})
 }

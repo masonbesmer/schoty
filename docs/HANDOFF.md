@@ -1,4 +1,4 @@
-# Agent handoff — P2-6 authorized search and saved views (2026-12-01)
+# Agent handoff — P3-1 board columns, ranks, and moves (2026-12-01)
 
 You are picking up the Atlas build as lead implementation agent. This file tells you where things stand, how to verify it, how the code is organised, and exactly what to do next. It does not replace the spec: `AGENTS.md` and `docs/00`–`12` are authoritative, `docs/STATUS.md` is the evidence ledger, `docs/adr/` records every decision taken so far.
 
@@ -6,13 +6,13 @@ You are picking up the Atlas build as lead implementation agent. This file tells
 1. `AGENTS.md` — operating rules (no fabricated results, no push/sign/publish without operator authorization, ADR for security/schema/contract changes).
 2. This file.
 3. `docs/STATUS.md` — task log with commands and outcomes; G0 evaluation table.
-4. `docs/adr/0001`–`0019` — project decisions and compatibility pins.
+4. `docs/adr/0001`–`0020` — project decisions and compatibility pins.
 5. `docs/10-implementation.md` (Phase 3) and `docs/11-acceptance.md` (M01–M20).
-6. For P3-1, read the views, workflows, and rank sections of `docs/02-domain.md`, `docs/03-security.md`, and `docs/05-workflows-views.md`.
+6. For P3-2, read `docs/06-web-design.md`, the views sections of `docs/05-workflows-views.md`, and ADRs 0019 and 0020.
 
 ## 2. Where things stand
 - The current implementation is on `codex/p1-3-tenancy`. The private GitHub repository is `masonbesmer/atlas`.
-- Phases done: Phase 0 proofs (with blockers below), **Phase 1** infrastructure and identity, and **Phase 2** issue domain.
+- Phases done: Phase 0 proofs (with blockers below), **Phase 1** infrastructure and identity, and **Phase 2** issue domain. Phase 3 has started with the P3-1 board API.
 - G0 is blocked on a real OIDC provider and live GitHub integration evidence. G1 passed with product password and passkey sign-in on the physical Duo over trusted LAN HTTPS. G2 passed the local PostgreSQL issue and authorization tests. See `docs/STATUS.md` and `docs/evidence/g1/README.md`.
 
 | Area | State | Evidence |
@@ -31,6 +31,7 @@ You are picking up the Atlas build as lead implementation agent. This file tells
 | Web UI | Auth, security settings, and scoped organization/project shell | P1-5 |
 | iOS sign-in against product server | PKCE, Keychain, refresh, bearer access, and server/account switching | P1-5 |
 | Authorized search, issue listing, and saved views | Search over readable projects, typed filters and sorting, and personal or shared views | ADR 0019, STATUS P2-6 |
+| Board columns, ranks, and moves | Status columns per view, multi-project mappings with defaults, per-column ranks, atomic transition and rank moves, publication remapping | ADR 0020, STATUS P3-1 |
 
 ## 3. Verify the checkpoint (run before changing anything)
 Prereqs are in `docs/STATUS.md` P0-1 (Go 1.27.4, Node 26 + pnpm 11.10.0, Docker Desktop running, Xcode 27.2, XcodeGen). Start Docker Desktop first if `docker info` fails.
@@ -118,7 +119,10 @@ The issue API supports threaded comments, server-validated editor documents, sco
 ### P2-6 checkpoint
 The search API returns authorized issue, project, label, and user matches. The issue query endpoint and saved-view results use the same typed filters and keyset pagination. [ADR 0019](adr/0019-authorized-search-and-saved-views.md) records ownership, scope changes, and filter redaction.
 
-Continue with P3-1 saved board columns, mappings, ranks, and moves. Integrate column mappings into workflow publication preview and application. Cover the multi-project default and prompt and the atomic reorder and transition behavior. Web search and issue screens follow in P3-2.
+### P3-1 checkpoint
+Saved views carry status columns with per-project/type mappings and defaults. `GET/PUT /views/{view}/columns`, `GET /views/{view}/cards`, `POST /views/{view}/move-card` and `/reorder` are in the contract. A move applies the workflow transition and the rank in one transaction, and returns `409 transition_choice_required` with candidates when it cannot choose. Workflow publication previews and re-points or deletes board mappings for removed statuses. [ADR 0020](adr/0020-board-columns-ranks-and-moves.md) records the rules. Boards group only by status; other groupings from docs/05 are not built yet.
+
+Continue with P3-2: web Kanban, list, global search, issue detail, quick/full create, drag/drop and keyboard moves on the real API, with a Playwright create→move→edit→search→restore journey. Handle `transition_choice_required`, `stale_board`, and `invalid_page` (board version changed) in the UI.
 
 ## 7. Open blockers and operator decisions
 | Item | Blocks | What is needed |

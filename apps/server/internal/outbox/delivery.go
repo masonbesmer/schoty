@@ -128,7 +128,7 @@ func canDeliver(ctx context.Context, q *sqlcdb.Queries, org, user uuid.UUID, cur
 		return event.ResourceType == "organization" && event.ResourceID == org, nil
 	case "issue_type.created", "issue_type.updated":
 		return event.ResourceType == "organization" && event.ResourceID == org && current.CanRead(), nil
-	case "view.created", "view.updated", "view.deleted":
+	case "view.created", "view.updated", "view.deleted", "view.board_updated":
 		if event.ResourceType != "view" {
 			return false, nil
 		}

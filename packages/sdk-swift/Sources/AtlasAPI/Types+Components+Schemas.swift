@@ -1763,6 +1763,8 @@ extension Components {
             public var warnings: [Swift.String]?
             /// - Remark: Generated from `#/components/schemas/Problem/fieldErrors`.
             public var fieldErrors: [Components.Schemas.FieldError]?
+            /// - Remark: Generated from `#/components/schemas/Problem/transitions`.
+            public var transitions: [Components.Schemas.AvailableTransition]?
             /// Creates a new `Problem`.
             ///
             /// - Parameters:
@@ -1775,6 +1777,7 @@ extension Components {
             ///   - currentVersion:
             ///   - warnings:
             ///   - fieldErrors:
+            ///   - transitions:
             public init(
                 _type: Swift.String,
                 title: Swift.String,
@@ -1784,7 +1787,8 @@ extension Components {
                 requestId: Swift.String,
                 currentVersion: Swift.Int64? = nil,
                 warnings: [Swift.String]? = nil,
-                fieldErrors: [Components.Schemas.FieldError]? = nil
+                fieldErrors: [Components.Schemas.FieldError]? = nil,
+                transitions: [Components.Schemas.AvailableTransition]? = nil
             ) {
                 self._type = _type
                 self.title = title
@@ -1795,6 +1799,7 @@ extension Components {
                 self.currentVersion = currentVersion
                 self.warnings = warnings
                 self.fieldErrors = fieldErrors
+                self.transitions = transitions
             }
             public enum CodingKeys: String, CodingKey {
                 case _type = "type"
@@ -1806,6 +1811,7 @@ extension Components {
                 case currentVersion
                 case warnings
                 case fieldErrors
+                case transitions
             }
         }
         /// - Remark: Generated from `#/components/schemas/FieldError`.
@@ -2236,15 +2242,25 @@ extension Components {
         public struct WorkflowMappings: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/WorkflowMappings/mappings`.
             public var mappings: [Components.Schemas.WorkflowStatusMapping]
+            /// Removed statuses whose board column mappings are deleted instead of re-pointed.
+            ///
+            /// - Remark: Generated from `#/components/schemas/WorkflowMappings/disableBoardMappings`.
+            public var disableBoardMappings: [Swift.String]?
             /// Creates a new `WorkflowMappings`.
             ///
             /// - Parameters:
             ///   - mappings:
-            public init(mappings: [Components.Schemas.WorkflowStatusMapping]) {
+            ///   - disableBoardMappings: Removed statuses whose board column mappings are deleted instead of re-pointed.
+            public init(
+                mappings: [Components.Schemas.WorkflowStatusMapping],
+                disableBoardMappings: [Swift.String]? = nil
+            ) {
                 self.mappings = mappings
+                self.disableBoardMappings = disableBoardMappings
             }
             public enum CodingKeys: String, CodingKey {
                 case mappings
+                case disableBoardMappings
             }
         }
         /// - Remark: Generated from `#/components/schemas/WorkflowPublish`.
@@ -2253,21 +2269,29 @@ extension Components {
             public var previewToken: Swift.String
             /// - Remark: Generated from `#/components/schemas/WorkflowPublish/mappings`.
             public var mappings: [Components.Schemas.WorkflowStatusMapping]
+            /// Removed statuses whose board column mappings are deleted instead of re-pointed.
+            ///
+            /// - Remark: Generated from `#/components/schemas/WorkflowPublish/disableBoardMappings`.
+            public var disableBoardMappings: [Swift.String]?
             /// Creates a new `WorkflowPublish`.
             ///
             /// - Parameters:
             ///   - previewToken:
             ///   - mappings:
+            ///   - disableBoardMappings: Removed statuses whose board column mappings are deleted instead of re-pointed.
             public init(
                 previewToken: Swift.String,
-                mappings: [Components.Schemas.WorkflowStatusMapping]
+                mappings: [Components.Schemas.WorkflowStatusMapping],
+                disableBoardMappings: [Swift.String]? = nil
             ) {
                 self.previewToken = previewToken
                 self.mappings = mappings
+                self.disableBoardMappings = disableBoardMappings
             }
             public enum CodingKeys: String, CodingKey {
                 case previewToken
                 case mappings
+                case disableBoardMappings
             }
         }
         /// - Remark: Generated from `#/components/schemas/WorkflowStatusImpact`.
@@ -2309,6 +2333,12 @@ extension Components {
             public var incompatibleBindings: [Components.Schemas.FieldBindingLocation]
             /// - Remark: Generated from `#/components/schemas/WorkflowPreview/missingMappings`.
             public var missingMappings: [Swift.String]
+            /// Board column mappings that reference each removed status.
+            ///
+            /// - Remark: Generated from `#/components/schemas/WorkflowPreview/boardMappings`.
+            public var boardMappings: [Components.Schemas.WorkflowStatusImpact]
+            /// - Remark: Generated from `#/components/schemas/WorkflowPreview/missingBoardMappings`.
+            public var missingBoardMappings: [Swift.String]
             /// Creates a new `WorkflowPreview`.
             ///
             /// - Parameters:
@@ -2319,6 +2349,8 @@ extension Components {
             ///   - changedRequiredFields:
             ///   - incompatibleBindings:
             ///   - missingMappings:
+            ///   - boardMappings: Board column mappings that reference each removed status.
+            ///   - missingBoardMappings:
             public init(
                 previewToken: Swift.String,
                 issueCount: Swift.Int32,
@@ -2326,7 +2358,9 @@ extension Components {
                 removedStatuses: [Components.Schemas.WorkflowStatusImpact],
                 changedRequiredFields: [Swift.String],
                 incompatibleBindings: [Components.Schemas.FieldBindingLocation],
-                missingMappings: [Swift.String]
+                missingMappings: [Swift.String],
+                boardMappings: [Components.Schemas.WorkflowStatusImpact],
+                missingBoardMappings: [Swift.String]
             ) {
                 self.previewToken = previewToken
                 self.issueCount = issueCount
@@ -2335,6 +2369,8 @@ extension Components {
                 self.changedRequiredFields = changedRequiredFields
                 self.incompatibleBindings = incompatibleBindings
                 self.missingMappings = missingMappings
+                self.boardMappings = boardMappings
+                self.missingBoardMappings = missingBoardMappings
             }
             public enum CodingKeys: String, CodingKey {
                 case previewToken
@@ -2344,6 +2380,8 @@ extension Components {
                 case changedRequiredFields
                 case incompatibleBindings
                 case missingMappings
+                case boardMappings
+                case missingBoardMappings
             }
         }
         /// - Remark: Generated from `#/components/schemas/IssueTransition`.
@@ -2783,6 +2821,307 @@ extension Components {
                 case version
                 case canEdit
                 case query
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/BoardColumnMapping`.
+        public struct BoardColumnMapping: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/BoardColumnMapping/projectId`.
+            public var projectId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/BoardColumnMapping/type`.
+            public var _type: Swift.String
+            /// - Remark: Generated from `#/components/schemas/BoardColumnMapping/status`.
+            public var status: Swift.String
+            /// - Remark: Generated from `#/components/schemas/BoardColumnMapping/default`.
+            public var _default: Swift.Bool
+            /// Creates a new `BoardColumnMapping`.
+            ///
+            /// - Parameters:
+            ///   - projectId:
+            ///   - _type:
+            ///   - status:
+            ///   - _default:
+            public init(
+                projectId: Swift.String,
+                _type: Swift.String,
+                status: Swift.String,
+                _default: Swift.Bool
+            ) {
+                self.projectId = projectId
+                self._type = _type
+                self.status = status
+                self._default = _default
+            }
+            public enum CodingKeys: String, CodingKey {
+                case projectId
+                case _type = "type"
+                case status
+                case _default = "default"
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/BoardColumnInput`.
+        public struct BoardColumnInput: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/BoardColumnInput/id`.
+            public var id: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/BoardColumnInput/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/BoardColumnInput/mappings`.
+            public var mappings: [Components.Schemas.BoardColumnMapping]
+            /// Creates a new `BoardColumnInput`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - name:
+            ///   - mappings:
+            public init(
+                id: Swift.String? = nil,
+                name: Swift.String,
+                mappings: [Components.Schemas.BoardColumnMapping]
+            ) {
+                self.id = id
+                self.name = name
+                self.mappings = mappings
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case mappings
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/BoardColumnsInput`.
+        public struct BoardColumnsInput: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/BoardColumnsInput/columns`.
+            public var columns: [Components.Schemas.BoardColumnInput]
+            /// Creates a new `BoardColumnsInput`.
+            ///
+            /// - Parameters:
+            ///   - columns:
+            public init(columns: [Components.Schemas.BoardColumnInput]) {
+                self.columns = columns
+            }
+            public enum CodingKeys: String, CodingKey {
+                case columns
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/BoardColumn`.
+        public struct BoardColumn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/BoardColumn/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/BoardColumn/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/BoardColumn/mappings`.
+            public var mappings: [Components.Schemas.BoardColumnMapping]
+            /// Creates a new `BoardColumn`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - name:
+            ///   - mappings:
+            public init(
+                id: Swift.String,
+                name: Swift.String,
+                mappings: [Components.Schemas.BoardColumnMapping]
+            ) {
+                self.id = id
+                self.name = name
+                self.mappings = mappings
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case mappings
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/BoardColumns`.
+        public struct BoardColumns: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/BoardColumns/viewVersion`.
+            public var viewVersion: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/BoardColumns/boardVersion`.
+            public var boardVersion: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/BoardColumns/canEdit`.
+            public var canEdit: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/BoardColumns/manualRank`.
+            public var manualRank: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/BoardColumns/columns`.
+            public var columns: [Components.Schemas.BoardColumn]
+            /// - Remark: Generated from `#/components/schemas/BoardColumns/unmappedCount`.
+            public var unmappedCount: Swift.Int64
+            /// Creates a new `BoardColumns`.
+            ///
+            /// - Parameters:
+            ///   - viewVersion:
+            ///   - boardVersion:
+            ///   - canEdit:
+            ///   - manualRank:
+            ///   - columns:
+            ///   - unmappedCount:
+            public init(
+                viewVersion: Swift.Int64,
+                boardVersion: Swift.Int64,
+                canEdit: Swift.Bool,
+                manualRank: Swift.Bool,
+                columns: [Components.Schemas.BoardColumn],
+                unmappedCount: Swift.Int64
+            ) {
+                self.viewVersion = viewVersion
+                self.boardVersion = boardVersion
+                self.canEdit = canEdit
+                self.manualRank = manualRank
+                self.columns = columns
+                self.unmappedCount = unmappedCount
+            }
+            public enum CodingKeys: String, CodingKey {
+                case viewVersion
+                case boardVersion
+                case canEdit
+                case manualRank
+                case columns
+                case unmappedCount
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/BoardCardPage`.
+        public struct BoardCardPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/BoardCardPage/items`.
+            public var items: [Components.Schemas.Issue]
+            /// - Remark: Generated from `#/components/schemas/BoardCardPage/total`.
+            public var total: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/BoardCardPage/boardVersion`.
+            public var boardVersion: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/BoardCardPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `BoardCardPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - total:
+            ///   - boardVersion:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.Issue],
+                total: Swift.Int64,
+                boardVersion: Swift.Int64,
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.total = total
+                self.boardVersion = boardVersion
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case total
+                case boardVersion
+                case nextCursor
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/BoardReorder`.
+        public struct BoardReorder: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/BoardReorder/issueId`.
+            public var issueId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/BoardReorder/previousId`.
+            public var previousId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/BoardReorder/nextId`.
+            public var nextId: Swift.String?
+            /// Creates a new `BoardReorder`.
+            ///
+            /// - Parameters:
+            ///   - issueId:
+            ///   - previousId:
+            ///   - nextId:
+            public init(
+                issueId: Swift.String,
+                previousId: Swift.String? = nil,
+                nextId: Swift.String? = nil
+            ) {
+                self.issueId = issueId
+                self.previousId = previousId
+                self.nextId = nextId
+            }
+            public enum CodingKeys: String, CodingKey {
+                case issueId
+                case previousId
+                case nextId
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/BoardMove`.
+        public struct BoardMove: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/BoardMove/issueId`.
+            public var issueId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/BoardMove/columnId`.
+            public var columnId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/BoardMove/previousId`.
+            public var previousId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/BoardMove/nextId`.
+            public var nextId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/BoardMove/transitionId`.
+            public var transitionId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/BoardMove/fields`.
+            public var fields: Components.Schemas.IssueFieldValues?
+            /// - Remark: Generated from `#/components/schemas/BoardMove/acknowledgedWarnings`.
+            public var acknowledgedWarnings: [Swift.String]?
+            /// Creates a new `BoardMove`.
+            ///
+            /// - Parameters:
+            ///   - issueId:
+            ///   - columnId:
+            ///   - previousId:
+            ///   - nextId:
+            ///   - transitionId:
+            ///   - fields:
+            ///   - acknowledgedWarnings:
+            public init(
+                issueId: Swift.String,
+                columnId: Swift.String,
+                previousId: Swift.String? = nil,
+                nextId: Swift.String? = nil,
+                transitionId: Swift.String? = nil,
+                fields: Components.Schemas.IssueFieldValues? = nil,
+                acknowledgedWarnings: [Swift.String]? = nil
+            ) {
+                self.issueId = issueId
+                self.columnId = columnId
+                self.previousId = previousId
+                self.nextId = nextId
+                self.transitionId = transitionId
+                self.fields = fields
+                self.acknowledgedWarnings = acknowledgedWarnings
+            }
+            public enum CodingKeys: String, CodingKey {
+                case issueId
+                case columnId
+                case previousId
+                case nextId
+                case transitionId
+                case fields
+                case acknowledgedWarnings
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/BoardMoveResult`.
+        public struct BoardMoveResult: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/BoardMoveResult/issue`.
+            public var issue: Components.Schemas.Issue
+            /// - Remark: Generated from `#/components/schemas/BoardMoveResult/columnId`.
+            public var columnId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/BoardMoveResult/boardVersion`.
+            public var boardVersion: Swift.Int64
+            /// Creates a new `BoardMoveResult`.
+            ///
+            /// - Parameters:
+            ///   - issue:
+            ///   - columnId:
+            ///   - boardVersion:
+            public init(
+                issue: Components.Schemas.Issue,
+                columnId: Swift.String,
+                boardVersion: Swift.Int64
+            ) {
+                self.issue = issue
+                self.columnId = columnId
+                self.boardVersion = boardVersion
+            }
+            public enum CodingKeys: String, CodingKey {
+                case issue
+                case columnId
+                case boardVersion
             }
         }
         /// - Remark: Generated from `#/components/schemas/SavedViewPage`.

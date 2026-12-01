@@ -192,3 +192,13 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     #expect(value.query?.filter?.children?.last?.value == "2.5")
     #expect(try json(JSONEncoder().encode(value)) == json(fixture("saved-view")))
 }
+
+@Test func boardColumnsFixtureRoundTrips() async throws {
+    let transport = FixtureTransport(try fixture("board-columns"))
+    let client = Client.atlas(serverURL: URL(string: "https://atlas.test/api/v1")!, transport: transport)
+    let response = try await client.getBoardColumns(path: .init(org: "o", view: "v"))
+    let value = try response.ok.body.json
+    #expect(value.columns.first?.mappings.first?._default == true)
+    #expect(value.unmappedCount == 2)
+    #expect(try json(JSONEncoder().encode(value)) == json(fixture("board-columns")))
+}

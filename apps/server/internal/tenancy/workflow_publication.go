@@ -23,6 +23,8 @@ type workflowPublication struct {
 	bindings []sqlcdb.ListWorkflowBindingsRow
 	issues   []sqlcdb.ListWorkflowIssuesRow
 	mappings map[string]string
+	boards   []sqlcdb.ColumnStatusMapping
+	disabled map[string]bool
 }
 
 func (s *Service) PreviewWorkflowPublication(ctx context.Context, actor, org, id uuid.UUID, tag *string, input api.WorkflowMappings) (api.WorkflowPreview, error) {
@@ -32,7 +34,7 @@ func (s *Service) PreviewWorkflowPublication(ctx context.Context, actor, org, id
 		if err != nil {
 			return err
 		}
-		plan, err := planWorkflowPublication(ctx, q, row, input.Mappings)
+		plan, err := planWorkflowPublication(ctx, q, row, input.Mappings, input.DisableBoardMappings)
 		preview = plan.preview
 		return err
 	})
@@ -50,14 +52,14 @@ func (s *Service) PublishWorkflow(ctx context.Context, actor, org, id uuid.UUID,
 		if err != nil {
 			return row, err
 		}
-		plan, err := planWorkflowPublication(ctx, q, row, input.Mappings)
+		plan, err := planWorkflowPublication(ctx, q, row, input.Mappings, input.DisableBoardMappings)
 		if err != nil {
 			return row, err
 		}
 		if input.PreviewToken != plan.preview.PreviewToken {
 			return row, ErrWorkflowPreview
 		}
-		if len(plan.preview.MissingMappings) > 0 {
+		if len(plan.preview.MissingMappings) > 0 || len(plan.preview.MissingBoardMappings) > 0 {
 			return row, ErrWorkflowMapping
 		}
 		if len(plan.preview.IncompatibleBindings) > 0 {
@@ -85,6 +87,9 @@ func (s *Service) PublishWorkflow(ctx context.Context, actor, org, id uuid.UUID,
 				return row, err
 			}
 		}
+		if err := applyBoardMappings(ctx, q, actor, org, meta, plan); err != nil {
+			return row, err
+		}
 		for project := range projects {
 			if _, err := recordWorkflowProject(ctx, q, actor, org, project, meta); err != nil {
 				return row, err
@@ -94,11 +99,12 @@ func (s *Service) PublishWorkflow(ctx context.Context, actor, org, id uuid.UUID,
 	})
 }
 
-func planWorkflowPublication(ctx context.Context, q *tenantTx, row sqlcdb.Workflow, mappings []api.WorkflowStatusMapping) (workflowPublication, error) {
+func planWorkflowPublication(ctx context.Context, q *tenantTx, row sqlcdb.Workflow, mappings []api.WorkflowStatusMapping, disable *[]string) (workflowPublication, error) {
 	plan := workflowPublication{preview: api.WorkflowPreview{
 		RemovedStatuses: []api.WorkflowStatusImpact{}, ChangedRequiredFields: []uuid.UUID{},
 		IncompatibleBindings: []api.FieldBindingLocation{}, MissingMappings: []string{},
-	}, mappings: map[string]string{}}
+		BoardMappings: []api.WorkflowStatusImpact{}, MissingBoardMappings: []string{},
+	}, mappings: map[string]string{}, disabled: map[string]bool{}}
 	if len(row.Draft) == 0 {
 		return plan, ErrWorkflowDraft
 	}
@@ -173,6 +179,9 @@ func planWorkflowPublication(ctx context.Context, q *tenantTx, row sqlcdb.Workfl
 		}
 		plan.mappings[mapping.From] = mapping.To
 	}
+	if err := planBoardMappings(ctx, q, row, candidate, removed, disable, &plan); err != nil {
+		return plan, err
+	}
 	statusIDs := make([]string, 0, len(removed))
 	for status := range removed {
 		statusIDs = append(statusIDs, status)
@@ -190,8 +199,10 @@ func planWorkflowPublication(ctx context.Context, q *tenantTx, row sqlcdb.Workfl
 		Bindings []sqlcdb.ListWorkflowBindingsRow
 		Issues   []sqlcdb.ListWorkflowIssuesRow
 		Mappings map[string]string
+		Boards   []sqlcdb.ColumnStatusMapping
+		Disabled map[string]bool
 		Preview  api.WorkflowPreview
-	}{row.OrgID, row.ID, row.Revision, bindings, issues, plan.mappings, plan.preview})
+	}{row.OrgID, row.ID, row.Revision, bindings, issues, plan.mappings, plan.boards, plan.disabled, plan.preview})
 	if err != nil {
 		return plan, err
 	}
@@ -378,4 +389,81 @@ func (s *Service) BindProjectWorkflow(ctx context.Context, actor, org, project u
 		return err
 	})
 	return result, version, err
+}
+
+// planBoardMappings finds board column mappings on this workflow's bindings
+// whose status the candidate removes. Each needs an issue status mapping
+// (re-point) or an explicit disable; disable takes precedence.
+func planBoardMappings(ctx context.Context, q *tenantTx, row sqlcdb.Workflow, candidate api.WorkflowDefinition,
+	removed map[string]int32, disable *[]string, plan *workflowPublication,
+) error {
+	if disable != nil {
+		if len(*disable) > 50 {
+			return ErrWorkflowMapping
+		}
+		for _, status := range *disable {
+			if _, gone := removed[status]; !gone || plan.disabled[status] {
+				return ErrWorkflowMapping
+			}
+			plan.disabled[status] = true
+		}
+	}
+	rows, err := q.ListWorkflowBoardMappings(ctx, sqlcdb.ListWorkflowBoardMappingsParams{OrgID: row.OrgID, WorkflowID: row.ID})
+	if err != nil {
+		return err
+	}
+	counts := map[string]int32{}
+	for _, mapping := range rows {
+		if _, ok := flow.Status(candidate, mapping.Status); ok {
+			continue
+		}
+		plan.boards = append(plan.boards, mapping)
+		counts[mapping.Status]++
+	}
+	if len(plan.boards) > workflowPublicationLimit {
+		return ErrConfigLimit
+	}
+	statuses := make([]string, 0, len(counts))
+	for status := range counts {
+		statuses = append(statuses, status)
+	}
+	slices.Sort(statuses)
+	for _, status := range statuses {
+		plan.preview.BoardMappings = append(plan.preview.BoardMappings, api.WorkflowStatusImpact{Status: status, Count: counts[status]})
+		if !plan.disabled[status] && plan.mappings[status] == "" {
+			plan.preview.MissingBoardMappings = append(plan.preview.MissingBoardMappings, status)
+		}
+	}
+	return nil
+}
+
+func applyBoardMappings(ctx context.Context, q *tenantTx, actor, org uuid.UUID, meta AuditMeta, plan workflowPublication) error {
+	views := map[uuid.UUID]bool{}
+	for _, mapping := range plan.boards {
+		views[mapping.ViewID] = true
+		if target := plan.mappings[mapping.Status]; target != "" && !plan.disabled[mapping.Status] {
+			changed, err := q.RepointColumnMapping(ctx, sqlcdb.RepointColumnMappingParams{OrgID: org, ViewID: mapping.ViewID,
+				ProjectID: mapping.ProjectID, TypeKey: mapping.TypeKey, Source: mapping.Status, Target: target})
+			if err != nil {
+				return err
+			}
+			if changed == 1 {
+				continue
+			}
+		}
+		if err := q.DeleteColumnMapping(ctx, sqlcdb.DeleteColumnMappingParams{OrgID: org, ViewID: mapping.ViewID,
+			ProjectID: mapping.ProjectID, TypeKey: mapping.TypeKey, Status: mapping.Status}); err != nil {
+			return err
+		}
+	}
+	for view := range views {
+		row, err := q.BumpViewVersion(ctx, sqlcdb.BumpViewVersionParams{OrgID: org, ID: view})
+		if err != nil {
+			return err
+		}
+		if err := record(ctx, q, actor, meta, org, "view.updated", "view", view, row.Version); err != nil {
+			return err
+		}
+	}
+	return nil
 }

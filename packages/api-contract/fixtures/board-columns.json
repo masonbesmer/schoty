@@ -1,0 +1,18 @@
+{
+  "viewVersion": 3,
+  "boardVersion": 9,
+  "canEdit": true,
+  "manualRank": true,
+  "unmappedCount": 2,
+  "columns": [
+    {
+      "id": "00000000-0000-7000-8000-000000000011",
+      "name": "In progress",
+      "mappings": [
+        { "projectId": "00000000-0000-7000-8000-000000000003", "type": "task", "status": "doing", "default": true },
+        { "projectId": "00000000-0000-7000-8000-000000000005", "type": "bug", "status": "active", "default": false }
+      ]
+    },
+    { "id": "00000000-0000-7000-8000-000000000012", "name": "Done", "mappings": [] }
+  ]
+}

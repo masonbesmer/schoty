@@ -430,6 +430,21 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /orgs/{org}/views/{view}/results`.
     /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/results/get(listSavedViewResults)`.
     func listSavedViewResults(_ input: Operations.ListSavedViewResults.Input) async throws -> Operations.ListSavedViewResults.Output
+    /// - Remark: HTTP `GET /orgs/{org}/views/{view}/columns`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/columns/get(getBoardColumns)`.
+    func getBoardColumns(_ input: Operations.GetBoardColumns.Input) async throws -> Operations.GetBoardColumns.Output
+    /// - Remark: HTTP `PUT /orgs/{org}/views/{view}/columns`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/columns/put(replaceBoardColumns)`.
+    func replaceBoardColumns(_ input: Operations.ReplaceBoardColumns.Input) async throws -> Operations.ReplaceBoardColumns.Output
+    /// - Remark: HTTP `GET /orgs/{org}/views/{view}/cards`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/cards/get(listBoardCards)`.
+    func listBoardCards(_ input: Operations.ListBoardCards.Input) async throws -> Operations.ListBoardCards.Output
+    /// - Remark: HTTP `POST /orgs/{org}/views/{view}/move-card`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/move-card/post(moveBoardCard)`.
+    func moveBoardCard(_ input: Operations.MoveBoardCard.Input) async throws -> Operations.MoveBoardCard.Output
+    /// - Remark: HTTP `POST /orgs/{org}/views/{view}/reorder`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/reorder/post(reorderBoardCard)`.
+    func reorderBoardCard(_ input: Operations.ReorderBoardCard.Input) async throws -> Operations.ReorderBoardCard.Output
 }
 
 /// Convenience overloads for operation inputs.
@@ -1799,6 +1814,69 @@ extension APIProtocol {
             path: path,
             query: query,
             headers: headers
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/views/{view}/columns`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/columns/get(getBoardColumns)`.
+    public func getBoardColumns(
+        path: Operations.GetBoardColumns.Input.Path,
+        headers: Operations.GetBoardColumns.Input.Headers = .init()
+    ) async throws -> Operations.GetBoardColumns.Output {
+        try await getBoardColumns(Operations.GetBoardColumns.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `PUT /orgs/{org}/views/{view}/columns`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/columns/put(replaceBoardColumns)`.
+    public func replaceBoardColumns(
+        path: Operations.ReplaceBoardColumns.Input.Path,
+        headers: Operations.ReplaceBoardColumns.Input.Headers = .init(),
+        body: Operations.ReplaceBoardColumns.Input.Body
+    ) async throws -> Operations.ReplaceBoardColumns.Output {
+        try await replaceBoardColumns(Operations.ReplaceBoardColumns.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/views/{view}/cards`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/cards/get(listBoardCards)`.
+    public func listBoardCards(
+        path: Operations.ListBoardCards.Input.Path,
+        query: Operations.ListBoardCards.Input.Query = .init(),
+        headers: Operations.ListBoardCards.Input.Headers = .init()
+    ) async throws -> Operations.ListBoardCards.Output {
+        try await listBoardCards(Operations.ListBoardCards.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `POST /orgs/{org}/views/{view}/move-card`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/move-card/post(moveBoardCard)`.
+    public func moveBoardCard(
+        path: Operations.MoveBoardCard.Input.Path,
+        headers: Operations.MoveBoardCard.Input.Headers,
+        body: Operations.MoveBoardCard.Input.Body
+    ) async throws -> Operations.MoveBoardCard.Output {
+        try await moveBoardCard(Operations.MoveBoardCard.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `POST /orgs/{org}/views/{view}/reorder`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/reorder/post(reorderBoardCard)`.
+    public func reorderBoardCard(
+        path: Operations.ReorderBoardCard.Input.Path,
+        headers: Operations.ReorderBoardCard.Input.Headers,
+        body: Operations.ReorderBoardCard.Input.Body
+    ) async throws -> Operations.ReorderBoardCard.Output {
+        try await reorderBoardCard(Operations.ReorderBoardCard.Input(
+            path: path,
+            headers: headers,
+            body: body
         ))
     }
 }

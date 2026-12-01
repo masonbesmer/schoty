@@ -1527,6 +1527,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/views/{view}/columns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        get: operations["getBoardColumns"];
+        put: operations["replaceBoardColumns"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/views/{view}/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        get: operations["listBoardCards"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/views/{view}/move-card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["moveBoardCard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/views/{view}/reorder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reorderBoardCard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1888,6 +1964,7 @@ export interface components {
             currentVersion?: number;
             warnings?: string[];
             fieldErrors?: components["schemas"]["FieldError"][];
+            transitions?: components["schemas"]["AvailableTransition"][];
         };
         FieldError: {
             field: string;
@@ -1974,10 +2051,14 @@ export interface components {
         };
         WorkflowMappings: {
             mappings: components["schemas"]["WorkflowStatusMapping"][];
+            /** @description Removed statuses whose board column mappings are deleted instead of re-pointed. */
+            disableBoardMappings?: string[];
         };
         WorkflowPublish: {
             previewToken: string;
             mappings: components["schemas"]["WorkflowStatusMapping"][];
+            /** @description Removed statuses whose board column mappings are deleted instead of re-pointed. */
+            disableBoardMappings?: string[];
         };
         WorkflowStatusImpact: {
             status: string;
@@ -1994,6 +2075,9 @@ export interface components {
             changedRequiredFields: string[];
             incompatibleBindings: components["schemas"]["FieldBindingLocation"][];
             missingMappings: string[];
+            /** @description Board column mappings that reference each removed status. */
+            boardMappings: components["schemas"]["WorkflowStatusImpact"][];
+            missingBoardMappings: string[];
         };
         IssueTransition: {
             /** Format: uuid */
@@ -2086,6 +2170,76 @@ export interface components {
             canEdit: boolean;
             /** @description Omitted when the caller cannot inspect every saved filter reference. */
             query?: components["schemas"]["IssueQuery"];
+        };
+        BoardColumnMapping: {
+            /** Format: uuid */
+            projectId: string;
+            type: string;
+            status: string;
+            default: boolean;
+        };
+        BoardColumnInput: {
+            /** Format: uuid */
+            id?: string;
+            name: string;
+            mappings: components["schemas"]["BoardColumnMapping"][];
+        };
+        BoardColumnsInput: {
+            columns: components["schemas"]["BoardColumnInput"][];
+        };
+        BoardColumn: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            mappings: components["schemas"]["BoardColumnMapping"][];
+        };
+        BoardColumns: {
+            /** Format: int64 */
+            viewVersion: number;
+            /** Format: int64 */
+            boardVersion: number;
+            canEdit: boolean;
+            manualRank: boolean;
+            columns: components["schemas"]["BoardColumn"][];
+            /** Format: int64 */
+            unmappedCount: number;
+        };
+        BoardCardPage: {
+            items: components["schemas"]["Issue"][];
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            boardVersion: number;
+            nextCursor?: string;
+        };
+        BoardReorder: {
+            /** Format: uuid */
+            issueId: string;
+            /** Format: uuid */
+            previousId?: string;
+            /** Format: uuid */
+            nextId?: string;
+        };
+        BoardMove: {
+            /** Format: uuid */
+            issueId: string;
+            /** Format: uuid */
+            columnId: string;
+            /** Format: uuid */
+            previousId?: string;
+            /** Format: uuid */
+            nextId?: string;
+            /** Format: uuid */
+            transitionId?: string;
+            fields?: components["schemas"]["IssueFieldValues"];
+            acknowledgedWarnings?: string[];
+        };
+        BoardMoveResult: {
+            issue: components["schemas"]["Issue"];
+            /** Format: uuid */
+            columnId: string;
+            /** Format: int64 */
+            boardVersion: number;
         };
         SavedViewPage: {
             items: components["schemas"]["SavedView"][];
@@ -5613,6 +5767,160 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IssueQueryPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getBoardColumns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardColumns"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    replaceBoardColumns: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BoardColumnsInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardColumns"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listBoardCards: {
+        parameters: {
+            query?: {
+                /** @description Column ID. Omit to list the unmapped group. */
+                column?: string;
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardCardPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    moveBoardCard: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BoardMove"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. The ETag is the issue version. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardMoveResult"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    reorderBoardCard: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BoardReorder"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. The ETag is the issue version. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardMoveResult"];
                 };
             };
             default: components["responses"]["Problem"];

@@ -44,11 +44,20 @@ type AuthCode struct {
 	RecentAuthAt  time.Time
 }
 
+type BoardColumn struct {
+	OrgID    uuid.UUID
+	ViewID   uuid.UUID
+	ID       uuid.UUID
+	Name     string
+	Position int32
+}
+
 type BoardRank struct {
-	OrgID   uuid.UUID
-	ViewID  uuid.UUID
-	IssueID uuid.UUID
-	Rank    string
+	OrgID    uuid.UUID
+	ViewID   uuid.UUID
+	IssueID  uuid.UUID
+	Rank     string
+	ColumnID *uuid.UUID
 }
 
 type CollaborationReceipt struct {
@@ -60,6 +69,16 @@ type CollaborationReceipt struct {
 	IssueID    uuid.UUID
 	ResourceID uuid.UUID
 	Version    int64
+}
+
+type ColumnStatusMapping struct {
+	OrgID     uuid.UUID
+	ViewID    uuid.UUID
+	ColumnID  uuid.UUID
+	ProjectID uuid.UUID
+	TypeKey   string
+	Status    string
+	IsDefault bool
 }
 
 type CommentRevision struct {
@@ -399,16 +418,17 @@ type RecoveryCode struct {
 }
 
 type SavedView struct {
-	OrgID     uuid.UUID
-	ID        uuid.UUID
-	Name      string
-	Version   int64
-	OwnerID   *uuid.UUID
-	Scope     string
-	TeamID    *uuid.UUID
-	ProjectID *uuid.UUID
-	Query     []byte
-	DeletedAt *time.Time
+	OrgID        uuid.UUID
+	ID           uuid.UUID
+	Name         string
+	Version      int64
+	OwnerID      *uuid.UUID
+	Scope        string
+	TeamID       *uuid.UUID
+	ProjectID    *uuid.UUID
+	Query        []byte
+	DeletedAt    *time.Time
+	BoardVersion int64
 }
 
 type Session struct {
