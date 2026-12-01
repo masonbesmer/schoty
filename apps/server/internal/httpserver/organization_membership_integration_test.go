@@ -17,6 +17,7 @@ import (
 	"atlas/internal/db/dbtest"
 	"atlas/internal/httpserver"
 	"atlas/internal/identity"
+	"atlas/internal/outbox"
 )
 
 const orgFixturePassword = "correct horse battery staple"
@@ -28,11 +29,27 @@ func bootMembershipServer(t *testing.T) (*dbtest.DB, *client, string, string, st
 
 func bootMembershipServerWithStorage(t *testing.T, storage *attachment.Store) (*dbtest.DB, *client, string, string, string) {
 	t.Helper()
+	return bootServer(t, httpserver.Deps{Attachments: storage})
+}
+
+// bootServer fills in the database, identity, logging and origin of deps.
+func bootServer(t *testing.T, deps httpserver.Deps) (*dbtest.DB, *client, string, string, string) {
+	t.Helper()
 	db := dbtest.New(t)
 	ids := identity.New(db.App)
 	base, _ := url.Parse(origin)
-	srv := httptest.NewServer(httpserver.New(httpserver.Deps{Log: slog.New(slog.DiscardHandler), Pool: db.App,
-		Identity: ids, Attachments: storage, Sec: httpserver.Security{BaseURL: base}}))
+	deps.Log, deps.Pool, deps.Identity, deps.Sec = slog.New(slog.DiscardHandler), db.App, ids, httpserver.Security{BaseURL: base}
+	if deps.Hub != nil {
+		queue, err := outbox.NewNotifyingQueue(db.App, deps.Log, deps.Hub.Notify)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := queue.Start(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = queue.Stop(context.Background()) })
+	}
+	srv := httptest.NewServer(httpserver.New(deps))
 	t.Cleanup(srv.Close)
 	owner := &client{t: t, srv: srv}
 	setup, err := ids.CreateSetupToken(context.Background())

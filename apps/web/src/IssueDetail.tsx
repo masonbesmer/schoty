@@ -6,30 +6,44 @@ import { Alert, useAction } from "./forms.tsx";
 import { docText, isUUID, priorities, priorityLabel, statusName, textDoc, typeName, useKey, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
 import { navigate, useRoute } from "./route.ts";
 import { FieldInputs, fieldChanges, type FieldValues } from "./CustomFields.tsx";
+import { usePresence } from "./realtime.tsx";
 
 const DescriptionEditor = lazy(() => import("./Editor.tsx"));
 
 type Draft = { title: string; priority: Issue["priority"]; startDate: string; dueDate: string; description?: RichTextDoc | undefined; fields: FieldValues };
 const draftOf = (issue: Issue): Draft => ({ title: issue.title, priority: issue.priority, startDate: issue.startDate ?? "", dueDate: issue.dueDate ?? "", fields: {} });
 
+/**
+ * Edits an issue. The draft is based on the version it was loaded from. A newer
+ * version from another user replaces a clean draft, but never an edited one:
+ * the user sees a notice, and saving reports the conflict for review.
+ */
 function Properties({ issue, onSaved }: { issue: Issue; onSaved: () => Promise<void> }) {
   const { org } = useScope();
+  const [base, setBase] = useState(issue);
   const [draft, setDraft] = useState(() => draftOf(issue));
   const [conflict, setConflict] = useState<number>();
   const [editorKey, setEditorKey] = useState(0);
   const action = useAction();
-  const changed = draft.title !== issue.title || draft.priority !== issue.priority || draft.startDate !== (issue.startDate ?? "") ||
-    draft.dueDate !== (issue.dueDate ?? "") || draft.description !== undefined || Object.keys(draft.fields).length > 0;
+  const changed = draft.title !== base.title || draft.priority !== base.priority || draft.startDate !== (base.startDate ?? "") ||
+    draft.dueDate !== (base.dueDate ?? "") || draft.description !== undefined || Object.keys(draft.fields).length > 0;
+  const newer = issue.version > base.version;
+  if (newer && !changed && !action.busy) {
+    setBase(issue);
+    setDraft(draftOf(issue));
+    setEditorKey(editorKey + 1);
+  }
   const config = useProjectTypes(issue.projectId).data?.find((item) => item.type.key === issue.type);
-  const current = Object.fromEntries((issue.customFields ?? []).map((item) => [item.fieldId, item.value ?? null]));
+  const current = Object.fromEntries((base.customFields ?? []).map((item) => [item.fieldId, item.value ?? null]));
+  const reset = () => { setConflict(undefined); setBase(issue); setDraft(draftOf(issue)); setEditorKey(editorKey + 1); };
 
   function save(version: number) {
     void action.run(async () => {
       const body: IssuePatch = {};
-      if (draft.title !== issue.title) body.title = draft.title.trim();
-      if (draft.priority !== issue.priority) body.priority = draft.priority;
-      if (draft.startDate !== (issue.startDate ?? "")) body.startDate = { value: draft.startDate || null };
-      if (draft.dueDate !== (issue.dueDate ?? "")) body.dueDate = { value: draft.dueDate || null };
+      if (draft.title !== base.title) body.title = draft.title.trim();
+      if (draft.priority !== base.priority) body.priority = draft.priority;
+      if (draft.startDate !== (base.startDate ?? "")) body.startDate = { value: draft.startDate || null };
+      if (draft.dueDate !== (base.dueDate ?? "")) body.dueDate = { value: draft.dueDate || null };
       if (draft.description) body.description = draft.description;
       if (Object.keys(draft.fields).length > 0) body.customFields = fieldChanges(draft.fields);
       const result = await api.PATCH("/orgs/{org}/issues/{issue}", {
@@ -39,15 +53,21 @@ function Properties({ issue, onSaved }: { issue: Issue; onSaved: () => Promise<v
         setConflict(result.error?.currentVersion);
         return;
       }
-      data(result);
+      const saved = data(result);
       setConflict(undefined);
-      setDraft((latest) => ({ ...latest, description: undefined, fields: {} }));
+      setBase(saved);
+      setDraft(draftOf(saved));
+      setEditorKey((key) => key + 1);
       await onSaved();
     });
   }
 
-  return <form className="issue-form" onSubmit={(event) => { event.preventDefault(); save(issue.version); }}>
+  return <form className="issue-form" onSubmit={(event) => { event.preventDefault(); save(base.version); }}>
     <fieldset disabled={action.busy}>
+      {newer && changed && conflict === undefined && <div className="notice" role="status">
+        <p>Someone else updated this issue while you were editing. Your edits are kept; saving will ask you to review the change.</p>
+        <button type="button" className="secondary" onClick={reset}>Discard my edits and load the update</button>
+      </div>}
       <label className="field"><span>Title</span>
         <input value={draft.title} required maxLength={500} onChange={(event) => { setDraft({ ...draft, title: event.target.value }); }} />
       </label>
@@ -67,14 +87,14 @@ function Properties({ issue, onSaved }: { issue: Issue; onSaved: () => Promise<v
       <FieldInputs config={config} current={current} edits={draft.fields} onChange={(fields) => { setDraft({ ...draft, fields }); }} />
       <div className="field"><span id="description-label">Description</span>
         <Suspense fallback={<p role="status">Loading editor…</p>}>
-          <DescriptionEditor key={editorKey} doc={issue.description} onChange={(description) => { setDraft((current) => ({ ...current, description })); }} />
+          <DescriptionEditor key={editorKey} doc={base.description} onChange={(description) => { setDraft((latest) => ({ ...latest, description })); }} />
         </Suspense>
       </div>
       {conflict !== undefined && <div className="notice error" role="alert">
         <p>Someone else changed this issue. Your edits are still here. Review the latest version, then save again or discard your edits.</p>
         <div className="actions">
           <button type="button" onClick={() => { save(conflict); }}>Save my edits over theirs</button>
-          <button type="button" className="secondary" onClick={() => { setConflict(undefined); setDraft(draftOf(issue)); setEditorKey(editorKey + 1); void onSaved(); }}>Discard my edits</button>
+          <button type="button" className="secondary" onClick={() => { reset(); void onSaved(); }}>Discard my edits</button>
         </div>
       </div>}
       <Alert>{action.error}</Alert>
@@ -164,7 +184,7 @@ function Children({ issue }: { issue: Issue }) {
 }
 
 export function IssueDetail({ reference }: { reference: string }) {
-  const { org, projects } = useScope();
+  const { org, projects, user } = useScope();
   const key = useKey();
   const refresh = useRefresh();
   const route = useRoute();
@@ -176,6 +196,7 @@ export function IssueDetail({ reference }: { reference: string }) {
       : data(await api.GET("/orgs/{org}/issues/by-key/{issueKey}", { params: { path: { org, issueKey: reference } }, signal })),
   });
   const types = useProjectTypes(issue.data?.projectId).data;
+  const viewers = usePresence(issue.data?.id, user);
   const close = () => { navigate({ ...route, issue: undefined }); };
   const current = issue.data;
   const project = projects.find((item) => item.id === current?.projectId);
@@ -202,6 +223,7 @@ export function IssueDetail({ reference }: { reference: string }) {
       <h2 id="detail-title">{current ? <><code>{current.key}</code> {current.title}</> : "Issue"}</h2>
       <button className="quiet" onClick={close} aria-label="Close issue">×</button>
     </header>
+    {viewers.length > 0 && <p className="presence" role="status">Also viewing: {viewers.map((viewer) => viewer.displayName).join(", ")}</p>}
     {issue.error && <Alert>{problemCode(issue.error) === "not_found" ? "This issue is not available." : message(issue.error)}</Alert>}
     {issue.isPending && <p role="status">Loading issue…</p>}
     {current && <>
@@ -212,7 +234,7 @@ export function IssueDetail({ reference }: { reference: string }) {
         <div><dt>Updated</dt><dd><time dateTime={current.updatedAt}>{new Date(current.updatedAt).toLocaleString()}</time></dd></div>
       </dl>
       <Transitions issue={current} onChanged={refresh} />
-      <Properties key={`${current.id}:${String(current.version)}`} issue={current} onSaved={refresh} />
+      <Properties key={current.id} issue={current} onSaved={refresh} />
       <Children issue={current} />
       <Comments issue={current} />
       <Alert>{action.error}</Alert>

@@ -1,0 +1,206 @@
+import { useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+
+export type StreamStatus = "connecting" | "live" | "offline" | "revoked";
+export type Viewer = { userId: string; displayName: string };
+
+type Message = {
+  type: string; org?: string; cursor?: string; reason?: string; code?: string; heartbeatMs?: number; presenceTtlMs?: number;
+  eventId?: string; eventType?: string; resourceType?: string; resourceId?: string; version?: number;
+  issueId?: string; viewers?: Viewer[];
+};
+
+// Query key segments (after ["atlas", user, org]) that an issue event can affect.
+const issueKeys = new Set(["issues", "board", "search", "trash", "issue"]);
+const viewKeys = new Set(["views", "view", "board"]);
+
+/**
+ * One WebSocket per signed-in workspace. It subscribes to the current
+ * organization, resumes from its last cursor after a disconnect, and turns
+ * events into query refetches. Events carry no issue content; the client always
+ * refetches canonical state, ignoring duplicates and stale versions.
+ */
+class Stream {
+  status: StreamStatus = "connecting";
+  private socket: WebSocket | undefined;
+  private cursor: string | undefined;
+  private attempts = 0;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private closed = false;
+  private seen = new Set<string>();
+  private versions = new Map<string, number>();
+  private presence = new Map<string, Viewer[]>();
+  private watching: string | undefined;
+  private presenceTimer: ReturnType<typeof setInterval> | undefined;
+  private presenceEvery = 20_000;
+  private listeners = new Set<() => void>();
+
+  constructor(private readonly client: QueryClient, private readonly user: string, private readonly org: string) {}
+
+  start() {
+    if (this.status === "revoked") return;
+    this.closed = false;
+    this.connect();
+  }
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  };
+
+  viewers(issue: string): Viewer[] | undefined { return this.presence.get(issue); }
+
+  private notify() { for (const listener of this.listeners) listener(); }
+
+  private setStatus(status: StreamStatus) {
+    this.status = status;
+    this.notify();
+  }
+
+  private connect() {
+    const url = `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/api/v1/events`;
+    const socket = new WebSocket(url);
+    this.socket = socket;
+    socket.onmessage = (event) => {
+      if (typeof event.data === "string") this.receive(JSON.parse(event.data) as Message);
+    };
+    socket.onclose = (event) => {
+      if (this.socket !== socket) return;
+      this.socket = undefined;
+      clearInterval(this.presenceTimer);
+      if (this.closed || this.status === "revoked") return;
+      if (event.code === 4403) { this.revoke(); return; }
+      this.setStatus("offline");
+      // Exponential backoff with full jitter, capped at 30 seconds.
+      const delay = Math.random() * Math.min(30_000, 1_000 * 2 ** this.attempts++);
+      this.timer = setTimeout(() => { this.connect(); }, delay);
+    };
+  }
+
+  private send(message: object) {
+    if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(message));
+  }
+
+  private key(...parts: unknown[]): QueryKey { return ["atlas", this.user, this.org, ...parts]; }
+
+  private invalidate(segments?: Set<string>) {
+    void this.client.invalidateQueries({
+      queryKey: this.key(),
+      ...(segments && { predicate: (query) => segments.has(String(query.queryKey[3])) }),
+    });
+  }
+
+  private revoke() {
+    this.closed = true;
+    this.client.removeQueries({ queryKey: this.key() });
+    this.setStatus("revoked");
+    this.socket?.close();
+  }
+
+  private receive(m: Message) {
+    switch (m.type) {
+      case "hello":
+        if (m.presenceTtlMs) this.presenceEvery = Math.max(1_000, m.presenceTtlMs / 3);
+        this.send({ type: "subscribe", org: this.org, ...(this.cursor && { cursor: this.cursor }) });
+        return;
+      case "subscribed":
+        this.attempts = 0;
+        this.cursor = m.cursor;
+        // Without a usable cursor, the stream starts now: refetch the snapshot.
+        if (m.reason !== "resumed") this.invalidate();
+        this.setStatus("live");
+        this.watch(this.watching);
+        return;
+      case "resync_required":
+        this.cursor = m.cursor;
+        if (m.reason === "access_changed") {
+          // Cached data may include projects the user can no longer read:
+          // drop it everywhere and refetch what is on screen.
+          this.presence.clear();
+          this.watch(this.watching);
+          void this.client.resetQueries({ queryKey: this.key() });
+          return;
+        }
+        this.invalidate();
+        return;
+      case "permission_revoked":
+        this.revoke();
+        return;
+      case "presence":
+        if (m.issueId) {
+          this.presence.set(m.issueId, m.viewers ?? []);
+          this.notify();
+        }
+        return;
+      case "event": {
+        if (m.cursor) this.cursor = m.cursor;
+        if (!m.eventId || this.seen.has(m.eventId)) return;
+        this.seen.add(m.eventId);
+        if (this.seen.size > 1_000) this.seen = new Set([...this.seen].slice(-500));
+        if (m.resourceId && m.version !== undefined) {
+          const known = this.versions.get(m.resourceId);
+          if (known !== undefined && known >= m.version) return;
+          this.versions.set(m.resourceId, m.version);
+        }
+        this.invalidate(m.resourceType === "issue" ? issueKeys : m.resourceType === "view" ? viewKeys : undefined);
+        return;
+      }
+      default:
+    }
+  }
+
+  /** Announces that this client views an issue, or nothing. */
+  watch(issue: string | undefined) {
+    this.watching = issue;
+    clearInterval(this.presenceTimer);
+    if (this.status !== "live") return;
+    this.send({ type: "presence", issueId: issue ?? null });
+    if (issue) this.presenceTimer = setInterval(() => { this.send({ type: "presence", issueId: issue }); }, this.presenceEvery);
+  }
+
+  close() {
+    this.closed = true;
+    clearTimeout(this.timer);
+    clearInterval(this.presenceTimer);
+    const socket = this.socket;
+    this.socket = undefined;
+    socket?.close();
+  }
+}
+
+const StreamContext = createContext<Stream | undefined>(undefined);
+
+export function RealtimeProvider({ user, org, children }: { user: string; org: string; children: ReactNode }) {
+  const client = useQueryClient();
+  // The provider is keyed by user and organization, so one stream serves one scope.
+  const [stream] = useState(() => new Stream(client, user, org));
+  useEffect(() => {
+    stream.start();
+    return () => { stream.close(); };
+  }, [stream]);
+  return <StreamContext value={stream}>{children}</StreamContext>;
+}
+
+export function useStreamStatus(): StreamStatus {
+  const stream = useContext(StreamContext);
+  return useSyncExternalStore(stream?.subscribe ?? (() => () => undefined), () => stream?.status ?? "connecting");
+}
+
+/** Reports this viewer on an issue and returns the other people viewing it. */
+export function usePresence(issue: string | undefined, self: string): Viewer[] {
+  const stream = useContext(StreamContext);
+  useEffect(() => {
+    stream?.watch(issue);
+    return () => { stream?.watch(undefined); };
+  }, [stream, issue]);
+  const viewers = useSyncExternalStore(stream?.subscribe ?? (() => () => undefined), () => issue ? stream?.viewers(issue) : undefined);
+  return (viewers ?? []).filter((viewer) => viewer.userId !== self);
+}
+
+export function StreamIndicator() {
+  const status = useStreamStatus();
+  const label = { connecting: "Connecting…", live: "Live", offline: "Reconnecting…", revoked: "Access changed" }[status];
+  return <span className={`stream stream-${status}`} role="status" aria-live="polite" title="Real-time updates">
+    <span aria-hidden="true" className="dot" />{label}
+  </span>;
+}

@@ -28,6 +28,7 @@ import (
 	"atlas/internal/httpserver"
 	"atlas/internal/identity"
 	"atlas/internal/outbox"
+	"atlas/internal/realtime"
 	"atlas/internal/web"
 	"github.com/riverqueue/river"
 )
@@ -133,7 +134,9 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		return fmt.Errorf("open attachment storage: %w", err)
 	}
 	defer storage.Close()
-	queue, err := outbox.NewQueue(pool, log, func(workers *river.Workers, queues map[string]river.QueueConfig) {
+	hub := realtime.NewHub(60 * time.Second)
+	go hub.Run(ctx)
+	queue, err := outbox.NewNotifyingQueue(pool, log, hub.Notify, func(workers *river.Workers, queues map[string]river.QueueConfig) {
 		storage.Register(pool, workers, queues)
 	})
 	if err != nil {
@@ -156,7 +159,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 			Identity: identity.New(pool, identity.WithMasterKey(cfg.MasterKey), identity.WithWebAuthn(cfg.BaseURL),
 				identity.WithOIDC(identity.OIDCConfig{Issuer: cfg.OIDC.Issuer, ClientID: cfg.OIDC.ClientID, ClientSecret: cfg.OIDC.ClientSecret,
 					RedirectURL: cfg.BaseURL.String() + "/api/v1/auth/oidc/callback"})),
-			OIDCName: cfg.OIDC.DisplayName, Sec: httpserver.Security{BaseURL: cfg.BaseURL, TrustedProxies: cfg.TrustedProxies}}),
+			OIDCName: cfg.OIDC.DisplayName, Hub: hub, Sec: httpserver.Security{BaseURL: cfg.BaseURL, TrustedProxies: cfg.TrustedProxies}}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		IdleTimeout:       120 * time.Second,

@@ -22,3 +22,6 @@ WHERE s.id = sqlc.arg(session_id) AND s.user_id = sqlc.arg(user_id)
   AND LEAST(s.idle_expires_at, s.absolute_expires_at) > clock_timestamp()
   AND (s.kind = 'browser' OR sqlc.narg(access_expires_at)::timestamptz > clock_timestamp())
 FOR SHARE OF s, u;
+
+-- name: OutboxHeadPosition :one
+SELECT COALESCE(max(position), 0)::bigint FROM outbox_dispatches WHERE org_id = $1;

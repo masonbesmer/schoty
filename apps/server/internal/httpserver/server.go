@@ -19,6 +19,8 @@ import (
 	"atlas/internal/attachment"
 	"atlas/internal/db"
 	"atlas/internal/identity"
+	"atlas/internal/outbox"
+	"atlas/internal/realtime"
 	"atlas/internal/tenancy"
 
 	"github.com/go-chi/chi/v5"
@@ -39,6 +41,10 @@ type Deps struct {
 	Sec          Security
 	Attachments  *attachment.Store
 	OIDCName     string // provider display name for the login page
+	// Hub receives staging wake-ups and holds presence. New creates one when nil.
+	Hub *realtime.Hub
+	// EventHeartbeat overrides the 20-second stream heartbeat (tests).
+	EventHeartbeat time.Duration
 }
 
 // New returns the root handler.
@@ -54,7 +60,18 @@ func New(d Deps) http.Handler {
 	r := chi.NewRouter()
 	r.Use(requestID, recoverer(d.Log), accessLog(d.Log, reqs), authenticate(d.Sec, d.Identity))
 
-	strict := api.NewStrictHandlerWithOptions(&handlers{Deps: d, tenancy: tenancy.NewWithAttachments(d.Pool, d.Attachments)}, nil, api.StrictHTTPServerOptions{
+	service := tenancy.NewWithAttachments(d.Pool, d.Attachments)
+	if d.Hub == nil {
+		d.Hub = realtime.NewHub(60 * time.Second)
+	}
+	events, err := realtime.NewHandler(realtime.Handler{Log: d.Log, Hub: d.Hub, Delivery: outbox.NewDelivery(d.Pool), Tenancy: service,
+		Identity: d.Identity, Origin: d.Sec.origin(), Principal: principalFrom, Heartbeat: d.EventHeartbeat})
+	if err != nil {
+		panic(err) // crypto/rand failure
+	}
+	r.Get("/api/v1/events", events.ServeHTTP)
+
+	strict := api.NewStrictHandlerWithOptions(&handlers{Deps: d, tenancy: service}, nil, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: requestProblem,
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			d.Log.Error("handler error", "err", err, "request_id", RequestID(r.Context()))

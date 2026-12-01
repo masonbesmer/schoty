@@ -1,13 +1,13 @@
 # Implementation status
 
-P3-3 adds web administration on top of the P3-2 board, list, search, and issue screens. G1 passed on the product checkpoint, including physical Duo sign-in over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub integration evidence. See `docs/HANDOFF.md` for P3-4.
+P3-4 adds real-time events and presence on top of the P3-3 web administration. G1 passed on the product checkpoint, including physical Duo sign-in over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub integration evidence. See `docs/HANDOFF.md` for P3-5.
 
 | Gate | State | Evidence |
 |---|---|---|
 | G0 compatibility | Blocked (partial pass) | See "Gate G0 evaluation" |
 | G1 infrastructure and identity | Passed | Fresh setup, invitation, isolation, generated API, and LAN-only operation verified. Physical Duo password and passkey sign-in passed. See `docs/evidence/g1/`. |
 | G2 issue domain | Passed locally | PostgreSQL integration covers the issue lifecycle, typed fields, hierarchy, workflows, collaboration, and authorized search, listing, and saved views across private projects. |
-| G3 web | In progress | P3-1 board API and P3-2 web screens pass. The browser journey covers create, move, edit, search, trash, and restore. The admin journey shows configuration changes reaching the board and a member being denied. Realtime and UX polish remain (P3-4, P3-5). |
+| G3 web | In progress | P3-1 board API and P3-2 web screens pass. The browser journey covers create, move, edit, search, trash, and restore. The admin journey shows configuration changes reaching the board and a member being denied. Two browsers converge in real time, and revoked users stop receiving data. UX polish remains (P3-5). |
 | G4 native iOS | Not started | — |
 | G5 MVP | Not started | — |
 
@@ -306,3 +306,13 @@ API-level identity is complete: guarded setup, passwords, invites, admin reset, 
 - `make check-generated lint test-unit test-contract test-integration` exited 0 with changes staged: 151 integration tests passed and none failed. `make test-e2e` exited 0 with 8 of 8 tests passing. No contract or Swift changes in this slice, so `make test-ios` was not rerun. Settings screenshots were reviewed from a disposable instance and are not committed.
 - Not covered: team and project rename, organization rename, workflow rollback from a historical version (API supports `WorkflowClone.version`), per-issue replacement values for field migrations, person-field and assignee/label pickers, and browser tests for grants, rosters, and archive. These are listed in HANDOFF.
 - P3-4 is next for realtime events.
+
+### P3-4 — real-time events and presence (2026-12-01, Claude Code)
+
+- `GET /api/v1/events` (WebSocket, `github.com/coder/websocket` v1.8.15, pinned) delivers authorized event metadata through `outbox.Delivery`. Resume cursors are AES-GCM sealed and scoped. A new subscription starts from `Delivery.Head`, and access changes produce `resync_required`. Membership or session loss produces `permission_revoked` with close 4403. Issue presence is in memory with a TTL. Staging wakes subscribers through `outbox.NewNotifyingQueue` and `realtime.Hub.Notify`. See [ADR 0023](adr/0023-realtime-event-stream.md).
+- The web stream client handles reconnect with jittered backoff, deduplication, stale-version checks, targeted invalidation, and a cache reset on access change. It shows a live-status indicator, "Also viewing" presence, and a revoked-workspace screen. The issue panel keeps an edited draft when a newer version arrives and shows a notice. The workspace project list is now a query, so access changes refetch it.
+- Server tests: `TestEventStreamDeliveryReplayAndRevocation` covers cross-site and anonymous handshakes being refused, events for hidden projects never being delivered or leaking titles, replay after reconnect, rejection of foreign and garbage cursors, `access_changed` after a roster removal with no later events for the lost project, and `permission_revoked` plus close 4403 after membership removal. `TestEventStreamSessionRevocationAndForeignOrganization` covers an unknown organization refused like a revoked one, and logout detected on the next heartbeat. `TestEventStreamPresence` covers viewer lists, refusal for an inaccessible issue without disclosure, and TTL expiry. These ran 3 times under `-race` with no failures. `TestCursorsBindScopeAndRejectTampering` is a unit test.
+- Browser test: `e2e/realtime.spec.ts` (runs after admin, before totp). A quick add in one browser appears in the other without a reload, both browsers show each other in presence, and a remote save keeps the other browser's unsaved title with a notice. The conflict is then saved over after review. Revoking the project grant clears the other browser's issues and project link, and removing the member shows the revoked-workspace alert.
+- `make check-generated lint test-unit test-contract test-integration` exited 0 with changes staged: 155 integration tests passed and none failed. `make test-e2e` exited 0 with 9 of 9 tests passing. `make compose-smoke` exited 0. No OpenAPI or Swift changes were made, so `make test-ios` was not rerun.
+- Not covered: iOS stream client (P4-4), LAN latency measurement for M20, multi-process wake-ups (heartbeat fallback only), and organization role refresh in the web client without a reload.
+- P3-5 is next for responsive styling and accessibility.

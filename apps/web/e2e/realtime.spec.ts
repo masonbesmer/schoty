@@ -1,0 +1,90 @@
+import { expect, test, type Page } from "@playwright/test";
+import { base, login } from "./helpers.ts";
+
+test.describe.configure({ mode: "serial" });
+
+const memberEmail = "member@example.test"; // invited by admin.spec.ts
+const memberPassword = "member fixture password only";
+
+async function starter(page: Page) {
+  const orgs = await (await page.request.get("/api/v1/orgs")).json() as { items: { id: string }[] };
+  for (const org of orgs.items) {
+    const projects = await (await page.request.get(`/api/v1/orgs/${org.id}/projects`)).json() as { items: { id: string; key: string }[] };
+    const project = projects.items.find((item) => item.key === "START");
+    if (project) return { org: org.id, project: project.id };
+  }
+  throw new Error("starter organization not found");
+}
+
+async function etag(page: Page, path: string) {
+  const response = await page.request.get("/api/v1" + path);
+  expect(response.ok(), path).toBe(true);
+  return response.headers().etag ?? "";
+}
+
+test("two browsers converge, see presence, keep drafts, and stop after revocation", async ({ page, browser }) => {
+  await page.goto("/login");
+  await login(page);
+  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  const { org, project } = await starter(page);
+  const members = await (await page.request.get(`/api/v1/orgs/${org}/members`)).json() as { items: { userId: string; email: string }[] };
+  const member = members.items.find((item) => item.email === memberEmail);
+  if (!member) throw new Error("member fixture missing");
+  const grant = await page.request.post(`/api/v1/orgs/${org}/projects/${project}/grants`, {
+    headers: { Origin: base, "If-Match": await etag(page, `/orgs/${org}/projects/${project}`) }, data: { userId: member.userId, role: "contributor" },
+  });
+  expect(grant.status()).toBe(201);
+  const grantId = (await grant.json() as { id: string }).id;
+
+  const other = await browser.newPage({ baseURL: base });
+  try {
+    await other.goto("/login");
+    await login(other, memberEmail, memberPassword);
+    await expect(other.getByRole("link", { name: "Plain Member" })).toBeVisible();
+    await other.goto(`/?org=${org}&project=${project}`);
+    await page.goto(`/?org=${org}&project=${project}`);
+    await expect(other.getByText("Live", { exact: true })).toBeVisible();
+    await expect(page.getByText("Live", { exact: true })).toBeVisible();
+
+    // A change in one browser appears in the other without a reload.
+    await page.getByLabel("Quick add to START").fill("Realtime card");
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    const row = other.getByRole("row", { name: /Realtime card/u });
+    await expect(row).toBeVisible();
+    const key = (await row.locator("code").innerText()).trim();
+
+    // Both open the issue and see each other.
+    await row.getByRole("link").click();
+    await page.getByRole("row", { name: /Realtime card/u }).getByRole("link").click();
+    await expect(page.getByText("Also viewing: Plain Member")).toBeVisible();
+    await expect(other.getByText("Also viewing: Workspace Owner")).toBeVisible();
+
+    // A remote save does not overwrite an unsaved local edit.
+    const mine = other.getByRole("complementary", { name: new RegExp(key, "u") });
+    const theirs = page.getByRole("complementary", { name: new RegExp(key, "u") });
+    await mine.getByLabel("Title").fill("Realtime card from member");
+    await theirs.getByLabel("Priority").selectOption("urgent");
+    await theirs.getByRole("button", { name: "Save changes" }).click();
+    await expect(mine.getByText("Someone else updated this issue while you were editing.")).toBeVisible();
+    await expect(mine.getByLabel("Title")).toHaveValue("Realtime card from member");
+    await mine.getByRole("button", { name: "Save changes" }).click();
+    await expect(mine.getByRole("alert")).toContainText("Someone else changed this issue");
+    await mine.getByRole("button", { name: "Save my edits over theirs" }).click();
+    await expect(page.getByRole("heading", { name: `${key} Realtime card from member` })).toBeVisible();
+    await expect(theirs.getByLabel("Priority")).toHaveValue("urgent");
+
+    // Losing project access clears the other browser's cached issues.
+    const revoke = await page.request.delete(`/api/v1/orgs/${org}/projects/${project}/grants/${grantId}`, {
+      headers: { Origin: base, "If-Match": await etag(page, `/orgs/${org}/projects/${project}`) },
+    });
+    expect(revoke.status()).toBe(204);
+    await expect(other.getByText("Realtime card from member")).toHaveCount(0);
+    await expect(other.getByRole("link", { name: "START Starter" })).toHaveCount(0);
+
+    // Removal from the organization ends the stream and clears the workspace.
+    const orgTag = await etag(page, `/orgs/${org}`);
+    const removed = await page.request.delete(`/api/v1/orgs/${org}/members/${member.userId}`, { headers: { Origin: base, "If-Match": orgTag } });
+    expect(removed.status()).toBe(204);
+    await expect(other.getByRole("alert")).toContainText("Your access to this organization changed");
+  } finally { await other.close(); }
+});

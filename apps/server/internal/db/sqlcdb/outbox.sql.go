@@ -113,6 +113,17 @@ func (q *Queries) LockOutboxRecipient(ctx context.Context, arg LockOutboxRecipie
 	return id, err
 }
 
+const outboxHeadPosition = `-- name: OutboxHeadPosition :one
+SELECT COALESCE(max(position), 0)::bigint FROM outbox_dispatches WHERE org_id = $1
+`
+
+func (q *Queries) OutboxHeadPosition(ctx context.Context, orgID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, outboxHeadPosition, orgID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const stageOutboxDispatch = `-- name: StageOutboxDispatch :exec
 INSERT INTO outbox_dispatches (org_id, event_seq)
 SELECT e.org_id, e.seq FROM outbox_events e WHERE e.org_id = $1 AND e.seq = $2

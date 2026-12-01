@@ -1,0 +1,330 @@
+package realtime
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"atlas/internal/identity"
+	"atlas/internal/outbox"
+	"atlas/internal/tenancy"
+
+	"github.com/coder/websocket"
+	"github.com/google/uuid"
+)
+
+const (
+	writeTimeout  = 5 * time.Second
+	readLimit     = 4 << 10
+	outboundQueue = 32
+)
+
+// Handler upgrades GET /api/v1/events. The surrounding middleware has already
+// authenticated the cookie or bearer credential.
+type Handler struct {
+	Log       *slog.Logger
+	Hub       *Hub
+	Delivery  *outbox.Delivery
+	Tenancy   *tenancy.Service
+	Identity  *identity.Service
+	Origin    string
+	Principal func(context.Context) (identity.Principal, bool)
+	Heartbeat time.Duration
+	cursors   *cursors
+}
+
+// NewHandler returns a handler with a fresh per-process cursor key.
+func NewHandler(h Handler) (*Handler, error) {
+	c, err := newCursors()
+	if err != nil {
+		return nil, err
+	}
+	h.cursors = c
+	if h.Heartbeat <= 0 {
+		h.Heartbeat = 20 * time.Second
+	}
+	return &h, nil
+}
+
+type presenceViewer struct {
+	UserID      uuid.UUID `json:"userId"`
+	DisplayName string    `json:"displayName"`
+}
+
+type serverMessage struct {
+	Type          string           `json:"type"`
+	Org           *uuid.UUID       `json:"org,omitempty"`
+	Cursor        string           `json:"cursor,omitempty"`
+	Reason        string           `json:"reason,omitempty"`
+	Code          string           `json:"code,omitempty"`
+	HeartbeatMs   int64            `json:"heartbeatMs,omitempty"`
+	PresenceTTLMs int64            `json:"presenceTtlMs,omitempty"`
+	EventID       *uuid.UUID       `json:"eventId,omitempty"`
+	EventType     string           `json:"eventType,omitempty"`
+	OccurredAt    *time.Time       `json:"occurredAt,omitempty"`
+	ResourceType  string           `json:"resourceType,omitempty"`
+	ResourceID    *uuid.UUID       `json:"resourceId,omitempty"`
+	Version       *int64           `json:"version,omitempty"`
+	IssueID       *uuid.UUID       `json:"issueId,omitempty"`
+	Viewers       []presenceViewer `json:"viewers,omitempty"`
+}
+
+type clientMessage struct {
+	Type    string     `json:"type"`
+	Org     uuid.UUID  `json:"org"`
+	Cursor  *string    `json:"cursor"`
+	IssueID *uuid.UUID `json:"issueId"`
+}
+
+func presenceMessage(key presenceKey, viewers []presenceViewer) serverMessage {
+	return serverMessage{Type: "presence", Org: &key.org, IssueID: &key.issue, Viewers: viewers}
+}
+
+type client struct {
+	user, session uuid.UUID
+	recipient     outbox.Recipient
+	name          string
+	org           uuid.UUID
+	position      int64
+	fingerprint   string
+	wake          chan struct{}
+	out           chan serverMessage
+	overflow      chan struct{}
+}
+
+// push queues a message from another goroutine. A client that cannot keep up is
+// disconnected and resynchronizes on reconnect.
+func (c *client) push(m serverMessage) {
+	select {
+	case c.out <- m:
+	default:
+		select {
+		case c.overflow <- struct{}{}:
+		default:
+		}
+	}
+}
+
+var errRevoked = errors.New("realtime: permission revoked")
+
+func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.Principal(r.Context())
+	if !ok || p.MFAPending {
+		http.Error(w, "Sign in required.", http.StatusUnauthorized)
+		return
+	}
+	// Browsers send cookies on cross-site WebSocket handshakes; only the exact
+	// instance origin may use a cookie session. Bearer clients carry no ambient credential.
+	if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") && r.Header.Get("Origin") != h.Origin {
+		http.Error(w, "Cross-site request refused.", http.StatusForbidden)
+		return
+	}
+	user, err := h.Identity.User(r.Context(), p.UserID)
+	if err != nil {
+		http.Error(w, "Sign in required.", http.StatusUnauthorized)
+		return
+	}
+	// The HTTP server's request deadlines would otherwise end the stream.
+	rc := http.NewResponseController(w)
+	_ = rc.SetReadDeadline(time.Time{})
+	_ = rc.SetWriteDeadline(time.Time{})
+	// InsecureSkipVerify only disables the library's own Origin check (not TLS);
+	// the exact instance-origin check above replaces it, including behind proxies.
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+	if err != nil {
+		return
+	}
+	conn.SetReadLimit(readLimit)
+	c := &client{user: p.UserID, session: p.SessionID, name: user.DisplayName,
+		recipient: outbox.Recipient{UserID: p.UserID, SessionID: p.SessionID, AccessExpiresAt: p.AccessExpiresAt},
+		wake:      make(chan struct{}, 1), out: make(chan serverMessage, outboundQueue), overflow: make(chan struct{}, 1)}
+	defer h.Hub.remove(c)
+	err = h.serve(r.Context(), conn, c)
+	switch {
+	case errors.Is(err, errRevoked):
+		_ = conn.Close(4403, "permission revoked")
+	case err != nil && websocket.CloseStatus(err) == -1 && !errors.Is(err, context.Canceled):
+		h.Log.Debug("event stream closed", "err", err)
+		_ = conn.Close(websocket.StatusInternalError, "stream error")
+	default:
+		_ = conn.Close(websocket.StatusNormalClosure, "")
+	}
+}
+
+func (h *Handler) serve(ctx context.Context, conn *websocket.Conn, c *client) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	incoming := make(chan clientMessage)
+	readErr := make(chan error, 1)
+	go func() {
+		for {
+			_, raw, err := conn.Read(ctx)
+			if err != nil {
+				readErr <- err
+				return
+			}
+			var m clientMessage
+			if json.Unmarshal(raw, &m) != nil {
+				m = clientMessage{Type: "invalid"}
+			}
+			select {
+			case incoming <- m:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	write := func(m serverMessage) error {
+		wctx, done := context.WithTimeout(ctx, writeTimeout)
+		defer done()
+		raw, err := json.Marshal(m)
+		if err != nil {
+			return err
+		}
+		return conn.Write(wctx, websocket.MessageText, raw)
+	}
+	if err := write(serverMessage{Type: "hello", HeartbeatMs: h.Heartbeat.Milliseconds(), PresenceTTLMs: h.Hub.ttl.Milliseconds()}); err != nil {
+		return err
+	}
+	heartbeat := time.NewTicker(h.Heartbeat)
+	defer heartbeat.Stop()
+	for {
+		var err error
+		select {
+		case err = <-readErr:
+			return err
+		case <-h.Hub.done:
+			return conn.Close(websocket.StatusGoingAway, "server shutting down")
+		case <-c.overflow:
+			return conn.Close(websocket.StatusTryAgainLater, "client too slow")
+		case m := <-c.out:
+			err = write(m)
+		case m := <-incoming:
+			err = h.handle(ctx, c, m, write)
+		case <-c.wake:
+			err = h.sync(ctx, c, write)
+		case <-heartbeat.C:
+			if err = write(serverMessage{Type: "heartbeat"}); err == nil {
+				err = h.sync(ctx, c, write)
+			}
+		}
+		if err != nil {
+			return err
+		}
+	}
+}
+
+func (h *Handler) handle(ctx context.Context, c *client, m clientMessage, write func(serverMessage) error) error {
+	switch m.Type {
+	case "subscribe":
+		if m.Org == uuid.Nil {
+			return write(serverMessage{Type: "error", Code: "invalid_message"})
+		}
+		h.Hub.leave(c)
+		head, err := h.Delivery.Head(ctx, m.Org, c.recipient)
+		if errors.Is(err, outbox.ErrDeliveryDenied) {
+			// Unknown and inaccessible organizations look the same.
+			h.Hub.remove(c)
+			c.org = uuid.Nil
+			return write(serverMessage{Type: "permission_revoked", Org: &m.Org})
+		} else if err != nil {
+			return err
+		}
+		c.org, c.position = m.Org, head
+		c.fingerprint, err = h.Tenancy.AccessFingerprint(ctx, c.user, c.org)
+		if err != nil {
+			return h.revokedOr(ctx, c, err, write)
+		}
+		h.Hub.subscribe(c, c.org)
+		resumed := false
+		if m.Cursor != nil {
+			position, err := h.cursors.open(c.user, c.session, c.org, *m.Cursor)
+			if err == nil && position <= head {
+				c.position, resumed = position, true
+			} else if err := write(serverMessage{Type: "resync_required", Org: &c.org, Reason: "cursor_invalid", Cursor: h.cursors.seal(c.user, c.session, c.org, head)}); err != nil {
+				return err
+			}
+		}
+		reason := "subscribed"
+		if resumed {
+			reason = "resumed"
+		}
+		if err := write(serverMessage{Type: "subscribed", Org: &c.org, Reason: reason, Cursor: h.cursors.seal(c.user, c.session, c.org, c.position)}); err != nil {
+			return err
+		}
+		return h.sync(ctx, c, write)
+	case "presence":
+		if c.org == uuid.Nil {
+			return write(serverMessage{Type: "error", Code: "not_subscribed"})
+		}
+		if m.IssueID == nil {
+			h.Hub.leave(c)
+			return nil
+		}
+		if _, err := h.Tenancy.GetIssue(ctx, c.user, c.org, *m.IssueID); err != nil {
+			h.Hub.leave(c)
+			if errors.Is(err, tenancy.ErrNotFound) || errors.Is(err, tenancy.ErrForbidden) {
+				return write(serverMessage{Type: "error", Code: "presence_denied"})
+			}
+			return err
+		}
+		h.Hub.join(c, presenceKey{org: c.org, issue: *m.IssueID}, c.name)
+		return nil
+	default:
+		return write(serverMessage{Type: "error", Code: "invalid_message"})
+	}
+}
+
+// sync reports an access change, then delivers staged events after the client's
+// position. Every call re-verifies the session and membership.
+func (h *Handler) sync(ctx context.Context, c *client, write func(serverMessage) error) error {
+	if c.org == uuid.Nil {
+		return nil
+	}
+	fingerprint, err := h.Tenancy.AccessFingerprint(ctx, c.user, c.org)
+	if err != nil {
+		return h.revokedOr(ctx, c, err, write)
+	}
+	if fingerprint != c.fingerprint {
+		c.fingerprint = fingerprint
+		h.Hub.leave(c)
+		if err := write(serverMessage{Type: "resync_required", Org: &c.org, Reason: "access_changed", Cursor: h.cursors.seal(c.user, c.session, c.org, c.position)}); err != nil {
+			return err
+		}
+	}
+	for {
+		before := c.position
+		position, err := h.Delivery.Deliver(ctx, c.org, c.recipient, c.position, func(_ context.Context, e outbox.Event) error {
+			return write(serverMessage{Type: "event", Org: &c.org, EventID: &e.ID, EventType: e.Type, OccurredAt: &e.OccurredAt,
+				ResourceType: e.ResourceType, ResourceID: &e.ResourceID, Version: e.Version, Cursor: h.cursors.seal(c.user, c.session, c.org, e.Position)})
+		})
+		c.position = max(c.position, position)
+		if errors.Is(err, outbox.ErrDeliveryDenied) {
+			return h.revoked(c, write)
+		}
+		if err != nil || position == before {
+			return err
+		}
+	}
+}
+
+func (h *Handler) revokedOr(_ context.Context, c *client, err error, write func(serverMessage) error) error {
+	if errors.Is(err, tenancy.ErrNotFound) || errors.Is(err, tenancy.ErrForbidden) {
+		return h.revoked(c, write)
+	}
+	return err
+}
+
+func (h *Handler) revoked(c *client, write func(serverMessage) error) error {
+	h.Hub.remove(c)
+	org := c.org
+	c.org = uuid.Nil
+	if err := write(serverMessage{Type: "permission_revoked", Org: &org}); err != nil {
+		return err
+	}
+	return errRevoked
+}

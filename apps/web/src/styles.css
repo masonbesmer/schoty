@@ -171,3 +171,8 @@ textarea { resize: vertical; }
 .issues td > input:not([type=checkbox]):not([type=radio]), .issues td > select { min-width: 9rem; }
 .dialog { max-height: calc(100svh - 2rem); overflow: auto; }
 .settings .panel form { max-width: none; }
+.stream { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .875rem; }
+.stream .dot { width: .55rem; height: .55rem; border-radius: 50%; background: var(--muted); }
+.stream-live .dot { background: var(--accent); }
+.stream-offline .dot, .stream-revoked .dot { background: var(--danger); }
+.presence { margin: 0; color: var(--muted); font-size: .9rem; }

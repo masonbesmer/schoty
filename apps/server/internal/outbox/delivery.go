@@ -35,6 +35,9 @@ type Event struct {
 	ResourceID   uuid.UUID
 	Version      *int64
 	OccurredAt   time.Time
+	// Position is the global staging position. It is server-side only: a
+	// transport must seal it into a scoped cursor before exposing it.
+	Position int64
 }
 
 type Delivery struct {
@@ -59,25 +62,9 @@ func (d *Delivery) Deliver(ctx context.Context, org uuid.UUID, recipient Recipie
 	position := after
 	err := db.InOrgTx(ctx, d.pool, org, func(tx pgx.Tx) error {
 		q := sqlcdb.New(tx)
-		member := sqlcdb.GetMyOrganizationParams{UserID: recipient.UserID, OrgID: org}
-		if _, err := q.GetMyOrganization(ctx, member); err != nil {
-			return missingDelivery(err)
-		}
-		if _, err := q.ShareOrganizationLock(ctx, org); err != nil {
-			return missingDelivery(err)
-		}
-		membership, err := q.GetMyOrganization(ctx, member)
+		policy, session, err := authorizeRecipient(ctx, q, org, recipient)
 		if err != nil {
-			return missingDelivery(err)
-		}
-		policy := access.Organization{Active: true, Role: access.OrgRole(membership.Role)}
-		if !policy.CanRead() {
-			return ErrDeliveryDenied
-		}
-
-		session := sqlcdb.LockOutboxRecipientParams{UserID: recipient.UserID, SessionID: recipient.SessionID, AccessExpiresAt: recipient.AccessExpiresAt}
-		if _, err := q.LockOutboxRecipient(ctx, session); err != nil {
-			return missingDelivery(err)
+			return err
 		}
 		rows, err := q.ListStagedOutboxEvents(ctx, sqlcdb.ListStagedOutboxEventsParams{OrgID: org, AfterPosition: after, PageSize: DeliveryBatchSize})
 		if err != nil {
@@ -104,9 +91,54 @@ func (d *Delivery) Deliver(ctx context.Context, org uuid.UUID, recipient Recipie
 	return position, err
 }
 
+// Head returns the latest staged position for an authorized recipient. It reads
+// under the shared organization lock, so no staging transaction is in flight.
+// A snapshot fetched after Head plus delivery after it misses no event.
+func (d *Delivery) Head(ctx context.Context, org uuid.UUID, recipient Recipient) (int64, error) {
+	if org == uuid.Nil || recipient.UserID == uuid.Nil || recipient.SessionID == uuid.Nil {
+		return 0, ErrDeliveryDenied
+	}
+	var head int64
+	err := db.InOrgTx(ctx, d.pool, org, func(tx pgx.Tx) error {
+		q := sqlcdb.New(tx)
+		if _, _, err := authorizeRecipient(ctx, q, org, recipient); err != nil {
+			return err
+		}
+		var err error
+		head, err = q.OutboxHeadPosition(ctx, org)
+		return err
+	})
+	return head, err
+}
+
+// authorizeRecipient takes the shared organization lock and verifies the active
+// membership and the recipient's current session or native credential.
+func authorizeRecipient(ctx context.Context, q *sqlcdb.Queries, org uuid.UUID, recipient Recipient) (access.Organization, sqlcdb.LockOutboxRecipientParams, error) {
+	session := sqlcdb.LockOutboxRecipientParams{UserID: recipient.UserID, SessionID: recipient.SessionID, AccessExpiresAt: recipient.AccessExpiresAt}
+	member := sqlcdb.GetMyOrganizationParams{UserID: recipient.UserID, OrgID: org}
+	if _, err := q.GetMyOrganization(ctx, member); err != nil {
+		return access.Organization{}, session, missingDelivery(err)
+	}
+	if _, err := q.ShareOrganizationLock(ctx, org); err != nil {
+		return access.Organization{}, session, missingDelivery(err)
+	}
+	membership, err := q.GetMyOrganization(ctx, member)
+	if err != nil {
+		return access.Organization{}, session, missingDelivery(err)
+	}
+	policy := access.Organization{Active: true, Role: access.OrgRole(membership.Role)}
+	if !policy.CanRead() {
+		return policy, session, ErrDeliveryDenied
+	}
+	if _, err := q.LockOutboxRecipient(ctx, session); err != nil {
+		return policy, session, missingDelivery(err)
+	}
+	return policy, session, nil
+}
+
 func deliveryEvent(org uuid.UUID, row sqlcdb.ListStagedOutboxEventsRow) Event {
 	event := Event{ID: row.EventID, Type: row.Type, ResourceType: row.ResourceType,
-		ResourceID: row.ResourceID, Version: row.Version, OccurredAt: row.OccurredAt}
+		ResourceID: row.ResourceID, Version: row.Version, OccurredAt: row.OccurredAt, Position: row.Position}
 	// These events invalidate organization collections. The underlying user
 	// might already have left, and invite identifiers are unnecessary.
 	if row.ResourceType == "organization_invite" || row.ResourceType == "organization_membership" {

@@ -7,9 +7,10 @@ import { IssueDetail } from "./IssueDetail.tsx";
 import { ProjectIssues } from "./IssueList.tsx";
 import { SearchBox, SearchResults } from "./Search.tsx";
 import { Settings } from "./admin/Settings.tsx";
+import { RealtimeProvider, StreamIndicator, useStreamStatus } from "./realtime.tsx";
 import { APIError, api, check, data, message, pages } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
-import { ScopeContext, useKey, useScope, type Project, type Scope } from "./issues.ts";
+import { ScopeContext, useKey, useScope, type Scope } from "./issues.ts";
 import { href, navigate, useRoute } from "./route.ts";
 
 type Org = components["schemas"]["Organization"];
@@ -89,29 +90,30 @@ function Main({ org }: { org: Org }) {
 }
 
 function WorkspaceContents({ user, org }: { user: Me; org: Org }) {
-  const [projects, setProjects] = useState<Project[]>();
-  const [failure, setFailure] = useState("");
-  const [reload, setReload] = useState(0);
-  useEffect(() => {
-    const request = new AbortController();
-    void pages(async (cursor) => data(await api.GET("/orgs/{org}/projects", {
-      params: { path: { org: org.id }, query: cursor ? { cursor } : {} }, signal: request.signal,
-    }))).then((next) => {
-      if (!request.signal.aborted) setProjects(next);
-    }, (error: unknown) => {
-      if (!request.signal.aborted) setFailure(message(error));
-    });
-    return () => { request.abort(); };
-  }, [org.id, reload]);
+  // A query, so access changes reported by the event stream refetch the project list.
+  const projects = useQuery({
+    queryKey: ["atlas", user.id, org.id, "projects"],
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/projects", {
+      params: { path: { org: org.id }, query: cursor ? { cursor } : {} }, signal,
+    }))),
+  });
 
-  if (failure || !projects) {
+  const stream = useStreamStatus();
+  if (stream === "revoked") {
     return <article className="workspace-main" id="main-content">
       <h1>{org.name}</h1>
-      {failure ? <><Alert>{failure}</Alert><button onClick={() => { setFailure(""); setReload(reload + 1); }}>Retry</button></> :
+      <p className="notice error" role="alert">Your access to this organization changed or your session ended. Cached data was cleared.</p>
+      <button onClick={() => { location.reload(); }}>Reload</button>
+    </article>;
+  }
+  if (!projects.data) {
+    return <article className="workspace-main" id="main-content">
+      <h1>{org.name}</h1>
+      {projects.error ? <><Alert>{message(projects.error)}</Alert><button onClick={() => void projects.refetch()}>Retry</button></> :
         <p role="status">Loading projects…</p>}
     </article>;
   }
-  const scope: Scope = { user: user.id, org: org.id, role: org.role, projects };
+  const scope: Scope = { user: user.id, org: org.id, role: org.role, projects: projects.data };
   return <ScopeContext value={scope}>
     <Sidebar />
     <Main org={org} />
@@ -138,7 +140,7 @@ export function Workspace({ user }: { user: Me }) {
     return () => { request.abort(); };
   }, [reload]);
 
-  return <QueryClientProvider client={client}><div className="shell">
+  const shell = <div className="shell">
     <header className="toolbar">
       <a className="brand" href="/"><span className="mark" aria-hidden="true">A</span>Atlas</a>
       {orgs && orgs.length > 0 && <label className="switcher"><span>Organization</span>
@@ -149,6 +151,7 @@ export function Workspace({ user }: { user: Me }) {
       </label>}
       {org && <ScopeContext value={{ user: user.id, org: org.id, role: org.role, projects: [] }}><SearchBox key={org.id} /></ScopeContext>}
       <nav aria-label="Account" className="toolbar-actions">
+        {org && <StreamIndicator />}
         <a href="/account" title={user.email}>{user.displayName}</a>
         <button className="quiet" disabled={action.busy} onClick={() => void action.run(async () => {
           check(await api.POST("/auth/logout"));
@@ -169,5 +172,8 @@ export function Workspace({ user }: { user: Me }) {
               <p>This organization is unavailable. Choose another organization to continue.</p>}
         </article>}
     </div>
-  </div></QueryClientProvider>;
+  </div>;
+  return <QueryClientProvider client={client}>
+    {org ? <RealtimeProvider key={`${user.id}:${org.id}`} user={user.id} org={org.id}>{shell}</RealtimeProvider> : shell}
+  </QueryClientProvider>;
 }

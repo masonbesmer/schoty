@@ -59,8 +59,14 @@ func (w *Writer) Append(ctx context.Context, tx pgx.Tx, event sqlcdb.AppendTenan
 // NewQueue registers a bounded worker using the existing app role. River owns
 // retries, abandoned-job rescue, and job retention.
 func NewQueue(pool *pgxpool.Pool, log *slog.Logger, register ...func(*river.Workers, map[string]river.QueueConfig)) (*river.Client[pgx.Tx], error) {
+	return NewNotifyingQueue(pool, log, nil, register...)
+}
+
+// NewNotifyingQueue also calls staged(org) after a staging transaction commits.
+// The callback is only a wake-up hint for local subscribers; it must not block.
+func NewNotifyingQueue(pool *pgxpool.Pool, log *slog.Logger, staged func(uuid.UUID), register ...func(*river.Workers, map[string]river.QueueConfig)) (*river.Client[pgx.Tx], error) {
 	workers := river.NewWorkers()
-	river.AddWorker(workers, &dispatchWorker{pool: pool})
+	river.AddWorker(workers, &dispatchWorker{pool: pool, staged: staged})
 	queues := map[string]river.QueueConfig{dispatchQueue: {MaxWorkers: 2}}
 	for _, hook := range register {
 		hook(workers, queues)
@@ -73,7 +79,8 @@ func NewQueue(pool *pgxpool.Pool, log *slog.Logger, register ...func(*river.Work
 
 type dispatchWorker struct {
 	river.WorkerDefaults[dispatchArgs]
-	pool *pgxpool.Pool
+	pool   *pgxpool.Pool
+	staged func(uuid.UUID)
 }
 
 func (w *dispatchWorker) Work(ctx context.Context, job *river.Job[dispatchArgs]) error {
@@ -81,7 +88,7 @@ func (w *dispatchWorker) Work(ctx context.Context, job *river.Job[dispatchArgs])
 		return river.JobCancel(errors.New("invalid outbox job coordinates"))
 	}
 
-	return db.InOrgTx(ctx, w.pool, job.Args.OrgID, func(tx pgx.Tx) error {
+	err := db.InOrgTx(ctx, w.pool, job.Args.OrgID, func(tx pgx.Tx) error {
 		q := sqlcdb.New(tx)
 		// Positions must become visible in allocation order within this tenant.
 		// This also coordinates with replay and application authorization changes.
@@ -92,4 +99,8 @@ func (w *dispatchWorker) Work(ctx context.Context, job *river.Job[dispatchArgs])
 		}
 		return q.StageOutboxDispatch(ctx, sqlcdb.StageOutboxDispatchParams{OrgID: job.Args.OrgID, Seq: job.Args.Seq})
 	})
+	if err == nil && w.staged != nil {
+		w.staged(job.Args.OrgID)
+	}
+	return err
 }
