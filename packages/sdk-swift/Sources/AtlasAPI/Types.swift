@@ -279,6 +279,26 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/restore`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/restore/post(restoreIssue)`.
     func restoreIssue(_ input: Operations.RestoreIssue.Input) async throws -> Operations.RestoreIssue.Output
+    /// Paginates the live, direct children of a readable issue.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/children`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/children/get(listIssueChildren)`.
+    func listIssueChildren(_ input: Operations.ListIssueChildren.Input) async throws -> Operations.ListIssueChildren.Output
+    /// Paginates relations whose other endpoint is readable and live.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/relations`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/relations/get(listIssueRelations)`.
+    func listIssueRelations(_ input: Operations.ListIssueRelations.Input) async throws -> Operations.ListIssueRelations.Output
+    /// Links two writable issues in the organization. If-Match applies to the route issue.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/relations`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/relations/post(createIssueRelation)`.
+    func createIssueRelation(_ input: Operations.CreateIssueRelation.Input) async throws -> Operations.CreateIssueRelation.Output
+    /// Removes a relation from either writable endpoint. If-Match applies to the route issue.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/relations/{relation}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/relations/{relation}/delete(deleteIssueRelation)`.
+    func deleteIssueRelation(_ input: Operations.DeleteIssueRelation.Input) async throws -> Operations.DeleteIssueRelation.Output
     /// Lists organization labels and, when a readable project is specified, its project labels.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/labels`.
@@ -1039,10 +1059,12 @@ extension APIProtocol {
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/delete(trashIssue)`.
     public func trashIssue(
         path: Operations.TrashIssue.Input.Path,
+        query: Operations.TrashIssue.Input.Query = .init(),
         headers: Operations.TrashIssue.Input.Headers
     ) async throws -> Operations.TrashIssue.Output {
         try await trashIssue(Operations.TrashIssue.Input(
             path: path,
+            query: query,
             headers: headers
         ))
     }
@@ -1081,6 +1103,64 @@ extension APIProtocol {
         headers: Operations.RestoreIssue.Input.Headers
     ) async throws -> Operations.RestoreIssue.Output {
         try await restoreIssue(Operations.RestoreIssue.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Paginates the live, direct children of a readable issue.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/children`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/children/get(listIssueChildren)`.
+    public func listIssueChildren(
+        path: Operations.ListIssueChildren.Input.Path,
+        query: Operations.ListIssueChildren.Input.Query = .init(),
+        headers: Operations.ListIssueChildren.Input.Headers = .init()
+    ) async throws -> Operations.ListIssueChildren.Output {
+        try await listIssueChildren(Operations.ListIssueChildren.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Paginates relations whose other endpoint is readable and live.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/relations`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/relations/get(listIssueRelations)`.
+    public func listIssueRelations(
+        path: Operations.ListIssueRelations.Input.Path,
+        query: Operations.ListIssueRelations.Input.Query = .init(),
+        headers: Operations.ListIssueRelations.Input.Headers = .init()
+    ) async throws -> Operations.ListIssueRelations.Output {
+        try await listIssueRelations(Operations.ListIssueRelations.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Links two writable issues in the organization. If-Match applies to the route issue.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/relations`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/relations/post(createIssueRelation)`.
+    public func createIssueRelation(
+        path: Operations.CreateIssueRelation.Input.Path,
+        headers: Operations.CreateIssueRelation.Input.Headers,
+        body: Operations.CreateIssueRelation.Input.Body
+    ) async throws -> Operations.CreateIssueRelation.Output {
+        try await createIssueRelation(Operations.CreateIssueRelation.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Removes a relation from either writable endpoint. If-Match applies to the route issue.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/relations/{relation}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/relations/{relation}/delete(deleteIssueRelation)`.
+    public func deleteIssueRelation(
+        path: Operations.DeleteIssueRelation.Input.Path,
+        headers: Operations.DeleteIssueRelation.Input.Headers
+    ) async throws -> Operations.DeleteIssueRelation.Output {
+        try await deleteIssueRelation(Operations.DeleteIssueRelation.Input(
             path: path,
             headers: headers
         ))

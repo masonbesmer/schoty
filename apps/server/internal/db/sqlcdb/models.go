@@ -110,6 +110,7 @@ type Issue struct {
 	StartDate   pgtype.Date
 	DueDate     pgtype.Date
 	CreatorID   *uuid.UUID
+	ParentID    *uuid.UUID
 }
 
 type IssueAlias struct {
@@ -162,6 +163,16 @@ type IssueMutationReceipt struct {
 	SourceProjectID uuid.UUID
 	IssueID         uuid.UUID
 	Version         int64
+	RelationID      *uuid.UUID
+}
+
+type IssueRelation struct {
+	OrgID       uuid.UUID
+	ID          uuid.UUID
+	Kind        string
+	FromIssueID uuid.UUID
+	ToIssueID   uuid.UUID
+	RemovedAt   *time.Time
 }
 
 type IssueType struct {

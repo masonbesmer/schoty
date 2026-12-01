@@ -60,7 +60,7 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     _ = try await client.updateIssue(
         path: .init(org: "o", issue: "i"),
         headers: .init(ifMatch: "\"17\""),
-        body: .json(.init(title: "Board drag keeps rank", dueDate: .init(value: nil)))
+        body: .json(.init(parentId: .init(value: nil), title: "Board drag keeps rank", dueDate: .init(value: nil)))
     )
     let (request, body) = try #require(transport.sent)
     #expect(request.method == .patch)
@@ -68,6 +68,7 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     let sent = try json(try #require(body))
     #expect(sent["title"] as? String == "Board drag keeps rank")
     #expect(sent["dueDate"] as? NSDictionary == [:], "wrapper present with value omitted means clear")
+    #expect(sent["parentId"] as? NSDictionary == [:], "omitting the parent wrapper value clears the parent")
     #expect(sent["priority"] == nil)
 }
 

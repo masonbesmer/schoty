@@ -80,6 +80,33 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for IssueRelationKind.
+const (
+	BlockedBy    IssueRelationKind = "blocked-by"
+	Blocks       IssueRelationKind = "blocks"
+	DuplicatedBy IssueRelationKind = "duplicated-by"
+	Duplicates   IssueRelationKind = "duplicates"
+	Relates      IssueRelationKind = "relates"
+)
+
+// Valid indicates whether the value is a known member of the IssueRelationKind enum.
+func (e IssueRelationKind) Valid() bool {
+	switch e {
+	case BlockedBy:
+		return true
+	case Blocks:
+		return true
+	case DuplicatedBy:
+		return true
+	case Duplicates:
+		return true
+	case Relates:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NativeApprovalCodeChallengeMethod.
 const (
 	NativeApprovalCodeChallengeMethodS256 NativeApprovalCodeChallengeMethod = "S256"
@@ -585,6 +612,7 @@ type Issue struct {
 	Key       string              `json:"key"`
 	LabelIds  IssueReferenceIDs   `json:"labelIds"`
 	Number    int64               `json:"number"`
+	ParentId  *openapi_types.UUID `json:"parentId,omitempty"`
 	Priority  Priority            `json:"priority"`
 	ProjectId openapi_types.UUID  `json:"projectId"`
 	StartDate *openapi_types.Date `json:"startDate,omitempty"`
@@ -604,6 +632,7 @@ type IssueCreate struct {
 	Description  *RichTextDoc        `json:"description,omitempty"`
 	DueDate      *openapi_types.Date `json:"dueDate,omitempty"`
 	LabelIds     *IssueReferenceIDs  `json:"labelIds,omitempty"`
+	ParentId     *openapi_types.UUID `json:"parentId,omitempty"`
 	Priority     *Priority           `json:"priority,omitempty"`
 	ProjectId    openapi_types.UUID  `json:"projectId"`
 	StartDate    *openapi_types.Date `json:"startDate,omitempty"`
@@ -645,8 +674,11 @@ type IssueLabelPage struct {
 type IssueMove struct {
 	AssigneeIds  *IssueReferenceIDs `json:"assigneeIds,omitempty"`
 	CustomFields *IssueFieldValues  `json:"customFields,omitempty"`
-	LabelIds     *IssueReferenceIDs `json:"labelIds,omitempty"`
-	ProjectId    openapi_types.UUID `json:"projectId"`
+
+	// DetachHierarchy Explicitly detach the issue from its parent and make its direct children roots.
+	DetachHierarchy *bool              `json:"detachHierarchy,omitempty"`
+	LabelIds        *IssueReferenceIDs `json:"labelIds,omitempty"`
+	ProjectId       openapi_types.UUID `json:"projectId"`
 }
 
 // IssuePage defines model for IssuePage.
@@ -664,7 +696,10 @@ type IssuePatch struct {
 	// DueDate Presence of this wrapper means "set". A missing or null `value` clears the field (Swift's synthesized Codable omits nil, so both must mean null).
 	DueDate  *NullableDateUpdate `json:"dueDate,omitempty"`
 	LabelIds *IssueReferenceIDs  `json:"labelIds,omitempty"`
-	Priority *Priority           `json:"priority,omitempty"`
+
+	// ParentId A present wrapper sets the parent. Omit value or set it to null to make the issue a root.
+	ParentId *NullableParentUpdate `json:"parentId,omitempty"`
+	Priority *Priority             `json:"priority,omitempty"`
 
 	// StartDate Presence of this wrapper means "set". A missing or null `value` clears the field (Swift's synthesized Codable omits nil, so both must mean null).
 	StartDate *NullableDateUpdate `json:"startDate,omitempty"`
@@ -673,6 +708,28 @@ type IssuePatch struct {
 
 // IssueReferenceIDs defines model for IssueReferenceIDs.
 type IssueReferenceIDs = []openapi_types.UUID
+
+// IssueRelation defines model for IssueRelation.
+type IssueRelation struct {
+	Id    openapi_types.UUID `json:"id"`
+	Issue RelatedIssue       `json:"issue"`
+	Kind  IssueRelationKind  `json:"kind"`
+}
+
+// IssueRelationCreate defines model for IssueRelationCreate.
+type IssueRelationCreate struct {
+	IssueId openapi_types.UUID `json:"issueId"`
+	Kind    IssueRelationKind  `json:"kind"`
+}
+
+// IssueRelationKind defines model for IssueRelationKind.
+type IssueRelationKind string
+
+// IssueRelationPage defines model for IssueRelationPage.
+type IssueRelationPage struct {
+	Items      []IssueRelation `json:"items"`
+	NextCursor *string         `json:"nextCursor,omitempty"`
+}
 
 // IssueType defines model for IssueType.
 type IssueType = string
@@ -737,6 +794,11 @@ type NativeApprovalCodeChallengeMethod string
 // NullableDateUpdate Presence of this wrapper means "set". A missing or null `value` clears the field (Swift's synthesized Codable omits nil, so both must mean null).
 type NullableDateUpdate struct {
 	Value nullable.Nullable[openapi_types.Date] `json:"value,omitempty"`
+}
+
+// NullableParentUpdate A present wrapper sets the parent. Omit value or set it to null to make the issue a root.
+type NullableParentUpdate struct {
+	Value nullable.Nullable[openapi_types.UUID] `json:"value,omitempty"`
 }
 
 // OneTimeToken defines model for OneTimeToken.
@@ -1016,6 +1078,14 @@ type RedirectTarget struct {
 	RedirectTo string `json:"redirectTo"`
 }
 
+// RelatedIssue defines model for RelatedIssue.
+type RelatedIssue struct {
+	Id        openapi_types.UUID `json:"id"`
+	Key       string             `json:"key"`
+	ProjectId openapi_types.UUID `json:"projectId"`
+	Title     string             `json:"title"`
+}
+
 // ResetPasswordRequest defines model for ResetPasswordRequest.
 type ResetPasswordRequest struct {
 	Password string `json:"password"`
@@ -1164,6 +1234,9 @@ type TotpStatus struct {
 // Cursor defines model for Cursor.
 type Cursor = string
 
+// DetachIssueChildren defines model for DetachIssueChildren.
+type DetachIssueChildren = bool
+
 // FieldID defines model for FieldID.
 type FieldID = openapi_types.UUID
 
@@ -1193,6 +1266,9 @@ type IssueKey = string
 
 // IssueProjectFilter defines model for IssueProjectFilter.
 type IssueProjectFilter = openapi_types.UUID
+
+// IssueRelationID defines model for IssueRelationID.
+type IssueRelationID = openapi_types.UUID
 
 // IssueTypeID defines model for IssueTypeID.
 type IssueTypeID = IssueType
@@ -1320,6 +1396,9 @@ type CreateIssueParams struct {
 
 // TrashIssueParams defines parameters for TrashIssue.
 type TrashIssueParams struct {
+	// DetachChildren Explicitly make direct children roots in the same transaction as trashing this issue.
+	DetachChildren *DetachIssueChildren `form:"detachChildren,omitempty" json:"detachChildren,omitempty"`
+
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 
@@ -1333,8 +1412,38 @@ type UpdateIssueParams struct {
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
 
+// ListIssueChildrenParams defines parameters for ListIssueChildren.
+type ListIssueChildrenParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // MoveIssueParams defines parameters for MoveIssue.
 type MoveIssueParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+
+	// IdempotencyKey Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
+	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
+}
+
+// ListIssueRelationsParams defines parameters for ListIssueRelations.
+type ListIssueRelationsParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// CreateIssueRelationParams defines parameters for CreateIssueRelation.
+type CreateIssueRelationParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+
+	// IdempotencyKey Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
+	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
+}
+
+// DeleteIssueRelationParams defines parameters for DeleteIssueRelation.
+type DeleteIssueRelationParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 
@@ -1526,6 +1635,9 @@ type UpdateIssueJSONRequestBody = IssuePatch
 
 // MoveIssueJSONRequestBody defines body for MoveIssue for application/json ContentType.
 type MoveIssueJSONRequestBody = IssueMove
+
+// CreateIssueRelationJSONRequestBody defines body for CreateIssueRelation for application/json ContentType.
+type CreateIssueRelationJSONRequestBody = IssueRelationCreate
 
 // CreateIssueLabelJSONRequestBody defines body for CreateIssueLabel for application/json ContentType.
 type CreateIssueLabelJSONRequestBody = IssueLabelCreate
@@ -1719,8 +1831,20 @@ type ServerInterface interface {
 	// (PATCH /orgs/{org}/issues/{issue})
 	UpdateIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params UpdateIssueParams)
 
+	// (GET /orgs/{org}/issues/{issue}/children)
+	ListIssueChildren(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params ListIssueChildrenParams)
+
 	// (POST /orgs/{org}/issues/{issue}/move)
 	MoveIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params MoveIssueParams)
+
+	// (GET /orgs/{org}/issues/{issue}/relations)
+	ListIssueRelations(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params ListIssueRelationsParams)
+
+	// (POST /orgs/{org}/issues/{issue}/relations)
+	CreateIssueRelation(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params CreateIssueRelationParams)
+
+	// (DELETE /orgs/{org}/issues/{issue}/relations/{relation})
+	DeleteIssueRelation(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, relation IssueRelationID, params DeleteIssueRelationParams)
 
 	// (POST /orgs/{org}/issues/{issue}/restore)
 	RestoreIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params RestoreIssueParams)
@@ -2069,8 +2193,28 @@ func (_ Unimplemented) UpdateIssue(w http.ResponseWriter, r *http.Request, org O
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /orgs/{org}/issues/{issue}/children)
+func (_ Unimplemented) ListIssueChildren(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params ListIssueChildrenParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (POST /orgs/{org}/issues/{issue}/move)
 func (_ Unimplemented) MoveIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params MoveIssueParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/issues/{issue}/relations)
+func (_ Unimplemented) ListIssueRelations(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params ListIssueRelationsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/issues/{issue}/relations)
+func (_ Unimplemented) CreateIssueRelation(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params CreateIssueRelationParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /orgs/{org}/issues/{issue}/relations/{relation})
+func (_ Unimplemented) DeleteIssueRelation(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, relation IssueRelationID, params DeleteIssueRelationParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3731,6 +3875,19 @@ func (siw *ServerInterfaceWrapper) TrashIssue(w http.ResponseWriter, r *http.Req
 	// Parameter object where we will unmarshal all parameters from the context
 	var params TrashIssueParams
 
+	// ------------- Optional query parameter "detachChildren" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "detachChildren", r.URL.Query(), &params.DetachChildren, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "detachChildren"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "detachChildren", Err: err})
+		}
+		return
+	}
+
 	headers := r.Header
 
 	// ------------- Optional header parameter "If-Match" -------------
@@ -3880,6 +4037,70 @@ func (siw *ServerInterfaceWrapper) UpdateIssue(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// ListIssueChildren operation middleware
+func (siw *ServerInterfaceWrapper) ListIssueChildren(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListIssueChildrenParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIssueChildren(w, r, org, issue, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // MoveIssue operation middleware
 func (siw *ServerInterfaceWrapper) MoveIssue(w http.ResponseWriter, r *http.Request) {
 
@@ -3953,6 +4174,243 @@ func (siw *ServerInterfaceWrapper) MoveIssue(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.MoveIssue(w, r, org, issue, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListIssueRelations operation middleware
+func (siw *ServerInterfaceWrapper) ListIssueRelations(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListIssueRelationsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIssueRelations(w, r, org, issue, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateIssueRelation operation middleware
+func (siw *ServerInterfaceWrapper) CreateIssueRelation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateIssueRelationParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IssueIdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateIssueRelation(w, r, org, issue, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteIssueRelation operation middleware
+func (siw *ServerInterfaceWrapper) DeleteIssueRelation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "relation" -------------
+	var relation IssueRelationID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "relation", chi.URLParam(r, "relation"), &relation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "relation", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteIssueRelationParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IssueIdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteIssueRelation(w, r, org, issue, relation, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5631,6 +6089,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/orgs/{org}/issues/{issue}/restore", wrapper.RestoreIssue)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/issues/{issue}/children", wrapper.ListIssueChildren)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/issues/{issue}/relations", wrapper.ListIssueRelations)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/issues/{issue}/relations", wrapper.CreateIssueRelation)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/orgs/{org}/issues/{issue}/relations/{relation}", wrapper.DeleteIssueRelation)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/labels", wrapper.ListIssueLabels)
@@ -7991,6 +8461,47 @@ func (response UpdateIssuedefaultApplicationProblemPlusJSONResponse) VisitUpdate
 	return err
 }
 
+type ListIssueChildrenRequestObject struct {
+	Org    Org     `json:"org"`
+	Issue  IssueID `json:"issue"`
+	Params ListIssueChildrenParams
+}
+
+type ListIssueChildrenResponseObject interface {
+	VisitListIssueChildrenResponse(w http.ResponseWriter) error
+}
+
+type ListIssueChildren200JSONResponse IssuePage
+
+func (response ListIssueChildren200JSONResponse) VisitListIssueChildrenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueChildrendefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListIssueChildrendefaultApplicationProblemPlusJSONResponse) VisitListIssueChildrenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type MoveIssueRequestObject struct {
 	Org    Org     `json:"org"`
 	Issue  IssueID `json:"issue"`
@@ -8038,6 +8549,155 @@ type MoveIssuedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response MoveIssuedefaultApplicationProblemPlusJSONResponse) VisitMoveIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueRelationsRequestObject struct {
+	Org    Org     `json:"org"`
+	Issue  IssueID `json:"issue"`
+	Params ListIssueRelationsParams
+}
+
+type ListIssueRelationsResponseObject interface {
+	VisitListIssueRelationsResponse(w http.ResponseWriter) error
+}
+
+type ListIssueRelations200JSONResponse IssueRelationPage
+
+func (response ListIssueRelations200JSONResponse) VisitListIssueRelationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueRelationsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListIssueRelationsdefaultApplicationProblemPlusJSONResponse) VisitListIssueRelationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIssueRelationRequestObject struct {
+	Org    Org     `json:"org"`
+	Issue  IssueID `json:"issue"`
+	Params CreateIssueRelationParams
+	Body   *CreateIssueRelationJSONRequestBody
+}
+
+type CreateIssueRelationResponseObject interface {
+	VisitCreateIssueRelationResponse(w http.ResponseWriter) error
+}
+
+type CreateIssueRelation201ResponseHeaders struct {
+	ETag *string
+}
+
+type CreateIssueRelation201JSONResponse struct {
+	Body    IssueRelation
+	Headers CreateIssueRelation201ResponseHeaders
+}
+
+func (response CreateIssueRelation201JSONResponse) VisitCreateIssueRelationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIssueRelationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateIssueRelationdefaultApplicationProblemPlusJSONResponse) VisitCreateIssueRelationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIssueRelationRequestObject struct {
+	Org      Org             `json:"org"`
+	Issue    IssueID         `json:"issue"`
+	Relation IssueRelationID `json:"relation"`
+	Params   DeleteIssueRelationParams
+}
+
+type DeleteIssueRelationResponseObject interface {
+	VisitDeleteIssueRelationResponse(w http.ResponseWriter) error
+}
+
+type DeleteIssueRelation204ResponseHeaders struct {
+	ETag *string
+}
+
+type DeleteIssueRelation204Response struct {
+	Headers DeleteIssueRelation204ResponseHeaders
+}
+
+func (response DeleteIssueRelation204Response) VisitDeleteIssueRelationResponse(w http.ResponseWriter) error {
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteIssueRelationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteIssueRelationdefaultApplicationProblemPlusJSONResponse) VisitDeleteIssueRelationResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -9581,8 +10241,20 @@ type StrictServerInterface interface {
 	// (PATCH /orgs/{org}/issues/{issue})
 	UpdateIssue(ctx context.Context, request UpdateIssueRequestObject) (UpdateIssueResponseObject, error)
 
+	// (GET /orgs/{org}/issues/{issue}/children)
+	ListIssueChildren(ctx context.Context, request ListIssueChildrenRequestObject) (ListIssueChildrenResponseObject, error)
+
 	// (POST /orgs/{org}/issues/{issue}/move)
 	MoveIssue(ctx context.Context, request MoveIssueRequestObject) (MoveIssueResponseObject, error)
+
+	// (GET /orgs/{org}/issues/{issue}/relations)
+	ListIssueRelations(ctx context.Context, request ListIssueRelationsRequestObject) (ListIssueRelationsResponseObject, error)
+
+	// (POST /orgs/{org}/issues/{issue}/relations)
+	CreateIssueRelation(ctx context.Context, request CreateIssueRelationRequestObject) (CreateIssueRelationResponseObject, error)
+
+	// (DELETE /orgs/{org}/issues/{issue}/relations/{relation})
+	DeleteIssueRelation(ctx context.Context, request DeleteIssueRelationRequestObject) (DeleteIssueRelationResponseObject, error)
 
 	// (POST /orgs/{org}/issues/{issue}/restore)
 	RestoreIssue(ctx context.Context, request RestoreIssueRequestObject) (RestoreIssueResponseObject, error)
@@ -11214,6 +11886,34 @@ func (sh *strictHandler) UpdateIssue(w http.ResponseWriter, r *http.Request, org
 	}
 }
 
+// ListIssueChildren operation middleware
+func (sh *strictHandler) ListIssueChildren(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params ListIssueChildrenParams) {
+	var request ListIssueChildrenRequestObject
+
+	request.Org = org
+	request.Issue = issue
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListIssueChildren(ctx, request.(ListIssueChildrenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIssueChildren")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIssueChildrenResponseObject); ok {
+		if err := validResponse.VisitListIssueChildrenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // MoveIssue operation middleware
 func (sh *strictHandler) MoveIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params MoveIssueParams) {
 	var request MoveIssueRequestObject
@@ -11242,6 +11942,98 @@ func (sh *strictHandler) MoveIssue(w http.ResponseWriter, r *http.Request, org O
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(MoveIssueResponseObject); ok {
 		if err := validResponse.VisitMoveIssueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListIssueRelations operation middleware
+func (sh *strictHandler) ListIssueRelations(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params ListIssueRelationsParams) {
+	var request ListIssueRelationsRequestObject
+
+	request.Org = org
+	request.Issue = issue
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListIssueRelations(ctx, request.(ListIssueRelationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIssueRelations")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIssueRelationsResponseObject); ok {
+		if err := validResponse.VisitListIssueRelationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateIssueRelation operation middleware
+func (sh *strictHandler) CreateIssueRelation(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params CreateIssueRelationParams) {
+	var request CreateIssueRelationRequestObject
+
+	request.Org = org
+	request.Issue = issue
+	request.Params = params
+
+	var body CreateIssueRelationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateIssueRelation(ctx, request.(CreateIssueRelationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateIssueRelation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateIssueRelationResponseObject); ok {
+		if err := validResponse.VisitCreateIssueRelationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteIssueRelation operation middleware
+func (sh *strictHandler) DeleteIssueRelation(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, relation IssueRelationID, params DeleteIssueRelationParams) {
+	var request DeleteIssueRelationRequestObject
+
+	request.Org = org
+	request.Issue = issue
+	request.Relation = relation
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteIssueRelation(ctx, request.(DeleteIssueRelationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteIssueRelation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteIssueRelationResponseObject); ok {
+		if err := validResponse.VisitDeleteIssueRelationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

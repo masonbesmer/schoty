@@ -351,3 +351,60 @@ func TestCustomFieldMigrationBackfillsTenantIssueTypes(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestIssueGraphMigrationPreservesIssuesAndConstrainsReferences(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := t.Context()
+	sqlDB := stdlib.OpenDBFromPool(d.Owner)
+	defer sqlDB.Close()
+	migrations, err := goose.NewProvider(goose.DialectPostgres, sqlDB, os.DirFS("migrations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := migrations.DownTo(ctx, 9); err != nil {
+		t.Fatal(err)
+	}
+	f := seed(t, d)
+	var root, foreign uuid.UUID
+	for _, item := range []struct {
+		org, project uuid.UUID
+		id           *uuid.UUID
+	}{{f.orgA, f.projA, &root}, {f.orgB, f.projB, &foreign}} {
+		if err := d.Owner.QueryRow(ctx, `INSERT INTO issues (org_id, project_id, number, title)
+			VALUES ($1,$2,1,'Existing issue') RETURNING id`, item.org, item.project).Scan(item.id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Migrate(ctx, d.Owner); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.InOrgTx(ctx, d.App, f.orgA, func(tx pgx.Tx) error {
+		var parent *uuid.UUID
+		if err := tx.QueryRow(ctx, "SELECT parent_id FROM issues WHERE id=$1", root).Scan(&parent); err != nil {
+			return err
+		}
+		if parent != nil {
+			t.Fatal("pre-upgrade issue was not preserved as a root")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		statement string
+		state     string
+		args      []any
+	}{
+		{`UPDATE issues SET parent_id = $1 WHERE id = $1`, "23514", []any{root}},
+		{`UPDATE issues SET parent_id = $2 WHERE id = $1`, "23503", []any{root, foreign}},
+		{`INSERT INTO issue_relations (org_id,kind,from_issue_id,to_issue_id) VALUES ($1,'blocks',$2,$3)`, "23503", []any{f.orgA, root, foreign}},
+	} {
+		err := db.InOrgTx(ctx, d.App, f.orgA, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, tc.statement, tc.args...)
+			return err
+		})
+		if pgCode(err) != tc.state {
+			t.Fatalf("graph constraint should return %s, got %v", tc.state, err)
+		}
+	}
+}

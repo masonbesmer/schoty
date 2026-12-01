@@ -363,7 +363,7 @@ func applyFieldMappings(ctx context.Context, q *tenantTx, actor, org uuid.UUID, 
 				return err
 			}
 		}
-		version, err := q.BumpIssueFieldVersion(ctx, sqlcdb.BumpIssueFieldVersionParams{OrgID: org, ID: mapping.IssueId})
+		version, err := q.BumpIssueVersion(ctx, sqlcdb.BumpIssueVersionParams{OrgID: org, ID: mapping.IssueId})
 		if err != nil {
 			return err
 		}

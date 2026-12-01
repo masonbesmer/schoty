@@ -895,6 +895,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/issues/{issue}/children": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        /** @description Paginates the live, direct children of a readable issue. */
+        get: operations["listIssueChildren"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issues/{issue}/relations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        /** @description Paginates relations whose other endpoint is readable and live. */
+        get: operations["listIssueRelations"];
+        put?: never;
+        /** @description Links two writable issues in the organization. If-Match applies to the route issue. */
+        post: operations["createIssueRelation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issues/{issue}/relations/{relation}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+                relation: components["parameters"]["IssueRelationID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Removes a relation from either writable endpoint. If-Match applies to the route issue. */
+        delete: operations["deleteIssueRelation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/labels": {
         parameters: {
             query?: never;
@@ -1532,6 +1594,8 @@ export interface components {
         };
         IssueType: string;
         Issue: {
+            /** Format: uuid */
+            parentId?: string;
             customFields?: components["schemas"]["IssueFieldValues"];
             /** Format: uuid */
             id: string;
@@ -1568,6 +1632,8 @@ export interface components {
         IssueReferenceIDs: string[];
         /** @description Quick create defaults to Task, Backlog, and no priority. The description accepts paragraphs, text, and hard breaks. */
         IssueCreate: {
+            /** Format: uuid */
+            parentId?: string;
             customFields?: components["schemas"]["IssueFieldValues"];
             /** Format: uuid */
             projectId: string;
@@ -1583,6 +1649,8 @@ export interface components {
             labelIds?: components["schemas"]["IssueReferenceIDs"];
         };
         IssueMove: {
+            /** @description Explicitly detach the issue from its parent and make its direct children roots. */
+            detachHierarchy?: boolean;
             customFields?: components["schemas"]["IssueFieldValues"];
             /** Format: uuid */
             projectId: string;
@@ -1605,12 +1673,43 @@ export interface components {
             items: components["schemas"]["IssueLabel"][];
             nextCursor?: string;
         };
+        /** @enum {string} */
+        IssueRelationKind: "blocks" | "blocked-by" | "relates" | "duplicates" | "duplicated-by";
+        IssueRelationCreate: {
+            kind: components["schemas"]["IssueRelationKind"];
+            /** Format: uuid */
+            issueId: string;
+        };
+        RelatedIssue: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string;
+            key: string;
+            title: string;
+        };
+        IssueRelation: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["IssueRelationKind"];
+            issue: components["schemas"]["RelatedIssue"];
+        };
+        IssueRelationPage: {
+            items: components["schemas"]["IssueRelation"][];
+            nextCursor?: string;
+        };
+        /** @description A present wrapper sets the parent. Omit value or set it to null to make the issue a root. */
+        NullableParentUpdate: {
+            /** Format: uuid */
+            value?: string | null;
+        };
         IssuePage: {
             items: components["schemas"]["Issue"][];
             nextCursor: string | null;
         };
         /** @description Absent properties are unchanged. Nullable fields use a wrapper so that "set to null" is distinguishable from "absent" in every generated client. Status and type are controlled by the project binding. */
         IssuePatch: {
+            parentId?: components["schemas"]["NullableParentUpdate"];
             customFields?: components["schemas"]["IssueFieldValues"];
             title?: string;
             priority?: components["schemas"]["Priority"];
@@ -1668,6 +1767,9 @@ export interface components {
         GrantID: string;
         IncludeArchived: boolean;
         IssueID: string;
+        IssueRelationID: string;
+        /** @description Explicitly make direct children roots in the same transaction as trashing this issue. */
+        DetachIssueChildren: boolean;
         IssueKey: string;
         IssueProjectFilter: string;
         /** @description Lists only trashed issues in projects where the caller can mutate issues. */
@@ -3297,7 +3399,10 @@ export interface operations {
     };
     trashIssue: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Explicitly make direct children roots in the same transaction as trashing this issue. */
+                detachChildren?: components["parameters"]["DetachIssueChildren"];
+            };
             header: {
                 /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
@@ -3440,6 +3545,123 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Issue"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listIssueChildren: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Direct children. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssuePage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listIssueRelations: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accessible relations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueRelationPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createIssueRelation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueRelationCreate"];
+            };
+        };
+        responses: {
+            /** @description Relation from the perspective of the route issue. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueRelation"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteIssueRelation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+                relation: components["parameters"]["IssueRelationID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Relation removed. */
+            204: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

@@ -1,12 +1,12 @@
 # Implementation status
 
-P2-2 typed custom fields and project/type configuration are implemented and verified. G1 passed on the product checkpoint, including physical Duo sign-in over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub evidence. See `docs/HANDOFF.md` for P2-3.
+P2-3 issue hierarchy and relations are implemented and verified. G1 passed on the product checkpoint, including physical Duo sign-in over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub evidence. See `docs/HANDOFF.md` for P2-4.
 
 | Gate | State | Evidence |
 |---|---|---|
 | G0 compatibility | Blocked (partial pass) | See "Gate G0 evaluation" |
 | G1 infrastructure and identity | Passed | Fresh setup, invitation, isolation, generated API, and LAN-only operation verified. Physical Duo password and passkey sign-in passed. See `docs/evidence/g1/`. |
-| G2 issue domain | In progress | P2-1 issue lifecycle and P2-2 typed field configuration, filtering, and migrations passed. P2-3 through P2-6 remain. |
+| G2 issue domain | In progress | P2-1 lifecycle, P2-2 typed fields, and P2-3 hierarchy and relations passed. P2-4 through P2-6 remain. |
 | G3 web | Not started | — |
 | G4 native iOS | Not started | — |
 | G5 MVP | Not started | — |
@@ -238,3 +238,13 @@ API-level identity is complete: guarded setup, passwords, invites, admin reset, 
 - `TestTypedCustomFieldsFilteringAndDeactivation` verified typed predicates before pagination, inaccessible project and field denials, preservation of retired selections without new assignments, and redaction of disabled users. `TestCustomFieldMigrationPreviewAndMappings` verified stale previews after both issue and binding changes, error rollback, and atomic migration of values, defaults, issue versions, and outbox events. `TestCustomFieldMigrationBackfillsTenantIssueTypes` verified upgrade from schema 00008.
 - `make compose-smoke` and `make test-e2e` exited 0. Compose setup survived restart and all six Playwright auth regressions passed. `ATLAS_AUTH_PORT=18082 make test-ios-product` exited 0 with Xcode 27.2. The iOS 27.2 Duo simulator reported 16 passes, zero failures, and two opt-in hardware skips.
 - P2-3 is next for hierarchy and relation graph rules. Workflow-required fields, saved-filter and sorting support, and the configuration UI follow in P2-4, P2-6, and P3-3.
+
+
+### P2-3 — issue hierarchy and relations (2026-11-30, Codex)
+
+- Migration 00010 adds same-project parent links, canonical blocker, related and duplicate edges, and scoped relation retry receipts. Move and trash require explicit detachment when needed. [ADR 0016](adr/0016-issue-hierarchy-and-relations.md) records the write and delivery rules.
+- `TestConcurrentIssueParentAndBlockerCycles` passed against PostgreSQL 18. Two of three concurrent writes committed in each graph and the cycle-closing write returned 409. `TestIssueParentRulesAndLifecycle` verified inherited type defaults, same-project and live-parent checks, direct-child pagination, explicit detachment on move and trash, and restore.
+- `TestInaccessibleIssueRelationRedaction` verified hidden endpoints and relation IDs are excluded before pagination, grants are rechecked in the same session, and both endpoints must be writable to change a link. `TestRelationOutboxRedactsBothEndpointsAfterMoveAndRevocation` verified delivery authorization and tombstone behavior. `TestIssueGraphMigrationPreservesIssuesAndConstrainsReferences` verified upgrade from 00009 and database enforcement of tenant-scoped references.
+- `make check-generated lint test-unit test-contract test-integration build` exited 0 on Apple Silicon with Go 1.27.4 and PostgreSQL 18. The Go, TypeScript, and Swift contracts verified the explicit nullable parent update. The 15-case two-organization permission matrix and River rollback, retry, and revocation checks passed.
+- `make compose-smoke` and `make test-e2e` exited 0. Compose setup survived restart and six browser auth regressions passed. `ATLAS_AUTH_PORT=18082 make test-ios-product` exited 0 with Xcode 27.2. The iOS 27.2 Duo simulator reported 16 passes, zero failures, and two opt-in hardware skips.
+- P2-4 is next for workflow versions, transitions, blocker warnings, and completion validators. UI work for hierarchy and relations follows in P3-2 and P4-2.

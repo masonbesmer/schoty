@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"atlas/internal/api"
 	"atlas/internal/db"
 	"atlas/internal/db/dbtest"
 	"atlas/internal/db/sqlcdb"
@@ -434,18 +435,103 @@ func TestIssueOutboxDeliveryRechecksMoveTrashAndGrant(t *testing.T) {
 	assertIssueEvents(targetViewer, "issue.created", "issue.moved")
 
 	second := `"2"`
-	_, err = service.SetIssueTrashed(ctx, owner, org, row.ID, meta, &second, "trash", true)
+	_, err = service.SetIssueTrashed(ctx, owner, org, row.ID, meta, &second, "trash", true, false)
 	check(t, err)
 	waitForIssueEvents(3)
 	assertIssueEvents(targetViewer)
 	assertIssueEvents(ws.owner, "issue.created", "issue.moved", "issue.trashed")
 
 	third := `"3"`
-	_, err = service.SetIssueTrashed(ctx, owner, org, row.ID, meta, &third, "restore", false)
+	_, err = service.SetIssueTrashed(ctx, owner, org, row.ID, meta, &third, "restore", false, false)
 	check(t, err)
 	waitForIssueEvents(4)
 	assertIssueEvents(targetViewer, "issue.created", "issue.moved", "issue.restored")
 	_, err = service.RevokeProjectGrant(ctx, owner, org, target.ID, grant.ID, meta, &second)
 	check(t, err)
 	assertIssueEvents(targetViewer)
+}
+
+func TestRelationOutboxRedactsBothEndpointsAfterMoveAndRevocation(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := t.Context()
+	ids := identity.New(d.App)
+	ws := bootstrap(t, d, ids)
+	owner, org := ws.owner.UserID, ws.org
+	service := tenancy.New(d.App)
+	meta := tenancy.AuditMeta{}
+	_, token, err := ids.CreateOrganizationInvite(ctx, identity.Meta{}, ws.owner, org, "viewer@example.test", "member")
+	check(t, err)
+	name, password := "Viewer", testPassword
+	session, _, err := ids.RedeemOrganizationInvite(ctx, identity.Meta{}, nil, org, token, &name, &password)
+	check(t, err)
+	viewer, err := ids.Authenticate(ctx, session.Secret)
+	check(t, err)
+	team, err := service.CreateTeam(ctx, owner, org, meta, "private", "Private")
+	check(t, err)
+	destination, err := service.CreateProject(ctx, owner, org, meta, tenancy.ProjectCreate{
+		OwningTeamID: team.ID, Slug: "destination", Key: "DEST", Name: "Destination",
+	})
+	check(t, err)
+	first, second := `"1"`, `"2"`
+	_, _, err = service.CreateProjectGrant(ctx, owner, sqlcdb.InsertProjectGrantParams{
+		OrgID: org, ProjectID: ws.project, UserID: &viewer.UserID, Role: "viewer",
+	}, meta, &first)
+	check(t, err)
+	create := func(title string) tenancy.Issue {
+		t.Helper()
+		issue, err := service.CreateIssue(ctx, owner, org, meta, title, tenancy.IssueCreate{
+			ProjectID: ws.project, Changes: tenancy.IssueChanges{Title: &title},
+		})
+		check(t, err)
+		return issue
+	}
+	from, to := create("From"), create("To")
+	relation, _, err := service.CreateIssueRelation(ctx, owner, org, from.ID, meta, &first, "link",
+		api.IssueRelationCreate{Kind: "blocks", IssueId: to.ID})
+	check(t, err)
+	runQueue(t, d)
+	waitForRelationEvents := func(want int) {
+		t.Helper()
+		waitFor(t, "relation events to stage", func() bool {
+			var count int
+			check(t, d.Owner.QueryRow(ctx, `SELECT count(*) FROM outbox_dispatches d JOIN outbox_events e
+				ON (e.org_id,e.seq) = (d.org_id,d.event_seq) WHERE e.resource_id=$1`, relation.Id).Scan(&count))
+			return count == want
+		})
+	}
+	assertRelationEvents := func(principal identity.Principal, want ...string) {
+		t.Helper()
+		_, events, err := collect(t, d, org, recipient(principal), 0)
+		check(t, err)
+		var types []string
+		for _, event := range events {
+			if event.ResourceType == "issue_relation" {
+				if event.ResourceID != relation.Id {
+					t.Fatalf("unexpected relation event: %v", event)
+				}
+				types = append(types, event.Type)
+			}
+		}
+		if !slices.Equal(types, want) {
+			t.Fatalf("delivered relation event types %v, want %v", types, want)
+		}
+	}
+	waitForRelationEvents(1)
+	assertRelationEvents(viewer, "issue_relation.created")
+	_, err = service.MoveIssue(ctx, owner, org, to.ID, meta, &first, "move", tenancy.IssueMove{ProjectID: destination.ID})
+	check(t, err)
+	assertRelationEvents(viewer)
+	assertRelationEvents(ws.owner, "issue_relation.created")
+	grant, _, err := service.CreateProjectGrant(ctx, owner, sqlcdb.InsertProjectGrantParams{
+		OrgID: org, ProjectID: destination.ID, UserID: &viewer.UserID, Role: "viewer",
+	}, meta, &first)
+	check(t, err)
+	assertRelationEvents(viewer, "issue_relation.created")
+	_, err = service.DeleteIssueRelation(ctx, owner, org, from.ID, relation.Id, meta, &second, "unlink")
+	check(t, err)
+	waitForRelationEvents(2)
+	assertRelationEvents(viewer, "issue_relation.removed")
+	_, err = service.RevokeProjectGrant(ctx, owner, org, destination.ID, grant.ID, meta, &second)
+	check(t, err)
+	assertRelationEvents(viewer)
 }

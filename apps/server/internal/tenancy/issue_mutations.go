@@ -49,18 +49,23 @@ type IssueChanges struct {
 	StartDate    *pgtype.Date
 	DueDate      *pgtype.Date
 	CustomFields *api.IssueFieldValues `json:"CustomFields,omitempty"`
+	ParentChange *ParentChange         `json:"-"`
 	IssueReferences
 }
 
+type ParentChange struct{ ID *uuid.UUID }
+
 type IssueCreate struct {
 	ProjectID uuid.UUID
+	ParentID  *uuid.UUID `json:"ParentID,omitempty"`
 	TypeKey   *string
 	Changes   IssueChanges
 }
 
 type IssueMove struct {
-	ProjectID    uuid.UUID
-	CustomFields *api.IssueFieldValues `json:"CustomFields,omitempty"`
+	ProjectID       uuid.UUID
+	DetachHierarchy bool                  `json:"DetachHierarchy,omitempty"`
+	CustomFields    *api.IssueFieldValues `json:"CustomFields,omitempty"`
 	IssueReferences
 }
 
@@ -127,7 +132,14 @@ func (s *Service) CreateIssue(ctx context.Context, actor, org uuid.UUID, meta Au
 		if err != nil {
 			return row, p, p.ID, err
 		}
+		parent, err := m.parent(ctx, p.ID, input.ParentID)
+		if err != nil {
+			return row, p, p.ID, err
+		}
 		typeKey := "task"
+		if input.ParentID != nil {
+			typeKey = parent.TypeKey
+		}
 		if input.TypeKey != nil {
 			typeKey = *input.TypeKey
 		}
@@ -145,7 +157,7 @@ func (s *Service) CreateIssue(ctx context.Context, actor, org uuid.UUID, meta Au
 		}
 		row, err = m.q.CreateIssue(ctx, sqlcdb.CreateIssueParams{OrgID: org, ProjectID: p.ID, Number: number, Title: fields.Title,
 			TypeKey: typeKey, Status: status, Priority: fields.Priority, Description: fields.Description,
-			StartDate: fields.StartDate, DueDate: fields.DueDate, CreatorID: &actor})
+			StartDate: fields.StartDate, DueDate: fields.DueDate, CreatorID: &actor, ParentID: input.ParentID})
 		if err != nil {
 			return row, p, p.ID, err
 		}
@@ -169,7 +181,7 @@ func (s *Service) UpdateIssue(ctx context.Context, actor, org, id uuid.UUID, met
 			return row, p, p.ID, err
 		}
 		if changes.Title == nil && changes.Priority == nil && changes.Description == nil && changes.StartDate == nil &&
-			changes.DueDate == nil && changes.AssigneeIDs == nil && changes.LabelIDs == nil && changes.CustomFields == nil {
+			changes.DueDate == nil && changes.AssigneeIDs == nil && changes.LabelIDs == nil && changes.CustomFields == nil && changes.ParentChange == nil {
 			return row, p, p.ID, IssueFieldError{Field: "body", Code: "empty_patch"}
 		}
 		if err := applyIssueChanges(&row, changes); err != nil {
@@ -181,8 +193,14 @@ func (s *Service) UpdateIssue(ctx context.Context, actor, org, id uuid.UUID, met
 		if err := m.applyCustomFields(ctx, row, p.ID, changes.CustomFields, false); err != nil {
 			return row, p, p.ID, err
 		}
+		if changes.ParentChange != nil {
+			if err := m.validateParent(ctx, row, changes.ParentChange.ID); err != nil {
+				return row, p, p.ID, err
+			}
+			row.ParentID = changes.ParentChange.ID
+		}
 		row, err = m.q.UpdateIssue(ctx, sqlcdb.UpdateIssueParams{OrgID: org, ID: id, Title: row.Title, Priority: row.Priority,
-			Description: row.Description, StartDate: row.StartDate, DueDate: row.DueDate})
+			Description: row.Description, StartDate: row.StartDate, DueDate: row.DueDate, ParentID: row.ParentID})
 		return row, p, p.ID, err
 	})
 }
@@ -208,6 +226,12 @@ func (s *Service) MoveIssue(ctx context.Context, actor, org, id uuid.UUID, meta 
 		if err := m.validateStatus(ctx, row, target.ID); err != nil {
 			return row, target, source.ID, err
 		}
+		if row.ParentID != nil && !input.DetachHierarchy {
+			return row, target, source.ID, ErrIssueHierarchy
+		}
+		if err := m.detachChildren(ctx, row, input.DetachHierarchy, meta); err != nil {
+			return row, target, source.ID, err
+		}
 		if err := m.validateMoveReferences(ctx, row, target.ID, input.IssueReferences); err != nil {
 			return row, target, source.ID, err
 		}
@@ -226,11 +250,12 @@ func (s *Service) MoveIssue(ctx context.Context, actor, org, id uuid.UUID, meta 
 	})
 }
 
-func (s *Service) SetIssueTrashed(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, key string, trashed bool) (Issue, error) {
+func (s *Service) SetIssueTrashed(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, key string, trashed, detachChildren bool) (Issue, error) {
 	request := struct {
-		ID  uuid.UUID
-		Tag *string
-	}{id, tag}
+		ID             uuid.UUID
+		Tag            *string
+		DetachChildren bool `json:"DetachChildren,omitempty"`
+	}{id, tag, detachChildren}
 	action := "issue.restored"
 	if trashed {
 		action = "issue.trashed"
@@ -246,9 +271,27 @@ func (s *Service) SetIssueTrashed(ctx context.Context, actor, org, id uuid.UUID,
 		if err := m.validateStatus(ctx, row, p.ID); err != nil {
 			return row, p, p.ID, err
 		}
+		if trashed {
+			if err := m.detachChildren(ctx, row, detachChildren, meta); err != nil {
+				return row, p, p.ID, err
+			}
+		} else if err := m.validateParent(ctx, row, row.ParentID); err != nil {
+			return row, p, p.ID, err
+		}
 		row, err = m.q.SetIssueTrashed(ctx, sqlcdb.SetIssueTrashedParams{OrgID: org, ID: id, Trashed: trashed})
 		return row, p, p.ID, err
 	})
+}
+
+func issueRequestDigest(key string, request any) ([32]byte, error) {
+	if !requestKeyPattern.MatchString(key) {
+		return [32]byte{}, IssueFieldError{Field: "Idempotency-Key", Code: "invalid_idempotency_key"}
+	}
+	encoded, err := json.Marshal(request)
+	if err != nil {
+		return [32]byte{}, err
+	}
+	return sha256.Sum256(encoded), nil
 }
 
 // Retries are evaluated under the same organization lock and never allocate a
@@ -258,14 +301,11 @@ func (s *Service) runIssueMutation(ctx context.Context, actor, org uuid.UUID, me
 ) (Issue, error) {
 	var digest [32]byte
 	if request != nil {
-		if !requestKeyPattern.MatchString(key) {
-			return Issue{}, IssueFieldError{Field: "Idempotency-Key", Code: "invalid_idempotency_key"}
-		}
-		encoded, err := json.Marshal(request)
+		var err error
+		digest, err = issueRequestDigest(key, request)
 		if err != nil {
 			return Issue{}, err
 		}
-		digest = sha256.Sum256(encoded)
 	}
 
 	var result Issue

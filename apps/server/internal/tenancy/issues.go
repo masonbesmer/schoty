@@ -56,14 +56,7 @@ func (s *Service) readIssue(ctx context.Context, actor, org, id uuid.UUID, prefi
 			}
 			id = resolved
 		}
-		row, err := q.GetIssue(ctx, sqlcdb.GetIssueParams{OrgID: org, ID: id})
-		if err != nil {
-			return missingIssue(err)
-		}
-		if row.DeletedAt != nil {
-			return ErrNotFound
-		}
-		project, err := getProject(ctx, q, actor, org, row.ProjectID, current.policy())
+		row, project, err := getReadableIssue(ctx, q, actor, org, id, current.policy())
 		if err != nil {
 			return err
 		}

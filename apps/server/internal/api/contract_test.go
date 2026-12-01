@@ -46,6 +46,9 @@ func TestIssuePatchDistinguishesNullFromAbsent(t *testing.T) {
 	if p.DueDate == nil || !p.DueDate.Value.IsNull() {
 		t.Fatal("dueDate wrapper with null value expected")
 	}
+	if p.ParentId == nil || !p.ParentId.Value.IsNull() {
+		t.Fatal("parentId wrapper with null value expected")
+	}
 	if p.Priority != nil {
 		t.Fatal("absent priority must stay nil")
 	}

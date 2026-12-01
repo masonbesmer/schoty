@@ -27,7 +27,7 @@ describe("contract fixtures", () => {
   });
 
   it("sends If-Match and null-wrapper patch exactly", async () => {
-    const patch: IssuePatch = { title: "Board drag keeps rank", dueDate: { value: null } };
+    const patch: IssuePatch = { title: "Board drag keeps rank", dueDate: { value: null }, parentId: { value: null } };
     expect(patch).toEqual(fixture("issue-patch.json"));
     const client = createAtlasClient({
       baseUrl: "http://test/api/v1",

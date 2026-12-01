@@ -1,0 +1,277 @@
+//go:build integration
+
+package httpserver_test
+
+import (
+	"encoding/json"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+)
+
+func createGraphIssue(t *testing.T, owner *client, org, project, title string, options fieldObject) (fieldObject, string) {
+	t.Helper()
+	body := fieldObject{"projectId": leafID(project), "title": title}
+	for key, value := range options {
+		body[key] = value
+	}
+	row, _ := issueRequest(t, owner, 201, "POST", org+"/issues", body, "", title)
+	return row, org + "/issues/" + row["id"].(string)
+}
+
+func TestConcurrentIssueParentAndBlockerCycles(t *testing.T) {
+	d, owner, org, _, _ := bootMembershipServer(t)
+	team := createTeamFixture(t, owner, org, "engineering", "Engineering")
+	project := createProjectFixture(t, owner, org, team, "engineering", "ENG", "Engineering")
+	var issues []string
+	for _, title := range []string{"Alpha", "Beta", "Gamma"} {
+		_, path := createGraphIssue(t, owner, org, project, title, nil)
+		issues = append(issues, path)
+	}
+	for _, mode := range []string{"parent", "blocker"} {
+		t.Run(mode, func(t *testing.T) {
+			type result struct {
+				code    int
+				problem any
+			}
+			var wg sync.WaitGroup
+			start := make(chan struct{})
+			results := make(chan result, len(issues))
+			for index, issue := range issues {
+				next := leafID(issues[(index+1)%len(issues)])
+				tag := orgVersion(t, owner, issue)
+				method, path, expected := "PATCH", issue, 200
+				body := fieldObject{"parentId": fieldObject{"value": next}}
+				if mode == "blocker" {
+					method, path, expected = "POST", issue+"/relations", 201
+					body = fieldObject{"kind": "blocks", "issueId": next}
+				}
+				raw, err := json.Marshal(body)
+				if err != nil {
+					t.Fatal(err)
+				}
+				headers := map[string]string{"Origin": origin, "If-Match": tag, "Idempotency-Key": "cycle-" + leafID(issue)}
+				wg.Go(func() {
+					<-start
+					code, problem, _ := owner.do(method, path, string(raw), headers)
+					if code == expected {
+						results <- result{code: 200}
+					} else {
+						results <- result{code, problem["code"]}
+					}
+				})
+			}
+			close(start)
+			wg.Wait()
+			close(results)
+			var actual []int
+			for row := range results {
+				actual = append(actual, row.code)
+				if row.code == 409 && row.problem != "issue_graph_cycle" {
+					t.Fatalf("unexpected conflict: %v", row.problem)
+				}
+			}
+			slices.Sort(actual)
+			if !slices.Equal(actual, []int{200, 200, 409}) {
+				t.Fatalf("concurrent %s writes: %v", mode, actual)
+			}
+		})
+	}
+	var children, edges, events int
+	if err := d.Owner.QueryRow(t.Context(), `SELECT
+	  (SELECT count(*) FROM issues WHERE parent_id IS NOT NULL),
+	  (SELECT count(*) FROM issue_relations WHERE removed_at IS NULL),
+	  (SELECT count(*) FROM outbox_events WHERE type='issue_relation.created')`).Scan(&children, &edges, &events); err != nil {
+		t.Fatal(err)
+	}
+	if children != 2 || edges != 2 || events != 2 {
+		t.Fatalf("cycle rejection left unexpected rows: children=%d edges=%d events=%d", children, edges, events)
+	}
+}
+
+func TestIssueParentRulesAndLifecycle(t *testing.T) {
+	_, owner, org, otherOrg, _ := bootMembershipServer(t)
+	team := createTeamFixture(t, owner, org, "engineering", "Engineering")
+	project := createProjectFixture(t, owner, org, team, "engineering", "ENG", "Engineering")
+	target := createProjectFixture(t, owner, org, team, "product", "PROD", "Product")
+	foreignTeam := createTeamFixture(t, owner, otherOrg, "foreign", "Foreign")
+	foreignProject := createProjectFixture(t, owner, otherOrg, foreignTeam, "foreign", "FRN", "Foreign")
+	foreign, _ := createGraphIssue(t, owner, otherOrg, foreignProject, "Foreign", nil)
+	other, _ := createGraphIssue(t, owner, org, target, "Other", nil)
+
+	root, rootPath := createGraphIssue(t, owner, org, project, "Root", fieldObject{"type": "bug"})
+	child, childPath := createGraphIssue(t, owner, org, project, "Child", fieldObject{"parentId": root["id"]})
+	sibling, siblingPath := createGraphIssue(t, owner, org, project, "Sibling", fieldObject{"parentId": root["id"]})
+	grand, grandPath := createGraphIssue(t, owner, org, project, "Grandchild", fieldObject{"parentId": child["id"], "type": "story"})
+	if child["type"] != "bug" || child["parentId"] != root["id"] || grand["type"] != "story" {
+		t.Fatal("subtask creation did not inherit defaults or respect explicit type")
+	}
+	first, _ := issueRequest(t, owner, 200, "GET", rootPath+"/children?limit=1", nil, "", "")
+	items := first["items"].([]any)
+	if len(items) != 1 || items[0].(map[string]any)["id"] != child["id"] {
+		t.Fatalf("wrong direct children page: %v", first)
+	}
+	query := url.Values{"limit": {"1"}, "cursor": {first["nextCursor"].(string)}}
+	last, _ := issueRequest(t, owner, 200, "GET", rootPath+"/children?"+query.Encode(), nil, "", "")
+	if rows := last["items"].([]any); len(rows) != 1 || rows[0].(map[string]any)["id"] != sibling["id"] || last["nextCursor"] != nil {
+		t.Fatalf("wrong last child page: %v", last)
+	}
+	for _, tc := range []struct {
+		name   string
+		parent any
+		code   int
+	}{{"foreign", foreign["id"], 404}, {"project", other["id"], 422}} {
+		issueRequest(t, owner, tc.code, "POST", org+"/issues", fieldObject{
+			"projectId": leafID(project), "title": tc.name, "parentId": tc.parent,
+		}, "", tc.name)
+	}
+	issueRequest(t, owner, 409, "PATCH", rootPath, fieldObject{"parentId": fieldObject{"value": grand["id"]}}, `"1"`, "")
+	issueRequest(t, owner, 409, "PATCH", rootPath, fieldObject{"parentId": fieldObject{"value": root["id"]}}, `"1"`, "")
+
+	cleared, _ := issueRequest(t, owner, 200, "PATCH", siblingPath, fieldObject{"parentId": fieldObject{}}, `"1"`, "")
+	if cleared["parentId"] != nil {
+		t.Fatal("empty parent wrapper did not make the issue a root")
+	}
+	issueRequest(t, owner, 412, "PATCH", siblingPath, fieldObject{"parentId": fieldObject{"value": root["id"]}}, `"1"`, "")
+	issueRequest(t, owner, 200, "PATCH", siblingPath, fieldObject{"parentId": fieldObject{"value": root["id"]}}, `"2"`, "")
+
+	move := fieldObject{"projectId": leafID(target)}
+	issueRequest(t, owner, 409, "POST", childPath+"/move", move, `"1"`, "move")
+	issueRequest(t, owner, 409, "POST", rootPath+"/move", move, `"1"`, "move-root")
+	badMove := fieldObject{"projectId": leafID(target), "detachHierarchy": true, "labelIds": []any{foreign["id"]}}
+	issueRequest(t, owner, 422, "POST", childPath+"/move", badMove, `"1"`, "move")
+	unchanged, _ := issueRequest(t, owner, 200, "GET", grandPath, nil, "", "")
+	if unchanged["parentId"] != child["id"] || unchanged["version"] != float64(1) {
+		t.Fatal("failed move partially detached a child")
+	}
+	move["detachHierarchy"] = true
+	moved, _ := issueRequest(t, owner, 200, "POST", childPath+"/move", move, `"1"`, "move")
+	detached, _ := issueRequest(t, owner, 200, "GET", grandPath, nil, "", "")
+	if moved["parentId"] != nil || moved["projectId"] != leafID(target) || detached["parentId"] != nil || detached["version"] != float64(2) {
+		t.Fatal("explicit move did not detach and version the affected hierarchy")
+	}
+	issueRequest(t, owner, 200, "POST", childPath+"/move", move, `"1"`, "move")
+
+	issueRequest(t, owner, 409, "DELETE", rootPath, nil, `"1"`, "trash")
+	issueRequest(t, owner, 204, "DELETE", rootPath+"?detachChildren=true", nil, `"1"`, "trash")
+	issueRequest(t, owner, 404, "GET", rootPath+"/children", nil, "", "")
+	detached, _ = issueRequest(t, owner, 200, "GET", siblingPath, nil, "", "")
+	if detached["parentId"] != nil || detached["version"] != float64(4) {
+		t.Fatal("explicit trash did not make the surviving child a root")
+	}
+	issueRequest(t, owner, 404, "POST", org+"/issues", fieldObject{
+		"projectId": leafID(project), "title": "Missing parent", "parentId": root["id"],
+	}, "", "trashed-parent")
+	issueRequest(t, owner, 200, "POST", rootPath+"/restore", nil, `"2"`, "restore-root")
+	leaf, leafPath := createGraphIssue(t, owner, org, project, "Leaf", fieldObject{"parentId": root["id"]})
+	issueRequest(t, owner, 204, "DELETE", leafPath, nil, `"1"`, "trash-leaf")
+	empty, _ := issueRequest(t, owner, 200, "GET", rootPath+"/children", nil, "", "")
+	if len(empty["items"].([]any)) != 0 {
+		t.Fatal("trashed child remained in live hierarchy")
+	}
+	restored, _ := issueRequest(t, owner, 200, "POST", leafPath+"/restore", nil, `"2"`, "restore-leaf")
+	if restored["id"] != leaf["id"] || restored["parentId"] != root["id"] {
+		t.Fatal("restoring a child did not retain its valid parent")
+	}
+}
+
+func TestInaccessibleIssueRelationRedaction(t *testing.T) {
+	d, owner, org, otherOrg, _ := bootMembershipServer(t)
+	writer, writerID := registerOrgMember(t, owner, org, "writer@example.test", "member")
+	team := createTeamFixture(t, owner, org, "visible", "Visible")
+	hiddenTeam := createTeamFixture(t, owner, org, "hidden", "Hidden")
+	project := createProjectFixture(t, owner, org, team, "visible", "VIS", "Visible")
+	privateProject := createProjectFixture(t, owner, org, hiddenTeam, "hidden", "HID", "Hidden")
+	foreignTeam := createTeamFixture(t, owner, otherOrg, "foreign", "Foreign")
+	foreignProject := createProjectFixture(t, owner, otherOrg, foreignTeam, "foreign", "FRN", "Foreign")
+	putTeamFixture(t, owner, org, team, writerID, "member")
+	first, firstPath := createGraphIssue(t, owner, org, project, "Visible-first", nil)
+	second, secondPath := createGraphIssue(t, owner, org, project, "Visible-second", nil)
+	secret, secretPath := createGraphIssue(t, owner, org, privateProject, "Secret-title", nil)
+	foreign, _ := createGraphIssue(t, owner, otherOrg, foreignProject, "Foreign", nil)
+
+	add := func(c *client, a string, b any, kind, key string, code int) fieldObject {
+		t.Helper()
+		result, _ := issueRequest(t, c, code, "POST", a+"/relations", fieldObject{"issueId": b, "kind": kind}, orgVersion(t, owner, a), key)
+		return result
+	}
+	missing := add(writer, firstPath, secret["id"], "blocks", "hidden", 404)
+	if missing["code"] != "not_found" {
+		t.Fatalf("hidden target produced unexpected problem %v", missing)
+	}
+	add(writer, firstPath, foreign["id"], "blocks", "foreign", 404)
+	add(writer, firstPath, first["id"], "relates", "self", 422)
+	hiddenLink := add(owner, firstPath, secret["id"], "blocks", "first-secret", 201)
+	add(owner, secretPath, second["id"], "blocks", "secret-second", 201)
+	cycle := add(writer, secondPath, first["id"], "blocks", "last-first", 409)
+	if cycle["code"] != "issue_graph_cycle" {
+		t.Fatalf("cycle error disclosed hidden path: %v", cycle)
+	}
+	visibleTag := orgVersion(t, owner, firstPath)
+	visibleLink := add(writer, firstPath, second["id"], "relates", "visible", 201)
+	retried, retriedResponse := issueRequest(t, writer, 201, "POST", firstPath+"/relations",
+		fieldObject{"issueId": second["id"], "kind": "relates"}, visibleTag, "visible")
+	if retried["id"] != visibleLink["id"] || retriedResponse.Header.Get("ETag") != orgVersion(t, owner, firstPath) {
+		t.Fatal("create retry did not preserve the committed relation and issue version")
+	}
+	// A reversed symmetric relation has the same identity.
+	add(writer, secondPath, first["id"], "relates", "reverse-duplicate", 409)
+	add(writer, secondPath, first["id"], "duplicates", "dup", 201)
+	view, _ := issueRequest(t, writer, 200, "GET", firstPath+"/relations?limit=1", nil, "", "")
+	raw, _ := json.Marshal(view)
+	for _, hidden := range []string{secret["id"].(string), secret["key"].(string), secret["title"].(string), hiddenLink["id"].(string), leafID(privateProject)} {
+		if strings.Contains(string(raw), hidden) {
+			t.Fatalf("relation response disclosed an inaccessible endpoint: %s", raw)
+		}
+	}
+	if items := view["items"].([]any); len(items) != 1 || items[0].(map[string]any)["id"] != visibleLink["id"] {
+		t.Fatalf("hidden relation affected the first page: %v", view)
+	}
+	next, _ := issueRequest(t, writer, 200, "GET",
+		firstPath+"/relations?limit=1&cursor="+url.QueryEscape(view["nextCursor"].(string)), nil, "", "")
+	if rows := next["items"].([]any); len(rows) != 1 || rows[0].(map[string]any)["kind"] != "duplicated-by" || next["nextCursor"] != nil {
+		t.Fatalf("incorrect inverse or pagination: %v", next)
+	}
+	linkPath := firstPath + "/relations/" + hiddenLink["id"].(string)
+	issueRequest(t, writer, 404, "DELETE", linkPath, nil, orgVersion(t, owner, firstPath), "hidden")
+	grant := grantFixture(t, owner, privateProject, "userId", writerID, "viewer")
+	visible, _ := issueRequest(t, writer, 200, "GET", firstPath+"/relations", nil, "", "")
+	if len(visible["items"].([]any)) != 3 {
+		t.Fatal("viewer grant should make the related endpoint readable")
+	}
+	issueRequest(t, writer, 403, "DELETE", linkPath, nil, orgVersion(t, owner, firstPath), "read-only")
+	orgRequest(t, owner, 204, "DELETE", privateProject+"/grants/"+grant, nil, orgPrecondition(orgVersion(t, owner, privateProject)))
+	view, _ = issueRequest(t, writer, 200, "GET", firstPath+"/relations", nil, "", "")
+	if len(view["items"].([]any)) != 2 {
+		t.Fatal("relation survived permission revocation in the same session")
+	}
+	// Deleting from the other endpoint works for a caller who can mutate both.
+	inverse, _ := issueRequest(t, owner, 200, "GET", secretPath+"/relations?limit=1", nil, "", "")
+	if edge := inverse["items"].([]any)[0].(map[string]any); edge["kind"] != "blocked-by" || edge["id"] != hiddenLink["id"] {
+		t.Fatalf("incorrect blocker inverse: %v", inverse)
+	}
+	inversePath := secretPath + "/relations/" + hiddenLink["id"].(string)
+	tag := orgVersion(t, owner, secretPath)
+	_, removed := issueRequest(t, owner, 204, "DELETE", inversePath, nil, tag, "remove")
+	_, retry := issueRequest(t, owner, 204, "DELETE", inversePath, nil, tag, "remove")
+	if removed.Header.Get("ETag") != retry.Header.Get("ETag") {
+		t.Fatal("delete retry did not preserve the committed version")
+	}
+	add(writer, secondPath, first["id"], "blocks", "last-first", 201)
+	_, trashed := issueRequest(t, owner, 204, "DELETE", secondPath, nil, orgVersion(t, owner, secondPath), "trash-endpoint")
+	afterTrash, _ := issueRequest(t, writer, 200, "GET", firstPath+"/relations", nil, "", "")
+	if len(afterTrash["items"].([]any)) != 0 || afterTrash["nextCursor"] != nil {
+		t.Fatal("trashed relations still affected the readable page")
+	}
+	issueRequest(t, owner, 200, "POST", secondPath+"/restore", nil, trashed.Header.Get("ETag"), "restore-endpoint")
+	afterRestore, _ := issueRequest(t, writer, 200, "GET", firstPath+"/relations", nil, "", "")
+	if len(afterRestore["items"].([]any)) != 3 {
+		t.Fatal("restored endpoint did not expose its still-authorized relations")
+	}
+	var removals int
+	if err := d.Owner.QueryRow(t.Context(), `SELECT count(*) FROM outbox_events WHERE type='issue_relation.removed'`).Scan(&removals); err != nil || removals != 1 {
+		t.Fatalf("retry did not preserve a single removal event: %d (%v)", removals, err)
+	}
+}

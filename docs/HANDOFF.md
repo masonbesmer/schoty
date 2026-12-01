@@ -1,4 +1,4 @@
-# Agent handoff — P2-2 typed custom fields (2026-11-30)
+# Agent handoff — P2-3 issue hierarchy and relations (2026-11-30)
 
 You are picking up the Atlas build as lead implementation agent. This file tells you where things stand, how to verify it, how the code is organised, and exactly what to do next. It does not replace the spec: `AGENTS.md` and `docs/00`–`12` are authoritative, `docs/STATUS.md` is the evidence ledger, `docs/adr/` records every decision taken so far.
 
@@ -6,7 +6,7 @@ You are picking up the Atlas build as lead implementation agent. This file tells
 1. `AGENTS.md` — operating rules (no fabricated results, no push/sign/publish without operator authorization, ADR for security/schema/contract changes).
 2. This file.
 3. `docs/STATUS.md` — task log with commands and outcomes; G0 evaluation table.
-4. `docs/adr/0001`–`0015` — pins and decisions you must stay consistent with.
+4. `docs/adr/0001`–`0016` — pins and decisions you must stay consistent with.
 5. `docs/10-implementation.md` (Phase 1 table) and `docs/11-acceptance.md` (M01–M20).
 6. For P1-3 specifically: `docs/03-security.md` (role table), `docs/02-domain.md` (entity catalog: organizations, org_memberships, teams, team_memberships, projects, project_grants).
 
@@ -102,7 +102,10 @@ The issue API supports quick/full create, UUID and historical-key lookup, author
 ### P2-2 checkpoint
 Organization issue types and typed custom fields are configurable through the API. Project/type bindings drive field validation, defaults, and project-scoped filters. Use the preview and mapping flow for incompatible field changes. [ADR 0015](adr/0015-typed-custom-fields.md) describes deactivation, historical values, and the transaction boundary.
 
-Continue with P2-3 issue hierarchy, blockers, related edges, and cycle prevention. Real IdP and live GitHub evidence remain separate G0 items.
+### P2-3 checkpoint
+Issues support same-project parents and paged direct children. Move and trash enforce explicit detachment. Blocker, related, and duplicate links use canonical storage, and read and delivery authorization check both endpoints in their current projects. [ADR 0016](adr/0016-issue-hierarchy-and-relations.md) records the graph and lifecycle rules.
+
+Continue with P2-4 workflow versions, transitions, conditions, validators, and publication preview. Real IdP and live GitHub evidence remain separate G0 items.
 
 ## 7. Open blockers and operator decisions
 | Item | Blocks | What is needed |

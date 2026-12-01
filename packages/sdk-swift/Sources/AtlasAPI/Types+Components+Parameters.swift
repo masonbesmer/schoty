@@ -24,6 +24,12 @@ extension Components {
         public typealias IncludeArchived = Swift.Bool
         /// - Remark: Generated from `#/components/parameters/IssueID`.
         public typealias IssueID = Swift.String
+        /// - Remark: Generated from `#/components/parameters/IssueRelationID`.
+        public typealias IssueRelationID = Swift.String
+        /// Explicitly make direct children roots in the same transaction as trashing this issue.
+        ///
+        /// - Remark: Generated from `#/components/parameters/DetachIssueChildren`.
+        public typealias DetachIssueChildren = Swift.Bool
         /// - Remark: Generated from `#/components/parameters/IssueKey`.
         public typealias IssueKey = Swift.String
         /// - Remark: Generated from `#/components/parameters/IssueProjectFilter`.

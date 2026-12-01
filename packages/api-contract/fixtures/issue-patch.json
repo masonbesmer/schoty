@@ -1,4 +1,5 @@
 {
   "title": "Board drag keeps rank",
-  "dueDate": { "value": null }
+  "dueDate": { "value": null },
+  "parentId": { "value": null }
 }

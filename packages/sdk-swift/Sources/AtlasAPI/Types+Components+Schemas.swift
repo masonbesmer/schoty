@@ -2419,6 +2419,8 @@ extension Components {
         public typealias IssueType = Swift.String
         /// - Remark: Generated from `#/components/schemas/Issue`.
         public struct Issue: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Issue/parentId`.
+            public var parentId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/Issue/customFields`.
             public var customFields: Components.Schemas.IssueFieldValues?
             /// - Remark: Generated from `#/components/schemas/Issue/id`.
@@ -2460,6 +2462,7 @@ extension Components {
             /// Creates a new `Issue`.
             ///
             /// - Parameters:
+            ///   - parentId:
             ///   - customFields:
             ///   - id:
             ///   - projectId:
@@ -2479,6 +2482,7 @@ extension Components {
             ///   - assigneeIds:
             ///   - labelIds:
             public init(
+                parentId: Swift.String? = nil,
                 customFields: Components.Schemas.IssueFieldValues? = nil,
                 id: Swift.String,
                 projectId: Swift.String,
@@ -2498,6 +2502,7 @@ extension Components {
                 assigneeIds: Components.Schemas.IssueReferenceIDs,
                 labelIds: Components.Schemas.IssueReferenceIDs
             ) {
+                self.parentId = parentId
                 self.customFields = customFields
                 self.id = id
                 self.projectId = projectId
@@ -2518,6 +2523,7 @@ extension Components {
                 self.labelIds = labelIds
             }
             public enum CodingKeys: String, CodingKey {
+                case parentId
                 case customFields
                 case id
                 case projectId
@@ -2544,6 +2550,8 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/schemas/IssueCreate`.
         public struct IssueCreate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueCreate/parentId`.
+            public var parentId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/IssueCreate/customFields`.
             public var customFields: Components.Schemas.IssueFieldValues?
             /// - Remark: Generated from `#/components/schemas/IssueCreate/projectId`.
@@ -2567,6 +2575,7 @@ extension Components {
             /// Creates a new `IssueCreate`.
             ///
             /// - Parameters:
+            ///   - parentId:
             ///   - customFields:
             ///   - projectId:
             ///   - title:
@@ -2578,6 +2587,7 @@ extension Components {
             ///   - assigneeIds:
             ///   - labelIds:
             public init(
+                parentId: Swift.String? = nil,
                 customFields: Components.Schemas.IssueFieldValues? = nil,
                 projectId: Swift.String,
                 title: Swift.String,
@@ -2589,6 +2599,7 @@ extension Components {
                 assigneeIds: Components.Schemas.IssueReferenceIDs? = nil,
                 labelIds: Components.Schemas.IssueReferenceIDs? = nil
             ) {
+                self.parentId = parentId
                 self.customFields = customFields
                 self.projectId = projectId
                 self.title = title
@@ -2601,6 +2612,7 @@ extension Components {
                 self.labelIds = labelIds
             }
             public enum CodingKeys: String, CodingKey {
+                case parentId
                 case customFields
                 case projectId
                 case title
@@ -2615,6 +2627,10 @@ extension Components {
         }
         /// - Remark: Generated from `#/components/schemas/IssueMove`.
         public struct IssueMove: Codable, Hashable, Sendable {
+            /// Explicitly detach the issue from its parent and make its direct children roots.
+            ///
+            /// - Remark: Generated from `#/components/schemas/IssueMove/detachHierarchy`.
+            public var detachHierarchy: Swift.Bool?
             /// - Remark: Generated from `#/components/schemas/IssueMove/customFields`.
             public var customFields: Components.Schemas.IssueFieldValues?
             /// - Remark: Generated from `#/components/schemas/IssueMove/projectId`.
@@ -2626,22 +2642,26 @@ extension Components {
             /// Creates a new `IssueMove`.
             ///
             /// - Parameters:
+            ///   - detachHierarchy: Explicitly detach the issue from its parent and make its direct children roots.
             ///   - customFields:
             ///   - projectId:
             ///   - assigneeIds:
             ///   - labelIds:
             public init(
+                detachHierarchy: Swift.Bool? = nil,
                 customFields: Components.Schemas.IssueFieldValues? = nil,
                 projectId: Swift.String,
                 assigneeIds: Components.Schemas.IssueReferenceIDs? = nil,
                 labelIds: Components.Schemas.IssueReferenceIDs? = nil
             ) {
+                self.detachHierarchy = detachHierarchy
                 self.customFields = customFields
                 self.projectId = projectId
                 self.assigneeIds = assigneeIds
                 self.labelIds = labelIds
             }
             public enum CodingKeys: String, CodingKey {
+                case detachHierarchy
                 case customFields
                 case projectId
                 case assigneeIds
@@ -2723,6 +2743,141 @@ extension Components {
                 case nextCursor
             }
         }
+        /// - Remark: Generated from `#/components/schemas/IssueRelationKind`.
+        @frozen public enum IssueRelationKind: String, Codable, Hashable, Sendable, CaseIterable {
+            case blocks = "blocks"
+            case blockedBy = "blocked-by"
+            case relates = "relates"
+            case duplicates = "duplicates"
+            case duplicatedBy = "duplicated-by"
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueRelationCreate`.
+        public struct IssueRelationCreate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueRelationCreate/kind`.
+            public var kind: Components.Schemas.IssueRelationKind
+            /// - Remark: Generated from `#/components/schemas/IssueRelationCreate/issueId`.
+            public var issueId: Swift.String
+            /// Creates a new `IssueRelationCreate`.
+            ///
+            /// - Parameters:
+            ///   - kind:
+            ///   - issueId:
+            public init(
+                kind: Components.Schemas.IssueRelationKind,
+                issueId: Swift.String
+            ) {
+                self.kind = kind
+                self.issueId = issueId
+            }
+            public enum CodingKeys: String, CodingKey {
+                case kind
+                case issueId
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/RelatedIssue`.
+        public struct RelatedIssue: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RelatedIssue/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/RelatedIssue/projectId`.
+            public var projectId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/RelatedIssue/key`.
+            public var key: Swift.String
+            /// - Remark: Generated from `#/components/schemas/RelatedIssue/title`.
+            public var title: Swift.String
+            /// Creates a new `RelatedIssue`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - projectId:
+            ///   - key:
+            ///   - title:
+            public init(
+                id: Swift.String,
+                projectId: Swift.String,
+                key: Swift.String,
+                title: Swift.String
+            ) {
+                self.id = id
+                self.projectId = projectId
+                self.key = key
+                self.title = title
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case projectId
+                case key
+                case title
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueRelation`.
+        public struct IssueRelation: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueRelation/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueRelation/kind`.
+            public var kind: Components.Schemas.IssueRelationKind
+            /// - Remark: Generated from `#/components/schemas/IssueRelation/issue`.
+            public var issue: Components.Schemas.RelatedIssue
+            /// Creates a new `IssueRelation`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - kind:
+            ///   - issue:
+            public init(
+                id: Swift.String,
+                kind: Components.Schemas.IssueRelationKind,
+                issue: Components.Schemas.RelatedIssue
+            ) {
+                self.id = id
+                self.kind = kind
+                self.issue = issue
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case kind
+                case issue
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueRelationPage`.
+        public struct IssueRelationPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueRelationPage/items`.
+            public var items: [Components.Schemas.IssueRelation]
+            /// - Remark: Generated from `#/components/schemas/IssueRelationPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `IssueRelationPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.IssueRelation],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
+        /// A present wrapper sets the parent. Omit value or set it to null to make the issue a root.
+        ///
+        /// - Remark: Generated from `#/components/schemas/NullableParentUpdate`.
+        public struct NullableParentUpdate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/NullableParentUpdate/value`.
+            public var value: Swift.String?
+            /// Creates a new `NullableParentUpdate`.
+            ///
+            /// - Parameters:
+            ///   - value:
+            public init(value: Swift.String? = nil) {
+                self.value = value
+            }
+            public enum CodingKeys: String, CodingKey {
+                case value
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/IssuePage`.
         public struct IssuePage: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/IssuePage/items`.
@@ -2750,6 +2905,8 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/schemas/IssuePatch`.
         public struct IssuePatch: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssuePatch/parentId`.
+            public var parentId: Components.Schemas.NullableParentUpdate?
             /// - Remark: Generated from `#/components/schemas/IssuePatch/customFields`.
             public var customFields: Components.Schemas.IssueFieldValues?
             /// - Remark: Generated from `#/components/schemas/IssuePatch/title`.
@@ -2769,6 +2926,7 @@ extension Components {
             /// Creates a new `IssuePatch`.
             ///
             /// - Parameters:
+            ///   - parentId:
             ///   - customFields:
             ///   - title:
             ///   - priority:
@@ -2778,6 +2936,7 @@ extension Components {
             ///   - dueDate:
             ///   - description:
             public init(
+                parentId: Components.Schemas.NullableParentUpdate? = nil,
                 customFields: Components.Schemas.IssueFieldValues? = nil,
                 title: Swift.String? = nil,
                 priority: Components.Schemas.Priority? = nil,
@@ -2787,6 +2946,7 @@ extension Components {
                 dueDate: Components.Schemas.NullableDateUpdate? = nil,
                 description: Components.Schemas.RichTextDoc? = nil
             ) {
+                self.parentId = parentId
                 self.customFields = customFields
                 self.title = title
                 self.priority = priority
@@ -2797,6 +2957,7 @@ extension Components {
                 self.description = description
             }
             public enum CodingKeys: String, CodingKey {
+                case parentId
                 case customFields
                 case title
                 case priority

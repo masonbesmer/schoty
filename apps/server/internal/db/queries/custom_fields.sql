@@ -32,10 +32,6 @@ ON CONFLICT (org_id, issue_id, field_id) DO UPDATE SET kind = EXCLUDED.kind, val
 -- name: ClearIssueFieldValue :exec
 DELETE FROM issue_field_values WHERE org_id = $1 AND issue_id = $2 AND field_id = $3;
 
--- name: BumpIssueFieldVersion :one
-UPDATE issues SET version = version + 1, updated_at = statement_timestamp()
-WHERE org_id = $1 AND id = $2 RETURNING version;
-
 -- name: ListOrgIssueTypes :many
 SELECT * FROM org_issue_types WHERE org_id = $1 AND key > sqlc.arg(after_key)
 ORDER BY key LIMIT sqlc.arg(page_size);

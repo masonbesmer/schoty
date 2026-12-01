@@ -1050,6 +1050,7 @@ paths:
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
         - { $ref: "#/components/parameters/IssueIdempotencyKey" }
+        - { $ref: "#/components/parameters/DetachIssueChildren" }
       responses:
         "204":
           description: Operation completed.
@@ -1116,6 +1117,81 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Issue" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/children:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+    get:
+      operationId: listIssueChildren
+      tags: [issues]
+      description: Paginates the live, direct children of a readable issue.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Direct children.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssuePage" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/relations:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+    get:
+      operationId: listIssueRelations
+      tags: [issues]
+      description: Paginates relations whose other endpoint is readable and live.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Accessible relations.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueRelationPage" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createIssueRelation
+      tags: [issues]
+      description: Links two writable issues in the organization. If-Match applies to the route issue.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+        - { $ref: "#/components/parameters/IssueIdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IssueRelationCreate" }
+      responses:
+        "201":
+          description: Relation from the perspective of the route issue.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueRelation" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/relations/{relation}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+      - { $ref: "#/components/parameters/IssueRelationID" }
+    delete:
+      operationId: deleteIssueRelation
+      tags: [issues]
+      description: Removes a relation from either writable endpoint. If-Match applies to the route issue.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+        - { $ref: "#/components/parameters/IssueIdempotencyKey" }
+      responses:
+        "204":
+          description: Relation removed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
         default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/labels:
     parameters:
@@ -1382,6 +1458,16 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    IssueRelationID:
+      name: relation
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    DetachIssueChildren:
+      name: detachChildren
+      in: query
+      description: Explicitly make direct children roots in the same transaction as trashing this issue.
+      schema: { type: boolean, default: false }
     IssueKey:
       name: issueKey
       in: path
@@ -2099,6 +2185,7 @@ components:
       type: object
       required: [id, projectId, key, number, title, type, status, priority, dueDate, createdAt, updatedAt, version, description, assigneeIds, labelIds]
       properties:
+        parentId: { type: string, format: uuid }
         customFields: { $ref: "#/components/schemas/IssueFieldValues" }
         id: { type: string, format: uuid }
         projectId: { type: string, format: uuid }
@@ -2130,6 +2217,7 @@ components:
       type: object
       required: [projectId, title]
       properties:
+        parentId: { type: string, format: uuid }
         customFields: { $ref: "#/components/schemas/IssueFieldValues" }
         projectId: { type: string, format: uuid }
         title: { type: string, minLength: 1, maxLength: 500 }
@@ -2144,6 +2232,9 @@ components:
       type: object
       required: [projectId]
       properties:
+        detachHierarchy:
+          type: boolean
+          description: Explicitly detach the issue from its parent and make its direct children roots.
         customFields: { $ref: "#/components/schemas/IssueFieldValues" }
         projectId: { type: string, format: uuid }
         assigneeIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
@@ -2169,6 +2260,43 @@ components:
           type: array
           items: { $ref: "#/components/schemas/IssueLabel" }
         nextCursor: { type: string }
+    IssueRelationKind:
+      type: string
+      enum: [blocks, blocked-by, relates, duplicates, duplicated-by]
+    IssueRelationCreate:
+      type: object
+      required: [kind, issueId]
+      properties:
+        kind: { $ref: "#/components/schemas/IssueRelationKind" }
+        issueId: { type: string, format: uuid }
+    RelatedIssue:
+      type: object
+      required: [id, projectId, key, title]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        key: { type: string }
+        title: { type: string }
+    IssueRelation:
+      type: object
+      required: [id, kind, issue]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/IssueRelationKind" }
+        issue: { $ref: "#/components/schemas/RelatedIssue" }
+    IssueRelationPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/IssueRelation" }
+        nextCursor: { type: string }
+    NullableParentUpdate:
+      type: object
+      description: A present wrapper sets the parent. Omit value or set it to null to make the issue a root.
+      properties:
+        value: { type: [string, "null"], format: uuid }
     IssuePage:
       type: object
       required: [items, nextCursor]
@@ -2184,6 +2312,7 @@ components:
         Status and type are controlled by the project binding.
       type: object
       properties:
+        parentId: { $ref: "#/components/schemas/NullableParentUpdate" }
         customFields: { $ref: "#/components/schemas/IssueFieldValues" }
         title: { type: string, minLength: 1, maxLength: 500 }
         priority: { $ref: "#/components/schemas/Priority" }

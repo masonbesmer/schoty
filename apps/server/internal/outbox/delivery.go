@@ -173,6 +173,23 @@ func canDeliver(ctx context.Context, q *sqlcdb.Queries, org, user uuid.UUID, cur
 			return policy.CanMutateIssues(), err
 		}
 		return policy.CanRead(), err
+	case "issue_relation.created", "issue_relation.removed":
+		if event.ResourceType != "issue_relation" {
+			return false, nil
+		}
+		scope, err := q.GetRelationDeliveryScope(ctx, sqlcdb.GetRelationDeliveryScopeParams{OrgID: org, ID: event.ResourceID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil || (scope.RemovedAt == nil) != (event.Type == "issue_relation.created") {
+			return false, err
+		}
+		from, err := deliveryProject(ctx, q, org, user, scope.FromProjectID, current)
+		if err != nil || !from.CanRead() || scope.FromProjectID == scope.ToProjectID {
+			return from.CanRead(), err
+		}
+		to, err := deliveryProject(ctx, q, org, user, scope.ToProjectID, current)
+		return to.CanRead(), err
 	case "label.created":
 		if event.ResourceType != "label" {
 			return false, nil

@@ -55,23 +55,6 @@ func (q *Queries) AddIssueFieldUserRefs(ctx context.Context, arg AddIssueFieldUs
 	return err
 }
 
-const bumpIssueFieldVersion = `-- name: BumpIssueFieldVersion :one
-UPDATE issues SET version = version + 1, updated_at = statement_timestamp()
-WHERE org_id = $1 AND id = $2 RETURNING version
-`
-
-type BumpIssueFieldVersionParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
-}
-
-func (q *Queries) BumpIssueFieldVersion(ctx context.Context, arg BumpIssueFieldVersionParams) (int64, error) {
-	row := q.db.QueryRow(ctx, bumpIssueFieldVersion, arg.OrgID, arg.ID)
-	var version int64
-	err := row.Scan(&version)
-	return version, err
-}
-
 const bumpProjectsForFieldDefinition = `-- name: BumpProjectsForFieldDefinition :exec
 UPDATE projects p SET version = p.version + 1
 WHERE p.org_id = $1 AND EXISTS (
