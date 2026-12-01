@@ -1,0 +1,254 @@
+import CryptoKit
+import XCTest
+
+/// Daily issue work in the real app against a disposable Atlas server
+/// (`make test-ios-product`). The runner signs in through the product consent API
+/// and hands the app a one-time code; the app performs the real PKCE exchange.
+final class IssueWorkflowUITests: XCTestCase {
+    private var server: Server!
+
+    override func setUp() async throws {
+        continueAfterFailure = false
+        let address = ProcessInfo.processInfo.environment["ATLAS_PRODUCT_URL"] ?? "unconfigured"
+        try XCTSkipIf(address == "unconfigured", "Run make test-ios-product to start a disposable Atlas instance.")
+        server = try await Server(address)
+    }
+
+    override func tearDown() { server?.close() }
+
+    @MainActor
+    func testCreateEditHierarchyBoardMoveAndSearch() async throws {
+        let server = try XCTUnwrap(self.server)
+        let org = try await server.organization()
+        let project = try await server.project(org, key: "START")
+        let board = "Native board \(UUID().uuidString.prefix(6))"
+        let columns = try await server.createBoard(org, project: project, name: board)
+        XCTAssertGreaterThanOrEqual(columns.count, 2)
+        let (code, verifier) = try await server.authorizationCode()
+
+        let app = XCUIApplication()
+        app.launchEnvironment = [
+            "ATLAS_UITEST_SERVER": server.address, "ATLAS_UITEST_CODE": code, "ATLAS_UITEST_VERIFIER": verifier,
+            "ATLAS_UITEST_KEYCHAIN": "atlas.uitest.\(UUID())",
+        ]
+        app.launch()
+
+        // Project list and quick add.
+        let projectRow = app.buttons["project-START"]
+        XCTAssertTrue(projectRow.waitForExistence(timeout: 20), "workspace did not open")
+        projectRow.tap()
+        let quick = app.textFields["quickAdd"]
+        XCTAssertTrue(quick.waitForExistence(timeout: 10))
+        let title = "Native issue \(UUID().uuidString.prefix(6))"
+        quick.tap()
+        quick.typeText(title)
+        app.buttons["quickAddButton"].tap()
+        try await eventually { try await server.issue(org, project: project, title: title) != nil }
+        let added = try await server.issue(org, project: project, title: title)
+        var issue = try XCTUnwrap(added)
+        let key = try XCTUnwrap(issue["key"] as? String)
+        let row = app.descendants(matching: .any)["issue-\(key)"]
+        reveal(row, in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "quick-added issue not listed")
+
+        // Detail edit with optimistic version.
+        row.tap()
+        let field = app.textFields["editTitle"].exists ? app.textFields["editTitle"] : app.textViews["editTitle"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        let edited = title + " edited"
+        // Put the cursor after the text, then replace the whole title.
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: title.count + 2) + edited)
+        app.buttons["saveIssue"].tap()
+        try await eventually { try await server.issue(org, project: project, title: edited) != nil }
+        let saved = try await server.issue(org, project: project, title: edited)
+        issue = try XCTUnwrap(saved)
+
+        // Hierarchy: add a child from the detail.
+        let addChild = app.buttons["addChild"]
+        reveal(addChild, in: app)
+        XCTAssertTrue(addChild.waitForExistence(timeout: 5), "hierarchy section not reachable")
+        addChild.tap()
+        let childTitle = app.textFields["createTitle"].exists ? app.textFields["createTitle"] : app.textViews["createTitle"]
+        XCTAssertTrue(childTitle.waitForExistence(timeout: 5))
+        childTitle.tap()
+        childTitle.typeText("Child of \(key)")
+        app.buttons["createIssue"].tap()
+        let parentID = try XCTUnwrap(issue["id"] as? String)
+        try await eventually { try await !server.children(org, issue: parentID).isEmpty }
+        let children = try await server.children(org, issue: parentID)
+        XCTAssertEqual(children.map { $0["title"] as? String }, ["Child of \(key)"])
+        let childKey = try XCTUnwrap(children.first?["key"] as? String)
+        let childRow = app.buttons["child-\(childKey)"]
+        reveal(childRow, in: app)
+        XCTAssertTrue(childRow.waitForExistence(timeout: 10), "child not shown under parent")
+
+        // Board: move the card with the visible control.
+        backToRoot(app)
+        let boardRow = app.buttons["board-\(board)"]
+        reveal(boardRow, in: app)
+        XCTAssertTrue(boardRow.waitForExistence(timeout: 10))
+        boardRow.tap()
+        let mover = app.buttons["move-\(key)"]
+        _ = app.buttons["card-START-1"].waitForExistence(timeout: 15)
+        reveal(mover, in: app)
+        XCTAssertTrue(mover.waitForExistence(timeout: 15), "card not on board")
+        let before = try XCTUnwrap(issue["status"] as? String)
+        let target = try XCTUnwrap(columns.first { !$0.statuses.contains(before) })
+        let sheetColumn = app.buttons["moveColumn"]
+        for _ in 0..<3 where !sheetColumn.exists {
+            // Tap the drawn position: inside nested scroll views XCUITest can report the
+            // button as not hittable although it is on screen. A tap during scroll
+            // deceleration only stops the scroll, hence the retry.
+            mover.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            _ = sheetColumn.waitForExistence(timeout: 3)
+        }
+        sheetColumn.tap()
+        app.buttons[target.name].firstMatch.tap()
+        app.buttons["moveCard"].tap()
+        try await eventually {
+            let moved = try await server.issue(org, project: project, title: edited)
+            return (moved?["status"] as? String).map { target.statuses.contains($0) } ?? false
+        }
+
+        // Search finds it and opens the detail.
+        backToRoot(app)
+        reveal(app.buttons["searchSection"], in: app)
+        app.buttons["searchSection"].tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText(edited)
+        let result = app.buttons["result-\(key)"]
+        XCTAssertTrue(result.waitForExistence(timeout: 10), "search did not find the issue")
+        result.tap()
+        XCTAssertTrue(app.staticTexts["issueStatus"].waitForExistence(timeout: 10) || app.otherElements["issueStatus"].exists)
+    }
+
+    /// Scrolls a lazy list or form until the element is on screen.
+    @MainActor private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
+        // Drags in the upper part of the screen so a raised keyboard does not take the gesture.
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+        var dragged = false
+        for _ in 0..<12 where !(element.exists && element.isHittable) {
+            start.press(forDuration: 0.05, thenDragTo: end)
+            dragged = true
+        }
+        // Let scrolling settle so the next tap lands on the element, not on the scroll view.
+        if dragged { Thread.sleep(forTimeInterval: 1) }
+    }
+
+    /// Pops the compact navigation stack back to the workspace sidebar.
+    @MainActor private func backToRoot(_ app: XCUIApplication) {
+        for _ in 0..<4 where !app.buttons["project-START"].exists {
+            // The interactive edge swipe is the back gesture on every layout.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+            _ = app.buttons["project-START"].waitForExistence(timeout: 2)
+        }
+    }
+
+    @MainActor private func eventually(_ condition: () async throws -> Bool) async throws {
+        for _ in 0..<40 {
+            if try await condition() { return }
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        XCTFail("condition not met")
+    }
+}
+
+/// The runner's own browser-style session on the disposable server.
+private struct Server {
+    struct Column { let name: String; let statuses: Set<String> }
+
+    let address: String
+    let base: URL
+    private let session = URLSession(configuration: .ephemeral)
+
+    init(_ address: String) async throws {
+        self.address = address
+        base = try XCTUnwrap(URL(string: address)).appending(path: "api/v1")
+        let login = try await send("POST", "auth/login", ["email": "simulator@example.test", "password": "simulator fixture password"])
+        XCTAssertEqual(login.1, 200)
+    }
+
+    func close() { session.invalidateAndCancel() }
+
+    func authorizationCode() async throws -> (String, String) {
+        var bytes = [UInt8](repeating: 0, count: 32)
+        XCTAssertEqual(SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes), errSecSuccess)
+        let verifier = Self.base64URL(Data(bytes))
+        let challenge = Self.base64URL(Data(SHA256.hash(data: Data(verifier.utf8))))
+        let state = UUID().uuidString
+        let (body, status) = try await send("POST", "auth/authorize", [
+            "clientId": "atlas-ios", "redirectUri": "atlas://auth/callback", "codeChallenge": challenge,
+            "codeChallengeMethod": "S256", "state": state,
+        ])
+        XCTAssertEqual(status, 200)
+        let redirect = try XCTUnwrap(URLComponents(string: try XCTUnwrap(body["redirectTo"] as? String)))
+        XCTAssertEqual(redirect.queryItems?.first { $0.name == "state" }?.value, state)
+        return (try XCTUnwrap(redirect.queryItems?.first { $0.name == "code" }?.value), verifier)
+    }
+
+    func organization() async throws -> String {
+        let (body, _) = try await send("GET", "orgs")
+        return try XCTUnwrap((body["items"] as? [[String: Any]])?.first?["id"] as? String)
+    }
+
+    func project(_ org: String, key: String) async throws -> String {
+        let (body, _) = try await send("GET", "orgs/\(org)/projects")
+        return try XCTUnwrap((body["items"] as? [[String: Any]])?.first { $0["key"] as? String == key }?["id"] as? String)
+    }
+
+    /// A personal board with one column per status of the project's task type.
+    func createBoard(_ org: String, project: String, name: String) async throws -> [Column] {
+        let (types, _) = try await send("GET", "orgs/\(org)/projects/\(project)/issue-types")
+        let task = try XCTUnwrap((types["items"] as? [[String: Any]])?.first { ($0["type"] as? [String: Any])?["key"] as? String == "task" })
+        let statuses = try XCTUnwrap(task["statuses"] as? [[String: Any]])
+        let (view, created) = try await send("POST", "orgs/\(org)/views", [
+            "name": name, "scope": "personal", "query": ["filter": ["kind": "project", "id": project]],
+        ], headers: ["Idempotency-Key": UUID().uuidString])
+        XCTAssertEqual(created, 201)
+        let id = try XCTUnwrap(view["id"] as? String)
+        let version = try XCTUnwrap(view["version"] as? Int)
+        let input = statuses.map { status in
+            ["name": status["name"] as? String ?? "", "mappings": [[
+                "projectId": project, "type": "task", "status": status["id"] as? String ?? "", "default": false,
+            ]]] as [String: Any]
+        }
+        let (_, saved) = try await send("PUT", "orgs/\(org)/views/\(id)/columns", ["columns": input], headers: ["If-Match": "\"\(version)\""])
+        XCTAssertEqual(saved, 200)
+        return statuses.map { Column(name: $0["name"] as? String ?? "", statuses: [$0["id"] as? String ?? ""]) }
+    }
+
+    func issue(_ org: String, project: String, title: String) async throws -> [String: Any]? {
+        let (body, _) = try await send("POST", "orgs/\(org)/issues/query?limit=100", ["filter": ["kind": "project", "id": project]])
+        return (body["items"] as? [[String: Any]])?.first { $0["title"] as? String == title }
+    }
+
+    func children(_ org: String, issue: String) async throws -> [[String: Any]] {
+        let (body, _) = try await send("GET", "orgs/\(org)/issues/\(issue)/children")
+        return body["items"] as? [[String: Any]] ?? []
+    }
+
+    private func send(_ method: String, _ path: String, _ json: [String: Any]? = nil,
+                      headers: [String: String] = [:]) async throws -> ([String: Any], Int) {
+        var request = URLRequest(url: try XCTUnwrap(URL(string: base.absoluteString + "/" + path)))
+        request.httpMethod = method
+        request.setValue(address, forHTTPHeaderField: "Origin")
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+        if let json {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: json)
+        }
+        let (data, response) = try await session.data(for: request)
+        let object = data.isEmpty ? [:] : (try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:])
+        return (object, (response as? HTTPURLResponse)?.statusCode ?? 0)
+    }
+
+    private static func base64URL(_ data: Data) -> String {
+        data.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+}

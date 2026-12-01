@@ -24,9 +24,26 @@ final class AccountScreenModel {
     init(accounts: Accounts = Accounts()) { self.accounts = accounts }
 
     func restore() async {
-        do { profiles = try await accounts.profiles() }
-        catch { self.error = Self.message(error) }
+        do {
+            profiles = try await accounts.profiles()
+            // With one saved account there is nothing to choose; open it.
+            if active == nil, ended == nil, profiles.count == 1, let only = profiles.first { select(only) }
+        } catch { self.error = Self.message(error) }
     }
+
+    #if DEBUG
+    /// UI tests obtain a real authorization code outside the app (the system browser
+    /// sheet cannot be driven reliably) and complete the normal exchange here.
+    func completeTestSignIn(server: String, code: String, verifier: String) async {
+        do {
+            let url = try normalizeServerURL(server)
+            let account = try await accounts.completeSignIn(server: url, instanceID: try await accounts.instance(at: url),
+                                                            code: code, verifier: verifier)
+            profiles = try await accounts.profiles()
+            select(account)
+        } catch { self.error = Self.message(error) }
+    }
+    #endif
 
     func signIn(_ input: String) async {
         guard !authenticationBusy else { return }
@@ -149,7 +166,7 @@ final class AccountScreenModel {
 }
 
 struct AccountScreen: View {
-    @State private var model = AccountScreenModel()
+    let model: AccountScreenModel
     @State private var health = ServerHealthModel()
     @State private var pendingForget: ServerAccount?
 

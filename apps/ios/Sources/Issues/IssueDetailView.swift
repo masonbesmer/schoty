@@ -1,0 +1,251 @@
+import AtlasAPI
+import SwiftUI
+
+/// Unsaved edits to one issue, based on the version they were loaded from.
+struct IssueDraft: Equatable {
+    var title: String
+    var priority: Priority
+    var startDate: String?
+    var dueDate: String?
+    var fields: FieldEdits = [:]
+
+    init(_ issue: Issue) {
+        title = issue.title
+        priority = issue.priority
+        startDate = issue.startDate
+        dueDate = issue.dueDate
+    }
+
+    func patch(from base: Issue) -> Components.Schemas.IssuePatch? {
+        var patch = Components.Schemas.IssuePatch()
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed != base.title { patch.title = trimmed }
+        if priority != base.priority { patch.priority = priority }
+        if startDate != base.startDate { patch.startDate = .init(value: startDate) }
+        if dueDate != base.dueDate { patch.dueDate = .init(value: dueDate) }
+        if !fields.isEmpty { patch.customFields = fieldChanges(fields) }
+        return patch == Components.Schemas.IssuePatch() ? nil : patch
+    }
+}
+
+struct IssueDetailView: View {
+    let store: WorkspaceStore
+    let reference: String
+    @Binding var selection: String?
+    @State private var issue: Issue?
+    @State private var draft: IssueDraft?
+    @State private var types: [ProjectIssueType] = []
+    @State private var transitions: Components.Schemas.WorkflowTransitionPage?
+    @State private var acknowledgeBlocked = false
+    @State private var parent: Issue?
+    @State private var children: [Issue] = []
+    @State private var conflictVersion: Int64?
+    @State private var newer = false
+    @FocusState private var editingTitle: Bool
+    @State private var busy = false
+    @State private var loadError: String?
+    @State private var error: String?
+    @State private var addingChild = false
+    @State private var confirmTrash = false
+    @State private var confirmDetach = false
+
+    var body: some View {
+        Group {
+            if let issue, draft != nil { form(issue) }
+            else if let loadError { ContentUnavailableView("Issue unavailable", systemImage: "exclamationmark.triangle", description: Text(loadError)) }
+            else { ProgressView("Loading issue…") }
+        }
+        .navigationTitle(issue?.key ?? "Issue")
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: store.revision) { await load() }
+    }
+
+    private var draftBinding: Binding<IssueDraft> {
+        Binding(get: { draft ?? IssueDraft(issue!) }, set: { draft = $0 })
+    }
+
+    private func form(_ issue: Issue) -> some View {
+        let config = types.config(issue._type)
+        let current = Dictionary((issue.customFields ?? []).compactMap { item in item.value.map { (item.fieldId, $0) } }) { a, _ in a }
+        let changes = draft?.patch(from: issue)
+        return Form {
+            Section {
+                LabeledContent("Project", value: store.project(issue.projectId)?.name ?? "—")
+                LabeledContent("Type", value: types.typeName(issue._type))
+                LabeledContent("Status", value: types.statusName(issue)).accessibilityIdentifier("issueStatus")
+            }
+            transitionSection(issue)
+            Section("Details") {
+                TextField("Title", text: draftBinding.title, axis: .vertical)
+                    .focused($editingTitle)
+                    .accessibilityIdentifier("editTitle")
+                Picker("Priority", selection: draftBinding.priority) {
+                    ForEach(Priority.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                .accessibilityIdentifier("editPriority")
+                OptionalDate(name: "Start date", text: draftBinding.startDate)
+                OptionalDate(name: "Due date", text: draftBinding.dueDate)
+            }
+            FieldInputs(config: config, current: current, edits: draftBinding.fields)
+            Section("Description") {
+                let text = plainText(issue.description)
+                Text(text.isEmpty ? "No description." : text).foregroundStyle(text.isEmpty ? .secondary : .primary)
+            }
+            if newer && conflictVersion == nil {
+                Section {
+                    Label("Someone else updated this issue while you were editing. Saving will ask you to review the change.",
+                          systemImage: "info.circle")
+                    Button("Discard my edits and load the update") { reloadDiscarding() }
+                }
+            }
+            if let conflictVersion {
+                Section {
+                    Label("Someone else changed this issue. Your edits are still here.", systemImage: "exclamationmark.arrow.triangle.2.circlepath")
+                        .accessibilityIdentifier("conflict")
+                    Button("Save my edits over theirs") { save(version: conflictVersion) }
+                    Button("Discard my edits", role: .destructive) { reloadDiscarding() }
+                }
+            }
+            if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
+            if changes != nil {
+                Section { Button("Discard edits", role: .destructive) { draft = IssueDraft(issue) } }
+            }
+            hierarchySection(issue)
+            Section {
+                Button("Move to trash", role: .destructive) { confirmTrash = true }.disabled(busy)
+            }
+        }
+        .disabled(busy)
+        .scrollDismissesKeyboard(.interactively)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") { save(version: issue.version) }
+                    .disabled(busy || changes == nil).accessibilityIdentifier("saveIssue")
+            }
+        }
+        .sheet(isPresented: $addingChild) {
+            if let project = store.project(issue.projectId) {
+                IssueCreateView(store: store, project: project, parent: issue) { _ in addingChild = false }
+            }
+        }
+        .confirmationDialog("Move \(issue.key) to trash?", isPresented: $confirmTrash, titleVisibility: .visible) {
+            Button("Move to trash", role: .destructive) { trash(issue, detach: false) }
+        }
+        .confirmationDialog("\(issue.key) has child issues", isPresented: $confirmDetach, titleVisibility: .visible) {
+            Button("Move children to top level and trash", role: .destructive) { trash(issue, detach: true) }
+        } message: { Text("Its children will stay in the project without a parent.") }
+    }
+
+    @ViewBuilder private func transitionSection(_ issue: Issue) -> some View {
+        if let transitions {
+            Section("Change status") {
+                if transitions.items.isEmpty { Text("No transitions are available to you.").foregroundStyle(.secondary) }
+                let warned = transitions.warnings.contains("blocked")
+                ForEach(transitions.items, id: \.id) { item in
+                    Button(item.name) { transition(issue, item.id, acknowledge: warned) }
+                        .disabled(busy || (warned && !acknowledgeBlocked))
+                        .accessibilityIdentifier("transition-\(item.name)")
+                }
+                if warned { Toggle("This issue has open blockers. Change its status anyway.", isOn: $acknowledgeBlocked) }
+            }
+        }
+    }
+
+    @ViewBuilder private func hierarchySection(_ issue: Issue) -> some View {
+        Section("Hierarchy") {
+            if let parent {
+                Button { selection = parent.key } label: { LabeledContent("Parent", value: "\(parent.key) \(parent.title)") }
+                    .accessibilityIdentifier("parentIssue")
+            }
+            ForEach(children, id: \.id) { child in
+                Button { selection = child.key } label: {
+                    HStack { Text(child.key).font(.caption.monospaced()); Text(child.title) }
+                }
+                .accessibilityIdentifier("child-\(child.key)")
+            }
+            Button("Add child issue", systemImage: "plus") { addingChild = true }.accessibilityIdentifier("addChild")
+        }
+    }
+
+    private func load() async {
+        do {
+            let loaded = try await store.api.issue(reference)
+            types = try await store.types(loaded.projectId)
+            async let page = store.api.transitions(loaded.id)
+            async let kids = store.api.children(loaded.id)
+            async let up = parent(of: loaded)
+            (transitions, children, parent) = try await (page, kids, up)
+            // A newer version replaces a clean draft, never an edited one: the edited draft
+            // keeps its base version, so saving it reports the conflict instead of overwriting.
+            if let base = issue, base.version < loaded.version, draft?.patch(from: base) != nil {
+                newer = true
+            } else {
+                issue = loaded
+                draft = IssueDraft(loaded)
+                newer = false
+            }
+            loadError = nil
+        } catch {
+            if !Task.isCancelled { loadError = describe(error) }
+        }
+    }
+
+    private func parent(of issue: Issue) async throws -> Issue? {
+        guard let id = issue.parentId else { return nil }
+        return try await store.api.issue(id)
+    }
+
+    private func reloadDiscarding() {
+        conflictVersion = nil
+        draft = nil
+        issue = nil
+        Task { await load() }
+    }
+
+    private func save(version: Int64) {
+        guard let issue, let patch = draft?.patch(from: issue) else { return }
+        editingTitle = false
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                let saved = try await store.api.update(issue.id, version: version, patch)
+                conflictVersion = nil
+                newer = false
+                error = nil
+                self.issue = saved
+                draft = IssueDraft(saved)
+                store.changed()
+            } catch let problem as APIProblem where problem.status == 412 {
+                conflictVersion = problem.currentVersion ?? version
+            } catch { self.error = describe(error) }
+        }
+    }
+
+    private func transition(_ issue: Issue, _ id: String, acknowledge: Bool) {
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                self.issue = try await store.api.transition(issue, to: id, acknowledgeBlocked: acknowledge)
+                acknowledgeBlocked = false
+                error = nil
+                store.changed()
+            } catch { self.error = describe(error) }
+        }
+    }
+
+    private func trash(_ issue: Issue, detach: Bool) {
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                try await store.api.trash(issue, detachChildren: detach)
+                store.changed()
+                selection = nil
+            } catch let problem as APIProblem where problem.code == "issue_hierarchy_conflict" && !detach {
+                confirmDetach = true
+            } catch { self.error = describe(error) }
+        }
+    }
+}

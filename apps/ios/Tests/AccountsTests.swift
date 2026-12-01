@@ -205,6 +205,8 @@ final class ProductSessionTests: XCTestCase {
         let server = try configured("ATLAS_PRODUCT_URL")
         let browser = try await Browser(server)
         defer { browser.close() }
+        // Other live tests may hold native sessions for the same account.
+        let earlier = try await browser.nativeSessions()
         let (pkce, code) = try await browser.authorize()
 
         let api = ProductAPI()
@@ -227,7 +229,7 @@ final class ProductSessionTests: XCTestCase {
         try await relaunched.signOut(profile.id)
         XCTAssertTrue(try store.load(profile.id) == nil)
         let natives = try await browser.nativeSessions()
-        XCTAssertTrue(natives.isEmpty)
+        XCTAssertEqual(Set(natives), Set(earlier))
     }
 
     /// Same person on two independent instances: separate Keychain entries and tokens,
@@ -240,6 +242,7 @@ final class ProductSessionTests: XCTestCase {
         let accounts = Accounts(api: ProductAPI(), store: store)
         var profiles: [ServerAccount] = []
         var browsers: [Browser] = []
+        var earlier: [Set<String>] = []
         defer {
             for browser in browsers { browser.close() }
             for profile in profiles { try? store.remove(profile.id) }
@@ -247,6 +250,7 @@ final class ProductSessionTests: XCTestCase {
         for server in [serverA, serverB] {
             let browser = try await Browser(server)
             browsers.append(browser)
+            earlier.append(Set(try await browser.nativeSessions()))
             let (pkce, code) = try await browser.authorize()
             let instance = try await accounts.instance(at: server)
             profiles.append(try await accounts.completeSignIn(server: server, instanceID: instance, code: code, verifier: pkce.verifier))
@@ -272,7 +276,7 @@ final class ProductSessionTests: XCTestCase {
             XCTAssertTrue([403, 404].contains(status), "status \(status)")
         }
 
-        let nativesA = try await browsers[0].nativeSessions()
+        let nativesA = Set(try await browsers[0].nativeSessions()).subtracting(earlier[0])
         XCTAssertEqual(nativesA.count, 1)
         let native = try XCTUnwrap(nativesA.first)
         try await browsers[0].revoke(native)
@@ -284,10 +288,10 @@ final class ProductSessionTests: XCTestCase {
         let stillB = try await sessionB.organizations()
         XCTAssertEqual(stillB.map(\.id), [orgB.id])
         XCTAssertNotNil(try store.load(onB.id))
-        let nativesB = try await browsers[1].nativeSessions()
+        let nativesB = Set(try await browsers[1].nativeSessions()).subtracting(earlier[1])
         XCTAssertEqual(nativesB.count, 1)
         try await accounts.signOut(onB.id)
-        let remainingB = try await browsers[1].nativeSessions()
+        let remainingB = Set(try await browsers[1].nativeSessions()).subtracting(earlier[1])
         XCTAssertTrue(remainingB.isEmpty)
     }
 }

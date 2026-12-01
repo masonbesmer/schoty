@@ -202,3 +202,15 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     #expect(value.unmappedCount == 2)
     #expect(try json(JSONEncoder().encode(value)) == json(fixture("board-columns")))
 }
+
+/// Go writes fractional seconds only when non-zero, so both forms reach clients.
+@Test func serverTimestampsDecodeWithAndWithoutFractionalSeconds() async throws {
+    let issue = try json(fixture("issue")).mutableCopy() as! NSMutableDictionary
+    issue["createdAt"] = "2026-12-01T17:14:44.565344Z"
+    let transport = FixtureTransport(try JSONSerialization.data(withJSONObject: issue))
+    let client = Client.atlas(serverURL: URL(string: "https://atlas.test/api/v1")!, transport: transport)
+    let decoded = try await client.getIssue(path: .init(org: "o", issue: "i")).ok.body.json
+    #expect(abs(decoded.createdAt.timeIntervalSince1970 - 1_796_145_284.565344) < 0.001)
+    #expect(decoded.updatedAt == ISO8601DateFormatter().date(from: "2026-11-29T14:03:07Z"))
+    #expect(try AtlasDateTranscoder().decode(AtlasDateTranscoder().encode(decoded.createdAt)).timeIntervalSince(decoded.createdAt) < 0.001)
+}

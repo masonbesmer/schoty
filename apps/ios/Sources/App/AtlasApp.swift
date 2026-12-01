@@ -6,11 +6,51 @@ struct AtlasApp: App {
         WindowGroup {
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-layout-proof") { LayoutProofView() }
-            else { AccountScreen() }
+            else { AtlasRoot() }
             #else
-            AccountScreen()
+            AtlasRoot()
             #endif
         }
+    }
+}
+
+/// The open organization's workspace, or account and server selection.
+struct AtlasRoot: View {
+    @State private var model = AtlasRoot.makeModel()
+    @State private var showingAccounts = false
+
+    var body: some View {
+        Group {
+            if let session = model.session, let organization = model.organization, !model.busy {
+                WorkspaceView(store: WorkspaceStore(api: IssueAPI(session: session, org: organization.id), projects: model.projects),
+                              organization: organization) { showingAccounts = true }
+                    // A new session or organization starts from an empty store.
+                    .id("\(ObjectIdentifier(session))-\(organization.id)")
+                    .sheet(isPresented: $showingAccounts) { AccountScreen(model: model) }
+            } else {
+                AccountScreen(model: model)
+            }
+        }
+        #if DEBUG
+        .task {
+            let env = ProcessInfo.processInfo.environment
+            if let server = env["ATLAS_UITEST_SERVER"], let code = env["ATLAS_UITEST_CODE"], let verifier = env["ATLAS_UITEST_VERIFIER"] {
+                await model.completeTestSignIn(server: server, code: code, verifier: verifier)
+            }
+        }
+        #endif
+    }
+
+    private static func makeModel() -> AccountScreenModel {
+        #if DEBUG
+        // UI tests use their own Keychain service, emptied at launch.
+        if let service = ProcessInfo.processInfo.environment["ATLAS_UITEST_KEYCHAIN"] {
+            let store = KeychainAccountStore(service: service)
+            for profile in (try? store.profiles()) ?? [] { try? store.remove(profile.id) }
+            return AccountScreenModel(accounts: Accounts(store: store))
+        }
+        #endif
+        return AccountScreenModel()
     }
 }
 

@@ -1,0 +1,272 @@
+import AtlasAPI
+import SwiftUI
+
+/// One requested card move. Anchors name the neighbours in the target column.
+struct CardMove: Identifiable {
+    let id = UUID()
+    let issue: Issue
+    let column: String
+    var previous: String?
+    var next: String?
+    var transition: String?
+    var acknowledgeBlocked = false
+    var choices: [AvailableTransition] = []
+    var warning = false
+}
+
+/// Neighbour anchors for placing `issue` at `index` among the other cards of a column.
+func anchors(placing issue: Issue, at index: Int?, in cards: [Issue]) -> (previous: String?, next: String?) {
+    let others = cards.filter { $0.id != issue.id }
+    guard let index, index < others.count else { return (others.last?.id, nil) }
+    return (index > 0 ? others[index - 1].id : nil, others[index].id)
+}
+
+struct BoardView: View {
+    let store: WorkspaceStore
+    let view: SavedView
+    @Binding var selection: String?
+    @State private var board: BoardColumns?
+    @State private var cards: [String: [Issue]] = [:]
+    @State private var unmapped: [Issue] = []
+    @State private var error: String?
+    @State private var busy = false
+    @State private var pending: CardMove?
+    @State private var choosing: Issue?
+
+    var body: some View {
+        Group {
+            if let board {
+                if board.columns.isEmpty {
+                    ContentUnavailableView("No columns", systemImage: "rectangle.split.3x1",
+                                           description: Text("Add columns to this board on the web."))
+                } else { columns(board) }
+            } else if let error {
+                ContentUnavailableView("Board unavailable", systemImage: "exclamationmark.triangle", description: Text(error))
+            } else { ProgressView("Loading board…") }
+        }
+        .navigationTitle(view.name)
+        .navigationBarTitleDisplayMode(.inline) // Columns need the height more than a large title.
+        .safeAreaInset(edge: .bottom) {
+            if let error, board != nil {
+                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).padding().background(.bar)
+                    .accessibilityIdentifier("boardError")
+            }
+        }
+        .task(id: store.revision) { await load() }
+        .refreshable { await load() }
+        .sheet(item: $choosing) { issue in
+            if let board { MoveSheet(issue: issue, board: board, cards: cards, from: column(of: issue)) { move($0) } }
+        }
+        .confirmationDialog("Choose a transition", isPresented: Binding(
+            get: { !(pending?.choices.isEmpty ?? true) }, set: { if !$0 { pending = nil } }
+        ), titleVisibility: .visible, presenting: pending) { request in
+            ForEach(request.choices, id: \.id) { choice in
+                Button(choice.name) { var next = request; next.choices = []; next.transition = choice.id; move(next) }
+            }
+        } message: { request in Text("More than one transition leads to this column for \(request.issue.key).") }
+        .confirmationDialog("Open blockers", isPresented: Binding(
+            get: { pending?.warning ?? false }, set: { if !$0 { pending = nil } }
+        ), titleVisibility: .visible, presenting: pending) { request in
+            Button("Move anyway") { var next = request; next.warning = false; next.acknowledgeBlocked = true; move(next) }
+        } message: { request in Text("\(request.issue.key) has open blockers. Move it anyway?") }
+    }
+
+    private func columns(_ board: BoardColumns) -> some View {
+        // One scroll view in both directions. Nested per-column scroll views left stale
+        // accessibility frames, which misplaced VoiceOver focus and test taps.
+        ScrollView([.horizontal, .vertical]) {
+            HStack(alignment: .top, spacing: 12) {
+                ForEach(board.columns, id: \.id) { column in
+                    columnView(id: column.id, name: column.name, items: cards[column.id] ?? [], board: board)
+                }
+                if !unmapped.isEmpty { columnView(id: nil, name: "Unmapped", items: unmapped, board: board) }
+            }
+            .padding()
+        }
+        .disabled(busy)
+    }
+
+    private func columnView(id: String?, name: String, items: [Issue], board: BoardColumns) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(name).font(.headline)
+                Text("\(items.count)").font(.subheadline).foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            if id == nil { Text("These issues match the board but their status has no column.").font(.caption).foregroundStyle(.secondary) }
+            LazyVStack(spacing: 8) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, issue in
+                    card(issue, column: id, index: index, board: board)
+                }
+            }
+        }
+        .frame(width: 280, alignment: .top)
+        .padding(10)
+        .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
+        .dropDestination(for: String.self) { ids, _ in
+            drop(ids, on: id, before: nil, board: board)
+        }
+        .accessibilityIdentifier("column-\(name)")
+    }
+
+    private func card(_ issue: Issue, column: String?, index: Int, board: BoardColumns) -> some View {
+        let types = store.cachedTypes(issue.projectId)
+        // Unmapped cards have no column to move from, as on the web.
+        let others = column == nil ? [] : board.columns.filter { $0.id != column }
+        let siblings = column.flatMap { cards[$0] } ?? []
+        // The move button sits beside the open button, never on top of it, so a tap
+        // reaches exactly one control and moving needs no drag or long press.
+        return HStack(alignment: .top, spacing: 0) {
+            Button { selection = issue.key } label: {
+                IssueRow(issue: issue, types: types)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            // Drag and the long-press menu stay on the card body so they never take the move menu's tap.
+            .draggable(issue.id)
+            .contextMenu {
+                ForEach(others, id: \.id) { target in
+                    Button("Move to \(target.name)") { move(.init(issue: issue, column: target.id, previous: cards[target.id]?.last?.id)) }
+                }
+                if column != nil { Button("Move…") { choosing = issue } }
+            }
+            .accessibilityIdentifier("card-\(issue.key)")
+            .accessibilityHint("Actions move this card between columns.")
+            .accessibilityActions {
+                ForEach(others, id: \.id) { target in
+                    Button("Move to \(target.name)") { move(.init(issue: issue, column: target.id, previous: cards[target.id]?.last?.id)) }
+                }
+                if board.manualRank, let column, index > 0 {
+                    Button("Move up") { let a = anchors(placing: issue, at: index - 1, in: siblings); move(.init(issue: issue, column: column, previous: a.previous, next: a.next)) }
+                }
+                if board.manualRank, let column, index < siblings.count - 1 {
+                    Button("Move down") { let a = anchors(placing: issue, at: index + 1, in: siblings); move(.init(issue: issue, column: column, previous: a.previous, next: a.next)) }
+                }
+                if column != nil { Button("Move…") { choosing = issue } }
+            }
+            if column != nil {
+                // Same as the web: a visible Move… control opening the column and position choice.
+                Button { choosing = issue } label: {
+                    Image(systemName: "arrow.left.arrow.right.circle").padding(10).contentShape(.rect)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Move \(issue.key)")
+                .accessibilityIdentifier("move-\(issue.key)")
+            }
+        }
+        .background(.background, in: .rect(cornerRadius: 8))
+        .dropDestination(for: String.self) { ids, _ in drop(ids, on: column, before: issue.id, board: board) }
+    }
+
+    private func column(of issue: Issue) -> String? { cards.first { $0.value.contains { $0.id == issue.id } }?.key }
+
+    /// Drops a card into a column, before the card `before` when it was dropped on one.
+    private func drop(_ ids: [String], on column: String?, before: String?, board: BoardColumns) {
+        guard let column, let id = ids.first, id != before,
+              let issue = (cards.values.flatMap { $0 } + unmapped).first(where: { $0.id == id }) else { return }
+        let target = cards[column] ?? []
+        let index = before.flatMap { b in target.filter { $0.id != issue.id }.firstIndex { $0.id == b } }
+        let place: (previous: String?, next: String?) = board.manualRank ? anchors(placing: issue, at: index, in: target) : (nil, nil)
+        move(.init(issue: issue, column: column, previous: place.previous, next: place.next))
+    }
+
+    private func load() async {
+        do {
+            let loaded = try await store.api.columns(view.id)
+            var loadedCards: [String: [Issue]] = [:]
+            try await withThrowingTaskGroup(of: (String, [Issue]).self) { group in
+                for column in loaded.columns { group.addTask { [api = store.api] in (column.id, try await api.cards(view.id, column: column.id)) } }
+                for try await (id, items) in group { loadedCards[id] = items }
+            }
+            let loose = loaded.unmappedCount > 0 ? try await store.api.cards(view.id, column: nil) : []
+            for project in Set((loadedCards.values.flatMap { $0 } + loose).map(\.projectId)) { _ = try? await store.types(project) }
+            (board, cards, unmapped, error) = (loaded, loadedCards, loose, nil)
+        } catch {
+            if !Task.isCancelled { self.error = describe(error) }
+        }
+    }
+
+    private func move(_ request: CardMove) {
+        guard !busy else { return }
+        let from = column(of: request.issue)
+        let name = board?.columns.first { $0.id == request.column }?.name ?? "column"
+        busy = true
+        Task {
+            defer { busy = false; store.changed() }
+            do {
+                if from == request.column {
+                    try await store.api.reorder(view: view.id, request.issue, after: request.previous, before: request.next)
+                } else {
+                    try await store.api.move(view: view.id, request.issue, to: request.column, after: request.previous, before: request.next,
+                                             transition: request.transition, acknowledgeBlocked: request.acknowledgeBlocked)
+                }
+                pending = nil
+                error = nil
+                AccessibilityNotification.Announcement("Moved \(request.issue.key) to \(name).").post()
+            } catch let problem as APIProblem where problem.code == "transition_choice_required" {
+                var next = request
+                next.choices = problem.transitions
+                pending = next
+            } catch let problem as APIProblem where problem.code == "transition_warning" {
+                var next = request
+                next.warning = true
+                pending = next
+            } catch let problem as APIProblem where ["stale_board", "stale_version", "invalid_page"].contains(problem.code ?? "") {
+                pending = nil
+                error = "The board changed while you were moving the card. It has been refreshed; try again."
+            } catch {
+                pending = nil
+                self.error = describe(error)
+            }
+        }
+    }
+}
+
+/// Alternative to dragging: choose a column and a position.
+private struct MoveSheet: View {
+    let issue: Issue
+    let board: BoardColumns
+    let cards: [String: [Issue]]
+    let from: String?
+    let onMove: (CardMove) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var column = ""
+    @State private var position = -1
+
+    var body: some View {
+        let others = (cards[column] ?? []).filter { $0.id != issue.id }
+        NavigationStack {
+            Form {
+                Picker("Column", selection: $column) {
+                    ForEach(board.columns, id: \.id) { Text($0.name).tag($0.id) }
+                }
+                .onChange(of: column) { position = -1 }
+                .accessibilityIdentifier("moveColumn")
+                if board.manualRank {
+                    Picker("Position", selection: $position) {
+                        ForEach(Array(others.enumerated()), id: \.element.id) { index, item in Text("Before \(item.key)").tag(index) }
+                        Text("At the end").tag(-1)
+                    }
+                }
+            }
+            .navigationTitle("Move \(issue.key)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Move card") {
+                        let place = anchors(placing: issue, at: position < 0 ? nil : position, in: cards[column] ?? [])
+                        dismiss()
+                        onMove(.init(issue: issue, column: column, previous: place.previous, next: place.next))
+                    }
+                    .disabled(column.isEmpty)
+                    .accessibilityIdentifier("moveCard")
+                }
+            }
+            .onAppear { column = from ?? board.columns.first?.id ?? "" }
+        }
+    }
+}
