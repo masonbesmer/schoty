@@ -14,6 +14,9 @@ final class WorkspaceStore {
     /// The organization was removed from this account (ADR 0023 `permission_revoked`).
     private(set) var revoked = false
     private var types: [String: [ProjectIssueType]] = [:]
+    /// Unsaved work on the open issue. Kept here, not in the detail view, so a fold or
+    /// rotation that rebuilds the panes keeps the draft and the editors (ADR 0003).
+    @ObservationIgnored private var editSession: IssueEditSession?
     private var pendingRefresh: Task<Void, Never>?
     private let onSessionEnded: () -> Void
 
@@ -60,6 +63,7 @@ final class WorkspaceStore {
         revoked = true
         projects = []
         types = [:]
+        editSession = nil
         changed()
         Task {
             do { _ = try await api.session.organizations() }
@@ -78,6 +82,31 @@ final class WorkspaceStore {
     }
 
     func cachedTypes(_ project: String) -> [ProjectIssueType] { types[project] ?? [] }
+
+    /// The edit session for an issue. Opening another issue discards the previous one,
+    /// as selecting another issue always has.
+    func editSession(_ reference: String) -> IssueEditSession {
+        if let editSession, editSession.reference == reference { return editSession }
+        let session = IssueEditSession(reference: reference)
+        editSession = session
+        return session
+    }
+}
+
+/// In-memory state of the issue being edited: base version, draft, conflict flags and
+/// the editors, which hold unsaved description and comment text.
+@MainActor @Observable
+final class IssueEditSession {
+    let reference: String
+    var issue: Issue?
+    var draft: IssueDraft?
+    var conflictVersion: Int64?
+    var newer = false
+    var descriptionEditor: EditorController?
+    var composer: EditorController?
+    var activeEditor: EditorController?
+
+    init(reference: String) { self.reference = reference }
 }
 
 enum WorkspaceSection: Hashable {
@@ -113,6 +142,9 @@ struct WorkspaceView: View {
     /// On a compact width, which column is visible. Buttons that pick an issue (search,
     /// board cards, child links) must show the detail explicitly.
     @State private var compactColumn = NavigationSplitViewColumn.sidebar
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var posture = PostureModel()
+    @State private var choosingSection = false
 
     var body: some View {
         Group {
@@ -134,55 +166,114 @@ struct WorkspaceView: View {
         .task { await store.stream.run() }
     }
 
+    /// Split view on the outer display, unfolded, rotated and on iOS 26. Partially folded
+    /// with a horizontal hinge, the board or list sits above the hinge and the issue below
+    /// it (docs/07-ios.md, ADR 0003). Unsaved edits live in the store's edit session, so
+    /// switching between the two keeps them.
     private var workspace: some View {
-        NavigationSplitView(preferredCompactColumn: $compactColumn) {
-            List(selection: $section) {
-                Section("Projects") {
-                    ForEach(store.projects, id: \.id) { project in
-                        NavigationLink(value: WorkspaceSection.project(project.id)) {
-                            Label { Text(project.name) } icon: { Text(project.key).font(.caption2.monospaced()) }
-                        }
-                        .accessibilityIdentifier("project-\(project.key)")
-                    }
-                }
-                Section("Boards") {
-                    if let viewsError { Text(viewsError).foregroundStyle(.red) }
-                    if views.isEmpty && viewsError == nil { Text("No boards yet. Create boards on the web.").foregroundStyle(.secondary) }
-                    ForEach(views, id: \.id) { view in
-                        NavigationLink(value: WorkspaceSection.board(view)) { Label(view.name, systemImage: "rectangle.split.3x1") }
-                            .accessibilityIdentifier("board-\(view.name)")
-                    }
-                }
-                NavigationLink(value: WorkspaceSection.search) { Label("Search", systemImage: "magnifyingglass") }
-                    .accessibilityIdentifier("searchSection")
-                Section { StreamStatusLabel(status: store.stream.status) }
-            }
-            .navigationTitle(organization.name)
-            .toolbar {
-                Button("Accounts", systemImage: "person.crop.circle", action: onAccounts).accessibilityIdentifier("accounts")
-            }
-            .task(id: store.revision) {
-                do { views = try await store.api.views(); viewsError = nil }
-                catch { if !Task.isCancelled { viewsError = describe(error) } }
-            }
-        } content: {
-            switch section {
-            case .project(let id): if let project = store.project(id) { IssueListView(store: store, project: project, selection: $issue).id(id) }
-            case .board(let view): BoardView(store: store, view: view, selection: $issue).id(view.id)
-            case .search: SearchView(store: store, selection: $issue)
-            case nil: ContentUnavailableView("Choose a project or board", systemImage: "sidebar.left")
-            }
-        } detail: {
-            if let issue {
-                NavigationStack { IssueDetailView(store: store, reference: issue, selection: $issue).id(issue) }
-            } else {
-                ContentUnavailableView("No issue selected", systemImage: "doc.text")
-            }
+        let layout = PaneLayout.resolve(
+            posture: posture.posture,
+            hasDivisionRegion: !posture.divisionRegions.isEmpty,
+            divisionIsHorizontal: posture.divisionIsHorizontal,
+            isRegularWidth: sizeClass == .regular
+        )
+        // One container, so a single posture observer outlives the layout switch.
+        return ZStack {
+            if layout == .stacked { stacked } else { split }
         }
+        .background { PostureObserver(model: posture) }
+        #if DEBUG
+        .overlay(alignment: .bottomLeading) {
+            if ProcessInfo.processInfo.arguments.contains("-posture-badge") { PostureBadge(posture: posture, layout: layout) }
+        }
+        #endif
         .onChange(of: issue) { if issue != nil { compactColumn = .detail } }
         .onChange(of: store.projects) {
             // A project the account can no longer read leaves the screen.
             if case .project(let id) = section, store.project(id) == nil { section = nil }
+        }
+    }
+
+    private var stacked: some View {
+        GeometryReader { geo in
+            let hinge = posture.divisionRegions.first
+            VStack(spacing: 0) {
+                NavigationStack {
+                    content
+                        .toolbar {
+                            Button("Projects and boards", systemImage: "sidebar.left") { choosingSection = true }
+                                .accessibilityIdentifier("chooseSection")
+                        }
+                }
+                .frame(height: hinge.map { min(max($0.minY, 0), geo.size.height) } ?? geo.size.height / 2)
+                // Nothing is drawn across the fold itself.
+                Color.clear.frame(height: hinge?.height ?? 0)
+                detail
+            }
+        }
+        .sheet(isPresented: $choosingSection) {
+            NavigationStack { sidebar }
+                .onChange(of: section) { choosingSection = false }
+        }
+        .accessibilityIdentifier("workspaceStacked")
+    }
+
+    private var split: some View {
+        NavigationSplitView(preferredCompactColumn: $compactColumn) {
+            sidebar
+        } content: {
+            content
+        } detail: {
+            detail
+        }
+    }
+
+    private var sidebar: some View {
+        List(selection: $section) {
+            Section("Projects") {
+                ForEach(store.projects, id: \.id) { project in
+                    NavigationLink(value: WorkspaceSection.project(project.id)) {
+                        Label { Text(project.name) } icon: { Text(project.key).font(.caption2.monospaced()) }
+                    }
+                    .accessibilityIdentifier("project-\(project.key)")
+                }
+            }
+            Section("Boards") {
+                if let viewsError { Text(viewsError).foregroundStyle(.red) }
+                if views.isEmpty && viewsError == nil { Text("No boards yet. Create boards on the web.").foregroundStyle(.secondary) }
+                ForEach(views, id: \.id) { view in
+                    NavigationLink(value: WorkspaceSection.board(view)) { Label(view.name, systemImage: "rectangle.split.3x1") }
+                        .accessibilityIdentifier("board-\(view.name)")
+                }
+            }
+            NavigationLink(value: WorkspaceSection.search) { Label("Search", systemImage: "magnifyingglass") }
+                .accessibilityIdentifier("searchSection")
+            Section { StreamStatusLabel(status: store.stream.status) }
+        }
+        .navigationTitle(organization.name)
+        .toolbar {
+            Button("Accounts", systemImage: "person.crop.circle", action: onAccounts).accessibilityIdentifier("accounts")
+        }
+        .task(id: store.revision) {
+            do { views = try await store.api.views(); viewsError = nil }
+            catch { if !Task.isCancelled { viewsError = describe(error) } }
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch section {
+        case .project(let id): if let project = store.project(id) { IssueListView(store: store, project: project, selection: $issue).id(id) }
+        case .board(let view): BoardView(store: store, view: view, selection: $issue).id(view.id)
+        case .search: SearchView(store: store, selection: $issue)
+        case nil: ContentUnavailableView("Choose a project or board", systemImage: "sidebar.left")
+        }
+    }
+
+    @ViewBuilder private var detail: some View {
+        if let issue {
+            NavigationStack { IssueDetailView(store: store, reference: issue, selection: $issue).id(issue) }
+        } else {
+            ContentUnavailableView("No issue selected", systemImage: "doc.text")
         }
     }
 }

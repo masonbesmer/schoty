@@ -35,15 +35,11 @@ struct IssueDetailView: View {
     let store: WorkspaceStore
     let reference: String
     @Binding var selection: String?
-    @State private var issue: Issue?
-    @State private var draft: IssueDraft?
     @State private var types: [ProjectIssueType] = []
     @State private var transitions: Components.Schemas.WorkflowTransitionPage?
     @State private var acknowledgeBlocked = false
     @State private var parent: Issue?
     @State private var children: [Issue] = []
-    @State private var conflictVersion: Int64?
-    @State private var newer = false
     @FocusState private var editingTitle: Bool
     @State private var busy = false
     @State private var loadError: String?
@@ -51,13 +47,19 @@ struct IssueDetailView: View {
     @State private var addingChild = false
     @State private var confirmTrash = false
     @State private var confirmDetach = false
-    /// Created once per opened issue, outside `body` (ADR 0005), so re-layout keeps
-    /// the web views, their content and the unsaved draft.
-    @State private var descriptionEditor: EditorController?
-    @State private var composer: EditorController?
-    /// The editor with keyboard focus, which the bar above the keyboard formats.
-    @State private var activeEditor: EditorController?
     @State private var picking: Picking?
+    /// Draft, base version and editors live in the store's edit session, so a fold or
+    /// rotation that rebuilds this view keeps them. Editors are created once per opened
+    /// issue, outside `body` (ADR 0005).
+    private var session: IssueEditSession { store.editSession(reference) }
+    private var issue: Issue? { get { session.issue } nonmutating set { session.issue = newValue } }
+    private var draft: IssueDraft? { get { session.draft } nonmutating set { session.draft = newValue } }
+    private var conflictVersion: Int64? { get { session.conflictVersion } nonmutating set { session.conflictVersion = newValue } }
+    private var newer: Bool { get { session.newer } nonmutating set { session.newer = newValue } }
+    private var descriptionEditor: EditorController? { session.descriptionEditor }
+    private var composer: EditorController? { session.composer }
+    /// The editor with keyboard focus, which the bar above the keyboard formats.
+    private var activeEditor: EditorController? { session.activeEditor }
 
     struct Picking: Identifiable {
         let kind: Components.Schemas.SearchResultKind
@@ -86,8 +88,10 @@ struct IssueDetailView: View {
         .onDisappear { if let id = issue?.id { store.stream.unwatch(id) } }
     }
 
-    private var draftBinding: Binding<IssueDraft> {
-        Binding(get: { draft ?? IssueDraft(issue!) }, set: { draft = $0 })
+    /// Falls back to the issue the form shows: SwiftUI can read this binding once more
+    /// after a revocation has cleared the session's issue.
+    private func draftBinding(_ issue: Issue) -> Binding<IssueDraft> {
+        Binding(get: { draft ?? IssueDraft(issue) }, set: { draft = $0 })
     }
 
     private func form(_ issue: Issue) -> some View {
@@ -136,17 +140,17 @@ struct IssueDetailView: View {
             }
             transitionSection(issue)
             Section("Details") {
-                TextField("Title", text: draftBinding.title, axis: .vertical)
+                TextField("Title", text: draftBinding(issue).title, axis: .vertical)
                     .focused($editingTitle)
                     .accessibilityIdentifier("editTitle")
-                Picker("Priority", selection: draftBinding.priority) {
+                Picker("Priority", selection: draftBinding(issue).priority) {
                     ForEach(Priority.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
                 .accessibilityIdentifier("editPriority")
-                OptionalDate(name: "Start date", text: draftBinding.startDate)
-                OptionalDate(name: "Due date", text: draftBinding.dueDate)
+                OptionalDate(name: "Start date", text: draftBinding(issue).startDate)
+                OptionalDate(name: "Due date", text: draftBinding(issue).dueDate)
             }
-            FieldInputs(config: config, current: current, edits: draftBinding.fields)
+            FieldInputs(config: config, current: current, edits: draftBinding(issue).fields)
             Section("Description") {
                 if let descriptionEditor { EditorField(controller: descriptionEditor, label: "Description") }
                 else { Text("The editor is unavailable.").foregroundStyle(.secondary) }
@@ -265,22 +269,27 @@ struct IssueDetailView: View {
     }
 
     private func makeEditors(_ issue: Issue) {
-        guard descriptionEditor == nil else { return }
+        let session = self.session
+        guard session.descriptionEditor == nil else { return }
         let api = store.api, id = issue.id
         let load: @Sendable (String) async throws -> (Data, String) = { try await api.download($0, on: id, inline: true) }
-        descriptionEditor = EditorController(loadAttachment: load)
-        descriptionEditor?.identifier = "descriptionEditor"
-        descriptionEditor?.onChange = { data in
-            // Only edits made in the editor produce change events; loading a document does not.
-            if let doc = try? RichText.doc(data) { draft?.description = doc }
+        let description = EditorController(loadAttachment: load)
+        description?.identifier = "descriptionEditor"
+        // Only edits made in the editor produce change events; loading a document does not.
+        // Closures write to the session, never to this view, which a fold may rebuild.
+        description?.onChange = { [weak session] data in
+            if let doc = try? RichText.doc(data) { session?.draft?.description = doc }
         }
-        composer = EditorController(loadAttachment: load)
+        let composer = EditorController(loadAttachment: load)
         composer?.identifier = "commentEditor"
-        for editor in [descriptionEditor, composer].compactMap({ $0 }) {
-            editor.onFocus = { [weak editor] focused in
-                if focused { activeEditor = editor } else if activeEditor === editor { activeEditor = nil }
+        for editor in [description, composer].compactMap({ $0 }) {
+            editor.onFocus = { [weak editor, weak session] focused in
+                guard let session else { return }
+                if focused { session.activeEditor = editor } else if session.activeEditor === editor { session.activeEditor = nil }
             }
         }
+        session.descriptionEditor = description
+        session.composer = composer
     }
 
     /// Puts the stored description in the editor. Content the editor cannot load stays

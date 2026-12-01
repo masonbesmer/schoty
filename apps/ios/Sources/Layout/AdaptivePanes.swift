@@ -56,7 +56,7 @@ struct AdaptivePanes<Primary: View, Secondary: View>: View {
 }
 
 /// Visible diagnostic used as Phase 0 posture evidence; accessible to VoiceOver and UI tests.
-private struct PostureBadge: View {
+struct PostureBadge: View {
     let posture: PostureModel
     let layout: PaneLayout
 

@@ -12,10 +12,12 @@ struct PostureObserver: UIViewRepresentable {
         view.model = model
         view.isUserInteractionEnabled = false
         if #available(iOS 27.1, *) {
-            let interaction = UIHingeInteraction { [weak model] _, update in
+            let interaction = UIHingeInteraction { [weak model, weak view] _, update in
                 guard let model else { return }
                 guard let hinge = update.hinge else {
-                    model.update(posture: .unknown, angle: nil)
+                    // A nil hinge also arrives when this view leaves its window; an
+                    // observer that SwiftUI is replacing must not overwrite the new one.
+                    if view?.window != nil { model.update(posture: .unknown, angle: nil) }
                     return
                 }
                 model.update(posture: Posture(hinge.status), angle: Double(hinge.angle))

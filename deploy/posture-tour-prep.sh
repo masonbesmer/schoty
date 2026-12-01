@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Prepares WorkspacePostureTourUITests for a physical device, whose test runner cannot
+# reach a LAN server: the Mac signs in to the fixture account, creates the tour issue
+# and mints a one-time native sign-in code. Prints TEST_RUNNER_ exports for xcodebuild.
+# Usage: deploy/posture-tour-prep.sh https://host.local:8443 [curl CA file]
+set -euo pipefail
+base="${1:?server URL}"
+ca=(); [ -n "${2:-}" ] && ca=(--cacert "$2")
+jar="$(mktemp)"; trap 'rm -f "$jar"' EXIT
+api() { curl -fsS "${ca[@]}" -b "$jar" -c "$jar" -H "Origin: $base" -H 'Content-Type: application/json' "$@"; }
+b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+
+api -o /dev/null --data '{"email":"simulator@example.test","password":"simulator fixture password"}' "$base/api/v1/auth/login"
+org="$(api "$base/api/v1/orgs" | jq -r '.items[0].id')"
+project="$(api "$base/api/v1/orgs/$org/projects" | jq -r '.items[] | select(.key=="START") | .id')"
+title="Fold $(openssl rand -hex 3)"
+key="$(api -H "Idempotency-Key: $(uuidgen)" --data "$(jq -n --arg p "$project" --arg t "$title" '{projectId:$p,title:$t}')" \
+    "$base/api/v1/orgs/$org/issues" | jq -r '.key')"
+verifier="$(openssl rand 32 | b64url)"
+challenge="$(printf %s "$verifier" | openssl dgst -sha256 -binary | b64url)"
+state="$(uuidgen)"
+redirect="$(api --data "$(jq -n --arg c "$challenge" --arg s "$state" \
+    '{clientId:"atlas-ios",redirectUri:"atlas://auth/callback",codeChallenge:$c,codeChallengeMethod:"S256",state:$s}')" \
+    "$base/api/v1/auth/authorize" | jq -r '.redirectTo')"
+code="$(printf %s "$redirect" | sed -n 's/.*[?&]code=\([^&]*\).*/\1/p')"
+printf 'export TEST_RUNNER_ATLAS_PRODUCT_URL=%q TEST_RUNNER_ATLAS_TOUR_CODE=%q TEST_RUNNER_ATLAS_TOUR_VERIFIER=%q TEST_RUNNER_ATLAS_TOUR_ISSUE=%q TEST_RUNNER_ATLAS_TOUR_TITLE=%q\n' \
+    "$base" "$code" "$verifier" "$key" "$title"
