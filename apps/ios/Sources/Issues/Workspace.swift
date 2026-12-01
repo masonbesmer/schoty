@@ -14,9 +14,11 @@ final class WorkspaceStore {
     /// The organization was removed from this account (ADR 0023 `permission_revoked`).
     private(set) var revoked = false
     private var types: [String: [ProjectIssueType]] = [:]
-    /// Unsaved work on the open issue. Kept here, not in the detail view, so a fold or
+    /// Unsaved work per open issue. Kept here, not in the detail view, so a fold or
     /// rotation that rebuilds the panes keeps the draft and the editors (ADR 0003).
-    @ObservationIgnored private var editSession: IssueEditSession?
+    /// Keyed by issue: while the selection changes, the outgoing and incoming detail views
+    /// are both alive, and a single slot made each discard the other's session.
+    @ObservationIgnored private var editSessions: [String: IssueEditSession] = [:]
     private var pendingRefresh: Task<Void, Never>?
     private let onSessionEnded: () -> Void
 
@@ -63,7 +65,7 @@ final class WorkspaceStore {
         revoked = true
         projects = []
         types = [:]
-        editSession = nil
+        editSessions = [:]
         changed()
         Task {
             do { _ = try await api.session.organizations() }
@@ -83,13 +85,18 @@ final class WorkspaceStore {
 
     func cachedTypes(_ project: String) -> [ProjectIssueType] { types[project] ?? [] }
 
-    /// The edit session for an issue. Opening another issue discards the previous one,
-    /// as selecting another issue always has.
+    /// The edit session for an issue. Reading never discards another issue's session.
     func editSession(_ reference: String) -> IssueEditSession {
-        if let editSession, editSession.reference == reference { return editSession }
+        if let session = editSessions[reference] { return session }
         let session = IssueEditSession(reference: reference)
-        editSession = session
+        editSessions[reference] = session
         return session
+    }
+
+    /// Selecting another issue discards the other issues' unsaved edits, as it always has;
+    /// going back to the list keeps them.
+    func keepEditSession(only reference: String) {
+        editSessions = editSessions.filter { $0.key == reference }
     }
 }
 
@@ -187,7 +194,13 @@ struct WorkspaceView: View {
             if ProcessInfo.processInfo.arguments.contains("-posture-badge") { PostureBadge(posture: posture, layout: layout) }
         }
         #endif
-        .onChange(of: issue) { if issue != nil { compactColumn = .detail } }
+        .onChange(of: issue) {
+            guard let issue else { return }
+            store.keepEditSession(only: issue)
+            compactColumn = .detail
+        }
+        // Another project, board or search starts without the previous issue open.
+        .onChange(of: section) { issue = nil }
         .onChange(of: store.projects) {
             // A project the account can no longer read leaves the screen.
             if case .project(let id) = section, store.project(id) == nil { section = nil }
@@ -218,13 +231,37 @@ struct WorkspaceView: View {
         .accessibilityIdentifier("workspaceStacked")
     }
 
-    private var split: some View {
-        NavigationSplitView(preferredCompactColumn: $compactColumn) {
-            sidebar
-        } content: {
-            content
-        } detail: {
-            detail
+    @ViewBuilder private var split: some View {
+        if case .board = section {
+            // A board gets the whole width; the selected issue opens beside it in an
+            // inspector (a sheet on the outer display) and closing it gives the width back.
+            NavigationSplitView(preferredCompactColumn: $compactColumn) {
+                sidebar
+            } detail: {
+                NavigationStack { content }
+                    .inspector(isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) {
+                        if let issue {
+                            NavigationStack {
+                                IssueDetailView(store: store, reference: issue, selection: $issue).id(issue)
+                                    .toolbar {
+                                        ToolbarItem(placement: .topBarLeading) {
+                                            Button("Close issue", systemImage: "xmark") { self.issue = nil }
+                                                .accessibilityIdentifier("closeIssue")
+                                        }
+                                    }
+                            }
+                            .inspectorColumnWidth(min: 320, ideal: 440, max: 640)
+                        }
+                    }
+            }
+        } else {
+            NavigationSplitView(preferredCompactColumn: $compactColumn) {
+                sidebar
+            } content: {
+                content
+            } detail: {
+                detail
+            }
         }
     }
 

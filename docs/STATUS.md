@@ -1,6 +1,6 @@
 # Implementation status
 
-P4-5 completes the Phase 4 build work. G4 (native iOS) is not passed: daily issue management on the physical Duo and the manual accessibility passes are still missing (see "G4 review"). P3-5 completes Phase 3. G3 (web MVP) passed locally. G1 passed on the product checkpoint, including physical Duo sign-in over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub integration evidence. See `docs/HANDOFF.md` for Phase 4.
+Phase 4 is complete: G4 (native iOS) passed on the physical iPhone Duo (see "G4 device session"). iOS 26 itself and iPhone Mirroring/resizing remain unverified. P3-5 completes Phase 3. G3 (web MVP) passed locally. G1 passed on the product checkpoint, including physical Duo sign-in over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub integration evidence. See `docs/HANDOFF.md` for Phase 4.
 
 | Gate | State | Evidence |
 |---|---|---|
@@ -8,7 +8,7 @@ P4-5 completes the Phase 4 build work. G4 (native iOS) is not passed: daily issu
 | G1 infrastructure and identity | Passed | Fresh setup, invitation, isolation, generated API, and LAN-only operation verified. Physical Duo password and passkey sign-in passed. See `docs/evidence/g1/`. |
 | G2 issue domain | Passed locally | PostgreSQL integration covers the issue lifecycle, typed fields, hierarchy, workflows, collaboration, and authorized search, listing, and saved views across private projects. |
 | G3 web | Passed locally | Browser journeys on a real database cover create, move, edit, search, and restore; administration with a custom workflow configured without SQL reaching the board; two browsers converging in real time with revocation; and zero axe WCAG 2.2 AA violations on core screens in both themes. Open: manual screen-reader pass and visual regression baselines (ADR 0024). |
-| G4 native iOS | Blocked on device evidence | Mac build and simulator tests pass (iPhone Duo iOS 27.2: 36 passed, 0 failed). Daily issue flows pass against a real server on the simulator only. Physical Duo signing, install, sign-in and the fold tour passed. Missing: daily flows on the physical Duo, VoiceOver and large Dynamic Type on folded layouts, outer-display landscape, Save hidden behind the keyboard on the compact display, and an iOS 26 runtime run (iOS 27.0 stood in). See "G4 review". |
+| G4 native iOS | Passed | Mac build and simulator tests pass (iPhone Duo iOS 27.2: 36 passed, 0 failed). On the physical Duo (iOS 27.3) the operator created, edited, described, commented on, moved on a board, and searched an issue; the server records confirm each change. Fold tour, outer-display landscape, large Dynamic Type, and VoiceOver board moves passed on hardware. Open, not G4 blockers: an iOS 26 runtime run (iOS 27.0 stood in, M14) and iPhone Mirroring/resizing (M15). See "G4 device session". |
 | G5 MVP | Not started | — |
 
 For every task add: ID, date, agent, commit, commands + exit codes, tests, ADR changes, blockers, next task. Keep secrets and identifying device information out of this file.
@@ -409,4 +409,25 @@ Missing, so G4 stays open:
 Also open, but not G4 blockers: iPhone Mirroring and resizing (M15), the photo and file pickers have no UI test (P4-3), the flaky `AccountsTests.revokedSessionClearsContentAndOnlyThatAccount` (P4-3), and a reconnect against a real server (P4-4).
 
 Next: a device session with the operator for items 1 to 4, then this review again.
+
+### G4 device session — physical Duo daily use (2026-12-01, Claude Code)
+
+Setup: disposable PostgreSQL in Docker on loopback and the native `atlas` binary serving the trusted LAN HTTPS certificate (G1). A fixture account and a "Daily board" were created through the API. The Debug build was signed with the operator's team, passed `codesign --verify --strict`, and was installed and launched with `devicectl`. A one-time sign-in code minted by `deploy/posture-tour-prep.sh` (with the CA argument) signed it in. The operator used the phone; I checked every change on the server.
+
+Bugs found on the device and fixed (each fix verified on the simulator, then reinstalled on the Duo):
+1. **Second issue stuck on "Loading issue…" (outer display).** Open an issue, go back, open another: SwiftUI reported the new detail as gone right after it appeared and cancelled its `.task`, so the load never finished and nothing retried. The detail now starts its load from `onChange(of: revision, initial: true)` in an unstructured task. Log evidence on the simulator: `load error START-2 cancelled=1` before the fix.
+2. **Issues stuck when switching from search (unfolded).** One edit-session slot in `WorkspaceStore`: while the selection changed, the outgoing and incoming detail views each replaced the other's session, so the loaded issue landed in a discarded session. Both loads returned 200 on the server and the screen still showed the spinner. Sessions are now kept per issue, and selecting an issue prunes the others (going back to the list keeps the draft, as before).
+3. **Board shared the unfolded screen with the previous issue.** At the operator's request a board now gets the whole width; a tapped card opens in an inspector beside it with a close button (a sheet on a compact width), and changing section clears the open issue (ADR 0003).
+
+Regression tests: `IssueWorkflowUITests` now goes back to the list and opens a second issue, then opens issue B and issue A again from search. Each new step failed before its fix ("second issue did not load", "START-21 did not load") and passes after it. The child issue's title now contains the parent's unique title so search finds it (the search API does not match "Child of START-17").
+
+Device results (iPhone Duo, iOS 27.3), operator-reported:
+- Daily flows on the outer display, then unfolded: quick add, open, edit title and priority, Save, description, comment, board move to In progress (drag), search. Save stayed visible with the description keyboard up, so the P4-5 XCUITest observation does not reproduce by hand. Server records for START-3: title "Duo daily 1 edited", priority high, description "Typed on the Duo", one comment "Duo comment", status In progress (version 5; activity: created, two updates, comment, two transitions). A second issue with the original title, START-6, came from a repeated quick add.
+- After the fixes: search A → B → A loads every time. A board fills the unfolded screen, a card opens beside it, and ✕ gives the width back.
+- Outer-display landscape, the largest accessibility text size on the closed, unfolded and stacked layouts (text readable, Save reachable), and VoiceOver moving a board card with the "Move to In progress" action: all passed. These ran on the build before the board-layout change (3), which only changes the unfolded board screen.
+- Not recorded: device screenshots of this session (only operator reports and server records).
+
+Commands: `ATLAS_AUTH_PORT=18082 make test-ios-product` exited 0 after all three fixes: XcodeGen regen clean, unsigned device build, iPhone Duo simulator (iOS 27.2) 36 passed, 0 failed, 3 opt-in hardware tests skipped, web round trip 3/3. The single-test runs above used `xcodebuild test -only-testing:AtlasUITests/IssueWorkflowUITests` against a disposable local server. No server, OpenAPI, or web changes, so `check-generated`, `test-integration`, `test-e2e`, and `compose-smoke` were not rerun.
+
+**G4: passed.** The Xcode project builds and tests on the Mac, the app performs daily issue management on the physical Duo with server-confirmed results, and development signing and install on the Duo are verified. Still open (not G4 gates): an iOS 26 runtime run (M14; iOS 27.0 stood in, download not approved), iPhone Mirroring/resizing (M15), photo/file pickers without a UI test, the flaky `AccountsTests.revokedSessionClearsContentAndOnlyThatAccount`, and a reconnect against a real server. Next: Phase 5.
 

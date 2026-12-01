@@ -81,7 +81,10 @@ struct IssueDetailView: View {
         }
         .navigationTitle(issue?.key ?? "Issue")
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: store.revision) { await load() }
+        // Not `.task`: on a compact split view SwiftUI can report this view gone right after
+        // it appears (opening a second issue from the list) while it stays on screen, which
+        // cancelled the load and left the spinner up. An unstructured task always finishes.
+        .onChange(of: store.revision, initial: true) { Task { await load() } }
         .onChange(of: issue?.id, initial: true) { old, new in
             if let new { store.stream.watch(new) } else if let old { store.stream.unwatch(old) }
         }

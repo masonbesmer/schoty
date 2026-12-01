@@ -72,16 +72,26 @@ final class IssueWorkflowUITests: XCTestCase {
         let childTitle = textInput("createTitle", in: app)
         XCTAssertTrue(childTitle.waitForExistence(timeout: 5))
         childTitle.tap()
-        childTitle.typeText("Child of \(key)")
+        childTitle.typeText("Child of \(title)")
         app.buttons["createIssue"].tap()
         let parentID = try XCTUnwrap(issue["id"] as? String)
         try await eventually { try await !server.children(org, issue: parentID).isEmpty }
         let children = try await server.children(org, issue: parentID)
-        XCTAssertEqual(children.map { $0["title"] as? String }, ["Child of \(key)"])
+        XCTAssertEqual(children.map { $0["title"] as? String }, ["Child of \(title)"])
         let childKey = try XCTUnwrap(children.first?["key"] as? String)
         let childRow = app.buttons["child-\(childKey)"]
         reveal(childRow, in: app)
         XCTAssertTrue(childRow.waitForExistence(timeout: 10), "child not shown under parent")
+
+        // Back to the list, then open a second issue: it used to hang on "Loading issue…"
+        // because SwiftUI cancelled the detail's load task (found on the physical Duo).
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        let childListRow = app.descendants(matching: .any)["issue-\(childKey)"]
+        reveal(childListRow, in: app)
+        XCTAssertTrue(childListRow.waitForExistence(timeout: 10), "child not listed")
+        childListRow.tap()
+        XCTAssertTrue(app.navigationBars[childKey].waitForExistence(timeout: 10), "second issue did not load")
 
         // Board: move the card with the visible control.
         backToRoot(app)
@@ -123,6 +133,23 @@ final class IssueWorkflowUITests: XCTestCase {
         XCTAssertTrue(result.waitForExistence(timeout: 10), "search did not find the issue")
         result.tap()
         XCTAssertTrue(app.staticTexts["issueStatus"].waitForExistence(timeout: 10) || app.otherElements["issueStatus"].exists)
+
+        // A → B → A from search: each detail must load. The outgoing and incoming details
+        // used to discard each other's edit session and hang on "Loading issue…".
+        for (term, target) in [("Child of \(title)", childKey), (edited, key)] {
+            if !search.exists {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5))
+                    .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+            }
+            XCTAssertTrue(search.waitForExistence(timeout: 5))
+            search.tap()
+            if search.buttons["Clear text"].exists { search.buttons["Clear text"].tap() }
+            search.typeText(term)
+            let hit = app.buttons["result-\(target)"]
+            XCTAssertTrue(hit.waitForExistence(timeout: 10), "search did not find \(target)")
+            hit.tap()
+            XCTAssertTrue(app.navigationBars[target].waitForExistence(timeout: 10), "\(target) did not load")
+        }
     }
 
 }
