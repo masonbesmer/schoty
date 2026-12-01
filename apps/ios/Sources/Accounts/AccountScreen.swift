@@ -106,6 +106,15 @@ final class AccountScreenModel {
         }
     }
 
+    /// The server ended `ended` (seen by the event stream or a feature model): clear
+    /// the workspace and offer a fresh sign-in, as for any other `signInRequired`.
+    func sessionEnded(_ ended: APISession) {
+        guard session === ended else { return }
+        self.ended = active
+        clearSelection()
+        Task { await restore() }
+    }
+
     func reload() {
         if let organization, session != nil { selectOrganization(organization) }
         else if let active { select(active) }

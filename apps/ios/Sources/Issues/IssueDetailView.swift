@@ -26,7 +26,7 @@ struct IssueDraft: Equatable {
         if startDate != base.startDate { patch.startDate = .init(value: startDate) }
         if dueDate != base.dueDate { patch.dueDate = .init(value: dueDate) }
         if !fields.isEmpty { patch.customFields = fieldChanges(fields) }
-        if let description { patch.description = description }
+        if let description, description != base.description { patch.description = description }
         return patch == Components.Schemas.IssuePatch() ? nil : patch
     }
 }
@@ -68,12 +68,22 @@ struct IssueDetailView: View {
     var body: some View {
         Group {
             if let issue, draft != nil { form(issue) }
-            else if let loadError { ContentUnavailableView("Issue unavailable", systemImage: "exclamationmark.triangle", description: Text(loadError)) }
+            else if let loadError {
+                ContentUnavailableView {
+                    Label("Issue unavailable", systemImage: "exclamationmark.triangle")
+                } description: { Text(loadError) } actions: {
+                    Button("Try again") { Task { await load() } }.accessibilityIdentifier("retryIssue")
+                }
+            }
             else { ProgressView("Loading issue…") }
         }
         .navigationTitle(issue?.key ?? "Issue")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: store.revision) { await load() }
+        .onChange(of: issue?.id, initial: true) { old, new in
+            if let new { store.stream.watch(new) } else if let old { store.stream.unwatch(old) }
+        }
+        .onDisappear { if let id = issue?.id { store.stream.unwatch(id) } }
     }
 
     private var draftBinding: Binding<IssueDraft> {
@@ -84,7 +94,41 @@ struct IssueDetailView: View {
         let config = types.config(issue._type)
         let current = Dictionary((issue.customFields ?? []).compactMap { item in item.value.map { (item.fieldId, $0) } }) { a, _ in a }
         let changes = draft?.patch(from: issue)
+        let others = store.stream.viewers(of: issue.id, except: store.userID)
         return Form {
+            if store.stream.status == .offline {
+                Section {
+                    Label("Offline. Reconnecting… Changes from others appear when the connection returns. Unsaved edits stay on this device until you save or discard them.",
+                          systemImage: "wifi.slash")
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("offlineNotice")
+                }
+            }
+            if !others.isEmpty {
+                Section {
+                    Label("Also viewing: \(others.map(\.displayName).joined(separator: ", "))", systemImage: "eye")
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("presence")
+                }
+            }
+            if newer && conflictVersion == nil {
+                Section {
+                    Label("Someone else updated this issue while you were editing. Saving will ask you to review the change.",
+                          systemImage: "info.circle")
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("remoteUpdate")
+                    Button("Discard my edits and load the update") { reloadDiscarding() }
+                }
+            }
+            if let conflictVersion {
+                Section {
+                    Label("Someone else changed this issue. Your edits are still here.", systemImage: "exclamationmark.arrow.triangle.2.circlepath")
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("conflict")
+                    Button("Save my edits over theirs") { save(version: conflictVersion) }
+                    Button("Discard my edits", role: .destructive) { reloadDiscarding() }
+                }
+            }
             Section {
                 LabeledContent("Project", value: store.project(issue.projectId)?.name ?? "—")
                 LabeledContent("Type", value: types.typeName(issue._type))
@@ -107,24 +151,11 @@ struct IssueDetailView: View {
                 if let descriptionEditor { EditorField(controller: descriptionEditor, label: "Description") }
                 else { Text("The editor is unavailable.").foregroundStyle(.secondary) }
             }
-            if newer && conflictVersion == nil {
-                Section {
-                    Label("Someone else updated this issue while you were editing. Saving will ask you to review the change.",
-                          systemImage: "info.circle")
-                    Button("Discard my edits and load the update") { reloadDiscarding() }
-                }
-            }
-            if let conflictVersion {
-                Section {
-                    Label("Someone else changed this issue. Your edits are still here.", systemImage: "exclamationmark.arrow.triangle.2.circlepath")
-                        .accessibilityIdentifier("conflict")
-                    Button("Save my edits over theirs") { save(version: conflictVersion) }
-                    Button("Discard my edits", role: .destructive) { reloadDiscarding() }
-                }
-            }
             if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
             if changes != nil {
-                Section { Button("Discard edits", role: .destructive) { draft = IssueDraft(issue); show(issue) } }
+                Section("Unsaved changes") {
+                    Button("Discard edits", role: .destructive) { draft = IssueDraft(issue); show(issue) }
+                }
             }
             hierarchySection(issue)
             AttachmentsSection(store: store, issue: issue) { insertImage($0) }
@@ -212,9 +243,10 @@ struct IssueDetailView: View {
             (transitions, children, parent) = try await (page, kids, up)
             // A newer version replaces a clean draft, never an edited one: the edited draft
             // keeps its base version, so saving it reports the conflict instead of overwriting.
-            if let base = issue, base.version < loaded.version, draft?.patch(from: base) != nil {
-                newer = true
-            } else {
+            // A reload of the same version (another issue changed) leaves the screen alone.
+            if let base = issue, draft?.patch(from: base) != nil {
+                if base.version < loaded.version { newer = true }
+            } else if issue?.version != loaded.version || draft == nil {
                 issue = loaded
                 draft = IssueDraft(loaded)
                 newer = false
@@ -222,6 +254,11 @@ struct IssueDetailView: View {
                 show(loaded)
             }
             loadError = nil
+        } catch let problem as APIProblem where problem.status == 404 || problem.status == 403 {
+            // Access was lost (or the issue was trashed): nothing of it stays on screen.
+            issue = nil
+            draft = nil
+            loadError = describe(problem)
         } catch {
             if !Task.isCancelled { loadError = describe(error) }
         }

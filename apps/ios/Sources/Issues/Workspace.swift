@@ -7,17 +7,66 @@ import SwiftUI
 @MainActor @Observable
 final class WorkspaceStore {
     let api: IssueAPI
-    let projects: [ProductProject]
-    /// Bumped after every mutation; lists and boards reload when it changes.
+    let stream: EventStream
+    private(set) var projects: [ProductProject]
+    /// Bumped after every mutation and remote change; screens reload when it changes.
     private(set) var revision = 0
+    /// The organization was removed from this account (ADR 0023 `permission_revoked`).
+    private(set) var revoked = false
     private var types: [String: [ProjectIssueType]] = [:]
+    private var pendingRefresh: Task<Void, Never>?
+    private let onSessionEnded: () -> Void
 
-    init(api: IssueAPI, projects: [ProductProject]) {
+    init(api: IssueAPI, projects: [ProductProject], onSessionEnded: @escaping () -> Void = {}) {
         self.api = api
         self.projects = projects
+        self.onSessionEnded = onSessionEnded
+        let session = api.session
+        stream = EventStream(org: api.org) { try await WebSocketConnection.open(session) }
+        stream.onRefetch = { [weak self] in self?.remoteChange() }
+        stream.onAccessChanged = { [weak self] in self?.accessChanged() }
+        stream.onRevoked = { [weak self] in self?.revoke() }
+        stream.onSignInRequired = onSessionEnded
     }
 
     func changed() { revision += 1 }
+
+    /// The current account's user, to leave out of presence.
+    var userID: String { api.session.account.userID }
+
+    /// Coalesces a burst of remote events into one reload.
+    private func remoteChange() {
+        guard pendingRefresh == nil else { return }
+        pendingRefresh = Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            pendingRefresh = nil
+            changed()
+        }
+    }
+
+    private func accessChanged() {
+        types = [:]
+        Task {
+            do { projects = try await api.session.projects(org: api.org) }
+            catch AccountError.signInRequired { onSessionEnded() }
+            catch {}
+            changed()
+        }
+    }
+
+    /// Clears everything from the organization. If the session itself ended, the
+    /// account screen takes over with its sign-in prompt.
+    private func revoke() {
+        revoked = true
+        projects = []
+        types = [:]
+        changed()
+        Task {
+            do { _ = try await api.session.organizations() }
+            catch AccountError.signInRequired { onSessionEnded() }
+            catch {}
+        }
+    }
 
     func project(_ id: String) -> ProductProject? { projects.first { $0.id == id } }
 
@@ -66,6 +115,26 @@ struct WorkspaceView: View {
     @State private var compactColumn = NavigationSplitViewColumn.sidebar
 
     var body: some View {
+        Group {
+            if store.revoked {
+                ContentUnavailableView {
+                    Label("Access removed", systemImage: "lock")
+                } description: {
+                    Text("You no longer have access to \(organization.name). Its content was cleared from this device.")
+                } actions: {
+                    Button("Accounts", action: onAccounts)
+                }
+                .accessibilityIdentifier("workspaceRevoked")
+            } else {
+                workspace
+            }
+        }
+        // The stream lives as long as this workspace; switching sessions or
+        // organizations replaces the view and cancels it.
+        .task { await store.stream.run() }
+    }
+
+    private var workspace: some View {
         NavigationSplitView(preferredCompactColumn: $compactColumn) {
             List(selection: $section) {
                 Section("Projects") {
@@ -86,6 +155,7 @@ struct WorkspaceView: View {
                 }
                 NavigationLink(value: WorkspaceSection.search) { Label("Search", systemImage: "magnifyingglass") }
                     .accessibilityIdentifier("searchSection")
+                Section { StreamStatusLabel(status: store.stream.status) }
             }
             .navigationTitle(organization.name)
             .toolbar {
@@ -110,5 +180,28 @@ struct WorkspaceView: View {
             }
         }
         .onChange(of: issue) { if issue != nil { compactColumn = .detail } }
+        .onChange(of: store.projects) {
+            // A project the account can no longer read leaves the screen.
+            if case .project(let id) = section, store.project(id) == nil { section = nil }
+        }
+    }
+}
+
+struct StreamStatusLabel: View {
+    let status: EventStream.Status
+
+    var body: some View {
+        let (text, symbol, color): (String, String, Color) = switch status {
+        case .connecting: ("Connecting…", "circle.dotted", .secondary)
+        case .live: ("Live", "dot.radiowaves.left.and.right", .green)
+        case .offline: ("Offline. Reconnecting…", "wifi.slash", .orange)
+        case .revoked: ("Access changed", "lock", .red)
+        case .ended: ("Signed out", "person.crop.circle.badge.xmark", .red)
+        }
+        Label { Text(text) } icon: { Image(systemName: symbol).foregroundStyle(color) }
+            .font(.footnote)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Real-time updates: \(text)")
+            .accessibilityIdentifier("streamStatus")
     }
 }

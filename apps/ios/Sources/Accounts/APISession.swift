@@ -10,12 +10,14 @@ import Synchronization
 /// switch never delivers the previous account's data.
 final class APISession: Sendable {
     let account: AccountKey
+    private let accounts: Accounts
     private let client: Client
     private let closed: Closed
 
     init(account: AccountKey, accounts: Accounts, transport: any ClientTransport) {
         let closed = Closed()
         self.account = account
+        self.accounts = accounts
         self.closed = closed
         client = Client.atlas(serverURL: account.server, transport: transport,
                               middlewares: [SessionBearer(account: account, accounts: accounts, closed: closed)])
@@ -23,6 +25,29 @@ final class APISession: Sendable {
 
     var isClosed: Bool { closed.value }
     func close() { closed.set() }
+
+    /// Runs `handler` once when the session closes (at once if it already has).
+    /// Returns an ID for `removeCloseHandler`.
+    @discardableResult func onClose(_ handler: @escaping @Sendable () -> Void) -> UUID { closed.add(handler) }
+    func removeCloseHandler(_ id: UUID) { closed.remove(id) }
+
+    /// The event stream handshake (ADR 0023) for this account's server, with the bearer
+    /// in the header, never in the URL. Returns the token so a 401 can discard it.
+    func eventRequest() async throws -> (URLRequest, token: String) {
+        if closed.value { throw CancellationError() }
+        guard var url = URLComponents(url: account.server.appending(path: "events"), resolvingAgainstBaseURL: false)
+        else { throw AccountError.differentInstance }
+        url.scheme = url.scheme == "https" ? "wss" : "ws"
+        guard let address = url.url else { throw AccountError.differentInstance }
+        let token = try await accounts.bearer(for: account)
+        if closed.value { throw CancellationError() }
+        var request = URLRequest(url: address)
+        request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        return (request, token)
+    }
+
+    /// Drops a token the server refused, so the next handshake refreshes it.
+    func rejected(_ token: String) async { await accounts.discard(token, for: account) }
 
     /// Runs generated operations. Errors the session raises (`signInRequired`,
     /// `differentInstance`, `CancellationError` after close) surface as themselves
@@ -66,9 +91,29 @@ final class APISession: Sendable {
 }
 
 final class Closed: Sendable {
-    private let state = Mutex(false)
-    var value: Bool { state.withLock { $0 } }
-    func set() { state.withLock { $0 = true } }
+    private struct State { var closed = false; var handlers: [UUID: @Sendable () -> Void] = [:] }
+    private let state = Mutex(State())
+    var value: Bool { state.withLock { $0.closed } }
+
+    func set() {
+        let handlers = state.withLock { state in
+            defer { state.closed = true; state.handlers = [:] }
+            return state.closed ? [] : Array(state.handlers.values)
+        }
+        for handler in handlers { handler() }
+    }
+
+    func add(_ handler: @escaping @Sendable () -> Void) -> UUID {
+        let id = UUID()
+        let closed = state.withLock { state in
+            if !state.closed { state.handlers[id] = handler }
+            return state.closed
+        }
+        if closed { handler() }
+        return id
+    }
+
+    func remove(_ id: UUID) { _ = state.withLock { $0.handlers.removeValue(forKey: id) } }
 }
 
 struct SessionBearer: ClientMiddleware {

@@ -26,6 +26,15 @@ describe("round trip", () => {
     expect(fromEditorContent(editor.getJSON())).toEqual(doc);
   });
 
+  it("reports no change for loading a document or toggling editable", () => {
+    const changes: RichTextDoc[] = [];
+    editor = createAtlasEditor({ onChange: (doc) => changes.push(doc) });
+    expect(call(editor, { v: 1, id: "a", cmd: "setDocument", doc: rich }).ok).toBe(true);
+    expect(call(editor, { v: 1, id: "b", cmd: "setEditable", editable: false }).ok).toBe(true);
+    expect(call(editor, { v: 1, id: "c", cmd: "setEditable", editable: true }).ok).toBe(true);
+    expect(changes).toEqual([]);
+  });
+
   it("round-trips through the bridge (setDocument → getDocument)", () => {
     editor = createAtlasEditor();
     expect(call(editor, { v: 1, id: "a", cmd: "setDocument", doc: rich }).ok).toBe(true);

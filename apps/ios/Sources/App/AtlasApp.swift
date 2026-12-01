@@ -22,7 +22,9 @@ struct AtlasRoot: View {
     var body: some View {
         Group {
             if let session = model.session, let organization = model.organization, !model.busy {
-                WorkspaceView(store: WorkspaceStore(api: IssueAPI(session: session, org: organization.id), projects: model.projects),
+                WorkspaceView(store: WorkspaceStore(api: IssueAPI(session: session, org: organization.id), projects: model.projects) {
+                                  model.sessionEnded(session)
+                              },
                               organization: organization) { showingAccounts = true }
                     // A new session or organization starts from an empty store.
                     .id("\(ObjectIdentifier(session))-\(organization.id)")

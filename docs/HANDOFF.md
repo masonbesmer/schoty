@@ -1,4 +1,4 @@
-# Agent handoff — P4-3 native editor, comments, attachments (2026-12-01)
+# Agent handoff — P4-4 native real-time stream (2026-12-01)
 
 You are picking up the Atlas build as lead implementation agent. This file tells you where things stand, how to verify it, how the code is organised, and exactly what to do next. It does not replace the spec: `AGENTS.md` and `docs/00`–`12` are authoritative, `docs/STATUS.md` is the evidence ledger, `docs/adr/` records every decision taken so far.
 
@@ -6,12 +6,12 @@ You are picking up the Atlas build as lead implementation agent. This file tells
 1. `AGENTS.md` — operating rules (no fabricated results, no push/sign/publish without operator authorization, ADR for security/schema/contract changes).
 2. This file.
 3. `docs/STATUS.md` — task log with commands and outcomes; G0 evaluation table.
-4. `docs/adr/0001`–`0027` — project decisions and compatibility pins.
+4. `docs/adr/0001`–`0028` — project decisions and compatibility pins.
 5. `docs/10-implementation.md` (Phase 3) and `docs/11-acceptance.md` (M01–M20).
 6. For Phase 4, read `docs/07-ios.md`, ADRs 0003, 0005, 0007, 0013, and 0023, and acceptance M14 and M15.
 
 ## 2. Where things stand
-- `main` holds all completed work through P4-3. Each task gets its own branch from `main` (for example `p3-4-realtime`) and is merged back into `main` locally when its gates pass. The private GitHub repository is `masonbesmer/atlas`.
+- `main` holds all completed work through P4-4. Each task gets its own branch from `main` (for example `p3-4-realtime`) and is merged back into `main` locally when its gates pass. The private GitHub repository is `masonbesmer/atlas`.
 - Phases done: Phase 0 proofs (with blockers below), **Phase 1** infrastructure and identity, **Phase 2** issue domain, and **Phase 3** web MVP (G3 passed locally).
 - G0 is blocked on a real OIDC provider and live GitHub integration evidence. G1 passed with product password and passkey sign-in on the physical Duo over trusted LAN HTTPS. G2 passed the local PostgreSQL issue and authorization tests. See `docs/STATUS.md` and `docs/evidence/g1/README.md`.
 
@@ -32,7 +32,7 @@ You are picking up the Atlas build as lead implementation agent. This file tells
 | iOS sign-in against product server | PKCE, Keychain, refresh, per-account `APISession`, switching, revocation prompt, two-instance test | P1-5, P4-1, ADR 0025 |
 | Authorized search, issue listing, and saved views | Search over readable projects, typed filters and sorting, and personal or shared views | ADR 0019, STATUS P2-6 |
 | Web UX and accessibility | Themes, resizable panes, mobile menu, command palette, axe WCAG AA checks, keyboard and 200% text tests | ADR 0024, STATUS P3-5 |
-| Real-time events and presence | WebSocket `/api/v1/events`, sealed resume cursors, access-change resync, revocation, issue presence, web stream client | ADR 0023, STATUS P3-4 |
+| Real-time events and presence | WebSocket `/api/v1/events`, sealed resume cursors, access-change resync, revocation, issue presence, web and iOS stream clients | ADRs 0023 and 0028, STATUS P3-4/P4-4 |
 | Board columns, ranks, and moves | Status columns per view, multi-project mappings with defaults, per-column ranks, atomic transition and rank moves, publication remapping | ADR 0020, STATUS P3-1 |
 
 ## 3. Verify the checkpoint (run before changing anything)
@@ -147,7 +147,10 @@ Open web gaps (track them, do not drop): manual screen-reader pass (VoiceOver/NV
 ### P4-3 checkpoint
 `IssueDetailView` owns two `EditorController`s per opened issue (description, comment composer), created in `load()`. The description edit lives in `IssueDraft.description` and saves with the issue. `EditorToolbar` sits above the keyboard for the focused editor (bridge `focus` event). `CommentsSection` and `AttachmentsSection` use `CollaborationAPI.swift`. Attachment images are served by `AttachmentSchemeHandler` through the session. `CollaborationUITests` plus `packages/editor/test/roundtrip.test.ts` (run by `make test-ios-product`) prove the web↔iOS round trip. See [ADR 0027](adr/0027-native-editor-comments-attachments.md).
 
-Continue with P4-4. It must implement the ADR 0023 event protocol with the bearer header and close its stream with the session.
+### P4-4 checkpoint
+`WorkspaceStore.stream` (`EventStream`) runs for the life of `WorkspaceView` and closes with the `APISession` (`onClose`). Events bump `store.revision`; screens reload canonical state. `IssueDetailView` keeps edited drafts across reloads, shows remote-update and conflict notices at the top, and announces presence through `store.stream.watch`. `RealtimeUITests` is the two-user E2E (the runner invites "Realtime Peer"). The editor bridge's `setEditable` no longer emits a change. See [ADR 0028](adr/0028-native-event-stream.md).
+
+Continue with P4-5 (Duo layouts, rotation, partial fold, physical device check; needs fresh operator authorization to sign and install).
 
 ## 7. Open blockers and operator decisions
 | Item | Blocks | What is needed |

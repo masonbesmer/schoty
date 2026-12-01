@@ -41,7 +41,11 @@ struct BoardView: View {
                                            description: Text("Add columns to this board on the web."))
                 } else { columns(board) }
             } else if let error {
-                ContentUnavailableView("Board unavailable", systemImage: "exclamationmark.triangle", description: Text(error))
+                ContentUnavailableView {
+                    Label("Board unavailable", systemImage: "exclamationmark.triangle")
+                } description: { Text(error) } actions: {
+                    Button("Try again") { Task { await load() } }.accessibilityIdentifier("retryBoard")
+                }
             } else { ProgressView("Loading board…") }
         }
         .navigationTitle(view.name)

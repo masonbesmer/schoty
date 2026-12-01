@@ -61,7 +61,7 @@ export function handleBridgeRequest(editor: Editor, raw: unknown): string {
         editor.commands.focus();
         break;
       case "setEditable":
-        editor.setEditable(req.editable);
+        editor.setEditable(req.editable, false); // not a user edit: no change event
         break;
       case "format":
         applyFormat(editor, req.format);

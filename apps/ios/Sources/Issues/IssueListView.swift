@@ -63,7 +63,12 @@ struct IssueListView: View {
                         .accessibilityIdentifier("quickAddButton")
                 }
             }
-            if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
+            if let error {
+                Section {
+                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                    Button("Try again") { Task { await load(more: false) } }.accessibilityIdentifier("retryIssues")
+                }
+            }
             Section {
                 ForEach(items, id: \.key) { issue in
                     IssueRow(issue: issue, types: store.cachedTypes(project.id)).tag(issue.key)
