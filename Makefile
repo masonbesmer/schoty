@@ -61,7 +61,7 @@ TEST_COMPOSE := docker compose -p atlas-test -f deploy/compose.test.yaml
 test-integration:
 	$(TEST_COMPOSE) up -d --wait
 	cd $(SERVER) && ATLAS_TEST_DATABASE_URL='postgres://atlas_test:atlas-test-only@127.0.0.1:55432/atlas_test?sslmode=disable' \
-	  go test -tags integration -count=1 -v ./... 2>&1 | tee ../../.build/test-integration.log; \
+	  ATLAS_TEST_S3_ENDPOINT=http://127.0.0.1:57070 go test -tags integration -count=1 -v ./... 2>&1 | tee ../../.build/test-integration.log; \
 	  status=$${PIPESTATUS[0]}; cd ../.. && $(TEST_COMPOSE) down; exit $$status
 
 test-e2e:
@@ -91,6 +91,6 @@ compose-smoke:
 	./deploy/compose-smoke.sh
 
 test-restore:
-	@echo "test-restore: not implemented yet (P5-3)" >&2; exit 1
+	./deploy/restore-drill.sh
 
 verify: check-generated lint test-unit test-contract test-integration test-e2e test-ios build

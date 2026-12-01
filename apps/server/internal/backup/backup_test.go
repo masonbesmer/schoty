@@ -1,0 +1,75 @@
+package backup
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+func TestEntryNamesRejectAnythingUnwritten(t *testing.T) {
+	org, id := uuid.New(), uuid.New()
+	if _, o, i, ok := parseEntry(fileEntry(org, id)); !ok || o != org || i != id {
+		t.Fatal("own file entry rejected")
+	}
+	if table, _, _, ok := parseEntry(tableEntry("issue_comments")); !ok || table != "issue_comments" {
+		t.Fatal("own table entry rejected")
+	}
+	for _, name := range []string{
+		"files/../../etc/passwd", "files/" + org.String() + "/../" + id.String() + ".blob",
+		"files/" + org.String() + "/" + id.String() + ".blob/x", "files/" + org.String() + "/" + id.String(),
+		"files/" + org.String() + "/" + uuid.New().String()[:35] + "X.blob", "files/" + org.String() + "x/" + id.String() + ".blob",
+		"/files/" + org.String() + "/" + id.String() + ".blob", "db/../x.copy", "db/Users.copy", "db/a;drop.copy", "other.txt",
+		"files/" + "urn:uuid:" + org.String() + "/" + id.String() + ".blob",
+	} {
+		if _, _, _, ok := parseEntry(name); ok {
+			t.Errorf("accepted %q", name)
+		}
+	}
+}
+
+func TestPruneKeepsDailyAndWeekly(t *testing.T) {
+	start := time.Date(2026, 12, 1, 2, 0, 0, 0, time.UTC) // Tuesday
+	var names []string
+	for d := range 40 {
+		names = append(names, ArchiveName(start.AddDate(0, 0, -d), d%2 == 0))
+	}
+	extra := ArchiveName(start.Add(-time.Hour), false) // earlier run on the newest day
+	names = append(names, extra, "notes.txt")
+	drop := prune(names, names[0], 7, 4)
+	keep := map[string]bool{}
+	for _, n := range names {
+		if !slices.Contains(drop, n) {
+			keep[n] = true
+		}
+	}
+	// 7 newest days (Nov 25 - Dec 1) span ISO weeks 49 and 48; weeks 47 and 46 add
+	// their newest archives (Nov 22, Nov 15). Unrecognized names are never touched.
+	if len(keep) != 7+2+1 || !keep["notes.txt"] || keep[extra] || !keep[ArchiveName(start.AddDate(0, 0, -9), false)] || !keep[ArchiveName(start.AddDate(0, 0, -16), true)] {
+		t.Fatalf("kept %d: %v", len(keep), keep)
+	}
+	for d := range 7 {
+		if !keep[ArchiveName(start.AddDate(0, 0, -d), d%2 == 0)] {
+			t.Fatalf("day %d pruned", d)
+		}
+	}
+	if slices.Contains(prune([]string{extra, names[0]}, extra, 1, 1), extra) {
+		t.Fatal("the archive just published must never be pruned")
+	}
+}
+
+func TestDailySchedule(t *testing.T) {
+	d := Daily{Hour: 2, Minute: 30}
+	at := func(s string) time.Time { v, _ := time.Parse(time.RFC3339, s); return v }
+	for now, want := range map[string]string{
+		"2026-12-01T01:00:00Z":      "2026-12-01T02:30:00Z",
+		"2026-12-01T02:30:00Z":      "2026-12-02T02:30:00Z",
+		"2026-12-31T23:59:00Z":      "2027-01-01T02:30:00Z",
+		"2026-12-01T03:00:00+02:00": "2026-12-01T02:30:00Z",
+	} {
+		if got := d.Next(at(now)); !got.Equal(at(want)) {
+			t.Errorf("Next(%s) = %s, want %s", now, got, want)
+		}
+	}
+}

@@ -24,7 +24,11 @@ var migrations embed.FS
 
 // Migrate applies Atlas and River schema migrations using an owner connection
 // (never the runtime app role) and grants the app role access to River tables.
-func Migrate(ctx context.Context, owner *pgxpool.Pool) error {
+func Migrate(ctx context.Context, owner *pgxpool.Pool) error { return MigrateTo(ctx, owner, 0, 0) }
+
+// MigrateTo applies migrations up to the given Atlas and River versions (0 means latest).
+// Restore uses it to recreate the exact schema an archive was taken from.
+func MigrateTo(ctx context.Context, owner *pgxpool.Pool, atlasVersion int64, riverVersion int) error {
 	sqlDB := stdlib.OpenDBFromPool(owner)
 	defer sqlDB.Close()
 	locker, err := lock.NewPostgresSessionLocker() // one migrator at a time across replicas
@@ -35,14 +39,19 @@ func Migrate(ctx context.Context, owner *pgxpool.Pool) error {
 	if err != nil {
 		return fmt.Errorf("goose provider: %w", err)
 	}
-	if _, err := provider.Up(ctx); err != nil {
+	if atlasVersion == 0 {
+		_, err = provider.Up(ctx)
+	} else {
+		_, err = provider.UpTo(ctx, atlasVersion)
+	}
+	if err != nil {
 		return fmt.Errorf("atlas migrations: %w", err)
 	}
 	migrator, err := rivermigrate.New(riverpgxv5.New(owner), nil)
 	if err != nil {
 		return err
 	}
-	if _, err := migrator.Migrate(ctx, rivermigrate.DirectionUp, nil); err != nil {
+	if _, err := migrator.Migrate(ctx, rivermigrate.DirectionUp, &rivermigrate.MigrateOpts{TargetVersion: riverVersion}); err != nil {
 		return fmt.Errorf("river migrations: %w", err)
 	}
 	return grantRiver(ctx, sqlDB)
@@ -73,6 +82,28 @@ func LatestVersion() int64 {
 		}
 	}
 	return latest
+}
+
+// RiverVersion reads the applied River schema version (0 when River is not installed).
+func RiverVersion(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}) (int, error) {
+	var v int
+	err := q.QueryRow(ctx, `SELECT COALESCE((SELECT max(version) FROM river_migration WHERE line = 'main'), 0)`).Scan(&v)
+	return v, err
+}
+
+// BackupBarrier is the advisory lock key that orders attachment-file deletion against
+// backups: deleters hold it shared for their transaction, a backup holds it exclusively
+// while it snapshots the database and copies files (ADR 0029).
+const BackupBarrier int64 = 0x41544c4142414b // "ATLABAK"
+
+// TryHoldBackupBarrier keeps backups from starting until tx ends, or reports false
+// while one runs. Hold it before removing an object a committed row may reference.
+func TryHoldBackupBarrier(ctx context.Context, tx pgx.Tx) (bool, error) {
+	var held bool
+	err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock_shared($1)`, BackupBarrier).Scan(&held)
+	return held, err
 }
 
 // SchemaVersion reads the applied Atlas schema version (app role has SELECT only).

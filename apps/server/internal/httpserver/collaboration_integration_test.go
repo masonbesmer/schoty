@@ -239,8 +239,8 @@ func TestAttachmentQuotaConcurrentAndAuthorizedRetrieval(t *testing.T) {
 	issueRequest(t, owner, 204, "DELETE", asset, nil, `"3"`, "")
 	downloadFixture(t, owner, asset+"/content", 404)
 
-	queue, err := outbox.NewQueue(d.App, slog.New(slog.DiscardHandler), func(workers *river.Workers, queues map[string]river.QueueConfig) {
-		storage.Register(d.App, workers, queues)
+	queue, err := outbox.NewQueue(d.App, slog.New(slog.DiscardHandler), func(cfg *river.Config) {
+		storage.Register(d.App, cfg)
 	})
 	if err != nil {
 		t.Fatal(err)

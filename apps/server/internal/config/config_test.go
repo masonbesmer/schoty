@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"filippo.io/age"
 )
 
 func write(t *testing.T, name, content string) string {
@@ -73,5 +75,37 @@ func TestLoopbackHTTPAllowed(t *testing.T) {
 	env["ATLAS_BASE_URL"] = "http://127.0.0.1:8080"
 	if _, err := load(env); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestBackupConfig(t *testing.T) {
+	env := validEnv(t)
+	if c, err := load(env); err != nil || c.Backup.Daily || c.Backup.KeepDaily != 7 || c.Backup.KeepWeekly != 4 {
+		t.Fatalf("no target must mean no schedule: %v %v", c, err)
+	}
+	env["ATLAS_BACKUP_TARGET"] = "/var/lib/atlas-backups"
+	if _, err := load(env); err == nil || !strings.Contains(err.Error(), "ATLAS_DB_OWNER_USER") {
+		t.Fatalf("scheduled backups without an owner role must fail: %v", err)
+	}
+	env["ATLAS_DB_OWNER_USER"] = "atlas_owner"
+	env["ATLAS_DB_OWNER_PASSWORD_FILE"] = write(t, "owner", "owner-secret")
+	env["ATLAS_BACKUP_SCHEDULE"] = "daily@23:05"
+	a, _ := age.GenerateX25519Identity()
+	b, _ := age.GenerateX25519Identity()
+	env["ATLAS_BACKUP_AGE_RECIPIENTS"] = a.Recipient().String() + ", " + b.Recipient().String()
+	c, err := load(env)
+	if err != nil || !c.Backup.Daily || c.Backup.Hour != 23 || c.Backup.Minute != 5 || len(c.Backup.Recipients) != 2 {
+		t.Fatalf("unexpected %v %v", c, err)
+	}
+	env["ATLAS_BACKUP_TARGET"] = "s3://atlas-backups/instance-a"
+	env["ATLAS_BACKUP_S3_ENDPOINT"] = "http://nas.example.lan:9000"
+	env["ATLAS_BACKUP_SCHEDULE"] = "daily@24:00"
+	env["ATLAS_BACKUP_AGE_RECIPIENTS"] = "not-a-key"
+	env["ATLAS_BACKUP_S3_SECRET_KEY"] = "inline"
+	_, err = load(env)
+	for _, want := range []string{"ATLAS_BACKUP_SCHEDULE", "ATLAS_BACKUP_AGE_RECIPIENTS", "ATLAS_BACKUP_S3_ENDPOINT", "ATLAS_BACKUP_S3_ACCESS_KEY_ID", "ATLAS_BACKUP_S3_SECRET_KEY: secrets are only accepted"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("missing %q in:\n%v", want, err)
+		}
 	}
 }

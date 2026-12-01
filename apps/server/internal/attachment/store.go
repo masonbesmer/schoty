@@ -165,9 +165,9 @@ func (s *Store) Schedule(ctx context.Context, tx pgx.Tx, org, id uuid.UUID, at t
 	return err
 }
 
-func (s *Store) Register(pool *pgxpool.Pool, workers *river.Workers, queues map[string]river.QueueConfig) {
-	river.AddWorker(workers, &cleanupWorker{store: s, pool: pool})
-	queues[queueName] = river.QueueConfig{MaxWorkers: 2}
+func (s *Store) Register(pool *pgxpool.Pool, cfg *river.Config) {
+	river.AddWorker(cfg.Workers, &cleanupWorker{store: s, pool: pool})
+	cfg.Queues[queueName] = river.QueueConfig{MaxWorkers: 2}
 }
 
 type cleanupWorker struct {
@@ -179,6 +179,12 @@ type cleanupWorker struct {
 func (w *cleanupWorker) Work(ctx context.Context, job *river.Job[cleanupArgs]) error {
 	org, id := job.Args.OrgID, job.Args.AttachmentID
 	return db.InOrgTx(ctx, w.pool, org, func(tx pgx.Tx) error {
+		// Taken first, before any row lock, so a running backup delays only this job.
+		if held, err := db.TryHoldBackupBarrier(ctx, tx); err != nil {
+			return err
+		} else if !held {
+			return river.JobSnooze(time.Minute)
+		}
 		q := sqlcdb.New(tx)
 		if _, err := q.LockOrganization(ctx, org); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {

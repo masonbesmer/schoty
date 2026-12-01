@@ -16,7 +16,7 @@ Three user requirements rounds are consolidated in 00-product. The following dec
 | Database policy | Composite FK + explicit policy; prefer RLS if pool/transaction POC succeeds | Phase 0 security ADR |
 | Queue and rank | Evaluate River and fractional keys; pin compatible version/license | Phase 0 POC |
 | Resource/perf targets | 1 GB minimum target, 2 GB recommended; 10k issue fixture and 10 concurrent users | Measure, not guaranteed |
-| Backup | Maintenance barrier during snapshot, optional encryption, 25 MiB/file, 2 GiB/org, daily backups, retention defaults in operations | Before MVP deployment; write pause and key recovery tradeoffs |
+| Backup | Maintenance barrier during snapshot, optional encryption, 25 MiB/file, 2 GiB/org, daily backups, retention defaults in operations | Decided in ADR 0029: snapshot without write pause, age recipients, master key kept separately |
 | MVP boundaries | Include basic GitHub CI status, core saved views and export; defer full agent, automation, public boards, calendar/Gantt, widgets/push, App Store approval | User may reprioritize; do not silently reinterpret |
 | APNs relay | Optional project-operated service later; funding/abuse/privacy and domain ownership unresolved | Before public push rollout; no relay now |
 | Agent protocol | Versioned DAG interpreted externally; prove one external adapter; no hard external spend/merge guarantees | Before AI phase; external harness compliance required |

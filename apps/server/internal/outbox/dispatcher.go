@@ -58,23 +58,20 @@ func (w *Writer) Append(ctx context.Context, tx pgx.Tx, event sqlcdb.AppendTenan
 
 // NewQueue registers a bounded worker using the existing app role. River owns
 // retries, abandoned-job rescue, and job retention.
-func NewQueue(pool *pgxpool.Pool, log *slog.Logger, register ...func(*river.Workers, map[string]river.QueueConfig)) (*river.Client[pgx.Tx], error) {
+func NewQueue(pool *pgxpool.Pool, log *slog.Logger, register ...func(*river.Config)) (*river.Client[pgx.Tx], error) {
 	return NewNotifyingQueue(pool, log, nil, register...)
 }
 
 // NewNotifyingQueue also calls staged(org) after a staging transaction commits.
 // The callback is only a wake-up hint for local subscribers; it must not block.
-func NewNotifyingQueue(pool *pgxpool.Pool, log *slog.Logger, staged func(uuid.UUID), register ...func(*river.Workers, map[string]river.QueueConfig)) (*river.Client[pgx.Tx], error) {
-	workers := river.NewWorkers()
-	river.AddWorker(workers, &dispatchWorker{pool: pool, staged: staged})
-	queues := map[string]river.QueueConfig{dispatchQueue: {MaxWorkers: 2}}
+func NewNotifyingQueue(pool *pgxpool.Pool, log *slog.Logger, staged func(uuid.UUID), register ...func(*river.Config)) (*river.Client[pgx.Tx], error) {
+	cfg := &river.Config{Logger: log, JobTimeout: 10 * time.Second, Workers: river.NewWorkers(),
+		Queues: map[string]river.QueueConfig{dispatchQueue: {MaxWorkers: 2}}}
+	river.AddWorker(cfg.Workers, &dispatchWorker{pool: pool, staged: staged})
 	for _, hook := range register {
-		hook(workers, queues)
+		hook(cfg)
 	}
-	return river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Logger: log, JobTimeout: 10 * time.Second, Workers: workers,
-		Queues: queues,
-	})
+	return river.NewClient(riverpgxv5.New(pool), cfg)
 }
 
 type dispatchWorker struct {

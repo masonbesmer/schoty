@@ -13,3 +13,12 @@ services:
       test: ["CMD", "pg_isready", "-U", "atlas_test"]
       interval: 1s
       retries: 30
+  # S3-compatible gateway (Apache-2.0) for backup target tests; data lives in tmpfs.
+  s3:
+    image: versity/versitygw:v1.0.16@sha256:605de57c0cdc297fc5bc905ece592965d542d8df70d6eedf755734c80f2eb797
+    environment:
+      ROOT_ACCESS_KEY_ID: atlas-test
+      ROOT_SECRET_ACCESS_KEY: atlas-test-only-secret
+    command: ["posix", "/data"]
+    ports: ["127.0.0.1:57070:7070"]
+    tmpfs: [/data]

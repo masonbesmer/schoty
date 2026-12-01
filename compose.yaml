@@ -44,9 +44,18 @@ services:
       ATLAS_DB_APP_PASSWORD_FILE: /run/secrets/db_app_password
       ATLAS_MASTER_KEY_FILE: /run/secrets/master_key
       ATLAS_METRICS_TOKEN_FILE: /run/secrets/metrics_token
+      # Daily archives on the backup-data volume (docs/INSTALL.md "Backups").
+      ATLAS_BACKUP_TARGET: ${ATLAS_BACKUP_TARGET:-/var/lib/atlas-backups}
+      ATLAS_BACKUP_SCHEDULE: ${ATLAS_BACKUP_SCHEDULE:-daily@02:00}
+      ATLAS_BACKUP_KEEP_DAILY: ${ATLAS_BACKUP_KEEP_DAILY:-7}
+      ATLAS_BACKUP_KEEP_WEEKLY: ${ATLAS_BACKUP_KEEP_WEEKLY:-4}
+      ATLAS_BACKUP_AGE_RECIPIENTS: ${ATLAS_BACKUP_AGE_RECIPIENTS:-}
+      ATLAS_BACKUP_S3_ENDPOINT: ${ATLAS_BACKUP_S3_ENDPOINT:-}
+      ATLAS_BACKUP_S3_REGION: ${ATLAS_BACKUP_S3_REGION:-}
+      ATLAS_BACKUP_S3_ACCESS_KEY_ID: ${ATLAS_BACKUP_S3_ACCESS_KEY_ID:-}
     secrets: [db_owner_password, db_app_password, master_key, metrics_token]
     ports: ["${ATLAS_PORT:-8080}:8080"]
-    volumes: [app-data:/var/lib/atlas, attachment-data:/var/lib/atlas-attachments]
+    volumes: [app-data:/var/lib/atlas, attachment-data:/var/lib/atlas-attachments, backup-data:/var/lib/atlas-backups]
     healthcheck:
       test: ["CMD", "/usr/local/bin/atlas", "healthcheck"]
       interval: 10s
@@ -70,3 +79,4 @@ volumes:
   db-data:
   app-data:
   attachment-data:
+  backup-data:

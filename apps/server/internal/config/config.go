@@ -13,6 +13,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"filippo.io/age"
 )
 
 type Config struct {
@@ -27,6 +29,8 @@ type Config struct {
 	AttachmentRoot                           string
 	AttachmentMaxBytes, AttachmentQuotaBytes int64
 
+	Backup Backup
+
 	MasterKey    []byte // 32 bytes; encrypts stored integration secrets (P1-2+)
 	OIDC         OIDC   // optional single external identity provider
 	MetricsToken string // bearer token for /metrics; empty disables the endpoint
@@ -40,6 +44,18 @@ type OIDC struct {
 }
 
 func (o OIDC) Enabled() bool { return o.Issuer != "" }
+
+// Backup configures archives (docs/09). Target is a directory or s3://bucket/prefix.
+// Recipients are public age keys; the matching identities never live on the server.
+type Backup struct {
+	Target                  string
+	Daily                   bool
+	Hour, Minute            int
+	KeepDaily, KeepWeekly   int
+	Recipients              []age.Recipient
+	S3Endpoint, S3Region    string
+	S3AccessKeyID, S3Secret string
+}
 
 type DB struct {
 	Host, Port, Name, SSLMode string
@@ -174,6 +190,57 @@ func Load(env Getenv) (*Config, error) {
 			bad("ATLAS_OIDC_CLIENT_ID", "required when ATLAS_OIDC_ISSUER is set")
 		}
 	}
+	c.Backup = Backup{Target: get("ATLAS_BACKUP_TARGET", ""), S3Endpoint: get("ATLAS_BACKUP_S3_ENDPOINT", ""),
+		S3Region: get("ATLAS_BACKUP_S3_REGION", ""), S3AccessKeyID: get("ATLAS_BACKUP_S3_ACCESS_KEY_ID", "")}
+	switch sched := get("ATLAS_BACKUP_SCHEDULE", "daily@02:00"); {
+	case sched == "off":
+	case len(sched) == len("daily@00:00") && strings.HasPrefix(sched, "daily@"):
+		h, herr := strconv.Atoi(sched[6:8])
+		m, merr := strconv.Atoi(sched[9:11])
+		if herr != nil || merr != nil || sched[8] != ':' || h > 23 || m > 59 || h < 0 || m < 0 {
+			bad("ATLAS_BACKUP_SCHEDULE", "off or daily@HH:MM (UTC)")
+		}
+		c.Backup.Daily, c.Backup.Hour, c.Backup.Minute = c.Backup.Target != "", h, m
+	default:
+		bad("ATLAS_BACKUP_SCHEDULE", "off or daily@HH:MM (UTC)")
+	}
+	for _, keep := range []struct {
+		name, fallback string
+		value          *int
+	}{{"ATLAS_BACKUP_KEEP_DAILY", "7", &c.Backup.KeepDaily}, {"ATLAS_BACKUP_KEEP_WEEKLY", "4", &c.Backup.KeepWeekly}} {
+		if n, err := strconv.Atoi(get(keep.name, keep.fallback)); err != nil || n < 1 || n > 1000 {
+			bad(keep.name, "must be 1 to 1000")
+		} else {
+			*keep.value = n
+		}
+	}
+	if r := get("ATLAS_BACKUP_AGE_RECIPIENTS", ""); r != "" {
+		for _, key := range strings.Split(r, ",") {
+			recipient, err := age.ParseX25519Recipient(strings.TrimSpace(key))
+			if err != nil {
+				bad("ATLAS_BACKUP_AGE_RECIPIENTS", "comma-separated age public keys (age1...)")
+				break
+			}
+			c.Backup.Recipients = append(c.Backup.Recipients, recipient)
+		}
+	}
+	if strings.HasPrefix(c.Backup.Target, "s3://") {
+		u, err := url.Parse(c.Backup.S3Endpoint)
+		if err != nil || u.Host == "" || u.Path != "" || u.User != nil || (u.Scheme != "https" && !(u.Scheme == "http" && isLoopback(u.Hostname()))) {
+			bad("ATLAS_BACKUP_S3_ENDPOINT", "required for s3:// targets; https URL (http only for loopback)")
+		}
+		if bucket, _, _ := strings.Cut(strings.TrimPrefix(c.Backup.Target, "s3://"), "/"); bucket == "" {
+			bad("ATLAS_BACKUP_TARGET", "s3://bucket[/prefix]")
+		}
+		if c.Backup.S3AccessKeyID == "" {
+			bad("ATLAS_BACKUP_S3_ACCESS_KEY_ID", "required for s3:// targets")
+		}
+		c.Backup.S3Secret = secret("ATLAS_BACKUP_S3_SECRET_KEY_FILE", true)
+	}
+	if c.Backup.Daily && c.DB.OwnerUser == "" {
+		bad("ATLAS_BACKUP_TARGET", "scheduled backups need ATLAS_DB_OWNER_USER (a role that bypasses row-level security); set ATLAS_BACKUP_SCHEDULE=off to disable")
+	}
+
 	if c.MetricsToken != "" && len(c.MetricsToken) < 24 {
 		bad("ATLAS_METRICS_TOKEN_FILE", "token must be at least 24 characters")
 	}
@@ -211,5 +278,15 @@ func (c *Config) Redacted() map[string]string {
 		"db_app_password": set(c.DB.AppPassword), "migrate_on_start": strconv.FormatBool(c.DB.OwnerUser != ""),
 		"master_key": set(string(c.MasterKey)), "metrics": set(c.MetricsToken),
 		"oidc_issuer": c.OIDC.Issuer, "oidc_client_secret": set(c.OIDC.ClientSecret),
+		"backup_target": c.Backup.Target, "backup_schedule": backupSchedule(c.Backup),
+		"backup_keep":       fmt.Sprintf("%d daily, %d weekly", c.Backup.KeepDaily, c.Backup.KeepWeekly),
+		"backup_encryption": fmt.Sprintf("%d age recipients", len(c.Backup.Recipients)),
 	}
+}
+
+func backupSchedule(b Backup) string {
+	if !b.Daily {
+		return "off"
+	}
+	return fmt.Sprintf("daily@%02d:%02d UTC", b.Hour, b.Minute)
 }

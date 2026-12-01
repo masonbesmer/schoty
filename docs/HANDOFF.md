@@ -34,6 +34,7 @@ You are picking up the Atlas build as lead implementation agent. This file tells
 | Web UX and accessibility | Themes, resizable panes, mobile menu, command palette, axe WCAG AA checks, keyboard and 200% text tests | ADR 0024, STATUS P3-5 |
 | Real-time events and presence | WebSocket `/api/v1/events`, sealed resume cursors, access-change resync, revocation, issue presence, web and iOS stream clients | ADRs 0023 and 0028, STATUS P3-4/P4-4 |
 | Board columns, ranks, and moves | Status columns per view, multi-project mappings with defaults, per-column ranks, atomic transition and rank moves, publication remapping | ADR 0020, STATUS P3-1 |
+| Backup and restore | Daily River job and `atlas admin backup create/list/verify/restore`, local or S3 target, optional age encryption, retention, offline clean-installation restore | ADR 0029, STATUS P5-3, `make test-restore` |
 
 ## 3. Verify the checkpoint (run before changing anything)
 Prereqs are in `docs/STATUS.md` P0-1 (Go 1.27.4, Node 26 + pnpm 11.10.0, Docker Desktop running, Xcode 27.2, XcodeGen). Start Docker Desktop first if `docker info` fails.
@@ -46,7 +47,7 @@ make test-integration          # real PostgreSQL 18 in disposable compose projec
 make compose-smoke             # fresh install of the 2 services, ~2–4 min
 make test-ios                  # optional, macOS: regen-diff + device/sim build + tests on "iPhone Duo" simulator
 ```
-See the STATUS G1 review for the latest results. `make test-e2e` runs browser auth. `make test-ios-product` adds a product-server simulator test. `make test-restore` remains assigned to P5-3.
+See the STATUS G1 review for the latest results. `make test-e2e` runs browser auth. `make test-ios-product` adds a product-server simulator test. `make test-restore` runs the clean-installation backup and restore drill on two disposable Compose projects (~2 min).
 
 ## 4. Code map
 ```
@@ -66,6 +67,7 @@ apps/server/
   internal/workflow/                 workflow definition and rule tree validation
   internal/richtext/                 version 1 editor validation and reference rewriting
   internal/attachment/               private bounded file storage and cleanup jobs
+  internal/backup/                   archives (snapshot + objects + manifest), age encryption, local/S3 stores, retention, schedule, restore
   internal/outbox/                   transactional River writer, dispatcher, and authorized delivery
   internal/tenancy/                  organization and membership services, scoped invitations, tenant audit/outbox writes, bootstrap
   internal/rank/                     fractional rank keys
@@ -151,6 +153,9 @@ Open web gaps (track them, do not drop): manual screen-reader pass (VoiceOver/NV
 `WorkspaceStore.stream` (`EventStream`) runs for the life of `WorkspaceView` and closes with the `APISession` (`onClose`). Events bump `store.revision`; screens reload canonical state. `IssueDetailView` keeps edited drafts across reloads, shows remote-update and conflict notices at the top, and announces presence through `store.stream.watch`. `RealtimeUITests` is the two-user E2E (the runner invites "Realtime Peer"). The editor bridge's `setEditable` no longer emits a change. See [ADR 0028](adr/0028-native-event-stream.md).
 
 Continue with P4-5 (Duo layouts, rotation, partial fold, physical device check; needs fresh operator authorization to sign and install).
+
+### P5-3 checkpoint
+`internal/backup` writes one tar.gz (optionally age-encrypted) stream: COPY text per table in foreign-key order, attachment objects, and a trailing checksummed manifest. `Create` reads a repeatable-read snapshot while holding `db.BackupBarrier`. Any code that deletes an object a committed row may reference must first call `db.TryHoldBackupBarrier` in its transaction (the attachment cleanup job does). New tables are picked up automatically. A new FK cycle between tables makes backup fail, so keep FKs acyclic or extend the ordering. Migration seed rows are fine (restore truncates them first), and user triggers are off during the load because their effects are already in the archived rows. River queue hooks now take `*river.Config` so packages can add periodic jobs. When P5-1 adds GitHub polling, restore must leave it paused until the operator confirms (ADR 0029). P5-4 adds the admin UI, status, and metrics on top of `backup.Job`.
 
 ## 7. Open blockers and operator decisions
 | Item | Blocks | What is needed |

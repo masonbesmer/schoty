@@ -26,6 +26,45 @@ type DB struct {
 
 func New(t *testing.T) *DB {
 	t.Helper()
+	owner, release := create(t)
+	defer release()
+	ctx := context.Background()
+	if err := db.Migrate(ctx, owner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := owner.Exec(ctx, "ALTER ROLE atlas_app LOGIN PASSWORD '"+appPassword+"'"); err != nil {
+		t.Fatal(err)
+	}
+	return &DB{Owner: owner, App: AppPool(t, owner)}
+}
+
+// Empty returns a superuser pool for a new database without any schema, such as a
+// clean restore target.
+func Empty(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	owner, release := create(t)
+	release()
+	return owner
+}
+
+// AppPool connects as atlas_app to the database owner points at.
+func AppPool(t *testing.T, owner *pgxpool.Pool) *pgxpool.Pool {
+	t.Helper()
+	appCfg := owner.Config().Copy()
+	appCfg.ConnConfig.User = "atlas_app"
+	appCfg.ConnConfig.Password = appPassword
+	app, err := pgxpool.NewWithConfig(context.Background(), appCfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(app.Close)
+	return app
+}
+
+// create makes a database and returns its owner pool plus a release for the
+// cluster-wide migration lock, which the caller holds until release.
+func create(t *testing.T) (*pgxpool.Pool, func()) {
+	t.Helper()
 	admin := os.Getenv("ATLAS_TEST_DATABASE_URL")
 	if admin == "" {
 		t.Skip("ATLAS_TEST_DATABASE_URL not set")
@@ -39,7 +78,6 @@ func New(t *testing.T) *DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close(ctx)
 	// Roles are cluster-wide: serialize migrations/role changes across parallel test
 	// packages with an advisory lock in the shared admin database (held until return).
 	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock(727274)"); err != nil {
@@ -66,20 +104,5 @@ func New(t *testing.T) *DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(owner.Close)
-	if err := db.Migrate(ctx, owner); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := owner.Exec(ctx, "ALTER ROLE atlas_app LOGIN PASSWORD '"+appPassword+"'"); err != nil {
-		t.Fatal(err)
-	}
-
-	appCfg := ownerCfg.Copy()
-	appCfg.ConnConfig.User = "atlas_app"
-	appCfg.ConnConfig.Password = appPassword
-	app, err := pgxpool.NewWithConfig(ctx, appCfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(app.Close)
-	return &DB{Owner: owner, App: app}
+	return owner, func() { _ = conn.Close(ctx) }
 }

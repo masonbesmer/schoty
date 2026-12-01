@@ -1,0 +1,310 @@
+package backup
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"slices"
+	"strings"
+	"syscall"
+
+	"atlas/internal/db"
+
+	"filippo.io/age"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// Opener returns a fresh reader over the archive; restore reads it twice
+// (verify, then apply).
+type Opener func() (io.ReadCloser, error)
+
+// Verify reads the whole archive and checks every entry against the manifest.
+func Verify(open Opener, identities []age.Identity) (*Manifest, error) {
+	r, err := open()
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	m, _, err := scan(r, identities, nil)
+	return m, err
+}
+
+func verifyRaw(open Opener, identities []age.Identity, visit func(entry) error) (*Manifest, []byte, error) {
+	r, err := open()
+	if err != nil {
+		return nil, nil, err
+	}
+	defer r.Close()
+	return scan(r, identities, visit)
+}
+
+// Target is an installation to restore into. It must never have been set up (no
+// users) and its attachment root must be empty; restore never overwrites data.
+type Target struct {
+	Owner          *pgxpool.Pool // bypasses row-level security
+	AppRole        string        // the runtime role; any session of it means a server is running
+	AttachmentRoot string
+	MasterKey      []byte
+	Identities     []age.Identity
+	KeepSessions   bool // default: sign everyone out and drop outstanding auth codes
+}
+
+// Restore verifies the archive, recreates its schema version, loads every table and
+// object in one database transaction, checks integrity, then migrates to this binary's
+// schema. On failure the database transaction rolls back and written objects are removed.
+func Restore(ctx context.Context, open Opener, t Target) (*Manifest, error) {
+	m, raw, err := verifyRaw(open, t.Identities, nil)
+	if err != nil {
+		return nil, err
+	}
+	if m.SchemaVersion > db.LatestVersion() {
+		return nil, fmt.Errorf("%w: schema %d, binary supports %d", ErrUnsupported, m.SchemaVersion, db.LatestVersion())
+	}
+	if masterKeyCheck(t.MasterKey) != m.MasterKeyCheck {
+		return nil, ErrMasterKey
+	}
+	if err := checkTargetDB(ctx, t.Owner, t.AppRole, m); err != nil {
+		return nil, err
+	}
+	if err := checkTargetFiles(t.AttachmentRoot, m); err != nil {
+		return nil, err
+	}
+	if err := db.MigrateTo(ctx, t.Owner, m.SchemaVersion, m.RiverVersion); err != nil {
+		return nil, err
+	}
+
+	root, err := os.OpenRoot(t.AttachmentRoot)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	var written []string
+	dirs := map[string]bool{}
+	ok := false
+	defer func() {
+		if ok {
+			return
+		}
+		for _, name := range written {
+			_ = root.Remove(name)
+		}
+		for dir := range dirs {
+			_ = root.Remove(dir)
+		}
+	}()
+
+	err = pgx.BeginFunc(ctx, t.Owner, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SET LOCAL row_security = off`); err != nil {
+			return err
+		}
+		current, err := tables(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if !sameTables(current, m.Tables) {
+			return fmt.Errorf("%w: tables differ from schema %d", ErrCorrupt, m.SchemaVersion)
+		}
+		// Migrations seed rows (instance settings, built-in types); the archive replaces them.
+		// User triggers that seed on insert stay off while restored rows load.
+		names := make([]string, len(current))
+		for i, c := range current {
+			names[i] = pgx.Identifier{c.Name}.Sanitize()
+		}
+		if _, err := tx.Exec(ctx, `TRUNCATE `+strings.Join(names, ", ")); err != nil {
+			return err
+		}
+		for _, n := range names {
+			if _, err := tx.Exec(ctx, `ALTER TABLE `+n+` DISABLE TRIGGER USER`); err != nil {
+				return err
+			}
+		}
+		byName := map[string]Table{}
+		for _, tb := range m.Tables {
+			byName[tb.Name] = tb
+		}
+		_, again, err := verifyRaw(open, t.Identities, func(e entry) error {
+			if e.Table != "" {
+				tb := byName[e.Table]
+				tag, err := tx.Conn().PgConn().CopyFrom(ctx, e.Body, "COPY "+pgx.Identifier{tb.Name}.Sanitize()+" ("+columnList(tb.Columns)+") FROM STDIN")
+				if err != nil {
+					return fmt.Errorf("load %s: %w", tb.Name, err)
+				}
+				if tag.RowsAffected() != tb.Rows {
+					return fmt.Errorf("%w: %s loaded %d rows, manifest says %d", ErrCorrupt, tb.Name, tag.RowsAffected(), tb.Rows)
+				}
+				return nil
+			}
+			if dir := e.Org.String(); !dirs[dir] {
+				if err := root.Mkdir(dir, 0700); err != nil {
+					return err
+				}
+				dirs[dir] = true
+			}
+			name := e.Org.String() + "/" + e.ID.String() + ".blob"
+			f, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+			if err != nil {
+				return err
+			}
+			written = append(written, name)
+			_, err = io.Copy(f, e.Body)
+			if err == nil {
+				err = f.Sync()
+			}
+			if cerr := f.Close(); err == nil {
+				err = cerr
+			}
+			return err
+		})
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(raw, again) {
+			return fmt.Errorf("%w: archive changed during restore", ErrCorrupt)
+		}
+		for _, n := range names {
+			if _, err := tx.Exec(ctx, `ALTER TABLE `+n+` ENABLE TRIGGER USER`); err != nil {
+				return err
+			}
+		}
+		for _, s := range m.Sequences {
+			if _, err := tx.Exec(ctx, `SELECT setval($1::regclass, $2, $3)`, pgx.Identifier{s.Name}.Sanitize(), s.LastValue, s.IsCalled); err != nil {
+				return fmt.Errorf("sequence %s: %w", s.Name, err)
+			}
+		}
+		if err := checkAttachments(ctx, tx, m); err != nil {
+			return err
+		}
+		if !t.KeepSessions {
+			if _, err := tx.Exec(ctx, `DELETE FROM sessions; DELETE FROM auth_codes`); err != nil {
+				return fmt.Errorf("revoke sessions: %w", err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	for dir := range dirs {
+		if d, err := root.Open(dir); err == nil {
+			_ = d.Sync()
+			d.Close()
+		}
+	}
+	ok = true
+	if err := db.Migrate(ctx, t.Owner); err != nil {
+		return m, fmt.Errorf("restored schema %d, but upgrading to %d failed: %w", m.SchemaVersion, db.LatestVersion(), err)
+	}
+	return m, nil
+}
+
+func sameTables(a, b []Table) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	cols := map[string][]string{}
+	for _, t := range a {
+		cols[t.Name] = t.Columns
+	}
+	for _, t := range b {
+		c, ok := cols[t.Name]
+		if !ok || !slices.Equal(c, t.Columns) {
+			return false
+		}
+	}
+	return true
+}
+
+// checkAttachments proves the restored rows and objects agree exactly.
+func checkAttachments(ctx context.Context, tx pgx.Tx, m *Manifest) error {
+	rows, err := tx.Query(ctx, `SELECT org_id, id, byte_size, sha256 FROM issue_attachments WHERE state IN ('staged', 'ready', 'deleting')`)
+	if err != nil {
+		return err
+	}
+	want := map[string]File{}
+	for _, f := range m.Files {
+		want[f.Path] = f
+	}
+	var org, id uuid.UUID
+	var size int64
+	var sum string
+	n := 0
+	if _, err := pgx.ForEachRow(rows, []any{&org, &id, &size, &sum}, func() error {
+		n++
+		f, ok := want[fileEntry(org, id)]
+		if !ok || f.Size != size || f.SHA256 != sum {
+			return fmt.Errorf("%w: attachment %s has no matching object", ErrCorrupt, id)
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	if n != len(want) {
+		return fmt.Errorf("%w: %d objects for %d attachment records", ErrCorrupt, len(want), n)
+	}
+	return nil
+}
+
+func checkTargetFiles(path string, m *Manifest) error {
+	if err := os.MkdirAll(path, 0700); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return err
+	}
+	if len(entries) > 0 {
+		return fmt.Errorf("%w: attachment directory %s has %d entries", ErrTargetInUse, path, len(entries))
+	}
+	var need uint64
+	for _, f := range m.Files {
+		need += uint64(f.Size)
+	}
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(path, &st); err != nil {
+		return err
+	}
+	if free := uint64(st.Bavail) * uint64(st.Bsize); free < need+need/10 {
+		return fmt.Errorf("attachment directory has %d bytes free, restore needs about %d", free, need+need/10)
+	}
+	return nil
+}
+
+func checkTargetDB(ctx context.Context, owner *pgxpool.Pool, appRole string, m *Manifest) error {
+	var running int
+	if err := owner.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND usename = $1`, appRole).Scan(&running); err != nil {
+		return err
+	}
+	if running > 0 {
+		return fmt.Errorf("%w (%d sessions as %s); stop it first", ErrTargetRunning, running, appRole)
+	}
+	var migrated bool
+	if err := owner.QueryRow(ctx, `SELECT to_regclass('public.goose_db_version') IS NOT NULL`).Scan(&migrated); err != nil || !migrated {
+		return err
+	}
+	var schema int64
+	var users bool
+	if err := owner.QueryRow(ctx, `SELECT COALESCE(max(version_id), 0) FROM goose_db_version WHERE is_applied`).Scan(&schema); err != nil {
+		return err
+	}
+	river, err := db.RiverVersion(ctx, owner)
+	if err != nil {
+		return err
+	}
+	if schema < 2 { // accounts arrive with migration 2
+		return nil
+	}
+	if schema > m.SchemaVersion || river > m.RiverVersion {
+		return fmt.Errorf("%w: database schema is newer than the archive; restore into a new empty database", ErrTargetInUse)
+	}
+	if err := owner.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users)`).Scan(&users); err != nil {
+		return err
+	}
+	if users {
+		return fmt.Errorf("%w: database has accounts; restore only into an installation that was never set up", ErrTargetInUse)
+	}
+	return nil
+}

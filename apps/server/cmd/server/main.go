@@ -4,6 +4,7 @@
 //	atlas migrate        apply migrations and exit
 //	atlas config check   validate configuration and print a redacted view
 //	atlas admin setup-token  print a one-time token (1 h) for creating the first administrator
+//	atlas admin backup ...   create, list, verify, or restore archives (see backup.go)
 //	atlas healthcheck    probe the local readiness endpoint (container HEALTHCHECK)
 package main
 
@@ -23,6 +24,7 @@ import (
 	"time"
 
 	"atlas/internal/attachment"
+	"atlas/internal/backup"
 	"atlas/internal/config"
 	"atlas/internal/db"
 	"atlas/internal/httpserver"
@@ -51,7 +53,11 @@ func main() {
 		fmt.Fprintf(os.Stderr, "invalid configuration:\n%v\n", err)
 		os.Exit(2)
 	}
-	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
+	logOut := os.Stderr // admin commands keep stdout for their result
+	if cmd == "serve" {
+		logOut = os.Stdout
+	}
+	log := slog.New(slog.NewJSONHandler(logOut, &slog.HandlerOptions{Level: cfg.LogLevel}))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -62,6 +68,8 @@ func main() {
 		err = migrate(ctx, cfg, log)
 	case "admin setup-token":
 		err = setupToken(ctx, cfg)
+	case "admin backup":
+		err = backupCommand(ctx, cfg, log, os.Args[3:])
 	case "serve":
 		err = serve(ctx, cfg, log)
 	default:
@@ -136,8 +144,22 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	defer storage.Close()
 	hub := realtime.NewHub(60 * time.Second)
 	go hub.Run(ctx)
-	queue, err := outbox.NewNotifyingQueue(pool, log, hub.Notify, func(workers *river.Workers, queues map[string]river.QueueConfig) {
-		storage.Register(pool, workers, queues)
+	var job *backup.Job
+	if cfg.Backup.Daily {
+		owner, err := ownerPool(ctx, cfg)
+		if err != nil {
+			return err
+		}
+		defer owner.Close()
+		if job, err = backupJob(cfg, owner, log); err != nil {
+			return fmt.Errorf("backup target: %w", err)
+		}
+	}
+	queue, err := outbox.NewNotifyingQueue(pool, log, hub.Notify, func(rc *river.Config) {
+		storage.Register(pool, rc)
+		if job != nil {
+			job.Register(rc, backup.Daily{Hour: cfg.Backup.Hour, Minute: cfg.Backup.Minute})
+		}
 	})
 	if err != nil {
 		return fmt.Errorf("configure outbox queue: %w", err)

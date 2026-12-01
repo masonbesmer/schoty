@@ -1,0 +1,220 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"atlas/internal/backup"
+	"atlas/internal/config"
+	"atlas/internal/db"
+
+	"filippo.io/age"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+const backupUsage = `usage:
+  atlas admin backup create [--output FILE] [--no-encrypt]
+  atlas admin backup list
+  atlas admin backup verify  (--input FILE | --from-target NAME) [--identity FILE]
+  atlas admin backup restore (--input FILE | --from-target NAME) [--identity FILE] [--keep-sessions]
+Without --output, create publishes to ATLAS_BACKUP_TARGET and applies retention.
+Restore runs offline into an installation that was never set up; see docs/INSTALL.md.`
+
+func ownerPool(ctx context.Context, cfg *config.Config) (*pgxpool.Pool, error) {
+	if cfg.DB.OwnerUser == "" {
+		return nil, errors.New("ATLAS_DB_OWNER_USER is not set; backups need a role that bypasses row-level security")
+	}
+	pool, err := db.Connect(ctx, cfg.DB.Host, cfg.DB.Port, cfg.DB.Name, cfg.DB.SSLMode, cfg.DB.OwnerUser, cfg.DB.OwnerPassword, 4)
+	if err != nil {
+		return nil, err
+	}
+	if err := waitFor(ctx, pool.Ping); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("database unreachable: %w", err)
+	}
+	return pool, nil
+}
+
+func backupStore(cfg *config.Config) (backup.Store, error) {
+	b := cfg.Backup
+	return backup.OpenStore(backup.StoreConfig{Target: b.Target, S3Endpoint: b.S3Endpoint, S3Region: b.S3Region,
+		S3AccessKeyID: b.S3AccessKeyID, S3SecretKey: b.S3Secret})
+}
+
+// backupJob builds the job scheduled by serve and run by `create` without --output.
+func backupJob(cfg *config.Config, owner *pgxpool.Pool, log *slog.Logger) (*backup.Job, error) {
+	store, err := backupStore(cfg)
+	if err != nil {
+		return nil, err
+	}
+	src := backup.Source{Owner: owner, AttachmentRoot: cfg.AttachmentRoot, MasterKey: cfg.MasterKey,
+		AppVersion: version, Recipients: cfg.Backup.Recipients}
+	if !strings.HasPrefix(cfg.Backup.Target, "s3://") {
+		src.TempDir = cfg.Backup.Target // space for backups is planned on this volume
+	}
+	return &backup.Job{Source: src, Store: store, KeepDaily: cfg.Backup.KeepDaily, KeepWeekly: cfg.Backup.KeepWeekly, Log: log}, nil
+}
+
+func backupCommand(ctx context.Context, cfg *config.Config, log *slog.Logger, args []string) error {
+	if len(args) == 0 {
+		return errors.New(backupUsage)
+	}
+	fs := flag.NewFlagSet("atlas admin backup "+args[0], flag.ContinueOnError)
+	output := fs.String("output", "", "write the archive to this file instead of the configured target")
+	noEncrypt := fs.Bool("no-encrypt", false, "do not encrypt even if ATLAS_BACKUP_AGE_RECIPIENTS is set")
+	input := fs.String("input", "", "archive file")
+	fromTarget := fs.String("from-target", "", "archive name in ATLAS_BACKUP_TARGET")
+	identity := fs.String("identity", "", "age identity file for an encrypted archive")
+	keepSessions := fs.Bool("keep-sessions", false, "keep restored sign-in sessions (default: everyone signs in again)")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return errors.New(backupUsage)
+	}
+	out := json.NewEncoder(os.Stdout)
+	out.SetIndent("", "  ")
+
+	switch args[0] {
+	case "create":
+		owner, err := ownerPool(ctx, cfg)
+		if err != nil {
+			return err
+		}
+		defer owner.Close()
+		if *output == "" {
+			job, err := backupJob(cfg, owner, log)
+			if err != nil {
+				return err
+			}
+			if *noEncrypt {
+				job.Source.Recipients = nil
+			}
+			name, res, err := job.Run(ctx)
+			if err != nil {
+				return err
+			}
+			return out.Encode(summary(name, res))
+		}
+		path, err := filepath.Abs(*output)
+		if err != nil {
+			return err
+		}
+		store, err := backup.OpenStore(backup.StoreConfig{Target: filepath.Dir(path)})
+		if err != nil {
+			return err
+		}
+		src := backup.Source{Owner: owner, AttachmentRoot: cfg.AttachmentRoot, MasterKey: cfg.MasterKey, AppVersion: version,
+			Recipients: cfg.Backup.Recipients, TempDir: filepath.Dir(path)}
+		if *noEncrypt {
+			src.Recipients = nil
+		}
+		var res *backup.Result
+		if err := store.Put(ctx, filepath.Base(path), func(w io.Writer) error {
+			res, err = backup.Create(ctx, src, w)
+			return err
+		}); err != nil {
+			return err
+		}
+		return out.Encode(summary(path, res))
+
+	case "list":
+		store, err := backupStore(cfg)
+		if err != nil {
+			return err
+		}
+		names, err := store.List(ctx)
+		if err != nil {
+			return err
+		}
+		return out.Encode(names)
+
+	case "verify", "restore":
+		open, err := archiveOpener(ctx, cfg, *input, *fromTarget)
+		if err != nil {
+			return err
+		}
+		ids, err := readIdentities(*identity)
+		if err != nil {
+			return err
+		}
+		if args[0] == "verify" {
+			m, err := backup.Verify(open, ids)
+			if err != nil {
+				return err
+			}
+			return out.Encode(manifestSummary(m))
+		}
+		owner, err := ownerPool(ctx, cfg)
+		if err != nil {
+			return err
+		}
+		defer owner.Close()
+		m, err := backup.Restore(ctx, open, backup.Target{Owner: owner, AppRole: cfg.DB.AppUser, AttachmentRoot: cfg.AttachmentRoot,
+			MasterKey: cfg.MasterKey, Identities: ids, KeepSessions: *keepSessions})
+		if err != nil {
+			return err
+		}
+		if err := db.SetAppRolePassword(ctx, owner, cfg.DB.AppUser, cfg.DB.AppPassword); err != nil {
+			return fmt.Errorf("configure app role: %w", err)
+		}
+		s := manifestSummary(m)
+		s["restored"] = true
+		s["sessions_revoked"] = !*keepSessions
+		return out.Encode(s)
+	}
+	return errors.New(backupUsage)
+}
+
+func archiveOpener(ctx context.Context, cfg *config.Config, input, fromTarget string) (backup.Opener, error) {
+	switch {
+	case (input == "") == (fromTarget == ""):
+		return nil, errors.New("pass exactly one of --input or --from-target")
+	case input != "":
+		return func() (io.ReadCloser, error) { return os.Open(input) }, nil
+	}
+	store, err := backupStore(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return func() (io.ReadCloser, error) { return store.Open(ctx, fromTarget) }, nil
+}
+
+func readIdentities(path string) ([]age.Identity, error) {
+	if path == "" {
+		return nil, nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	ids, err := age.ParseIdentities(f)
+	if err != nil {
+		return nil, errors.New("identity file does not contain age identities")
+	}
+	return ids, nil
+}
+
+func summary(archive string, res *backup.Result) map[string]any {
+	s := manifestSummary(res.Manifest)
+	s["archive"], s["bytes"], s["sha256"] = archive, res.Bytes, res.SHA256
+	return s
+}
+
+func manifestSummary(m *backup.Manifest) map[string]any {
+	var rows int64
+	for _, t := range m.Tables {
+		rows += t.Rows
+	}
+	return map[string]any{"created_at": m.CreatedAt, "app_version": m.AppVersion, "schema_version": m.SchemaVersion,
+		"encrypted": m.Encrypted, "tables": len(m.Tables), "rows": rows, "attachments": len(m.Files)}
+}
