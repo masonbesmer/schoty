@@ -1,0 +1,35 @@
+import { isOrgAdmin, useScope } from "../issues.ts";
+import { href, navigate, useRoute } from "../route.ts";
+import { Members, Teams } from "./Access.tsx";
+import { TypesAndFields } from "./Config.tsx";
+import { Projects } from "./Projects.tsx";
+import { Workflows } from "./Workflows.tsx";
+
+const sections = [
+  { id: "projects", label: "Projects", admin: false },
+  { id: "teams", label: "Teams", admin: false },
+  { id: "members", label: "Members", admin: true },
+  { id: "fields", label: "Types and fields", admin: true },
+  { id: "workflows", label: "Workflows", admin: true },
+] as const;
+
+export function Settings({ section }: { section: string }) {
+  const { org, role } = useScope();
+  const route = useRoute();
+  const visible = sections.filter((item) => !item.admin || isOrgAdmin(role));
+  let content;
+  switch (section) {
+    case "members": content = <Members />; break;
+    case "teams": content = <Teams />; break;
+    case "fields": content = <TypesAndFields />; break;
+    case "workflows": content = <Workflows />; break;
+    default: content = <Projects />;
+  }
+  return <section aria-labelledby="settings-title" className="settings">
+    <h2 id="settings-title" className="visually-hidden">Settings</h2>
+    <nav className="tabs" aria-label="Settings sections">{visible.map((item) =>
+      <a key={item.id} href={href({ org, settings: item.id })} aria-current={(route.settings === item.id || (item.id === "projects" && !sections.some((s) => s.id === route.settings))) ? "page" : undefined}
+        onClick={(event) => { event.preventDefault(); navigate({ org, settings: item.id }); }}>{item.label}</a>)}</nav>
+    {content}
+  </section>;
+}

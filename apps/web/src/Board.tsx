@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type
 import { Dialog } from "./Dialog.tsx";
 import { APIError, api, data, message, problemCode, requestKey, versionTag } from "./api.ts";
 import { Alert, useAction, val } from "./forms.tsx";
+import { BoardSettings, ViewSharing } from "./BoardSettings.tsx";
 import { QuickCreate } from "./IssueList.tsx";
 import { priorityLabel, useKey, useProjectTypes, useRefresh, useScope, type Issue, type SavedView } from "./issues.ts";
 import { href, navigate, useRoute } from "./route.ts";
@@ -181,6 +182,7 @@ export function Board({ view }: { view: SavedView }) {
   const [order, setOrder] = useState<Order>({});
   const [pending, setPending] = useState<Pending>();
   const [announcement, setAnnouncement] = useState("");
+  const [editing, setEditing] = useState<"columns" | "view">();
   const action = useAction();
   const acknowledged = useRef(false);
   const loaded = useCallback((id: string, items: Issue[]) => { setOrder((current) => ({ ...current, [id]: items })); }, []);
@@ -233,6 +235,10 @@ export function Board({ view }: { view: SavedView }) {
     <div className="section-head">
       <h2 id="board-title">{view.name}</h2>
       {board && !board.manualRank && <span className="muted">Sorted view: manual ordering is off.</span>}
+      {board?.canEdit && <span className="actions">
+        <button className="secondary" onClick={() => { setEditing("columns"); }}>Edit columns</button>
+        <button className="secondary" onClick={() => { setEditing("view"); }}>View settings</button>
+      </span>}
     </div>
     <p id="board-help" className="visually-hidden">Press Alt with an arrow key to move the focused card between columns or within a column.</p>
     <p role="status" aria-live="polite" className="visually-hidden">{announcement}</p>
@@ -251,6 +257,8 @@ export function Board({ view }: { view: SavedView }) {
     </div>}
     {pending && (pending.transitions || pending.warning) && <TransitionChoice pending={pending} onClose={() => { setPending(undefined); }}
       onChoose={(next) => { if (pending.warning) acknowledged.current = true; move(next); }} />}
+    {editing === "columns" && board && <BoardSettings view={view} board={board} onClose={() => { setEditing(undefined); }} />}
+    {editing === "view" && <ViewSharing view={view} onClose={() => { setEditing(undefined); }} />}
     <a className="muted" href={href({ org, view: view.id })}>Link to this board</a>
   </section>;
 }

@@ -1,0 +1,314 @@
+import type { components } from "@atlas/sdk";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { api, data, message, requestKey, versionTag } from "../api.ts";
+import { Alert, val } from "../forms.tsx";
+import { isOrgAdmin, useKey, useScope } from "../issues.ts";
+import { navigate, useRoute } from "../route.ts";
+import { Forbidden, roleLabel, slugify, useAdminAction } from "./common.tsx";
+import { useFields, useWorkflows } from "./Config.tsx";
+
+type Workflow = components["schemas"]["Workflow"];
+type Definition = components["schemas"]["WorkflowDefinition"];
+type Status = components["schemas"]["WorkflowStatus"];
+type Transition = components["schemas"]["WorkflowTransition"];
+type Rule = components["schemas"]["WorkflowRule"];
+type Role = NonNullable<Rule["role"]>;
+type Preview = components["schemas"]["WorkflowPreview"];
+
+const categories: { id: Status["category"]; label: string; color: string }[] = [
+  { id: "backlog", label: "Backlog", color: "#64748b" }, { id: "todo", label: "To do", color: "#475569" },
+  { id: "active", label: "In progress", color: "#2563eb" }, { id: "done", label: "Done", color: "#15803d" },
+  { id: "canceled", label: "Canceled", color: "#64748b" },
+];
+const ruleRoles: Role[] = ["owner", "admin", "manager", "contributor", "viewer", "guest"];
+
+function starter(): Definition {
+  const edge = (name: string, from: string, to: string): Transition => ({ id: crypto.randomUUID(), name, from, to });
+  return {
+    initialStatus: "backlog",
+    statuses: categories.map((item) => ({ id: item.id, name: item.label, category: item.id, color: item.color })),
+    transitions: [edge("Plan", "backlog", "todo"), edge("Start", "todo", "active"), edge("Complete", "active", "done"),
+      edge("Cancel", "active", "canceled"), edge("Reopen", "done", "todo")],
+  };
+}
+
+/** Roles allowed by a condition, or undefined when the rule is not a plain role list. */
+function conditionRoles(rule: Rule | undefined): Role[] | undefined {
+  if (!rule) return [];
+  if (rule.kind === "role" && rule.role) return [rule.role];
+  if (rule.kind === "or" && rule.rules?.every((item) => item.kind === "role" && item.role)) return rule.rules.map((item) => item.role as Role);
+  return undefined;
+}
+
+function rolesRule(roles: Role[]): Rule | undefined {
+  if (roles.length === 0) return undefined;
+  const rules = roles.map((role): Rule => ({ kind: "role", role }));
+  return rules.length === 1 ? rules[0] : { kind: "or", rules };
+}
+
+type Checks = { fields: string[]; children: boolean; blockers: boolean };
+
+/** Validator checks, or undefined when the rule uses features this editor does not show. */
+function validatorChecks(rule: Rule | undefined): Checks | undefined {
+  const checks: Checks = { fields: [], children: false, blockers: false };
+  if (!rule) return checks;
+  const leaves = rule.kind === "and" ? rule.rules ?? [] : [rule];
+  for (const leaf of leaves) {
+    if (leaf.kind === "field-required" && leaf.fieldId) checks.fields.push(leaf.fieldId);
+    else if (leaf.kind === "children-complete") checks.children = true;
+    else if (leaf.kind === "no-open-blockers") checks.blockers = true;
+    else return undefined;
+  }
+  return checks;
+}
+
+function checksRule(checks: Checks): Rule | undefined {
+  const rules: Rule[] = [...checks.fields.map((fieldId): Rule => ({ kind: "field-required", fieldId })),
+    ...(checks.children ? [{ kind: "children-complete" } as Rule] : []), ...(checks.blockers ? [{ kind: "no-open-blockers" } as Rule] : [])];
+  if (rules.length === 0) return undefined;
+  return rules.length === 1 ? rules[0] : { kind: "and", rules };
+}
+
+function TransitionRow({ edge, statuses, onChange, onRemove }: {
+  edge: Transition; statuses: Status[]; onChange: (edge: Transition) => void; onRemove: () => void;
+}) {
+  const fields = useFields();
+  const roles = conditionRoles(edge.condition);
+  const checks = validatorChecks(edge.validator);
+  const set = (patch: Partial<Transition>) => { onChange({ ...edge, ...patch }); };
+  const toggleRole = (role: Role, on: boolean) => {
+    const next = on ? [...(roles ?? []), role] : (roles ?? []).filter((item) => item !== role);
+    const condition = rolesRule(next);
+    const changed: Transition = { ...edge };
+    if (condition) changed.condition = condition; else delete changed.condition;
+    onChange(changed);
+  };
+  const setChecks = (next: Checks) => {
+    const validator = checksRule(next);
+    const changed: Transition = { ...edge };
+    if (validator) changed.validator = validator; else delete changed.validator;
+    onChange(changed);
+  };
+  return <li className="transition">
+    <div className="row">
+      <label className="field"><span>Transition name</span><input value={edge.name} required maxLength={100} onChange={(event) => { set({ name: event.target.value }); }} /></label>
+      <label className="field"><span>From</span><select aria-label={`From status for ${edge.name}`} value={edge.from} onChange={(event) => { set({ from: event.target.value }); }}>
+        {statuses.map((status) => <option key={status.id} value={status.id}>{status.name}</option>)}
+      </select></label>
+      <label className="field"><span>To</span><select aria-label={`To status for ${edge.name}`} value={edge.to} onChange={(event) => { set({ to: event.target.value }); }}>
+        {statuses.map((status) => <option key={status.id} value={status.id}>{status.name}</option>)}
+      </select></label>
+    </div>
+    <details>
+      <summary>Rules for {edge.name || "this transition"}</summary>
+      {roles ? <fieldset className="checks"><legend>Only these roles (none means anyone who can edit the issue)</legend>
+        {ruleRoles.map((role) => <label key={role} className="check"><input type="checkbox" checked={roles.includes(role)}
+          onChange={(event) => { toggleRole(role, event.target.checked); }} /> {roleLabel[role]}</label>)}
+      </fieldset> : <p className="muted">This transition has a custom condition. It is kept as is.</p>}
+      {checks ? <fieldset className="checks"><legend>Before moving</legend>
+        <label className="check"><input type="checkbox" checked={checks.children} onChange={(event) => { setChecks({ ...checks, children: event.target.checked }); }} /> Child issues must be done or canceled</label>
+        <label className="check"><input type="checkbox" checked={checks.blockers} onChange={(event) => { setChecks({ ...checks, blockers: event.target.checked }); }} /> No open blockers</label>
+        {(fields.data ?? []).filter((field) => field.definition.active || checks.fields.includes(field.id)).map((field) =>
+          <label key={field.id} className="check"><input type="checkbox" checked={checks.fields.includes(field.id)} onChange={(event) => {
+            setChecks({ ...checks, fields: event.target.checked ? [...checks.fields, field.id] : checks.fields.filter((id) => id !== field.id) });
+          }} /> {field.definition.name} is filled in</label>)}
+      </fieldset> : <p className="muted">This transition has a custom validator. It is kept as is.</p>}
+    </details>
+    <button type="button" className="quiet danger" onClick={onRemove}>Remove transition</button>
+  </li>;
+}
+
+function DraftEditor({ workflow, draft, onSaved }: { workflow: Workflow; draft: Definition; onSaved: () => Promise<void> }) {
+  const { org } = useScope();
+  const action = useAdminAction();
+  const [name, setName] = useState(workflow.name);
+  const [def, setDef] = useState(draft);
+  const [newStatus, setNewStatus] = useState("");
+  const tag = versionTag(workflow.revision);
+  const setStatus = (id: string, patch: Partial<Status>) => { setDef({ ...def, statuses: def.statuses.map((item) => item.id === id ? { ...item, ...patch } : item) }); };
+  const removeStatus = (id: string) => {
+    setDef({ ...def, statuses: def.statuses.filter((item) => item.id !== id),
+      transitions: def.transitions.filter((edge) => edge.from !== id && edge.to !== id) });
+  };
+  return <form onSubmit={(event) => {
+    event.preventDefault();
+    action.run(async () => {
+      data(await api.PUT("/orgs/{org}/workflows/{workflow}/draft", {
+        params: { path: { org, workflow: workflow.id }, header: { "If-Match": tag } }, body: { name: name.trim(), definition: def },
+      }));
+      await onSaved();
+    });
+  }}>
+    <fieldset disabled={action.busy}>
+      <label className="field"><span>Workflow name</span><input value={name} required maxLength={100} onChange={(event) => { setName(event.target.value); }} /></label>
+      <h3>Statuses</h3>
+      <table className="issues">
+        <thead><tr><th scope="col">Name</th><th scope="col">Category</th><th scope="col">Initial</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+        <tbody>{def.statuses.map((status) => <tr key={status.id}>
+          <td><input aria-label={`Name of status ${status.id}`} value={status.name} required maxLength={100}
+            onChange={(event) => { setStatus(status.id, { name: event.target.value }); }} /> <code className="muted">{status.id}</code></td>
+          <td><select aria-label={`Category of ${status.name}`} value={status.category}
+            onChange={(event) => { setStatus(status.id, { category: event.target.value as Status["category"] }); }}>
+            {categories.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+          </select></td>
+          <td><input type="radio" name="initial" aria-label={`Start new issues in ${status.name}`} checked={def.initialStatus === status.id}
+            onChange={() => { setDef({ ...def, initialStatus: status.id }); }} /></td>
+          <td>{def.statuses.length > 1 && <button type="button" className="quiet danger" onClick={() => { removeStatus(status.id); }}>Remove {status.name}</button>}</td>
+        </tr>)}</tbody>
+      </table>
+      <div className="inline-form">
+        <label className="field"><span>New status</span><input value={newStatus} maxLength={100} onChange={(event) => { setNewStatus(event.target.value); }} /></label>
+        <button type="button" className="secondary" disabled={!slugify(newStatus) || def.statuses.some((item) => item.id === slugify(newStatus).slice(0, 40))} onClick={() => {
+          const id = slugify(newStatus).replace(/^[^a-z]+/u, "").slice(0, 40) || "status";
+          setDef({ ...def, statuses: [...def.statuses, { id, name: newStatus.trim(), category: "active", color: "#2563eb" }] });
+          setNewStatus("");
+        }}>Add status</button>
+      </div>
+      <h3>Transitions</h3>
+      <ul className="records">{def.transitions.map((edge) => <TransitionRow key={edge.id} edge={edge} statuses={def.statuses}
+        onChange={(next) => { setDef({ ...def, transitions: def.transitions.map((item) => item.id === edge.id ? next : item) }); }}
+        onRemove={() => { setDef({ ...def, transitions: def.transitions.filter((item) => item.id !== edge.id) }); }} />)}</ul>
+      <button type="button" className="secondary" onClick={() => {
+        const first = def.statuses[0]?.id ?? "";
+        setDef({ ...def, transitions: [...def.transitions, { id: crypto.randomUUID(), name: "New transition", from: first, to: def.statuses[1]?.id ?? first }] });
+      }}>Add transition</button>
+      <Alert>{action.error}</Alert>
+      <button type="submit">Save draft</button>
+    </fieldset>
+    {action.dialog}
+  </form>;
+}
+
+function Publication({ workflow, statuses }: { workflow: Workflow; statuses: Status[] }) {
+  const { org } = useScope();
+  const action = useAdminAction();
+  const client = useQueryClient();
+  const { user } = useScope();
+  const [mappings, setMappings] = useState<Record<string, string>>({});
+  const [disabled, setDisabled] = useState<string[]>([]);
+  const [preview, setPreview] = useState<Preview>();
+  const tag = versionTag(workflow.revision);
+  const body = () => ({
+    mappings: Object.entries(mappings).filter(([, to]) => to).map(([from, to]) => ({ from, to })),
+    ...(disabled.length > 0 && { disableBoardMappings: disabled }),
+  });
+  const run = () => {
+    action.run(async () => {
+      setPreview(data(await api.POST("/orgs/{org}/workflows/{workflow}/preview", { params: { path: { org, workflow: workflow.id }, header: { "If-Match": tag } }, body: body() })));
+    });
+  };
+  const blocked = preview && (preview.missingMappings.length > 0 || preview.missingBoardMappings.length > 0 || preview.incompatibleBindings.length > 0);
+  return <section className="panel" aria-labelledby="publish-title">
+    {action.dialog}
+    <h3 id="publish-title">Preview and publish</h3>
+    <p className="instruction">Publishing applies the draft to every project that uses this workflow, moves issues out of removed statuses, and updates board columns, all at once.</p>
+    <button className="secondary" disabled={action.busy} onClick={run}>{preview ? "Refresh preview" : "Preview changes"}</button>
+    {preview && <div className="preview" role="region" aria-label="Publication preview">
+      <p>{preview.bindingCount} project issue types and {preview.issueCount} issues use this workflow.</p>
+      {preview.removedStatuses.length > 0 && <table className="issues">
+        <thead><tr><th scope="col">Removed status</th><th scope="col">Issues</th><th scope="col">Board mappings</th><th scope="col">Move issues to</th><th scope="col">On boards</th></tr></thead>
+        <tbody>{preview.removedStatuses.map((removed) => {
+          const boards = preview.boardMappings.find((item) => item.status === removed.status)?.count ?? 0;
+          return <tr key={removed.status}>
+            <td><code>{removed.status}</code></td><td>{removed.count}</td><td>{boards}</td>
+            <td><select aria-label={`Move issues from ${removed.status} to`} value={mappings[removed.status] ?? ""}
+              onChange={(event) => { setMappings({ ...mappings, [removed.status]: event.target.value }); setPreview(undefined); }}>
+              <option value="">{removed.count > 0 || boards > 0 ? "Choose a status" : "No mapping needed"}</option>
+              {statuses.map((status) => <option key={status.id} value={status.id}>{status.name}</option>)}
+            </select></td>
+            <td>{boards > 0 && <label className="check"><input type="checkbox" checked={disabled.includes(removed.status)} onChange={(event) => {
+              setDisabled(event.target.checked ? [...disabled, removed.status] : disabled.filter((item) => item !== removed.status));
+              setPreview(undefined);
+            }} /> Remove from boards</label>}</td>
+          </tr>;
+        })}</tbody>
+      </table>}
+      {preview.missingMappings.length > 0 && <p className="notice error">Choose where issues in {preview.missingMappings.join(", ")} should go.</p>}
+      {preview.missingBoardMappings.length > 0 && <p className="notice error">Map or remove board columns for {preview.missingBoardMappings.join(", ")}.</p>}
+      {preview.incompatibleBindings.length > 0 && <p className="notice error">{preview.incompatibleBindings.length} project types don’t have the fields these rules need.</p>}
+      {preview.changedRequiredFields.length > 0 && <p className="muted">{preview.changedRequiredFields.length} required-field rules change.</p>}
+      <button disabled={action.busy || blocked} onClick={() => {
+        action.run(async () => {
+          data(await api.POST("/orgs/{org}/workflows/{workflow}/publish", {
+            params: { path: { org, workflow: workflow.id }, header: { "If-Match": tag, "Idempotency-Key": requestKey() } },
+            body: { ...body(), previewToken: preview.previewToken },
+          }));
+          setPreview(undefined);
+          await client.invalidateQueries({ queryKey: ["atlas", user, org] });
+        });
+      }}>Publish version {workflow.latestVersion + 1}</button>
+    </div>}
+    <Alert>{action.error}</Alert>
+  </section>;
+}
+
+function WorkflowDetail({ id }: { id: string }) {
+  const { org } = useScope();
+  const key = useKey();
+  const client = useQueryClient();
+  const action = useAdminAction();
+  const workflow = useQuery({
+    queryKey: key("admin", "workflow", id),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/workflows/{workflow}", { params: { path: { org, workflow: id } }, signal })),
+  });
+  const refresh = () => client.invalidateQueries({ queryKey: key("admin") });
+  if (workflow.error) return <Alert>{message(workflow.error)}</Alert>;
+  const current = workflow.data;
+  if (!current) return <p role="status">Loading workflow…</p>;
+  return <section aria-labelledby="workflow-title">
+    {action.dialog}
+    <h2 id="workflow-title">{current.name}</h2>
+    <p className="muted">Published version {current.latestVersion || "none"} · draft revision {current.revision}</p>
+    {current.draft
+      ? <><DraftEditor key={current.revision} workflow={current} draft={current.draft} onSaved={refresh} />
+        <Publication key={`p${String(current.revision)}`} workflow={current} statuses={current.draft.statuses} /></>
+      : <button disabled={action.busy} onClick={() => {
+        action.run(async () => {
+          data(await api.POST("/orgs/{org}/workflows/{workflow}/draft", {
+            params: { path: { org, workflow: current.id }, header: { "If-Match": versionTag(current.revision), "Idempotency-Key": requestKey() } }, body: {},
+          }));
+          await refresh();
+        });
+      }}>Edit a new draft</button>}
+    <Alert>{action.error}</Alert>
+  </section>;
+}
+
+export function Workflows() {
+  const { org, role } = useScope();
+  const route = useRoute();
+  const workflows = useWorkflows(isOrgAdmin(role));
+  const client = useQueryClient();
+  const key = useKey();
+  const action = useAdminAction();
+  if (!isOrgAdmin(role)) return <Forbidden />;
+  return <>
+    <section className="panel" aria-labelledby="workflows-title">
+      <h2 id="workflows-title">Workflows</h2>
+      {workflows.error && <Alert>{message(workflows.error)}</Alert>}
+      <nav className="chips" aria-label="Workflows">{(workflows.data ?? []).map((flow) =>
+        <button key={flow.id} className="secondary" aria-current={flow.id === route.item ? "true" : undefined}
+          onClick={() => { navigate({ org, settings: "workflows", item: flow.id }); }}>{flow.name}</button>)}</nav>
+      <form className="inline-form" onSubmit={(event) => {
+        event.preventDefault();
+        const fields = new FormData(event.currentTarget);
+        const form = event.currentTarget;
+        action.run(async () => {
+          const flow = data(await api.POST("/orgs/{org}/workflows", {
+            params: { path: { org }, header: { "Idempotency-Key": requestKey() } }, body: { name: val(fields, "name").trim(), definition: starter() },
+          }));
+          form.reset();
+          await client.invalidateQueries({ queryKey: key("admin") });
+          navigate({ org, settings: "workflows", item: flow.id });
+        });
+      }}>
+        <label className="field"><span>New workflow name</span><input name="name" required maxLength={100} /></label>
+        <button type="submit" disabled={action.busy}>Create workflow</button>
+      </form>
+      <Alert>{action.error}</Alert>
+      {action.dialog}
+    </section>
+    {route.item && <WorkflowDetail key={route.item} id={route.item} />}
+  </>;
+}

@@ -153,3 +153,21 @@ textarea { resize: vertical; }
 }
 .workspace-main h1 { font-size: clamp(1.75rem, 3.5vw, 2.5rem); margin-bottom: 1rem; }
 .detail > button { justify-self: start; }
+.inline-form { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem 1rem; margin-block: .75rem; }
+.inline-form .field { flex: 1 1 12rem; }
+.chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; }
+.chips [aria-current] { background: var(--panel); outline: 2px solid var(--accent); }
+.checks { border: 1px solid var(--line); border-radius: 8px; padding: .5rem .8rem; margin-block: .5rem; gap: .2rem; }
+.checks legend, .custom-fields legend, .options legend { font-weight: 600; padding-inline: .3rem; }
+.custom-fields, .options { border: 1px solid var(--line); border-radius: 8px; padding: .8rem; }
+.settings .panel:first-of-type { border-block-start: 0; }
+.type-config, .transition { border-bottom: 1px solid var(--line); padding-block: 1rem; }
+.transition details { margin-block: .5rem; }
+.transition summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--accent); }
+.preview { margin-top: 1rem; display: grid; gap: .75rem; }
+.danger-fill { background: var(--danger); color: var(--panel); }
+.board-settings table { margin-block: .75rem; }
+.issues caption { text-align: start; font-weight: 650; padding-block: .4rem; }
+.issues td > input:not([type=checkbox]):not([type=radio]), .issues td > select { min-width: 9rem; }
+.dialog { max-height: calc(100svh - 2rem); overflow: auto; }
+.settings .panel form { max-width: none; }

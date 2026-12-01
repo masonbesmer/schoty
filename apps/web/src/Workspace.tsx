@@ -6,6 +6,7 @@ import { Board, NewBoard } from "./Board.tsx";
 import { IssueDetail } from "./IssueDetail.tsx";
 import { ProjectIssues } from "./IssueList.tsx";
 import { SearchBox, SearchResults } from "./Search.tsx";
+import { Settings } from "./admin/Settings.tsx";
 import { APIError, api, check, data, message, pages } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { ScopeContext, useKey, useScope, type Project, type Scope } from "./issues.ts";
@@ -43,6 +44,9 @@ function Sidebar() {
       {views.data?.map((item) => <Link key={item.id} to={{ org, view: item.id }} current={route.view === item.id}>{item.name}</Link>)}
       {projects.length > 0 && <button className="secondary" onClick={() => { setCreating(true); }}>New board</button>}
     </nav>
+    <nav aria-label="Administration">
+      <Link to={{ org, settings: "projects" }} current={Boolean(route.settings)}>Settings</Link>
+    </nav>
     {creating && <NewBoard onClose={() => { setCreating(false); }} />}
   </aside>;
 }
@@ -64,7 +68,8 @@ function Main({ org }: { org: Org }) {
   const route = useRoute();
   const project = projects.find((item) => item.id === route.project);
   let content;
-  if (route.q) content = <SearchResults q={route.q} />;
+  if (route.settings) content = <Settings section={route.settings} />;
+  else if (route.q) content = <SearchResults q={route.q} />;
   else if (route.view) content = <ViewPage id={route.view} />;
   else if (project) content = <ProjectIssues key={project.id} project={project} trash={Boolean(route.trash)} />;
   else content = <>
@@ -76,7 +81,7 @@ function Main({ org }: { org: Org }) {
   </>;
   return <div className={route.issue ? "content split" : "content"}>
     <article className="workspace-main" id="main-content">
-      <h1>{project?.name ?? org.name}</h1>
+      <h1>{route.settings ? "Settings" : project?.name ?? org.name}</h1>
       {content}
     </article>
     {route.issue && <IssueDetail key={route.issue} reference={route.issue} />}
@@ -106,7 +111,7 @@ function WorkspaceContents({ user, org }: { user: Me; org: Org }) {
         <p role="status">Loading projects…</p>}
     </article>;
   }
-  const scope: Scope = { user: user.id, org: org.id, projects };
+  const scope: Scope = { user: user.id, org: org.id, role: org.role, projects };
   return <ScopeContext value={scope}>
     <Sidebar />
     <Main org={org} />
@@ -142,7 +147,7 @@ export function Workspace({ user }: { user: Me }) {
           {orgs.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
       </label>}
-      {org && <ScopeContext value={{ user: user.id, org: org.id, projects: [] }}><SearchBox key={org.id} /></ScopeContext>}
+      {org && <ScopeContext value={{ user: user.id, org: org.id, role: org.role, projects: [] }}><SearchBox key={org.id} /></ScopeContext>}
       <nav aria-label="Account" className="toolbar-actions">
         <a href="/account" title={user.email}>{user.displayName}</a>
         <button className="quiet" disabled={action.busy} onClick={() => void action.run(async () => {

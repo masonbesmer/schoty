@@ -1,0 +1,279 @@
+import type { components } from "@atlas/sdk";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, check, data, message, pages, versionTag } from "../api.ts";
+import { Alert, val } from "../forms.tsx";
+import { isOrgAdmin, useKey, useScope, type Project } from "../issues.ts";
+import { navigate, useRoute } from "../route.ts";
+import { useMembers, useTeams } from "./Access.tsx";
+import { grantRoles, roleLabel, slugify, useAdminAction } from "./common.tsx";
+import { useFields, useWorkflows } from "./Config.tsx";
+
+type ProjectType = components["schemas"]["ProjectIssueType"];
+
+function useAdminProjects() {
+  const { org } = useScope();
+  const key = useKey();
+  return useQuery({
+    queryKey: key("admin", "projects"),
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/projects", {
+      params: { path: { org }, query: { includeArchived: true, ...(cursor && { cursor }) } }, signal,
+    }))),
+  });
+}
+
+/** Refreshes admin data and every workspace query, since project and type changes affect boards and lists. */
+function useEverythingRefresh() {
+  const client = useQueryClient();
+  const { user, org } = useScope();
+  return () => client.invalidateQueries({ queryKey: ["atlas", user, org] });
+}
+
+function ProjectSettings({ project }: { project: Project }) {
+  const { org, role } = useScope();
+  const teams = useTeams();
+  const refresh = useEverythingRefresh();
+  const action = useAdminAction();
+  const tag = versionTag(project.version);
+  return <section className="panel" aria-labelledby="project-settings">
+    {action.dialog}
+    <h3 id="project-settings">Settings</h3>
+    <form onSubmit={(event) => {
+      event.preventDefault();
+      const fields = new FormData(event.currentTarget);
+      action.run(async () => {
+        const owner = val(fields, "team");
+        data(await api.PATCH("/orgs/{org}/projects/{project}", {
+          params: { path: { org, project: project.id }, header: { "If-Match": tag } },
+          body: { name: val(fields, "name").trim(), visibility: val(fields, "visibility") as Project["visibility"],
+            ...(isOrgAdmin(role) && owner !== project.owningTeamId && { owningTeamId: owner }) },
+        }));
+        await refresh();
+      });
+    }}>
+      <fieldset disabled={action.busy || Boolean(project.archivedAt)}>
+        <div className="row">
+          <label className="field"><span>Project name</span><input name="name" defaultValue={project.name} required maxLength={200} /></label>
+          <label className="field"><span>Visibility</span><select name="visibility" defaultValue={project.visibility}>
+            <option value="private">Private to granted people and teams</option><option value="organization">Everyone in the organization</option>
+          </select></label>
+          <label className="field"><span>Owning team</span><select name="team" defaultValue={project.owningTeamId} disabled={!isOrgAdmin(role)}>
+            {(teams.data ?? []).map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
+          </select></label>
+        </div>
+        <button type="submit">Save project</button>
+      </fieldset>
+    </form>
+    <Alert>{action.error}</Alert>
+    <div className="actions">
+      {project.archivedAt
+        ? <button className="secondary" disabled={action.busy} onClick={() => {
+          action.run(async () => {
+            data(await api.POST("/orgs/{org}/projects/{project}/restore", { params: { path: { org, project: project.id }, header: { "If-Match": tag } } }));
+            await refresh();
+          });
+        }}>Restore project</button>
+        : <button className="secondary danger" disabled={action.busy} onClick={() => {
+          if (!confirm(`Archive ${project.name}? Its issues become read-only.`)) return;
+          action.run(async () => {
+            data(await api.POST("/orgs/{org}/projects/{project}/archive", { params: { path: { org, project: project.id }, header: { "If-Match": tag } } }));
+            await refresh();
+          });
+        }}>Archive project</button>}
+    </div>
+  </section>;
+}
+
+function Grants({ project }: { project: Project }) {
+  const { org, role } = useScope();
+  const key = useKey();
+  const teams = useTeams();
+  const members = useMembers(isOrgAdmin(role));
+  const refresh = useEverythingRefresh();
+  const action = useAdminAction();
+  const grants = useQuery({
+    queryKey: key("admin", "grants", project.id, project.version),
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/projects/{project}/grants", {
+      params: { path: { org, project: project.id }, query: cursor ? { cursor } : {} }, signal,
+    }))),
+  });
+  const tag = versionTag(project.version);
+  const name = (grant: components["schemas"]["ProjectGrant"]) => grant.teamId
+    ? `Team: ${teams.data?.find((team) => team.id === grant.teamId)?.name ?? "Unknown team"}`
+    : members.data?.find((member) => member.userId === grant.userId)?.displayName ?? "Person";
+  return <section className="panel" aria-labelledby="grants-title">
+    {action.dialog}
+    <h3 id="grants-title">Access grants</h3>
+    {grants.error && <Alert>{message(grants.error)}</Alert>}
+    <ul className="records">{(grants.data ?? []).map((grant) => <li key={grant.id} className="trash-row">
+      <span>{name(grant)} · {roleLabel[grant.role]}</span>
+      <button className="quiet danger" disabled={action.busy} onClick={() => {
+        action.run(async () => {
+          check(await api.DELETE("/orgs/{org}/projects/{project}/grants/{grant}", {
+            params: { path: { org, project: project.id, grant: grant.id }, header: { "If-Match": tag } },
+          }));
+          await refresh();
+        });
+      }}>Revoke</button>
+    </li>)}</ul>
+    {grants.data?.length === 0 && <p className="muted">Only the owning team has access.</p>}
+    <form className="inline-form" onSubmit={(event) => {
+      event.preventDefault();
+      const fields = new FormData(event.currentTarget);
+      const [kind, id = ""] = val(fields, "target").split(":");
+      action.run(async () => {
+        data(await api.POST("/orgs/{org}/projects/{project}/grants", {
+          params: { path: { org, project: project.id }, header: { "If-Match": tag } },
+          body: { ...(kind === "team" ? { teamId: id } : { userId: id }), role: val(fields, "role") as (typeof grantRoles)[number] },
+        }));
+        await refresh();
+      });
+    }}>
+      <label className="field"><span>Grant access to</span><select name="target" required>
+        <optgroup label="Teams">{(teams.data ?? []).map((team) => <option key={team.id} value={`team:${team.id}`}>{team.name}</option>)}</optgroup>
+        {members.data && <optgroup label="People">{members.data.filter((member) => member.active).map((member) =>
+          <option key={member.userId} value={`user:${member.userId}`}>{member.displayName}</option>)}</optgroup>}
+      </select></label>
+      <label className="field"><span>Project role</span><select name="role" defaultValue="contributor">
+        {grantRoles.map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}
+      </select></label>
+      <button type="submit" disabled={action.busy}>Grant</button>
+    </form>
+    <Alert>{action.error}</Alert>
+  </section>;
+}
+
+function TypeConfig({ project, config }: { project: Project; config: ProjectType }) {
+  const { org, role } = useScope();
+  const fields = useFields();
+  const workflows = useWorkflows(isOrgAdmin(role));
+  const refresh = useEverythingRefresh();
+  const action = useAdminAction();
+  const tag = versionTag(project.version);
+  const bound = new Map(config.fields.map((field) => [field.fieldId, field]));
+  const active = (fields.data ?? []).filter((field) => field.definition.active || bound.has(field.id));
+  const current = config.workflow ? `${config.workflow.workflowId}:${String(config.workflow.version)}` : "";
+  return <li className="type-config">
+    <form onSubmit={(event) => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      action.run(async () => {
+        data(await api.PUT("/orgs/{org}/projects/{project}/issue-types/{typeId}", {
+          params: { path: { org, project: project.id, typeId: config.type.key }, header: { "If-Match": tag } },
+          body: {
+            active: form.get("active") === "on",
+            fields: active.filter((field) => form.get(`field:${field.id}`) === "on").map((field) => {
+              const value = bound.get(field.id)?.default;
+              return { fieldId: field.id, required: form.get(`required:${field.id}`) === "on", ...(value && { default: value }) };
+            }),
+          },
+        }));
+        await refresh();
+      });
+    }}>
+      <fieldset disabled={action.busy} aria-label={`${config.type.settings.name} settings`}>
+        <label className="check"><input type="checkbox" name="active" defaultChecked={config.active} /> <strong>{config.type.settings.name}</strong> accepts new issues</label>
+        {active.length > 0 && <table className="issues">
+          <thead><tr><th scope="col">Field</th><th scope="col">Used</th><th scope="col">Required on create</th></tr></thead>
+          <tbody>{active.map((field) => <tr key={field.id}>
+            <td>{field.definition.name}{!field.definition.active && <span className="muted"> (inactive)</span>}</td>
+            <td><input type="checkbox" name={`field:${field.id}`} defaultChecked={bound.has(field.id)} aria-label={`Use ${field.definition.name} on ${config.type.settings.name}`} /></td>
+            <td><input type="checkbox" name={`required:${field.id}`} defaultChecked={bound.get(field.id)?.required ?? false} aria-label={`Require ${field.definition.name} on ${config.type.settings.name}`} /></td>
+          </tr>)}</tbody>
+        </table>}
+        <button type="submit" className="secondary">Save {config.type.settings.name}</button>
+      </fieldset>
+    </form>
+    <div className="inline-form">
+      <label className="field"><span>Workflow for {config.type.settings.name}</span>
+        <select value={current} disabled={action.busy || !workflows.data} onChange={(event) => {
+          const [workflowId, version] = event.target.value.split(":");
+          if (!workflowId || !version) return;
+          action.run(async () => {
+            data(await api.PUT("/orgs/{org}/projects/{project}/issue-types/{typeId}/workflow", {
+              params: { path: { org, project: project.id, typeId: config.type.key }, header: { "If-Match": tag } },
+              body: { workflowId, version: Number(version) },
+            }));
+            await refresh();
+          });
+        }}>
+          {!config.workflow && <option value="">Built-in default</option>}
+          {config.workflow && !workflows.data?.some((flow) => `${flow.id}:${String(flow.latestVersion)}` === current) &&
+            <option value={current}>Current binding (version {config.workflow.version})</option>}
+          {(workflows.data ?? []).filter((flow) => flow.latestVersion > 0).map((flow) =>
+            <option key={flow.id} value={`${flow.id}:${String(flow.latestVersion)}`}>{flow.name} (version {flow.latestVersion})</option>)}
+        </select>
+      </label>
+    </div>
+    <Alert>{action.error}</Alert>
+    {action.dialog}
+  </li>;
+}
+
+function ProjectTypes({ project }: { project: Project }) {
+  const { org } = useScope();
+  const key = useKey();
+  const types = useQuery({
+    queryKey: key("project-types", project.id, "admin", project.version),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/projects/{project}/issue-types", {
+      params: { path: { org, project: project.id } }, signal,
+    })).items,
+  });
+  return <section className="panel" aria-labelledby="types-title">
+    <h3 id="types-title">Issue types, fields, and workflows</h3>
+    <p className="instruction">A workflow change keeps existing statuses only when the new workflow has them in the same category. Use workflow publication to rename or remove statuses.</p>
+    {types.error && <Alert>{message(types.error)}</Alert>}
+    <ul className="records">{(types.data ?? []).map((config) =>
+      <TypeConfig key={`${config.type.key}:${String(project.version)}`} project={project} config={config} />)}</ul>
+  </section>;
+}
+
+export function Projects() {
+  const { org, role } = useScope();
+  const route = useRoute();
+  const projects = useAdminProjects();
+  const teams = useTeams();
+  const refresh = useEverythingRefresh();
+  const action = useAdminAction();
+  const manageable = (projects.data ?? []).filter((project) => project.capabilities.administer);
+  const selected = manageable.find((project) => project.id === route.item);
+  return <>
+    <section className="panel" aria-labelledby="projects-title">
+      <h2 id="projects-title">Projects you manage</h2>
+      {projects.error && <Alert>{message(projects.error)}</Alert>}
+      {projects.data && manageable.length === 0 && <p className="muted">You don’t manage any projects.</p>}
+      <nav className="chips" aria-label="Managed projects">{manageable.map((project) =>
+        <button key={project.id} className="secondary" aria-current={project.id === route.item ? "true" : undefined}
+          onClick={() => { navigate({ org, settings: "projects", item: project.id }); }}>
+          <code>{project.key}</code> {project.name}{project.archivedAt && " (archived)"}
+        </button>)}</nav>
+      {isOrgAdmin(role) && <form className="inline-form" onSubmit={(event) => {
+        event.preventDefault();
+        const fields = new FormData(event.currentTarget);
+        action.run(async () => {
+          const name = val(fields, "name").trim();
+          const project = data(await api.POST("/orgs/{org}/projects", {
+            params: { path: { org } },
+            body: { name, slug: slugify(name), key: val(fields, "key").toUpperCase(), owningTeamId: val(fields, "team") },
+          }));
+          await refresh();
+          navigate({ org, settings: "projects", item: project.id });
+        });
+      }}>
+        <label className="field"><span>New project name</span><input name="name" required maxLength={200} /></label>
+        <label className="field"><span>Key</span><input name="key" required pattern="[A-Za-z][A-Za-z0-9]{1,9}" title="2 to 10 letters or digits, starting with a letter" /></label>
+        <label className="field"><span>Owning team</span><select name="team" required>
+          {(teams.data ?? []).map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
+        </select></label>
+        <button type="submit" disabled={action.busy}>Create project</button>
+      </form>}
+      <Alert>{action.error}</Alert>
+      {action.dialog}
+    </section>
+    {selected && <div key={`${selected.id}:${String(selected.version)}`}>
+      <h2><code>{selected.key}</code> {selected.name}</h2>
+      <ProjectSettings project={selected} />
+      <Grants project={selected} />
+      <ProjectTypes project={selected} />
+    </div>}
+  </>;
+}

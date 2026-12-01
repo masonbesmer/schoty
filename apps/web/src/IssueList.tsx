@@ -1,6 +1,7 @@
 import type { components } from "@atlas/sdk";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { FieldInputs, fieldChanges, type FieldValues } from "./CustomFields.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { Alert, useAction, val } from "./forms.tsx";
@@ -42,18 +43,22 @@ function CreateIssue({ project, onClose }: { project: Project; onClose: () => vo
   const refresh = useRefresh();
   const types = useProjectTypes(project.id).data?.filter((item) => item.active);
   const action = useAction();
+  const [typeKey, setTypeKey] = useState("");
+  const [fields, setFields] = useState<FieldValues>({});
+  const config = types?.find((item) => item.type.key === typeKey) ?? types?.find((item) => item.type.key === "task") ?? types?.[0];
   return <Dialog title={`New issue in ${project.name}`} onClose={onClose}>
     <form onSubmit={(event) => {
       event.preventDefault();
-      const fields = new FormData(event.currentTarget);
+      const form = new FormData(event.currentTarget);
       void action.run(async () => {
-        const description = val(fields, "description").trim();
-        const due = val(fields, "dueDate");
+        const description = val(form, "description").trim();
+        const due = val(form, "dueDate");
         const issue = data(await api.POST("/orgs/{org}/issues", {
           params: { path: { org }, header: { "Idempotency-Key": requestKey() } },
           body: {
-            projectId: project.id, title: val(fields, "title").trim(), ...(val(fields, "type") && { type: val(fields, "type") }),
-            priority: val(fields, "priority") as Issue["priority"], ...(due && { dueDate: due }),
+            projectId: project.id, title: val(form, "title").trim(), ...(config && { type: config.type.key }),
+            ...(Object.keys(fields).length > 0 && { customFields: fieldChanges(fields) }),
+            priority: val(form, "priority") as Issue["priority"], ...(due && { dueDate: due }),
             ...(description && { description: textDoc(description) }),
           },
         }));
@@ -65,7 +70,7 @@ function CreateIssue({ project, onClose }: { project: Project; onClose: () => vo
       <fieldset disabled={action.busy}>
         <label className="field"><span>Title</span><input name="title" required maxLength={500} autoFocus /></label>
         <div className="row">
-          <label className="field"><span>Type</span><select name="type">
+          <label className="field"><span>Type</span><select value={config?.type.key ?? ""} onChange={(event) => { setTypeKey(event.target.value); setFields({}); }}>
             {(types ?? []).map((item) => <option key={item.type.key} value={item.type.key}>{item.type.settings.name}</option>)}
           </select></label>
           <label className="field"><span>Priority</span><select name="priority" defaultValue="none">
@@ -73,6 +78,7 @@ function CreateIssue({ project, onClose }: { project: Project; onClose: () => vo
           </select></label>
           <label className="field"><span>Due date</span><input name="dueDate" type="date" /></label>
         </div>
+        <FieldInputs config={config} current={{}} edits={fields} onChange={setFields} />
         <label className="field"><span>Description</span><textarea name="description" rows={5} /></label>
         <Alert>{action.error}</Alert>
         <button type="submit">Create issue</button>

@@ -1,13 +1,13 @@
 # Implementation status
 
-P3-2 adds the web board, list, search, and issue screens on top of the P3-1 board API. G1 passed on the product checkpoint, including physical Duo sign-in over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub integration evidence. See `docs/HANDOFF.md` for P3-3.
+P3-3 adds web administration on top of the P3-2 board, list, search, and issue screens. G1 passed on the product checkpoint, including physical Duo sign-in over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub integration evidence. See `docs/HANDOFF.md` for P3-4.
 
 | Gate | State | Evidence |
 |---|---|---|
 | G0 compatibility | Blocked (partial pass) | See "Gate G0 evaluation" |
 | G1 infrastructure and identity | Passed | Fresh setup, invitation, isolation, generated API, and LAN-only operation verified. Physical Duo password and passkey sign-in passed. See `docs/evidence/g1/`. |
 | G2 issue domain | Passed locally | PostgreSQL integration covers the issue lifecycle, typed fields, hierarchy, workflows, collaboration, and authorized search, listing, and saved views across private projects. |
-| G3 web | In progress | P3-1 board API and P3-2 web screens pass. The browser journey covers create, move, edit, search, trash, and restore. Admin, realtime, and UX polish remain (P3-3 to P3-5). |
+| G3 web | In progress | P3-1 board API and P3-2 web screens pass. The browser journey covers create, move, edit, search, trash, and restore. The admin journey shows configuration changes reaching the board and a member being denied. Realtime and UX polish remain (P3-4, P3-5). |
 | G4 native iOS | Not started | — |
 | G5 MVP | Not started | — |
 
@@ -297,3 +297,12 @@ API-level identity is complete: guarded setup, passwords, invites, admin reset, 
 - `make check-generated lint test-unit test-contract test-integration` exited 0 with changes staged: 151 passing integration tests, none failing. `make test-e2e` exited 0 with 7 of 7 tests passing. `make test-ios` exited 0. Screenshots of the list, board, and issue panel in light, dark, and mobile widths were reviewed manually from a disposable instance. They are not committed.
 - Not covered: the browser journey does not cover the transition-choice dialog. That needs a custom two-path workflow, and P3-1 API tests cover the server behavior. Assignee and label pickers, board column editing beyond generated status columns, saved-view sharing settings, resizable panes, the command palette, and visual regression baselines remain for P3-3 and P3-5.
 - P3-3 is next for admin screens.
+
+### P3-3 — web administration screens (2026-12-01, Claude Code)
+
+- Settings sections: Projects (managed projects: settings, archive and restore, grants, type activation, field bindings, workflow binding), Teams (create, roster role changes, admin-only member add), Members (role changes, removal, invitations with a one-time code, revocation), Types and fields (rename and add types, create and edit fields with the server preview and an explicit clear for incompatible values), and Workflows (create, draft editor for statuses, transitions, role conditions and field, child, and blocker validators, then preview with issue and board mappings, and publish). Boards gain a column editor and view sharing. Issue create and detail render typed custom fields. See [ADR 0022](adr/0022-web-administration.md).
+- Recent-auth endpoints prompt for the password, call `/auth/reauthenticate`, and retry once. Custom workflow rules outside the editable shapes are preserved unchanged.
+- `e2e/admin.spec.ts` (runs after issues, before totp) creates and publishes a workflow with a Review status and a second path from To do, creates and binds an Estimate field, binds the workflow to Task, maps Review into the In progress column, then moves a new card. It sees the transition-choice dialog with both candidates, chooses Send to review, saves Estimate 5 across a reload, invites a member through the UI, and confirms the member sees no admin sections, gets the permission message on a direct link, and receives 403 or 404 from the workflow and field APIs.
+- `make check-generated lint test-unit test-contract test-integration` exited 0 with changes staged: 151 integration tests passed and none failed. `make test-e2e` exited 0 with 8 of 8 tests passing. No contract or Swift changes in this slice, so `make test-ios` was not rerun. Settings screenshots were reviewed from a disposable instance and are not committed.
+- Not covered: team and project rename, organization rename, workflow rollback from a historical version (API supports `WorkflowClone.version`), per-issue replacement values for field migrations, person-field and assignee/label pickers, and browser tests for grants, rosters, and archive. These are listed in HANDOFF.
+- P3-4 is next for realtime events.

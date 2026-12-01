@@ -1,0 +1,59 @@
+import { useState } from "react";
+import { Dialog } from "../Dialog.tsx";
+import { api, check, problemCode } from "../api.ts";
+import { Alert, useAction, val } from "../forms.tsx";
+
+/**
+ * Runs an admin action. When the server asks for recent authentication,
+ * it asks for the password, re-authenticates, and retries the same action.
+ */
+export function useAdminAction() {
+  const action = useAction();
+  const [retry, setRetry] = useState<{ task: () => Promise<void> }>();
+  function run(task: () => Promise<void>) {
+    void action.run(async () => {
+      try {
+        await task();
+      } catch (error) {
+        if (problemCode(error) === "recent_auth_required") { setRetry({ task }); return; }
+        throw error;
+      }
+    });
+  }
+  const dialog = retry && <Dialog title="Confirm your password" onClose={() => { setRetry(undefined); }}>
+    <form onSubmit={(event) => {
+      event.preventDefault();
+      const fields = new FormData(event.currentTarget);
+      void action.run(async () => {
+        check(await api.POST("/auth/reauthenticate", { body: { password: val(fields, "password") } }));
+        const { task } = retry;
+        setRetry(undefined);
+        await task();
+      });
+    }}>
+      <fieldset disabled={action.busy}>
+        <p>This change needs a recent sign-in.</p>
+        <label className="field"><span>Password</span><input name="password" type="password" required autoComplete="current-password" autoFocus /></label>
+        <Alert>{action.error}</Alert>
+        <button type="submit">Confirm and continue</button>
+      </fieldset>
+    </form>
+  </Dialog>;
+  return { busy: action.busy, error: action.error, run, dialog };
+}
+
+export const orgRoles = ["owner", "admin", "member", "guest"] as const;
+export const invitedRoles = ["admin", "member", "guest"] as const;
+export const teamRoles = ["lead", "member"] as const;
+export const grantRoles = ["manager", "contributor", "viewer", "guest-commenter"] as const;
+export const roleLabel: Record<string, string> = {
+  owner: "Owner", admin: "Admin", member: "Member", guest: "Guest", lead: "Lead",
+  manager: "Manager", contributor: "Contributor", viewer: "Viewer", "guest-commenter": "Guest commenter",
+};
+
+export function Forbidden() {
+  return <p className="notice">You don’t have permission to manage this. Ask an organization admin.</p>;
+}
+
+/** Splits a display name into a URL-safe slug suggestion. */
+export const slugify = (name: string) => name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/gu, "-").replace(/^-+|-+$/gu, "").slice(0, 63);

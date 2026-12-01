@@ -1,0 +1,162 @@
+import type { components } from "@atlas/sdk";
+import { useQueries } from "@tanstack/react-query";
+import { useState } from "react";
+import { Dialog } from "./Dialog.tsx";
+import { api, data, versionTag } from "./api.ts";
+import { useTeams } from "./admin/Access.tsx";
+import { Alert, useAction, val } from "./forms.tsx";
+import { useKey, useRefresh, useScope, type SavedView } from "./issues.ts";
+
+type Columns = components["schemas"]["BoardColumns"];
+type Mapping = components["schemas"]["BoardColumnMapping"];
+type Draft = { id?: string | undefined; key: string; name: string };
+const slot = (m: Pick<Mapping, "projectId" | "type" | "status">) => `${m.projectId}|${m.type}|${m.status}`;
+
+/** Edits a board's columns and the column of every readable project status. */
+export function BoardSettings({ view, board, onClose }: { view: SavedView; board: Columns; onClose: () => void }) {
+  const { org, projects } = useScope();
+  const key = useKey();
+  const refresh = useRefresh();
+  const action = useAction();
+  const [columns, setColumns] = useState<Draft[]>(board.columns.map((column) => ({ id: column.id, key: column.id, name: column.name })));
+  const [placement, setPlacement] = useState(() => {
+    const result = new Map<string, { column: string; isDefault: boolean }>();
+    for (const column of board.columns) for (const m of column.mappings) result.set(slot(m), { column: column.id, isDefault: m.default });
+    return result;
+  });
+  const initial = new Set(board.columns.flatMap((column) => column.mappings.map((m) => m.projectId)));
+  const [included, setIncluded] = useState<string[]>(() => [...initial]);
+  const types = useQueries({
+    queries: included.map((project) => ({
+      queryKey: key("project-types", project),
+      staleTime: 60_000,
+      queryFn: async ({ signal }: { signal: AbortSignal }) => data(await api.GET("/orgs/{org}/projects/{project}/issue-types", {
+        params: { path: { org, project } }, signal,
+      })).items,
+    })),
+  });
+
+  const move = (at: number, by: number) => {
+    const next = [...columns];
+    const [item] = next.splice(at, 1);
+    if (item) next.splice(at + by, 0, item);
+    setColumns(next);
+  };
+  const place = (target: string, column: string) => {
+    const next = new Map(placement);
+    if (column) next.set(target, { column, isDefault: false }); else next.delete(target);
+    setPlacement(next);
+  };
+
+  return <Dialog title="Board columns" onClose={onClose}>
+    <form className="board-settings" onSubmit={(event) => {
+      event.preventDefault();
+      void action.run(async () => {
+        const body = columns.map((column) => ({
+          ...(column.id && { id: column.id }), name: column.name.trim(),
+          mappings: [...placement].filter(([, value]) => value.column === column.key).map(([target, value]) => {
+            const [projectId = "", type = "", status = ""] = target.split("|");
+            return { projectId, type, status, default: value.isDefault };
+          }).filter((m) => included.includes(m.projectId)),
+        }));
+        data(await api.PUT("/orgs/{org}/views/{view}/columns", {
+          params: { path: { org, view: view.id }, header: { "If-Match": versionTag(board.viewVersion) } }, body: { columns: body },
+        }));
+        await refresh();
+        onClose();
+      });
+    }}>
+      <fieldset disabled={action.busy}>
+        <legend className="visually-hidden">Columns</legend>
+        <ol className="records">{columns.map((column, at) => <li key={column.key} className="inline-form">
+          <label className="field"><span>Column {at + 1}</span><input value={column.name} required maxLength={100}
+            onChange={(event) => { setColumns(columns.map((item) => item.key === column.key ? { ...item, name: event.target.value } : item)); }} /></label>
+          <button type="button" className="quiet" disabled={at === 0} aria-label={`Move ${column.name} left`} onClick={() => { move(at, -1); }}>↑</button>
+          <button type="button" className="quiet" disabled={at === columns.length - 1} aria-label={`Move ${column.name} right`} onClick={() => { move(at, 1); }}>↓</button>
+          <button type="button" className="quiet danger" onClick={() => { setColumns(columns.filter((item) => item.key !== column.key)); }}>Remove {column.name}</button>
+        </li>)}</ol>
+        <button type="button" className="secondary" onClick={() => { setColumns([...columns, { key: crypto.randomUUID(), name: "New column" }]); }}>Add column</button>
+        <h3>Statuses</h3>
+        <label className="field"><span>Show statuses from</span>
+          <select value="" onChange={(event) => { if (event.target.value) setIncluded([...included, event.target.value]); }}>
+            <option value="">Add a project…</option>
+            {projects.filter((p) => !included.includes(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </label>
+        {included.map((project, at) => {
+          const name = projects.find((p) => p.id === project)?.name ?? "Project";
+          return <table key={project} className="issues">
+            <caption>{name}</caption>
+            <thead><tr><th scope="col">Type and status</th><th scope="col">Column</th><th scope="col">Default for drops</th></tr></thead>
+            <tbody>{(types[at]?.data ?? []).filter((t) => t.active).flatMap((t) => (t.statuses ?? []).map((status) => {
+              const target = slot({ projectId: project, type: t.type.key, status: status.id });
+              const current = placement.get(target);
+              return <tr key={target}>
+                <td>{t.type.settings.name} · {status.name}</td>
+                <td><select aria-label={`Column for ${name} ${t.type.settings.name} ${status.name}`} value={current?.column ?? ""}
+                  onChange={(event) => { place(target, event.target.value); }}>
+                  <option value="">Not on this board</option>
+                  {columns.map((column) => <option key={column.key} value={column.key}>{column.name}</option>)}
+                </select></td>
+                <td><input type="checkbox" aria-label={`Default for ${name} ${t.type.settings.name} in its column`} disabled={!current}
+                  checked={current?.isDefault ?? false} onChange={(event) => {
+                    const next = new Map(placement);
+                    for (const [other, value] of next) {
+                      if (event.target.checked && value.column === current?.column && other.startsWith(`${project}|${t.type.key}|`)) next.set(other, { ...value, isDefault: false });
+                    }
+                    if (current) next.set(target, { ...current, isDefault: event.target.checked });
+                    setPlacement(next);
+                  }} /></td>
+              </tr>;
+            }))}</tbody>
+          </table>;
+        })}
+        <Alert>{action.error}</Alert>
+        <button type="submit">Save columns</button>
+      </fieldset>
+    </form>
+  </Dialog>;
+}
+
+/** Renames a view and changes who can see it. */
+export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () => void }) {
+  const { org, projects } = useScope();
+  const refresh = useRefresh();
+  const action = useAction();
+  const teams = useTeams();
+  const [scope, setScope] = useState(view.scope);
+  return <Dialog title="View settings" onClose={onClose}>
+    <form onSubmit={(event) => {
+      event.preventDefault();
+      const fields = new FormData(event.currentTarget);
+      const scopeId = fields.get("scopeId");
+      void action.run(async () => {
+        if (!view.query) throw new Error("This view uses filters you can’t read, so only its owner or an admin with access can change it.");
+        data(await api.PUT("/orgs/{org}/views/{view}", {
+          params: { path: { org, view: view.id }, header: { "If-Match": versionTag(view.version) } },
+          body: { name: val(fields, "name").trim(), scope, query: view.query,
+            ...((scope === "team" || scope === "project") && typeof scopeId === "string" && { scopeId }) },
+        }));
+        await refresh();
+        onClose();
+      });
+    }}>
+      <fieldset disabled={action.busy}>
+        <label className="field"><span>View name</span><input name="name" defaultValue={view.name} required maxLength={200} /></label>
+        <label className="field"><span>Visible to</span><select value={scope} onChange={(event) => { setScope(event.target.value as SavedView["scope"]); }}>
+          <option value="personal">Only the owner</option><option value="team">A team</option>
+          <option value="project">Everyone in a project</option><option value="organization">Everyone in the organization</option>
+        </select></label>
+        {scope === "team" && <label className="field"><span>Team</span><select name="scopeId" defaultValue={view.scope === "team" ? view.scopeId : undefined}>
+          {(teams.data ?? []).map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
+        </select></label>}
+        {scope === "project" && <label className="field"><span>Project</span><select name="scopeId" defaultValue={view.scope === "project" ? view.scopeId : undefined}>
+          {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+        </select></label>}
+        <p className="instruction">Shared views show each reader only the issues they can access.</p>
+        <Alert>{action.error}</Alert>
+        <button type="submit">Save view</button>
+      </fieldset>
+    </form>
+  </Dialog>;
+}

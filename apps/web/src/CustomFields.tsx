@@ -1,0 +1,80 @@
+import type { components } from "@atlas/sdk";
+import type { ProjectIssueType } from "./issues.ts";
+
+type FieldValue = components["schemas"]["FieldValue"];
+type Definition = components["schemas"]["FieldDefinition"];
+export type FieldValues = Record<string, FieldValue | null>;
+
+/** Converts edited values to the API form; null clears a value. */
+export const fieldChanges = (values: FieldValues) =>
+  Object.entries(values).map(([fieldId, value]) => value ? { fieldId, value } : { fieldId });
+
+function Input({ field, value, required, onChange }: {
+  field: Definition; value: FieldValue | undefined; required: boolean; onChange: (value: FieldValue | null) => void;
+}) {
+  const { name, kind, options, maxLength, minimum, maximum } = field.definition;
+  const label = <span>{name}{required && <span aria-hidden="true"> *</span>}</span>;
+  const text = (key: "text" | "decimal" | "date") => (raw: string) => { onChange(raw ? { [key]: raw } : null); };
+  switch (kind) {
+    case "short-text": case "url":
+      return <label className="field">{label}<input type={kind === "url" ? "url" : "text"} required={required} maxLength={maxLength}
+        value={value?.text ?? ""} onChange={(event) => { text("text")(event.target.value); }} /></label>;
+    case "long-text":
+      return <label className="field">{label}<textarea rows={3} required={required} maxLength={maxLength}
+        value={value?.text ?? ""} onChange={(event) => { text("text")(event.target.value); }} /></label>;
+    case "integer":
+      return <label className="field">{label}<input type="number" step={1} required={required} min={minimum} max={maximum}
+        value={value?.integer ?? ""} onChange={(event) => { onChange(event.target.value ? { integer: Number(event.target.value) } : null); }} /></label>;
+    case "decimal":
+      return <label className="field">{label}<input inputMode="decimal" pattern="-?[0-9]+(\.[0-9]+)?" required={required}
+        value={value?.decimal ?? ""} onChange={(event) => { text("decimal")(event.target.value); }} /></label>;
+    case "date":
+      return <label className="field">{label}<input type="date" required={required} min={minimum} max={maximum}
+        value={value?.date ?? ""} onChange={(event) => { text("date")(event.target.value); }} /></label>;
+    case "datetime": {
+      const local = value?.dateTime ? new Date(new Date(value.dateTime).getTime() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : "";
+      return <label className="field">{label}<input type="datetime-local" required={required} value={local}
+        onChange={(event) => { onChange(event.target.value ? { dateTime: new Date(event.target.value).toISOString() } : null); }} /></label>;
+    }
+    case "boolean":
+      return <label className="field">{label}<select required={required} value={value?.boolean === undefined ? "" : String(value.boolean)}
+        onChange={(event) => { onChange(event.target.value ? { boolean: event.target.value === "true" } : null); }}>
+        <option value="">Not set</option><option value="true">Yes</option><option value="false">No</option>
+      </select></label>;
+    case "single-select":
+      return <label className="field">{label}<select required={required} value={value?.ids?.[0] ?? ""}
+        onChange={(event) => { onChange(event.target.value ? { ids: [event.target.value] } : null); }}>
+        <option value="">Not set</option>
+        {(options ?? []).filter((option) => option.active || value?.ids?.includes(option.id)).map((option) =>
+          <option key={option.id} value={option.id}>{option.name}</option>)}
+      </select></label>;
+    case "multi-select": {
+      const ids = value?.ids ?? [];
+      return <fieldset className="checks"><legend>{label}</legend>
+        {(options ?? []).filter((option) => option.active || ids.includes(option.id)).map((option) =>
+          <label key={option.id} className="check"><input type="checkbox" checked={ids.includes(option.id)} onChange={(event) => {
+            const next = event.target.checked ? [...ids, option.id] : ids.filter((id) => id !== option.id);
+            onChange(next.length ? { ids: next } : null);
+          }} /> {option.name}</label>)}
+      </fieldset>;
+    }
+    default:
+      return <div className="field">{label}<p className="muted">{value?.ids?.length ? `${String(value.ids.length)} people` : "Not set"}. People fields are edited in a later release.</p></div>;
+  }
+}
+
+/** Inputs for the active field bindings of one project issue type. */
+export function FieldInputs({ config, current, edits, onChange }: {
+  config: ProjectIssueType | undefined; current: FieldValues; edits: FieldValues; onChange: (edits: FieldValues) => void;
+}) {
+  if (!config || config.fields.length === 0) return null;
+  return <fieldset className="custom-fields"><legend>Fields</legend>
+    {config.fields.map((binding) => {
+      const field = config.definitions.find((item) => item.id === binding.fieldId);
+      if (!field) return null;
+      const value = binding.fieldId in edits ? edits[binding.fieldId] : current[binding.fieldId];
+      return <Input key={field.id} field={field} value={value ?? undefined} required={binding.required}
+        onChange={(next) => { onChange({ ...edits, [field.id]: next }); }} />;
+    })}
+  </fieldset>;
+}

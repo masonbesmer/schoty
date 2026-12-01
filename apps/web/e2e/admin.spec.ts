@@ -1,0 +1,123 @@
+import { expect, test, type Page } from "@playwright/test";
+import { base, login, requiredEnv } from "./helpers.ts";
+
+test.describe.configure({ mode: "serial" });
+
+async function starterOrg(page: Page) {
+  const orgs = await (await page.request.get("/api/v1/orgs")).json() as { items: { id: string }[] };
+  for (const org of orgs.items) {
+    const projects = await (await page.request.get(`/api/v1/orgs/${org.id}/projects`)).json() as { items: { key: string }[] };
+    if (projects.items.some((project) => project.key === "START")) return org.id;
+  }
+  throw new Error("starter organization not found");
+}
+
+const column = (page: Page, name: string) => page.getByRole("region", { name: new RegExp(`^${name} \\d+ cards$`, "u") });
+requiredEnv("ATLAS_E2E_URL");
+
+test("admin configuration changes the board and is denied to members", async ({ page, browser }) => {
+  await page.goto("/login");
+  await login(page);
+  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  const org = await starterOrg(page);
+  await page.goto(`/?org=${org}`);
+
+  // Workflow: add a Review status and a second path out of To do, then publish.
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("link", { name: "Workflows" }).click();
+  await page.getByLabel("New workflow name").fill("Review flow");
+  await page.getByRole("button", { name: "Create workflow" }).click();
+  await expect(page.getByRole("heading", { name: "Review flow" })).toBeVisible();
+  await page.getByLabel("New status").fill("Review");
+  await page.getByRole("button", { name: "Add status" }).click();
+  await page.getByRole("button", { name: "Add transition" }).click();
+  await page.getByLabel("Transition name").last().fill("Send to review");
+  await page.getByLabel("From status for Send to review").selectOption({ label: "To do" });
+  await page.getByLabel("To status for Send to review").selectOption({ label: "Review" });
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("draft revision 2")).toBeVisible();
+  await page.getByRole("button", { name: "Preview changes" }).click();
+  await page.getByRole("button", { name: "Publish version 1" }).click();
+  await expect(page.getByText("Published version 1")).toBeVisible();
+
+  // Custom field, then bind both to the project's Task type.
+  await page.getByRole("link", { name: "Types and fields" }).click();
+  await page.getByRole("button", { name: "New field" }).click();
+  await page.getByLabel("Field name").fill("Estimate");
+  await page.getByLabel("Kind").selectOption({ label: "Whole number" });
+  await page.getByRole("button", { name: "Create field" }).click();
+  await expect(page.getByRole("cell", { name: "Estimate", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: "START Starter" }).click();
+  await page.getByLabel("Use Estimate on Task").check();
+  await page.getByRole("button", { name: "Save Task" }).click();
+  await expect(page.getByLabel("Use Estimate on Task")).toBeChecked();
+  await page.getByLabel("Workflow for Task").selectOption({ label: "Review flow (version 1)" });
+  await expect(page.getByLabel("Workflow for Task")).toHaveValue(/:1$/u);
+
+  // The board maps the new status into an existing column.
+  await page.getByRole("link", { name: "Journey board" }).click();
+  await page.getByRole("button", { name: "Edit columns" }).click();
+  await page.getByLabel("Column for Starter Task Review").selectOption({ label: "In progress" });
+  await page.getByRole("button", { name: "Save columns" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await page.getByRole("link", { name: "START Starter" }).click();
+  await page.getByLabel("Quick add to START").fill("Config card");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  const key = (await page.getByRole("row", { name: /Config card/u }).locator("code").innerText()).trim();
+  await page.getByRole("link", { name: "Journey board" }).click();
+  await page.getByRole("button", { name: `Move ${key}` }).click();
+  await page.getByLabel("Column").selectOption({ label: "To do" });
+  await page.getByRole("button", { name: "Move card" }).click();
+  await expect(column(page, "To do").getByRole("link", { name: new RegExp(key, "u") })).toBeVisible();
+
+  // Two transitions now lead into In progress, so the board asks which one.
+  await page.getByRole("button", { name: `Move ${key}` }).click();
+  await page.getByLabel("Column").selectOption({ label: "In progress" });
+  await page.getByRole("button", { name: "Move card" }).click();
+  await expect(page.getByRole("heading", { name: "Choose a transition" })).toBeVisible();
+  const prompt = page.getByRole("dialog", { name: "Choose a transition" });
+  await expect(prompt.getByRole("button", { name: "Start", exact: true })).toBeVisible();
+  await prompt.getByRole("button", { name: "Send to review" }).click();
+  const card = column(page, "In progress").getByRole("link", { name: new RegExp(key, "u") });
+  await expect(card).toBeVisible();
+  await expect(column(page, "In progress").locator(".card", { hasText: key })).toContainText("Review");
+
+  // The bound field is editable on the issue.
+  await card.click();
+  const detail = page.getByRole("complementary", { name: new RegExp(key, "u") });
+  await detail.getByLabel("Estimate").fill("5");
+  await detail.getByRole("button", { name: "Save changes" }).click();
+  await page.reload();
+  await expect(detail.getByLabel("Estimate")).toHaveValue("5");
+
+  // A member sees no admin sections and the server rejects admin calls.
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("link", { name: "Members" }).click();
+  await page.getByLabel("Email").fill("member@example.test");
+  await page.getByRole("button", { name: "Invite" }).click();
+  const token = (await page.locator("code.one-time").innerText()).trim();
+  const member = await browser.newPage({ baseURL: base });
+  try {
+    await member.goto("/invite");
+    await member.getByLabel("Organization invitation").check();
+    await member.getByLabel("Organization ID").fill(org);
+    await member.getByLabel("Invitation token").fill(token);
+    await member.getByLabel("Display name").fill("Plain Member");
+    await member.getByLabel("Password", { exact: true }).fill("member fixture password only");
+    await member.getByRole("button", { name: "Accept invitation" }).click();
+    await expect(member.getByRole("link", { name: "Plain Member" })).toBeVisible();
+    await member.goto(`/?org=${org}&settings=projects`);
+    await expect(member.getByText("You don’t manage any projects.")).toBeVisible();
+    await expect(member.getByRole("link", { name: "Workflows" })).toHaveCount(0);
+    await member.goto(`/?org=${org}&settings=workflows`);
+    await expect(member.getByText("You don’t have permission to manage this.")).toBeVisible();
+    const denied = await member.request.post(`/api/v1/orgs/${org}/workflows`, {
+      headers: { Origin: base, "Idempotency-Key": "member-denied" }, data: { name: "Nope", definition: { initialStatus: "a", statuses: [], transitions: [] } },
+    });
+    expect([403, 404]).toContain(denied.status());
+    const fields = await member.request.post(`/api/v1/orgs/${org}/fields`, { headers: { Origin: base }, data: { name: "Nope", kind: "boolean", active: true } });
+    expect([403, 404]).toContain(fields.status());
+  } finally { await member.close(); }
+});

@@ -1,0 +1,209 @@
+import type { components } from "@atlas/sdk";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { Dialog } from "../Dialog.tsx";
+import { api, data, message, pages, versionTag } from "../api.ts";
+import { Alert, val } from "../forms.tsx";
+import { isOrgAdmin, useKey, useScope } from "../issues.ts";
+import { Forbidden, useAdminAction } from "./common.tsx";
+
+type Field = components["schemas"]["FieldDefinition"];
+type FieldInput = components["schemas"]["FieldDefinitionInput"];
+type FieldKind = components["schemas"]["FieldKind"];
+type Preview = components["schemas"]["FieldMigrationPreview"];
+
+export const fieldKinds: { kind: FieldKind; label: string }[] = [
+  { kind: "short-text", label: "Short text" }, { kind: "long-text", label: "Long text" }, { kind: "url", label: "Link" },
+  { kind: "integer", label: "Whole number" }, { kind: "decimal", label: "Decimal" }, { kind: "boolean", label: "Yes/no" },
+  { kind: "date", label: "Date" }, { kind: "datetime", label: "Date and time" },
+  { kind: "single-select", label: "Single choice" }, { kind: "multi-select", label: "Multiple choice" },
+  { kind: "user", label: "Person" }, { kind: "multi-user", label: "People" },
+];
+const kindLabel = (kind: FieldKind) => fieldKinds.find((item) => item.kind === kind)?.label ?? kind;
+const isSelect = (kind: FieldKind) => kind === "single-select" || kind === "multi-select";
+
+export function useFields() {
+  const { org } = useScope();
+  const key = useKey();
+  return useQuery({
+    queryKey: key("admin", "fields"),
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/fields", {
+      params: { path: { org }, query: cursor ? { cursor } : {} }, signal,
+    }))),
+  });
+}
+
+export function useWorkflows(enabled = true) {
+  const { org } = useScope();
+  const key = useKey();
+  return useQuery({
+    queryKey: key("admin", "workflows"),
+    enabled,
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/workflows", {
+      params: { path: { org }, query: cursor ? { cursor } : {} }, signal,
+    }))),
+  });
+}
+
+function useConfigRefresh() {
+  const client = useQueryClient();
+  const { user, org } = useScope();
+  return () => client.invalidateQueries({ queryKey: ["atlas", user, org] });
+}
+
+function IssueTypes() {
+  const { org } = useScope();
+  const key = useKey();
+  const refresh = useConfigRefresh();
+  const action = useAdminAction();
+  const types = useQuery({
+    queryKey: key("admin", "issue-types"),
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/issue-types", {
+      params: { path: { org }, query: cursor ? { cursor } : {} }, signal,
+    }))),
+  });
+  return <section className="panel" aria-labelledby="types-admin">
+    {action.dialog}
+    <h2 id="types-admin">Issue types</h2>
+    {types.error && <Alert>{message(types.error)}</Alert>}
+    <ul className="records">{(types.data ?? []).map((type) => <li key={`${type.key}:${String(type.version)}`}>
+      <form className="inline-form" onSubmit={(event) => {
+        event.preventDefault();
+        const fields = new FormData(event.currentTarget);
+        action.run(async () => {
+          data(await api.PUT("/orgs/{org}/issue-types/{typeId}", {
+            params: { path: { org, typeId: type.key }, header: { "If-Match": versionTag(type.version) } },
+            body: { name: val(fields, "name").trim(), icon: type.settings.icon },
+          }));
+          await refresh();
+        });
+      }}>
+        <label className="field"><span>Name for <code>{type.key}</code></span><input name="name" defaultValue={type.settings.name} required maxLength={100} /></label>
+        <button type="submit" className="secondary" disabled={action.busy}>Rename</button>
+      </form>
+    </li>)}</ul>
+    <form className="inline-form" onSubmit={(event) => {
+      event.preventDefault();
+      const fields = new FormData(event.currentTarget);
+      const form = event.currentTarget;
+      action.run(async () => {
+        const name = val(fields, "name").trim();
+        const typeKey = val(fields, "key");
+        data(await api.POST("/orgs/{org}/issue-types", { params: { path: { org } }, body: { key: typeKey, settings: { name, icon: typeKey } } }));
+        form.reset();
+        await refresh();
+      });
+    }}>
+      <label className="field"><span>New type name</span><input name="name" required maxLength={100} /></label>
+      <label className="field"><span>Key (permanent)</span><input name="key" required pattern="[a-z][a-z0-9\-]{0,39}" title="Lowercase letters, digits and hyphens" /></label>
+      <button type="submit" disabled={action.busy}>Add type</button>
+    </form>
+    <Alert>{action.error}</Alert>
+  </section>;
+}
+
+function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () => void }) {
+  const { org } = useScope();
+  const refresh = useConfigRefresh();
+  const action = useAdminAction();
+  const [kind, setKind] = useState<FieldKind>(field?.definition.kind ?? "short-text");
+  const [options, setOptions] = useState(field?.definition.options ?? []);
+  const [pending, setPending] = useState<{ input: FieldInput; preview: Preview }>();
+
+  async function apply(input: FieldInput, preview?: Preview) {
+    if (!field) {
+      data(await api.POST("/orgs/{org}/fields", { params: { path: { org } }, body: input }));
+    } else {
+      const tag = versionTag(field.version);
+      const plan = preview ?? data(await api.POST("/orgs/{org}/fields/{field}/preview", {
+        params: { path: { org, field: field.id }, header: { "If-Match": tag } }, body: input,
+      }));
+      if (!preview && (plan.issueIds.length > 0 || plan.incompatibleDefaults.length > 0)) { setPending({ input, preview: plan }); return; }
+      data(await api.PUT("/orgs/{org}/fields/{field}", {
+        params: { path: { org, field: field.id }, header: { "If-Match": tag } },
+        body: { definition: input, previewToken: plan.previewToken,
+          mappings: plan.issueIds.map((issueId) => ({ issueId })),
+          defaultMappings: plan.incompatibleDefaults.map((item) => ({ projectId: item.projectId, type: item.type })) },
+      }));
+    }
+    await refresh();
+    onClose();
+  }
+
+  return <Dialog title={field ? `Edit ${field.definition.name}` : "New field"} onClose={onClose}>
+    {pending ? <div>
+      <p role="alert">This change doesn’t fit {pending.preview.issueIds.length} stored issue values and {pending.preview.incompatibleDefaults.length} defaults.
+        Applying it clears those values. Nothing changes until you confirm.</p>
+      <div className="actions">
+        <button className="danger-fill" disabled={action.busy} onClick={() => { action.run(() => apply(pending.input, pending.preview)); }}>Clear values and apply</button>
+        <button className="secondary" onClick={() => { setPending(undefined); }}>Back</button>
+      </div>
+      <Alert>{action.error}</Alert>
+    </div> : <form onSubmit={(event) => {
+      event.preventDefault();
+      const fields = new FormData(event.currentTarget);
+      const maxLength = val(fields, "maxLength");
+      const input: FieldInput = {
+        name: val(fields, "name").trim(), kind, active: fields.get("active") === "on",
+        ...(maxLength && { maxLength: Number(maxLength) }),
+        ...(val(fields, "minimum") && { minimum: val(fields, "minimum") }),
+        ...(val(fields, "maximum") && { maximum: val(fields, "maximum") }),
+        ...(isSelect(kind) && { options: options.filter((item) => item.name.trim()).map((item) => ({ ...item, name: item.name.trim() })) }),
+      };
+      action.run(() => apply(input));
+    }}>
+      <fieldset disabled={action.busy}>
+        <label className="field"><span>Field name</span><input name="name" defaultValue={field?.definition.name} required maxLength={100} autoFocus /></label>
+        <label className="field"><span>Kind</span><select value={kind} onChange={(event) => { setKind(event.target.value as FieldKind); }}>
+          {fieldKinds.map((item) => <option key={item.kind} value={item.kind}>{item.label}</option>)}
+        </select></label>
+        {(kind === "short-text" || kind === "long-text") && <label className="field"><span>Maximum length</span>
+          <input name="maxLength" type="number" min={1} max={16000} defaultValue={field?.definition.maxLength} /></label>}
+        {(kind === "integer" || kind === "decimal" || kind === "date" || kind === "datetime") && <div className="row">
+          <label className="field"><span>Minimum</span><input name="minimum" defaultValue={field?.definition.minimum} /></label>
+          <label className="field"><span>Maximum</span><input name="maximum" defaultValue={field?.definition.maximum} /></label>
+        </div>}
+        {isSelect(kind) && <fieldset className="options" aria-label="Choices">
+          <legend>Choices</legend>
+          {options.map((option, at) => <div key={option.id} className="inline-form">
+            <label className="field"><span>Choice {at + 1}</span><input value={option.name} maxLength={100}
+              onChange={(event) => { setOptions(options.map((item) => item.id === option.id ? { ...item, name: event.target.value } : item)); }} /></label>
+            <label className="check"><input type="checkbox" checked={option.active}
+              onChange={(event) => { setOptions(options.map((item) => item.id === option.id ? { ...item, active: event.target.checked } : item)); }} /> Available</label>
+          </div>)}
+          <button type="button" className="secondary" onClick={() => { setOptions([...options, { id: crypto.randomUUID(), name: "", active: true }]); }}>Add choice</button>
+        </fieldset>}
+        <label className="check"><input type="checkbox" name="active" defaultChecked={field?.definition.active ?? true} /> Active</label>
+        <Alert>{action.error}</Alert>
+        <button type="submit">{field ? "Review and save" : "Create field"}</button>
+      </fieldset>
+    </form>}
+    {action.dialog}
+  </Dialog>;
+}
+
+function Fields() {
+  const fields = useFields();
+  const [editing, setEditing] = useState<Field | "new">();
+  return <section className="panel" aria-labelledby="fields-admin">
+    <h2 id="fields-admin">Custom fields</h2>
+    {fields.error && <Alert>{message(fields.error)}</Alert>}
+    <table className="issues">
+      <thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">State</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+      <tbody>{(fields.data ?? []).map((field) => <tr key={field.id}>
+        <td>{field.definition.name}</td><td>{kindLabel(field.definition.kind)}</td>
+        <td>{field.definition.active ? "Active" : "Inactive"}</td>
+        <td><button className="quiet" onClick={() => { setEditing(field); }}>Edit {field.definition.name}</button></td>
+      </tr>)}</tbody>
+    </table>
+    {fields.data?.length === 0 && <p className="muted">No custom fields yet.</p>}
+    <button className="secondary" onClick={() => { setEditing("new"); }}>New field</button>
+    {editing && <FieldForm key={editing === "new" ? "new" : editing.id} field={editing === "new" ? undefined : editing} onClose={() => { setEditing(undefined); }} />}
+  </section>;
+}
+
+export function TypesAndFields() {
+  const { role } = useScope();
+  if (!isOrgAdmin(role)) return <Forbidden />;
+  return <><IssueTypes /><Fields /></>;
+}

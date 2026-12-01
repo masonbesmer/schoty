@@ -5,11 +5,12 @@ import { api, data, message, problemCode, requestKey, versionTag } from "./api.t
 import { Alert, useAction } from "./forms.tsx";
 import { docText, isUUID, priorities, priorityLabel, statusName, textDoc, typeName, useKey, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
 import { navigate, useRoute } from "./route.ts";
+import { FieldInputs, fieldChanges, type FieldValues } from "./CustomFields.tsx";
 
 const DescriptionEditor = lazy(() => import("./Editor.tsx"));
 
-type Draft = { title: string; priority: Issue["priority"]; startDate: string; dueDate: string; description?: RichTextDoc | undefined };
-const draftOf = (issue: Issue): Draft => ({ title: issue.title, priority: issue.priority, startDate: issue.startDate ?? "", dueDate: issue.dueDate ?? "" });
+type Draft = { title: string; priority: Issue["priority"]; startDate: string; dueDate: string; description?: RichTextDoc | undefined; fields: FieldValues };
+const draftOf = (issue: Issue): Draft => ({ title: issue.title, priority: issue.priority, startDate: issue.startDate ?? "", dueDate: issue.dueDate ?? "", fields: {} });
 
 function Properties({ issue, onSaved }: { issue: Issue; onSaved: () => Promise<void> }) {
   const { org } = useScope();
@@ -18,7 +19,9 @@ function Properties({ issue, onSaved }: { issue: Issue; onSaved: () => Promise<v
   const [editorKey, setEditorKey] = useState(0);
   const action = useAction();
   const changed = draft.title !== issue.title || draft.priority !== issue.priority || draft.startDate !== (issue.startDate ?? "") ||
-    draft.dueDate !== (issue.dueDate ?? "") || draft.description !== undefined;
+    draft.dueDate !== (issue.dueDate ?? "") || draft.description !== undefined || Object.keys(draft.fields).length > 0;
+  const config = useProjectTypes(issue.projectId).data?.find((item) => item.type.key === issue.type);
+  const current = Object.fromEntries((issue.customFields ?? []).map((item) => [item.fieldId, item.value ?? null]));
 
   function save(version: number) {
     void action.run(async () => {
@@ -28,6 +31,7 @@ function Properties({ issue, onSaved }: { issue: Issue; onSaved: () => Promise<v
       if (draft.startDate !== (issue.startDate ?? "")) body.startDate = { value: draft.startDate || null };
       if (draft.dueDate !== (issue.dueDate ?? "")) body.dueDate = { value: draft.dueDate || null };
       if (draft.description) body.description = draft.description;
+      if (Object.keys(draft.fields).length > 0) body.customFields = fieldChanges(draft.fields);
       const result = await api.PATCH("/orgs/{org}/issues/{issue}", {
         params: { path: { org, issue: issue.id }, header: { "If-Match": versionTag(version) } }, body,
       });
@@ -37,7 +41,7 @@ function Properties({ issue, onSaved }: { issue: Issue; onSaved: () => Promise<v
       }
       data(result);
       setConflict(undefined);
-      setDraft((current) => ({ ...current, description: undefined }));
+      setDraft((latest) => ({ ...latest, description: undefined, fields: {} }));
       await onSaved();
     });
   }
@@ -60,6 +64,7 @@ function Properties({ issue, onSaved }: { issue: Issue; onSaved: () => Promise<v
           <input type="date" value={draft.dueDate} onChange={(event) => { setDraft({ ...draft, dueDate: event.target.value }); }} />
         </label>
       </div>
+      <FieldInputs config={config} current={current} edits={draft.fields} onChange={(fields) => { setDraft({ ...draft, fields }); }} />
       <div className="field"><span id="description-label">Description</span>
         <Suspense fallback={<p role="status">Loading editor…</p>}>
           <DescriptionEditor key={editorKey} doc={issue.description} onChange={(description) => { setDraft((current) => ({ ...current, description })); }} />
