@@ -119,7 +119,7 @@ func (q *Queries) CountApplicableLabels(ctx context.Context, arg CountApplicable
 
 const createIssue = `-- name: CreateIssue :one
 INSERT INTO issues (org_id, project_id, number, title, type_key, status, priority, description, start_date, due_date, creator_id, parent_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text
 `
 
 type CreateIssueParams struct {
@@ -171,6 +171,7 @@ func (q *Queries) CreateIssue(ctx context.Context, arg CreateIssueParams) (Issue
 		&i.DueDate,
 		&i.CreatorID,
 		&i.ParentID,
+		&i.SearchText,
 	)
 	return i, err
 }
@@ -260,7 +261,7 @@ func (q *Queries) FindIssueMutationReceipt(ctx context.Context, arg FindIssueMut
 }
 
 const getIssue = `-- name: GetIssue :one
-SELECT org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id FROM issues WHERE org_id = $1 AND id = $2
+SELECT org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text FROM issues WHERE org_id = $1 AND id = $2
 `
 
 type GetIssueParams struct {
@@ -289,6 +290,7 @@ func (q *Queries) GetIssue(ctx context.Context, arg GetIssueParams) (Issue, erro
 		&i.DueDate,
 		&i.CreatorID,
 		&i.ParentID,
+		&i.SearchText,
 	)
 	return i, err
 }
@@ -490,55 +492,11 @@ func (q *Queries) ListIssueLabels(ctx context.Context, arg ListIssueLabelsParams
 }
 
 const listIssues = `-- name: ListIssues :many
-SELECT i.org_id, i.id, i.project_id, i.number, i.title, i.version, i.created_at, i.updated_at, i.deleted_at, i.type_key, i.status, i.priority, i.description, i.start_date, i.due_date, i.creator_id, i.parent_id FROM issues i
+SELECT i.org_id, i.id, i.project_id, i.number, i.title, i.version, i.created_at, i.updated_at, i.deleted_at, i.type_key, i.status, i.priority, i.description, i.start_date, i.due_date, i.creator_id, i.parent_id, i.search_text FROM issues i
 WHERE i.org_id = $1 AND i.project_id = ANY($2::uuid[])
   AND (i.deleted_at IS NOT NULL) = $3::boolean AND i.id > $4
-  AND ($5::uuid IS NULL OR EXISTS (
-    SELECT FROM issue_field_values v
-    JOIN field_bindings b ON (b.org_id,b.project_id,b.type_key,b.field_id) = (i.org_id,i.project_id,i.type_key,v.field_id)
-    JOIN project_type_configs p ON (p.org_id,p.project_id,p.type_key) = (i.org_id,i.project_id,i.type_key) AND p.active
-    WHERE (v.org_id,v.issue_id,v.field_id) = (i.org_id,i.id,$5::uuid)
-      AND CASE
-        WHEN v.kind IN ('single-select','multi-select') THEN EXISTS (
-          SELECT FROM issue_field_option_values o
-          WHERE (o.org_id,o.issue_id,o.field_id) = (v.org_id,v.issue_id,v.field_id)
-            AND o.option_id = ($6::jsonb->'ids'->>0)::uuid
-        )
-        WHEN v.kind IN ('user','multi-user') THEN EXISTS (
-          SELECT FROM issue_field_user_values u
-          JOIN org_memberships m ON (m.org_id,m.user_id) = (u.org_id,u.user_id) AND m.role <> 'guest'
-          JOIN users account ON account.id = u.user_id AND account.status = 'active'
-          WHERE (u.org_id,u.issue_id,u.field_id) = (v.org_id,v.issue_id,v.field_id)
-            AND u.user_id = ($6::jsonb->'ids'->>0)::uuid
-        )
-        WHEN $7::text = 'eq' THEN v.value = $6::jsonb
-        WHEN $7::text = 'contains' THEN
-          strpos(v.value->>'text', $6::jsonb->>'text') > 0
-        ELSE
-          CASE WHEN v.kind = 'decimal' THEN
-            CASE $7::text
-              WHEN 'lt' THEN (v.value->>'decimal')::numeric < ($6::jsonb->>'decimal')::numeric
-              WHEN 'lte' THEN (v.value->>'decimal')::numeric <= ($6::jsonb->>'decimal')::numeric
-              WHEN 'gt' THEN (v.value->>'decimal')::numeric > ($6::jsonb->>'decimal')::numeric
-              WHEN 'gte' THEN (v.value->>'decimal')::numeric >= ($6::jsonb->>'decimal')::numeric
-            END
-          WHEN v.kind = 'datetime' THEN
-            CASE $7::text
-              WHEN 'lt' THEN (v.value->>'dateTime')::timestamptz < ($6::jsonb->>'dateTime')::timestamptz
-              WHEN 'lte' THEN (v.value->>'dateTime')::timestamptz <= ($6::jsonb->>'dateTime')::timestamptz
-              WHEN 'gt' THEN (v.value->>'dateTime')::timestamptz > ($6::jsonb->>'dateTime')::timestamptz
-              WHEN 'gte' THEN (v.value->>'dateTime')::timestamptz >= ($6::jsonb->>'dateTime')::timestamptz
-            END
-          ELSE
-            CASE $7::text
-              WHEN 'lt' THEN v.value < $6::jsonb
-              WHEN 'lte' THEN v.value <= $6::jsonb
-              WHEN 'gt' THEN v.value > $6::jsonb
-              WHEN 'gte' THEN v.value >= $6::jsonb
-            END
-          END
-      END
-  ))
+  AND ($5::uuid IS NULL OR atlas_issue_matches_custom(i.org_id,i.id,i.project_id,i.type_key,
+    $5::uuid,$6::text,$7::jsonb))
 ORDER BY i.id LIMIT $8
 `
 
@@ -548,8 +506,8 @@ type ListIssuesParams struct {
 	Trashed        bool
 	AfterID        uuid.UUID
 	FilterField    *uuid.UUID
-	FilterValue    []byte
 	FilterOperator string
+	FilterValue    []byte
 	PageSize       int32
 }
 
@@ -560,8 +518,8 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]Issue
 		arg.Trashed,
 		arg.AfterID,
 		arg.FilterField,
-		arg.FilterValue,
 		arg.FilterOperator,
+		arg.FilterValue,
 		arg.PageSize,
 	)
 	if err != nil {
@@ -589,6 +547,7 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]Issue
 			&i.DueDate,
 			&i.CreatorID,
 			&i.ParentID,
+			&i.SearchText,
 		); err != nil {
 			return nil, err
 		}
@@ -601,7 +560,7 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]Issue
 }
 
 const lockIssue = `-- name: LockIssue :one
-SELECT org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id FROM issues WHERE org_id = $1 AND id = $2 FOR UPDATE
+SELECT org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text FROM issues WHERE org_id = $1 AND id = $2 FOR UPDATE
 `
 
 type LockIssueParams struct {
@@ -630,6 +589,7 @@ func (q *Queries) LockIssue(ctx context.Context, arg LockIssueParams) (Issue, er
 		&i.DueDate,
 		&i.CreatorID,
 		&i.ParentID,
+		&i.SearchText,
 	)
 	return i, err
 }
@@ -637,7 +597,7 @@ func (q *Queries) LockIssue(ctx context.Context, arg LockIssueParams) (Issue, er
 const moveIssue = `-- name: MoveIssue :one
 UPDATE issues SET project_id = $3, number = $4, status = $5, parent_id = NULL,
   updated_at = statement_timestamp(), version = version + 1
-WHERE org_id = $1 AND id = $2 RETURNING org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id
+WHERE org_id = $1 AND id = $2 RETURNING org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text
 `
 
 type MoveIssueParams struct {
@@ -675,6 +635,7 @@ func (q *Queries) MoveIssue(ctx context.Context, arg MoveIssueParams) (Issue, er
 		&i.DueDate,
 		&i.CreatorID,
 		&i.ParentID,
+		&i.SearchText,
 	)
 	return i, err
 }
@@ -731,7 +692,7 @@ func (q *Queries) SaveIssueMutationReceipt(ctx context.Context, arg SaveIssueMut
 const setIssueTrashed = `-- name: SetIssueTrashed :one
 UPDATE issues SET deleted_at = CASE WHEN $3::boolean THEN statement_timestamp() ELSE NULL END,
   updated_at = statement_timestamp(), version = version + 1
-WHERE org_id = $1 AND id = $2 RETURNING org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id
+WHERE org_id = $1 AND id = $2 RETURNING org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text
 `
 
 type SetIssueTrashedParams struct {
@@ -761,6 +722,7 @@ func (q *Queries) SetIssueTrashed(ctx context.Context, arg SetIssueTrashedParams
 		&i.DueDate,
 		&i.CreatorID,
 		&i.ParentID,
+		&i.SearchText,
 	)
 	return i, err
 }
@@ -768,7 +730,7 @@ func (q *Queries) SetIssueTrashed(ctx context.Context, arg SetIssueTrashedParams
 const updateIssue = `-- name: UpdateIssue :one
 UPDATE issues SET title = $3, priority = $4, description = $5, start_date = $6,
   due_date = $7, parent_id = $8, updated_at = statement_timestamp(), version = version + 1
-WHERE org_id = $1 AND id = $2 RETURNING org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id
+WHERE org_id = $1 AND id = $2 RETURNING org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text
 `
 
 type UpdateIssueParams struct {
@@ -812,6 +774,7 @@ func (q *Queries) UpdateIssue(ctx context.Context, arg UpdateIssueParams) (Issue
 		&i.DueDate,
 		&i.CreatorID,
 		&i.ParentID,
+		&i.SearchText,
 	)
 	return i, err
 }

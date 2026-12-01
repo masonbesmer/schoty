@@ -1,0 +1,460 @@
+package tenancy
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"atlas/internal/access"
+	"atlas/internal/api"
+	"atlas/internal/customfield"
+	"atlas/internal/db/sqlcdb"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+var (
+	ErrInvalidFilter = errors.New("invalid issue filter")
+	ErrInvalidSort   = errors.New("invalid issue sort")
+	numericCursor    = regexp.MustCompile(`^-?[0-9]{1,40}(\.[0-9]{1,18})?$`)
+)
+
+type QueryIssuePage struct {
+	Items      []Issue
+	Total      int64
+	NextCursor *string
+}
+
+type issueQueryBuilder struct {
+	issueMutation
+	prefixes  map[uuid.UUID]string
+	args      []any
+	remaining int
+	saved     bool
+	redacted  bool
+}
+
+func (m issueMutation) queryBuilder(ctx context.Context, saved bool) (*issueQueryBuilder, error) {
+	projects, prefixes, err := issueProjects(ctx, m.q, m.actor, m.org, m.policy, nil, false)
+	if err != nil {
+		return nil, err
+	}
+	return &issueQueryBuilder{issueMutation: m, prefixes: prefixes, args: []any{m.org, projects}, remaining: 64, saved: saved}, nil
+}
+
+func (b *issueQueryBuilder) arg(value any, kind string) string {
+	b.args = append(b.args, value)
+	return fmt.Sprintf("$%d::%s", len(b.args), kind)
+}
+
+func (b *issueQueryBuilder) unavailable(err error) (string, error) {
+	if !b.saved {
+		return "", err
+	}
+	b.redacted = true
+	return "NULL::boolean", nil
+}
+
+func (b *issueQueryBuilder) filter(ctx context.Context, node *api.IssueFilter, depth int) (string, error) {
+	if node == nil {
+		return "TRUE", nil
+	}
+	b.remaining--
+	if b.remaining < 0 || depth > 8 {
+		return "", ErrInvalidFilter
+	}
+	group := node.Kind == "and" || node.Kind == "or" || node.Kind == "not"
+	if group {
+		if node.Children == nil || node.Id != nil || node.Value != nil || node.Operator != nil {
+			return "", ErrInvalidFilter
+		}
+		children := *node.Children
+		if len(children) < 1 || len(children) > 16 || node.Kind == "not" && len(children) != 1 {
+			return "", ErrInvalidFilter
+		}
+		fragments := make([]string, 0, len(children))
+		for i := range children {
+			fragment, err := b.filter(ctx, &children[i], depth+1)
+			if err != nil {
+				return "", err
+			}
+			fragments = append(fragments, fragment)
+		}
+		switch node.Kind {
+		case "and":
+			return "(" + strings.Join(fragments, " AND ") + ")", nil
+		case "or":
+			return "(" + strings.Join(fragments, " OR ") + ")", nil
+		default:
+			return "(NOT " + fragments[0] + ")", nil
+		}
+	}
+	if node.Children != nil {
+		return "", ErrInvalidFilter
+	}
+	switch node.Kind {
+	case "project", "assignee", "label":
+		if node.Id == nil || *node.Id == uuid.Nil || node.Value != nil || node.Operator != nil {
+			return "", ErrInvalidFilter
+		}
+		if node.Kind == "project" {
+			if _, ok := b.prefixes[*node.Id]; !ok {
+				return b.unavailable(ErrInvalidFilter)
+			}
+			return "i.project_id=" + b.arg(*node.Id, "uuid"), nil
+		}
+		if node.Kind == "label" {
+			row, err := b.q.GetFilterLabel(ctx, sqlcdb.GetFilterLabelParams{OrgID: b.org, ID: *node.Id})
+			if errors.Is(err, pgx.ErrNoRows) {
+				return b.unavailable(ErrInvalidFilter)
+			}
+			if err != nil {
+				return "", err
+			}
+			if row.ProjectID != nil {
+				if _, ok := b.prefixes[*row.ProjectID]; !ok {
+					return b.unavailable(ErrInvalidFilter)
+				}
+			} else if b.policy.Role == access.Guest && len(b.prefixes) == 0 {
+				return b.unavailable(ErrInvalidFilter)
+			}
+			return "EXISTS (SELECT FROM issue_labels l WHERE (l.org_id,l.issue_id)=(i.org_id,i.id) AND l.label_id=" + b.arg(*node.Id, "uuid") + ")", nil
+		}
+		ok, err := b.assigneeVisible(ctx, *node.Id)
+		if err != nil {
+			return "", err
+		}
+		if !ok {
+			return b.unavailable(ErrInvalidFilter)
+		}
+		return "EXISTS (SELECT FROM issue_assignees a JOIN users u ON u.id=a.user_id AND u.status='active' JOIN org_memberships m USING (org_id,user_id) WHERE (a.org_id,a.issue_id)=(i.org_id,i.id) AND m.role<>'guest' AND a.user_id=" + b.arg(*node.Id, "uuid") + ")", nil
+	case "type", "status", "priority":
+		if node.Id != nil || node.Operator != nil || node.Value == nil || !typeKeyPattern.MatchString(*node.Value) {
+			return "", ErrInvalidFilter
+		}
+		column := "i.type_key"
+		switch node.Kind {
+		case "status":
+			column = "i.status"
+		case "priority":
+			column = "i.priority"
+			if !slices.Contains([]string{"none", "low", "medium", "high", "urgent"}, *node.Value) {
+				return "", ErrInvalidFilter
+			}
+		}
+		return column + "=" + b.arg(*node.Value, "text"), nil
+	case "start-date", "due-date":
+		if node.Id != nil || node.Value == nil || node.Operator == nil {
+			return "", ErrInvalidFilter
+		}
+		date, err := time.Parse(time.DateOnly, *node.Value)
+		if err != nil || date.Year() < 1 {
+			return "", ErrInvalidFilter
+		}
+		symbol := comparison(string(*node.Operator))
+		if symbol == "" {
+			return "", ErrInvalidFilter
+		}
+		column := "i.start_date"
+		if node.Kind == "due-date" {
+			column = "i.due_date"
+		}
+		return column + symbol + b.arg(*node.Value, "text") + "::date", nil
+	case "custom-field":
+		if node.Id == nil || *node.Id == uuid.Nil || node.Value == nil || node.Operator == nil {
+			return "", ErrInvalidFilter
+		}
+		def, ok, err := b.readableField(ctx, *node.Id)
+		if err != nil {
+			return "", err
+		}
+		if !ok {
+			return b.unavailable(ErrInvalidFilter)
+		}
+		raw, err := customfield.Filter(def, string(*node.Operator), *node.Value)
+		if errors.Is(err, customfield.ErrFilter) {
+			return b.unavailable(ErrInvalidFilter)
+		}
+		if err != nil {
+			return "", err
+		}
+		if customfield.IsUser(def.Kind) {
+			visible, err := b.assigneeVisible(ctx, (*raw.Ids)[0])
+			if err != nil {
+				return "", err
+			}
+			if !visible {
+				return b.unavailable(ErrInvalidFilter)
+			}
+		}
+		value, err := json.Marshal(raw)
+		if err != nil {
+			return "", err
+		}
+		return "atlas_issue_matches_custom(i.org_id,i.id,i.project_id,i.type_key," + b.arg(*node.Id, "uuid") +
+			"," + b.arg(string(*node.Operator), "text") + "," + b.arg(string(value), "jsonb") + ")", nil
+	default:
+		return "", ErrInvalidFilter
+	}
+}
+
+func comparison(operator string) string {
+	switch operator {
+	case "eq":
+		return "="
+	case "lt":
+		return "<"
+	case "lte":
+		return "<="
+	case "gt":
+		return ">"
+	case "gte":
+		return ">="
+	}
+	return ""
+}
+
+func (b *issueQueryBuilder) assigneeVisible(ctx context.Context, user uuid.UUID) (bool, error) {
+	member, err := b.q.GetOrgMember(ctx, sqlcdb.GetOrgMemberParams{OrgID: b.org, UserID: user})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !member.Active || access.OrgRole(member.Role) == access.Guest {
+		return false, nil
+	}
+	policy := access.Organization{Active: true, Role: access.OrgRole(member.Role)}
+	for project := range b.prefixes {
+		_, err := getProject(ctx, b.q, user, b.org, project, policy)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
+		return err == nil, err
+	}
+	return false, nil
+}
+
+func (b *issueQueryBuilder) readableField(ctx context.Context, id uuid.UUID) (api.FieldDefinitionInput, bool, error) {
+	projects, err := b.q.ListReadableFieldBindings(ctx, sqlcdb.ListReadableFieldBindingsParams{OrgID: b.org, FieldID: id})
+	if err != nil {
+		return api.FieldDefinitionInput{}, false, err
+	}
+	if !slices.ContainsFunc(projects, func(p uuid.UUID) bool { _, ok := b.prefixes[p]; return ok }) {
+		return api.FieldDefinitionInput{}, false, nil
+	}
+	row, err := b.q.GetFieldDefinition(ctx, sqlcdb.GetFieldDefinitionParams{OrgID: b.org, ID: id})
+	if err != nil {
+		return api.FieldDefinitionInput{}, false, err
+	}
+	def, err := fieldDefinition(row)
+	return def.Definition, def.Definition.Active, err
+}
+
+type issueOrdering struct{ expression, cast, direction string }
+
+func (b *issueQueryBuilder) order(ctx context.Context, sort *api.IssueSort) (issueOrdering, error) {
+	order := issueOrdering{expression: `i.id::text COLLATE "C"`, cast: "text", direction: "ASC"}
+	if sort == nil {
+		return order, nil
+	}
+	switch sort.Direction {
+	case "asc":
+	case "desc":
+		order.direction = "DESC"
+	default:
+		return order, ErrInvalidSort
+	}
+	if (sort.Field == "custom-field") != (sort.FieldId != nil) {
+		return order, ErrInvalidSort
+	}
+	switch sort.Field {
+	case "id":
+	case "title":
+		order.expression = `lower(i.title) COLLATE "C"`
+	case "updated-at":
+		order.expression = `to_char(i.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US') COLLATE "C"`
+	case "due-date":
+		order.expression = `to_char(i.due_date::timestamp,'YYYY-MM-DD') COLLATE "C"`
+	case "priority":
+		order.expression = "CASE i.priority WHEN 'urgent' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END"
+		order.cast = "numeric"
+	case "custom-field":
+		def, ok, err := b.readableField(ctx, *sort.FieldId)
+		if err != nil {
+			return order, err
+		}
+		if !ok {
+			if !b.saved {
+				return order, ErrInvalidSort
+			}
+			b.redacted = true
+			return order, nil
+		}
+		var expression string
+		switch def.Kind {
+		case "short-text":
+			expression = `lower(v.value->>'text') COLLATE "C"`
+		case "integer":
+			expression = "(v.value->>'integer')::numeric"
+			order.cast = "numeric"
+		case "decimal":
+			expression = "(v.value->>'decimal')::numeric"
+			order.cast = "numeric"
+		case "date":
+			expression = `(v.value->>'date') COLLATE "C"`
+		case "datetime":
+			expression = `to_char((v.value->>'dateTime')::timestamptz AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US') COLLATE "C"`
+		case "boolean":
+			expression = `(v.value->>'boolean') COLLATE "C"`
+		default:
+			if !b.saved {
+				return order, ErrInvalidSort
+			}
+			b.redacted = true
+			return order, nil
+		}
+		order.expression = "(SELECT " + expression + " FROM issue_field_values v JOIN field_bindings f ON " +
+			"(f.org_id,f.project_id,f.type_key,f.field_id)=(i.org_id,i.project_id,i.type_key,v.field_id) " +
+			"JOIN project_type_configs t ON (t.org_id,t.project_id,t.type_key)=(i.org_id,i.project_id,i.type_key) AND t.active " +
+			"WHERE (v.org_id,v.issue_id)=(i.org_id,i.id) AND v.field_id=" + b.arg(*sort.FieldId, "uuid") + ")"
+	default:
+		return order, ErrInvalidSort
+	}
+	return order, nil
+}
+
+func (s *Service) QueryIssues(ctx context.Context, actor, org uuid.UUID, input api.IssueQuery, cursor *string, limit int32) (QueryIssuePage, error) {
+	var page QueryIssuePage
+	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
+		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+		var err error
+		page, err = m.queryIssues(ctx, input, uuid.Nil, 0, cursor, limit)
+		return err
+	})
+	return page, err
+}
+
+// SQL fragments are selected from fixed operations only. Even AST leaf values,
+// cursor values and sorts use bound parameters or allowlisted expressions.
+func (m issueMutation) queryIssues(ctx context.Context, input api.IssueQuery, view uuid.UUID, version int64, cursor *string, limit int32) (QueryIssuePage, error) {
+	page := QueryIssuePage{Items: []Issue{}}
+	b, err := m.queryBuilder(ctx, view != uuid.Nil)
+	if err != nil {
+		return page, err
+	}
+	filter, err := b.filter(ctx, input.Filter, 0)
+	if err != nil {
+		return page, err
+	}
+	order, err := b.order(ctx, input.Sort)
+	if err != nil {
+		return page, err
+	}
+	identity, err := resultIdentity(struct {
+		Actor, Org, View uuid.UUID
+		Version          int64
+		Query            api.IssueQuery
+		Ordering         issueOrderingIdentity
+	}{
+		m.actor, m.org, view, version, input, issueOrderingIdentity{order.expression, order.direction},
+	})
+	if err != nil {
+		return page, err
+	}
+	after, err := readResultCursor(cursor, identity, limit)
+	if err != nil {
+		return page, err
+	}
+	var sortValue *string
+	if after.Value != nil {
+		key := string(*after.Value)
+		if !utf8.ValidString(key) || strings.ContainsRune(key, 0) || order.cast == "numeric" && !numericCursor.MatchString(key) {
+			return page, ErrInvalidPage
+		}
+		sortValue = &key
+	}
+	compare := ">"
+	if order.direction == "DESC" {
+		compare = "<"
+	}
+	value := b.arg(sortValue, "text")
+	if order.cast == "numeric" {
+		value += "::numeric"
+	}
+	id := b.arg(after.ID, "uuid")
+	has := b.arg(cursor != nil, "boolean")
+	pageLimit := b.arg(limit+1, "int")
+	query := "WITH matched AS MATERIALIZED (SELECT i.id," + order.expression + " AS sort_key FROM issues i " +
+		"WHERE i.org_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND (" + filter + ")), " +
+		"page AS (SELECT id,sort_key FROM matched WHERE NOT " + has + " OR (" + value + " IS NOT NULL AND " +
+		"(sort_key" + compare + value + " OR sort_key=" + value + " AND id>" + id + " OR sort_key IS NULL)) OR " +
+		"(" + value + " IS NULL AND sort_key IS NULL AND id>" + id + ") ORDER BY sort_key " + order.direction +
+		" NULLS LAST,id LIMIT " + pageLimit + ") " +
+		"SELECT p.id,p.sort_key::text,c.total FROM (SELECT count(*) AS total FROM matched) c LEFT JOIN page p ON true " +
+		"ORDER BY p.sort_key " + order.direction + " NULLS LAST,p.id"
+	rows, err := m.q.tx.Query(ctx, query, b.args...)
+	if err != nil {
+		return page, err
+	}
+	type result struct {
+		id    uuid.UUID
+		value *string
+	}
+	var results []result
+	for rows.Next() {
+		var id *uuid.UUID
+		var sortKey *string
+		if err := rows.Scan(&id, &sortKey, &page.Total); err != nil {
+			rows.Close()
+			return page, err
+		}
+		if id != nil {
+			results = append(results, result{*id, sortKey})
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return page, err
+	}
+	if len(results) > int(limit) {
+		results = results[:limit]
+		last := results[len(results)-1]
+		cursor := resultCursor{Query: identity, ID: last.id}
+		if last.value != nil {
+			key := []byte(*last.value)
+			cursor.Value = &key
+		}
+		page.NextCursor = encodeResultCursor(cursor)
+	}
+	if len(results) == 0 {
+		return page, nil
+	}
+	ids := make([]uuid.UUID, 0, len(results))
+	for _, row := range results {
+		ids = append(ids, row.id)
+	}
+	found, err := m.q.GetIssueQueryRows(ctx, sqlcdb.GetIssueQueryRowsParams{OrgID: m.org, IssueIds: ids})
+	if err != nil {
+		return page, err
+	}
+	lookup := make(map[uuid.UUID]sqlcdb.Issue, len(found))
+	for _, row := range found {
+		lookup[row.ID] = row
+	}
+	ordered := make([]sqlcdb.Issue, 0, len(found))
+	for _, id := range ids {
+		ordered = append(ordered, lookup[id])
+	}
+	page.Items, err = m.loadIssues(ctx, ordered, b.prefixes)
+	return page, err
+}
+
+type issueOrderingIdentity struct{ Expression, Direction string }

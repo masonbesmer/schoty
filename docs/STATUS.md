@@ -1,12 +1,12 @@
 # Implementation status
 
-P2-5 issue collaboration is implemented and verified. G1 passed on the product checkpoint, including physical Duo sign-in over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub evidence. See `docs/HANDOFF.md` for P2-6.
+P2-6 authorized search, issue listing, and saved views complete Phase 2. G1 passed on the product checkpoint, including physical Duo sign-in over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub integration evidence. See `docs/HANDOFF.md` for P3-1.
 
 | Gate | State | Evidence |
 |---|---|---|
 | G0 compatibility | Blocked (partial pass) | See "Gate G0 evaluation" |
 | G1 infrastructure and identity | Passed | Fresh setup, invitation, isolation, generated API, and LAN-only operation verified. Physical Duo password and passkey sign-in passed. See `docs/evidence/g1/`. |
-| G2 issue domain | In progress | Issue lifecycle, typed fields, hierarchy, workflows, and collaboration passed through P2-5. P2-6 remains. |
+| G2 issue domain | Passed locally | PostgreSQL integration covers the issue lifecycle, typed fields, hierarchy, workflows, collaboration, and authorized search, listing, and saved views across private projects. |
 | G3 web | Not started | — |
 | G4 native iOS | Not started | — |
 | G5 MVP | Not started | — |
@@ -268,3 +268,12 @@ API-level identity is complete: guarded setup, passwords, invites, admin reset, 
 - `make check-generated lint test-unit test-contract test-integration build` exited 0 on Apple Silicon with Go 1.27.4 and PostgreSQL 18. The shared comment fixture passed through Go, TypeScript, Swift, and the editor round trip. All 27 editor and bridge tests passed.
 - `make compose-smoke` and `make test-e2e` exited 0. Setup survived a restart, including the attachment storage initialization, and all six browser auth regressions passed. `ATLAS_AUTH_PORT=18082 make test-ios-product` exited 0 with Xcode 27.2. The iOS 27.2 Duo simulator reported 16 passes, zero failures, and two opt-in hardware skips.
 - P2-6 is next for scoped search, saved filters and views. Issue collaboration UI and the live web/iOS editing journey remain assigned to P3-2 and P4-3. Backup and restore must include the attachment volume in P5-3.
+
+### P2-6 — authorized search, issue listing, and saved views (2026-12-01, Codex)
+
+- Search returns issue, project, label, and user matches under current project permissions. Issue queries support bounded typed filters, scalar sorting, and keyset pagination. Saved views support personal, team, project, and organization scope, with ownership set by the server. The same reader permissions apply when running a shared view. See [ADR 0019](adr/0019-authorized-search-and-saved-views.md).
+- PostgreSQL 18 tests covered two-organization isolation, exclusion of hidden and trashed issues from search counts and snippets, paging across sort ties and nulls, date and custom-field filters, and scope and grant revocation. Saved-view tests covered owner-only access, scoped edit rights, creation retries, ETags, and inaccessible query references.
+- Migration 00013 was tested with pre-upgrade issues and views. Authored text was indexed without reference attributes, and ownerless views retained their data. A 3,000-issue fixture confirmed the full-text and trigram index paths in a tenant-filtered owner query. Under runtime row-level security, the fixture plan applied text predicates as filters. Production search latency was not measured.
+- `make check-generated lint test-unit test-contract test-integration build` exited 0. The saved-view fixture passed in Go, TypeScript, and Swift. The integration suite included the two-organization permission matrix and outbox regressions.
+- `make compose-smoke` and `make test-e2e` exited 0. Compose setup survived restart and all six browser auth regressions passed. `ATLAS_AUTH_PORT=18082 make test-ios-product` exited 0, with 16 passes, zero failures, and two opt-in hardware skips on the iPhone Duo simulator.
+- P3-1 is next for saved-board columns, workflow mappings, and transactional moves and ranks. The web search and list screens follow in P3-2.

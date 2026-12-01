@@ -1,0 +1,267 @@
+package tenancy
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"unicode/utf8"
+
+	"atlas/internal/access"
+	"atlas/internal/api"
+	"atlas/internal/db/sqlcdb"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+var ErrInvalidView = errors.New("invalid saved view")
+
+func (m issueMutation) visibleView(ctx context.Context, id uuid.UUID) (sqlcdb.SavedView, bool, error) {
+	row, err := m.q.GetView(ctx, sqlcdb.GetViewParams{OrgID: m.org, ID: id})
+	if err != nil {
+		return row, false, missingIssue(err)
+	}
+	read, edit, err := access.ViewPermissions(ctx, m.q.Queries, m.actor, m.policy, row)
+	if err == nil && (!read || row.DeletedAt != nil) {
+		err = ErrNotFound
+	}
+	return row, edit, err
+}
+
+func (m issueMutation) viewValue(ctx context.Context, row sqlcdb.SavedView, edit bool) (api.SavedView, error) {
+	value := api.SavedView{Id: row.ID, OwnerId: *row.OwnerID, Name: row.Name, Scope: api.SavedViewScope(row.Scope), Version: row.Version, CanEdit: edit}
+	if row.Scope == "team" {
+		value.ScopeId = row.TeamID
+	} else if row.Scope == "project" {
+		value.ScopeId = row.ProjectID
+	}
+	var query api.IssueQuery
+	if err := json.Unmarshal(row.Query, &query); err != nil {
+		return value, err
+	}
+	if query.Filter == nil && query.Sort == nil {
+		value.Query = &query
+		return value, nil
+	}
+	builder, err := m.queryBuilder(ctx, true)
+	if err != nil {
+		return value, err
+	}
+	if _, err := builder.filter(ctx, query.Filter, 0); err != nil {
+		return value, err
+	}
+	if _, err := builder.order(ctx, query.Sort); err != nil {
+		return value, err
+	}
+	if !builder.redacted {
+		value.Query = &query
+	}
+	return value, nil
+}
+
+func (m issueMutation) proposedView(ctx context.Context, owner uuid.UUID, input api.SavedViewInput) (sqlcdb.SavedView, error) {
+	row := sqlcdb.SavedView{OrgID: m.org, OwnerID: &owner, Name: strings.TrimSpace(input.Name), Scope: string(input.Scope)}
+	if len(row.Name) == 0 || strings.ContainsRune(row.Name, 0) || utf8.RuneCountInString(row.Name) > 200 {
+		return row, ErrInvalidView
+	}
+	switch input.Scope {
+	case "team", "project":
+		if input.ScopeId == nil || *input.ScopeId == uuid.Nil {
+			return row, ErrInvalidView
+		}
+		if input.Scope == "team" {
+			row.TeamID = input.ScopeId
+		} else {
+			row.ProjectID = input.ScopeId
+		}
+	case "organization", "personal":
+		if input.ScopeId != nil {
+			return row, ErrInvalidView
+		}
+	default:
+		return row, ErrInvalidView
+	}
+	read, edit, err := access.ViewPermissions(ctx, m.q.Queries, m.actor, m.policy, row)
+	if err != nil {
+		return row, err
+	}
+	if !read {
+		return row, ErrNotFound
+	}
+	if !edit {
+		return row, ErrForbidden
+	}
+	builder, err := m.queryBuilder(ctx, false)
+	if err != nil {
+		return row, err
+	}
+	if _, err := builder.filter(ctx, input.Query.Filter, 0); err != nil {
+		return row, err
+	}
+	if _, err := builder.order(ctx, input.Query.Sort); err != nil {
+		return row, err
+	}
+	row.Query, err = json.Marshal(input.Query)
+	return row, err
+}
+
+func (s *Service) GetSavedView(ctx context.Context, actor, org, id uuid.UUID) (api.SavedView, error) {
+	var value api.SavedView
+	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
+		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+		row, edit, err := m.visibleView(ctx, id)
+		if err != nil {
+			return err
+		}
+		value, err = m.viewValue(ctx, row, edit)
+		return err
+	})
+	return value, err
+}
+
+func (s *Service) ListSavedViews(ctx context.Context, actor, org uuid.UUID, cursor *string, limit int32) (api.SavedViewPage, error) {
+	page := api.SavedViewPage{Items: []api.SavedView{}}
+	after, err := pageStart(cursor, limit)
+	if err != nil {
+		return page, err
+	}
+	err = s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
+		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+		for {
+			rows, err := q.ScanViews(ctx, sqlcdb.ScanViewsParams{OrgID: org, AfterID: after})
+			if err != nil {
+				return err
+			}
+			for _, row := range rows {
+				read, edit, err := access.ViewPermissions(ctx, q.Queries, actor, m.policy, row)
+				if err != nil {
+					return err
+				}
+				if !read {
+					continue
+				}
+				if len(page.Items) == int(limit) {
+					page.NextCursor = encodeCursor(page.Items[limit-1].Id)
+					return nil
+				}
+				value, err := m.viewValue(ctx, row, edit)
+				if err != nil {
+					return err
+				}
+				page.Items = append(page.Items, value)
+			}
+			if len(rows) < 100 {
+				return nil
+			}
+			after = rows[len(rows)-1].ID
+		}
+	})
+	return page, err
+}
+
+func (s *Service) CreateSavedView(ctx context.Context, actor, org uuid.UUID, meta AuditMeta, key string, input api.SavedViewInput) (api.SavedView, error) {
+	var value api.SavedView
+	digest, err := issueRequestDigest(key, input)
+	if err != nil {
+		return value, err
+	}
+	err = s.inOrganization(ctx, actor, org, true, getOrganization, func(q *tenantTx, current Organization) error {
+		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+		receipt, err := q.FindViewReceipt(ctx, sqlcdb.FindViewReceiptParams{OrgID: org, ActorID: actor, RequestKey: key})
+		if err == nil {
+			row, edit, err := m.visibleView(ctx, receipt.ViewID)
+			if err != nil {
+				return err
+			}
+			if !edit {
+				return ErrForbidden
+			}
+			if row.Version != receipt.Version || !bytes.Equal(digest[:], receipt.Digest) {
+				return ErrIssueIdempotency
+			}
+			value, err = m.viewValue(ctx, row, edit)
+			return err
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		row, err := m.proposedView(ctx, actor, input)
+		if err != nil {
+			return err
+		}
+		row, err = q.CreateView(ctx, sqlcdb.CreateViewParams{OrgID: org, Name: row.Name, OwnerID: row.OwnerID, Scope: row.Scope,
+			TeamID: row.TeamID, ProjectID: row.ProjectID, Query: row.Query})
+		if err != nil {
+			return err
+		}
+		if err := q.SaveViewReceipt(ctx, sqlcdb.SaveViewReceiptParams{OrgID: org, ActorID: actor, RequestKey: key,
+			Digest: digest[:], ViewID: row.ID, Version: row.Version}); err != nil {
+			return err
+		}
+		if err := record(ctx, q, actor, meta, org, "view.created", "view", row.ID, row.Version); err != nil {
+			return err
+		}
+		value, err = m.viewValue(ctx, row, true)
+		return err
+	})
+	return value, err
+}
+
+func (s *Service) ChangeSavedView(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, input *api.SavedViewInput) (api.SavedView, error) {
+	var value api.SavedView
+	err := s.inOrganization(ctx, actor, org, true, getOrganization, func(q *tenantTx, current Organization) error {
+		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+		row, edit, err := m.visibleView(ctx, id)
+		if err != nil {
+			return err
+		}
+		if !edit {
+			return ErrForbidden
+		}
+		if err := collabVersion(tag, row.Version); err != nil {
+			return err
+		}
+		operation := "view.deleted"
+		if input == nil {
+			row, err = q.DeleteView(ctx, sqlcdb.DeleteViewParams{OrgID: org, ID: id})
+			value.Version = row.Version
+		} else {
+			operation = "view.updated"
+			proposed, err := m.proposedView(ctx, *row.OwnerID, *input)
+			if err != nil {
+				return err
+			}
+			row, err = q.UpdateView(ctx, sqlcdb.UpdateViewParams{OrgID: org, ID: id, Name: proposed.Name, Scope: proposed.Scope,
+				TeamID: proposed.TeamID, ProjectID: proposed.ProjectID, Query: proposed.Query})
+			if err != nil {
+				return err
+			}
+			value, err = m.viewValue(ctx, row, true)
+		}
+		if err != nil {
+			return err
+		}
+		return record(ctx, q, actor, meta, org, operation, "view", id, row.Version)
+	})
+	return value, err
+}
+
+func (s *Service) ListSavedViewResults(ctx context.Context, actor, org, id uuid.UUID, cursor *string, limit int32) (QueryIssuePage, error) {
+	var page QueryIssuePage
+	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
+		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+		row, _, err := m.visibleView(ctx, id)
+		if err != nil {
+			return err
+		}
+		var query api.IssueQuery
+		if err := json.Unmarshal(row.Query, &query); err != nil {
+			return err
+		}
+		page, err = m.queryIssues(ctx, query, id, row.Version, cursor, limit)
+		return err
+	})
+	return page, err
+}

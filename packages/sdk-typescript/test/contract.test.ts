@@ -155,3 +155,20 @@ it("preserves rich comment content through the generated client", async () => {
   });
   expect(result.data?.items).toEqual([comment]);
 });
+
+it("reads saved view permissions and a recursive query through the generated client", async () => {
+  const view = fixture("saved-view.json");
+  const client = createAtlasClient({
+    baseUrl: "http://test/api/v1",
+    fetch: async (req: Request) => {
+      expect(new URL(req.url).pathname).toBe("/api/v1/orgs/o/views/v");
+      return Response.json(view, { headers: { etag: '"4"' } });
+    },
+  });
+  const { data, response } = await client.GET("/orgs/{org}/views/{view}", {
+    params: { path: { org: "o", view: "v" } },
+  });
+  expect(data).toEqual(view);
+  expect(data?.query?.filter?.children?.[1]?.value).toBe("2.5");
+  expect(response.headers.get("etag")).toBe('"4"');
+});

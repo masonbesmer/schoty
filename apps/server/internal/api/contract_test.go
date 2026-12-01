@@ -67,3 +67,10 @@ func TestCommentFixtureRoundTrip(t *testing.T) {
 		t.Fatal("missing shared comment body")
 	}
 }
+
+func TestSavedViewFixtureRoundTrip(t *testing.T) {
+	view := roundTrip[SavedView](t, "saved-view.json")
+	if view.CanEdit || view.Query == nil || view.Query.Filter == nil || view.Query.Filter.Kind != "and" {
+		t.Fatal("missing saved view ownership or recursive filter")
+	}
+}

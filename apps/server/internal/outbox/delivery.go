@@ -128,6 +128,19 @@ func canDeliver(ctx context.Context, q *sqlcdb.Queries, org, user uuid.UUID, cur
 		return event.ResourceType == "organization" && event.ResourceID == org, nil
 	case "issue_type.created", "issue_type.updated":
 		return event.ResourceType == "organization" && event.ResourceID == org && current.CanRead(), nil
+	case "view.created", "view.updated", "view.deleted":
+		if event.ResourceType != "view" {
+			return false, nil
+		}
+		row, err := q.GetView(ctx, sqlcdb.GetViewParams{OrgID: org, ID: event.ResourceID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil || (row.DeletedAt != nil) != (event.Type == "view.deleted") {
+			return false, err
+		}
+		read, _, err := access.ViewPermissions(ctx, q, user, current, row)
+		return read, err
 	case "workflow.created", "workflow.draft_updated", "workflow.draft_cloned", "workflow.published":
 		return event.ResourceType == "workflow" && current.CanManage(), nil
 	case "field.created", "field.updated":

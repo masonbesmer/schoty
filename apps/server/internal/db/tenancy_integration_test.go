@@ -5,6 +5,7 @@ package db_test
 import (
 	"context"
 	"os"
+	"strings"
 	"testing"
 
 	"atlas/internal/db"
@@ -405,6 +406,80 @@ func TestIssueGraphMigrationPreservesIssuesAndConstrainsReferences(t *testing.T)
 		})
 		if pgCode(err) != tc.state {
 			t.Fatalf("graph constraint should return %s, got %v", tc.state, err)
+		}
+	}
+}
+
+func TestSearchMigrationBackfillsAuthoredTextAndPreservesLegacyViews(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := t.Context()
+	sqlDB := stdlib.OpenDBFromPool(d.Owner)
+	defer sqlDB.Close()
+	migrations, err := goose.NewProvider(goose.DialectPostgres, sqlDB, os.DirFS("migrations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := migrations.DownTo(ctx, 12); err != nil {
+		t.Fatal(err)
+	}
+	f := seed(t, d)
+	var issue, view uuid.UUID
+	if err := d.Owner.QueryRow(ctx, `INSERT INTO issues (org_id,project_id,number,title,description)
+		VALUES ($1,$2,1,'Existing issue','{"version":1,"type":"doc","content":[{"type":"paragraph","content":[
+			{"type":"text","text":"Authored words","marks":[{"type":"link","attrs":{"href":"https://example.test/ignored"}}]},
+			{"type":"issueRef","attrs":{"key":"SECRET-1","label":"Hidden reference"}}]}]}') RETURNING id`,
+		f.orgA, f.projA).Scan(&issue); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Owner.QueryRow(ctx, `INSERT INTO saved_views (org_id,name) VALUES ($1,'Legacy board') RETURNING id`, f.orgA).Scan(&view); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(ctx, d.Owner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Owner.Exec(ctx, `INSERT INTO issues (org_id,project_id,number,title)
+		SELECT $1,$2,n,'Filler '||n FROM generate_series(2, 3000) n`, f.orgA, f.projA); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Owner.Exec(ctx, "VACUUM (ANALYZE) issues"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.InOrgTx(ctx, d.App, f.orgA, func(tx pgx.Tx) error {
+		var body string
+		if err := tx.QueryRow(ctx, "SELECT search_text FROM issues WHERE id=$1", issue).Scan(&body); err != nil {
+			return err
+		}
+		if body != "Authored words" {
+			t.Fatalf("unexpected backfilled search text %q", body)
+		}
+		var owner *uuid.UUID
+		var name string
+		if err := tx.QueryRow(ctx, "SELECT owner_id,name FROM saved_views WHERE id=$1", view).Scan(&owner, &name); err != nil {
+			return err
+		}
+		if owner != nil || name != "Legacy board" {
+			t.Fatal("migration modified legacy board ownership or name")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Probe index eligibility separately from runtime RLS. PostgreSQL may leave
+	// non-leakproof search predicates as filters when security quals apply.
+	plan, err := d.Owner.Query(ctx, `EXPLAIN SELECT id FROM issues WHERE org_id=$1 AND project_id=$2 AND deleted_at IS NULL AND (
+		atlas_issue_search(title,search_text) @@ websearch_to_tsquery('simple','Authored')
+		OR lower(title) % 'exsting' OR lower(title) LIKE '%isting%' ESCAPE '!')`, f.orgA, f.projA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines, err := pgx.CollectRows(plan, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	explanation := strings.Join(lines, "\n")
+	for _, index := range []string{"issues_search_vector", "issues_title_trgm"} {
+		if !strings.Contains(explanation, index) {
+			t.Fatalf("expected %s in fixture query plan:\n%s", index, explanation)
 		}
 	}
 }

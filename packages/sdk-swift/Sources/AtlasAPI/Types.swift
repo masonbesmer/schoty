@@ -406,6 +406,30 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/attachments/{attachment}/complete`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/attachments/{attachment}/complete/post(completeIssueAttachment)`.
     func completeIssueAttachment(_ input: Operations.CompleteIssueAttachment.Input) async throws -> Operations.CompleteIssueAttachment.Output
+    /// - Remark: HTTP `GET /orgs/{org}/search`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/search/get(searchOrganization)`.
+    func searchOrganization(_ input: Operations.SearchOrganization.Input) async throws -> Operations.SearchOrganization.Output
+    /// - Remark: HTTP `POST /orgs/{org}/issues/query`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/query/post(queryIssues)`.
+    func queryIssues(_ input: Operations.QueryIssues.Input) async throws -> Operations.QueryIssues.Output
+    /// - Remark: HTTP `GET /orgs/{org}/views`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/get(listSavedViews)`.
+    func listSavedViews(_ input: Operations.ListSavedViews.Input) async throws -> Operations.ListSavedViews.Output
+    /// - Remark: HTTP `POST /orgs/{org}/views`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/post(createSavedView)`.
+    func createSavedView(_ input: Operations.CreateSavedView.Input) async throws -> Operations.CreateSavedView.Output
+    /// - Remark: HTTP `GET /orgs/{org}/views/{view}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/get(getSavedView)`.
+    func getSavedView(_ input: Operations.GetSavedView.Input) async throws -> Operations.GetSavedView.Output
+    /// - Remark: HTTP `PUT /orgs/{org}/views/{view}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/put(updateSavedView)`.
+    func updateSavedView(_ input: Operations.UpdateSavedView.Input) async throws -> Operations.UpdateSavedView.Output
+    /// - Remark: HTTP `DELETE /orgs/{org}/views/{view}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/delete(deleteSavedView)`.
+    func deleteSavedView(_ input: Operations.DeleteSavedView.Input) async throws -> Operations.DeleteSavedView.Output
+    /// - Remark: HTTP `GET /orgs/{org}/views/{view}/results`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/results/get(listSavedViewResults)`.
+    func listSavedViewResults(_ input: Operations.ListSavedViewResults.Input) async throws -> Operations.ListSavedViewResults.Output
 }
 
 /// Convenience overloads for operation inputs.
@@ -1672,6 +1696,108 @@ extension APIProtocol {
     ) async throws -> Operations.CompleteIssueAttachment.Output {
         try await completeIssueAttachment(Operations.CompleteIssueAttachment.Input(
             path: path,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/search`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/search/get(searchOrganization)`.
+    public func searchOrganization(
+        path: Operations.SearchOrganization.Input.Path,
+        query: Operations.SearchOrganization.Input.Query,
+        headers: Operations.SearchOrganization.Input.Headers = .init()
+    ) async throws -> Operations.SearchOrganization.Output {
+        try await searchOrganization(Operations.SearchOrganization.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `POST /orgs/{org}/issues/query`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/query/post(queryIssues)`.
+    public func queryIssues(
+        path: Operations.QueryIssues.Input.Path,
+        query: Operations.QueryIssues.Input.Query = .init(),
+        headers: Operations.QueryIssues.Input.Headers = .init(),
+        body: Operations.QueryIssues.Input.Body
+    ) async throws -> Operations.QueryIssues.Output {
+        try await queryIssues(Operations.QueryIssues.Input(
+            path: path,
+            query: query,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/views`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/get(listSavedViews)`.
+    public func listSavedViews(
+        path: Operations.ListSavedViews.Input.Path,
+        query: Operations.ListSavedViews.Input.Query = .init(),
+        headers: Operations.ListSavedViews.Input.Headers = .init()
+    ) async throws -> Operations.ListSavedViews.Output {
+        try await listSavedViews(Operations.ListSavedViews.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `POST /orgs/{org}/views`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/post(createSavedView)`.
+    public func createSavedView(
+        path: Operations.CreateSavedView.Input.Path,
+        headers: Operations.CreateSavedView.Input.Headers,
+        body: Operations.CreateSavedView.Input.Body
+    ) async throws -> Operations.CreateSavedView.Output {
+        try await createSavedView(Operations.CreateSavedView.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/views/{view}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/get(getSavedView)`.
+    public func getSavedView(
+        path: Operations.GetSavedView.Input.Path,
+        headers: Operations.GetSavedView.Input.Headers = .init()
+    ) async throws -> Operations.GetSavedView.Output {
+        try await getSavedView(Operations.GetSavedView.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `PUT /orgs/{org}/views/{view}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/put(updateSavedView)`.
+    public func updateSavedView(
+        path: Operations.UpdateSavedView.Input.Path,
+        headers: Operations.UpdateSavedView.Input.Headers = .init(),
+        body: Operations.UpdateSavedView.Input.Body
+    ) async throws -> Operations.UpdateSavedView.Output {
+        try await updateSavedView(Operations.UpdateSavedView.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `DELETE /orgs/{org}/views/{view}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/delete(deleteSavedView)`.
+    public func deleteSavedView(
+        path: Operations.DeleteSavedView.Input.Path,
+        headers: Operations.DeleteSavedView.Input.Headers = .init()
+    ) async throws -> Operations.DeleteSavedView.Output {
+        try await deleteSavedView(Operations.DeleteSavedView.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/views/{view}/results`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/results/get(listSavedViewResults)`.
+    public func listSavedViewResults(
+        path: Operations.ListSavedViewResults.Input.Path,
+        query: Operations.ListSavedViewResults.Input.Query = .init(),
+        headers: Operations.ListSavedViewResults.Input.Headers = .init()
+    ) async throws -> Operations.ListSavedViewResults.Output {
+        try await listSavedViewResults(Operations.ListSavedViewResults.Input(
+            path: path,
+            query: query,
             headers: headers
         ))
     }

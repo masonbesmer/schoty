@@ -77,6 +77,12 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/parameters/InlineAttachment`.
         public typealias InlineAttachment = Swift.Bool
+        /// - Remark: Generated from `#/components/parameters/ViewID`.
+        public typealias ViewID = Swift.String
+        /// - Remark: Generated from `#/components/parameters/SearchQuery`.
+        public typealias SearchQuery = Swift.String
+        /// - Remark: Generated from `#/components/parameters/SearchKind`.
+        public typealias SearchKind = Components.Schemas.SearchResultKind
         /// - Remark: Generated from `#/components/parameters/Cursor`.
         public typealias Cursor = Swift.String
         /// - Remark: Generated from `#/components/parameters/Limit`.

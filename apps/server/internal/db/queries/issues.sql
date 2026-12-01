@@ -25,52 +25,8 @@ SELECT issue_id FROM issue_aliases WHERE org_id = $1 AND prefix = $2 AND number 
 SELECT i.* FROM issues i
 WHERE i.org_id = sqlc.arg(org_id) AND i.project_id = ANY(sqlc.arg(project_ids)::uuid[])
   AND (i.deleted_at IS NOT NULL) = sqlc.arg(trashed)::boolean AND i.id > sqlc.arg(after_id)
-  AND (sqlc.narg(filter_field)::uuid IS NULL OR EXISTS (
-    SELECT FROM issue_field_values v
-    JOIN field_bindings b ON (b.org_id,b.project_id,b.type_key,b.field_id) = (i.org_id,i.project_id,i.type_key,v.field_id)
-    JOIN project_type_configs p ON (p.org_id,p.project_id,p.type_key) = (i.org_id,i.project_id,i.type_key) AND p.active
-    WHERE (v.org_id,v.issue_id,v.field_id) = (i.org_id,i.id,sqlc.narg(filter_field)::uuid)
-      AND CASE
-        WHEN v.kind IN ('single-select','multi-select') THEN EXISTS (
-          SELECT FROM issue_field_option_values o
-          WHERE (o.org_id,o.issue_id,o.field_id) = (v.org_id,v.issue_id,v.field_id)
-            AND o.option_id = (sqlc.arg(filter_value)::jsonb->'ids'->>0)::uuid
-        )
-        WHEN v.kind IN ('user','multi-user') THEN EXISTS (
-          SELECT FROM issue_field_user_values u
-          JOIN org_memberships m ON (m.org_id,m.user_id) = (u.org_id,u.user_id) AND m.role <> 'guest'
-          JOIN users account ON account.id = u.user_id AND account.status = 'active'
-          WHERE (u.org_id,u.issue_id,u.field_id) = (v.org_id,v.issue_id,v.field_id)
-            AND u.user_id = (sqlc.arg(filter_value)::jsonb->'ids'->>0)::uuid
-        )
-        WHEN sqlc.arg(filter_operator)::text = 'eq' THEN v.value = sqlc.arg(filter_value)::jsonb
-        WHEN sqlc.arg(filter_operator)::text = 'contains' THEN
-          strpos(v.value->>'text', sqlc.arg(filter_value)::jsonb->>'text') > 0
-        ELSE
-          CASE WHEN v.kind = 'decimal' THEN
-            CASE sqlc.arg(filter_operator)::text
-              WHEN 'lt' THEN (v.value->>'decimal')::numeric < (sqlc.arg(filter_value)::jsonb->>'decimal')::numeric
-              WHEN 'lte' THEN (v.value->>'decimal')::numeric <= (sqlc.arg(filter_value)::jsonb->>'decimal')::numeric
-              WHEN 'gt' THEN (v.value->>'decimal')::numeric > (sqlc.arg(filter_value)::jsonb->>'decimal')::numeric
-              WHEN 'gte' THEN (v.value->>'decimal')::numeric >= (sqlc.arg(filter_value)::jsonb->>'decimal')::numeric
-            END
-          WHEN v.kind = 'datetime' THEN
-            CASE sqlc.arg(filter_operator)::text
-              WHEN 'lt' THEN (v.value->>'dateTime')::timestamptz < (sqlc.arg(filter_value)::jsonb->>'dateTime')::timestamptz
-              WHEN 'lte' THEN (v.value->>'dateTime')::timestamptz <= (sqlc.arg(filter_value)::jsonb->>'dateTime')::timestamptz
-              WHEN 'gt' THEN (v.value->>'dateTime')::timestamptz > (sqlc.arg(filter_value)::jsonb->>'dateTime')::timestamptz
-              WHEN 'gte' THEN (v.value->>'dateTime')::timestamptz >= (sqlc.arg(filter_value)::jsonb->>'dateTime')::timestamptz
-            END
-          ELSE
-            CASE sqlc.arg(filter_operator)::text
-              WHEN 'lt' THEN v.value < sqlc.arg(filter_value)::jsonb
-              WHEN 'lte' THEN v.value <= sqlc.arg(filter_value)::jsonb
-              WHEN 'gt' THEN v.value > sqlc.arg(filter_value)::jsonb
-              WHEN 'gte' THEN v.value >= sqlc.arg(filter_value)::jsonb
-            END
-          END
-      END
-  ))
+  AND (sqlc.narg(filter_field)::uuid IS NULL OR atlas_issue_matches_custom(i.org_id,i.id,i.project_id,i.type_key,
+    sqlc.narg(filter_field)::uuid,sqlc.arg(filter_operator)::text,sqlc.arg(filter_value)::jsonb))
 ORDER BY i.id LIMIT sqlc.arg(page_size);
 
 -- name: UpdateIssue :one

@@ -20,46 +20,46 @@ import (
 
 // Defines values for FieldKind.
 const (
-	Boolean      FieldKind = "boolean"
-	Date         FieldKind = "date"
-	Datetime     FieldKind = "datetime"
-	Decimal      FieldKind = "decimal"
-	Integer      FieldKind = "integer"
-	LongText     FieldKind = "long-text"
-	MultiSelect  FieldKind = "multi-select"
-	MultiUser    FieldKind = "multi-user"
-	ShortText    FieldKind = "short-text"
-	SingleSelect FieldKind = "single-select"
-	Url          FieldKind = "url"
-	User         FieldKind = "user"
+	FieldKindBoolean      FieldKind = "boolean"
+	FieldKindDate         FieldKind = "date"
+	FieldKindDatetime     FieldKind = "datetime"
+	FieldKindDecimal      FieldKind = "decimal"
+	FieldKindInteger      FieldKind = "integer"
+	FieldKindLongText     FieldKind = "long-text"
+	FieldKindMultiSelect  FieldKind = "multi-select"
+	FieldKindMultiUser    FieldKind = "multi-user"
+	FieldKindShortText    FieldKind = "short-text"
+	FieldKindSingleSelect FieldKind = "single-select"
+	FieldKindUrl          FieldKind = "url"
+	FieldKindUser         FieldKind = "user"
 )
 
 // Valid indicates whether the value is a known member of the FieldKind enum.
 func (e FieldKind) Valid() bool {
 	switch e {
-	case Boolean:
+	case FieldKindBoolean:
 		return true
-	case Date:
+	case FieldKindDate:
 		return true
-	case Datetime:
+	case FieldKindDatetime:
 		return true
-	case Decimal:
+	case FieldKindDecimal:
 		return true
-	case Integer:
+	case FieldKindInteger:
 		return true
-	case LongText:
+	case FieldKindLongText:
 		return true
-	case MultiSelect:
+	case FieldKindMultiSelect:
 		return true
-	case MultiUser:
+	case FieldKindMultiUser:
 		return true
-	case ShortText:
+	case FieldKindShortText:
 		return true
-	case SingleSelect:
+	case FieldKindSingleSelect:
 		return true
-	case Url:
+	case FieldKindUrl:
 		return true
-	case User:
+	case FieldKindUser:
 		return true
 	default:
 		return false
@@ -102,6 +102,84 @@ func (e IssueAttachmentState) Valid() bool {
 	}
 }
 
+// Defines values for IssueFilterKind.
+const (
+	IssueFilterKindAnd         IssueFilterKind = "and"
+	IssueFilterKindAssignee    IssueFilterKind = "assignee"
+	IssueFilterKindCustomField IssueFilterKind = "custom-field"
+	IssueFilterKindDueDate     IssueFilterKind = "due-date"
+	IssueFilterKindLabel       IssueFilterKind = "label"
+	IssueFilterKindNot         IssueFilterKind = "not"
+	IssueFilterKindOr          IssueFilterKind = "or"
+	IssueFilterKindPriority    IssueFilterKind = "priority"
+	IssueFilterKindProject     IssueFilterKind = "project"
+	IssueFilterKindStartDate   IssueFilterKind = "start-date"
+	IssueFilterKindStatus      IssueFilterKind = "status"
+	IssueFilterKindType        IssueFilterKind = "type"
+)
+
+// Valid indicates whether the value is a known member of the IssueFilterKind enum.
+func (e IssueFilterKind) Valid() bool {
+	switch e {
+	case IssueFilterKindAnd:
+		return true
+	case IssueFilterKindAssignee:
+		return true
+	case IssueFilterKindCustomField:
+		return true
+	case IssueFilterKindDueDate:
+		return true
+	case IssueFilterKindLabel:
+		return true
+	case IssueFilterKindNot:
+		return true
+	case IssueFilterKindOr:
+		return true
+	case IssueFilterKindPriority:
+		return true
+	case IssueFilterKindProject:
+		return true
+	case IssueFilterKindStartDate:
+		return true
+	case IssueFilterKindStatus:
+		return true
+	case IssueFilterKindType:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IssueFilterOperator.
+const (
+	IssueFilterOperatorContains IssueFilterOperator = "contains"
+	IssueFilterOperatorEq       IssueFilterOperator = "eq"
+	IssueFilterOperatorGt       IssueFilterOperator = "gt"
+	IssueFilterOperatorGte      IssueFilterOperator = "gte"
+	IssueFilterOperatorLt       IssueFilterOperator = "lt"
+	IssueFilterOperatorLte      IssueFilterOperator = "lte"
+)
+
+// Valid indicates whether the value is a known member of the IssueFilterOperator enum.
+func (e IssueFilterOperator) Valid() bool {
+	switch e {
+	case IssueFilterOperatorContains:
+		return true
+	case IssueFilterOperatorEq:
+		return true
+	case IssueFilterOperatorGt:
+		return true
+	case IssueFilterOperatorGte:
+		return true
+	case IssueFilterOperatorLt:
+		return true
+	case IssueFilterOperatorLte:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IssueRelationKind.
 const (
 	BlockedBy    IssueRelationKind = "blocked-by"
@@ -123,6 +201,54 @@ func (e IssueRelationKind) Valid() bool {
 	case Duplicates:
 		return true
 	case Relates:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IssueSortDirection.
+const (
+	Asc  IssueSortDirection = "asc"
+	Desc IssueSortDirection = "desc"
+)
+
+// Valid indicates whether the value is a known member of the IssueSortDirection enum.
+func (e IssueSortDirection) Valid() bool {
+	switch e {
+	case Asc:
+		return true
+	case Desc:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IssueSortField.
+const (
+	IssueSortFieldCustomField IssueSortField = "custom-field"
+	IssueSortFieldDueDate     IssueSortField = "due-date"
+	IssueSortFieldId          IssueSortField = "id"
+	IssueSortFieldPriority    IssueSortField = "priority"
+	IssueSortFieldTitle       IssueSortField = "title"
+	IssueSortFieldUpdatedAt   IssueSortField = "updated-at"
+)
+
+// Valid indicates whether the value is a known member of the IssueSortField enum.
+func (e IssueSortField) Valid() bool {
+	switch e {
+	case IssueSortFieldCustomField:
+		return true
+	case IssueSortFieldDueDate:
+		return true
+	case IssueSortFieldId:
+		return true
+	case IssueSortFieldPriority:
+		return true
+	case IssueSortFieldTitle:
+		return true
+	case IssueSortFieldUpdatedAt:
 		return true
 	default:
 		return false
@@ -309,6 +435,54 @@ func (e RichTextDocType) Valid() bool {
 	}
 }
 
+// Defines values for SavedViewScope.
+const (
+	SavedViewScopeOrganization SavedViewScope = "organization"
+	SavedViewScopePersonal     SavedViewScope = "personal"
+	SavedViewScopeProject      SavedViewScope = "project"
+	SavedViewScopeTeam         SavedViewScope = "team"
+)
+
+// Valid indicates whether the value is a known member of the SavedViewScope enum.
+func (e SavedViewScope) Valid() bool {
+	switch e {
+	case SavedViewScopeOrganization:
+		return true
+	case SavedViewScopePersonal:
+		return true
+	case SavedViewScopeProject:
+		return true
+	case SavedViewScopeTeam:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SearchResultKind.
+const (
+	SearchResultKindIssue   SearchResultKind = "issue"
+	SearchResultKindLabel   SearchResultKind = "label"
+	SearchResultKindProject SearchResultKind = "project"
+	SearchResultKindUser    SearchResultKind = "user"
+)
+
+// Valid indicates whether the value is a known member of the SearchResultKind enum.
+func (e SearchResultKind) Valid() bool {
+	switch e {
+	case SearchResultKindIssue:
+		return true
+	case SearchResultKindLabel:
+		return true
+	case SearchResultKindProject:
+		return true
+	case SearchResultKindUser:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SessionInfoKind.
 const (
 	Browser SessionInfoKind = "browser"
@@ -407,37 +581,37 @@ func (e TokenResponseTokenType) Valid() bool {
 
 // Defines values for WorkflowRuleKind.
 const (
-	And              WorkflowRuleKind = "and"
-	ChildrenComplete WorkflowRuleKind = "children-complete"
-	FieldEquals      WorkflowRuleKind = "field-equals"
-	FieldRequired    WorkflowRuleKind = "field-required"
-	NoOpenBlockers   WorkflowRuleKind = "no-open-blockers"
-	Not              WorkflowRuleKind = "not"
-	Or               WorkflowRuleKind = "or"
-	RelatedStatus    WorkflowRuleKind = "related-status"
-	Role             WorkflowRuleKind = "role"
+	WorkflowRuleKindAnd              WorkflowRuleKind = "and"
+	WorkflowRuleKindChildrenComplete WorkflowRuleKind = "children-complete"
+	WorkflowRuleKindFieldEquals      WorkflowRuleKind = "field-equals"
+	WorkflowRuleKindFieldRequired    WorkflowRuleKind = "field-required"
+	WorkflowRuleKindNoOpenBlockers   WorkflowRuleKind = "no-open-blockers"
+	WorkflowRuleKindNot              WorkflowRuleKind = "not"
+	WorkflowRuleKindOr               WorkflowRuleKind = "or"
+	WorkflowRuleKindRelatedStatus    WorkflowRuleKind = "related-status"
+	WorkflowRuleKindRole             WorkflowRuleKind = "role"
 )
 
 // Valid indicates whether the value is a known member of the WorkflowRuleKind enum.
 func (e WorkflowRuleKind) Valid() bool {
 	switch e {
-	case And:
+	case WorkflowRuleKindAnd:
 		return true
-	case ChildrenComplete:
+	case WorkflowRuleKindChildrenComplete:
 		return true
-	case FieldEquals:
+	case WorkflowRuleKindFieldEquals:
 		return true
-	case FieldRequired:
+	case WorkflowRuleKindFieldRequired:
 		return true
-	case NoOpenBlockers:
+	case WorkflowRuleKindNoOpenBlockers:
 		return true
-	case Not:
+	case WorkflowRuleKindNot:
 		return true
-	case Or:
+	case WorkflowRuleKindOr:
 		return true
-	case RelatedStatus:
+	case WorkflowRuleKindRelatedStatus:
 		return true
-	case Role:
+	case WorkflowRuleKindRole:
 		return true
 	default:
 		return false
@@ -848,6 +1022,21 @@ type IssueFieldValue struct {
 // IssueFieldValues defines model for IssueFieldValues.
 type IssueFieldValues = []IssueFieldValue
 
+// IssueFilter A bounded, typed filter. Boolean nodes take children. Entity leaves take id. Scalar leaves take value. Custom fields take id, operator, and value.
+type IssueFilter struct {
+	Children *[]IssueFilter       `json:"children,omitempty"`
+	Id       *openapi_types.UUID  `json:"id,omitempty"`
+	Kind     IssueFilterKind      `json:"kind"`
+	Operator *IssueFilterOperator `json:"operator,omitempty"`
+	Value    *string              `json:"value,omitempty"`
+}
+
+// IssueFilterKind defines model for IssueFilter.Kind.
+type IssueFilterKind string
+
+// IssueFilterOperator defines model for IssueFilter.Operator.
+type IssueFilterOperator string
+
 // IssueLabel defines model for IssueLabel.
 type IssueLabel struct {
 	Id        openapi_types.UUID  `json:"id"`
@@ -903,6 +1092,20 @@ type IssuePatch struct {
 	Title     *string             `json:"title,omitempty"`
 }
 
+// IssueQuery defines model for IssueQuery.
+type IssueQuery struct {
+	// Filter A bounded, typed filter. Boolean nodes take children. Entity leaves take id. Scalar leaves take value. Custom fields take id, operator, and value.
+	Filter *IssueFilter `json:"filter,omitempty"`
+	Sort   *IssueSort   `json:"sort,omitempty"`
+}
+
+// IssueQueryPage defines model for IssueQueryPage.
+type IssueQueryPage struct {
+	Items      []Issue `json:"items"`
+	NextCursor *string `json:"nextCursor,omitempty"`
+	Total      int64   `json:"total"`
+}
+
 // IssueReferenceIDs defines model for IssueReferenceIDs.
 type IssueReferenceIDs = []openapi_types.UUID
 
@@ -927,6 +1130,19 @@ type IssueRelationPage struct {
 	Items      []IssueRelation `json:"items"`
 	NextCursor *string         `json:"nextCursor,omitempty"`
 }
+
+// IssueSort defines model for IssueSort.
+type IssueSort struct {
+	Direction IssueSortDirection  `json:"direction"`
+	Field     IssueSortField      `json:"field"`
+	FieldId   *openapi_types.UUID `json:"fieldId,omitempty"`
+}
+
+// IssueSortDirection defines model for IssueSort.Direction.
+type IssueSortDirection string
+
+// IssueSortField defines model for IssueSort.Field.
+type IssueSortField string
 
 // IssueTransition defines model for IssueTransition.
 type IssueTransition struct {
@@ -1323,6 +1539,61 @@ type RichTextNode struct {
 	Type    string          `json:"type"`
 }
 
+// SavedView defines model for SavedView.
+type SavedView struct {
+	CanEdit bool               `json:"canEdit"`
+	Id      openapi_types.UUID `json:"id"`
+	Name    string             `json:"name"`
+	OwnerId openapi_types.UUID `json:"ownerId"`
+
+	// Query Omitted when the caller cannot inspect every saved filter reference.
+	Query   *IssueQuery         `json:"query,omitempty"`
+	Scope   SavedViewScope      `json:"scope"`
+	ScopeId *openapi_types.UUID `json:"scopeId,omitempty"`
+	Version int64               `json:"version"`
+}
+
+// SavedViewInput defines model for SavedViewInput.
+type SavedViewInput struct {
+	Name  string         `json:"name"`
+	Query IssueQuery     `json:"query"`
+	Scope SavedViewScope `json:"scope"`
+
+	// ScopeId Required for team and project scope.
+	ScopeId *openapi_types.UUID `json:"scopeId,omitempty"`
+}
+
+// SavedViewPage defines model for SavedViewPage.
+type SavedViewPage struct {
+	Items      []SavedView `json:"items"`
+	NextCursor *string     `json:"nextCursor,omitempty"`
+}
+
+// SavedViewScope defines model for SavedViewScope.
+type SavedViewScope string
+
+// SearchPage defines model for SearchPage.
+type SearchPage struct {
+	Items      []SearchResult `json:"items"`
+	NextCursor *string        `json:"nextCursor,omitempty"`
+	Total      int64          `json:"total"`
+}
+
+// SearchResult defines model for SearchResult.
+type SearchResult struct {
+	Id        openapi_types.UUID  `json:"id"`
+	Key       *string             `json:"key,omitempty"`
+	Kind      SearchResultKind    `json:"kind"`
+	Name      string              `json:"name"`
+	ProjectId *openapi_types.UUID `json:"projectId,omitempty"`
+
+	// Snippet Plain text from the readable issue body. Render as text.
+	Snippet *string `json:"snippet,omitempty"`
+}
+
+// SearchResultKind defines model for SearchResultKind.
+type SearchResultKind string
+
 // SessionInfo defines model for SessionInfo.
 type SessionInfo struct {
 	AuthMethod  string             `json:"authMethod"`
@@ -1632,6 +1903,12 @@ type Org = openapi_types.UUID
 // ProjectID defines model for ProjectID.
 type ProjectID = openapi_types.UUID
 
+// SearchKind defines model for SearchKind.
+type SearchKind = SearchResultKind
+
+// SearchQuery defines model for SearchQuery.
+type SearchQuery = string
+
 // TeamID defines model for TeamID.
 type TeamID = openapi_types.UUID
 
@@ -1643,6 +1920,9 @@ type TrashedIssues = bool
 
 // VersionPrecondition defines model for VersionPrecondition.
 type VersionPrecondition = string
+
+// ViewID defines model for ViewID.
+type ViewID = openapi_types.UUID
 
 // WorkflowAfterVersion defines model for WorkflowAfterVersion.
 type WorkflowAfterVersion = int64
@@ -1748,6 +2028,12 @@ type ListIssuesParamsFieldOperator string
 type CreateIssueParams struct {
 	// IdempotencyKey Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
 	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
+}
+
+// QueryIssuesParams defines parameters for QueryIssues.
+type QueryIssuesParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // TrashIssueParams defines parameters for TrashIssue.
@@ -1983,6 +2269,14 @@ type RestoreProjectParams struct {
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
 
+// SearchOrganizationParams defines parameters for SearchOrganization.
+type SearchOrganizationParams struct {
+	Q      SearchQuery `form:"q" json:"q"`
+	Kind   *SearchKind `form:"kind,omitempty" json:"kind,omitempty"`
+	Cursor *Cursor     `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit      `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListTeamsParams defines parameters for ListTeams.
 type ListTeamsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -2011,6 +2305,36 @@ type RemoveTeamMemberParams struct {
 type SetTeamMemberParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// ListSavedViewsParams defines parameters for ListSavedViews.
+type ListSavedViewsParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// CreateSavedViewParams defines parameters for CreateSavedView.
+type CreateSavedViewParams struct {
+	// IdempotencyKey Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
+	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
+}
+
+// DeleteSavedViewParams defines parameters for DeleteSavedView.
+type DeleteSavedViewParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// UpdateSavedViewParams defines parameters for UpdateSavedView.
+type UpdateSavedViewParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// ListSavedViewResultsParams defines parameters for ListSavedViewResults.
+type ListSavedViewResultsParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // ListWorkflowsParams defines parameters for ListWorkflows.
@@ -2127,6 +2451,9 @@ type UpdateIssueTypeJSONRequestBody = IssueTypeSettings
 // CreateIssueJSONRequestBody defines body for CreateIssue for application/json ContentType.
 type CreateIssueJSONRequestBody = IssueCreate
 
+// QueryIssuesJSONRequestBody defines body for QueryIssues for application/json ContentType.
+type QueryIssuesJSONRequestBody = IssueQuery
+
 // UpdateIssueJSONRequestBody defines body for UpdateIssue for application/json ContentType.
 type UpdateIssueJSONRequestBody = IssuePatch
 
@@ -2177,6 +2504,12 @@ type UpdateTeamJSONRequestBody = TeamUpdate
 
 // SetTeamMemberJSONRequestBody defines body for SetTeamMember for application/json ContentType.
 type SetTeamMemberJSONRequestBody = TeamMemberInput
+
+// CreateSavedViewJSONRequestBody defines body for CreateSavedView for application/json ContentType.
+type CreateSavedViewJSONRequestBody = SavedViewInput
+
+// UpdateSavedViewJSONRequestBody defines body for UpdateSavedView for application/json ContentType.
+type UpdateSavedViewJSONRequestBody = SavedViewInput
 
 // CreateWorkflowJSONRequestBody defines body for CreateWorkflow for application/json ContentType.
 type CreateWorkflowJSONRequestBody = WorkflowInput
@@ -2349,6 +2682,9 @@ type ServerInterface interface {
 	// (GET /orgs/{org}/issues/by-key/{issueKey})
 	GetIssueByKey(w http.ResponseWriter, r *http.Request, org Org, issueKey IssueKey)
 
+	// (POST /orgs/{org}/issues/query)
+	QueryIssues(w http.ResponseWriter, r *http.Request, org Org, params QueryIssuesParams)
+
 	// (DELETE /orgs/{org}/issues/{issue})
 	TrashIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params TrashIssueParams)
 
@@ -2469,6 +2805,9 @@ type ServerInterface interface {
 	// (POST /orgs/{org}/projects/{project}/restore)
 	RestoreProject(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params RestoreProjectParams)
 
+	// (GET /orgs/{org}/search)
+	SearchOrganization(w http.ResponseWriter, r *http.Request, org Org, params SearchOrganizationParams)
+
 	// (GET /orgs/{org}/teams)
 	ListTeams(w http.ResponseWriter, r *http.Request, org Org, params ListTeamsParams)
 
@@ -2489,6 +2828,24 @@ type ServerInterface interface {
 
 	// (PUT /orgs/{org}/teams/{team}/members/{teamUser})
 	SetTeamMember(w http.ResponseWriter, r *http.Request, org Org, team TeamID, teamUser TeamUserID, params SetTeamMemberParams)
+
+	// (GET /orgs/{org}/views)
+	ListSavedViews(w http.ResponseWriter, r *http.Request, org Org, params ListSavedViewsParams)
+
+	// (POST /orgs/{org}/views)
+	CreateSavedView(w http.ResponseWriter, r *http.Request, org Org, params CreateSavedViewParams)
+
+	// (DELETE /orgs/{org}/views/{view})
+	DeleteSavedView(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params DeleteSavedViewParams)
+
+	// (GET /orgs/{org}/views/{view})
+	GetSavedView(w http.ResponseWriter, r *http.Request, org Org, view ViewID)
+
+	// (PUT /orgs/{org}/views/{view})
+	UpdateSavedView(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params UpdateSavedViewParams)
+
+	// (GET /orgs/{org}/views/{view}/results)
+	ListSavedViewResults(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params ListSavedViewResultsParams)
 
 	// (GET /orgs/{org}/workflows)
 	ListWorkflows(w http.ResponseWriter, r *http.Request, org Org, params ListWorkflowsParams)
@@ -2774,6 +3131,11 @@ func (_ Unimplemented) GetIssueByKey(w http.ResponseWriter, r *http.Request, org
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (POST /orgs/{org}/issues/query)
+func (_ Unimplemented) QueryIssues(w http.ResponseWriter, r *http.Request, org Org, params QueryIssuesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (DELETE /orgs/{org}/issues/{issue})
 func (_ Unimplemented) TrashIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params TrashIssueParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -2974,6 +3336,11 @@ func (_ Unimplemented) RestoreProject(w http.ResponseWriter, r *http.Request, or
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /orgs/{org}/search)
+func (_ Unimplemented) SearchOrganization(w http.ResponseWriter, r *http.Request, org Org, params SearchOrganizationParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /orgs/{org}/teams)
 func (_ Unimplemented) ListTeams(w http.ResponseWriter, r *http.Request, org Org, params ListTeamsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -3006,6 +3373,36 @@ func (_ Unimplemented) RemoveTeamMember(w http.ResponseWriter, r *http.Request, 
 
 // (PUT /orgs/{org}/teams/{team}/members/{teamUser})
 func (_ Unimplemented) SetTeamMember(w http.ResponseWriter, r *http.Request, org Org, team TeamID, teamUser TeamUserID, params SetTeamMemberParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/views)
+func (_ Unimplemented) ListSavedViews(w http.ResponseWriter, r *http.Request, org Org, params ListSavedViewsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/views)
+func (_ Unimplemented) CreateSavedView(w http.ResponseWriter, r *http.Request, org Org, params CreateSavedViewParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /orgs/{org}/views/{view})
+func (_ Unimplemented) DeleteSavedView(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params DeleteSavedViewParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/views/{view})
+func (_ Unimplemented) GetSavedView(w http.ResponseWriter, r *http.Request, org Org, view ViewID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /orgs/{org}/views/{view})
+func (_ Unimplemented) UpdateSavedView(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params UpdateSavedViewParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/views/{view}/results)
+func (_ Unimplemented) ListSavedViewResults(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params ListSavedViewResultsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4550,6 +4947,61 @@ func (siw *ServerInterfaceWrapper) GetIssueByKey(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetIssueByKey(w, r, org, issueKey)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// QueryIssues operation middleware
+func (siw *ServerInterfaceWrapper) QueryIssues(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params QueryIssuesParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.QueryIssues(w, r, org, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7101,6 +7553,87 @@ func (siw *ServerInterfaceWrapper) RestoreProject(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// SearchOrganization operation middleware
+func (siw *ServerInterfaceWrapper) SearchOrganization(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SearchOrganizationParams
+
+	// ------------- Required query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "kind" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "kind", r.URL.Query(), &params.Kind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "kind"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SearchOrganization(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListTeams operation middleware
 func (siw *ServerInterfaceWrapper) ListTeams(w http.ResponseWriter, r *http.Request) {
 
@@ -7467,6 +8000,332 @@ func (siw *ServerInterfaceWrapper) SetTeamMember(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SetTeamMember(w, r, org, team, teamUser, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListSavedViews operation middleware
+func (siw *ServerInterfaceWrapper) ListSavedViews(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListSavedViewsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSavedViews(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateSavedView operation middleware
+func (siw *ServerInterfaceWrapper) CreateSavedView(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateSavedViewParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IssueIdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateSavedView(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteSavedView operation middleware
+func (siw *ServerInterfaceWrapper) DeleteSavedView(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "view" -------------
+	var view ViewID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "view", chi.URLParam(r, "view"), &view, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteSavedViewParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteSavedView(w, r, org, view, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSavedView operation middleware
+func (siw *ServerInterfaceWrapper) GetSavedView(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "view" -------------
+	var view ViewID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "view", chi.URLParam(r, "view"), &view, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSavedView(w, r, org, view)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateSavedView operation middleware
+func (siw *ServerInterfaceWrapper) UpdateSavedView(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "view" -------------
+	var view ViewID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "view", chi.URLParam(r, "view"), &view, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateSavedViewParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateSavedView(w, r, org, view, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListSavedViewResults operation middleware
+func (siw *ServerInterfaceWrapper) ListSavedViewResults(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "view" -------------
+	var view ViewID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "view", chi.URLParam(r, "view"), &view, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListSavedViewResultsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSavedViewResults(w, r, org, view, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8428,6 +9287,30 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/orgs/{org}/issues/{issue}/attachments/{attachment}/complete", wrapper.CompleteIssueAttachment)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/search", wrapper.SearchOrganization)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/issues/query", wrapper.QueryIssues)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/views", wrapper.ListSavedViews)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/views", wrapper.CreateSavedView)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/orgs/{org}/views/{view}", wrapper.DeleteSavedView)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/views/{view}", wrapper.GetSavedView)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/orgs/{org}/views/{view}", wrapper.UpdateSavedView)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/views/{view}/results", wrapper.ListSavedViewResults)
 	})
 
 	return r
@@ -10578,6 +11461,47 @@ type GetIssueByKeydefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetIssueByKeydefaultApplicationProblemPlusJSONResponse) VisitGetIssueByKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QueryIssuesRequestObject struct {
+	Org    Org `json:"org"`
+	Params QueryIssuesParams
+	Body   *QueryIssuesJSONRequestBody
+}
+
+type QueryIssuesResponseObject interface {
+	VisitQueryIssuesResponse(w http.ResponseWriter) error
+}
+
+type QueryIssues200JSONResponse IssueQueryPage
+
+func (response QueryIssues200JSONResponse) VisitQueryIssuesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QueryIssuesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response QueryIssuesdefaultApplicationProblemPlusJSONResponse) VisitQueryIssuesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -12757,6 +13681,46 @@ func (response RestoreProjectdefaultApplicationProblemPlusJSONResponse) VisitRes
 	return err
 }
 
+type SearchOrganizationRequestObject struct {
+	Org    Org `json:"org"`
+	Params SearchOrganizationParams
+}
+
+type SearchOrganizationResponseObject interface {
+	VisitSearchOrganizationResponse(w http.ResponseWriter) error
+}
+
+type SearchOrganization200JSONResponse SearchPage
+
+func (response SearchOrganization200JSONResponse) VisitSearchOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchOrganizationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SearchOrganizationdefaultApplicationProblemPlusJSONResponse) VisitSearchOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListTeamsRequestObject struct {
 	Org    Org `json:"org"`
 	Params ListTeamsParams
@@ -13122,6 +14086,307 @@ type SetTeamMemberdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response SetTeamMemberdefaultApplicationProblemPlusJSONResponse) VisitSetTeamMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSavedViewsRequestObject struct {
+	Org    Org `json:"org"`
+	Params ListSavedViewsParams
+}
+
+type ListSavedViewsResponseObject interface {
+	VisitListSavedViewsResponse(w http.ResponseWriter) error
+}
+
+type ListSavedViews200JSONResponse SavedViewPage
+
+func (response ListSavedViews200JSONResponse) VisitListSavedViewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSavedViewsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListSavedViewsdefaultApplicationProblemPlusJSONResponse) VisitListSavedViewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSavedViewRequestObject struct {
+	Org    Org `json:"org"`
+	Params CreateSavedViewParams
+	Body   *CreateSavedViewJSONRequestBody
+}
+
+type CreateSavedViewResponseObject interface {
+	VisitCreateSavedViewResponse(w http.ResponseWriter) error
+}
+
+type CreateSavedView201ResponseHeaders struct {
+	ETag *string
+}
+
+type CreateSavedView201JSONResponse struct {
+	Body    SavedView
+	Headers CreateSavedView201ResponseHeaders
+}
+
+func (response CreateSavedView201JSONResponse) VisitCreateSavedViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSavedViewdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateSavedViewdefaultApplicationProblemPlusJSONResponse) VisitCreateSavedViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSavedViewRequestObject struct {
+	Org    Org    `json:"org"`
+	View   ViewID `json:"view"`
+	Params DeleteSavedViewParams
+}
+
+type DeleteSavedViewResponseObject interface {
+	VisitDeleteSavedViewResponse(w http.ResponseWriter) error
+}
+
+type DeleteSavedView204ResponseHeaders struct {
+	ETag *string
+}
+
+type DeleteSavedView204Response struct {
+	Headers DeleteSavedView204ResponseHeaders
+}
+
+func (response DeleteSavedView204Response) VisitDeleteSavedViewResponse(w http.ResponseWriter) error {
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteSavedViewdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteSavedViewdefaultApplicationProblemPlusJSONResponse) VisitDeleteSavedViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSavedViewRequestObject struct {
+	Org  Org    `json:"org"`
+	View ViewID `json:"view"`
+}
+
+type GetSavedViewResponseObject interface {
+	VisitGetSavedViewResponse(w http.ResponseWriter) error
+}
+
+type GetSavedView200ResponseHeaders struct {
+	ETag *string
+}
+
+type GetSavedView200JSONResponse struct {
+	Body    SavedView
+	Headers GetSavedView200ResponseHeaders
+}
+
+func (response GetSavedView200JSONResponse) VisitGetSavedViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSavedViewdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetSavedViewdefaultApplicationProblemPlusJSONResponse) VisitGetSavedViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSavedViewRequestObject struct {
+	Org    Org    `json:"org"`
+	View   ViewID `json:"view"`
+	Params UpdateSavedViewParams
+	Body   *UpdateSavedViewJSONRequestBody
+}
+
+type UpdateSavedViewResponseObject interface {
+	VisitUpdateSavedViewResponse(w http.ResponseWriter) error
+}
+
+type UpdateSavedView200ResponseHeaders struct {
+	ETag *string
+}
+
+type UpdateSavedView200JSONResponse struct {
+	Body    SavedView
+	Headers UpdateSavedView200ResponseHeaders
+}
+
+func (response UpdateSavedView200JSONResponse) VisitUpdateSavedViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSavedViewdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateSavedViewdefaultApplicationProblemPlusJSONResponse) VisitUpdateSavedViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSavedViewResultsRequestObject struct {
+	Org    Org    `json:"org"`
+	View   ViewID `json:"view"`
+	Params ListSavedViewResultsParams
+}
+
+type ListSavedViewResultsResponseObject interface {
+	VisitListSavedViewResultsResponse(w http.ResponseWriter) error
+}
+
+type ListSavedViewResults200JSONResponse IssueQueryPage
+
+func (response ListSavedViewResults200JSONResponse) VisitListSavedViewResultsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSavedViewResultsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListSavedViewResultsdefaultApplicationProblemPlusJSONResponse) VisitListSavedViewResultsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -13786,6 +15051,9 @@ type StrictServerInterface interface {
 	// (GET /orgs/{org}/issues/by-key/{issueKey})
 	GetIssueByKey(ctx context.Context, request GetIssueByKeyRequestObject) (GetIssueByKeyResponseObject, error)
 
+	// (POST /orgs/{org}/issues/query)
+	QueryIssues(ctx context.Context, request QueryIssuesRequestObject) (QueryIssuesResponseObject, error)
+
 	// (DELETE /orgs/{org}/issues/{issue})
 	TrashIssue(ctx context.Context, request TrashIssueRequestObject) (TrashIssueResponseObject, error)
 
@@ -13906,6 +15174,9 @@ type StrictServerInterface interface {
 	// (POST /orgs/{org}/projects/{project}/restore)
 	RestoreProject(ctx context.Context, request RestoreProjectRequestObject) (RestoreProjectResponseObject, error)
 
+	// (GET /orgs/{org}/search)
+	SearchOrganization(ctx context.Context, request SearchOrganizationRequestObject) (SearchOrganizationResponseObject, error)
+
 	// (GET /orgs/{org}/teams)
 	ListTeams(ctx context.Context, request ListTeamsRequestObject) (ListTeamsResponseObject, error)
 
@@ -13926,6 +15197,24 @@ type StrictServerInterface interface {
 
 	// (PUT /orgs/{org}/teams/{team}/members/{teamUser})
 	SetTeamMember(ctx context.Context, request SetTeamMemberRequestObject) (SetTeamMemberResponseObject, error)
+
+	// (GET /orgs/{org}/views)
+	ListSavedViews(ctx context.Context, request ListSavedViewsRequestObject) (ListSavedViewsResponseObject, error)
+
+	// (POST /orgs/{org}/views)
+	CreateSavedView(ctx context.Context, request CreateSavedViewRequestObject) (CreateSavedViewResponseObject, error)
+
+	// (DELETE /orgs/{org}/views/{view})
+	DeleteSavedView(ctx context.Context, request DeleteSavedViewRequestObject) (DeleteSavedViewResponseObject, error)
+
+	// (GET /orgs/{org}/views/{view})
+	GetSavedView(ctx context.Context, request GetSavedViewRequestObject) (GetSavedViewResponseObject, error)
+
+	// (PUT /orgs/{org}/views/{view})
+	UpdateSavedView(ctx context.Context, request UpdateSavedViewRequestObject) (UpdateSavedViewResponseObject, error)
+
+	// (GET /orgs/{org}/views/{view}/results)
+	ListSavedViewResults(ctx context.Context, request ListSavedViewResultsRequestObject) (ListSavedViewResultsResponseObject, error)
 
 	// (GET /orgs/{org}/workflows)
 	ListWorkflows(ctx context.Context, request ListWorkflowsRequestObject) (ListWorkflowsResponseObject, error)
@@ -15419,6 +16708,40 @@ func (sh *strictHandler) GetIssueByKey(w http.ResponseWriter, r *http.Request, o
 	}
 }
 
+// QueryIssues operation middleware
+func (sh *strictHandler) QueryIssues(w http.ResponseWriter, r *http.Request, org Org, params QueryIssuesParams) {
+	var request QueryIssuesRequestObject
+
+	request.Org = org
+	request.Params = params
+
+	var body QueryIssuesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.QueryIssues(ctx, request.(QueryIssuesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "QueryIssues")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(QueryIssuesResponseObject); ok {
+		if err := validResponse.VisitQueryIssuesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // TrashIssue operation middleware
 func (sh *strictHandler) TrashIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params TrashIssueParams) {
 	var request TrashIssueRequestObject
@@ -16638,6 +17961,33 @@ func (sh *strictHandler) RestoreProject(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// SearchOrganization operation middleware
+func (sh *strictHandler) SearchOrganization(w http.ResponseWriter, r *http.Request, org Org, params SearchOrganizationParams) {
+	var request SearchOrganizationRequestObject
+
+	request.Org = org
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SearchOrganization(ctx, request.(SearchOrganizationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SearchOrganization")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SearchOrganizationResponseObject); ok {
+		if err := validResponse.VisitSearchOrganizationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListTeams operation middleware
 func (sh *strictHandler) ListTeams(w http.ResponseWriter, r *http.Request, org Org, params ListTeamsParams) {
 	var request ListTeamsRequestObject
@@ -16846,6 +18196,185 @@ func (sh *strictHandler) SetTeamMember(w http.ResponseWriter, r *http.Request, o
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetTeamMemberResponseObject); ok {
 		if err := validResponse.VisitSetTeamMemberResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSavedViews operation middleware
+func (sh *strictHandler) ListSavedViews(w http.ResponseWriter, r *http.Request, org Org, params ListSavedViewsParams) {
+	var request ListSavedViewsRequestObject
+
+	request.Org = org
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListSavedViews(ctx, request.(ListSavedViewsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSavedViews")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSavedViewsResponseObject); ok {
+		if err := validResponse.VisitListSavedViewsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateSavedView operation middleware
+func (sh *strictHandler) CreateSavedView(w http.ResponseWriter, r *http.Request, org Org, params CreateSavedViewParams) {
+	var request CreateSavedViewRequestObject
+
+	request.Org = org
+	request.Params = params
+
+	var body CreateSavedViewJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateSavedView(ctx, request.(CreateSavedViewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateSavedView")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateSavedViewResponseObject); ok {
+		if err := validResponse.VisitCreateSavedViewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteSavedView operation middleware
+func (sh *strictHandler) DeleteSavedView(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params DeleteSavedViewParams) {
+	var request DeleteSavedViewRequestObject
+
+	request.Org = org
+	request.View = view
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteSavedView(ctx, request.(DeleteSavedViewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteSavedView")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteSavedViewResponseObject); ok {
+		if err := validResponse.VisitDeleteSavedViewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSavedView operation middleware
+func (sh *strictHandler) GetSavedView(w http.ResponseWriter, r *http.Request, org Org, view ViewID) {
+	var request GetSavedViewRequestObject
+
+	request.Org = org
+	request.View = view
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSavedView(ctx, request.(GetSavedViewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSavedView")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSavedViewResponseObject); ok {
+		if err := validResponse.VisitGetSavedViewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateSavedView operation middleware
+func (sh *strictHandler) UpdateSavedView(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params UpdateSavedViewParams) {
+	var request UpdateSavedViewRequestObject
+
+	request.Org = org
+	request.View = view
+	request.Params = params
+
+	var body UpdateSavedViewJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateSavedView(ctx, request.(UpdateSavedViewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateSavedView")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateSavedViewResponseObject); ok {
+		if err := validResponse.VisitUpdateSavedViewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSavedViewResults operation middleware
+func (sh *strictHandler) ListSavedViewResults(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params ListSavedViewResultsParams) {
+	var request ListSavedViewResultsRequestObject
+
+	request.Org = org
+	request.View = view
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListSavedViewResults(ctx, request.(ListSavedViewResultsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSavedViewResults")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSavedViewResultsResponseObject); ok {
+		if err := validResponse.VisitListSavedViewResultsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

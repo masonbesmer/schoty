@@ -139,6 +139,7 @@ type Issue struct {
 	DueDate     pgtype.Date
 	CreatorID   *uuid.UUID
 	ParentID    *uuid.UUID
+	SearchText  *string
 }
 
 type IssueActivity struct {
@@ -398,10 +399,16 @@ type RecoveryCode struct {
 }
 
 type SavedView struct {
-	OrgID   uuid.UUID
-	ID      uuid.UUID
-	Name    string
-	Version int64
+	OrgID     uuid.UUID
+	ID        uuid.UUID
+	Name      string
+	Version   int64
+	OwnerID   *uuid.UUID
+	Scope     string
+	TeamID    *uuid.UUID
+	ProjectID *uuid.UUID
+	Query     []byte
+	DeletedAt *time.Time
 }
 
 type Session struct {
@@ -460,6 +467,15 @@ type User struct {
 	WebauthnHandle  []byte
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+}
+
+type ViewCreationReceipt struct {
+	OrgID      uuid.UUID
+	ActorID    uuid.UUID
+	RequestKey string
+	Digest     []byte
+	ViewID     uuid.UUID
+	Version    int64
 }
 
 type Workflow struct {

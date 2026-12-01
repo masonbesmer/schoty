@@ -182,3 +182,13 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     encoder.dateEncodingStrategy = .iso8601
     #expect(try json(encoder.encode(value)) == source)
 }
+
+@Test func savedViewFixtureDecodesRecursiveQuery() async throws {
+    let transport = FixtureTransport(try fixture("saved-view"))
+    let client = Client.atlas(serverURL: URL(string: "https://atlas.test/api/v1")!, transport: transport)
+    let response = try await client.getSavedView(path: .init(org: "o", view: "v"))
+    let value = try response.ok.body.json
+    #expect(value.canEdit == false)
+    #expect(value.query?.filter?.children?.last?.value == "2.5")
+    #expect(try json(JSONEncoder().encode(value)) == json(fixture("saved-view")))
+}

@@ -397,7 +397,7 @@ paths:
         never redirects to an unregistered URI.
       parameters:
         - { name: client_id, in: query, required: true, schema: { type: string, maxLength: 64 } }
-        - { name: redirect_uri, in: query, required: true, schema: { type: string, maxLength: 512 } }
+        - { name: redirect_uri, in: query, required: true, schema: { type: string, maxLength: 4096 } }
         - { name: code_challenge, in: query, required: true, schema: { type: string, maxLength: 128 } }
         - { name: code_challenge_method, in: query, required: true, schema: { type: string, enum: [S256] } }
         - { name: state, in: query, required: true, schema: { type: string, minLength: 16, maxLength: 200 } }
@@ -1852,6 +1852,143 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IssueAttachment" }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/search:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      operationId: searchOrganization
+      tags: [views]
+      parameters:
+        - { $ref: "#/components/parameters/SearchQuery" }
+        - { $ref: "#/components/parameters/SearchKind" }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SearchPage" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/query:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    post:
+      operationId: queryIssues
+      tags: [views]
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IssueQuery" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueQueryPage" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/views:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      operationId: listSavedViews
+      tags: [views]
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SavedViewPage" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createSavedView
+      tags: [views]
+      parameters:
+        - { $ref: "#/components/parameters/IssueIdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SavedViewInput" }
+      responses:
+        "201":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SavedView" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/views/{view}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ViewID" }
+    get:
+      operationId: getSavedView
+      tags: [views]
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SavedView" }
+        default: { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: updateSavedView
+      tags: [views]
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SavedViewInput" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SavedView" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteSavedView
+      tags: [views]
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      responses:
+        "204":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/views/{view}/results:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ViewID" }
+    get:
+      operationId: listSavedViewResults
+      tags: [views]
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueQueryPage" }
+        default: { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     sessionCookie:
@@ -1981,11 +2118,25 @@ components:
       in: query
       description: Render a verified raster image inline. Other types are always downloads.
       schema: { type: boolean, default: false }
+    ViewID:
+      name: view
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    SearchQuery:
+      name: q
+      in: query
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 200 }
+    SearchKind:
+      name: kind
+      in: query
+      schema: { $ref: "#/components/schemas/SearchResultKind" }
     Cursor:
       name: cursor
       in: query
       required: false
-      schema: { type: string, maxLength: 512 }
+      schema: { type: string, maxLength: 4096 }
     Limit:
       name: limit
       in: query
@@ -2656,6 +2807,107 @@ components:
         warnings:
           type: array
           items: { type: string }
+    SearchResultKind:
+      type: string
+      enum: [issue, project, label, user]
+    SearchResult:
+      type: object
+      required: [id, kind, name]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/SearchResultKind" }
+        name: { type: string }
+        projectId: { type: string, format: uuid }
+        key: { type: string }
+        snippet:
+          type: string
+          description: Plain text from the readable issue body. Render as text.
+    SearchPage:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/SearchResult" }
+        total: { type: integer, format: int64 }
+        nextCursor: { type: string }
+    IssueFilter:
+      type: object
+      required: [kind]
+      description: A bounded, typed filter. Boolean nodes take children. Entity leaves take id. Scalar leaves take value. Custom fields take id, operator, and value.
+      properties:
+        kind:
+          type: string
+          enum: [and, or, not, project, type, status, priority, assignee, label, start-date, due-date, custom-field]
+        children:
+          type: array
+          items: { $ref: "#/components/schemas/IssueFilter" }
+        id: { type: string, format: uuid }
+        value: { type: string, maxLength: 4096 }
+        operator:
+          type: string
+          enum: [eq, contains, lt, lte, gt, gte]
+    IssueSort:
+      type: object
+      required: [field, direction]
+      properties:
+        field:
+          type: string
+          enum: [id, title, updated-at, due-date, priority, custom-field]
+        direction:
+          type: string
+          enum: [asc, desc]
+        fieldId: { type: string, format: uuid }
+    IssueQuery:
+      type: object
+      properties:
+        filter: { $ref: "#/components/schemas/IssueFilter" }
+        sort: { $ref: "#/components/schemas/IssueSort" }
+    IssueQueryPage:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Issue" }
+        total: { type: integer, format: int64 }
+        nextCursor: { type: string }
+    SavedViewScope:
+      type: string
+      enum: [personal, team, project, organization]
+    SavedViewInput:
+      type: object
+      required: [name, scope, query]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        scope: { $ref: "#/components/schemas/SavedViewScope" }
+        scopeId:
+          type: string
+          format: uuid
+          description: Required for team and project scope.
+        query: { $ref: "#/components/schemas/IssueQuery" }
+    SavedView:
+      type: object
+      required: [id, name, ownerId, scope, version, canEdit]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        ownerId: { type: string, format: uuid }
+        scope: { $ref: "#/components/schemas/SavedViewScope" }
+        scopeId: { type: string, format: uuid }
+        version: { type: integer, format: int64 }
+        canEdit: { type: boolean }
+        query:
+          $ref: "#/components/schemas/IssueQuery"
+          description: Omitted when the caller cannot inspect every saved filter reference.
+    SavedViewPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/SavedView" }
+        nextCursor: { type: string }
     CommentCreate:
       type: object
       required: [body]

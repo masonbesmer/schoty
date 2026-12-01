@@ -1435,6 +1435,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        get: operations["searchOrganization"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issues/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["queryIssues"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        get: operations["listSavedViews"];
+        put?: never;
+        post: operations["createSavedView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/views/{view}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        get: operations["getSavedView"];
+        put: operations["updateSavedView"];
+        post?: never;
+        delete: operations["deleteSavedView"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/views/{view}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        get: operations["listSavedViewResults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1920,6 +2012,85 @@ export interface components {
             statuses: components["schemas"]["WorkflowStatus"][];
             warnings: string[];
         };
+        /** @enum {string} */
+        SearchResultKind: "issue" | "project" | "label" | "user";
+        SearchResult: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["SearchResultKind"];
+            name: string;
+            /** Format: uuid */
+            projectId?: string;
+            key?: string;
+            /** @description Plain text from the readable issue body. Render as text. */
+            snippet?: string;
+        };
+        SearchPage: {
+            items: components["schemas"]["SearchResult"][];
+            /** Format: int64 */
+            total: number;
+            nextCursor?: string;
+        };
+        /** @description A bounded, typed filter. Boolean nodes take children. Entity leaves take id. Scalar leaves take value. Custom fields take id, operator, and value. */
+        IssueFilter: {
+            /** @enum {string} */
+            kind: "and" | "or" | "not" | "project" | "type" | "status" | "priority" | "assignee" | "label" | "start-date" | "due-date" | "custom-field";
+            children?: components["schemas"]["IssueFilter"][];
+            /** Format: uuid */
+            id?: string;
+            value?: string;
+            /** @enum {string} */
+            operator?: "eq" | "contains" | "lt" | "lte" | "gt" | "gte";
+        };
+        IssueSort: {
+            /** @enum {string} */
+            field: "id" | "title" | "updated-at" | "due-date" | "priority" | "custom-field";
+            /** @enum {string} */
+            direction: "asc" | "desc";
+            /** Format: uuid */
+            fieldId?: string;
+        };
+        IssueQuery: {
+            filter?: components["schemas"]["IssueFilter"];
+            sort?: components["schemas"]["IssueSort"];
+        };
+        IssueQueryPage: {
+            items: components["schemas"]["Issue"][];
+            /** Format: int64 */
+            total: number;
+            nextCursor?: string;
+        };
+        /** @enum {string} */
+        SavedViewScope: "personal" | "team" | "project" | "organization";
+        SavedViewInput: {
+            name: string;
+            scope: components["schemas"]["SavedViewScope"];
+            /**
+             * Format: uuid
+             * @description Required for team and project scope.
+             */
+            scopeId?: string;
+            query: components["schemas"]["IssueQuery"];
+        };
+        SavedView: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            ownerId: string;
+            scope: components["schemas"]["SavedViewScope"];
+            /** Format: uuid */
+            scopeId?: string;
+            /** Format: int64 */
+            version: number;
+            canEdit: boolean;
+            /** @description Omitted when the caller cannot inspect every saved filter reference. */
+            query?: components["schemas"]["IssueQuery"];
+        };
+        SavedViewPage: {
+            items: components["schemas"]["SavedView"][];
+            nextCursor?: string;
+        };
         CommentCreate: {
             /** Format: uuid */
             parentId?: string;
@@ -2304,6 +2475,9 @@ export interface components {
         AttachmentID: string;
         /** @description Render a verified raster image inline. Other types are always downloads. */
         InlineAttachment: boolean;
+        ViewID: string;
+        SearchQuery: string;
+        SearchKind: components["schemas"]["SearchResultKind"];
         Cursor: string;
         Limit: number;
         /** @description Strong ETag of the version being modified. */
@@ -5214,6 +5388,231 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IssueAttachment"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    searchOrganization: {
+        parameters: {
+            query: {
+                q: components["parameters"]["SearchQuery"];
+                kind?: components["parameters"]["SearchKind"];
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    queryIssues: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueQuery"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueQueryPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listSavedViews: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedViewPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createSavedView: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavedViewInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedView"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getSavedView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedView"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateSavedView: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavedViewInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedView"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteSavedView: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            204: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listSavedViewResults: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueQueryPage"];
                 };
             };
             default: components["responses"]["Problem"];

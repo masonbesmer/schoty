@@ -1,0 +1,268 @@
+//go:build integration
+
+package httpserver_test
+
+import (
+	"encoding/json"
+	"net/url"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func itemIDs(page map[string]any) []string {
+	ids := []string{}
+	for _, item := range page["items"].([]any) {
+		ids = append(ids, item.(map[string]any)["id"].(string))
+	}
+	return ids
+}
+
+func TestAuthorizedSearchCountsSnippetsAndPagination(t *testing.T) {
+	d, owner, org, foreignOrg, _ := bootMembershipServer(t)
+	reader, readerID := registerOrgMember(t, owner, org, "reader@example.test", "member")
+	_, visibleUser := registerOrgMember(t, owner, org, "candidate-visible@example.test", "member")
+	_, hiddenUser := registerOrgMember(t, owner, org, "candidate-hidden@example.test", "member")
+	team := createTeamFixture(t, owner, org, "visible", "Visible")
+	hiddenTeam := createTeamFixture(t, owner, org, "hidden", "Hidden")
+	otherTeam := createTeamFixture(t, owner, foreignOrg, "outside", "Outside")
+	project := createProjectFixture(t, owner, org, team, "visible", "VIS", "Quartz Visible")
+	hiddenProject := createProjectFixture(t, owner, org, hiddenTeam, "hidden", "SECRETKEY", "Quartz Hidden")
+	otherProject := createProjectFixture(t, owner, foreignOrg, otherTeam, "outside", "OUT", "Quartz Outside")
+	grant := grantFixture(t, owner, project, "userId", readerID, "viewer")
+	putTeamFixture(t, owner, org, team, visibleUser, "member")
+	putTeamFixture(t, owner, org, hiddenTeam, hiddenUser, "member")
+	if _, err := d.Owner.Exec(t.Context(), `UPDATE users SET display_name=CASE WHEN id=$1 THEN 'Quartz Visible Candidate' ELSE 'Quartz Hidden Candidate' END WHERE id IN ($1,$2)`, visibleUser, hiddenUser); err != nil {
+		t.Fatal(err)
+	}
+	hidden, _ := createGraphIssue(t, owner, org, hiddenProject, "Quartz-hidden-issue", nil)
+	createGraphIssue(t, owner, foreignOrg, otherProject, "Quartz-foreign-issue", nil)
+	trashed, trashedPath := createGraphIssue(t, owner, org, project, "Quartz-trashed", nil)
+	issueRequest(t, owner, 204, "DELETE", trashedPath, nil, `"1"`, "trash-search")
+	ref := fieldObject{"type": "issueRef", "attrs": fieldObject{"id": hidden["id"], "key": "forged-term"}}
+	body := document(paragraph(richText("Searchable quartz body"), ref))
+	first, _ := createGraphIssue(t, owner, org, project, "Quartz-first", fieldObject{"description": body})
+	second, _ := createGraphIssue(t, owner, org, project, "Quartz-second", nil)
+	visibleLabel, _ := issueRequest(t, owner, 201, "POST", org+"/labels", fieldObject{"projectId": leafID(project), "name": "Quartz Visible Label"}, "", "")
+	hiddenLabel, _ := issueRequest(t, owner, 201, "POST", org+"/labels", fieldObject{"projectId": leafID(hiddenProject), "name": "Quartz Hidden Label"}, "", "")
+
+	search := func(c *client, term, kind string, limit string, want int) fieldObject {
+		t.Helper()
+		query := url.Values{"q": {term}, "limit": {limit}}
+		if kind != "" {
+			query.Set("kind", kind)
+		}
+		page, _ := issueRequest(t, c, want, "GET", org+"/search?"+query.Encode(), nil, "", "")
+		return page
+	}
+	page := search(reader, "quartz", "issue", "1", 200)
+	if page["total"] != float64(2) || len(itemIDs(page)) != 1 || page["nextCursor"] == nil {
+		t.Fatalf("incorrect initial search page: %v", page)
+	}
+	nextQuery := url.Values{"q": {"quartz"}, "kind": {"issue"}, "limit": {"1"}, "cursor": {page["nextCursor"].(string)}}
+	next, _ := issueRequest(t, reader, 200, "GET", org+"/search?"+nextQuery.Encode(), nil, "", "")
+	actual := append(itemIDs(page), itemIDs(next)...)
+	slices.Sort(actual)
+	want := []string{first["id"].(string), second["id"].(string)}
+	slices.Sort(want)
+	if !slices.Equal(actual, want) || next["total"] != float64(2) || next["nextCursor"] != nil {
+		t.Fatalf("authorization affected search pagination: %v", next)
+	}
+	for _, p := range []fieldObject{page, next} {
+		raw, _ := json.Marshal(p)
+		for _, private := range []any{hidden["id"], hidden["key"], trashed["id"], "forged-term", "Quartz-hidden-issue"} {
+			if strings.Contains(string(raw), private.(string)) {
+				t.Fatalf("search disclosed %q", private)
+			}
+		}
+	}
+	if got := search(reader, hidden["key"].(string), "issue", "50", 200); got["total"] != float64(0) {
+		t.Fatal("nested reference entered the search index")
+	}
+	if got := search(reader, "searchable quartz body", "issue", "50", 200); !slices.Equal(itemIDs(got), []string{first["id"].(string)}) {
+		t.Fatalf("authored issue text did not enter search: %v", got)
+	}
+	if got := search(reader, first["key"].(string), "issue", "50", 200); !slices.Equal(itemIDs(got), []string{first["id"].(string)}) {
+		t.Fatal("issue key search did not return the canonical issue")
+	}
+	for _, tc := range []struct{ kind, id string }{{"project", leafID(project)}, {"label", visibleLabel["id"].(string)}, {"user", visibleUser}} {
+		got := search(reader, "quartz", tc.kind, "50", 200)
+		if got["total"] != float64(1) || !slices.Equal(itemIDs(got), []string{tc.id}) {
+			t.Fatalf("%s search disclosed a private candidate: %v (hidden label %s)", tc.kind, got, hiddenLabel["id"])
+		}
+	}
+	nextQuery.Set("q", "different")
+	issueRequest(t, reader, 400, "GET", org+"/search?"+nextQuery.Encode(), nil, "", "")
+	search(reader, "  ", "issue", "50", 422)
+	orgRequest(t, owner, 204, "DELETE", project+"/grants/"+grant, nil, orgPrecondition(orgVersion(t, owner, project)))
+	if got := search(reader, "quartz", "issue", "50", 200); got["total"] != float64(0) || len(itemIDs(got)) != 0 {
+		t.Fatal("search ignored grant revocation in the same session")
+	}
+}
+
+func TestIssueQueryTypedFiltersAndStableSorting(t *testing.T) {
+	_, owner, org, _, _ := bootMembershipServer(t)
+	team := createTeamFixture(t, owner, org, "engineering", "Engineering")
+	project := createProjectFixture(t, owner, org, team, "engineering", "ENG", "Engineering")
+	estimate := createFieldFixture(t, owner, org, fieldObject{"name": "Estimate", "kind": "decimal", "active": true})
+	setProjectType(t, owner, project, "task", true, fieldObject{"fieldId": estimate, "required": false})
+	label, _ := issueRequest(t, owner, 201, "POST", org+"/labels", fieldObject{"name": "On deck"}, "", "")
+	create := func(name, due, decimal string, labels bool) map[string]any {
+		t.Helper()
+		fields := fieldObject{"title": "Same-name", "priority": "high"}
+		if due != "" {
+			fields["dueDate"] = due
+		}
+		if decimal != "" {
+			fields["customFields"] = []fieldObject{{"fieldId": estimate, "value": fieldObject{"decimal": decimal}}}
+		}
+		if labels {
+			fields["labelIds"] = []any{label["id"]}
+		}
+		data, _ := createGraphIssue(t, owner, org, project, name, fields)
+		return data
+	}
+	a := create("a", "2026-12-17", "10", true)
+	b := create("b", "2026-12-17", "2", true)
+	c := create("c", "", "", true)
+	create("d", "2026-12-01", "5", false)
+	query := fieldObject{
+		"filter": fieldObject{"kind": "and", "children": []fieldObject{
+			{"kind": "project", "id": leafID(project)}, {"kind": "status", "value": "backlog"}, {"kind": "label", "id": label["id"]},
+			{"kind": "not", "children": []fieldObject{{"kind": "priority", "value": "low"}}},
+		}},
+		"sort": fieldObject{"field": "due-date", "direction": "asc"},
+	}
+	var ids []string
+	path := org + "/issues/query?limit=1"
+	for i := range 3 {
+		page, _ := issueRequest(t, owner, 200, "POST", path, query, "", "")
+		if page["total"] != float64(3) {
+			t.Fatalf("invalid filter total: %v", page)
+		}
+		ids = append(ids, itemIDs(page)...)
+		if i == 2 {
+			if page["nextCursor"] != nil {
+				t.Fatal("last page included a cursor")
+			}
+		} else {
+			path = org + "/issues/query?limit=1&cursor=" + url.QueryEscape(page["nextCursor"].(string))
+		}
+	}
+	if !slices.Equal(ids, []string{a["id"].(string), b["id"].(string), c["id"].(string)}) {
+		t.Fatalf("unstable sort or null ordering: %v", ids)
+	}
+	query["sort"] = fieldObject{"field": "custom-field", "fieldId": estimate, "direction": "asc"}
+	page, _ := issueRequest(t, owner, 200, "POST", org+"/issues/query", query, "", "")
+	if !slices.Equal(itemIDs(page), []string{b["id"].(string), a["id"].(string), c["id"].(string)}) {
+		t.Fatalf("decimal key sorted lexically: %v", page)
+	}
+	page, _ = issueRequest(t, owner, 200, "POST", org+"/issues/query?limit=1", query, "", "")
+	path = org + "/issues/query?limit=1&cursor=" + url.QueryEscape(page["nextCursor"].(string))
+	page, _ = issueRequest(t, owner, 200, "POST", path, query, "", "")
+	if !slices.Equal(itemIDs(page), []string{a["id"].(string)}) {
+		t.Fatalf("decimal cursor skipped the next issue: %v", page)
+	}
+	query["filter"] = fieldObject{"kind": "and", "children": []fieldObject{
+		{"kind": "custom-field", "id": estimate, "operator": "lte", "value": "2.5"}, {"kind": "due-date", "operator": "gte", "value": "2026-12-10"},
+	}}
+	page, _ = issueRequest(t, owner, 200, "POST", org+"/issues/query", query, "", "")
+	if !slices.Equal(itemIDs(page), []string{b["id"].(string)}) {
+		t.Fatalf("typed filter selected wrong issues: %v", page)
+	}
+	for _, bad := range []fieldObject{
+		{"filter": fieldObject{"kind": "priority", "value": "high' OR TRUE"}},
+		{"filter": fieldObject{"kind": "not", "children": []fieldObject{}}},
+		{"filter": fieldObject{"kind": "custom-field", "id": estimate, "operator": "contains", "value": "2"}},
+		{"sort": fieldObject{"field": "i.id; select", "direction": "asc"}},
+	} {
+		issueRequest(t, owner, 422, "POST", org+"/issues/query", bad, "", "")
+	}
+	deep := fieldObject{"kind": "priority", "value": "high"}
+	for range 12 {
+		deep = fieldObject{"kind": "not", "children": []fieldObject{deep}}
+	}
+	issueRequest(t, owner, 422, "POST", org+"/issues/query", fieldObject{"filter": deep}, "", "")
+	longTitle, _ := issueRequest(t, owner, 201, "POST", org+"/issues",
+		fieldObject{"projectId": leafID(project), "title": strings.Repeat("<", 500)}, "", "long-title")
+	titleSort := fieldObject{"sort": fieldObject{"field": "title", "direction": "asc"}}
+	page, _ = issueRequest(t, owner, 200, "POST", org+"/issues/query?limit=1", titleSort, "", "")
+	if !slices.Equal(itemIDs(page), []string{longTitle["id"].(string)}) {
+		t.Fatalf("incorrect first title page: %v", page)
+	}
+	path = org + "/issues/query?limit=1&cursor=" + url.QueryEscape(page["nextCursor"].(string))
+	issueRequest(t, owner, 200, "POST", path, titleSort, "", "")
+}
+
+func TestSavedViewOwnershipAndPermissionRecheck(t *testing.T) {
+	_, owner, org, foreignOrg, _ := bootMembershipServer(t)
+	member, memberID := registerOrgMember(t, owner, org, "member@example.test", "member")
+	guest, guestID := registerOrgMember(t, owner, org, "guest@example.test", "guest")
+	lead, leadID := registerOrgMember(t, owner, org, "lead@example.test", "member")
+	team := createTeamFixture(t, owner, org, "engineering", "Engineering")
+	otherTeam := createTeamFixture(t, owner, org, "other", "Other")
+	putTeamFixture(t, owner, org, team, memberID, "member")
+	putTeamFixture(t, owner, org, team, leadID, "lead")
+	visible := createProjectFixture(t, owner, org, team, "visible", "VIS", "Visible")
+	secret := createProjectFixture(t, owner, org, otherTeam, "secret", "SEC", "Secret")
+	guestGrant := grantFixture(t, owner, visible, "userId", guestID, "viewer")
+	known, _ := createGraphIssue(t, owner, org, visible, "Visible", nil)
+	createGraphIssue(t, owner, org, secret, "Private", nil)
+	input := func(name, scope string, scopeID *string, query fieldObject) fieldObject {
+		body := fieldObject{"name": name, "scope": scope, "query": query}
+		if scopeID != nil {
+			body["scopeId"] = *scopeID
+		}
+		return body
+	}
+	views := org + "/views"
+	create := func(c *client, body fieldObject, key string, want int) fieldObject {
+		t.Helper()
+		value, _ := issueRequest(t, c, want, "POST", views, body, "", key)
+		return value
+	}
+	personal := input("Private view", "personal", nil, fieldObject{})
+	private := create(member, personal, "private", 201)
+	if private["ownerId"] != memberID || private["canEdit"] != true {
+		t.Fatal("server did not bind ownership to the actor")
+	}
+	if retry := create(member, personal, "private", 201); retry["id"] != private["id"] {
+		t.Fatal("view retry changed identity")
+	}
+	issueRequest(t, owner, 404, "GET", views+"/"+private["id"].(string), nil, "", "")
+	issueRequest(t, owner, 404, "GET", foreignOrg+"/views/"+private["id"].(string), nil, "", "")
+	visibleID := leafID(visible)
+	projectInput := input("Shared project", "project", &visibleID, fieldObject{"filter": fieldObject{"kind": "or", "children": []fieldObject{
+		{"kind": "project", "id": visibleID}, {"kind": "project", "id": leafID(secret)},
+	}}})
+	create(member, projectInput, "unwritable", 403)
+	shared := create(owner, projectInput, "shared", 201)
+	sharedPath := views + "/" + shared["id"].(string)
+	page, _ := issueRequest(t, member, 200, "GET", sharedPath, nil, "", "")
+	if page["canEdit"] != false || page["query"] != nil {
+		t.Fatalf("shared query projection exposed inaccessible inputs: %v", page)
+	}
+	page, _ = issueRequest(t, guest, 200, "GET", sharedPath+"/results", nil, "", "")
+	if page["total"] != float64(1) || !slices.Equal(itemIDs(page), []string{known["id"].(string)}) {
+		t.Fatalf("shared view gave elevated issue access or dropped the visible OR branch: %v", page)
+	}
+	issueRequest(t, member, 403, "PUT", sharedPath, projectInput, `"1"`, "")
+	issueRequest(t, lead, 422, "PUT", sharedPath, projectInput, `"1"`, "")
+	updated := input("Edited by team lead", "project", &visibleID, fieldObject{})
+	issueRequest(t, lead, 200, "PUT", sharedPath, updated, `"1"`, "")
+	issueRequest(t, owner, 412, "DELETE", sharedPath, nil, `"1"`, "")
+	teamInput := input("Team board", "team", &team, fieldObject{})
+	create(member, teamInput, "team-forbidden", 403)
+	teamView := create(lead, teamInput, "team", 201)
+	issueRequest(t, guest, 404, "GET", views+"/"+teamView["id"].(string), nil, "", "")
+	organizationView := create(owner, input("Org board", "organization", nil, fieldObject{}), "organization", 201)
+	issueRequest(t, guest, 404, "GET", views+"/"+organizationView["id"].(string), nil, "", "")
+	list, _ := issueRequest(t, guest, 200, "GET", views+"?limit=1", nil, "", "")
+	if !slices.Equal(itemIDs(list), []string{shared["id"].(string)}) || list["nextCursor"] != nil {
+		t.Fatalf("inaccessible scopes changed guest view pagination: %v", list)
+	}
+	orgRequest(t, owner, 204, "DELETE", visible+"/grants/"+guestGrant, nil, orgPrecondition(orgVersion(t, owner, visible)))
+	issueRequest(t, guest, 404, "GET", sharedPath+"/results", nil, "", "")
+	issueRequest(t, lead, 204, "DELETE", sharedPath, nil, `"2"`, "")
+	issueRequest(t, owner, 404, "GET", sharedPath, nil, "", "")
+}

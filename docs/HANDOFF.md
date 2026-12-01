@@ -1,4 +1,4 @@
-# Agent handoff — P2-5 issue collaboration (2026-11-30)
+# Agent handoff — P2-6 authorized search and saved views (2026-12-01)
 
 You are picking up the Atlas build as lead implementation agent. This file tells you where things stand, how to verify it, how the code is organised, and exactly what to do next. It does not replace the spec: `AGENTS.md` and `docs/00`–`12` are authoritative, `docs/STATUS.md` is the evidence ledger, `docs/adr/` records every decision taken so far.
 
@@ -6,18 +6,18 @@ You are picking up the Atlas build as lead implementation agent. This file tells
 1. `AGENTS.md` — operating rules (no fabricated results, no push/sign/publish without operator authorization, ADR for security/schema/contract changes).
 2. This file.
 3. `docs/STATUS.md` — task log with commands and outcomes; G0 evaluation table.
-4. `docs/adr/0001`–`0018` — pins and decisions you must stay consistent with.
-5. `docs/10-implementation.md` (Phase 1 table) and `docs/11-acceptance.md` (M01–M20).
-6. For P1-3 specifically: `docs/03-security.md` (role table), `docs/02-domain.md` (entity catalog: organizations, org_memberships, teams, team_memberships, projects, project_grants).
+4. `docs/adr/0001`–`0019` — project decisions and compatibility pins.
+5. `docs/10-implementation.md` (Phase 3) and `docs/11-acceptance.md` (M01–M20).
+6. For P3-1, read the views, workflows, and rank sections of `docs/02-domain.md`, `docs/03-security.md`, and `docs/05-workflows-views.md`.
 
 ## 2. Where things stand
-- The current implementation is on local branch `codex/p1-3-tenancy`, based on `main` at `a556be9`. No remote is configured and CI (`.github/workflows/ci.yml`) has never run.
-- Phases done: Phase 0 proofs (with blockers below), **Phase 1** (server, identity, access, outbox, and product auth clients).
-- Gate status: G0 blocked on a real OIDC provider and live GitHub. G1 passed all five acceptance checks, with product password and passkey sign-in verified on the physical Duo over trusted LAN HTTPS. See `docs/evidence/g1/README.md`.
+- The current implementation is on `codex/p1-3-tenancy`. The private GitHub repository is `masonbesmer/atlas`.
+- Phases done: Phase 0 proofs (with blockers below), **Phase 1** infrastructure and identity, and **Phase 2** issue domain.
+- G0 is blocked on a real OIDC provider and live GitHub integration evidence. G1 passed with product password and passkey sign-in on the physical Duo over trusted LAN HTTPS. G2 passed the local PostgreSQL issue and authorization tests. See `docs/STATUS.md` and `docs/evidence/g1/README.md`.
 
 | Area | State | Evidence |
 |---|---|---|
-| OpenAPI → Go/TS/Swift clients | Includes organization list, create, read, and rename | ADRs 0002 and 0009, `make test-contract` |
+| OpenAPI → Go/TS/Swift clients | Includes scoped discovery, issue listing, and saved views | ADRs 0002 and 0019, `make test-contract` |
 | iOS project, Duo layout | Done on simulator **and physical Duo** (closed/partial/open, draft kept) | ADR 0003, `docs/evidence/p0-4*` |
 | Rich-text editor + WKWebView bridge | Done (lossless round trip on device) | ADR 0005 |
 | Tenancy (composite FKs + RLS), River outbox, rank keys | Done | ADR 0004 |
@@ -30,6 +30,7 @@ You are picking up the Atlas build as lead implementation agent. This file tells
 | Outbox dispatch and internal delivery | Transactional River enqueue, durable deduplication, and session and resource rechecks | ADR 0012, STATUS P1-4 |
 | Web UI | Auth, security settings, and scoped organization/project shell | P1-5 |
 | iOS sign-in against product server | PKCE, Keychain, refresh, bearer access, and server/account switching | P1-5 |
+| Authorized search, issue listing, and saved views | Search over readable projects, typed filters and sorting, and personal or shared views | ADR 0019, STATUS P2-6 |
 
 ## 3. Verify the checkpoint (run before changing anything)
 Prereqs are in `docs/STATUS.md` P0-1 (Go 1.27.4, Node 26 + pnpm 11.10.0, Docker Desktop running, Xcode 27.2, XcodeGen). Start Docker Desktop first if `docker info` fails.
@@ -114,7 +115,10 @@ Project/type bindings can point to published workflow versions. Issue transition
 ### P2-5 checkpoint
 The issue API supports threaded comments, server-validated editor documents, scoped reference redaction, verified attachment uploads, quotas, and activity. [ADR 0018](adr/0018-issue-collaboration-and-attachments.md) documents the storage and authorization boundaries. Use the authorized document projection and exclude inaccessible references when building search snippets.
 
-Continue with P2-6 authorized search, saved filters, listing, and view ownership. Real IdP and live GitHub evidence remain separate G0 items.
+### P2-6 checkpoint
+The search API returns authorized issue, project, label, and user matches. The issue query endpoint and saved-view results use the same typed filters and keyset pagination. [ADR 0019](adr/0019-authorized-search-and-saved-views.md) records ownership, scope changes, and filter redaction.
+
+Continue with P3-1 saved board columns, mappings, ranks, and moves. Integrate column mappings into workflow publication preview and application. Cover the multi-project default and prompt and the atomic reorder and transition behavior. Web search and issue screens follow in P3-2.
 
 ## 7. Open blockers and operator decisions
 | Item | Blocks | What is needed |

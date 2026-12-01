@@ -2433,6 +2433,381 @@ extension Components {
                 case warnings
             }
         }
+        /// - Remark: Generated from `#/components/schemas/SearchResultKind`.
+        @frozen public enum SearchResultKind: String, Codable, Hashable, Sendable, CaseIterable {
+            case issue = "issue"
+            case project = "project"
+            case label = "label"
+            case user = "user"
+        }
+        /// - Remark: Generated from `#/components/schemas/SearchResult`.
+        public struct SearchResult: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SearchResult/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SearchResult/kind`.
+            public var kind: Components.Schemas.SearchResultKind
+            /// - Remark: Generated from `#/components/schemas/SearchResult/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SearchResult/projectId`.
+            public var projectId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SearchResult/key`.
+            public var key: Swift.String?
+            /// Plain text from the readable issue body. Render as text.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SearchResult/snippet`.
+            public var snippet: Swift.String?
+            /// Creates a new `SearchResult`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - kind:
+            ///   - name:
+            ///   - projectId:
+            ///   - key:
+            ///   - snippet: Plain text from the readable issue body. Render as text.
+            public init(
+                id: Swift.String,
+                kind: Components.Schemas.SearchResultKind,
+                name: Swift.String,
+                projectId: Swift.String? = nil,
+                key: Swift.String? = nil,
+                snippet: Swift.String? = nil
+            ) {
+                self.id = id
+                self.kind = kind
+                self.name = name
+                self.projectId = projectId
+                self.key = key
+                self.snippet = snippet
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case kind
+                case name
+                case projectId
+                case key
+                case snippet
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/SearchPage`.
+        public struct SearchPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SearchPage/items`.
+            public var items: [Components.Schemas.SearchResult]
+            /// - Remark: Generated from `#/components/schemas/SearchPage/total`.
+            public var total: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/SearchPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `SearchPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - total:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.SearchResult],
+                total: Swift.Int64,
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.total = total
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case total
+                case nextCursor
+            }
+        }
+        /// A bounded, typed filter. Boolean nodes take children. Entity leaves take id. Scalar leaves take value. Custom fields take id, operator, and value.
+        ///
+        /// - Remark: Generated from `#/components/schemas/IssueFilter`.
+        public struct IssueFilter: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueFilter/kind`.
+            @frozen public enum KindPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case and = "and"
+                case or = "or"
+                case not = "not"
+                case project = "project"
+                case _type = "type"
+                case status = "status"
+                case priority = "priority"
+                case assignee = "assignee"
+                case label = "label"
+                case startDate = "start-date"
+                case dueDate = "due-date"
+                case customField = "custom-field"
+            }
+            /// - Remark: Generated from `#/components/schemas/IssueFilter/kind`.
+            public var kind: Components.Schemas.IssueFilter.KindPayload
+            /// - Remark: Generated from `#/components/schemas/IssueFilter/children`.
+            public var children: [Components.Schemas.IssueFilter]?
+            /// - Remark: Generated from `#/components/schemas/IssueFilter/id`.
+            public var id: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/IssueFilter/value`.
+            public var value: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/IssueFilter/operator`.
+            @frozen public enum OperatorPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case eq = "eq"
+                case contains = "contains"
+                case lt = "lt"
+                case lte = "lte"
+                case gt = "gt"
+                case gte = "gte"
+            }
+            /// - Remark: Generated from `#/components/schemas/IssueFilter/operator`.
+            public var _operator: Components.Schemas.IssueFilter.OperatorPayload?
+            /// Creates a new `IssueFilter`.
+            ///
+            /// - Parameters:
+            ///   - kind:
+            ///   - children:
+            ///   - id:
+            ///   - value:
+            ///   - _operator:
+            public init(
+                kind: Components.Schemas.IssueFilter.KindPayload,
+                children: [Components.Schemas.IssueFilter]? = nil,
+                id: Swift.String? = nil,
+                value: Swift.String? = nil,
+                _operator: Components.Schemas.IssueFilter.OperatorPayload? = nil
+            ) {
+                self.kind = kind
+                self.children = children
+                self.id = id
+                self.value = value
+                self._operator = _operator
+            }
+            public enum CodingKeys: String, CodingKey {
+                case kind
+                case children
+                case id
+                case value
+                case _operator = "operator"
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueSort`.
+        public struct IssueSort: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueSort/field`.
+            @frozen public enum FieldPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case id = "id"
+                case title = "title"
+                case updatedAt = "updated-at"
+                case dueDate = "due-date"
+                case priority = "priority"
+                case customField = "custom-field"
+            }
+            /// - Remark: Generated from `#/components/schemas/IssueSort/field`.
+            public var field: Components.Schemas.IssueSort.FieldPayload
+            /// - Remark: Generated from `#/components/schemas/IssueSort/direction`.
+            @frozen public enum DirectionPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case asc = "asc"
+                case desc = "desc"
+            }
+            /// - Remark: Generated from `#/components/schemas/IssueSort/direction`.
+            public var direction: Components.Schemas.IssueSort.DirectionPayload
+            /// - Remark: Generated from `#/components/schemas/IssueSort/fieldId`.
+            public var fieldId: Swift.String?
+            /// Creates a new `IssueSort`.
+            ///
+            /// - Parameters:
+            ///   - field:
+            ///   - direction:
+            ///   - fieldId:
+            public init(
+                field: Components.Schemas.IssueSort.FieldPayload,
+                direction: Components.Schemas.IssueSort.DirectionPayload,
+                fieldId: Swift.String? = nil
+            ) {
+                self.field = field
+                self.direction = direction
+                self.fieldId = fieldId
+            }
+            public enum CodingKeys: String, CodingKey {
+                case field
+                case direction
+                case fieldId
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueQuery`.
+        public struct IssueQuery: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueQuery/filter`.
+            public var filter: Components.Schemas.IssueFilter?
+            /// - Remark: Generated from `#/components/schemas/IssueQuery/sort`.
+            public var sort: Components.Schemas.IssueSort?
+            /// Creates a new `IssueQuery`.
+            ///
+            /// - Parameters:
+            ///   - filter:
+            ///   - sort:
+            public init(
+                filter: Components.Schemas.IssueFilter? = nil,
+                sort: Components.Schemas.IssueSort? = nil
+            ) {
+                self.filter = filter
+                self.sort = sort
+            }
+            public enum CodingKeys: String, CodingKey {
+                case filter
+                case sort
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueQueryPage`.
+        public struct IssueQueryPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueQueryPage/items`.
+            public var items: [Components.Schemas.Issue]
+            /// - Remark: Generated from `#/components/schemas/IssueQueryPage/total`.
+            public var total: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/IssueQueryPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `IssueQueryPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - total:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.Issue],
+                total: Swift.Int64,
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.total = total
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case total
+                case nextCursor
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/SavedViewScope`.
+        @frozen public enum SavedViewScope: String, Codable, Hashable, Sendable, CaseIterable {
+            case personal = "personal"
+            case team = "team"
+            case project = "project"
+            case organization = "organization"
+        }
+        /// - Remark: Generated from `#/components/schemas/SavedViewInput`.
+        public struct SavedViewInput: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SavedViewInput/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SavedViewInput/scope`.
+            public var scope: Components.Schemas.SavedViewScope
+            /// Required for team and project scope.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SavedViewInput/scopeId`.
+            public var scopeId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SavedViewInput/query`.
+            public var query: Components.Schemas.IssueQuery
+            /// Creates a new `SavedViewInput`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - scope:
+            ///   - scopeId: Required for team and project scope.
+            ///   - query:
+            public init(
+                name: Swift.String,
+                scope: Components.Schemas.SavedViewScope,
+                scopeId: Swift.String? = nil,
+                query: Components.Schemas.IssueQuery
+            ) {
+                self.name = name
+                self.scope = scope
+                self.scopeId = scopeId
+                self.query = query
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case scope
+                case scopeId
+                case query
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/SavedView`.
+        public struct SavedView: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SavedView/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SavedView/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SavedView/ownerId`.
+            public var ownerId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SavedView/scope`.
+            public var scope: Components.Schemas.SavedViewScope
+            /// - Remark: Generated from `#/components/schemas/SavedView/scopeId`.
+            public var scopeId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SavedView/version`.
+            public var version: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/SavedView/canEdit`.
+            public var canEdit: Swift.Bool
+            /// Omitted when the caller cannot inspect every saved filter reference.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SavedView/query`.
+            public var query: Components.Schemas.IssueQuery?
+            /// Creates a new `SavedView`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - name:
+            ///   - ownerId:
+            ///   - scope:
+            ///   - scopeId:
+            ///   - version:
+            ///   - canEdit:
+            ///   - query: Omitted when the caller cannot inspect every saved filter reference.
+            public init(
+                id: Swift.String,
+                name: Swift.String,
+                ownerId: Swift.String,
+                scope: Components.Schemas.SavedViewScope,
+                scopeId: Swift.String? = nil,
+                version: Swift.Int64,
+                canEdit: Swift.Bool,
+                query: Components.Schemas.IssueQuery? = nil
+            ) {
+                self.id = id
+                self.name = name
+                self.ownerId = ownerId
+                self.scope = scope
+                self.scopeId = scopeId
+                self.version = version
+                self.canEdit = canEdit
+                self.query = query
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case ownerId
+                case scope
+                case scopeId
+                case version
+                case canEdit
+                case query
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/SavedViewPage`.
+        public struct SavedViewPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SavedViewPage/items`.
+            public var items: [Components.Schemas.SavedView]
+            /// - Remark: Generated from `#/components/schemas/SavedViewPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `SavedViewPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.SavedView],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/CommentCreate`.
         public struct CommentCreate: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/CommentCreate/parentId`.

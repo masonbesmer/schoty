@@ -1,0 +1,98 @@
+-- name: SearchOrganization :many
+WITH request AS (
+  SELECT sqlc.arg(org_id)::uuid AS org, sqlc.arg(project_ids)::uuid[] AS projects,
+    lower(sqlc.arg(search_term)::text) AS text, websearch_to_tsquery('simple',sqlc.arg(search_term)::text) AS terms,
+    '%'||replace(replace(replace(lower(sqlc.arg(search_term)::text),'!','!!'),'%','!%'),'_','!_')||'%' AS pattern,
+    sqlc.arg(search_kind)::text AS kind, sqlc.arg(include_org_labels)::boolean AS org_labels
+), issue_ids AS (
+  SELECT i.id
+  FROM request r JOIN issues i ON i.org_id=r.org AND i.project_id=ANY(r.projects) AND i.deleted_at IS NULL
+  WHERE r.kind IN ('','issue') AND (atlas_issue_search(i.title,i.search_text) @@ r.terms OR
+    (strpos(r.text,' ')=0 AND lower(i.title) % r.text) OR lower(i.title) LIKE r.pattern ESCAPE '!')
+  UNION
+  SELECT i.id
+  FROM request r JOIN projects p ON p.org_id=r.org AND p.id=ANY(r.projects) AND p.key=upper(split_part(r.text,'-',1))
+  JOIN issues i ON (i.org_id,i.project_id)=(p.org_id,p.id) AND i.deleted_at IS NULL
+    AND i.number=CASE WHEN pg_input_is_valid(split_part(r.text,'-',2),'bigint') THEN split_part(r.text,'-',2)::bigint END
+  WHERE r.kind IN ('','issue') AND lower(p.key||'-'||i.number)=r.text
+), matches AS MATERIALIZED (
+  SELECT i.id,'issue'::text AS kind,i.title AS name,i.project_id,p.key||'-'||i.number AS issue_key,
+    left(i.search_text,240) AS snippet,
+    (CASE WHEN lower(p.key||'-'||i.number)=r.text THEN 100000 ELSE 0 END +
+      (ts_rank_cd(atlas_issue_search(i.title,i.search_text),r.terms)*1000)::int +
+      (similarity(lower(i.title),r.text)*1000)::int)::int AS score
+  FROM request r JOIN issues i ON i.org_id=r.org
+  JOIN issue_ids found ON found.id=i.id
+  JOIN projects p ON (p.org_id,p.id)=(i.org_id,i.project_id)
+  UNION ALL
+  SELECT p.id,'project',p.name,p.id,p.key,'',(similarity(lower(p.name),r.text)*1000)::int
+  FROM request r JOIN projects p ON p.org_id=r.org AND p.id=ANY(r.projects)
+  WHERE r.kind IN ('','project') AND (lower(p.key)=r.text OR lower(p.name)%r.text OR lower(p.name) LIKE r.pattern ESCAPE '!')
+  UNION ALL
+  SELECT l.id,'label',l.name,l.project_id,'','',(similarity(lower(l.name),r.text)*1000)::int
+  FROM request r JOIN labels l ON l.org_id=r.org AND (l.project_id=ANY(r.projects) OR l.project_id IS NULL AND r.org_labels)
+  WHERE r.kind IN ('','label') AND (lower(l.name)%r.text OR lower(l.name) LIKE r.pattern ESCAPE '!')
+  UNION ALL
+  SELECT account.id,'user',account.display_name,NULL,'','',(similarity(lower(account.display_name),r.text)*1000)::int
+  FROM request r JOIN org_memberships member ON member.org_id=r.org AND member.role<>'guest'
+  JOIN users account ON account.id=member.user_id AND account.status='active'
+  WHERE r.kind IN ('','user') AND (lower(account.display_name)%r.text OR lower(account.display_name) LIKE r.pattern ESCAPE '!')
+    AND EXISTS (
+      SELECT FROM projects allowed WHERE allowed.org_id=r.org AND allowed.id=ANY(r.projects)
+      AND (member.role IN ('owner','admin') OR allowed.visibility='organization'
+        OR EXISTS (SELECT FROM team_memberships tm WHERE tm.org_id=r.org AND tm.team_id=allowed.owning_team_id AND tm.user_id=member.user_id)
+        OR EXISTS (SELECT FROM project_grants g WHERE g.org_id=r.org AND g.project_id=allowed.id
+          AND (g.user_id=member.user_id OR EXISTS (
+            SELECT FROM team_memberships tm WHERE tm.org_id=r.org AND tm.team_id=g.team_id AND tm.user_id=member.user_id
+          ))
+        )
+      )
+    )
+), page AS (
+  SELECT * FROM matches m
+  WHERE NOT sqlc.arg(has_cursor)::boolean OR m.score<sqlc.arg(after_score)::int
+    OR m.score=sqlc.arg(after_score)::int AND (m.kind,m.id)>(sqlc.arg(after_kind)::text,sqlc.arg(after_id)::uuid)
+  ORDER BY m.score DESC,m.kind,m.id LIMIT sqlc.arg(page_size)
+)
+SELECT COALESCE(p.id,'00000000-0000-0000-0000-000000000000')::uuid AS id,
+  COALESCE(p.kind,'')::text AS kind, COALESCE(p.name,'')::text AS name,
+  COALESCE(p.project_id,'00000000-0000-0000-0000-000000000000')::uuid AS project_id,
+  COALESCE(p.issue_key,'')::text AS issue_key, COALESCE(p.snippet,'')::text AS snippet,
+  COALESCE(p.score,0)::int AS score, n.total
+FROM (SELECT count(*) AS total FROM matches) n LEFT JOIN page p ON true
+ORDER BY p.score DESC,p.kind,p.id;
+
+-- name: GetIssueQueryRows :many
+SELECT * FROM issues WHERE org_id=$1 AND id=ANY(sqlc.arg(issue_ids)::uuid[]);
+
+-- name: GetFilterLabel :one
+SELECT * FROM labels WHERE org_id=$1 AND id=$2;
+
+-- name: ListReadableFieldBindings :many
+SELECT DISTINCT b.project_id
+FROM field_bindings b JOIN project_type_configs t USING (org_id,project_id,type_key)
+WHERE b.org_id=$1 AND b.field_id=$2 AND t.active;
+
+-- name: GetView :one
+SELECT * FROM saved_views WHERE org_id=$1 AND id=$2;
+
+-- name: ScanViews :many
+SELECT * FROM saved_views WHERE org_id=$1 AND id>sqlc.arg(after_id) AND deleted_at IS NULL AND owner_id IS NOT NULL
+ORDER BY id LIMIT 100;
+
+-- name: CreateView :one
+INSERT INTO saved_views (org_id,name,owner_id,scope,team_id,project_id,query)
+VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *;
+
+-- name: UpdateView :one
+UPDATE saved_views SET name=$3,scope=$4,team_id=$5,project_id=$6,query=$7,version=version+1
+WHERE org_id=$1 AND id=$2 RETURNING *;
+
+-- name: DeleteView :one
+UPDATE saved_views SET deleted_at=statement_timestamp(),version=version+1 WHERE org_id=$1 AND id=$2 RETURNING *;
+
+-- name: FindViewReceipt :one
+SELECT * FROM view_creation_receipts WHERE org_id=$1 AND actor_id=$2 AND request_key=$3;
+
+-- name: SaveViewReceipt :exec
+INSERT INTO view_creation_receipts (org_id,actor_id,request_key,digest,view_id,version) VALUES ($1,$2,$3,$4,$5,$6);
