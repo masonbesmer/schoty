@@ -192,6 +192,35 @@ func canDeliver(ctx context.Context, q *sqlcdb.Queries, org, user uuid.UUID, cur
 		}
 		to, err := deliveryProject(ctx, q, org, user, scope.ToProjectID, current)
 		return to.CanRead(), err
+	case "comment.created", "comment.updated", "comment.deleted":
+		if event.ResourceType != "comment" {
+			return false, nil
+		}
+		scope, err := q.GetCommentDeliveryScope(ctx, sqlcdb.GetCommentDeliveryScopeParams{OrgID: org, ID: event.ResourceID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil || (scope.DeletedAt != nil) != (event.Type == "comment.deleted") {
+			return false, err
+		}
+		policy, err := deliveryProject(ctx, q, org, user, scope.ProjectID, current)
+		return policy.CanRead(), err
+	case "attachment.created", "attachment.deleted":
+		if event.ResourceType != "attachment" {
+			return false, nil
+		}
+		scope, err := q.GetAttachmentDeliveryScope(ctx, sqlcdb.GetAttachmentDeliveryScopeParams{OrgID: org, ID: event.ResourceID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if event.Type == "attachment.created" && scope.State != "ready" || event.Type == "attachment.deleted" && scope.State != "deleting" && scope.State != "deleted" {
+			return false, nil
+		}
+		policy, err := deliveryProject(ctx, q, org, user, scope.ProjectID, current)
+		return policy.CanRead(), err
 	case "label.created":
 		if event.ResourceType != "label" {
 			return false, nil

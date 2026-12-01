@@ -22,12 +22,14 @@ import (
 	"syscall"
 	"time"
 
+	"atlas/internal/attachment"
 	"atlas/internal/config"
 	"atlas/internal/db"
 	"atlas/internal/httpserver"
 	"atlas/internal/identity"
 	"atlas/internal/outbox"
 	"atlas/internal/web"
+	"github.com/riverqueue/river"
 )
 
 var version = "dev"
@@ -126,7 +128,14 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	if v, err := db.SchemaVersion(ctx, pool); err != nil || v != db.LatestVersion() {
 		return fmt.Errorf("schema version %d, binary expects %d: run `atlas migrate` (err: %v)", v, db.LatestVersion(), err)
 	}
-	queue, err := outbox.NewQueue(pool, log)
+	storage, err := attachment.Open(cfg.AttachmentRoot, cfg.AttachmentMaxBytes, cfg.AttachmentQuotaBytes)
+	if err != nil {
+		return fmt.Errorf("open attachment storage: %w", err)
+	}
+	defer storage.Close()
+	queue, err := outbox.NewQueue(pool, log, func(workers *river.Workers, queues map[string]river.QueueConfig) {
+		storage.Register(pool, workers, queues)
+	})
 	if err != nil {
 		return fmt.Errorf("configure outbox queue: %w", err)
 	}
@@ -143,7 +152,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr: cfg.Listen,
-		Handler: httpserver.New(httpserver.Deps{Log: log, Pool: pool, Version: version, MetricsToken: cfg.MetricsToken, Web: web.FS(),
+		Handler: httpserver.New(httpserver.Deps{Log: log, Pool: pool, Version: version, MetricsToken: cfg.MetricsToken, Web: web.FS(), Attachments: storage,
 			Identity: identity.New(pool, identity.WithMasterKey(cfg.MasterKey), identity.WithWebAuthn(cfg.BaseURL),
 				identity.WithOIDC(identity.OIDCConfig{Issuer: cfg.OIDC.Issuer, ClientID: cfg.OIDC.ClientID, ClientSecret: cfg.OIDC.ClientSecret,
 					RedirectURL: cfg.BaseURL.String() + "/api/v1/auth/oidc/callback"})),

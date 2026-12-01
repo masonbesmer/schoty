@@ -51,6 +51,27 @@ type BoardRank struct {
 	Rank    string
 }
 
+type CollaborationReceipt struct {
+	OrgID      uuid.UUID
+	ActorID    uuid.UUID
+	Operation  string
+	RequestKey string
+	Digest     []byte
+	IssueID    uuid.UUID
+	ResourceID uuid.UUID
+	Version    int64
+}
+
+type CommentRevision struct {
+	OrgID      uuid.UUID
+	IssueID    uuid.UUID
+	CommentID  uuid.UUID
+	Version    int64
+	Body       []byte
+	EditedBy   uuid.UUID
+	RecordedAt time.Time
+}
+
 type CustomFieldDef struct {
 	OrgID      uuid.UUID
 	ID         uuid.UUID
@@ -63,6 +84,13 @@ type CustomFieldOption struct {
 	OrgID    uuid.UUID
 	FieldID  uuid.UUID
 	OptionID uuid.UUID
+}
+
+type DocumentMention struct {
+	OrgID     uuid.UUID
+	IssueID   uuid.UUID
+	CommentID *uuid.UUID
+	UserID    uuid.UUID
 }
 
 type FieldBinding struct {
@@ -113,6 +141,16 @@ type Issue struct {
 	ParentID    *uuid.UUID
 }
 
+type IssueActivity struct {
+	OrgID      uuid.UUID
+	IssueID    uuid.UUID
+	ID         uuid.UUID
+	ActorID    uuid.UUID
+	Kind       string
+	Version    int64
+	OccurredAt time.Time
+}
+
 type IssueAlias struct {
 	OrgID   uuid.UUID
 	Prefix  string
@@ -124,6 +162,34 @@ type IssueAssignee struct {
 	OrgID   uuid.UUID
 	IssueID uuid.UUID
 	UserID  uuid.UUID
+}
+
+type IssueAttachment struct {
+	OrgID      uuid.UUID
+	IssueID    uuid.UUID
+	ID         uuid.UUID
+	UploaderID uuid.UUID
+	Name       string
+	ByteSize   int64
+	Sha256     string
+	MediaType  *string
+	State      string
+	Version    int64
+	CreatedAt  time.Time
+	ExpiresAt  *time.Time
+}
+
+type IssueComment struct {
+	OrgID     uuid.UUID
+	IssueID   uuid.UUID
+	ID        uuid.UUID
+	ParentID  *uuid.UUID
+	AuthorID  uuid.UUID
+	Body      []byte
+	Version   int64
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	DeletedAt *time.Time
 }
 
 type IssueFieldOptionValue struct {

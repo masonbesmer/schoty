@@ -2,13 +2,11 @@ package tenancy
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"strings"
 	"unicode/utf8"
 
 	"atlas/internal/access"
-	"atlas/internal/api"
 	"atlas/internal/db/sqlcdb"
 
 	"github.com/google/uuid"
@@ -46,55 +44,11 @@ func applyIssueChanges(row *sqlcdb.Issue, changes IssueChanges) error {
 	if row.StartDate.Valid && row.DueDate.Valid && row.DueDate.Time.Before(row.StartDate.Time) {
 		return IssueFieldError{Field: "dueDate", Code: "before_start_date"}
 	}
-	if changes.Description != nil {
-		if !validIssueDescription(changes.Description) {
-			return IssueFieldError{Field: "description", Code: "invalid_description"}
-		}
-		row.Description = changes.Description
-	}
 	return nil
 }
 
 func validIssueDate(date pgtype.Date) bool {
 	return !date.Valid || (date.InfinityModifier == pgtype.Finite && date.Time.Year() >= 1 && date.Time.Year() <= 9999)
-}
-
-// P2-1 supports the editor's paragraph, text and hard-break nodes. The shared
-// validator, links, embeds and permission-checked references arrive in P2-5.
-func validIssueDescription(raw []byte) bool {
-	if len(raw) > 100_000 {
-		return false
-	}
-	var doc api.RichTextDoc
-	if err := json.Unmarshal(raw, &doc); err != nil || doc.Type != "doc" || doc.SchemaVersion != 1 || doc.Content == nil {
-		return false
-	}
-	for _, paragraph := range doc.Content {
-		if paragraph.Type != "paragraph" || paragraph.Text != nil || paragraph.Attrs != nil || paragraph.Marks != nil {
-			return false
-		}
-		if paragraph.Content == nil {
-			continue
-		}
-		for _, node := range *paragraph.Content {
-			if node.Attrs != nil || node.Content != nil || node.Marks != nil {
-				return false
-			}
-			switch node.Type {
-			case "text":
-				if node.Text == nil || *node.Text == "" || strings.ContainsRune(*node.Text, 0) {
-					return false
-				}
-			case "hardBreak":
-				if node.Text != nil {
-					return false
-				}
-			default:
-				return false
-			}
-		}
-	}
-	return true
 }
 
 func validReferenceIDs(ids []uuid.UUID) bool {

@@ -23,7 +23,9 @@ type Config struct {
 	TrustedProxies []netip.Prefix
 	LogLevel       slog.Level
 
-	DB DB
+	DB                                       DB
+	AttachmentRoot                           string
+	AttachmentMaxBytes, AttachmentQuotaBytes int64
 
 	MasterKey    []byte // 32 bytes; encrypts stored integration secrets (P1-2+)
 	OIDC         OIDC   // optional single external identity provider
@@ -140,6 +142,26 @@ func Load(env Getenv) (*Config, error) {
 		}
 		c.MasterKey = key
 	}
+	c.AttachmentRoot = get("ATLAS_ATTACHMENT_ROOT", "./atlas-data/attachments")
+	for _, limit := range []struct {
+		name, fallback string
+		max            int64
+		value          *int64
+	}{
+		{"ATLAS_ATTACHMENT_MAX_BYTES", "26214400", 250 << 20, &c.AttachmentMaxBytes},
+		{"ATLAS_ATTACHMENT_QUOTA_BYTES", "2147483648", 1 << 50, &c.AttachmentQuotaBytes},
+	} {
+		value, err := strconv.ParseInt(get(limit.name, limit.fallback), 10, 64)
+		if err != nil || value < 1 || value > limit.max {
+			bad(limit.name, fmt.Sprintf("must be a positive byte count up to %d", limit.max))
+		} else {
+			*limit.value = value
+		}
+	}
+	if c.AttachmentQuotaBytes < c.AttachmentMaxBytes {
+		bad("ATLAS_ATTACHMENT_QUOTA_BYTES", "must be at least the per-file limit")
+	}
+
 	c.MetricsToken = secret("ATLAS_METRICS_TOKEN_FILE", false)
 	if iss := get("ATLAS_OIDC_ISSUER", ""); iss != "" {
 		u, err := url.Parse(iss)

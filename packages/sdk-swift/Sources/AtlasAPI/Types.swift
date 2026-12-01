@@ -370,6 +370,42 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/transition`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/transition/post(transitionIssue)`.
     func transitionIssue(_ input: Operations.TransitionIssue.Input) async throws -> Operations.TransitionIssue.Output
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/comments`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/comments/get(listIssueComments)`.
+    func listIssueComments(_ input: Operations.ListIssueComments.Input) async throws -> Operations.ListIssueComments.Output
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/comments`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/comments/post(createIssueComment)`.
+    func createIssueComment(_ input: Operations.CreateIssueComment.Input) async throws -> Operations.CreateIssueComment.Output
+    /// - Remark: HTTP `PATCH /orgs/{org}/issues/{issue}/comments/{comment}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/comments/{comment}/patch(updateIssueComment)`.
+    func updateIssueComment(_ input: Operations.UpdateIssueComment.Input) async throws -> Operations.UpdateIssueComment.Output
+    /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/comments/{comment}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/comments/{comment}/delete(deleteIssueComment)`.
+    func deleteIssueComment(_ input: Operations.DeleteIssueComment.Input) async throws -> Operations.DeleteIssueComment.Output
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/activity`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/activity/get(listIssueActivity)`.
+    func listIssueActivity(_ input: Operations.ListIssueActivity.Input) async throws -> Operations.ListIssueActivity.Output
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/attachments`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/attachments/get(listIssueAttachments)`.
+    func listIssueAttachments(_ input: Operations.ListIssueAttachments.Input) async throws -> Operations.ListIssueAttachments.Output
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/attachments/initiate`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/attachments/initiate/post(initiateIssueAttachment)`.
+    func initiateIssueAttachment(_ input: Operations.InitiateIssueAttachment.Input) async throws -> Operations.InitiateIssueAttachment.Output
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/attachments/{attachment}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/attachments/{attachment}/get(getIssueAttachment)`.
+    func getIssueAttachment(_ input: Operations.GetIssueAttachment.Input) async throws -> Operations.GetIssueAttachment.Output
+    /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/attachments/{attachment}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/attachments/{attachment}/delete(deleteIssueAttachment)`.
+    func deleteIssueAttachment(_ input: Operations.DeleteIssueAttachment.Input) async throws -> Operations.DeleteIssueAttachment.Output
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/attachments/{attachment}/content`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/attachments/{attachment}/content/get(downloadIssueAttachment)`.
+    func downloadIssueAttachment(_ input: Operations.DownloadIssueAttachment.Input) async throws -> Operations.DownloadIssueAttachment.Output
+    /// - Remark: HTTP `PUT /orgs/{org}/issues/{issue}/attachments/{attachment}/content`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/attachments/{attachment}/content/put(uploadIssueAttachment)`.
+    func uploadIssueAttachment(_ input: Operations.UploadIssueAttachment.Input) async throws -> Operations.UploadIssueAttachment.Output
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/attachments/{attachment}/complete`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/attachments/{attachment}/complete/post(completeIssueAttachment)`.
+    func completeIssueAttachment(_ input: Operations.CompleteIssueAttachment.Input) async throws -> Operations.CompleteIssueAttachment.Output
 }
 
 /// Convenience overloads for operation inputs.
@@ -1489,6 +1525,154 @@ extension APIProtocol {
             path: path,
             headers: headers,
             body: body
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/comments`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/comments/get(listIssueComments)`.
+    public func listIssueComments(
+        path: Operations.ListIssueComments.Input.Path,
+        query: Operations.ListIssueComments.Input.Query = .init(),
+        headers: Operations.ListIssueComments.Input.Headers = .init()
+    ) async throws -> Operations.ListIssueComments.Output {
+        try await listIssueComments(Operations.ListIssueComments.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/comments`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/comments/post(createIssueComment)`.
+    public func createIssueComment(
+        path: Operations.CreateIssueComment.Input.Path,
+        headers: Operations.CreateIssueComment.Input.Headers,
+        body: Operations.CreateIssueComment.Input.Body
+    ) async throws -> Operations.CreateIssueComment.Output {
+        try await createIssueComment(Operations.CreateIssueComment.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `PATCH /orgs/{org}/issues/{issue}/comments/{comment}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/comments/{comment}/patch(updateIssueComment)`.
+    public func updateIssueComment(
+        path: Operations.UpdateIssueComment.Input.Path,
+        headers: Operations.UpdateIssueComment.Input.Headers = .init(),
+        body: Operations.UpdateIssueComment.Input.Body
+    ) async throws -> Operations.UpdateIssueComment.Output {
+        try await updateIssueComment(Operations.UpdateIssueComment.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/comments/{comment}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/comments/{comment}/delete(deleteIssueComment)`.
+    public func deleteIssueComment(
+        path: Operations.DeleteIssueComment.Input.Path,
+        headers: Operations.DeleteIssueComment.Input.Headers = .init()
+    ) async throws -> Operations.DeleteIssueComment.Output {
+        try await deleteIssueComment(Operations.DeleteIssueComment.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/activity`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/activity/get(listIssueActivity)`.
+    public func listIssueActivity(
+        path: Operations.ListIssueActivity.Input.Path,
+        query: Operations.ListIssueActivity.Input.Query = .init(),
+        headers: Operations.ListIssueActivity.Input.Headers = .init()
+    ) async throws -> Operations.ListIssueActivity.Output {
+        try await listIssueActivity(Operations.ListIssueActivity.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/attachments`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/attachments/get(listIssueAttachments)`.
+    public func listIssueAttachments(
+        path: Operations.ListIssueAttachments.Input.Path,
+        query: Operations.ListIssueAttachments.Input.Query = .init(),
+        headers: Operations.ListIssueAttachments.Input.Headers = .init()
+    ) async throws -> Operations.ListIssueAttachments.Output {
+        try await listIssueAttachments(Operations.ListIssueAttachments.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/attachments/initiate`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/attachments/initiate/post(initiateIssueAttachment)`.
+    public func initiateIssueAttachment(
+        path: Operations.InitiateIssueAttachment.Input.Path,
+        headers: Operations.InitiateIssueAttachment.Input.Headers,
+        body: Operations.InitiateIssueAttachment.Input.Body
+    ) async throws -> Operations.InitiateIssueAttachment.Output {
+        try await initiateIssueAttachment(Operations.InitiateIssueAttachment.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/attachments/{attachment}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/attachments/{attachment}/get(getIssueAttachment)`.
+    public func getIssueAttachment(
+        path: Operations.GetIssueAttachment.Input.Path,
+        headers: Operations.GetIssueAttachment.Input.Headers = .init()
+    ) async throws -> Operations.GetIssueAttachment.Output {
+        try await getIssueAttachment(Operations.GetIssueAttachment.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/attachments/{attachment}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/attachments/{attachment}/delete(deleteIssueAttachment)`.
+    public func deleteIssueAttachment(
+        path: Operations.DeleteIssueAttachment.Input.Path,
+        headers: Operations.DeleteIssueAttachment.Input.Headers = .init()
+    ) async throws -> Operations.DeleteIssueAttachment.Output {
+        try await deleteIssueAttachment(Operations.DeleteIssueAttachment.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/attachments/{attachment}/content`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/attachments/{attachment}/content/get(downloadIssueAttachment)`.
+    public func downloadIssueAttachment(
+        path: Operations.DownloadIssueAttachment.Input.Path,
+        query: Operations.DownloadIssueAttachment.Input.Query = .init(),
+        headers: Operations.DownloadIssueAttachment.Input.Headers = .init()
+    ) async throws -> Operations.DownloadIssueAttachment.Output {
+        try await downloadIssueAttachment(Operations.DownloadIssueAttachment.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `PUT /orgs/{org}/issues/{issue}/attachments/{attachment}/content`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/attachments/{attachment}/content/put(uploadIssueAttachment)`.
+    public func uploadIssueAttachment(
+        path: Operations.UploadIssueAttachment.Input.Path,
+        headers: Operations.UploadIssueAttachment.Input.Headers = .init(),
+        body: Operations.UploadIssueAttachment.Input.Body
+    ) async throws -> Operations.UploadIssueAttachment.Output {
+        try await uploadIssueAttachment(Operations.UploadIssueAttachment.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/attachments/{attachment}/complete`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/attachments/{attachment}/complete/post(completeIssueAttachment)`.
+    public func completeIssueAttachment(
+        path: Operations.CompleteIssueAttachment.Input.Path,
+        headers: Operations.CompleteIssueAttachment.Input.Headers
+    ) async throws -> Operations.CompleteIssueAttachment.Output {
+        try await completeIssueAttachment(Operations.CompleteIssueAttachment.Input(
+            path: path,
+            headers: headers
         ))
     }
 }

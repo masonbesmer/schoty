@@ -171,3 +171,14 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     #expect(validator.rules?.last?.value?.boolean == true)
     #expect(try json(JSONEncoder().encode(value)) == json(fixture("workflow")))
 }
+
+@Test func commentRoundTripPreservesRichBody() async throws {
+    let source = try json(fixture("comment"))
+    let transport = FixtureTransport(try JSONSerialization.data(withJSONObject: ["items": [source]]))
+    let client = Client.atlas(serverURL: URL(string: "https://atlas.test/api/v1")!, transport: transport)
+    let response = try await client.listIssueComments(path: .init(org: "o", issue: "i"))
+    let value = try #require(try response.ok.body.json.items.first)
+    let encoder = JSONEncoder()
+    encoder.dateEncodingStrategy = .iso8601
+    #expect(try json(encoder.encode(value)) == source)
+}

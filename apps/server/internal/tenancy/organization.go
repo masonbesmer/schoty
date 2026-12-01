@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"atlas/internal/access"
+	"atlas/internal/attachment"
 	"atlas/internal/db"
 	"atlas/internal/db/sqlcdb"
 	"atlas/internal/outbox"
@@ -55,12 +56,17 @@ type OrganizationPage struct {
 }
 
 type Service struct {
-	pool   *pgxpool.Pool
-	writer *outbox.Writer
+	pool        *pgxpool.Pool
+	writer      *outbox.Writer
+	attachments *attachment.Store
 }
 
 func New(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool, writer: outbox.NewWriter()}
+	return NewWithAttachments(pool, nil)
+}
+
+func NewWithAttachments(pool *pgxpool.Pool, storage *attachment.Store) *Service {
+	return &Service{pool: pool, writer: outbox.NewWriter(), attachments: storage}
 }
 
 type tenantTx struct {
@@ -287,6 +293,11 @@ func checkVersion(tag *string, version int64) error {
 }
 
 func record(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMeta, org uuid.UUID, action, resource string, id uuid.UUID, version int64) error {
+	if resource == "issue" {
+		if err := appendIssueActivity(ctx, q, user, org, id, action, version); err != nil {
+			return err
+		}
+	}
 	target := id.String()
 	row := sqlcdb.InsertAuditParams{ActorUserID: &user, OrgID: &org, Action: action, TargetType: &resource, TargetID: &target, Details: []byte("{}")}
 	if meta.IP.IsValid() {

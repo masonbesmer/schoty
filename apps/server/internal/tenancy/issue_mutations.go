@@ -46,7 +46,7 @@ type IssueReferences struct {
 type IssueChanges struct {
 	Title        *string
 	Priority     *string
-	Description  json.RawMessage
+	Description  *api.RichTextDoc
 	StartDate    *pgtype.Date
 	DueDate      *pgtype.Date
 	CustomFields *api.IssueFieldValues `json:"CustomFields,omitempty"`
@@ -163,6 +163,14 @@ func (s *Service) CreateIssue(ctx context.Context, actor, org uuid.UUID, meta Au
 		if err := applyIssueChanges(&fields, input.Changes); err != nil {
 			return row, p, p.ID, err
 		}
+		var mentions []uuid.UUID
+		if input.Changes.Description != nil {
+			fields.ProjectID = p.ID
+			fields.Description, mentions, err = m.prepareDocument(ctx, fields, *input.Changes.Description, "description")
+			if err != nil {
+				return row, p, p.ID, err
+			}
+		}
 		number, err := m.q.AllocateIssueNumber(ctx, sqlcdb.AllocateIssueNumberParams{OrgID: org, ProjectID: p.ID})
 		if err != nil {
 			return row, p, p.ID, err
@@ -172,6 +180,11 @@ func (s *Service) CreateIssue(ctx context.Context, actor, org uuid.UUID, meta Au
 			StartDate: fields.StartDate, DueDate: fields.DueDate, CreatorID: &actor, ParentID: input.ParentID})
 		if err != nil {
 			return row, p, p.ID, err
+		}
+		if len(mentions) > 0 {
+			if err := m.replaceMentions(ctx, row.ID, nil, mentions); err != nil {
+				return row, p, p.ID, err
+			}
 		}
 		if err := m.applyCustomFields(ctx, row, p.ID, input.Changes.CustomFields, true); err != nil {
 			return row, p, p.ID, err
@@ -210,6 +223,16 @@ func (s *Service) UpdateIssue(ctx context.Context, actor, org, id uuid.UUID, met
 				return row, p, p.ID, err
 			}
 			row.ParentID = changes.ParentChange.ID
+		}
+		if changes.Description != nil {
+			raw, mentions, err := m.prepareDocument(ctx, row, *changes.Description, "description")
+			if err != nil {
+				return row, p, p.ID, err
+			}
+			row.Description = raw
+			if err := m.replaceMentions(ctx, row.ID, nil, mentions); err != nil {
+				return row, p, p.ID, err
+			}
 		}
 		row, err = m.q.UpdateIssue(ctx, sqlcdb.UpdateIssueParams{OrgID: org, ID: id, Title: row.Title, Priority: row.Priority,
 			Description: row.Description, StartDate: row.StartDate, DueDate: row.DueDate, ParentID: row.ParentID})
@@ -346,7 +369,7 @@ func (s *Service) runIssueMutation(ctx context.Context, actor, org uuid.UUID, me
 		if err := record(ctx, q, actor, meta, org, action, "issue", row.ID, row.Version); err != nil {
 			return err
 		}
-		result, err = loadIssue(ctx, q, row, project.Key)
+		result, err = m.loadIssue(ctx, row, project.Key)
 		return err
 	})
 	return result, err
@@ -367,5 +390,5 @@ func (m issueMutation) replay(ctx context.Context, receipt sqlcdb.IssueMutationR
 	if row.Version != receipt.Version || !bytes.Equal(digest[:], receipt.RequestDigest) {
 		return Issue{}, ErrIssueIdempotency
 	}
-	return loadIssue(ctx, m.q, row, target.Key)
+	return m.loadIssue(ctx, row, target.Key)
 }

@@ -18,3 +18,5 @@ apps/server/internal/web/dist/*
 !apps/server/internal/web/dist/.gitkeep
 secrets/
 .env
+
+/atlas-data/

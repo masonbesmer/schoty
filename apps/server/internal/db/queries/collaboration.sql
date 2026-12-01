@@ -1,0 +1,71 @@
+-- name: CreateIssueComment :one
+INSERT INTO issue_comments (org_id,issue_id,parent_id,author_id,body) VALUES ($1,$2,$3,$4,$5) RETURNING *;
+
+-- name: GetIssueComment :one
+SELECT * FROM issue_comments WHERE org_id=$1 AND issue_id=$2 AND id=$3;
+
+-- name: ListIssueComments :many
+SELECT * FROM issue_comments WHERE org_id=$1 AND issue_id=$2 AND id > sqlc.arg(after_id)
+AND parent_id IS NOT DISTINCT FROM sqlc.narg(parent_id)::uuid ORDER BY id LIMIT sqlc.arg(page_size);
+
+-- name: SaveCommentRevision :exec
+INSERT INTO comment_revisions (org_id,issue_id,comment_id,version,body,edited_by) VALUES ($1,$2,$3,$4,$5,$6);
+
+-- name: UpdateIssueComment :one
+UPDATE issue_comments SET body=$4, version=version+1, updated_at=statement_timestamp()
+WHERE org_id=$1 AND issue_id=$2 AND id=$3 RETURNING *;
+
+-- name: DeleteIssueComment :one
+UPDATE issue_comments SET body=NULL, version=version+1, updated_at=statement_timestamp(), deleted_at=statement_timestamp()
+WHERE org_id=$1 AND issue_id=$2 AND id=$3 RETURNING *;
+
+-- name: DeleteDocumentMentions :exec
+DELETE FROM document_mentions WHERE org_id=$1 AND issue_id=$2 AND comment_id IS NOT DISTINCT FROM sqlc.narg(comment_id)::uuid;
+
+-- name: InsertDocumentMentions :exec
+INSERT INTO document_mentions (org_id,issue_id,comment_id,user_id)
+SELECT sqlc.arg(org_id),sqlc.arg(issue_id),sqlc.narg(comment_id)::uuid,unnest(sqlc.arg(user_ids)::uuid[]);
+
+-- name: InsertIssueActivity :exec
+INSERT INTO issue_activity (org_id,issue_id,actor_id,kind,version) VALUES ($1,$2,$3,$4,$5);
+
+-- name: ListIssueActivity :many
+SELECT * FROM issue_activity WHERE org_id=$1 AND issue_id=$2 AND id > sqlc.arg(after_id) ORDER BY id LIMIT sqlc.arg(page_size);
+
+-- name: AttachmentQuotaBytes :one
+SELECT COALESCE(sum(byte_size),0)::bigint FROM issue_attachments WHERE org_id=$1 AND state <> 'deleted';
+
+-- name: InitiateIssueAttachment :one
+INSERT INTO issue_attachments (org_id,issue_id,uploader_id,name,byte_size,sha256) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *;
+
+-- name: GetIssueAttachment :one
+SELECT * FROM issue_attachments WHERE org_id=$1 AND id=$2;
+
+-- name: ListIssueAttachments :many
+SELECT * FROM issue_attachments WHERE org_id=$1 AND issue_id=$2 AND state='ready' AND id > sqlc.arg(after_id)
+ORDER BY id LIMIT sqlc.arg(page_size);
+
+-- name: StageIssueAttachment :one
+UPDATE issue_attachments SET state='staged', media_type=$3, version=version+1
+WHERE org_id=$1 AND id=$2 RETURNING *;
+
+-- name: SetIssueAttachmentState :one
+UPDATE issue_attachments SET state=$3, expires_at=NULL, version=version+1
+WHERE org_id=$1 AND id=$2 RETURNING *;
+
+-- name: FindCollaborationReceipt :one
+SELECT * FROM collaboration_receipts WHERE org_id=$1 AND actor_id=$2 AND operation=$3 AND request_key=$4;
+
+-- name: SaveCollaborationReceipt :exec
+INSERT INTO collaboration_receipts (org_id,actor_id,operation,request_key,digest,issue_id,resource_id,version)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8);
+
+-- name: GetCommentDeliveryScope :one
+SELECT c.deleted_at,i.project_id FROM issue_comments c
+JOIN issues i ON (i.org_id,i.id)=(c.org_id,c.issue_id)
+WHERE c.org_id=$1 AND c.id=$2 AND i.deleted_at IS NULL;
+
+-- name: GetAttachmentDeliveryScope :one
+SELECT a.state,i.project_id FROM issue_attachments a
+JOIN issues i ON (i.org_id,i.id)=(a.org_id,a.issue_id)
+WHERE a.org_id=$1 AND a.id=$2 AND i.deleted_at IS NULL;

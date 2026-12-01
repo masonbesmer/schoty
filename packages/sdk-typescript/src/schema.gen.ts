@@ -1279,6 +1279,162 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/issues/{issue}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        get: operations["listIssueComments"];
+        put?: never;
+        post: operations["createIssueComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issues/{issue}/comments/{comment}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+                comment: components["parameters"]["CommentID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteIssueComment"];
+        options?: never;
+        head?: never;
+        patch: operations["updateIssueComment"];
+        trace?: never;
+    };
+    "/orgs/{org}/issues/{issue}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        get: operations["listIssueActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issues/{issue}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        get: operations["listIssueAttachments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issues/{issue}/attachments/initiate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["initiateIssueAttachment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issues/{issue}/attachments/{attachment}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+                attachment: components["parameters"]["AttachmentID"];
+            };
+            cookie?: never;
+        };
+        get: operations["getIssueAttachment"];
+        put?: never;
+        post?: never;
+        delete: operations["deleteIssueAttachment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issues/{issue}/attachments/{attachment}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+                attachment: components["parameters"]["AttachmentID"];
+            };
+            cookie?: never;
+        };
+        get: operations["downloadIssueAttachment"];
+        put: operations["uploadIssueAttachment"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issues/{issue}/attachments/{attachment}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+                attachment: components["parameters"]["AttachmentID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["completeIssueAttachment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1764,6 +1920,75 @@ export interface components {
             statuses: components["schemas"]["WorkflowStatus"][];
             warnings: string[];
         };
+        CommentCreate: {
+            /** Format: uuid */
+            parentId?: string;
+            body: components["schemas"]["RichTextDoc"];
+        };
+        CommentUpdate: {
+            body: components["schemas"]["RichTextDoc"];
+        };
+        IssueComment: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            parentId?: string;
+            /** Format: uuid */
+            authorId?: string;
+            body?: components["schemas"]["RichTextDoc"];
+            /** Format: int64 */
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            deletedAt?: string;
+        };
+        CommentPage: {
+            items: components["schemas"]["IssueComment"][];
+            nextCursor?: string;
+        };
+        IssueActivity: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            actorId: string;
+            kind: string;
+            /** Format: int64 */
+            version: number;
+            /** Format: date-time */
+            occurredAt: string;
+        };
+        IssueActivityPage: {
+            items: components["schemas"]["IssueActivity"][];
+            nextCursor?: string;
+        };
+        AttachmentInitiate: {
+            name: string;
+            /** Format: int64 */
+            byteSize: number;
+            sha256: string;
+        };
+        IssueAttachment: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int64 */
+            byteSize: number;
+            sha256: string;
+            mediaType?: string;
+            /** @enum {string} */
+            state: "pending" | "staged" | "ready";
+            /** Format: int64 */
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AttachmentPage: {
+            items: components["schemas"]["IssueAttachment"][];
+            nextCursor?: string;
+        };
         /** @enum {string} */
         FieldKind: "short-text" | "long-text" | "integer" | "decimal" | "boolean" | "date" | "datetime" | "single-select" | "multi-select" | "user" | "multi-user" | "url";
         /** @description Supply exactly one property for the configured kind. Decimal values are exact base-10 strings. Select and user values use IDs, with one ID for single-value fields. */
@@ -2073,6 +2298,12 @@ export interface components {
         IssueFieldFilterValue: string;
         WorkflowID: string;
         WorkflowAfterVersion: number;
+        CommentID: string;
+        /** @description Return replies to this comment. Omit to list root comments. */
+        CommentParent: string;
+        AttachmentID: string;
+        /** @description Render a verified raster image inline. Other types are always downloads. */
+        InlineAttachment: boolean;
         Cursor: string;
         Limit: number;
         /** @description Strong ETag of the version being modified. */
@@ -4624,6 +4855,365 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Issue"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listIssueComments: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                /** @description Return replies to this comment. Omit to list root comments. */
+                parentId?: components["parameters"]["CommentParent"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createIssueComment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentCreate"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueComment"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteIssueComment: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+                comment: components["parameters"]["CommentID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            204: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateIssueComment: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+                comment: components["parameters"]["CommentID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentUpdate"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueComment"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listIssueActivity: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueActivityPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listIssueAttachments: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    initiateIssueAttachment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachmentInitiate"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueAttachment"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getIssueAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+                attachment: components["parameters"]["AttachmentID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueAttachment"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteIssueAttachment: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+                attachment: components["parameters"]["AttachmentID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            204: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    downloadIssueAttachment: {
+        parameters: {
+            query?: {
+                /** @description Render a verified raster image inline. Other types are always downloads. */
+                inline?: components["parameters"]["InlineAttachment"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+                attachment: components["parameters"]["AttachmentID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                    "image/png": string;
+                    "image/gif": string;
+                    "image/jpeg": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    uploadIssueAttachment: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+                attachment: components["parameters"]["AttachmentID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueAttachment"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    completeIssueAttachment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+                attachment: components["parameters"]["AttachmentID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueAttachment"];
                 };
             };
             default: components["responses"]["Problem"];

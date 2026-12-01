@@ -143,3 +143,15 @@ it("reads a recursive workflow validator through the generated client", async ()
   expect(data?.draft?.transitions[0]?.validator?.rules?.[1]?.value?.boolean).toBe(true);
   expect(response.headers.get("etag")).toBe('"4"');
 });
+
+it("preserves rich comment content through the generated client", async () => {
+  const comment = fixture("comment.json");
+  const client = createAtlasClient({
+    baseUrl: "http://test/api/v1",
+    fetch: async () => Response.json({ items: [comment] }),
+  });
+  const result = await client.GET("/orgs/{org}/issues/{issue}/comments", {
+    params: { path: { org: "o", issue: "i" } },
+  });
+  expect(result.data?.items).toEqual([comment]);
+});

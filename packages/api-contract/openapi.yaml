@@ -1631,6 +1631,227 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Issue" }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/comments:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+    get:
+      operationId: listIssueComments
+      tags: [collaboration]
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/CommentParent" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CommentPage" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createIssueComment
+      tags: [collaboration]
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+        - { $ref: "#/components/parameters/IssueIdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CommentCreate" }
+      responses:
+        "201":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueComment" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/comments/{comment}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+      - { $ref: "#/components/parameters/CommentID" }
+    patch:
+      operationId: updateIssueComment
+      tags: [collaboration]
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CommentUpdate" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueComment" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteIssueComment
+      tags: [collaboration]
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      responses:
+        "204":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/activity:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+    get:
+      operationId: listIssueActivity
+      tags: [collaboration]
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueActivityPage" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/attachments:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+    get:
+      operationId: listIssueAttachments
+      tags: [collaboration]
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AttachmentPage" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/attachments/initiate:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+    post:
+      operationId: initiateIssueAttachment
+      tags: [collaboration]
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+        - { $ref: "#/components/parameters/IssueIdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AttachmentInitiate" }
+      responses:
+        "201":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueAttachment" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/attachments/{attachment}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+      - { $ref: "#/components/parameters/AttachmentID" }
+    get:
+      operationId: getIssueAttachment
+      tags: [collaboration]
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueAttachment" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteIssueAttachment
+      tags: [collaboration]
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      responses:
+        "204":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/attachments/{attachment}/content:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+      - { $ref: "#/components/parameters/AttachmentID" }
+    put:
+      operationId: uploadIssueAttachment
+      tags: [collaboration]
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueAttachment" }
+        default: { $ref: "#/components/responses/Problem" }
+    get:
+      operationId: downloadIssueAttachment
+      tags: [collaboration]
+      parameters:
+        - { $ref: "#/components/parameters/InlineAttachment" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+            image/gif:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/attachments/{attachment}/complete:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+      - { $ref: "#/components/parameters/AttachmentID" }
+    post:
+      operationId: completeIssueAttachment
+      tags: [collaboration]
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+        - { $ref: "#/components/parameters/IssueIdempotencyKey" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueAttachment" }
+        default: { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     sessionCookie:
@@ -1740,6 +1961,26 @@ components:
       name: afterVersion
       in: query
       schema: { type: integer, format: int64 }
+    CommentID:
+      name: comment
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    CommentParent:
+      name: parentId
+      in: query
+      description: Return replies to this comment. Omit to list root comments.
+      schema: { type: string, format: uuid }
+    AttachmentID:
+      name: attachment
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    InlineAttachment:
+      name: inline
+      in: query
+      description: Render a verified raster image inline. Other types are always downloads.
+      schema: { type: boolean, default: false }
     Cursor:
       name: cursor
       in: query
@@ -2415,6 +2656,81 @@ components:
         warnings:
           type: array
           items: { type: string }
+    CommentCreate:
+      type: object
+      required: [body]
+      properties:
+        parentId: { type: string, format: uuid }
+        body: { $ref: "#/components/schemas/RichTextDoc" }
+    CommentUpdate:
+      type: object
+      required: [body]
+      properties:
+        body: { $ref: "#/components/schemas/RichTextDoc" }
+    IssueComment:
+      type: object
+      required: [id, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        parentId: { type: string, format: uuid }
+        authorId: { type: string, format: uuid }
+        body: { $ref: "#/components/schemas/RichTextDoc" }
+        version: { type: integer, format: int64 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        deletedAt: { type: string, format: date-time }
+    CommentPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/IssueComment" }
+        nextCursor: { type: string }
+    IssueActivity:
+      type: object
+      required: [id, actorId, kind, version, occurredAt]
+      properties:
+        id: { type: string, format: uuid }
+        actorId: { type: string, format: uuid }
+        kind: { type: string }
+        version: { type: integer, format: int64 }
+        occurredAt: { type: string, format: date-time }
+    IssueActivityPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/IssueActivity" }
+        nextCursor: { type: string }
+    AttachmentInitiate:
+      type: object
+      required: [name, byteSize, sha256]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 255 }
+        byteSize: { type: integer, format: int64, minimum: 1 }
+        sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+    IssueAttachment:
+      type: object
+      required: [id, name, byteSize, sha256, state, version, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        byteSize: { type: integer, format: int64 }
+        sha256: { type: string }
+        mediaType: { type: string }
+        state: { type: string, enum: [pending, staged, ready] }
+        version: { type: integer, format: int64 }
+        createdAt: { type: string, format: date-time }
+    AttachmentPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/IssueAttachment" }
+        nextCursor: { type: string }
     FieldKind:
       type: string
       enum: [short-text, long-text, integer, decimal, boolean, date, datetime, single-select, multi-select, user, multi-user, url]

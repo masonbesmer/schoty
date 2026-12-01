@@ -8,6 +8,8 @@ const load = (path: string): RichTextDoc => JSON.parse(readFileSync(resolve(impo
 const rich = load("../fixtures/rich.json");
 const contractIssue = JSON.parse(readFileSync(resolve(import.meta.dirname, "../../api-contract/fixtures/issue.json"), "utf8")) as { description: RichTextDoc };
 
+const contractComment = JSON.parse(readFileSync(resolve(import.meta.dirname, "../../api-contract/fixtures/comment.json"), "utf8")) as { body: RichTextDoc };
+
 let editor: Editor | undefined;
 afterEach(() => editor?.destroy());
 
@@ -18,6 +20,7 @@ describe("round trip", () => {
   it.each([
     ["rich fixture", rich],
     ["API contract fixture", contractIssue.description],
+    ["API comment fixture", contractComment.body],
   ])("preserves every node, mark and unknown content: %s", (_, doc) => {
     editor = createAtlasEditor({ doc });
     expect(fromEditorContent(editor.getJSON())).toEqual(doc);

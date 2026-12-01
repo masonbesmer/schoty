@@ -1,0 +1,288 @@
+//go:build integration
+
+package httpserver_test
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"image"
+	"image/png"
+	"io"
+	"log/slog"
+	"net/http"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"atlas/internal/attachment"
+	"atlas/internal/outbox"
+
+	"github.com/riverqueue/river"
+)
+
+func document(nodes ...fieldObject) fieldObject {
+	return fieldObject{"type": "doc", "schemaVersion": 1, "content": nodes}
+}
+
+func paragraph(nodes ...fieldObject) fieldObject {
+	return fieldObject{"type": "paragraph", "content": nodes}
+}
+func richText(text string) fieldObject { return fieldObject{"type": "text", "text": text} }
+
+func TestIssueCommentsRichTextActivity(t *testing.T) {
+	d, owner, org, otherOrg, ownerID := bootMembershipServer(t)
+	guest, guestID := registerOrgMember(t, owner, org, "guest@example.test", "guest")
+	viewer, viewerID := registerOrgMember(t, owner, org, "viewer@example.test", "member")
+	team := createTeamFixture(t, owner, org, "core", "Core")
+	project := createProjectFixture(t, owner, org, team, "core", "CORE", "Core")
+	private := createProjectFixture(t, owner, org, team, "private", "PRV", "Private")
+	grantFixture(t, owner, project, "userId", guestID, "guest-commenter")
+	grantFixture(t, owner, project, "userId", viewerID, "viewer")
+	issue, path := createGraphIssue(t, owner, org, project, "Thread", nil)
+	_, second := createGraphIssue(t, owner, org, project, "Neighbor", nil)
+	hidden, _ := createGraphIssue(t, owner, org, private, "Confidential", nil)
+
+	unsafe := document(paragraph(fieldObject{"type": "text", "text": "link", "marks": []fieldObject{{"type": "link", "attrs": fieldObject{"href": "javascript:alert(1)"}}}}))
+	issueRequest(t, owner, 422, "POST", path+"/comments", fieldObject{"body": unsafe}, `"1"`, "unsafe")
+	issueRequest(t, owner, 422, "PATCH", path, fieldObject{"description": document(fieldObject{"type": "image", "attrs": fieldObject{
+		"src": "https://example.test/image.png", "onerror": "alert(1)"}})}, `"1"`, "")
+	mention := fieldObject{"type": "mention", "attrs": fieldObject{"id": ownerID, "label": "Forged label"}}
+	ref := fieldObject{"type": "issueRef", "attrs": fieldObject{"id": hidden["id"], "key": "Forged key"}}
+	issueRequest(t, guest, 422, "POST", path+"/comments", fieldObject{"body": document(paragraph(ref))}, `"1"`, "hidden-ref")
+	issueRequest(t, viewer, 403, "POST", path+"/comments", fieldObject{"body": document(paragraph(mention))}, `"1"`, "viewer")
+	body := document(
+		fieldObject{"type": "heading", "attrs": fieldObject{"level": 2}, "content": []fieldObject{richText("Notes")}},
+		paragraph(fieldObject{"type": "text", "text": "spec", "marks": []fieldObject{{"type": "link", "attrs": fieldObject{"href": "https://example.test/spec"}}}}, mention, ref),
+		fieldObject{"type": "taskList", "content": []fieldObject{{"type": "taskItem", "attrs": fieldObject{"checked": true}, "content": []fieldObject{paragraph(richText("Checked"))}}}},
+		fieldObject{"type": "table", "content": []fieldObject{{"type": "tableRow", "content": []fieldObject{{"type": "tableCell", "content": []fieldObject{paragraph(richText("Cell"))}}}}}},
+	)
+	input := fieldObject{"body": body}
+	root, res := issueRequest(t, owner, 201, "POST", path+"/comments", input, `"1"`, "root")
+	retry, _ := issueRequest(t, owner, 201, "POST", path+"/comments", input, `"1"`, "root")
+	if retry["id"] != root["id"] || res.Header.Get("ETag") != `"1"` {
+		t.Fatal("comment retry changed identity or version")
+	}
+	raw, _ := json.Marshal(root)
+	for _, piece := range []string{"taskList", "tableCell", "https://example.test/spec", hidden["key"].(string)} {
+		if !strings.Contains(string(raw), piece) {
+			t.Fatalf("rich-text round trip lost %q", piece)
+		}
+	}
+	if strings.Contains(string(raw), "Forged") {
+		t.Fatal("server trusted client reference labels")
+	}
+	row, _ := issueRequest(t, owner, 200, "PATCH", path, fieldObject{"description": body}, `"1"`, "")
+	if row["version"] != float64(2) {
+		t.Fatal("rich description was not committed")
+	}
+	visible, _ := issueRequest(t, viewer, 200, "GET", path+"/comments", nil, "", "")
+	display, _ := issueRequest(t, viewer, 200, "GET", path, nil, "", "")
+	for _, projected := range []any{visible, display} {
+		raw, _ = json.Marshal(projected)
+		if strings.Contains(string(raw), hidden["id"].(string)) || strings.Contains(string(raw), hidden["key"].(string)) ||
+			!strings.Contains(string(raw), "Unavailable reference") {
+			t.Fatalf("nested document disclosed a private reference: %s", raw)
+		}
+	}
+	replyBody := fieldObject{"parentId": root["id"], "body": document(paragraph(richText("Guest reply")))}
+	issueRequest(t, guest, 404, "POST", second+"/comments", replyBody, `"1"`, "wrong-thread")
+	reply, _ := issueRequest(t, guest, 201, "POST", path+"/comments", replyBody, `"2"`, "reply")
+	replyPath := path + "/comments/" + reply["id"].(string)
+	edit := fieldObject{"body": document(paragraph(richText("Edited")))}
+	issueRequest(t, owner, 403, "PATCH", replyPath, edit, `"1"`, "")
+	issueRequest(t, guest, 200, "PATCH", replyPath, edit, `"1"`, "")
+	issueRequest(t, guest, 412, "PATCH", replyPath, edit, `"1"`, "")
+	issueRequest(t, owner, 204, "DELETE", path+"/comments/"+root["id"].(string), nil, `"1"`, "")
+	deleted, _ := issueRequest(t, viewer, 200, "GET", path+"/comments", nil, "", "")
+	tombstone := deleted["items"].([]any)[0].(map[string]any)
+	if tombstone["body"] != nil || tombstone["authorId"] != nil || tombstone["deletedAt"] == nil {
+		t.Fatal("deleted thread root retained body or lost tombstone")
+	}
+	replies, _ := issueRequest(t, viewer, 200, "GET", path+"/comments?parentId="+root["id"].(string), nil, "", "")
+	if len(replies["items"].([]any)) != 1 {
+		t.Fatal("deleted root hid its surviving reply")
+	}
+	issueRequest(t, owner, 404, "GET", otherOrg+"/issues/"+issue["id"].(string)+"/activity", nil, "", "")
+	activity, _ := issueRequest(t, viewer, 200, "GET", path+"/activity", nil, "", "")
+	kinds := map[string]int{}
+	for _, entry := range activity["items"].([]any) {
+		kinds[entry.(map[string]any)["kind"].(string)]++
+	}
+	if kinds["issue.created"] != 1 || kinds["issue.updated"] != 1 || kinds["comment.created"] != 2 || kinds["comment.updated"] != 1 || kinds["comment.deleted"] != 1 {
+		t.Fatalf("unexpected activity feed %v", kinds)
+	}
+	var mentions, revisions int
+	if err := d.Owner.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM document_mentions WHERE issue_id=$1),
+		(SELECT count(*) FROM comment_revisions WHERE issue_id=$1)`, issue["id"]).Scan(&mentions, &revisions); err != nil || mentions != 1 || revisions != 2 {
+		t.Fatalf("mention/revision history mismatch: %d %d %v", mentions, revisions, err)
+	}
+}
+
+func attachmentInput(name string, data []byte) fieldObject {
+	hash := sha256.Sum256(data)
+	return fieldObject{"name": name, "byteSize": len(data), "sha256": hex.EncodeToString(hash[:])}
+}
+
+func uploadFixture(t *testing.T, c *client, path, tag string, data []byte, expected int) map[string]any {
+	t.Helper()
+	row, _ := issueResponse(t, c, expected, "PUT", path+"/content", string(data), map[string]string{
+		"Origin": origin, "Content-Type": "application/octet-stream", "If-Match": tag,
+	})
+	return row
+}
+
+func downloadFixture(t *testing.T, c *client, path string, want int) (http.Header, []byte) {
+	t.Helper()
+	req, err := http.NewRequest("GET", c.srv.URL+path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Cookie", c.cookie)
+	res, err := c.srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if body, err := io.ReadAll(res.Body); err == nil && res.StatusCode == want {
+		return res.Header, body
+	} else {
+		t.Fatalf("download got status %d, want %d (%v)", res.StatusCode, want, err)
+	}
+	return nil, nil
+}
+
+func TestAttachmentQuotaConcurrentAndAuthorizedRetrieval(t *testing.T) {
+	const payloadSize = 1200000
+	storage, err := attachment.Open(t.TempDir(), payloadSize, 2*payloadSize-1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = storage.Close() })
+	d, owner, org, otherOrg, _ := bootMembershipServerWithStorage(t, storage)
+	viewer, viewerID := registerOrgMember(t, owner, org, "viewer@example.test", "member")
+	team := createTeamFixture(t, owner, org, "files", "Files")
+	project := createProjectFixture(t, owner, org, team, "files", "FILE", "Files")
+	private := createProjectFixture(t, owner, org, team, "other", "OTHR", "Other")
+	grant := grantFixture(t, owner, project, "userId", viewerID, "viewer")
+	issue, path := createGraphIssue(t, owner, org, project, "Upload", nil)
+	_, other := createGraphIssue(t, owner, org, private, "Other", nil)
+	file := bytes.Repeat([]byte(" "), payloadSize)
+	copy(file, []byte("<html><script>alert(1)</script></html>"))
+	input := attachmentInput("active.html", file)
+	initiate := path + "/attachments/initiate"
+	issueRequest(t, owner, 422, "POST", initiate, attachmentInput("../escape", file), `"1"`, "invalid")
+	issueRequest(t, viewer, 403, "POST", initiate, input, `"1"`, "viewer")
+	type reservation struct {
+		code int
+		body map[string]any
+		key  string
+	}
+	var wg sync.WaitGroup
+	results := make(chan reservation, 2)
+	raw, _ := json.Marshal(input)
+	for i := range 2 {
+		wg.Go(func() {
+			key := fmt.Sprintf("quota-%d", i)
+			code, body, _ := owner.do("POST", initiate, string(raw), map[string]string{
+				"Origin": origin, "If-Match": `"1"`, "Idempotency-Key": key,
+			})
+			results <- reservation{code, body, key}
+		})
+	}
+	wg.Wait()
+	close(results)
+	var kept reservation
+	conflicts := 0
+	for result := range results {
+		if result.code == 201 {
+			kept = result
+		} else if result.code == 409 && result.body["code"] == "attachment_quota" {
+			conflicts++
+		}
+	}
+	if kept.body == nil || conflicts != 1 {
+		t.Fatal("concurrent reservations exceeded the quota or both failed")
+	}
+	row, _ := issueRequest(t, owner, 201, "POST", initiate, input, `"1"`, kept.key)
+	if row["id"] != kept.body["id"] {
+		t.Fatal("reservation retry charged quota twice")
+	}
+	asset := path + "/attachments/" + row["id"].(string)
+	issueRequest(t, viewer, 404, "GET", asset, nil, "", "")
+	downloadFixture(t, owner, asset+"/content", 404)
+	issueRequest(t, owner, 409, "POST", asset+"/complete", nil, `"1"`, "early")
+	bad := bytes.Clone(file)
+	bad[0] = '?'
+	uploadFixture(t, owner, asset, `"1"`, bad, 422)
+	staged := uploadFixture(t, owner, asset, `"1"`, file, 200)
+	if staged["state"] != "staged" || staged["version"] != float64(2) {
+		t.Fatal("verified upload did not stage")
+	}
+	downloadFixture(t, viewer, asset+"/content", 404)
+	issueRequest(t, owner, 200, "POST", asset+"/complete", nil, `"2"`, "complete")
+	issueRequest(t, owner, 200, "POST", asset+"/complete", nil, `"2"`, "complete")
+	header, actual := downloadFixture(t, viewer, asset+"/content?inline=true", 200)
+	if !bytes.Equal(file, actual) || header.Get("Content-Type") != "application/octet-stream" ||
+		!strings.HasPrefix(header.Get("Content-Disposition"), "attachment") || header.Get("Cache-Control") != "private, no-store" ||
+		header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatal("active content did not use a safe byte-exact download")
+	}
+	downloadFixture(t, owner, other+"/attachments/"+row["id"].(string)+"/content", 404)
+	downloadFixture(t, owner, otherOrg+"/issues/"+issue["id"].(string)+"/attachments/"+row["id"].(string)+"/content", 404)
+	orgRequest(t, owner, 204, "DELETE", project+"/grants/"+grant, nil, orgPrecondition(orgVersion(t, owner, project)))
+	downloadFixture(t, viewer, asset+"/content", 404)
+	issueRequest(t, owner, 204, "DELETE", asset, nil, `"3"`, "")
+	downloadFixture(t, owner, asset+"/content", 404)
+
+	queue, err := outbox.NewQueue(d.App, slog.New(slog.DiscardHandler), func(workers *river.Workers, queues map[string]river.QueueConfig) {
+		storage.Register(d.App, workers, queues)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := queue.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = queue.Stop(context.Background()) })
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var state string
+		if err := d.Owner.QueryRow(t.Context(), "SELECT state FROM issue_attachments WHERE id=$1", row["id"]).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		if state == "deleted" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("cleanup job did not release quota")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	var imageBytes bytes.Buffer
+	if err := png.Encode(&imageBytes, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	imageRow, _ := issueRequest(t, owner, 201, "POST", initiate, attachmentInput("preview.png", imageBytes.Bytes()), `"1"`, "png")
+	imageAsset := path + "/attachments/" + imageRow["id"].(string)
+	uploadFixture(t, owner, imageAsset, `"1"`, imageBytes.Bytes(), 200)
+	issueRequest(t, owner, 200, "POST", imageAsset+"/complete", nil, `"2"`, "complete-image")
+	header, actual = downloadFixture(t, owner, imageAsset+"/content?inline=true", 200)
+	if header.Get("Content-Type") != "image/png" || !strings.HasPrefix(header.Get("Content-Disposition"), "inline") || !bytes.Equal(actual, imageBytes.Bytes()) {
+		t.Fatal("verified raster was not available inline")
+	}
+	imageDoc := document(fieldObject{"type": "image", "attrs": fieldObject{"src": "atlas-attachment:" + imageRow["id"].(string), "alt": "preview"}})
+	issueRequest(t, owner, 422, "PATCH", other, fieldObject{"description": imageDoc}, `"1"`, "")
+	issueRequest(t, owner, 200, "PATCH", path, fieldObject{"description": imageDoc}, `"1"`, "")
+	issueRequest(t, owner, 204, "DELETE", imageAsset, nil, `"3"`, "")
+	projected, _ := issueRequest(t, owner, 200, "GET", path, nil, "", "")
+	projectedRaw, _ := json.Marshal(projected)
+	if strings.Contains(string(projectedRaw), imageRow["id"].(string)) {
+		t.Fatal("deleted image still projected its attachment ID")
+	}
+}

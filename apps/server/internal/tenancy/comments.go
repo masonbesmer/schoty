@@ -1,0 +1,253 @@
+package tenancy
+
+import (
+	"bytes"
+	"context"
+	"errors"
+
+	"atlas/internal/api"
+	"atlas/internal/db/sqlcdb"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+func (s *Service) inCollaboration(ctx context.Context, actor, org, id uuid.UUID, write bool, fn func(issueMutation, sqlcdb.Issue, Project) error) error {
+	return s.inOrganization(ctx, actor, org, write, getOrganization, func(q *tenantTx, current Organization) error {
+		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+		row, project, err := getReadableIssue(ctx, q, actor, org, id, current.policy())
+		if err != nil {
+			return err
+		}
+		return fn(m, row, project)
+	})
+}
+
+func appendIssueActivity(ctx context.Context, q *tenantTx, actor, org, issue uuid.UUID, kind string, version int64) error {
+	return q.InsertIssueActivity(ctx, sqlcdb.InsertIssueActivityParams{OrgID: org, IssueID: issue, ActorID: actor, Kind: kind, Version: version})
+}
+
+func (m issueMutation) recordCollaboration(ctx context.Context, meta AuditMeta, issue uuid.UUID, kind, resource string, id uuid.UUID, version int64) error {
+	if err := appendIssueActivity(ctx, m.q, m.actor, m.org, issue, kind, version); err != nil {
+		return err
+	}
+	return record(ctx, m.q, m.actor, meta, m.org, kind, resource, id, version)
+}
+
+func collabVersion(tag *string, version int64) error {
+	err := checkVersion(tag, version)
+	if errors.Is(err, ErrVersionStale) {
+		return IssueVersionError{Current: version}
+	}
+	return err
+}
+
+func (m issueMutation) collaborationReceipt(ctx context.Context, issue uuid.UUID, operation, key string, digest [32]byte) (*sqlcdb.CollaborationReceipt, error) {
+	row, err := m.q.FindCollaborationReceipt(ctx, sqlcdb.FindCollaborationReceiptParams{OrgID: m.org, ActorID: m.actor, Operation: operation, RequestKey: key})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if row.IssueID != issue || !bytes.Equal(row.Digest, digest[:]) {
+		return nil, ErrIssueIdempotency
+	}
+	return &row, nil
+}
+func (m issueMutation) saveCollaborationReceipt(ctx context.Context, issue, id uuid.UUID, version int64, operation, key string, digest [32]byte) error {
+	return m.q.SaveCollaborationReceipt(ctx, sqlcdb.SaveCollaborationReceiptParams{OrgID: m.org, ActorID: m.actor, Operation: operation,
+		RequestKey: key, Digest: digest[:], IssueID: issue, ResourceID: id, Version: version})
+}
+
+func (m issueMutation) commentValue(ctx context.Context, issue sqlcdb.Issue, row sqlcdb.IssueComment) (api.IssueComment, error) {
+	value := api.IssueComment{Id: row.ID, ParentId: row.ParentID, Version: row.Version, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, DeletedAt: row.DeletedAt}
+	if row.DeletedAt == nil {
+		doc, err := m.readDocument(ctx, issue, row.Body)
+		if err != nil {
+			return value, err
+		}
+		value.AuthorId = &row.AuthorID
+		value.Body = &doc
+	}
+	return value, nil
+}
+
+func (s *Service) ListIssueComments(ctx context.Context, actor, org, id uuid.UUID, parent *uuid.UUID, cursor *string, limit int32) (api.CommentPage, error) {
+	page := api.CommentPage{Items: []api.IssueComment{}}
+	after, err := pageStart(cursor, limit)
+	if err != nil {
+		return page, err
+	}
+	err = s.inCollaboration(ctx, actor, org, id, false, func(m issueMutation, issue sqlcdb.Issue, _ Project) error {
+		if parent != nil {
+			if _, err := m.q.GetIssueComment(ctx, sqlcdb.GetIssueCommentParams{OrgID: org, IssueID: id, ID: *parent}); err != nil {
+				return missingIssue(err)
+			}
+		}
+		rows, err := m.q.ListIssueComments(ctx, sqlcdb.ListIssueCommentsParams{OrgID: org, IssueID: id, ParentID: parent, AfterID: after, PageSize: limit + 1})
+		if err != nil {
+			return err
+		}
+		if len(rows) > int(limit) {
+			rows = rows[:limit]
+			page.NextCursor = encodeCursor(rows[limit-1].ID)
+		}
+		for _, row := range rows {
+			value, err := m.commentValue(ctx, issue, row)
+			if err != nil {
+				return err
+			}
+			page.Items = append(page.Items, value)
+		}
+		return nil
+	})
+	return page, err
+}
+
+func (s *Service) CreateIssueComment(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, key string, input api.CommentCreate) (api.IssueComment, error) {
+	var value api.IssueComment
+	digest, err := issueRequestDigest(key, struct {
+		Issue uuid.UUID
+		Tag   *string
+		Input api.CommentCreate
+	}{id, tag, input})
+	if err != nil {
+		return value, err
+	}
+	err = s.inCollaboration(ctx, actor, org, id, true, func(m issueMutation, issue sqlcdb.Issue, project Project) error {
+		if !project.Policy.CanComment() {
+			return ErrForbidden
+		}
+		const operation = "comment.created"
+		receipt, err := m.collaborationReceipt(ctx, id, operation, key, digest)
+		if err != nil {
+			return err
+		}
+		if receipt != nil {
+			row, err := m.q.GetIssueComment(ctx, sqlcdb.GetIssueCommentParams{OrgID: org, IssueID: id, ID: receipt.ResourceID})
+			if err != nil {
+				return missingIssue(err)
+			}
+			if row.Version != receipt.Version {
+				return ErrIssueIdempotency
+			}
+			value, err = m.commentValue(ctx, issue, row)
+			return err
+		}
+		if err := collabVersion(tag, issue.Version); err != nil {
+			return err
+		}
+		if err := m.validateStatus(ctx, issue, project.ID); err != nil {
+			return err
+		}
+		if input.ParentId != nil {
+			parent, err := m.q.GetIssueComment(ctx, sqlcdb.GetIssueCommentParams{OrgID: org, IssueID: id, ID: *input.ParentId})
+			if err != nil {
+				return missingIssue(err)
+			}
+			if parent.DeletedAt != nil {
+				return ErrNotFound
+			}
+		}
+		if len(input.Body.Content) == 0 {
+			return IssueFieldError{Field: "body", Code: "empty_comment"}
+		}
+		doc, mentions, err := m.prepareDocument(ctx, issue, input.Body, "body")
+		if err != nil {
+			return err
+		}
+		row, err := m.q.CreateIssueComment(ctx, sqlcdb.CreateIssueCommentParams{OrgID: org, IssueID: id, ParentID: input.ParentId, AuthorID: actor, Body: doc})
+		if err != nil {
+			return err
+		}
+		if err := m.replaceMentions(ctx, id, &row.ID, mentions); err != nil {
+			return err
+		}
+		if err := m.saveCollaborationReceipt(ctx, id, row.ID, row.Version, operation, key, digest); err != nil {
+			return err
+		}
+		if err := m.recordCollaboration(ctx, meta, id, operation, "comment", row.ID, row.Version); err != nil {
+			return err
+		}
+		value, err = m.commentValue(ctx, issue, row)
+		return err
+	})
+	return value, err
+}
+
+func (s *Service) ChangeIssueComment(ctx context.Context, actor, org, id, comment uuid.UUID, meta AuditMeta, tag *string, body *api.RichTextDoc) (api.IssueComment, error) {
+	var value api.IssueComment
+	err := s.inCollaboration(ctx, actor, org, id, true, func(m issueMutation, issue sqlcdb.Issue, project Project) error {
+		row, err := m.q.GetIssueComment(ctx, sqlcdb.GetIssueCommentParams{OrgID: org, IssueID: id, ID: comment})
+		if err != nil {
+			return missingIssue(err)
+		}
+		if row.DeletedAt != nil {
+			return ErrNotFound
+		}
+		if !project.Policy.CanComment() || row.AuthorID != actor && (body != nil || !project.Policy.CanAdminister()) {
+			return ErrForbidden
+		}
+		if err := collabVersion(tag, row.Version); err != nil {
+			return err
+		}
+		if err := m.validateStatus(ctx, issue, project.ID); err != nil {
+			return err
+		}
+		if err := m.q.SaveCommentRevision(ctx, sqlcdb.SaveCommentRevisionParams{OrgID: org, IssueID: id, CommentID: comment, Version: row.Version, Body: row.Body, EditedBy: actor}); err != nil {
+			return err
+		}
+		operation := "comment.deleted"
+		var mentions []uuid.UUID
+		if body == nil {
+			row, err = m.q.DeleteIssueComment(ctx, sqlcdb.DeleteIssueCommentParams{OrgID: org, IssueID: id, ID: comment})
+		} else {
+			operation = "comment.updated"
+			if len(body.Content) == 0 {
+				return IssueFieldError{Field: "body", Code: "empty_comment"}
+			}
+			var doc []byte
+			doc, mentions, err = m.prepareDocument(ctx, issue, *body, "body")
+			if err != nil {
+				return err
+			}
+			row, err = m.q.UpdateIssueComment(ctx, sqlcdb.UpdateIssueCommentParams{OrgID: org, IssueID: id, ID: comment, Body: doc})
+		}
+		if err != nil {
+			return err
+		}
+		if err := m.replaceMentions(ctx, id, &comment, mentions); err != nil {
+			return err
+		}
+		if err := m.recordCollaboration(ctx, meta, id, operation, "comment", comment, row.Version); err != nil {
+			return err
+		}
+		value, err = m.commentValue(ctx, issue, row)
+		return err
+	})
+	return value, err
+}
+
+func (s *Service) ListIssueActivity(ctx context.Context, actor, org, id uuid.UUID, cursor *string, limit int32) (api.IssueActivityPage, error) {
+	page := api.IssueActivityPage{Items: []api.IssueActivity{}}
+	after, err := pageStart(cursor, limit)
+	if err != nil {
+		return page, err
+	}
+	err = s.inCollaboration(ctx, actor, org, id, false, func(m issueMutation, _ sqlcdb.Issue, _ Project) error {
+		rows, err := m.q.ListIssueActivity(ctx, sqlcdb.ListIssueActivityParams{OrgID: org, IssueID: id, AfterID: after, PageSize: limit + 1})
+		if err != nil {
+			return err
+		}
+		if len(rows) > int(limit) {
+			rows = rows[:limit]
+			page.NextCursor = encodeCursor(rows[limit-1].ID)
+		}
+		for _, row := range rows {
+			page.Items = append(page.Items, api.IssueActivity{Id: row.ID, ActorId: row.ActorID, Kind: row.Kind, Version: row.Version, OccurredAt: row.OccurredAt})
+		}
+		return nil
+	})
+	return page, err
+}

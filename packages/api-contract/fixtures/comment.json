@@ -1,0 +1,29 @@
+{
+  "id": "31f95ee0-7503-4393-9e4a-0ab4d6d4ada8",
+  "authorId": "4d452064-1bfe-474a-b285-1ebe1b2e134f",
+  "version": 1,
+  "createdAt": "2026-11-30T20:00:00Z",
+  "updatedAt": "2026-11-30T20:00:00Z",
+  "body": {
+    "type": "doc",
+    "schemaVersion": 1,
+    "content": [
+      {
+        "type": "paragraph",
+        "content": [
+          { "type": "mention", "attrs": { "id": "4d452064-1bfe-474a-b285-1ebe1b2e134f", "label": "Sam" } },
+          { "type": "text", "text": " check " },
+          { "type": "issueRef", "attrs": { "id": "0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11", "key": "ENG-12" } },
+          { "type": "text", "text": " and docs", "marks": [{ "type": "link", "attrs": { "href": "https://example.test/spec" } }] }
+        ]
+      },
+      {
+        "type": "taskList",
+        "content": [
+          { "type": "taskItem", "attrs": { "checked": true }, "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Done" }] }] }
+        ]
+      },
+      { "type": "image", "attrs": { "src": "atlas-attachment:dcdf9d58-e271-4490-917a-1c7540a45c35", "alt": "Preview" } }
+    ]
+  }
+}

@@ -1,4 +1,4 @@
-# Agent handoff — P2-4 versioned workflows (2026-11-30)
+# Agent handoff — P2-5 issue collaboration (2026-11-30)
 
 You are picking up the Atlas build as lead implementation agent. This file tells you where things stand, how to verify it, how the code is organised, and exactly what to do next. It does not replace the spec: `AGENTS.md` and `docs/00`–`12` are authoritative, `docs/STATUS.md` is the evidence ledger, `docs/adr/` records every decision taken so far.
 
@@ -6,7 +6,7 @@ You are picking up the Atlas build as lead implementation agent. This file tells
 1. `AGENTS.md` — operating rules (no fabricated results, no push/sign/publish without operator authorization, ADR for security/schema/contract changes).
 2. This file.
 3. `docs/STATUS.md` — task log with commands and outcomes; G0 evaluation table.
-4. `docs/adr/0001`–`0017` — pins and decisions you must stay consistent with.
+4. `docs/adr/0001`–`0018` — pins and decisions you must stay consistent with.
 5. `docs/10-implementation.md` (Phase 1 table) and `docs/11-acceptance.md` (M01–M20).
 6. For P1-3 specifically: `docs/03-security.md` (role table), `docs/02-domain.md` (entity catalog: organizations, org_memberships, teams, team_memberships, projects, project_grants).
 
@@ -60,6 +60,8 @@ apps/server/
   internal/access/                   pure organization and project permission decisions
   internal/customfield/              typed field and filter validation
   internal/workflow/                 workflow definition and rule tree validation
+  internal/richtext/                 version 1 editor validation and reference rewriting
+  internal/attachment/               private bounded file storage and cleanup jobs
   internal/outbox/                   transactional River writer, dispatcher, and authorized delivery
   internal/tenancy/                  organization and membership services, scoped invitations, tenant audit/outbox writes, bootstrap
   internal/rank/                     fractional rank keys
@@ -109,7 +111,10 @@ Issues support same-project parents and paged direct children. Move and trash en
 ### P2-4 checkpoint
 Project/type bindings can point to published workflow versions. Issue transitions evaluate the typed rules and warnings transactionally. Publishing requires a current preview and explicit mappings for statuses still in use. [ADR 0017](adr/0017-versioned-workflows.md) records the engine, migration, and permission rules. P3-1 must integrate board column mappings into publication preview and application.
 
-Continue with P2-5 comments, shared rich text, attachments, quotas, and activity. Real IdP and live GitHub evidence remain separate G0 items.
+### P2-5 checkpoint
+The issue API supports threaded comments, server-validated editor documents, scoped reference redaction, verified attachment uploads, quotas, and activity. [ADR 0018](adr/0018-issue-collaboration-and-attachments.md) documents the storage and authorization boundaries. Use the authorized document projection and exclude inaccessible references when building search snippets.
+
+Continue with P2-6 authorized search, saved filters, listing, and view ownership. Real IdP and live GitHub evidence remain separate G0 items.
 
 ## 7. Open blockers and operator decisions
 | Item | Blocks | What is needed |

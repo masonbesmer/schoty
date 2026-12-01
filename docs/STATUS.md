@@ -1,12 +1,12 @@
 # Implementation status
 
-P2-4 versioned workflows are implemented and verified. G1 passed on the product checkpoint, including physical Duo sign-in over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub evidence. See `docs/HANDOFF.md` for P2-5.
+P2-5 issue collaboration is implemented and verified. G1 passed on the product checkpoint, including physical Duo sign-in over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub evidence. See `docs/HANDOFF.md` for P2-6.
 
 | Gate | State | Evidence |
 |---|---|---|
 | G0 compatibility | Blocked (partial pass) | See "Gate G0 evaluation" |
 | G1 infrastructure and identity | Passed | Fresh setup, invitation, isolation, generated API, and LAN-only operation verified. Physical Duo password and passkey sign-in passed. See `docs/evidence/g1/`. |
-| G2 issue domain | In progress | Issue lifecycle, typed fields, hierarchy, and versioned workflows passed through P2-4. P2-5 and P2-6 remain. |
+| G2 issue domain | In progress | Issue lifecycle, typed fields, hierarchy, workflows, and collaboration passed through P2-5. P2-6 remains. |
 | G3 web | Not started | — |
 | G4 native iOS | Not started | — |
 | G5 MVP | Not started | — |
@@ -258,3 +258,13 @@ API-level identity is complete: guarded setup, passwords, invites, admin reset, 
 - `make check-generated lint test-unit test-contract test-integration build` exited 0 on Apple Silicon with Go 1.27.4 and PostgreSQL 18. The recursive rule fixture passed in Go, TypeScript, and Swift. The full integration suite included the two-organization permission matrix and outbox regressions.
 - `make compose-smoke` and `make test-e2e` exited 0. Setup survived restart and all six browser auth regressions passed. `ATLAS_AUTH_PORT=18082 make test-ios-product` exited 0 with Xcode 27.2. The iOS 27.2 Duo simulator reported 16 passes, zero failures, and two opt-in hardware skips.
 - P2-5 is next for comments, the full shared rich-text schema, attachments, quotas, and activity. Board mapping checks enter the publication flow with P3-1, and the workflow editor UI follows in P3-3.
+
+
+### P2-5 — comments, rich text, attachments, and activity (2026-11-30, Codex)
+
+- Migration 00012 adds comment threads, revision history, mention indexes, attachment reservations, and issue activity. The server validates version 1 editor documents and rechecks references when reading them. Compose persists verified attachment bytes in the private attachment volume. See [ADR 0018](adr/0018-issue-collaboration-and-attachments.md).
+- `TestIssueCommentsRichTextActivity` passed against PostgreSQL 18. It covered checks, tables, links, mentions and reference redaction, rejected unsafe markup, guest comment access, versioned edits and moderation, tombstones with surviving replies, revisions, and scoped activity.
+- `TestAttachmentQuotaConcurrentAndAuthorizedRetrieval` passed. Exactly one of two simultaneous reservations fit the quota. Tests confirmed checksum validation, a streamed upload larger than the JSON body limit, retry-safe completion, blocked cross-issue and cross-tenant downloads, revocation, forced-download headers on active content, verified inline raster delivery, and cleanup that freed quota.
+- `make check-generated lint test-unit test-contract test-integration build` exited 0 on Apple Silicon with Go 1.27.4 and PostgreSQL 18. The shared comment fixture passed through Go, TypeScript, Swift, and the editor round trip. All 27 editor and bridge tests passed.
+- `make compose-smoke` and `make test-e2e` exited 0. Setup survived a restart, including the attachment storage initialization, and all six browser auth regressions passed. `ATLAS_AUTH_PORT=18082 make test-ios-product` exited 0 with Xcode 27.2. The iOS 27.2 Duo simulator reported 16 passes, zero failures, and two opt-in hardware skips.
+- P2-6 is next for scoped search, saved filters and views. Issue collaboration UI and the live web/iOS editing journey remain assigned to P3-2 and P4-3. Backup and restore must include the attachment volume in P5-3.

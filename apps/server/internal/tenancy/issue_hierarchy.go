@@ -105,7 +105,8 @@ func (s *Service) ListIssueChildren(ctx context.Context, actor, org, id uuid.UUI
 			rows = rows[:limit]
 			page.NextCursor = encodeCursor(rows[limit-1].ID)
 		}
-		page.Items, err = loadIssues(ctx, q, org, rows, map[uuid.UUID]string{project.ID: project.Key})
+		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+		page.Items, err = m.loadIssues(ctx, rows, map[uuid.UUID]string{project.ID: project.Key})
 		return err
 	})
 	return page, err

@@ -27,7 +27,10 @@ COPY --from=web /src/apps/server/internal/web/dist ./internal/web/dist
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/atlas ./cmd/server
 
+RUN mkdir -m 0700 /out/atlas-attachments
+
 FROM ${RUNTIME_IMAGE}
+COPY --from=server --chown=65532:65532 /out/atlas-attachments /var/lib/atlas-attachments
 COPY --from=server /out/atlas /usr/local/bin/atlas
 USER nonroot:nonroot
 EXPOSE 8080

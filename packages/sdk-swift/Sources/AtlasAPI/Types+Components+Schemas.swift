@@ -2433,6 +2433,307 @@ extension Components {
                 case warnings
             }
         }
+        /// - Remark: Generated from `#/components/schemas/CommentCreate`.
+        public struct CommentCreate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/CommentCreate/parentId`.
+            public var parentId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/CommentCreate/body`.
+            public var body: Components.Schemas.RichTextDoc
+            /// Creates a new `CommentCreate`.
+            ///
+            /// - Parameters:
+            ///   - parentId:
+            ///   - body:
+            public init(
+                parentId: Swift.String? = nil,
+                body: Components.Schemas.RichTextDoc
+            ) {
+                self.parentId = parentId
+                self.body = body
+            }
+            public enum CodingKeys: String, CodingKey {
+                case parentId
+                case body
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/CommentUpdate`.
+        public struct CommentUpdate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/CommentUpdate/body`.
+            public var body: Components.Schemas.RichTextDoc
+            /// Creates a new `CommentUpdate`.
+            ///
+            /// - Parameters:
+            ///   - body:
+            public init(body: Components.Schemas.RichTextDoc) {
+                self.body = body
+            }
+            public enum CodingKeys: String, CodingKey {
+                case body
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueComment`.
+        public struct IssueComment: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueComment/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueComment/parentId`.
+            public var parentId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/IssueComment/authorId`.
+            public var authorId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/IssueComment/body`.
+            public var body: Components.Schemas.RichTextDoc?
+            /// - Remark: Generated from `#/components/schemas/IssueComment/version`.
+            public var version: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/IssueComment/createdAt`.
+            public var createdAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/IssueComment/updatedAt`.
+            public var updatedAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/IssueComment/deletedAt`.
+            public var deletedAt: Foundation.Date?
+            /// Creates a new `IssueComment`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - parentId:
+            ///   - authorId:
+            ///   - body:
+            ///   - version:
+            ///   - createdAt:
+            ///   - updatedAt:
+            ///   - deletedAt:
+            public init(
+                id: Swift.String,
+                parentId: Swift.String? = nil,
+                authorId: Swift.String? = nil,
+                body: Components.Schemas.RichTextDoc? = nil,
+                version: Swift.Int64,
+                createdAt: Foundation.Date,
+                updatedAt: Foundation.Date,
+                deletedAt: Foundation.Date? = nil
+            ) {
+                self.id = id
+                self.parentId = parentId
+                self.authorId = authorId
+                self.body = body
+                self.version = version
+                self.createdAt = createdAt
+                self.updatedAt = updatedAt
+                self.deletedAt = deletedAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case parentId
+                case authorId
+                case body
+                case version
+                case createdAt
+                case updatedAt
+                case deletedAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/CommentPage`.
+        public struct CommentPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/CommentPage/items`.
+            public var items: [Components.Schemas.IssueComment]
+            /// - Remark: Generated from `#/components/schemas/CommentPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `CommentPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.IssueComment],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueActivity`.
+        public struct IssueActivity: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueActivity/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueActivity/actorId`.
+            public var actorId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueActivity/kind`.
+            public var kind: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueActivity/version`.
+            public var version: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/IssueActivity/occurredAt`.
+            public var occurredAt: Foundation.Date
+            /// Creates a new `IssueActivity`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - actorId:
+            ///   - kind:
+            ///   - version:
+            ///   - occurredAt:
+            public init(
+                id: Swift.String,
+                actorId: Swift.String,
+                kind: Swift.String,
+                version: Swift.Int64,
+                occurredAt: Foundation.Date
+            ) {
+                self.id = id
+                self.actorId = actorId
+                self.kind = kind
+                self.version = version
+                self.occurredAt = occurredAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case actorId
+                case kind
+                case version
+                case occurredAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueActivityPage`.
+        public struct IssueActivityPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueActivityPage/items`.
+            public var items: [Components.Schemas.IssueActivity]
+            /// - Remark: Generated from `#/components/schemas/IssueActivityPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `IssueActivityPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.IssueActivity],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AttachmentInitiate`.
+        public struct AttachmentInitiate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AttachmentInitiate/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AttachmentInitiate/byteSize`.
+            public var byteSize: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/AttachmentInitiate/sha256`.
+            public var sha256: Swift.String
+            /// Creates a new `AttachmentInitiate`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - byteSize:
+            ///   - sha256:
+            public init(
+                name: Swift.String,
+                byteSize: Swift.Int64,
+                sha256: Swift.String
+            ) {
+                self.name = name
+                self.byteSize = byteSize
+                self.sha256 = sha256
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case byteSize
+                case sha256
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueAttachment`.
+        public struct IssueAttachment: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueAttachment/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueAttachment/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueAttachment/byteSize`.
+            public var byteSize: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/IssueAttachment/sha256`.
+            public var sha256: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueAttachment/mediaType`.
+            public var mediaType: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/IssueAttachment/state`.
+            @frozen public enum StatePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case pending = "pending"
+                case staged = "staged"
+                case ready = "ready"
+            }
+            /// - Remark: Generated from `#/components/schemas/IssueAttachment/state`.
+            public var state: Components.Schemas.IssueAttachment.StatePayload
+            /// - Remark: Generated from `#/components/schemas/IssueAttachment/version`.
+            public var version: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/IssueAttachment/createdAt`.
+            public var createdAt: Foundation.Date
+            /// Creates a new `IssueAttachment`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - name:
+            ///   - byteSize:
+            ///   - sha256:
+            ///   - mediaType:
+            ///   - state:
+            ///   - version:
+            ///   - createdAt:
+            public init(
+                id: Swift.String,
+                name: Swift.String,
+                byteSize: Swift.Int64,
+                sha256: Swift.String,
+                mediaType: Swift.String? = nil,
+                state: Components.Schemas.IssueAttachment.StatePayload,
+                version: Swift.Int64,
+                createdAt: Foundation.Date
+            ) {
+                self.id = id
+                self.name = name
+                self.byteSize = byteSize
+                self.sha256 = sha256
+                self.mediaType = mediaType
+                self.state = state
+                self.version = version
+                self.createdAt = createdAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case byteSize
+                case sha256
+                case mediaType
+                case state
+                case version
+                case createdAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AttachmentPage`.
+        public struct AttachmentPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AttachmentPage/items`.
+            public var items: [Components.Schemas.IssueAttachment]
+            /// - Remark: Generated from `#/components/schemas/AttachmentPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `AttachmentPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.IssueAttachment],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/FieldKind`.
         @frozen public enum FieldKind: String, Codable, Hashable, Sendable, CaseIterable {
             case shortText = "short-text"

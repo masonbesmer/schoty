@@ -65,6 +65,18 @@ extension Components {
         public typealias WorkflowID = Swift.String
         /// - Remark: Generated from `#/components/parameters/WorkflowAfterVersion`.
         public typealias WorkflowAfterVersion = Swift.Int64
+        /// - Remark: Generated from `#/components/parameters/CommentID`.
+        public typealias CommentID = Swift.String
+        /// Return replies to this comment. Omit to list root comments.
+        ///
+        /// - Remark: Generated from `#/components/parameters/CommentParent`.
+        public typealias CommentParent = Swift.String
+        /// - Remark: Generated from `#/components/parameters/AttachmentID`.
+        public typealias AttachmentID = Swift.String
+        /// Render a verified raster image inline. Other types are always downloads.
+        ///
+        /// - Remark: Generated from `#/components/parameters/InlineAttachment`.
+        public typealias InlineAttachment = Swift.Bool
         /// - Remark: Generated from `#/components/parameters/Cursor`.
         public typealias Cursor = Swift.String
         /// - Remark: Generated from `#/components/parameters/Limit`.

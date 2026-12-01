@@ -58,12 +58,16 @@ func (w *Writer) Append(ctx context.Context, tx pgx.Tx, event sqlcdb.AppendTenan
 
 // NewQueue registers a bounded worker using the existing app role. River owns
 // retries, abandoned-job rescue, and job retention.
-func NewQueue(pool *pgxpool.Pool, log *slog.Logger) (*river.Client[pgx.Tx], error) {
+func NewQueue(pool *pgxpool.Pool, log *slog.Logger, register ...func(*river.Workers, map[string]river.QueueConfig)) (*river.Client[pgx.Tx], error) {
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &dispatchWorker{pool: pool})
+	queues := map[string]river.QueueConfig{dispatchQueue: {MaxWorkers: 2}}
+	for _, hook := range register {
+		hook(workers, queues)
+	}
 	return river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Logger: log, JobTimeout: 10 * time.Second, Workers: workers,
-		Queues: map[string]river.QueueConfig{dispatchQueue: {MaxWorkers: 2}},
+		Queues: queues,
 	})
 }
 

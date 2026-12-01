@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"atlas/internal/api"
+	"atlas/internal/attachment"
 	"atlas/internal/db"
 	"atlas/internal/identity"
 	"atlas/internal/tenancy"
@@ -36,6 +37,7 @@ type Deps struct {
 	Web          fs.FS // built web app (index.html at root); nil if not built
 	Identity     *identity.Service
 	Sec          Security
+	Attachments  *attachment.Store
 	OIDCName     string // provider display name for the login page
 }
 
@@ -52,7 +54,7 @@ func New(d Deps) http.Handler {
 	r := chi.NewRouter()
 	r.Use(requestID, recoverer(d.Log), accessLog(d.Log, reqs), authenticate(d.Sec, d.Identity))
 
-	strict := api.NewStrictHandlerWithOptions(&handlers{Deps: d, tenancy: tenancy.New(d.Pool)}, nil, api.StrictHTTPServerOptions{
+	strict := api.NewStrictHandlerWithOptions(&handlers{Deps: d, tenancy: tenancy.NewWithAttachments(d.Pool, d.Attachments)}, nil, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: requestProblem,
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			d.Log.Error("handler error", "err", err, "request_id", RequestID(r.Context()))
@@ -96,6 +98,14 @@ func requestProblem(w http.ResponseWriter, r *http.Request, err error) {
 func limitJSONBody(next http.Handler) http.Handler {
 	const maxBodyBytes = 1 << 20
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut && chi.RouteContext(r.Context()).RoutePattern() == "/api/v1/orgs/{org}/issues/{issue}/attachments/{attachment}/content" {
+			if r.Header.Get("Content-Type") != "application/octet-stream" {
+				problem(w, r, http.StatusUnsupportedMediaType, "unsupported_media_type", "Use application/octet-stream.")
+				return
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
 		if r.ContentLength > maxBodyBytes {
 			requestProblem(w, r, &http.MaxBytesError{Limit: maxBodyBytes})
 			return
@@ -122,9 +132,9 @@ func (h *handlers) GetReadiness(ctx context.Context, _ api.GetReadinessRequestOb
 	dbOK := h.Pool.Ping(ctx) == nil
 	v, err := db.SchemaVersion(ctx, h.Pool)
 	migOK := dbOK && err == nil && v == db.LatestVersion()
-	body := api.Readiness{Status: api.Ready, Checks: []api.ReadinessCheck{{Name: api.Database, Ok: dbOK}, {Name: api.Migrations, Ok: migOK}}}
+	body := api.Readiness{Status: api.ReadinessStatusReady, Checks: []api.ReadinessCheck{{Name: api.Database, Ok: dbOK}, {Name: api.Migrations, Ok: migOK}}}
 	if !dbOK || !migOK {
-		body.Status = api.NotReady
+		body.Status = api.ReadinessStatusNotReady
 		return api.GetReadiness503JSONResponse(body), nil
 	}
 	return api.GetReadiness200JSONResponse(body), nil

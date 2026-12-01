@@ -60,7 +60,8 @@ func (s *Service) readIssue(ctx context.Context, actor, org, id uuid.UUID, prefi
 		if err != nil {
 			return err
 		}
-		result, err = loadIssue(ctx, q, row, project.Key)
+		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+		result, err = m.loadIssue(ctx, row, project.Key)
 		return err
 	})
 	return result, err
@@ -89,7 +90,8 @@ func (s *Service) ListIssues(ctx context.Context, actor, org uuid.UUID, project 
 			rows = rows[:limit]
 			page.NextCursor = encodeCursor(rows[limit-1].ID)
 		}
-		page.Items, err = loadIssues(ctx, q, org, rows, prefixes)
+		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+		page.Items, err = m.loadIssues(ctx, rows, prefixes)
 		return err
 	})
 	return page, err
@@ -123,15 +125,16 @@ func issueProjects(ctx context.Context, q *tenantTx, actor, org uuid.UUID, polic
 	return ids, prefixes, nil
 }
 
-func loadIssue(ctx context.Context, q *tenantTx, row sqlcdb.Issue, prefix string) (Issue, error) {
-	items, err := loadIssues(ctx, q, row.OrgID, []sqlcdb.Issue{row}, map[uuid.UUID]string{row.ProjectID: prefix})
+func (m issueMutation) loadIssue(ctx context.Context, row sqlcdb.Issue, prefix string) (Issue, error) {
+	items, err := m.loadIssues(ctx, []sqlcdb.Issue{row}, map[uuid.UUID]string{row.ProjectID: prefix})
 	if err != nil {
 		return Issue{}, err
 	}
 	return items[0], nil
 }
 
-func loadIssues(ctx context.Context, q *tenantTx, org uuid.UUID, rows []sqlcdb.Issue, prefixes map[uuid.UUID]string) ([]Issue, error) {
+func (m issueMutation) loadIssues(ctx context.Context, rows []sqlcdb.Issue, prefixes map[uuid.UUID]string) ([]Issue, error) {
+	q, org := m.q, m.org
 	items := make([]Issue, len(rows))
 	if len(rows) == 0 {
 		return items, nil
@@ -140,6 +143,14 @@ func loadIssues(ctx context.Context, q *tenantTx, org uuid.UUID, rows []sqlcdb.I
 	index := make(map[uuid.UUID]int, len(rows))
 	for i, row := range rows {
 		ids[i], index[row.ID] = row.ID, i
+		doc, err := m.readDocument(ctx, row, row.Description)
+		if err != nil {
+			return nil, err
+		}
+		row.Description, err = json.Marshal(doc)
+		if err != nil {
+			return nil, err
+		}
 		items[i] = Issue{Issue: row, Key: prefixes[row.ProjectID] + "-" + strconv.FormatInt(row.Number, 10),
 			AssigneeIDs: []uuid.UUID{}, LabelIDs: []uuid.UUID{}, CustomFields: []api.IssueFieldValue{}}
 	}

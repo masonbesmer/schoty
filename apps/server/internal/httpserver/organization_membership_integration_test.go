@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	"atlas/internal/attachment"
 	"atlas/internal/db/dbtest"
 	"atlas/internal/httpserver"
 	"atlas/internal/identity"
@@ -22,11 +23,16 @@ const orgFixturePassword = "correct horse battery staple"
 
 func bootMembershipServer(t *testing.T) (*dbtest.DB, *client, string, string, string) {
 	t.Helper()
+	return bootMembershipServerWithStorage(t, nil)
+}
+
+func bootMembershipServerWithStorage(t *testing.T, storage *attachment.Store) (*dbtest.DB, *client, string, string, string) {
+	t.Helper()
 	db := dbtest.New(t)
 	ids := identity.New(db.App)
 	base, _ := url.Parse(origin)
 	srv := httptest.NewServer(httpserver.New(httpserver.Deps{Log: slog.New(slog.DiscardHandler), Pool: db.App,
-		Identity: ids, Sec: httpserver.Security{BaseURL: base}}))
+		Identity: ids, Attachments: storage, Sec: httpserver.Security{BaseURL: base}}))
 	t.Cleanup(srv.Close)
 	owner := &client{t: t, srv: srv}
 	setup, err := ids.CreateSetupToken(context.Background())

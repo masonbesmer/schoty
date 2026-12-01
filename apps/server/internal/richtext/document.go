@@ -1,0 +1,286 @@
+// Package richtext validates the version 1 Atlas editor document format.
+package richtext
+
+import (
+	"encoding/json"
+	"errors"
+	"math"
+	"net/url"
+	"slices"
+	"strings"
+	"unicode"
+
+	"atlas/internal/api"
+
+	"github.com/google/uuid"
+)
+
+const attachmentPrefix = "atlas-attachment:"
+
+var ErrDocument = errors.New("invalid rich-text document")
+
+type Reference struct {
+	Kind string
+	ID   uuid.UUID
+}
+
+func Validate(doc api.RichTextDoc) error {
+	if doc.Type != "doc" || doc.SchemaVersion != 1 || doc.Content == nil {
+		return ErrDocument
+	}
+	raw, err := json.Marshal(doc)
+	if err != nil || len(raw) > 1_000_000 {
+		return ErrDocument
+	}
+	budget := 10000
+	for _, node := range doc.Content {
+		if !isBlock(node.Type) || !validNode(node, 1, &budget) {
+			return ErrDocument
+		}
+	}
+	return nil
+}
+
+func isBlock(kind string) bool {
+	return slices.Contains([]string{"paragraph", "heading", "blockquote", "codeBlock", "horizontalRule", "bulletList", "orderedList", "taskList", "table", "image"}, kind)
+}
+func isInline(kind string) bool {
+	return slices.Contains([]string{"text", "hardBreak", "mention", "issueRef"}, kind)
+}
+
+func validNode(node api.RichTextNode, depth int, budget *int) bool {
+	*budget -= 1
+	if depth > 64 || *budget < 0 || !validAttrs(node.Type, node.Attrs) {
+		return false
+	}
+	children := []api.RichTextNode{}
+	if node.Content != nil {
+		children = *node.Content
+	}
+	if node.Type == "text" {
+		if node.Text == nil || *node.Text == "" || strings.ContainsRune(*node.Text, 0) {
+			return false
+		}
+	} else if node.Text != nil {
+		return false
+	}
+	if node.Marks != nil {
+		if !isInline(node.Type) || len(*node.Marks) > 8 {
+			return false
+		}
+		seen := map[string]bool{}
+		for _, mark := range *node.Marks {
+			if !slices.Contains([]string{"link", "bold", "italic", "strike", "underline", "code"}, mark.Type) || seen[mark.Type] || !validAttrs(mark.Type, mark.Attrs) {
+				return false
+			}
+			seen[mark.Type] = true
+		}
+	}
+	if len(children) == 0 {
+		switch node.Type {
+		case "blockquote", "bulletList", "orderedList", "listItem", "taskList", "taskItem", "table", "tableRow", "tableCell", "tableHeader":
+			return false
+		}
+		return true
+	}
+	if (node.Type == "listItem" || node.Type == "taskItem") && children[0].Type != "paragraph" {
+		return false
+	}
+	for _, child := range children {
+		legal := false
+		switch node.Type {
+		case "paragraph", "heading":
+			legal = isInline(child.Type)
+		case "codeBlock":
+			legal = child.Type == "text" && (child.Marks == nil || len(*child.Marks) == 0)
+		case "blockquote", "listItem", "taskItem", "tableCell", "tableHeader":
+			legal = isBlock(child.Type)
+		case "bulletList", "orderedList":
+			legal = child.Type == "listItem"
+		case "taskList":
+			legal = child.Type == "taskItem"
+		case "table":
+			legal = child.Type == "tableRow"
+		case "tableRow":
+			legal = child.Type == "tableCell" || child.Type == "tableHeader"
+		}
+		if !legal || !validNode(child, depth+1, budget) {
+			return false
+		}
+	}
+	return true
+}
+
+func validAttrs(kind string, raw *map[string]any) bool {
+	attrs := map[string]any{}
+	if raw != nil {
+		attrs = *raw
+	}
+	for key, value := range attrs {
+		// The editor omits default nulls, but older clients sometimes preserve them.
+		if value == nil && (kind != "link" || key != "href") && (kind != "image" || key != "src") {
+			continue
+		}
+		valid := false
+		switch kind {
+		case "heading":
+			valid = key == "level" && integer(value, 1, 6)
+		case "orderedList":
+			valid = key == "start" && integer(value, 1, 1_000_000) || key == "type" && enum(value, "1", "A", "a", "I", "i")
+		case "codeBlock":
+			valid = key == "language" && safeText(value, 40)
+		case "taskItem":
+			_, valid = value.(bool)
+			valid = valid && key == "checked"
+		case "tableCell", "tableHeader":
+			switch key {
+			case "colspan", "rowspan":
+				valid = integer(value, 1, 100)
+			case "colwidth":
+				widths, ok := value.([]any)
+				valid = ok && len(widths) <= 100
+				for _, v := range widths {
+					valid = valid && integer(v, 0, 4096)
+				}
+			}
+		case "mention":
+			valid = key == "id" && idValid(value) || key == "label" && safeText(value, 200) || key == "mentionSuggestionChar" && enum(value, "@")
+		case "issueRef":
+			valid = key == "id" && idValid(value) || key == "key" && safeText(value, 64)
+		case "image":
+			switch key {
+			case "src":
+				src, ok := value.(string)
+				valid = ok && (strings.HasPrefix(src, attachmentPrefix) && idValid(strings.TrimPrefix(src, attachmentPrefix)) || urlAllowed(src, true))
+			case "alt", "title":
+				valid = safeText(value, 500)
+			case "width", "height":
+				valid = integer(value, 1, 4096)
+			}
+		case "link":
+			switch key {
+			case "href":
+				href, ok := value.(string)
+				valid = ok && urlAllowed(href, false)
+			case "target":
+				valid = enum(value, "_blank", "_self")
+			case "rel":
+				rel, ok := value.(string)
+				valid = ok && len(rel) <= 128
+				for _, token := range strings.Fields(rel) {
+					valid = valid && slices.Contains([]string{"noopener", "noreferrer", "nofollow", "ugc"}, token)
+				}
+			case "title":
+				valid = safeText(value, 500)
+			}
+		}
+		if !valid {
+			return false
+		}
+	}
+	switch kind {
+	case "mention", "issueRef":
+		return idValid(attrs["id"])
+	case "image":
+		return attrs["src"] != nil
+	case "link":
+		return attrs["href"] != nil
+	}
+	return true
+}
+
+func integer(value any, min, max float64) bool {
+	n, ok := value.(float64)
+	return ok && n >= min && n <= max && n == math.Trunc(n)
+}
+
+func enum(value any, choices ...string) bool {
+	v, ok := value.(string)
+	return ok && slices.Contains(choices, v)
+}
+
+func safeText(value any, max int) bool {
+	text, ok := value.(string)
+	return ok && len(text) <= max && !strings.ContainsRune(text, 0)
+}
+
+func idValid(value any) bool {
+	text, ok := value.(string)
+	if !ok {
+		return false
+	}
+	id, err := uuid.Parse(text)
+	return err == nil && id != uuid.Nil && id.String() == text
+}
+
+func urlAllowed(raw string, image bool) bool {
+	if raw == "" || len(raw) > 2048 || strings.IndexFunc(raw, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0 || strings.Contains(raw, "\\") {
+		return false
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.User != nil {
+		return false
+	}
+	if !image && parsed.Scheme == "mailto" {
+		return parsed.Opaque != "" && !strings.Contains(strings.ToLower(raw), "%0a") && !strings.Contains(strings.ToLower(raw), "%0d")
+	}
+	return (parsed.Scheme == "https" || !image && parsed.Scheme == "http") && parsed.Hostname() != ""
+}
+
+// Rewrite projects reference labels from current authorization. At read time
+// an unavailable reference becomes neutral editor content.
+func Rewrite(doc *api.RichTextDoc, resolve func(Reference) (string, bool, error)) error {
+	var walk func(*api.RichTextNode) error
+	walk = func(node *api.RichTextNode) error {
+		if node.Attrs != nil {
+			attrs := *node.Attrs
+			var raw string
+			switch node.Type {
+			case "mention", "issueRef":
+				raw, _ = attrs["id"].(string)
+			case "image":
+				src, _ := attrs["src"].(string)
+				if strings.HasPrefix(src, attachmentPrefix) {
+					raw = strings.TrimPrefix(src, attachmentPrefix)
+				}
+			}
+			if raw != "" {
+				id, err := uuid.Parse(raw)
+				if err != nil {
+					return ErrDocument
+				}
+				label, visible, err := resolve(Reference{node.Type, id})
+				if err != nil {
+					return err
+				}
+				if !visible {
+					text := "Unavailable reference"
+					replacement := api.RichTextNode{Type: "text", Text: &text}
+					if node.Type == "image" {
+						*node = api.RichTextNode{Type: "paragraph", Content: &[]api.RichTextNode{replacement}}
+					} else {
+						*node = replacement
+					}
+				} else if node.Type == "mention" {
+					attrs["label"] = label
+				} else if node.Type == "issueRef" {
+					attrs["key"] = label
+				}
+			}
+		}
+		if node.Content != nil {
+			for i := range *node.Content {
+				if err := walk(&(*node.Content)[i]); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	for i := range doc.Content {
+		if err := walk(&doc.Content[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}

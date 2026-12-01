@@ -115,7 +115,7 @@ func TestIssueLifecycleMoveAliasAndTrash(t *testing.T) {
 	issueResponse(t, sourceUser, 413, "PATCH", resource,
 		`{"title":"`+strings.Repeat("a", 1<<20)+`"}`, orgPrecondition(`"1"`))
 	issueRequest(t, sourceUser, 422, "PATCH", resource, map[string]any{
-		"description": json.RawMessage(`{"type":"doc","schemaVersion":1,"content":[{"type":"image","attrs":{"src":"https://example.test/image"}}]}`),
+		"description": json.RawMessage(`{"type":"doc","schemaVersion":1,"content":[{"type":"image","attrs":{"src":"javascript:alert(1)"}}]}`),
 	}, `"1"`, "")
 	updated, _ := issueRequest(t, sourceUser, 200, "PATCH", resource, map[string]any{
 		"title": "Revised", "dueDate": map[string]any{"value": nil}, "startDate": map[string]any{}, "status": "done",

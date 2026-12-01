@@ -60,3 +60,10 @@ func TestWorkflowFixtureRoundTrip(t *testing.T) {
 		t.Fatal("missing workflow draft validator")
 	}
 }
+
+func TestCommentFixtureRoundTrip(t *testing.T) {
+	comment := roundTrip[IssueComment](t, "comment.json")
+	if comment.Body == nil || len(comment.Body.Content) != 3 {
+		t.Fatal("missing shared comment body")
+	}
+}
