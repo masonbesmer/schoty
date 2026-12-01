@@ -2,11 +2,13 @@ package tenancy
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"regexp"
 	"strconv"
 
 	"atlas/internal/access"
+	"atlas/internal/api"
 	"atlas/internal/db/sqlcdb"
 
 	"github.com/google/uuid"
@@ -15,9 +17,10 @@ import (
 
 type Issue struct {
 	sqlcdb.Issue
-	Key         string
-	AssigneeIDs []uuid.UUID
-	LabelIDs    []uuid.UUID
+	Key          string
+	AssigneeIDs  []uuid.UUID
+	LabelIDs     []uuid.UUID
+	CustomFields []api.IssueFieldValue
 }
 
 type IssuePage struct {
@@ -70,7 +73,7 @@ func (s *Service) readIssue(ctx context.Context, actor, org, id uuid.UUID, prefi
 	return result, err
 }
 
-func (s *Service) ListIssues(ctx context.Context, actor, org uuid.UUID, project *uuid.UUID, trashed bool, cursor *string, limit int32) (IssuePage, error) {
+func (s *Service) ListIssues(ctx context.Context, actor, org uuid.UUID, project *uuid.UUID, trashed bool, cursor *string, limit int32, filter IssueFieldFilter) (IssuePage, error) {
 	after, err := pageStart(cursor, limit)
 	if err != nil {
 		return IssuePage{}, err
@@ -81,7 +84,11 @@ func (s *Service) ListIssues(ctx context.Context, actor, org uuid.UUID, project 
 		if err != nil || len(ids) == 0 {
 			return err
 		}
-		rows, err := q.ListIssues(ctx, sqlcdb.ListIssuesParams{OrgID: org, ProjectIds: ids, Trashed: trashed, AfterID: after, PageSize: limit + 1})
+		params := sqlcdb.ListIssuesParams{OrgID: org, ProjectIds: ids, Trashed: trashed, AfterID: after, PageSize: limit + 1}
+		if err := prepareIssueFieldFilter(ctx, q, org, project, filter, &params); err != nil {
+			return err
+		}
+		rows, err := q.ListIssues(ctx, params)
 		if err != nil {
 			return err
 		}
@@ -141,7 +148,7 @@ func loadIssues(ctx context.Context, q *tenantTx, org uuid.UUID, rows []sqlcdb.I
 	for i, row := range rows {
 		ids[i], index[row.ID] = row.ID, i
 		items[i] = Issue{Issue: row, Key: prefixes[row.ProjectID] + "-" + strconv.FormatInt(row.Number, 10),
-			AssigneeIDs: []uuid.UUID{}, LabelIDs: []uuid.UUID{}}
+			AssigneeIDs: []uuid.UUID{}, LabelIDs: []uuid.UUID{}, CustomFields: []api.IssueFieldValue{}}
 	}
 	assignees, err := q.ListIssueAssignments(ctx, sqlcdb.ListIssueAssignmentsParams{OrgID: org, IssueIds: ids})
 	if err != nil {
@@ -158,6 +165,21 @@ func loadIssues(ctx context.Context, q *tenantTx, org uuid.UUID, rows []sqlcdb.I
 	for _, row := range labels {
 		i := index[row.IssueID]
 		items[i].LabelIDs = append(items[i].LabelIDs, row.LabelID)
+	}
+	values, err := q.ListVisibleIssueFieldValues(ctx, sqlcdb.ListVisibleIssueFieldValuesParams{OrgID: org, IssueIds: ids})
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range values {
+		if row.Value == nil {
+			continue
+		}
+		var value api.FieldValue
+		if err := json.Unmarshal(row.Value, &value); err != nil {
+			return nil, err
+		}
+		i := index[row.IssueID]
+		items[i].CustomFields = append(items[i].CustomFields, api.IssueFieldValue{FieldId: row.FieldID, Value: &value})
 	}
 	return items, nil
 }

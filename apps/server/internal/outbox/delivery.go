@@ -126,6 +126,10 @@ func canDeliver(ctx context.Context, q *sqlcdb.Queries, org, user uuid.UUID, cur
 	switch event.Type {
 	case "organization.created", "organization.updated":
 		return event.ResourceType == "organization" && event.ResourceID == org, nil
+	case "issue_type.created", "issue_type.updated":
+		return event.ResourceType == "organization" && event.ResourceID == org && current.CanRead(), nil
+	case "field.created", "field.updated":
+		return event.ResourceType == "field" && current.CanManage(), nil
 	case "organization.member_added", "organization.member_removed", "organization.member_role_changed":
 		return event.ResourceType == "organization_membership" && current.CanManage(), nil
 	case "organization.invite_created", "organization.invite_revoked", "organization.invite_redeemed":

@@ -51,6 +51,29 @@ type BoardRank struct {
 	Rank    string
 }
 
+type CustomFieldDef struct {
+	OrgID      uuid.UUID
+	ID         uuid.UUID
+	Kind       string
+	Definition []byte
+	Version    int64
+}
+
+type CustomFieldOption struct {
+	OrgID    uuid.UUID
+	FieldID  uuid.UUID
+	OptionID uuid.UUID
+}
+
+type FieldBinding struct {
+	OrgID        uuid.UUID
+	ProjectID    uuid.UUID
+	TypeKey      string
+	FieldID      uuid.UUID
+	Required     bool
+	DefaultValue []byte
+}
+
 type InstanceSetting struct {
 	Singleton        bool
 	SetupCompletedAt *time.Time
@@ -100,6 +123,28 @@ type IssueAssignee struct {
 	OrgID   uuid.UUID
 	IssueID uuid.UUID
 	UserID  uuid.UUID
+}
+
+type IssueFieldOptionValue struct {
+	OrgID    uuid.UUID
+	IssueID  uuid.UUID
+	FieldID  uuid.UUID
+	OptionID uuid.UUID
+}
+
+type IssueFieldUserValue struct {
+	OrgID   uuid.UUID
+	IssueID uuid.UUID
+	FieldID uuid.UUID
+	UserID  uuid.UUID
+}
+
+type IssueFieldValue struct {
+	OrgID   uuid.UUID
+	IssueID uuid.UUID
+	FieldID uuid.UUID
+	Kind    string
+	Value   []byte
 }
 
 type IssueLabel struct {
@@ -163,6 +208,14 @@ type OrgInvite struct {
 	RedeemedAt      *time.Time
 	RedeemedUserID  *uuid.UUID
 	RevokedAt       *time.Time
+}
+
+type OrgIssueType struct {
+	OrgID   uuid.UUID
+	Key     string
+	Name    string
+	Icon    string
+	Version int64
 }
 
 type OrgMembership struct {
@@ -256,6 +309,7 @@ type ProjectTypeConfig struct {
 	ProjectID     uuid.UUID
 	TypeKey       string
 	InitialStatus string
+	Active        bool
 }
 
 type RecoveryCode struct {

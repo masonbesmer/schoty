@@ -980,6 +980,9 @@ paths:
         - { $ref: "#/components/parameters/Limit" }
         - { $ref: "#/components/parameters/IssueProjectFilter" }
         - { $ref: "#/components/parameters/TrashedIssues" }
+        - { $ref: "#/components/parameters/IssueFieldFilterID" }
+        - { $ref: "#/components/parameters/IssueFieldFilterOperator" }
+        - { $ref: "#/components/parameters/IssueFieldFilterValue" }
       responses:
         "200":
           description: Operation completed.
@@ -1147,6 +1150,191 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IssueLabel" }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/fields:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      operationId: listFieldDefinitions
+      tags: [issue-configuration]
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FieldDefinitionPage" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createFieldDefinition
+      tags: [issue-configuration]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FieldDefinitionInput" }
+      responses:
+        "201":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FieldDefinition" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/fields/{field}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/FieldID" }
+    get:
+      operationId: getFieldDefinition
+      tags: [issue-configuration]
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FieldDefinition" }
+        default: { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: updateFieldDefinition
+      tags: [issue-configuration]
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FieldDefinitionUpdate" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FieldDefinition" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/fields/{field}/preview:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/FieldID" }
+    post:
+      operationId: previewFieldMigration
+      tags: [issue-configuration]
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FieldDefinitionInput" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FieldMigrationPreview" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issue-types:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      operationId: listIssueTypes
+      tags: [issue-configuration]
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueTypePage" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createIssueType
+      tags: [issue-configuration]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IssueTypeCreate" }
+      responses:
+        "201":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueTypeDefinition" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issue-types/{typeId}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueTypeID" }
+    put:
+      operationId: updateIssueType
+      tags: [issue-configuration]
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IssueTypeSettings" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueTypeDefinition" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/issue-types:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+    get:
+      operationId: getProjectIssueTypes
+      tags: [issue-configuration]
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProjectIssueTypes" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/issue-types/{typeId}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/IssueTypeID" }
+    put:
+      operationId: setProjectIssueType
+      tags: [issue-configuration]
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProjectIssueTypeInput" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProjectIssueType" }
+        default: { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     sessionCookie:
@@ -1214,6 +1402,29 @@ components:
       required: true
       description: Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
       schema: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9._-]+$' }
+    FieldID:
+      name: field
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    IssueTypeID:
+      name: typeId
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/IssueType" }
+    IssueFieldFilterID:
+      name: fieldId
+      in: query
+      schema: { type: string, format: uuid }
+    IssueFieldFilterOperator:
+      name: fieldOperator
+      in: query
+      schema: { type: string, enum: [eq, contains, lt, lte, gt, gte] }
+    IssueFieldFilterValue:
+      name: fieldValue
+      in: query
+      description: Scalar value encoded as text. Select and user filters accept one UUID. Supply all three field filter parameters and projectId.
+      schema: { type: string, maxLength: 4096 }
     Cursor:
       name: cursor
       in: query
@@ -1713,13 +1924,182 @@ components:
     Priority:
       type: string
       enum: [none, urgent, high, medium, low]
+    FieldKind:
+      type: string
+      enum: [short-text, long-text, integer, decimal, boolean, date, datetime, single-select, multi-select, user, multi-user, url]
+    FieldValue:
+      description: Supply exactly one property for the configured kind. Decimal values are exact base-10 strings. Select and user values use IDs, with one ID for single-value fields.
+      type: object
+      properties:
+        text: { type: string }
+        integer: { type: integer, format: int64 }
+        decimal: { type: string }
+        boolean: { type: boolean }
+        date: { type: string, format: date }
+        dateTime: { type: string, format: date-time }
+        ids: { $ref: "#/components/schemas/IssueReferenceIDs" }
+    IssueFieldValue:
+      type: object
+      required: [fieldId]
+      properties:
+        fieldId: { type: string, format: uuid }
+        value: { $ref: "#/components/schemas/FieldValue" }
+      description: Omit value to clear the field. Omitted fields remain unchanged on update and move.
+    IssueFieldValues:
+      type: array
+      maxItems: 50
+      items: { $ref: "#/components/schemas/IssueFieldValue" }
+    FieldOption:
+      type: object
+      required: [id, name, active]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        active: { type: boolean }
+    FieldDefinitionInput:
+      type: object
+      required: [name, kind, active]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        kind: { $ref: "#/components/schemas/FieldKind" }
+        active: { type: boolean }
+        maxLength: { type: integer, format: int32, minimum: 1, maximum: 16000 }
+        minimum: { type: string }
+        maximum: { type: string }
+        options:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/FieldOption" }
+    FieldDefinition:
+      type: object
+      required: [id, version, definition]
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: integer, format: int64 }
+        definition: { $ref: "#/components/schemas/FieldDefinitionInput" }
+    FieldDefinitionPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/FieldDefinition" }
+        nextCursor: { type: string }
+    FieldMigrationMapping:
+      type: object
+      required: [issueId]
+      properties:
+        issueId: { type: string, format: uuid }
+        value: { $ref: "#/components/schemas/FieldValue" }
+      description: Supply a replacement value or explicitly clear the issue value by omitting value.
+    FieldDefaultMapping:
+      type: object
+      required: [projectId, type]
+      description: Supply a replacement default or omit value to clear the default explicitly.
+      properties:
+        projectId: { type: string, format: uuid }
+        type: { $ref: "#/components/schemas/IssueType" }
+        value: { $ref: "#/components/schemas/FieldValue" }
+    FieldDefinitionUpdate:
+      type: object
+      required: [definition]
+      properties:
+        definition: { $ref: "#/components/schemas/FieldDefinitionInput" }
+        previewToken: { type: string }
+        mappings:
+          type: array
+          items: { $ref: "#/components/schemas/FieldMigrationMapping" }
+        defaultMappings:
+          type: array
+          items: { $ref: "#/components/schemas/FieldDefaultMapping" }
+    FieldMigrationPreview:
+      type: object
+      required: [previewToken, issueIds, incompatibleDefaults]
+      properties:
+        previewToken: { type: string }
+        issueIds:
+          type: array
+          items: { type: string, format: uuid }
+        incompatibleDefaults:
+          type: array
+          items: { $ref: "#/components/schemas/FieldBindingLocation" }
+    FieldBindingLocation:
+      type: object
+      required: [projectId, type]
+      properties:
+        projectId: { type: string, format: uuid }
+        type: { $ref: "#/components/schemas/IssueType" }
+    FieldBindingInput:
+      type: object
+      required: [fieldId, required]
+      properties:
+        fieldId: { type: string, format: uuid }
+        required: { type: boolean }
+        default: { $ref: "#/components/schemas/FieldValue" }
+    ProjectIssueTypeInput:
+      type: object
+      required: [active, fields]
+      properties:
+        active: { type: boolean }
+        fields:
+          type: array
+          maxItems: 50
+          items: { $ref: "#/components/schemas/FieldBindingInput" }
+      description: Replaces the bindings for this project and type. Removing a binding preserves its stored issue values.
+    ProjectIssueType:
+      type: object
+      required: [type, active, fields, definitions]
+      properties:
+        type: { $ref: "#/components/schemas/IssueTypeDefinition" }
+        active: { type: boolean }
+        fields:
+          type: array
+          items: { $ref: "#/components/schemas/FieldBindingInput" }
+        definitions:
+          type: array
+          items: { $ref: "#/components/schemas/FieldDefinition" }
+    ProjectIssueTypes:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ProjectIssueType" }
+    IssueTypeSettings:
+      type: object
+      required: [name, icon]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        icon: { type: string, pattern: '^[a-z][a-z0-9-]{0,39}$' }
+    IssueTypeCreate:
+      type: object
+      required: [key, settings]
+      properties:
+        key: { $ref: "#/components/schemas/IssueType" }
+        settings: { $ref: "#/components/schemas/IssueTypeSettings" }
+    IssueTypeDefinition:
+      type: object
+      required: [key, settings, version]
+      properties:
+        key: { $ref: "#/components/schemas/IssueType" }
+        settings: { $ref: "#/components/schemas/IssueTypeSettings" }
+        version: { type: integer, format: int64 }
+    IssueTypePage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/IssueTypeDefinition" }
+        nextCursor: { type: string }
     IssueType:
       type: string
-      enum: [task, bug, story, epic]
+      pattern: '^[a-z][a-z0-9-]{0,39}$'
     Issue:
       type: object
       required: [id, projectId, key, number, title, type, status, priority, dueDate, createdAt, updatedAt, version, description, assigneeIds, labelIds]
       properties:
+        customFields: { $ref: "#/components/schemas/IssueFieldValues" }
         id: { type: string, format: uuid }
         projectId: { type: string, format: uuid }
         key: { type: string, examples: ["ENG-12"] }
@@ -1750,6 +2130,7 @@ components:
       type: object
       required: [projectId, title]
       properties:
+        customFields: { $ref: "#/components/schemas/IssueFieldValues" }
         projectId: { type: string, format: uuid }
         title: { type: string, minLength: 1, maxLength: 500 }
         type: { $ref: "#/components/schemas/IssueType" }
@@ -1763,6 +2144,7 @@ components:
       type: object
       required: [projectId]
       properties:
+        customFields: { $ref: "#/components/schemas/IssueFieldValues" }
         projectId: { type: string, format: uuid }
         assigneeIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
         labelIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
@@ -1802,6 +2184,7 @@ components:
         Status and type are controlled by the project binding.
       type: object
       properties:
+        customFields: { $ref: "#/components/schemas/IssueFieldValues" }
         title: { type: string, minLength: 1, maxLength: 500 }
         priority: { $ref: "#/components/schemas/Priority" }
         assigneeIds: { $ref: "#/components/schemas/IssueReferenceIDs" }

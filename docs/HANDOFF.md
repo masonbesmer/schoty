@@ -1,4 +1,4 @@
-# Agent handoff — P2-1 issue foundation (2026-11-30)
+# Agent handoff — P2-2 typed custom fields (2026-11-30)
 
 You are picking up the Atlas build as lead implementation agent. This file tells you where things stand, how to verify it, how the code is organised, and exactly what to do next. It does not replace the spec: `AGENTS.md` and `docs/00`–`12` are authoritative, `docs/STATUS.md` is the evidence ledger, `docs/adr/` records every decision taken so far.
 
@@ -6,7 +6,7 @@ You are picking up the Atlas build as lead implementation agent. This file tells
 1. `AGENTS.md` — operating rules (no fabricated results, no push/sign/publish without operator authorization, ADR for security/schema/contract changes).
 2. This file.
 3. `docs/STATUS.md` — task log with commands and outcomes; G0 evaluation table.
-4. `docs/adr/0001`–`0014` — pins and decisions you must stay consistent with.
+4. `docs/adr/0001`–`0015` — pins and decisions you must stay consistent with.
 5. `docs/10-implementation.md` (Phase 1 table) and `docs/11-acceptance.md` (M01–M20).
 6. For P1-3 specifically: `docs/03-security.md` (role table), `docs/02-domain.md` (entity catalog: organizations, org_memberships, teams, team_memberships, projects, project_grants).
 
@@ -58,6 +58,7 @@ apps/server/
   internal/httpserver/               router, middleware (request id, log, recover, CSRF/Origin, auth), handlers
   internal/identity/                 all account/session/MFA/passkey/native/OIDC logic + audit
   internal/access/                   pure organization and project permission decisions
+  internal/customfield/              typed field and filter validation
   internal/outbox/                   transactional River writer, dispatcher, and authorized delivery
   internal/tenancy/                  organization and membership services, scoped invitations, tenant audit/outbox writes, bootstrap
   internal/rank/                     fractional rank keys
@@ -98,7 +99,10 @@ The browser auth pages and workspace shell use the product API. The iOS account 
 ### P2-1 checkpoint
 The issue API supports quick/full create, UUID and historical-key lookup, authorized pagination, versioned edit, same-org move, trash, and restore. [ADR 0014](adr/0014-issue-foundation.md) records the move, retry, and delivery rules. Extend the issue type bindings in P2-2 and the lifecycle checks in P2-3 and P2-4 as those capabilities arrive.
 
-Continue with P2-2 typed custom fields and project/type bindings. Real IdP and live GitHub evidence remain separate G0 items.
+### P2-2 checkpoint
+Organization issue types and typed custom fields are configurable through the API. Project/type bindings drive field validation, defaults, and project-scoped filters. Use the preview and mapping flow for incompatible field changes. [ADR 0015](adr/0015-typed-custom-fields.md) describes deactivation, historical values, and the transaction boundary.
+
+Continue with P2-3 issue hierarchy, blockers, related edges, and cycle prevention. Real IdP and live GitHub evidence remain separate G0 items.
 
 ## 7. Open blockers and operator decisions
 | Item | Blocks | What is needed |

@@ -36,6 +36,25 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/parameters/IssueIdempotencyKey`.
         public typealias IssueIdempotencyKey = Swift.String
+        /// - Remark: Generated from `#/components/parameters/FieldID`.
+        public typealias FieldID = Swift.String
+        /// - Remark: Generated from `#/components/parameters/IssueTypeID`.
+        public typealias IssueTypeID = Components.Schemas.IssueType
+        /// - Remark: Generated from `#/components/parameters/IssueFieldFilterID`.
+        public typealias IssueFieldFilterID = Swift.String
+        /// - Remark: Generated from `#/components/parameters/IssueFieldFilterOperator`.
+        @frozen public enum IssueFieldFilterOperator: String, Codable, Hashable, Sendable, CaseIterable {
+            case eq = "eq"
+            case contains = "contains"
+            case lt = "lt"
+            case lte = "lte"
+            case gt = "gt"
+            case gte = "gte"
+        }
+        /// Scalar value encoded as text. Select and user filters accept one UUID. Supply all three field filter parameters and projectId.
+        ///
+        /// - Remark: Generated from `#/components/parameters/IssueFieldFilterValue`.
+        public typealias IssueFieldFilterValue = Swift.String
         /// - Remark: Generated from `#/components/parameters/Cursor`.
         public typealias Cursor = Swift.String
         /// - Remark: Generated from `#/components/parameters/Limit`.

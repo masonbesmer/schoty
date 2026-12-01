@@ -914,6 +914,138 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        get: operations["listFieldDefinitions"];
+        put?: never;
+        post: operations["createFieldDefinition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/fields/{field}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                field: components["parameters"]["FieldID"];
+            };
+            cookie?: never;
+        };
+        get: operations["getFieldDefinition"];
+        put: operations["updateFieldDefinition"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/fields/{field}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                field: components["parameters"]["FieldID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewFieldMigration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issue-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        get: operations["listIssueTypes"];
+        put?: never;
+        post: operations["createIssueType"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issue-types/{typeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                typeId: components["parameters"]["IssueTypeID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateIssueType"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/issue-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        get: operations["getProjectIssueTypes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/issue-types/{typeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                typeId: components["parameters"]["IssueTypeID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setProjectIssueType"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1283,8 +1415,124 @@ export interface components {
         /** @enum {string} */
         Priority: "none" | "urgent" | "high" | "medium" | "low";
         /** @enum {string} */
-        IssueType: "task" | "bug" | "story" | "epic";
+        FieldKind: "short-text" | "long-text" | "integer" | "decimal" | "boolean" | "date" | "datetime" | "single-select" | "multi-select" | "user" | "multi-user" | "url";
+        /** @description Supply exactly one property for the configured kind. Decimal values are exact base-10 strings. Select and user values use IDs, with one ID for single-value fields. */
+        FieldValue: {
+            text?: string;
+            /** Format: int64 */
+            integer?: number;
+            decimal?: string;
+            boolean?: boolean;
+            /** Format: date */
+            date?: string;
+            /** Format: date-time */
+            dateTime?: string;
+            ids?: components["schemas"]["IssueReferenceIDs"];
+        };
+        /** @description Omit value to clear the field. Omitted fields remain unchanged on update and move. */
+        IssueFieldValue: {
+            /** Format: uuid */
+            fieldId: string;
+            value?: components["schemas"]["FieldValue"];
+        };
+        IssueFieldValues: components["schemas"]["IssueFieldValue"][];
+        FieldOption: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            active: boolean;
+        };
+        FieldDefinitionInput: {
+            name: string;
+            kind: components["schemas"]["FieldKind"];
+            active: boolean;
+            /** Format: int32 */
+            maxLength?: number;
+            minimum?: string;
+            maximum?: string;
+            options?: components["schemas"]["FieldOption"][];
+        };
+        FieldDefinition: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            version: number;
+            definition: components["schemas"]["FieldDefinitionInput"];
+        };
+        FieldDefinitionPage: {
+            items: components["schemas"]["FieldDefinition"][];
+            nextCursor?: string;
+        };
+        /** @description Supply a replacement value or explicitly clear the issue value by omitting value. */
+        FieldMigrationMapping: {
+            /** Format: uuid */
+            issueId: string;
+            value?: components["schemas"]["FieldValue"];
+        };
+        /** @description Supply a replacement default or omit value to clear the default explicitly. */
+        FieldDefaultMapping: {
+            /** Format: uuid */
+            projectId: string;
+            type: components["schemas"]["IssueType"];
+            value?: components["schemas"]["FieldValue"];
+        };
+        FieldDefinitionUpdate: {
+            definition: components["schemas"]["FieldDefinitionInput"];
+            previewToken?: string;
+            mappings?: components["schemas"]["FieldMigrationMapping"][];
+            defaultMappings?: components["schemas"]["FieldDefaultMapping"][];
+        };
+        FieldMigrationPreview: {
+            previewToken: string;
+            issueIds: string[];
+            incompatibleDefaults: components["schemas"]["FieldBindingLocation"][];
+        };
+        FieldBindingLocation: {
+            /** Format: uuid */
+            projectId: string;
+            type: components["schemas"]["IssueType"];
+        };
+        FieldBindingInput: {
+            /** Format: uuid */
+            fieldId: string;
+            required: boolean;
+            default?: components["schemas"]["FieldValue"];
+        };
+        /** @description Replaces the bindings for this project and type. Removing a binding preserves its stored issue values. */
+        ProjectIssueTypeInput: {
+            active: boolean;
+            fields: components["schemas"]["FieldBindingInput"][];
+        };
+        ProjectIssueType: {
+            type: components["schemas"]["IssueTypeDefinition"];
+            active: boolean;
+            fields: components["schemas"]["FieldBindingInput"][];
+            definitions: components["schemas"]["FieldDefinition"][];
+        };
+        ProjectIssueTypes: {
+            items: components["schemas"]["ProjectIssueType"][];
+        };
+        IssueTypeSettings: {
+            name: string;
+            icon: string;
+        };
+        IssueTypeCreate: {
+            key: components["schemas"]["IssueType"];
+            settings: components["schemas"]["IssueTypeSettings"];
+        };
+        IssueTypeDefinition: {
+            key: components["schemas"]["IssueType"];
+            settings: components["schemas"]["IssueTypeSettings"];
+            /** Format: int64 */
+            version: number;
+        };
+        IssueTypePage: {
+            items: components["schemas"]["IssueTypeDefinition"][];
+            nextCursor?: string;
+        };
+        IssueType: string;
         Issue: {
+            customFields?: components["schemas"]["IssueFieldValues"];
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -1320,6 +1568,7 @@ export interface components {
         IssueReferenceIDs: string[];
         /** @description Quick create defaults to Task, Backlog, and no priority. The description accepts paragraphs, text, and hard breaks. */
         IssueCreate: {
+            customFields?: components["schemas"]["IssueFieldValues"];
             /** Format: uuid */
             projectId: string;
             title: string;
@@ -1334,6 +1583,7 @@ export interface components {
             labelIds?: components["schemas"]["IssueReferenceIDs"];
         };
         IssueMove: {
+            customFields?: components["schemas"]["IssueFieldValues"];
             /** Format: uuid */
             projectId: string;
             assigneeIds?: components["schemas"]["IssueReferenceIDs"];
@@ -1361,6 +1611,7 @@ export interface components {
         };
         /** @description Absent properties are unchanged. Nullable fields use a wrapper so that "set to null" is distinguishable from "absent" in every generated client. Status and type are controlled by the project binding. */
         IssuePatch: {
+            customFields?: components["schemas"]["IssueFieldValues"];
             title?: string;
             priority?: components["schemas"]["Priority"];
             assigneeIds?: components["schemas"]["IssueReferenceIDs"];
@@ -1423,6 +1674,12 @@ export interface components {
         TrashedIssues: boolean;
         /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
         IssueIdempotencyKey: string;
+        FieldID: string;
+        IssueTypeID: components["schemas"]["IssueType"];
+        IssueFieldFilterID: string;
+        IssueFieldFilterOperator: "eq" | "contains" | "lt" | "lte" | "gt" | "gte";
+        /** @description Scalar value encoded as text. Select and user filters accept one UUID. Supply all three field filter parameters and projectId. */
+        IssueFieldFilterValue: string;
         Cursor: string;
         Limit: number;
         /** @description Strong ETag of the version being modified. */
@@ -2957,6 +3214,10 @@ export interface operations {
                 projectId?: components["parameters"]["IssueProjectFilter"];
                 /** @description Lists only trashed issues in projects where the caller can mutate issues. */
                 trashed?: components["parameters"]["TrashedIssues"];
+                fieldId?: components["parameters"]["IssueFieldFilterID"];
+                fieldOperator?: components["parameters"]["IssueFieldFilterOperator"];
+                /** @description Scalar value encoded as text. Select and user filters accept one UUID. Supply all three field filter parameters and projectId. */
+                fieldValue?: components["parameters"]["IssueFieldFilterValue"];
             };
             header?: never;
             path: {
@@ -3232,6 +3493,292 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IssueLabel"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listFieldDefinitions: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldDefinitionPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createFieldDefinition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FieldDefinitionInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldDefinition"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getFieldDefinition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                field: components["parameters"]["FieldID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldDefinition"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateFieldDefinition: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                field: components["parameters"]["FieldID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FieldDefinitionUpdate"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldDefinition"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    previewFieldMigration: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                field: components["parameters"]["FieldID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FieldDefinitionInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldMigrationPreview"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listIssueTypes: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueTypePage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createIssueType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueTypeCreate"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueTypeDefinition"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateIssueType: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                typeId: components["parameters"]["IssueTypeID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueTypeSettings"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueTypeDefinition"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getProjectIssueTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectIssueTypes"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    setProjectIssueType: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                typeId: components["parameters"]["IssueTypeID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectIssueTypeInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectIssueType"];
                 };
             };
             default: components["responses"]["Problem"];

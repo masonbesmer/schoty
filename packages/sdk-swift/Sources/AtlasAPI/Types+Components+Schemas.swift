@@ -1839,15 +1839,588 @@ extension Components {
             case medium = "medium"
             case low = "low"
         }
-        /// - Remark: Generated from `#/components/schemas/IssueType`.
-        @frozen public enum IssueType: String, Codable, Hashable, Sendable, CaseIterable {
-            case task = "task"
-            case bug = "bug"
-            case story = "story"
-            case epic = "epic"
+        /// - Remark: Generated from `#/components/schemas/FieldKind`.
+        @frozen public enum FieldKind: String, Codable, Hashable, Sendable, CaseIterable {
+            case shortText = "short-text"
+            case longText = "long-text"
+            case integer = "integer"
+            case decimal = "decimal"
+            case boolean = "boolean"
+            case date = "date"
+            case datetime = "datetime"
+            case singleSelect = "single-select"
+            case multiSelect = "multi-select"
+            case user = "user"
+            case multiUser = "multi-user"
+            case url = "url"
         }
+        /// Supply exactly one property for the configured kind. Decimal values are exact base-10 strings. Select and user values use IDs, with one ID for single-value fields.
+        ///
+        /// - Remark: Generated from `#/components/schemas/FieldValue`.
+        public struct FieldValue: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FieldValue/text`.
+            public var text: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/FieldValue/integer`.
+            public var integer: Swift.Int64?
+            /// - Remark: Generated from `#/components/schemas/FieldValue/decimal`.
+            public var decimal: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/FieldValue/boolean`.
+            public var boolean: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/FieldValue/date`.
+            public var date: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/FieldValue/dateTime`.
+            public var dateTime: Foundation.Date?
+            /// - Remark: Generated from `#/components/schemas/FieldValue/ids`.
+            public var ids: Components.Schemas.IssueReferenceIDs?
+            /// Creates a new `FieldValue`.
+            ///
+            /// - Parameters:
+            ///   - text:
+            ///   - integer:
+            ///   - decimal:
+            ///   - boolean:
+            ///   - date:
+            ///   - dateTime:
+            ///   - ids:
+            public init(
+                text: Swift.String? = nil,
+                integer: Swift.Int64? = nil,
+                decimal: Swift.String? = nil,
+                boolean: Swift.Bool? = nil,
+                date: Swift.String? = nil,
+                dateTime: Foundation.Date? = nil,
+                ids: Components.Schemas.IssueReferenceIDs? = nil
+            ) {
+                self.text = text
+                self.integer = integer
+                self.decimal = decimal
+                self.boolean = boolean
+                self.date = date
+                self.dateTime = dateTime
+                self.ids = ids
+            }
+            public enum CodingKeys: String, CodingKey {
+                case text
+                case integer
+                case decimal
+                case boolean
+                case date
+                case dateTime
+                case ids
+            }
+        }
+        /// Omit value to clear the field. Omitted fields remain unchanged on update and move.
+        ///
+        /// - Remark: Generated from `#/components/schemas/IssueFieldValue`.
+        public struct IssueFieldValue: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueFieldValue/fieldId`.
+            public var fieldId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueFieldValue/value`.
+            public var value: Components.Schemas.FieldValue?
+            /// Creates a new `IssueFieldValue`.
+            ///
+            /// - Parameters:
+            ///   - fieldId:
+            ///   - value:
+            public init(
+                fieldId: Swift.String,
+                value: Components.Schemas.FieldValue? = nil
+            ) {
+                self.fieldId = fieldId
+                self.value = value
+            }
+            public enum CodingKeys: String, CodingKey {
+                case fieldId
+                case value
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueFieldValues`.
+        public typealias IssueFieldValues = [Components.Schemas.IssueFieldValue]
+        /// - Remark: Generated from `#/components/schemas/FieldOption`.
+        public struct FieldOption: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FieldOption/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/FieldOption/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/FieldOption/active`.
+            public var active: Swift.Bool
+            /// Creates a new `FieldOption`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - name:
+            ///   - active:
+            public init(
+                id: Swift.String,
+                name: Swift.String,
+                active: Swift.Bool
+            ) {
+                self.id = id
+                self.name = name
+                self.active = active
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case active
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/FieldDefinitionInput`.
+        public struct FieldDefinitionInput: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FieldDefinitionInput/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/FieldDefinitionInput/kind`.
+            public var kind: Components.Schemas.FieldKind
+            /// - Remark: Generated from `#/components/schemas/FieldDefinitionInput/active`.
+            public var active: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/FieldDefinitionInput/maxLength`.
+            public var maxLength: Swift.Int32?
+            /// - Remark: Generated from `#/components/schemas/FieldDefinitionInput/minimum`.
+            public var minimum: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/FieldDefinitionInput/maximum`.
+            public var maximum: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/FieldDefinitionInput/options`.
+            public var options: [Components.Schemas.FieldOption]?
+            /// Creates a new `FieldDefinitionInput`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - kind:
+            ///   - active:
+            ///   - maxLength:
+            ///   - minimum:
+            ///   - maximum:
+            ///   - options:
+            public init(
+                name: Swift.String,
+                kind: Components.Schemas.FieldKind,
+                active: Swift.Bool,
+                maxLength: Swift.Int32? = nil,
+                minimum: Swift.String? = nil,
+                maximum: Swift.String? = nil,
+                options: [Components.Schemas.FieldOption]? = nil
+            ) {
+                self.name = name
+                self.kind = kind
+                self.active = active
+                self.maxLength = maxLength
+                self.minimum = minimum
+                self.maximum = maximum
+                self.options = options
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case kind
+                case active
+                case maxLength
+                case minimum
+                case maximum
+                case options
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/FieldDefinition`.
+        public struct FieldDefinition: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FieldDefinition/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/FieldDefinition/version`.
+            public var version: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/FieldDefinition/definition`.
+            public var definition: Components.Schemas.FieldDefinitionInput
+            /// Creates a new `FieldDefinition`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - version:
+            ///   - definition:
+            public init(
+                id: Swift.String,
+                version: Swift.Int64,
+                definition: Components.Schemas.FieldDefinitionInput
+            ) {
+                self.id = id
+                self.version = version
+                self.definition = definition
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case version
+                case definition
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/FieldDefinitionPage`.
+        public struct FieldDefinitionPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FieldDefinitionPage/items`.
+            public var items: [Components.Schemas.FieldDefinition]
+            /// - Remark: Generated from `#/components/schemas/FieldDefinitionPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `FieldDefinitionPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.FieldDefinition],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
+        /// Supply a replacement value or explicitly clear the issue value by omitting value.
+        ///
+        /// - Remark: Generated from `#/components/schemas/FieldMigrationMapping`.
+        public struct FieldMigrationMapping: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FieldMigrationMapping/issueId`.
+            public var issueId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/FieldMigrationMapping/value`.
+            public var value: Components.Schemas.FieldValue?
+            /// Creates a new `FieldMigrationMapping`.
+            ///
+            /// - Parameters:
+            ///   - issueId:
+            ///   - value:
+            public init(
+                issueId: Swift.String,
+                value: Components.Schemas.FieldValue? = nil
+            ) {
+                self.issueId = issueId
+                self.value = value
+            }
+            public enum CodingKeys: String, CodingKey {
+                case issueId
+                case value
+            }
+        }
+        /// Supply a replacement default or omit value to clear the default explicitly.
+        ///
+        /// - Remark: Generated from `#/components/schemas/FieldDefaultMapping`.
+        public struct FieldDefaultMapping: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FieldDefaultMapping/projectId`.
+            public var projectId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/FieldDefaultMapping/type`.
+            public var _type: Components.Schemas.IssueType
+            /// - Remark: Generated from `#/components/schemas/FieldDefaultMapping/value`.
+            public var value: Components.Schemas.FieldValue?
+            /// Creates a new `FieldDefaultMapping`.
+            ///
+            /// - Parameters:
+            ///   - projectId:
+            ///   - _type:
+            ///   - value:
+            public init(
+                projectId: Swift.String,
+                _type: Components.Schemas.IssueType,
+                value: Components.Schemas.FieldValue? = nil
+            ) {
+                self.projectId = projectId
+                self._type = _type
+                self.value = value
+            }
+            public enum CodingKeys: String, CodingKey {
+                case projectId
+                case _type = "type"
+                case value
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/FieldDefinitionUpdate`.
+        public struct FieldDefinitionUpdate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FieldDefinitionUpdate/definition`.
+            public var definition: Components.Schemas.FieldDefinitionInput
+            /// - Remark: Generated from `#/components/schemas/FieldDefinitionUpdate/previewToken`.
+            public var previewToken: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/FieldDefinitionUpdate/mappings`.
+            public var mappings: [Components.Schemas.FieldMigrationMapping]?
+            /// - Remark: Generated from `#/components/schemas/FieldDefinitionUpdate/defaultMappings`.
+            public var defaultMappings: [Components.Schemas.FieldDefaultMapping]?
+            /// Creates a new `FieldDefinitionUpdate`.
+            ///
+            /// - Parameters:
+            ///   - definition:
+            ///   - previewToken:
+            ///   - mappings:
+            ///   - defaultMappings:
+            public init(
+                definition: Components.Schemas.FieldDefinitionInput,
+                previewToken: Swift.String? = nil,
+                mappings: [Components.Schemas.FieldMigrationMapping]? = nil,
+                defaultMappings: [Components.Schemas.FieldDefaultMapping]? = nil
+            ) {
+                self.definition = definition
+                self.previewToken = previewToken
+                self.mappings = mappings
+                self.defaultMappings = defaultMappings
+            }
+            public enum CodingKeys: String, CodingKey {
+                case definition
+                case previewToken
+                case mappings
+                case defaultMappings
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/FieldMigrationPreview`.
+        public struct FieldMigrationPreview: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FieldMigrationPreview/previewToken`.
+            public var previewToken: Swift.String
+            /// - Remark: Generated from `#/components/schemas/FieldMigrationPreview/issueIds`.
+            public var issueIds: [Swift.String]
+            /// - Remark: Generated from `#/components/schemas/FieldMigrationPreview/incompatibleDefaults`.
+            public var incompatibleDefaults: [Components.Schemas.FieldBindingLocation]
+            /// Creates a new `FieldMigrationPreview`.
+            ///
+            /// - Parameters:
+            ///   - previewToken:
+            ///   - issueIds:
+            ///   - incompatibleDefaults:
+            public init(
+                previewToken: Swift.String,
+                issueIds: [Swift.String],
+                incompatibleDefaults: [Components.Schemas.FieldBindingLocation]
+            ) {
+                self.previewToken = previewToken
+                self.issueIds = issueIds
+                self.incompatibleDefaults = incompatibleDefaults
+            }
+            public enum CodingKeys: String, CodingKey {
+                case previewToken
+                case issueIds
+                case incompatibleDefaults
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/FieldBindingLocation`.
+        public struct FieldBindingLocation: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FieldBindingLocation/projectId`.
+            public var projectId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/FieldBindingLocation/type`.
+            public var _type: Components.Schemas.IssueType
+            /// Creates a new `FieldBindingLocation`.
+            ///
+            /// - Parameters:
+            ///   - projectId:
+            ///   - _type:
+            public init(
+                projectId: Swift.String,
+                _type: Components.Schemas.IssueType
+            ) {
+                self.projectId = projectId
+                self._type = _type
+            }
+            public enum CodingKeys: String, CodingKey {
+                case projectId
+                case _type = "type"
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/FieldBindingInput`.
+        public struct FieldBindingInput: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FieldBindingInput/fieldId`.
+            public var fieldId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/FieldBindingInput/required`.
+            public var required: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/FieldBindingInput/default`.
+            public var _default: Components.Schemas.FieldValue?
+            /// Creates a new `FieldBindingInput`.
+            ///
+            /// - Parameters:
+            ///   - fieldId:
+            ///   - required:
+            ///   - _default:
+            public init(
+                fieldId: Swift.String,
+                required: Swift.Bool,
+                _default: Components.Schemas.FieldValue? = nil
+            ) {
+                self.fieldId = fieldId
+                self.required = required
+                self._default = _default
+            }
+            public enum CodingKeys: String, CodingKey {
+                case fieldId
+                case required
+                case _default = "default"
+            }
+        }
+        /// Replaces the bindings for this project and type. Removing a binding preserves its stored issue values.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ProjectIssueTypeInput`.
+        public struct ProjectIssueTypeInput: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ProjectIssueTypeInput/active`.
+            public var active: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/ProjectIssueTypeInput/fields`.
+            public var fields: [Components.Schemas.FieldBindingInput]
+            /// Creates a new `ProjectIssueTypeInput`.
+            ///
+            /// - Parameters:
+            ///   - active:
+            ///   - fields:
+            public init(
+                active: Swift.Bool,
+                fields: [Components.Schemas.FieldBindingInput]
+            ) {
+                self.active = active
+                self.fields = fields
+            }
+            public enum CodingKeys: String, CodingKey {
+                case active
+                case fields
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ProjectIssueType`.
+        public struct ProjectIssueType: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ProjectIssueType/type`.
+            public var _type: Components.Schemas.IssueTypeDefinition
+            /// - Remark: Generated from `#/components/schemas/ProjectIssueType/active`.
+            public var active: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/ProjectIssueType/fields`.
+            public var fields: [Components.Schemas.FieldBindingInput]
+            /// - Remark: Generated from `#/components/schemas/ProjectIssueType/definitions`.
+            public var definitions: [Components.Schemas.FieldDefinition]
+            /// Creates a new `ProjectIssueType`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - active:
+            ///   - fields:
+            ///   - definitions:
+            public init(
+                _type: Components.Schemas.IssueTypeDefinition,
+                active: Swift.Bool,
+                fields: [Components.Schemas.FieldBindingInput],
+                definitions: [Components.Schemas.FieldDefinition]
+            ) {
+                self._type = _type
+                self.active = active
+                self.fields = fields
+                self.definitions = definitions
+            }
+            public enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case active
+                case fields
+                case definitions
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ProjectIssueTypes`.
+        public struct ProjectIssueTypes: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ProjectIssueTypes/items`.
+            public var items: [Components.Schemas.ProjectIssueType]
+            /// Creates a new `ProjectIssueTypes`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            public init(items: [Components.Schemas.ProjectIssueType]) {
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueTypeSettings`.
+        public struct IssueTypeSettings: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueTypeSettings/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueTypeSettings/icon`.
+            public var icon: Swift.String
+            /// Creates a new `IssueTypeSettings`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - icon:
+            public init(
+                name: Swift.String,
+                icon: Swift.String
+            ) {
+                self.name = name
+                self.icon = icon
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case icon
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueTypeCreate`.
+        public struct IssueTypeCreate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueTypeCreate/key`.
+            public var key: Components.Schemas.IssueType
+            /// - Remark: Generated from `#/components/schemas/IssueTypeCreate/settings`.
+            public var settings: Components.Schemas.IssueTypeSettings
+            /// Creates a new `IssueTypeCreate`.
+            ///
+            /// - Parameters:
+            ///   - key:
+            ///   - settings:
+            public init(
+                key: Components.Schemas.IssueType,
+                settings: Components.Schemas.IssueTypeSettings
+            ) {
+                self.key = key
+                self.settings = settings
+            }
+            public enum CodingKeys: String, CodingKey {
+                case key
+                case settings
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueTypeDefinition`.
+        public struct IssueTypeDefinition: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueTypeDefinition/key`.
+            public var key: Components.Schemas.IssueType
+            /// - Remark: Generated from `#/components/schemas/IssueTypeDefinition/settings`.
+            public var settings: Components.Schemas.IssueTypeSettings
+            /// - Remark: Generated from `#/components/schemas/IssueTypeDefinition/version`.
+            public var version: Swift.Int64
+            /// Creates a new `IssueTypeDefinition`.
+            ///
+            /// - Parameters:
+            ///   - key:
+            ///   - settings:
+            ///   - version:
+            public init(
+                key: Components.Schemas.IssueType,
+                settings: Components.Schemas.IssueTypeSettings,
+                version: Swift.Int64
+            ) {
+                self.key = key
+                self.settings = settings
+                self.version = version
+            }
+            public enum CodingKeys: String, CodingKey {
+                case key
+                case settings
+                case version
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueTypePage`.
+        public struct IssueTypePage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueTypePage/items`.
+            public var items: [Components.Schemas.IssueTypeDefinition]
+            /// - Remark: Generated from `#/components/schemas/IssueTypePage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `IssueTypePage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.IssueTypeDefinition],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueType`.
+        public typealias IssueType = Swift.String
         /// - Remark: Generated from `#/components/schemas/Issue`.
         public struct Issue: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Issue/customFields`.
+            public var customFields: Components.Schemas.IssueFieldValues?
             /// - Remark: Generated from `#/components/schemas/Issue/id`.
             public var id: Swift.String
             /// - Remark: Generated from `#/components/schemas/Issue/projectId`.
@@ -1887,6 +2460,7 @@ extension Components {
             /// Creates a new `Issue`.
             ///
             /// - Parameters:
+            ///   - customFields:
             ///   - id:
             ///   - projectId:
             ///   - key:
@@ -1905,6 +2479,7 @@ extension Components {
             ///   - assigneeIds:
             ///   - labelIds:
             public init(
+                customFields: Components.Schemas.IssueFieldValues? = nil,
                 id: Swift.String,
                 projectId: Swift.String,
                 key: Swift.String,
@@ -1923,6 +2498,7 @@ extension Components {
                 assigneeIds: Components.Schemas.IssueReferenceIDs,
                 labelIds: Components.Schemas.IssueReferenceIDs
             ) {
+                self.customFields = customFields
                 self.id = id
                 self.projectId = projectId
                 self.key = key
@@ -1942,6 +2518,7 @@ extension Components {
                 self.labelIds = labelIds
             }
             public enum CodingKeys: String, CodingKey {
+                case customFields
                 case id
                 case projectId
                 case key
@@ -1967,6 +2544,8 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/schemas/IssueCreate`.
         public struct IssueCreate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueCreate/customFields`.
+            public var customFields: Components.Schemas.IssueFieldValues?
             /// - Remark: Generated from `#/components/schemas/IssueCreate/projectId`.
             public var projectId: Swift.String
             /// - Remark: Generated from `#/components/schemas/IssueCreate/title`.
@@ -1988,6 +2567,7 @@ extension Components {
             /// Creates a new `IssueCreate`.
             ///
             /// - Parameters:
+            ///   - customFields:
             ///   - projectId:
             ///   - title:
             ///   - _type:
@@ -1998,6 +2578,7 @@ extension Components {
             ///   - assigneeIds:
             ///   - labelIds:
             public init(
+                customFields: Components.Schemas.IssueFieldValues? = nil,
                 projectId: Swift.String,
                 title: Swift.String,
                 _type: Components.Schemas.IssueType? = nil,
@@ -2008,6 +2589,7 @@ extension Components {
                 assigneeIds: Components.Schemas.IssueReferenceIDs? = nil,
                 labelIds: Components.Schemas.IssueReferenceIDs? = nil
             ) {
+                self.customFields = customFields
                 self.projectId = projectId
                 self.title = title
                 self._type = _type
@@ -2019,6 +2601,7 @@ extension Components {
                 self.labelIds = labelIds
             }
             public enum CodingKeys: String, CodingKey {
+                case customFields
                 case projectId
                 case title
                 case _type = "type"
@@ -2032,6 +2615,8 @@ extension Components {
         }
         /// - Remark: Generated from `#/components/schemas/IssueMove`.
         public struct IssueMove: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueMove/customFields`.
+            public var customFields: Components.Schemas.IssueFieldValues?
             /// - Remark: Generated from `#/components/schemas/IssueMove/projectId`.
             public var projectId: Swift.String
             /// - Remark: Generated from `#/components/schemas/IssueMove/assigneeIds`.
@@ -2041,19 +2626,23 @@ extension Components {
             /// Creates a new `IssueMove`.
             ///
             /// - Parameters:
+            ///   - customFields:
             ///   - projectId:
             ///   - assigneeIds:
             ///   - labelIds:
             public init(
+                customFields: Components.Schemas.IssueFieldValues? = nil,
                 projectId: Swift.String,
                 assigneeIds: Components.Schemas.IssueReferenceIDs? = nil,
                 labelIds: Components.Schemas.IssueReferenceIDs? = nil
             ) {
+                self.customFields = customFields
                 self.projectId = projectId
                 self.assigneeIds = assigneeIds
                 self.labelIds = labelIds
             }
             public enum CodingKeys: String, CodingKey {
+                case customFields
                 case projectId
                 case assigneeIds
                 case labelIds
@@ -2161,6 +2750,8 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/schemas/IssuePatch`.
         public struct IssuePatch: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssuePatch/customFields`.
+            public var customFields: Components.Schemas.IssueFieldValues?
             /// - Remark: Generated from `#/components/schemas/IssuePatch/title`.
             public var title: Swift.String?
             /// - Remark: Generated from `#/components/schemas/IssuePatch/priority`.
@@ -2178,6 +2769,7 @@ extension Components {
             /// Creates a new `IssuePatch`.
             ///
             /// - Parameters:
+            ///   - customFields:
             ///   - title:
             ///   - priority:
             ///   - assigneeIds:
@@ -2186,6 +2778,7 @@ extension Components {
             ///   - dueDate:
             ///   - description:
             public init(
+                customFields: Components.Schemas.IssueFieldValues? = nil,
                 title: Swift.String? = nil,
                 priority: Components.Schemas.Priority? = nil,
                 assigneeIds: Components.Schemas.IssueReferenceIDs? = nil,
@@ -2194,6 +2787,7 @@ extension Components {
                 dueDate: Components.Schemas.NullableDateUpdate? = nil,
                 description: Components.Schemas.RichTextDoc? = nil
             ) {
+                self.customFields = customFields
                 self.title = title
                 self.priority = priority
                 self.assigneeIds = assigneeIds
@@ -2203,6 +2797,7 @@ extension Components {
                 self.description = description
             }
             public enum CodingKeys: String, CodingKey {
+                case customFields
                 case title
                 case priority
                 case assigneeIds

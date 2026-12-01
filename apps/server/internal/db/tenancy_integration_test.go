@@ -305,3 +305,49 @@ func TestIssueFoundationUpgradeBackfillsKeysAndCounters(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCustomFieldMigrationBackfillsTenantIssueTypes(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := t.Context()
+	sqlDB := stdlib.OpenDBFromPool(d.Owner)
+	defer sqlDB.Close()
+	migrations, err := goose.NewProvider(goose.DialectPostgres, sqlDB, os.DirFS("migrations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := migrations.DownTo(ctx, 8); err != nil {
+		t.Fatal(err)
+	}
+	f := seed(t, d)
+	var existing uuid.UUID
+	if err := d.Owner.QueryRow(ctx, `INSERT INTO issues (org_id, project_id, number, title, type_key)
+		VALUES ($1,$2,10,'Existing issue','bug') RETURNING id`, f.orgA, f.projA).Scan(&existing); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(ctx, d.Owner); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.InOrgTx(ctx, d.App, f.orgA, func(tx pgx.Tx) error {
+		var name string
+		var active bool
+		if err := tx.QueryRow(ctx, `SELECT t.name, p.active FROM issues i JOIN project_type_configs p
+			  ON (i.org_id,i.project_id,i.type_key) = (p.org_id,p.project_id,p.type_key)
+			JOIN org_issue_types t ON (t.org_id,t.key) = (p.org_id,p.type_key)
+			WHERE i.id = $1`, existing).Scan(&name, &active); err != nil {
+			return err
+		}
+		if name != "Bug" || !active {
+			t.Fatalf("pre-upgrade issue lost its type: name=%s active=%t", name, active)
+		}
+		var count int
+		if err := tx.QueryRow(ctx, "SELECT count(*) FROM org_issue_types").Scan(&count); err != nil {
+			return err
+		}
+		if count != 4 {
+			t.Fatalf("expected four tenant-scoped templates, got %d", count)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}

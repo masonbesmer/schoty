@@ -17,6 +17,54 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for FieldKind.
+const (
+	Boolean      FieldKind = "boolean"
+	Date         FieldKind = "date"
+	Datetime     FieldKind = "datetime"
+	Decimal      FieldKind = "decimal"
+	Integer      FieldKind = "integer"
+	LongText     FieldKind = "long-text"
+	MultiSelect  FieldKind = "multi-select"
+	MultiUser    FieldKind = "multi-user"
+	ShortText    FieldKind = "short-text"
+	SingleSelect FieldKind = "single-select"
+	Url          FieldKind = "url"
+	User         FieldKind = "user"
+)
+
+// Valid indicates whether the value is a known member of the FieldKind enum.
+func (e FieldKind) Valid() bool {
+	switch e {
+	case Boolean:
+		return true
+	case Date:
+		return true
+	case Datetime:
+		return true
+	case Decimal:
+		return true
+	case Integer:
+		return true
+	case LongText:
+		return true
+	case MultiSelect:
+		return true
+	case MultiUser:
+		return true
+	case ShortText:
+		return true
+	case SingleSelect:
+		return true
+	case Url:
+		return true
+	case User:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthStatus.
 const (
 	Ok HealthStatus = "ok"
@@ -26,30 +74,6 @@ const (
 func (e HealthStatus) Valid() bool {
 	switch e {
 	case Ok:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for IssueType.
-const (
-	Bug   IssueType = "bug"
-	Epic  IssueType = "epic"
-	Story IssueType = "story"
-	Task  IssueType = "task"
-)
-
-// Valid indicates whether the value is a known member of the IssueType enum.
-func (e IssueType) Valid() bool {
-	switch e {
-	case Bug:
-		return true
-	case Epic:
-		return true
-	case Story:
-		return true
-	case Task:
 		return true
 	default:
 		return false
@@ -305,6 +329,36 @@ func (e TokenResponseTokenType) Valid() bool {
 	}
 }
 
+// Defines values for IssueFieldFilterOperator.
+const (
+	IssueFieldFilterOperatorContains IssueFieldFilterOperator = "contains"
+	IssueFieldFilterOperatorEq       IssueFieldFilterOperator = "eq"
+	IssueFieldFilterOperatorGt       IssueFieldFilterOperator = "gt"
+	IssueFieldFilterOperatorGte      IssueFieldFilterOperator = "gte"
+	IssueFieldFilterOperatorLt       IssueFieldFilterOperator = "lt"
+	IssueFieldFilterOperatorLte      IssueFieldFilterOperator = "lte"
+)
+
+// Valid indicates whether the value is a known member of the IssueFieldFilterOperator enum.
+func (e IssueFieldFilterOperator) Valid() bool {
+	switch e {
+	case IssueFieldFilterOperatorContains:
+		return true
+	case IssueFieldFilterOperatorEq:
+		return true
+	case IssueFieldFilterOperatorGt:
+		return true
+	case IssueFieldFilterOperatorGte:
+		return true
+	case IssueFieldFilterOperatorLt:
+		return true
+	case IssueFieldFilterOperatorLte:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AuthorizeNativeParamsCodeChallengeMethod.
 const (
 	AuthorizeNativeParamsCodeChallengeMethodS256 AuthorizeNativeParamsCodeChallengeMethod = "S256"
@@ -338,6 +392,36 @@ func (e OidcStartParamsMode) Valid() bool {
 	}
 }
 
+// Defines values for ListIssuesParamsFieldOperator.
+const (
+	ListIssuesParamsFieldOperatorContains ListIssuesParamsFieldOperator = "contains"
+	ListIssuesParamsFieldOperatorEq       ListIssuesParamsFieldOperator = "eq"
+	ListIssuesParamsFieldOperatorGt       ListIssuesParamsFieldOperator = "gt"
+	ListIssuesParamsFieldOperatorGte      ListIssuesParamsFieldOperator = "gte"
+	ListIssuesParamsFieldOperatorLt       ListIssuesParamsFieldOperator = "lt"
+	ListIssuesParamsFieldOperatorLte      ListIssuesParamsFieldOperator = "lte"
+)
+
+// Valid indicates whether the value is a known member of the ListIssuesParamsFieldOperator enum.
+func (e ListIssuesParamsFieldOperator) Valid() bool {
+	switch e {
+	case ListIssuesParamsFieldOperatorContains:
+		return true
+	case ListIssuesParamsFieldOperatorEq:
+		return true
+	case ListIssuesParamsFieldOperatorGt:
+		return true
+	case ListIssuesParamsFieldOperatorGte:
+		return true
+	case ListIssuesParamsFieldOperatorLt:
+		return true
+	case ListIssuesParamsFieldOperatorLte:
+		return true
+	default:
+		return false
+	}
+}
+
 // CodeRequest defines model for CodeRequest.
 type CodeRequest struct {
 	Code string `json:"code"`
@@ -354,11 +438,102 @@ type CreatedInvite struct {
 	Token  string `json:"token"`
 }
 
+// FieldBindingInput defines model for FieldBindingInput.
+type FieldBindingInput struct {
+	// Default Supply exactly one property for the configured kind. Decimal values are exact base-10 strings. Select and user values use IDs, with one ID for single-value fields.
+	Default  *FieldValue        `json:"default,omitempty"`
+	FieldId  openapi_types.UUID `json:"fieldId"`
+	Required bool               `json:"required"`
+}
+
+// FieldBindingLocation defines model for FieldBindingLocation.
+type FieldBindingLocation struct {
+	ProjectId openapi_types.UUID `json:"projectId"`
+	Type      IssueType          `json:"type"`
+}
+
+// FieldDefaultMapping Supply a replacement default or omit value to clear the default explicitly.
+type FieldDefaultMapping struct {
+	ProjectId openapi_types.UUID `json:"projectId"`
+	Type      IssueType          `json:"type"`
+
+	// Value Supply exactly one property for the configured kind. Decimal values are exact base-10 strings. Select and user values use IDs, with one ID for single-value fields.
+	Value *FieldValue `json:"value,omitempty"`
+}
+
+// FieldDefinition defines model for FieldDefinition.
+type FieldDefinition struct {
+	Definition FieldDefinitionInput `json:"definition"`
+	Id         openapi_types.UUID   `json:"id"`
+	Version    int64                `json:"version"`
+}
+
+// FieldDefinitionInput defines model for FieldDefinitionInput.
+type FieldDefinitionInput struct {
+	Active    bool           `json:"active"`
+	Kind      FieldKind      `json:"kind"`
+	MaxLength *int32         `json:"maxLength,omitempty"`
+	Maximum   *string        `json:"maximum,omitempty"`
+	Minimum   *string        `json:"minimum,omitempty"`
+	Name      string         `json:"name"`
+	Options   *[]FieldOption `json:"options,omitempty"`
+}
+
+// FieldDefinitionPage defines model for FieldDefinitionPage.
+type FieldDefinitionPage struct {
+	Items      []FieldDefinition `json:"items"`
+	NextCursor *string           `json:"nextCursor,omitempty"`
+}
+
+// FieldDefinitionUpdate defines model for FieldDefinitionUpdate.
+type FieldDefinitionUpdate struct {
+	DefaultMappings *[]FieldDefaultMapping   `json:"defaultMappings,omitempty"`
+	Definition      FieldDefinitionInput     `json:"definition"`
+	Mappings        *[]FieldMigrationMapping `json:"mappings,omitempty"`
+	PreviewToken    *string                  `json:"previewToken,omitempty"`
+}
+
 // FieldError defines model for FieldError.
 type FieldError struct {
 	Code    string  `json:"code"`
 	Field   string  `json:"field"`
 	Message *string `json:"message,omitempty"`
+}
+
+// FieldKind defines model for FieldKind.
+type FieldKind string
+
+// FieldMigrationMapping Supply a replacement value or explicitly clear the issue value by omitting value.
+type FieldMigrationMapping struct {
+	IssueId openapi_types.UUID `json:"issueId"`
+
+	// Value Supply exactly one property for the configured kind. Decimal values are exact base-10 strings. Select and user values use IDs, with one ID for single-value fields.
+	Value *FieldValue `json:"value,omitempty"`
+}
+
+// FieldMigrationPreview defines model for FieldMigrationPreview.
+type FieldMigrationPreview struct {
+	IncompatibleDefaults []FieldBindingLocation `json:"incompatibleDefaults"`
+	IssueIds             []openapi_types.UUID   `json:"issueIds"`
+	PreviewToken         string                 `json:"previewToken"`
+}
+
+// FieldOption defines model for FieldOption.
+type FieldOption struct {
+	Active bool               `json:"active"`
+	Id     openapi_types.UUID `json:"id"`
+	Name   string             `json:"name"`
+}
+
+// FieldValue Supply exactly one property for the configured kind. Decimal values are exact base-10 strings. Select and user values use IDs, with one ID for single-value fields.
+type FieldValue struct {
+	Boolean  *bool               `json:"boolean,omitempty"`
+	Date     *openapi_types.Date `json:"date,omitempty"`
+	DateTime *time.Time          `json:"dateTime,omitempty"`
+	Decimal  *string             `json:"decimal,omitempty"`
+	Ids      *IssueReferenceIDs  `json:"ids,omitempty"`
+	Integer  *int64              `json:"integer,omitempty"`
+	Text     *string             `json:"text,omitempty"`
 }
 
 // Health defines model for Health.
@@ -396,10 +571,11 @@ type InviteList struct {
 
 // Issue defines model for Issue.
 type Issue struct {
-	AssigneeIds IssueReferenceIDs `json:"assigneeIds"`
-	CreatedAt   time.Time         `json:"createdAt"`
-	DeletedAt   *time.Time        `json:"deletedAt,omitempty"`
-	Description RichTextDoc       `json:"description"`
+	AssigneeIds  IssueReferenceIDs `json:"assigneeIds"`
+	CreatedAt    time.Time         `json:"createdAt"`
+	CustomFields *IssueFieldValues `json:"customFields,omitempty"`
+	DeletedAt    *time.Time        `json:"deletedAt,omitempty"`
+	Description  RichTextDoc       `json:"description"`
 
 	// DueDate Date-only, never converted to a timestamp. Null when unset.
 	DueDate nullable.Nullable[openapi_types.Date] `json:"dueDate"`
@@ -423,16 +599,28 @@ type Issue struct {
 
 // IssueCreate Quick create defaults to Task, Backlog, and no priority. The description accepts paragraphs, text, and hard breaks.
 type IssueCreate struct {
-	AssigneeIds *IssueReferenceIDs  `json:"assigneeIds,omitempty"`
-	Description *RichTextDoc        `json:"description,omitempty"`
-	DueDate     *openapi_types.Date `json:"dueDate,omitempty"`
-	LabelIds    *IssueReferenceIDs  `json:"labelIds,omitempty"`
-	Priority    *Priority           `json:"priority,omitempty"`
-	ProjectId   openapi_types.UUID  `json:"projectId"`
-	StartDate   *openapi_types.Date `json:"startDate,omitempty"`
-	Title       string              `json:"title"`
-	Type        *IssueType          `json:"type,omitempty"`
+	AssigneeIds  *IssueReferenceIDs  `json:"assigneeIds,omitempty"`
+	CustomFields *IssueFieldValues   `json:"customFields,omitempty"`
+	Description  *RichTextDoc        `json:"description,omitempty"`
+	DueDate      *openapi_types.Date `json:"dueDate,omitempty"`
+	LabelIds     *IssueReferenceIDs  `json:"labelIds,omitempty"`
+	Priority     *Priority           `json:"priority,omitempty"`
+	ProjectId    openapi_types.UUID  `json:"projectId"`
+	StartDate    *openapi_types.Date `json:"startDate,omitempty"`
+	Title        string              `json:"title"`
+	Type         *IssueType          `json:"type,omitempty"`
 }
+
+// IssueFieldValue Omit value to clear the field. Omitted fields remain unchanged on update and move.
+type IssueFieldValue struct {
+	FieldId openapi_types.UUID `json:"fieldId"`
+
+	// Value Supply exactly one property for the configured kind. Decimal values are exact base-10 strings. Select and user values use IDs, with one ID for single-value fields.
+	Value *FieldValue `json:"value,omitempty"`
+}
+
+// IssueFieldValues defines model for IssueFieldValues.
+type IssueFieldValues = []IssueFieldValue
 
 // IssueLabel defines model for IssueLabel.
 type IssueLabel struct {
@@ -455,9 +643,10 @@ type IssueLabelPage struct {
 
 // IssueMove defines model for IssueMove.
 type IssueMove struct {
-	AssigneeIds *IssueReferenceIDs `json:"assigneeIds,omitempty"`
-	LabelIds    *IssueReferenceIDs `json:"labelIds,omitempty"`
-	ProjectId   openapi_types.UUID `json:"projectId"`
+	AssigneeIds  *IssueReferenceIDs `json:"assigneeIds,omitempty"`
+	CustomFields *IssueFieldValues  `json:"customFields,omitempty"`
+	LabelIds     *IssueReferenceIDs `json:"labelIds,omitempty"`
+	ProjectId    openapi_types.UUID `json:"projectId"`
 }
 
 // IssuePage defines model for IssuePage.
@@ -468,8 +657,9 @@ type IssuePage struct {
 
 // IssuePatch Absent properties are unchanged. Nullable fields use a wrapper so that "set to null" is distinguishable from "absent" in every generated client. Status and type are controlled by the project binding.
 type IssuePatch struct {
-	AssigneeIds *IssueReferenceIDs `json:"assigneeIds,omitempty"`
-	Description *RichTextDoc       `json:"description,omitempty"`
+	AssigneeIds  *IssueReferenceIDs `json:"assigneeIds,omitempty"`
+	CustomFields *IssueFieldValues  `json:"customFields,omitempty"`
+	Description  *RichTextDoc       `json:"description,omitempty"`
 
 	// DueDate Presence of this wrapper means "set". A missing or null `value` clears the field (Swift's synthesized Codable omits nil, so both must mean null).
 	DueDate  *NullableDateUpdate `json:"dueDate,omitempty"`
@@ -485,7 +675,32 @@ type IssuePatch struct {
 type IssueReferenceIDs = []openapi_types.UUID
 
 // IssueType defines model for IssueType.
-type IssueType string
+type IssueType = string
+
+// IssueTypeCreate defines model for IssueTypeCreate.
+type IssueTypeCreate struct {
+	Key      IssueType         `json:"key"`
+	Settings IssueTypeSettings `json:"settings"`
+}
+
+// IssueTypeDefinition defines model for IssueTypeDefinition.
+type IssueTypeDefinition struct {
+	Key      IssueType         `json:"key"`
+	Settings IssueTypeSettings `json:"settings"`
+	Version  int64             `json:"version"`
+}
+
+// IssueTypePage defines model for IssueTypePage.
+type IssueTypePage struct {
+	Items      []IssueTypeDefinition `json:"items"`
+	NextCursor *string               `json:"nextCursor,omitempty"`
+}
+
+// IssueTypeSettings defines model for IssueTypeSettings.
+type IssueTypeSettings struct {
+	Icon string `json:"icon"`
+	Name string `json:"name"`
+}
 
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
@@ -731,6 +946,25 @@ type ProjectGrantPage struct {
 // ProjectGrantRole defines model for ProjectGrantRole.
 type ProjectGrantRole string
 
+// ProjectIssueType defines model for ProjectIssueType.
+type ProjectIssueType struct {
+	Active      bool                `json:"active"`
+	Definitions []FieldDefinition   `json:"definitions"`
+	Fields      []FieldBindingInput `json:"fields"`
+	Type        IssueTypeDefinition `json:"type"`
+}
+
+// ProjectIssueTypeInput Replaces the bindings for this project and type. Removing a binding preserves its stored issue values.
+type ProjectIssueTypeInput struct {
+	Active bool                `json:"active"`
+	Fields []FieldBindingInput `json:"fields"`
+}
+
+// ProjectIssueTypes defines model for ProjectIssueTypes.
+type ProjectIssueTypes struct {
+	Items []ProjectIssueType `json:"items"`
+}
+
 // ProjectPage defines model for ProjectPage.
 type ProjectPage struct {
 	Items      []Project `json:"items"`
@@ -930,11 +1164,23 @@ type TotpStatus struct {
 // Cursor defines model for Cursor.
 type Cursor = string
 
+// FieldID defines model for FieldID.
+type FieldID = openapi_types.UUID
+
 // GrantID defines model for GrantID.
 type GrantID = openapi_types.UUID
 
 // IncludeArchived defines model for IncludeArchived.
 type IncludeArchived = bool
+
+// IssueFieldFilterID defines model for IssueFieldFilterID.
+type IssueFieldFilterID = openapi_types.UUID
+
+// IssueFieldFilterOperator defines model for IssueFieldFilterOperator.
+type IssueFieldFilterOperator string
+
+// IssueFieldFilterValue defines model for IssueFieldFilterValue.
+type IssueFieldFilterValue = string
 
 // IssueID defines model for IssueID.
 type IssueID = openapi_types.UUID
@@ -947,6 +1193,9 @@ type IssueKey = string
 
 // IssueProjectFilter defines model for IssueProjectFilter.
 type IssueProjectFilter = openapi_types.UUID
+
+// IssueTypeID defines model for IssueTypeID.
+type IssueTypeID = IssueType
 
 // Limit defines model for Limit.
 type Limit = int32
@@ -1009,10 +1258,40 @@ type UpdateOrganizationParams struct {
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
 
+// ListFieldDefinitionsParams defines parameters for ListFieldDefinitions.
+type ListFieldDefinitionsParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// UpdateFieldDefinitionParams defines parameters for UpdateFieldDefinition.
+type UpdateFieldDefinitionParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// PreviewFieldMigrationParams defines parameters for PreviewFieldMigration.
+type PreviewFieldMigrationParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
 // ListOrganizationInvitesParams defines parameters for ListOrganizationInvites.
 type ListOrganizationInvitesParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListIssueTypesParams defines parameters for ListIssueTypes.
+type ListIssueTypesParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// UpdateIssueTypeParams defines parameters for UpdateIssueType.
+type UpdateIssueTypeParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
 
 // ListIssuesParams defines parameters for ListIssues.
@@ -1022,8 +1301,16 @@ type ListIssuesParams struct {
 	ProjectId *IssueProjectFilter `form:"projectId,omitempty" json:"projectId,omitempty"`
 
 	// Trashed Lists only trashed issues in projects where the caller can mutate issues.
-	Trashed *TrashedIssues `form:"trashed,omitempty" json:"trashed,omitempty"`
+	Trashed       *TrashedIssues                 `form:"trashed,omitempty" json:"trashed,omitempty"`
+	FieldId       *IssueFieldFilterID            `form:"fieldId,omitempty" json:"fieldId,omitempty"`
+	FieldOperator *ListIssuesParamsFieldOperator `form:"fieldOperator,omitempty" json:"fieldOperator,omitempty"`
+
+	// FieldValue Scalar value encoded as text. Select and user filters accept one UUID. Supply all three field filter parameters and projectId.
+	FieldValue *IssueFieldFilterValue `form:"fieldValue,omitempty" json:"fieldValue,omitempty"`
 }
+
+// ListIssuesParamsFieldOperator defines parameters for ListIssues.
+type ListIssuesParamsFieldOperator string
 
 // CreateIssueParams defines parameters for CreateIssue.
 type CreateIssueParams struct {
@@ -1126,6 +1413,12 @@ type RevokeProjectGrantParams struct {
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
 
+// SetProjectIssueTypeParams defines parameters for SetProjectIssueType.
+type SetProjectIssueTypeParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
 // RestoreProjectParams defines parameters for RestoreProject.
 type RestoreProjectParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
@@ -1204,11 +1497,26 @@ type CreateOrganizationJSONRequestBody = OrganizationCreate
 // UpdateOrganizationJSONRequestBody defines body for UpdateOrganization for application/json ContentType.
 type UpdateOrganizationJSONRequestBody = OrganizationUpdate
 
+// CreateFieldDefinitionJSONRequestBody defines body for CreateFieldDefinition for application/json ContentType.
+type CreateFieldDefinitionJSONRequestBody = FieldDefinitionInput
+
+// UpdateFieldDefinitionJSONRequestBody defines body for UpdateFieldDefinition for application/json ContentType.
+type UpdateFieldDefinitionJSONRequestBody = FieldDefinitionUpdate
+
+// PreviewFieldMigrationJSONRequestBody defines body for PreviewFieldMigration for application/json ContentType.
+type PreviewFieldMigrationJSONRequestBody = FieldDefinitionInput
+
 // CreateOrganizationInviteJSONRequestBody defines body for CreateOrganizationInvite for application/json ContentType.
 type CreateOrganizationInviteJSONRequestBody = OrgInviteCreate
 
 // RedeemOrganizationInviteJSONRequestBody defines body for RedeemOrganizationInvite for application/json ContentType.
 type RedeemOrganizationInviteJSONRequestBody = OrgInviteRedeem
+
+// CreateIssueTypeJSONRequestBody defines body for CreateIssueType for application/json ContentType.
+type CreateIssueTypeJSONRequestBody = IssueTypeCreate
+
+// UpdateIssueTypeJSONRequestBody defines body for UpdateIssueType for application/json ContentType.
+type UpdateIssueTypeJSONRequestBody = IssueTypeSettings
 
 // CreateIssueJSONRequestBody defines body for CreateIssue for application/json ContentType.
 type CreateIssueJSONRequestBody = IssueCreate
@@ -1233,6 +1541,9 @@ type UpdateProjectJSONRequestBody = ProjectUpdate
 
 // CreateProjectGrantJSONRequestBody defines body for CreateProjectGrant for application/json ContentType.
 type CreateProjectGrantJSONRequestBody = ProjectGrantCreate
+
+// SetProjectIssueTypeJSONRequestBody defines body for SetProjectIssueType for application/json ContentType.
+type SetProjectIssueTypeJSONRequestBody = ProjectIssueTypeInput
 
 // CreateTeamJSONRequestBody defines body for CreateTeam for application/json ContentType.
 type CreateTeamJSONRequestBody = TeamCreate
@@ -1354,6 +1665,21 @@ type ServerInterface interface {
 	// (PATCH /orgs/{org})
 	UpdateOrganization(w http.ResponseWriter, r *http.Request, org Org, params UpdateOrganizationParams)
 
+	// (GET /orgs/{org}/fields)
+	ListFieldDefinitions(w http.ResponseWriter, r *http.Request, org Org, params ListFieldDefinitionsParams)
+
+	// (POST /orgs/{org}/fields)
+	CreateFieldDefinition(w http.ResponseWriter, r *http.Request, org Org)
+
+	// (GET /orgs/{org}/fields/{field})
+	GetFieldDefinition(w http.ResponseWriter, r *http.Request, org Org, field FieldID)
+
+	// (PUT /orgs/{org}/fields/{field})
+	UpdateFieldDefinition(w http.ResponseWriter, r *http.Request, org Org, field FieldID, params UpdateFieldDefinitionParams)
+
+	// (POST /orgs/{org}/fields/{field}/preview)
+	PreviewFieldMigration(w http.ResponseWriter, r *http.Request, org Org, field FieldID, params PreviewFieldMigrationParams)
+
 	// (GET /orgs/{org}/invites)
 	ListOrganizationInvites(w http.ResponseWriter, r *http.Request, org Org, params ListOrganizationInvitesParams)
 
@@ -1365,6 +1691,15 @@ type ServerInterface interface {
 
 	// (DELETE /orgs/{org}/invites/{invite})
 	RevokeOrganizationInvite(w http.ResponseWriter, r *http.Request, org Org, invite openapi_types.UUID)
+
+	// (GET /orgs/{org}/issue-types)
+	ListIssueTypes(w http.ResponseWriter, r *http.Request, org Org, params ListIssueTypesParams)
+
+	// (POST /orgs/{org}/issue-types)
+	CreateIssueType(w http.ResponseWriter, r *http.Request, org Org)
+
+	// (PUT /orgs/{org}/issue-types/{typeId})
+	UpdateIssueType(w http.ResponseWriter, r *http.Request, org Org, typeId IssueTypeID, params UpdateIssueTypeParams)
 
 	// (GET /orgs/{org}/issues)
 	ListIssues(w http.ResponseWriter, r *http.Request, org Org, params ListIssuesParams)
@@ -1428,6 +1763,12 @@ type ServerInterface interface {
 
 	// (DELETE /orgs/{org}/projects/{project}/grants/{grant})
 	RevokeProjectGrant(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, grant GrantID, params RevokeProjectGrantParams)
+
+	// (GET /orgs/{org}/projects/{project}/issue-types)
+	GetProjectIssueTypes(w http.ResponseWriter, r *http.Request, org Org, project ProjectID)
+
+	// (PUT /orgs/{org}/projects/{project}/issue-types/{typeId})
+	SetProjectIssueType(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, typeId IssueTypeID, params SetProjectIssueTypeParams)
 
 	// (POST /orgs/{org}/projects/{project}/restore)
 	RestoreProject(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params RestoreProjectParams)
@@ -1638,6 +1979,31 @@ func (_ Unimplemented) UpdateOrganization(w http.ResponseWriter, r *http.Request
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /orgs/{org}/fields)
+func (_ Unimplemented) ListFieldDefinitions(w http.ResponseWriter, r *http.Request, org Org, params ListFieldDefinitionsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/fields)
+func (_ Unimplemented) CreateFieldDefinition(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/fields/{field})
+func (_ Unimplemented) GetFieldDefinition(w http.ResponseWriter, r *http.Request, org Org, field FieldID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /orgs/{org}/fields/{field})
+func (_ Unimplemented) UpdateFieldDefinition(w http.ResponseWriter, r *http.Request, org Org, field FieldID, params UpdateFieldDefinitionParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/fields/{field}/preview)
+func (_ Unimplemented) PreviewFieldMigration(w http.ResponseWriter, r *http.Request, org Org, field FieldID, params PreviewFieldMigrationParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /orgs/{org}/invites)
 func (_ Unimplemented) ListOrganizationInvites(w http.ResponseWriter, r *http.Request, org Org, params ListOrganizationInvitesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -1655,6 +2021,21 @@ func (_ Unimplemented) RedeemOrganizationInvite(w http.ResponseWriter, r *http.R
 
 // (DELETE /orgs/{org}/invites/{invite})
 func (_ Unimplemented) RevokeOrganizationInvite(w http.ResponseWriter, r *http.Request, org Org, invite openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/issue-types)
+func (_ Unimplemented) ListIssueTypes(w http.ResponseWriter, r *http.Request, org Org, params ListIssueTypesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/issue-types)
+func (_ Unimplemented) CreateIssueType(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /orgs/{org}/issue-types/{typeId})
+func (_ Unimplemented) UpdateIssueType(w http.ResponseWriter, r *http.Request, org Org, typeId IssueTypeID, params UpdateIssueTypeParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1760,6 +2141,16 @@ func (_ Unimplemented) CreateProjectGrant(w http.ResponseWriter, r *http.Request
 
 // (DELETE /orgs/{org}/projects/{project}/grants/{grant})
 func (_ Unimplemented) RevokeProjectGrant(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, grant GrantID, params RevokeProjectGrantParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/projects/{project}/issue-types)
+func (_ Unimplemented) GetProjectIssueTypes(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /orgs/{org}/projects/{project}/issue-types/{typeId})
+func (_ Unimplemented) SetProjectIssueType(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, typeId IssueTypeID, params SetProjectIssueTypeParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2588,6 +2979,240 @@ func (siw *ServerInterfaceWrapper) UpdateOrganization(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ListFieldDefinitions operation middleware
+func (siw *ServerInterfaceWrapper) ListFieldDefinitions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListFieldDefinitionsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListFieldDefinitions(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateFieldDefinition operation middleware
+func (siw *ServerInterfaceWrapper) CreateFieldDefinition(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateFieldDefinition(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetFieldDefinition operation middleware
+func (siw *ServerInterfaceWrapper) GetFieldDefinition(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "field" -------------
+	var field FieldID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "field", chi.URLParam(r, "field"), &field, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "field", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetFieldDefinition(w, r, org, field)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateFieldDefinition operation middleware
+func (siw *ServerInterfaceWrapper) UpdateFieldDefinition(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "field" -------------
+	var field FieldID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "field", chi.URLParam(r, "field"), &field, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "field", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateFieldDefinitionParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateFieldDefinition(w, r, org, field, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PreviewFieldMigration operation middleware
+func (siw *ServerInterfaceWrapper) PreviewFieldMigration(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "field" -------------
+	var field FieldID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "field", chi.URLParam(r, "field"), &field, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "field", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PreviewFieldMigrationParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewFieldMigration(w, r, org, field, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListOrganizationInvites operation middleware
 func (siw *ServerInterfaceWrapper) ListOrganizationInvites(w http.ResponseWriter, r *http.Request) {
 
@@ -2730,6 +3355,146 @@ func (siw *ServerInterfaceWrapper) RevokeOrganizationInvite(w http.ResponseWrite
 	handler.ServeHTTP(w, r)
 }
 
+// ListIssueTypes operation middleware
+func (siw *ServerInterfaceWrapper) ListIssueTypes(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListIssueTypesParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIssueTypes(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateIssueType operation middleware
+func (siw *ServerInterfaceWrapper) CreateIssueType(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateIssueType(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateIssueType operation middleware
+func (siw *ServerInterfaceWrapper) UpdateIssueType(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "typeId" -------------
+	var typeId IssueTypeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "typeId", chi.URLParam(r, "typeId"), &typeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "typeId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateIssueTypeParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateIssueType(w, r, org, typeId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListIssues operation middleware
 func (siw *ServerInterfaceWrapper) ListIssues(w http.ResponseWriter, r *http.Request) {
 
@@ -2796,6 +3561,45 @@ func (siw *ServerInterfaceWrapper) ListIssues(w http.ResponseWriter, r *http.Req
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "trashed"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "trashed", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "fieldId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "fieldId", r.URL.Query(), &params.FieldId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "fieldId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "fieldId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "fieldOperator" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "fieldOperator", r.URL.Query(), &params.FieldOperator, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "fieldOperator"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "fieldOperator", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "fieldValue" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "fieldValue", r.URL.Query(), &params.FieldValue, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "fieldValue"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "fieldValue", Err: err})
 		}
 		return
 	}
@@ -3945,6 +4749,109 @@ func (siw *ServerInterfaceWrapper) RevokeProjectGrant(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// GetProjectIssueTypes operation middleware
+func (siw *ServerInterfaceWrapper) GetProjectIssueTypes(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetProjectIssueTypes(w, r, org, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetProjectIssueType operation middleware
+func (siw *ServerInterfaceWrapper) SetProjectIssueType(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "typeId" -------------
+	var typeId IssueTypeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "typeId", chi.URLParam(r, "typeId"), &typeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "typeId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetProjectIssueTypeParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetProjectIssueType(w, r, org, project, typeId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RestoreProject operation middleware
 func (siw *ServerInterfaceWrapper) RestoreProject(w http.ResponseWriter, r *http.Request) {
 
@@ -4730,6 +5637,36 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/orgs/{org}/labels", wrapper.CreateIssueLabel)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/fields", wrapper.ListFieldDefinitions)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/fields", wrapper.CreateFieldDefinition)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/fields/{field}", wrapper.GetFieldDefinition)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/orgs/{org}/fields/{field}", wrapper.UpdateFieldDefinition)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/fields/{field}/preview", wrapper.PreviewFieldMigration)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/issue-types", wrapper.ListIssueTypes)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/issue-types", wrapper.CreateIssueType)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/orgs/{org}/issue-types/{typeId}", wrapper.UpdateIssueType)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/issue-types", wrapper.GetProjectIssueTypes)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/orgs/{org}/projects/{project}/issue-types/{typeId}", wrapper.SetProjectIssueType)
 	})
 
 	return r
@@ -6162,6 +7099,258 @@ func (response UpdateOrganizationdefaultApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type ListFieldDefinitionsRequestObject struct {
+	Org    Org `json:"org"`
+	Params ListFieldDefinitionsParams
+}
+
+type ListFieldDefinitionsResponseObject interface {
+	VisitListFieldDefinitionsResponse(w http.ResponseWriter) error
+}
+
+type ListFieldDefinitions200JSONResponse FieldDefinitionPage
+
+func (response ListFieldDefinitions200JSONResponse) VisitListFieldDefinitionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFieldDefinitionsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListFieldDefinitionsdefaultApplicationProblemPlusJSONResponse) VisitListFieldDefinitionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFieldDefinitionRequestObject struct {
+	Org  Org `json:"org"`
+	Body *CreateFieldDefinitionJSONRequestBody
+}
+
+type CreateFieldDefinitionResponseObject interface {
+	VisitCreateFieldDefinitionResponse(w http.ResponseWriter) error
+}
+
+type CreateFieldDefinition201ResponseHeaders struct {
+	ETag *string
+}
+
+type CreateFieldDefinition201JSONResponse struct {
+	Body    FieldDefinition
+	Headers CreateFieldDefinition201ResponseHeaders
+}
+
+func (response CreateFieldDefinition201JSONResponse) VisitCreateFieldDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFieldDefinitiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateFieldDefinitiondefaultApplicationProblemPlusJSONResponse) VisitCreateFieldDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFieldDefinitionRequestObject struct {
+	Org   Org     `json:"org"`
+	Field FieldID `json:"field"`
+}
+
+type GetFieldDefinitionResponseObject interface {
+	VisitGetFieldDefinitionResponse(w http.ResponseWriter) error
+}
+
+type GetFieldDefinition200ResponseHeaders struct {
+	ETag *string
+}
+
+type GetFieldDefinition200JSONResponse struct {
+	Body    FieldDefinition
+	Headers GetFieldDefinition200ResponseHeaders
+}
+
+func (response GetFieldDefinition200JSONResponse) VisitGetFieldDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFieldDefinitiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetFieldDefinitiondefaultApplicationProblemPlusJSONResponse) VisitGetFieldDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateFieldDefinitionRequestObject struct {
+	Org    Org     `json:"org"`
+	Field  FieldID `json:"field"`
+	Params UpdateFieldDefinitionParams
+	Body   *UpdateFieldDefinitionJSONRequestBody
+}
+
+type UpdateFieldDefinitionResponseObject interface {
+	VisitUpdateFieldDefinitionResponse(w http.ResponseWriter) error
+}
+
+type UpdateFieldDefinition200ResponseHeaders struct {
+	ETag *string
+}
+
+type UpdateFieldDefinition200JSONResponse struct {
+	Body    FieldDefinition
+	Headers UpdateFieldDefinition200ResponseHeaders
+}
+
+func (response UpdateFieldDefinition200JSONResponse) VisitUpdateFieldDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateFieldDefinitiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateFieldDefinitiondefaultApplicationProblemPlusJSONResponse) VisitUpdateFieldDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewFieldMigrationRequestObject struct {
+	Org    Org     `json:"org"`
+	Field  FieldID `json:"field"`
+	Params PreviewFieldMigrationParams
+	Body   *PreviewFieldMigrationJSONRequestBody
+}
+
+type PreviewFieldMigrationResponseObject interface {
+	VisitPreviewFieldMigrationResponse(w http.ResponseWriter) error
+}
+
+type PreviewFieldMigration200JSONResponse FieldMigrationPreview
+
+func (response PreviewFieldMigration200JSONResponse) VisitPreviewFieldMigrationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewFieldMigrationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PreviewFieldMigrationdefaultApplicationProblemPlusJSONResponse) VisitPreviewFieldMigrationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListOrganizationInvitesRequestObject struct {
 	Org    Org `json:"org"`
 	Params ListOrganizationInvitesParams
@@ -6321,6 +7510,160 @@ type RevokeOrganizationInvitedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response RevokeOrganizationInvitedefaultApplicationProblemPlusJSONResponse) VisitRevokeOrganizationInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueTypesRequestObject struct {
+	Org    Org `json:"org"`
+	Params ListIssueTypesParams
+}
+
+type ListIssueTypesResponseObject interface {
+	VisitListIssueTypesResponse(w http.ResponseWriter) error
+}
+
+type ListIssueTypes200JSONResponse IssueTypePage
+
+func (response ListIssueTypes200JSONResponse) VisitListIssueTypesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueTypesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListIssueTypesdefaultApplicationProblemPlusJSONResponse) VisitListIssueTypesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIssueTypeRequestObject struct {
+	Org  Org `json:"org"`
+	Body *CreateIssueTypeJSONRequestBody
+}
+
+type CreateIssueTypeResponseObject interface {
+	VisitCreateIssueTypeResponse(w http.ResponseWriter) error
+}
+
+type CreateIssueType201ResponseHeaders struct {
+	ETag *string
+}
+
+type CreateIssueType201JSONResponse struct {
+	Body    IssueTypeDefinition
+	Headers CreateIssueType201ResponseHeaders
+}
+
+func (response CreateIssueType201JSONResponse) VisitCreateIssueTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIssueTypedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateIssueTypedefaultApplicationProblemPlusJSONResponse) VisitCreateIssueTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIssueTypeRequestObject struct {
+	Org    Org         `json:"org"`
+	TypeId IssueTypeID `json:"typeId"`
+	Params UpdateIssueTypeParams
+	Body   *UpdateIssueTypeJSONRequestBody
+}
+
+type UpdateIssueTypeResponseObject interface {
+	VisitUpdateIssueTypeResponse(w http.ResponseWriter) error
+}
+
+type UpdateIssueType200ResponseHeaders struct {
+	ETag *string
+}
+
+type UpdateIssueType200JSONResponse struct {
+	Body    IssueTypeDefinition
+	Headers UpdateIssueType200ResponseHeaders
+}
+
+func (response UpdateIssueType200JSONResponse) VisitUpdateIssueTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIssueTypedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateIssueTypedefaultApplicationProblemPlusJSONResponse) VisitUpdateIssueTypeResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -7438,6 +8781,121 @@ func (response RevokeProjectGrantdefaultApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type GetProjectIssueTypesRequestObject struct {
+	Org     Org       `json:"org"`
+	Project ProjectID `json:"project"`
+}
+
+type GetProjectIssueTypesResponseObject interface {
+	VisitGetProjectIssueTypesResponse(w http.ResponseWriter) error
+}
+
+type GetProjectIssueTypes200ResponseHeaders struct {
+	ETag *string
+}
+
+type GetProjectIssueTypes200JSONResponse struct {
+	Body    ProjectIssueTypes
+	Headers GetProjectIssueTypes200ResponseHeaders
+}
+
+func (response GetProjectIssueTypes200JSONResponse) VisitGetProjectIssueTypesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProjectIssueTypesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetProjectIssueTypesdefaultApplicationProblemPlusJSONResponse) VisitGetProjectIssueTypesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetProjectIssueTypeRequestObject struct {
+	Org     Org         `json:"org"`
+	Project ProjectID   `json:"project"`
+	TypeId  IssueTypeID `json:"typeId"`
+	Params  SetProjectIssueTypeParams
+	Body    *SetProjectIssueTypeJSONRequestBody
+}
+
+type SetProjectIssueTypeResponseObject interface {
+	VisitSetProjectIssueTypeResponse(w http.ResponseWriter) error
+}
+
+type SetProjectIssueType200ResponseHeaders struct {
+	ETag *string
+}
+
+type SetProjectIssueType200JSONResponse struct {
+	Body    ProjectIssueType
+	Headers SetProjectIssueType200ResponseHeaders
+}
+
+func (response SetProjectIssueType200JSONResponse) VisitSetProjectIssueTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetProjectIssueTypedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetProjectIssueTypedefaultApplicationProblemPlusJSONResponse) VisitSetProjectIssueTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RestoreProjectRequestObject struct {
 	Org     Org       `json:"org"`
 	Project ProjectID `json:"project"`
@@ -8069,6 +9527,21 @@ type StrictServerInterface interface {
 	// (PATCH /orgs/{org})
 	UpdateOrganization(ctx context.Context, request UpdateOrganizationRequestObject) (UpdateOrganizationResponseObject, error)
 
+	// (GET /orgs/{org}/fields)
+	ListFieldDefinitions(ctx context.Context, request ListFieldDefinitionsRequestObject) (ListFieldDefinitionsResponseObject, error)
+
+	// (POST /orgs/{org}/fields)
+	CreateFieldDefinition(ctx context.Context, request CreateFieldDefinitionRequestObject) (CreateFieldDefinitionResponseObject, error)
+
+	// (GET /orgs/{org}/fields/{field})
+	GetFieldDefinition(ctx context.Context, request GetFieldDefinitionRequestObject) (GetFieldDefinitionResponseObject, error)
+
+	// (PUT /orgs/{org}/fields/{field})
+	UpdateFieldDefinition(ctx context.Context, request UpdateFieldDefinitionRequestObject) (UpdateFieldDefinitionResponseObject, error)
+
+	// (POST /orgs/{org}/fields/{field}/preview)
+	PreviewFieldMigration(ctx context.Context, request PreviewFieldMigrationRequestObject) (PreviewFieldMigrationResponseObject, error)
+
 	// (GET /orgs/{org}/invites)
 	ListOrganizationInvites(ctx context.Context, request ListOrganizationInvitesRequestObject) (ListOrganizationInvitesResponseObject, error)
 
@@ -8080,6 +9553,15 @@ type StrictServerInterface interface {
 
 	// (DELETE /orgs/{org}/invites/{invite})
 	RevokeOrganizationInvite(ctx context.Context, request RevokeOrganizationInviteRequestObject) (RevokeOrganizationInviteResponseObject, error)
+
+	// (GET /orgs/{org}/issue-types)
+	ListIssueTypes(ctx context.Context, request ListIssueTypesRequestObject) (ListIssueTypesResponseObject, error)
+
+	// (POST /orgs/{org}/issue-types)
+	CreateIssueType(ctx context.Context, request CreateIssueTypeRequestObject) (CreateIssueTypeResponseObject, error)
+
+	// (PUT /orgs/{org}/issue-types/{typeId})
+	UpdateIssueType(ctx context.Context, request UpdateIssueTypeRequestObject) (UpdateIssueTypeResponseObject, error)
 
 	// (GET /orgs/{org}/issues)
 	ListIssues(ctx context.Context, request ListIssuesRequestObject) (ListIssuesResponseObject, error)
@@ -8143,6 +9625,12 @@ type StrictServerInterface interface {
 
 	// (DELETE /orgs/{org}/projects/{project}/grants/{grant})
 	RevokeProjectGrant(ctx context.Context, request RevokeProjectGrantRequestObject) (RevokeProjectGrantResponseObject, error)
+
+	// (GET /orgs/{org}/projects/{project}/issue-types)
+	GetProjectIssueTypes(ctx context.Context, request GetProjectIssueTypesRequestObject) (GetProjectIssueTypesResponseObject, error)
+
+	// (PUT /orgs/{org}/projects/{project}/issue-types/{typeId})
+	SetProjectIssueType(ctx context.Context, request SetProjectIssueTypeRequestObject) (SetProjectIssueTypeResponseObject, error)
 
 	// (POST /orgs/{org}/projects/{project}/restore)
 	RestoreProject(ctx context.Context, request RestoreProjectRequestObject) (RestoreProjectResponseObject, error)
@@ -9176,6 +10664,163 @@ func (sh *strictHandler) UpdateOrganization(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+// ListFieldDefinitions operation middleware
+func (sh *strictHandler) ListFieldDefinitions(w http.ResponseWriter, r *http.Request, org Org, params ListFieldDefinitionsParams) {
+	var request ListFieldDefinitionsRequestObject
+
+	request.Org = org
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListFieldDefinitions(ctx, request.(ListFieldDefinitionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListFieldDefinitions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListFieldDefinitionsResponseObject); ok {
+		if err := validResponse.VisitListFieldDefinitionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateFieldDefinition operation middleware
+func (sh *strictHandler) CreateFieldDefinition(w http.ResponseWriter, r *http.Request, org Org) {
+	var request CreateFieldDefinitionRequestObject
+
+	request.Org = org
+
+	var body CreateFieldDefinitionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateFieldDefinition(ctx, request.(CreateFieldDefinitionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateFieldDefinition")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateFieldDefinitionResponseObject); ok {
+		if err := validResponse.VisitCreateFieldDefinitionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetFieldDefinition operation middleware
+func (sh *strictHandler) GetFieldDefinition(w http.ResponseWriter, r *http.Request, org Org, field FieldID) {
+	var request GetFieldDefinitionRequestObject
+
+	request.Org = org
+	request.Field = field
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetFieldDefinition(ctx, request.(GetFieldDefinitionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetFieldDefinition")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetFieldDefinitionResponseObject); ok {
+		if err := validResponse.VisitGetFieldDefinitionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateFieldDefinition operation middleware
+func (sh *strictHandler) UpdateFieldDefinition(w http.ResponseWriter, r *http.Request, org Org, field FieldID, params UpdateFieldDefinitionParams) {
+	var request UpdateFieldDefinitionRequestObject
+
+	request.Org = org
+	request.Field = field
+	request.Params = params
+
+	var body UpdateFieldDefinitionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateFieldDefinition(ctx, request.(UpdateFieldDefinitionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateFieldDefinition")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateFieldDefinitionResponseObject); ok {
+		if err := validResponse.VisitUpdateFieldDefinitionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PreviewFieldMigration operation middleware
+func (sh *strictHandler) PreviewFieldMigration(w http.ResponseWriter, r *http.Request, org Org, field FieldID, params PreviewFieldMigrationParams) {
+	var request PreviewFieldMigrationRequestObject
+
+	request.Org = org
+	request.Field = field
+	request.Params = params
+
+	var body PreviewFieldMigrationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PreviewFieldMigration(ctx, request.(PreviewFieldMigrationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewFieldMigration")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewFieldMigrationResponseObject); ok {
+		if err := validResponse.VisitPreviewFieldMigrationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListOrganizationInvites operation middleware
 func (sh *strictHandler) ListOrganizationInvites(w http.ResponseWriter, r *http.Request, org Org, params ListOrganizationInvitesParams) {
 	var request ListOrganizationInvitesRequestObject
@@ -9289,6 +10934,101 @@ func (sh *strictHandler) RevokeOrganizationInvite(w http.ResponseWriter, r *http
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeOrganizationInviteResponseObject); ok {
 		if err := validResponse.VisitRevokeOrganizationInviteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListIssueTypes operation middleware
+func (sh *strictHandler) ListIssueTypes(w http.ResponseWriter, r *http.Request, org Org, params ListIssueTypesParams) {
+	var request ListIssueTypesRequestObject
+
+	request.Org = org
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListIssueTypes(ctx, request.(ListIssueTypesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIssueTypes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIssueTypesResponseObject); ok {
+		if err := validResponse.VisitListIssueTypesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateIssueType operation middleware
+func (sh *strictHandler) CreateIssueType(w http.ResponseWriter, r *http.Request, org Org) {
+	var request CreateIssueTypeRequestObject
+
+	request.Org = org
+
+	var body CreateIssueTypeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateIssueType(ctx, request.(CreateIssueTypeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateIssueType")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateIssueTypeResponseObject); ok {
+		if err := validResponse.VisitCreateIssueTypeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateIssueType operation middleware
+func (sh *strictHandler) UpdateIssueType(w http.ResponseWriter, r *http.Request, org Org, typeId IssueTypeID, params UpdateIssueTypeParams) {
+	var request UpdateIssueTypeRequestObject
+
+	request.Org = org
+	request.TypeId = typeId
+	request.Params = params
+
+	var body UpdateIssueTypeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateIssueType(ctx, request.(UpdateIssueTypeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateIssueType")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateIssueTypeResponseObject); ok {
+		if err := validResponse.VisitUpdateIssueTypeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -9922,6 +11662,69 @@ func (sh *strictHandler) RevokeProjectGrant(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeProjectGrantResponseObject); ok {
 		if err := validResponse.VisitRevokeProjectGrantResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetProjectIssueTypes operation middleware
+func (sh *strictHandler) GetProjectIssueTypes(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	var request GetProjectIssueTypesRequestObject
+
+	request.Org = org
+	request.Project = project
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetProjectIssueTypes(ctx, request.(GetProjectIssueTypesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetProjectIssueTypes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetProjectIssueTypesResponseObject); ok {
+		if err := validResponse.VisitGetProjectIssueTypesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetProjectIssueType operation middleware
+func (sh *strictHandler) SetProjectIssueType(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, typeId IssueTypeID, params SetProjectIssueTypeParams) {
+	var request SetProjectIssueTypeRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.TypeId = typeId
+	request.Params = params
+
+	var body SetProjectIssueTypeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetProjectIssueType(ctx, request.(SetProjectIssueTypeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetProjectIssueType")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetProjectIssueTypeResponseObject); ok {
+		if err := validResponse.VisitSetProjectIssueTypeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

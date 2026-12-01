@@ -287,6 +287,36 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /orgs/{org}/labels`.
     /// - Remark: Generated from `#/paths//orgs/{org}/labels/post(createIssueLabel)`.
     func createIssueLabel(_ input: Operations.CreateIssueLabel.Input) async throws -> Operations.CreateIssueLabel.Output
+    /// - Remark: HTTP `GET /orgs/{org}/fields`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/fields/get(listFieldDefinitions)`.
+    func listFieldDefinitions(_ input: Operations.ListFieldDefinitions.Input) async throws -> Operations.ListFieldDefinitions.Output
+    /// - Remark: HTTP `POST /orgs/{org}/fields`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/fields/post(createFieldDefinition)`.
+    func createFieldDefinition(_ input: Operations.CreateFieldDefinition.Input) async throws -> Operations.CreateFieldDefinition.Output
+    /// - Remark: HTTP `GET /orgs/{org}/fields/{field}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/fields/{field}/get(getFieldDefinition)`.
+    func getFieldDefinition(_ input: Operations.GetFieldDefinition.Input) async throws -> Operations.GetFieldDefinition.Output
+    /// - Remark: HTTP `PUT /orgs/{org}/fields/{field}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/fields/{field}/put(updateFieldDefinition)`.
+    func updateFieldDefinition(_ input: Operations.UpdateFieldDefinition.Input) async throws -> Operations.UpdateFieldDefinition.Output
+    /// - Remark: HTTP `POST /orgs/{org}/fields/{field}/preview`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/fields/{field}/preview/post(previewFieldMigration)`.
+    func previewFieldMigration(_ input: Operations.PreviewFieldMigration.Input) async throws -> Operations.PreviewFieldMigration.Output
+    /// - Remark: HTTP `GET /orgs/{org}/issue-types`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issue-types/get(listIssueTypes)`.
+    func listIssueTypes(_ input: Operations.ListIssueTypes.Input) async throws -> Operations.ListIssueTypes.Output
+    /// - Remark: HTTP `POST /orgs/{org}/issue-types`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issue-types/post(createIssueType)`.
+    func createIssueType(_ input: Operations.CreateIssueType.Input) async throws -> Operations.CreateIssueType.Output
+    /// - Remark: HTTP `PUT /orgs/{org}/issue-types/{typeId}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issue-types/{typeId}/put(updateIssueType)`.
+    func updateIssueType(_ input: Operations.UpdateIssueType.Input) async throws -> Operations.UpdateIssueType.Output
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/issue-types`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/issue-types/get(getProjectIssueTypes)`.
+    func getProjectIssueTypes(_ input: Operations.GetProjectIssueTypes.Input) async throws -> Operations.GetProjectIssueTypes.Output
+    /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/issue-types/{typeId}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/issue-types/{typeId}/put(setProjectIssueType)`.
+    func setProjectIssueType(_ input: Operations.SetProjectIssueType.Input) async throws -> Operations.SetProjectIssueType.Output
 }
 
 /// Convenience overloads for operation inputs.
@@ -1078,6 +1108,132 @@ extension APIProtocol {
         body: Operations.CreateIssueLabel.Input.Body
     ) async throws -> Operations.CreateIssueLabel.Output {
         try await createIssueLabel(Operations.CreateIssueLabel.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/fields`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/fields/get(listFieldDefinitions)`.
+    public func listFieldDefinitions(
+        path: Operations.ListFieldDefinitions.Input.Path,
+        query: Operations.ListFieldDefinitions.Input.Query = .init(),
+        headers: Operations.ListFieldDefinitions.Input.Headers = .init()
+    ) async throws -> Operations.ListFieldDefinitions.Output {
+        try await listFieldDefinitions(Operations.ListFieldDefinitions.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `POST /orgs/{org}/fields`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/fields/post(createFieldDefinition)`.
+    public func createFieldDefinition(
+        path: Operations.CreateFieldDefinition.Input.Path,
+        headers: Operations.CreateFieldDefinition.Input.Headers = .init(),
+        body: Operations.CreateFieldDefinition.Input.Body
+    ) async throws -> Operations.CreateFieldDefinition.Output {
+        try await createFieldDefinition(Operations.CreateFieldDefinition.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/fields/{field}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/fields/{field}/get(getFieldDefinition)`.
+    public func getFieldDefinition(
+        path: Operations.GetFieldDefinition.Input.Path,
+        headers: Operations.GetFieldDefinition.Input.Headers = .init()
+    ) async throws -> Operations.GetFieldDefinition.Output {
+        try await getFieldDefinition(Operations.GetFieldDefinition.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `PUT /orgs/{org}/fields/{field}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/fields/{field}/put(updateFieldDefinition)`.
+    public func updateFieldDefinition(
+        path: Operations.UpdateFieldDefinition.Input.Path,
+        headers: Operations.UpdateFieldDefinition.Input.Headers = .init(),
+        body: Operations.UpdateFieldDefinition.Input.Body
+    ) async throws -> Operations.UpdateFieldDefinition.Output {
+        try await updateFieldDefinition(Operations.UpdateFieldDefinition.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `POST /orgs/{org}/fields/{field}/preview`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/fields/{field}/preview/post(previewFieldMigration)`.
+    public func previewFieldMigration(
+        path: Operations.PreviewFieldMigration.Input.Path,
+        headers: Operations.PreviewFieldMigration.Input.Headers = .init(),
+        body: Operations.PreviewFieldMigration.Input.Body
+    ) async throws -> Operations.PreviewFieldMigration.Output {
+        try await previewFieldMigration(Operations.PreviewFieldMigration.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/issue-types`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issue-types/get(listIssueTypes)`.
+    public func listIssueTypes(
+        path: Operations.ListIssueTypes.Input.Path,
+        query: Operations.ListIssueTypes.Input.Query = .init(),
+        headers: Operations.ListIssueTypes.Input.Headers = .init()
+    ) async throws -> Operations.ListIssueTypes.Output {
+        try await listIssueTypes(Operations.ListIssueTypes.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `POST /orgs/{org}/issue-types`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issue-types/post(createIssueType)`.
+    public func createIssueType(
+        path: Operations.CreateIssueType.Input.Path,
+        headers: Operations.CreateIssueType.Input.Headers = .init(),
+        body: Operations.CreateIssueType.Input.Body
+    ) async throws -> Operations.CreateIssueType.Output {
+        try await createIssueType(Operations.CreateIssueType.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `PUT /orgs/{org}/issue-types/{typeId}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issue-types/{typeId}/put(updateIssueType)`.
+    public func updateIssueType(
+        path: Operations.UpdateIssueType.Input.Path,
+        headers: Operations.UpdateIssueType.Input.Headers = .init(),
+        body: Operations.UpdateIssueType.Input.Body
+    ) async throws -> Operations.UpdateIssueType.Output {
+        try await updateIssueType(Operations.UpdateIssueType.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/issue-types`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/issue-types/get(getProjectIssueTypes)`.
+    public func getProjectIssueTypes(
+        path: Operations.GetProjectIssueTypes.Input.Path,
+        headers: Operations.GetProjectIssueTypes.Input.Headers = .init()
+    ) async throws -> Operations.GetProjectIssueTypes.Output {
+        try await getProjectIssueTypes(Operations.GetProjectIssueTypes.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/issue-types/{typeId}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/issue-types/{typeId}/put(setProjectIssueType)`.
+    public func setProjectIssueType(
+        path: Operations.SetProjectIssueType.Input.Path,
+        headers: Operations.SetProjectIssueType.Input.Headers = .init(),
+        body: Operations.SetProjectIssueType.Input.Body
+    ) async throws -> Operations.SetProjectIssueType.Output {
+        try await setProjectIssueType(Operations.SetProjectIssueType.Input(
             path: path,
             headers: headers,
             body: body

@@ -9,6 +9,7 @@ import (
 	"regexp"
 
 	"atlas/internal/access"
+	"atlas/internal/api"
 	"atlas/internal/db/sqlcdb"
 
 	"github.com/google/uuid"
@@ -42,11 +43,12 @@ type IssueReferences struct {
 }
 
 type IssueChanges struct {
-	Title       *string
-	Priority    *string
-	Description json.RawMessage
-	StartDate   *pgtype.Date
-	DueDate     *pgtype.Date
+	Title        *string
+	Priority     *string
+	Description  json.RawMessage
+	StartDate    *pgtype.Date
+	DueDate      *pgtype.Date
+	CustomFields *api.IssueFieldValues `json:"CustomFields,omitempty"`
 	IssueReferences
 }
 
@@ -57,7 +59,8 @@ type IssueCreate struct {
 }
 
 type IssueMove struct {
-	ProjectID uuid.UUID
+	ProjectID    uuid.UUID
+	CustomFields *api.IssueFieldValues `json:"CustomFields,omitempty"`
 	IssueReferences
 }
 
@@ -102,16 +105,8 @@ func (m issueMutation) issue(ctx context.Context, id uuid.UUID, tag *string, all
 	return row, project, nil
 }
 
-func (m issueMutation) status(ctx context.Context, project uuid.UUID, typeKey string) (string, error) {
-	status, err := m.q.GetProjectIssueStatus(ctx, sqlcdb.GetProjectIssueStatusParams{OrgID: m.org, ProjectID: project, TypeKey: typeKey})
-	if errors.Is(err, pgx.ErrNoRows) {
-		err = ErrIssueWorkflow
-	}
-	return status, err
-}
-
 func (m issueMutation) validateStatus(ctx context.Context, row sqlcdb.Issue, project uuid.UUID) error {
-	status, err := m.status(ctx, project, row.TypeKey)
+	status, err := m.statusForType(ctx, project, row.TypeKey, project == row.ProjectID)
 	if err != nil {
 		return err
 	}
@@ -136,7 +131,7 @@ func (s *Service) CreateIssue(ctx context.Context, actor, org uuid.UUID, meta Au
 		if input.TypeKey != nil {
 			typeKey = *input.TypeKey
 		}
-		status, err := m.status(ctx, p.ID, typeKey)
+		status, err := m.statusForType(ctx, p.ID, typeKey, false)
 		if err != nil {
 			return row, p, p.ID, err
 		}
@@ -152,6 +147,9 @@ func (s *Service) CreateIssue(ctx context.Context, actor, org uuid.UUID, meta Au
 			TypeKey: typeKey, Status: status, Priority: fields.Priority, Description: fields.Description,
 			StartDate: fields.StartDate, DueDate: fields.DueDate, CreatorID: &actor})
 		if err != nil {
+			return row, p, p.ID, err
+		}
+		if err := m.applyCustomFields(ctx, row, p.ID, input.Changes.CustomFields, true); err != nil {
 			return row, p, p.ID, err
 		}
 		if err := m.alias(ctx, p, row.Number, row.ID); err != nil {
@@ -171,13 +169,16 @@ func (s *Service) UpdateIssue(ctx context.Context, actor, org, id uuid.UUID, met
 			return row, p, p.ID, err
 		}
 		if changes.Title == nil && changes.Priority == nil && changes.Description == nil && changes.StartDate == nil &&
-			changes.DueDate == nil && changes.AssigneeIDs == nil && changes.LabelIDs == nil {
+			changes.DueDate == nil && changes.AssigneeIDs == nil && changes.LabelIDs == nil && changes.CustomFields == nil {
 			return row, p, p.ID, IssueFieldError{Field: "body", Code: "empty_patch"}
 		}
 		if err := applyIssueChanges(&row, changes); err != nil {
 			return row, p, p.ID, err
 		}
 		if err := m.replaceReferences(ctx, id, p.ID, changes.IssueReferences); err != nil {
+			return row, p, p.ID, err
+		}
+		if err := m.applyCustomFields(ctx, row, p.ID, changes.CustomFields, false); err != nil {
 			return row, p, p.ID, err
 		}
 		row, err = m.q.UpdateIssue(ctx, sqlcdb.UpdateIssueParams{OrgID: org, ID: id, Title: row.Title, Priority: row.Priority,
@@ -208,6 +209,9 @@ func (s *Service) MoveIssue(ctx context.Context, actor, org, id uuid.UUID, meta 
 			return row, target, source.ID, err
 		}
 		if err := m.validateMoveReferences(ctx, row, target.ID, input.IssueReferences); err != nil {
+			return row, target, source.ID, err
+		}
+		if err := m.applyCustomFields(ctx, row, target.ID, input.CustomFields, true); err != nil {
 			return row, target, source.ID, err
 		}
 		number, err := m.q.AllocateIssueNumber(ctx, sqlcdb.AllocateIssueNumberParams{OrgID: org, ProjectID: target.ID})

@@ -293,7 +293,7 @@ func (q *Queries) GetIssueLabel(ctx context.Context, arg GetIssueLabelParams) (L
 }
 
 const getProjectIssueStatus = `-- name: GetProjectIssueStatus :one
-SELECT initial_status FROM project_type_configs WHERE org_id = $1 AND project_id = $2 AND type_key = $3
+SELECT initial_status, active FROM project_type_configs WHERE org_id = $1 AND project_id = $2 AND type_key = $3
 `
 
 type GetProjectIssueStatusParams struct {
@@ -302,11 +302,16 @@ type GetProjectIssueStatusParams struct {
 	TypeKey   string
 }
 
-func (q *Queries) GetProjectIssueStatus(ctx context.Context, arg GetProjectIssueStatusParams) (string, error) {
+type GetProjectIssueStatusRow struct {
+	InitialStatus string
+	Active        bool
+}
+
+func (q *Queries) GetProjectIssueStatus(ctx context.Context, arg GetProjectIssueStatusParams) (GetProjectIssueStatusRow, error) {
 	row := q.db.QueryRow(ctx, getProjectIssueStatus, arg.OrgID, arg.ProjectID, arg.TypeKey)
-	var initial_status string
-	err := row.Scan(&initial_status)
-	return initial_status, err
+	var i GetProjectIssueStatusRow
+	err := row.Scan(&i.InitialStatus, &i.Active)
+	return i, err
 }
 
 const getStoredIssueAssignees = `-- name: GetStoredIssueAssignees :many
@@ -456,18 +461,67 @@ func (q *Queries) ListIssueLabels(ctx context.Context, arg ListIssueLabelsParams
 }
 
 const listIssues = `-- name: ListIssues :many
-SELECT org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id FROM issues
-WHERE org_id = $1 AND project_id = ANY($2::uuid[])
-  AND (deleted_at IS NOT NULL) = $3::boolean AND id > $4
-ORDER BY id LIMIT $5
+SELECT i.org_id, i.id, i.project_id, i.number, i.title, i.version, i.created_at, i.updated_at, i.deleted_at, i.type_key, i.status, i.priority, i.description, i.start_date, i.due_date, i.creator_id FROM issues i
+WHERE i.org_id = $1 AND i.project_id = ANY($2::uuid[])
+  AND (i.deleted_at IS NOT NULL) = $3::boolean AND i.id > $4
+  AND ($5::uuid IS NULL OR EXISTS (
+    SELECT FROM issue_field_values v
+    JOIN field_bindings b ON (b.org_id,b.project_id,b.type_key,b.field_id) = (i.org_id,i.project_id,i.type_key,v.field_id)
+    JOIN project_type_configs p ON (p.org_id,p.project_id,p.type_key) = (i.org_id,i.project_id,i.type_key) AND p.active
+    WHERE (v.org_id,v.issue_id,v.field_id) = (i.org_id,i.id,$5::uuid)
+      AND CASE
+        WHEN v.kind IN ('single-select','multi-select') THEN EXISTS (
+          SELECT FROM issue_field_option_values o
+          WHERE (o.org_id,o.issue_id,o.field_id) = (v.org_id,v.issue_id,v.field_id)
+            AND o.option_id = ($6::jsonb->'ids'->>0)::uuid
+        )
+        WHEN v.kind IN ('user','multi-user') THEN EXISTS (
+          SELECT FROM issue_field_user_values u
+          JOIN org_memberships m ON (m.org_id,m.user_id) = (u.org_id,u.user_id) AND m.role <> 'guest'
+          JOIN users account ON account.id = u.user_id AND account.status = 'active'
+          WHERE (u.org_id,u.issue_id,u.field_id) = (v.org_id,v.issue_id,v.field_id)
+            AND u.user_id = ($6::jsonb->'ids'->>0)::uuid
+        )
+        WHEN $7::text = 'eq' THEN v.value = $6::jsonb
+        WHEN $7::text = 'contains' THEN
+          strpos(v.value->>'text', $6::jsonb->>'text') > 0
+        ELSE
+          CASE WHEN v.kind = 'decimal' THEN
+            CASE $7::text
+              WHEN 'lt' THEN (v.value->>'decimal')::numeric < ($6::jsonb->>'decimal')::numeric
+              WHEN 'lte' THEN (v.value->>'decimal')::numeric <= ($6::jsonb->>'decimal')::numeric
+              WHEN 'gt' THEN (v.value->>'decimal')::numeric > ($6::jsonb->>'decimal')::numeric
+              WHEN 'gte' THEN (v.value->>'decimal')::numeric >= ($6::jsonb->>'decimal')::numeric
+            END
+          WHEN v.kind = 'datetime' THEN
+            CASE $7::text
+              WHEN 'lt' THEN (v.value->>'dateTime')::timestamptz < ($6::jsonb->>'dateTime')::timestamptz
+              WHEN 'lte' THEN (v.value->>'dateTime')::timestamptz <= ($6::jsonb->>'dateTime')::timestamptz
+              WHEN 'gt' THEN (v.value->>'dateTime')::timestamptz > ($6::jsonb->>'dateTime')::timestamptz
+              WHEN 'gte' THEN (v.value->>'dateTime')::timestamptz >= ($6::jsonb->>'dateTime')::timestamptz
+            END
+          ELSE
+            CASE $7::text
+              WHEN 'lt' THEN v.value < $6::jsonb
+              WHEN 'lte' THEN v.value <= $6::jsonb
+              WHEN 'gt' THEN v.value > $6::jsonb
+              WHEN 'gte' THEN v.value >= $6::jsonb
+            END
+          END
+      END
+  ))
+ORDER BY i.id LIMIT $8
 `
 
 type ListIssuesParams struct {
-	OrgID      uuid.UUID
-	ProjectIds []uuid.UUID
-	Trashed    bool
-	AfterID    uuid.UUID
-	PageSize   int32
+	OrgID          uuid.UUID
+	ProjectIds     []uuid.UUID
+	Trashed        bool
+	AfterID        uuid.UUID
+	FilterField    *uuid.UUID
+	FilterValue    []byte
+	FilterOperator string
+	PageSize       int32
 }
 
 func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]Issue, error) {
@@ -476,6 +530,9 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]Issue
 		arg.ProjectIds,
 		arg.Trashed,
 		arg.AfterID,
+		arg.FilterField,
+		arg.FilterValue,
+		arg.FilterOperator,
 		arg.PageSize,
 	)
 	if err != nil {
