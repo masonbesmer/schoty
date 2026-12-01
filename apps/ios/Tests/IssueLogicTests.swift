@@ -45,3 +45,24 @@ private func issue(_ id: String, title: String = "Title", due: String? = nil) ->
     #expect(doc.content.count == 2)
     #expect(plainText(doc) == "First paragraph\nSecond")
 }
+
+@Test func draftSendsEditedDescription() throws {
+    let base = issue("1")
+    var draft = IssueDraft(base)
+    #expect(draft.patch(from: base) == nil)
+    let doc = try RichText.doc(Data(#"{"type":"doc","schemaVersion":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"Hi"}]}]}"#.utf8))
+    draft.description = doc
+    #expect(try #require(draft.patch(from: base)).description == doc)
+}
+
+@Test func richTextLosslessDecodeAndNativeRendering() throws {
+    let raw = #"{"content":[{"attrs":{"level":2},"content":[{"text":"Plan","type":"text"}],"type":"heading"},{"content":[{"attrs":{"id":"4d452064-1bfe-474a-b285-1ebe1b2e134f","label":"Sam"},"type":"mention"},{"text":" see ","type":"text"},{"attrs":{"id":"0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11","key":"ENG-12"},"type":"issueRef"},{"marks":[{"attrs":{"href":"javascript:alert(1)"},"type":"link"}],"text":" bad","type":"text"},{"marks":[{"attrs":{"href":"https://example.test/a"},"type":"link"}],"text":" good","type":"text"}],"type":"paragraph"},{"content":[{"attrs":{"checked":true},"content":[{"content":[{"text":"Done","type":"text"}],"type":"paragraph"}],"type":"taskItem"}],"type":"taskList"}],"schemaVersion":1,"type":"doc"}"#
+    let doc = try RichText.doc(Data(raw.utf8))
+    #expect(String(decoding: try RichText.data(doc), as: UTF8.self) == raw, "decode/encode must be lossless")
+    let text = RichText.attributed(doc)
+    #expect(String(text.characters) == "Plan\n@Sam see ENG-12 bad good\n☑ Done")
+    let links = text.runs.compactMap(\.link)
+    #expect(links == [URL(string: "https://example.test/a")!], "only safe links become links")
+    #expect(RichText.isEmpty(RichText.empty))
+    #expect(!RichText.isEmpty(doc))
+}

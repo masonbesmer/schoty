@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import Testing
 @testable import Atlas
 
@@ -24,6 +25,8 @@ struct EditorBridgeValidationTests {
         #"{"v":1,"type":"openLink","href":"https://"}"#,
         #"{"v":1,"type":"height","px":-1}"#,
         #"{"v":1,"type":"change","doc":{"type":"script"}}"#,
+        #"{"v":1,"type":"focus","focused":1}"#,
+        #"{"v":1,"type":"focus"}"#,
     ])
     func rejectsMaliciousEvents(_ raw: String) {
         #expect(throws: EditorBridge.BridgeError.self) { try EditorBridge.decodeEvent(raw) }
@@ -33,6 +36,11 @@ struct EditorBridgeValidationTests {
         #expect(throws: EditorBridge.BridgeError.notString) { try EditorBridge.decodeEvent(["v": 1, "type": "ready"]) }
         let big = #"{"v":1,"type":"ready","pad":""# + String(repeating: "x", count: 1_200_000) + #""}"#
         #expect(throws: EditorBridge.BridgeError.tooLarge) { try EditorBridge.decodeEvent(big) }
+    }
+
+    @Test func acceptsFocusChanges() throws {
+        #expect(try EditorBridge.decodeEvent(#"{"v":1,"type":"focus","focused":true}"#) == .focus(true))
+        #expect(try EditorBridge.decodeEvent(#"{"v":1,"type":"focus","focused":false}"#) == .focus(false))
     }
 
     @Test func acceptsSafeLink() throws {
@@ -60,6 +68,57 @@ struct EditorWebKitRoundTripTests {
             try await editor.setDocument(Data(#"{"type":"doc","schemaVersion":99,"content":[]}"#.utf8))
         }
         #expect(try object(try await editor.document()) == object(doc))
+    }
+}
+
+/// Images reach the page only through the native scheme handler; the page itself has
+/// no network access and no credentials.
+@MainActor
+struct EditorAttachmentTests {
+    actor Requests { var ids: [String] = []; func add(_ id: String) { ids.append(id) } }
+
+    @Test func attachmentImagesAreServedNativelyByReference() async throws {
+        let requests = Requests()
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let png = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4), format: format).pngData { $0.fill(CGRect(x: 0, y: 0, width: 4, height: 4)) }
+        let editor = try #require(EditorController(bundle: .main) { id in
+            await requests.add(id)
+            return (png, "image/png")
+        })
+        let id = "dcdf9d58-e271-4490-917a-1c7540a45c35"
+        try await editor.setDocument(Data(#"{"type":"doc","schemaVersion":1,"content":[{"type":"paragraph"}]}"#.utf8))
+        try await editor.insertImage(attachmentID: id, alt: "Preview")
+        let doc = String(decoding: try await editor.document(), as: UTF8.self)
+        #expect(doc.contains("\"src\":\"atlas-attachment:\(id)\""))
+        var loaded = false
+        for _ in 0..<50 where !loaded {
+            try await Task.sleep(for: .milliseconds(100))
+            loaded = try await editor.webView.evaluateJavaScript("(() => { const i = document.querySelector('img'); return !!i && i.complete && i.naturalWidth === 4 })()") as? Bool ?? false
+        }
+        #expect(loaded, "image bytes did not reach the page")
+        #expect(await requests.ids == [id])
+    }
+
+    @Test func pageCannotReachTheNetworkOrSeeCredentials() async throws {
+        let editor = try #require(EditorController(bundle: .main))
+        await editor.waitUntilReady()
+        let blocked = try await editor.webView.callAsyncJavaScript(
+            "try { await fetch('https://example.com/'); return false } catch { return true }", contentWorld: .page) as? Bool
+        #expect(blocked == true)
+        let cookie = try await editor.webView.evaluateJavaScript("document.cookie") as? String
+        #expect(cookie == "")
+    }
+
+    @Test(arguments: ["atlas-attachment:not-a-uuid", "atlas-attachment://dcdf9d58-e271-4490-917a-1c7540a45c35", "https://x.test/a.png", "atlas-attachment:../etc"])
+    func schemeHandlerRejectsOtherReferences(_ raw: String) {
+        #expect(AttachmentSchemeHandler.attachmentID(URL(string: raw)) == nil)
+    }
+
+    @Test func nativeInsertsAreValidatedByTheEditor() async throws {
+        let editor = try #require(EditorController(bundle: .main))
+        await #expect(throws: EditorBridge.BridgeError.self) { try await editor.insertMention(userID: "1 OR 1=1", label: "x") }
+        await #expect(throws: EditorBridge.BridgeError.self) { try await editor.insertImage(attachmentID: "https://evil.test/x", alt: "") }
     }
 }
 

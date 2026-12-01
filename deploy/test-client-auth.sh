@@ -53,5 +53,11 @@ else
     test -n "$setup"
     setup_account "$ATLAS_BASE_URL" "$setup"
     unset setup
-    TEST_RUNNER_ATLAS_PRODUCT_URL="$first" TEST_RUNNER_ATLAS_PRODUCT_URL_B="$ATLAS_BASE_URL" make test-ios
+    roundtrip="$secrets_root/roundtrip"
+    mkdir -p "$roundtrip"
+    TEST_RUNNER_ATLAS_PRODUCT_URL="$first" TEST_RUNNER_ATLAS_PRODUCT_URL_B="$ATLAS_BASE_URL" \
+        TEST_RUNNER_ATLAS_ROUNDTRIP_DIR="$roundtrip" make test-ios
+    # Documents the app saved must load unchanged into the web editor.
+    for f in seed description comment; do test -s "$roundtrip/$f.json" || { echo "missing iOS round-trip output $f.json" >&2; exit 1; }; done
+    ATLAS_ROUNDTRIP_DIR="$roundtrip" pnpm --filter @atlas/editor exec vitest run test/roundtrip.test.ts
 fi

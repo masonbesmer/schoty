@@ -19,7 +19,8 @@ export type Request =
   | { v: 1; id: string; cmd: "setEditable"; editable: boolean }
   | { v: 1; id: string; cmd: "format"; format: Format }
   | { v: 1; id: string; cmd: "insertMention"; userId: string; label: string }
-  | { v: 1; id: string; cmd: "insertIssueRef"; issueId: string; key: string };
+  | { v: 1; id: string; cmd: "insertIssueRef"; issueId: string; key: string }
+  | { v: 1; id: string; cmd: "insertImage"; attachmentId: string; alt: string };
 
 export type Response = { v: 1; id: string; ok: true; doc?: RichTextDoc } | { v: 1; id: string | null; ok: false; error: string };
 
@@ -27,7 +28,8 @@ export type Event =
   | { v: 1; type: "ready" }
   | { v: 1; type: "change"; doc: RichTextDoc }
   | { v: 1; type: "height"; px: number }
-  | { v: 1; type: "openLink"; href: string };
+  | { v: 1; type: "openLink"; href: string }
+  | { v: 1; type: "focus"; focused: boolean };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ISSUE_KEY = /^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]{0,15}$/;
@@ -71,6 +73,10 @@ export function parseRequest(raw: unknown): Request {
     case "insertIssueRef":
       if (!str(m["issueId"], 36) || !UUID.test(m["issueId"]) || !str(m["key"], 30) || !ISSUE_KEY.test(m["key"])) throw new BridgeError("invalid issue reference");
       return { v: 1, id, cmd: "insertIssueRef", issueId: m["issueId"], key: m["key"] };
+    case "insertImage":
+      if (!str(m["attachmentId"], 36) || !UUID.test(m["attachmentId"]) || typeof m["alt"] !== "string" || m["alt"].length > 255)
+        throw new BridgeError("invalid image");
+      return { v: 1, id, cmd: "insertImage", attachmentId: m["attachmentId"], alt: m["alt"] };
     default:
       throw new BridgeError("unknown command");
   }

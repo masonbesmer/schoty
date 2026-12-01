@@ -72,6 +72,10 @@ export function handleBridgeRequest(editor: Editor, raw: unknown): string {
       case "insertIssueRef":
         editor.chain().focus().insertContent({ type: "issueRef", attrs: { id: req.issueId, key: req.key } }).run();
         break;
+      case "insertImage":
+        // Only an attachment reference crosses the bridge; the host serves its bytes.
+        editor.chain().focus().setImage({ src: `atlas-attachment:${req.attachmentId}`, ...(req.alt ? { alt: req.alt } : {}) }).run();
+        break;
     }
     return JSON.stringify(res);
   } catch (e) {

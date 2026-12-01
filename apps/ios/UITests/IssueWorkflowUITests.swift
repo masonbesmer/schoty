@@ -125,8 +125,11 @@ final class IssueWorkflowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["issueStatus"].waitForExistence(timeout: 10) || app.otherElements["issueStatus"].exists)
     }
 
+}
+
+extension XCTestCase {
     /// Scrolls a lazy list or form until the element is on screen.
-    @MainActor private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
+    @MainActor func reveal(_ element: XCUIElement, in app: XCUIApplication) {
         // Drags in the upper part of the screen so a raised keyboard does not take the gesture.
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
@@ -140,7 +143,7 @@ final class IssueWorkflowUITests: XCTestCase {
     }
 
     /// Pops the compact navigation stack back to the workspace sidebar.
-    @MainActor private func backToRoot(_ app: XCUIApplication) {
+    @MainActor func backToRoot(_ app: XCUIApplication) {
         for _ in 0..<4 where !app.buttons["project-START"].exists {
             // The interactive edge swipe is the back gesture on every layout.
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5))
@@ -149,7 +152,7 @@ final class IssueWorkflowUITests: XCTestCase {
         }
     }
 
-    @MainActor private func eventually(_ condition: () async throws -> Bool) async throws {
+    @MainActor func eventually(_ condition: () async throws -> Bool) async throws {
         for _ in 0..<40 {
             if try await condition() { return }
             try await Task.sleep(for: .milliseconds(250))
@@ -159,7 +162,7 @@ final class IssueWorkflowUITests: XCTestCase {
 }
 
 /// The runner's own browser-style session on the disposable server.
-private struct Server {
+struct Server {
     struct Column { let name: String; let statuses: Set<String> }
 
     let address: String
@@ -232,8 +235,8 @@ private struct Server {
         return body["items"] as? [[String: Any]] ?? []
     }
 
-    private func send(_ method: String, _ path: String, _ json: [String: Any]? = nil,
-                      headers: [String: String] = [:]) async throws -> ([String: Any], Int) {
+    func send(_ method: String, _ path: String, _ json: [String: Any]? = nil,
+              headers: [String: String] = [:], body: Data? = nil) async throws -> ([String: Any], Int) {
         var request = URLRequest(url: try XCTUnwrap(URL(string: base.absoluteString + "/" + path)))
         request.httpMethod = method
         request.setValue(address, forHTTPHeaderField: "Origin")
@@ -241,6 +244,9 @@ private struct Server {
         if let json {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: json)
+        } else if let body {
+            request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+            request.httpBody = body
         }
         let (data, response) = try await session.data(for: request)
         let object = data.isEmpty ? [:] : (try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:])

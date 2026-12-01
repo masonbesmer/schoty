@@ -18,6 +18,9 @@ const editor = createAtlasEditor({
   },
 });
 interceptLinks(root, post);
+// Lets the host show its formatting bar above the keyboard while this editor has focus.
+editor.on("focus", () => post({ v: 1, type: "focus", focused: true }));
+editor.on("blur", () => post({ v: 1, type: "focus", focused: false }));
 new ResizeObserver(() => post({ v: 1, type: "height", px: Math.ceil(document.documentElement.scrollHeight) })).observe(root);
 
 Object.defineProperty(window, "atlasEditor", {

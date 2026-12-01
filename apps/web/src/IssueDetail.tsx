@@ -151,7 +151,7 @@ function Comments({ issue }: { issue: Issue }) {
       event.preventDefault();
       void action.run(async () => {
         data(await api.POST("/orgs/{org}/issues/{issue}/comments", {
-          params: { path: { org, issue: issue.id }, header: { "Idempotency-Key": requestKey() } }, body: { body: textDoc(text) },
+          params: { path: { org, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } }, body: { body: textDoc(text) },
         }));
         setText("");
         await comments.refetch();

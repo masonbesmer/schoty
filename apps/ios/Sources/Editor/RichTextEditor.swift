@@ -37,7 +37,7 @@ struct RichTextEditor: UIViewRepresentable {
         guard controller.host === container, web.superview !== container else { return }
         web.removeFromSuperview()
         web.translatesAutoresizingMaskIntoConstraints = false
-        web.accessibilityIdentifier = "richTextEditor"
+        web.accessibilityIdentifier = controller.identifier
         container.addSubview(web)
         NSLayoutConstraint.activate([
             web.leadingAnchor.constraint(equalTo: container.leadingAnchor),

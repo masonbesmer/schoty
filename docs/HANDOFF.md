@@ -1,4 +1,4 @@
-# Agent handoff — P4-2 native issue screens (2026-12-01)
+# Agent handoff — P4-3 native editor, comments, attachments (2026-12-01)
 
 You are picking up the Atlas build as lead implementation agent. This file tells you where things stand, how to verify it, how the code is organised, and exactly what to do next. It does not replace the spec: `AGENTS.md` and `docs/00`–`12` are authoritative, `docs/STATUS.md` is the evidence ledger, `docs/adr/` records every decision taken so far.
 
@@ -6,12 +6,12 @@ You are picking up the Atlas build as lead implementation agent. This file tells
 1. `AGENTS.md` — operating rules (no fabricated results, no push/sign/publish without operator authorization, ADR for security/schema/contract changes).
 2. This file.
 3. `docs/STATUS.md` — task log with commands and outcomes; G0 evaluation table.
-4. `docs/adr/0001`–`0026` — project decisions and compatibility pins.
+4. `docs/adr/0001`–`0027` — project decisions and compatibility pins.
 5. `docs/10-implementation.md` (Phase 3) and `docs/11-acceptance.md` (M01–M20).
 6. For Phase 4, read `docs/07-ios.md`, ADRs 0003, 0005, 0007, 0013, and 0023, and acceptance M14 and M15.
 
 ## 2. Where things stand
-- `main` holds all completed work through P4-2. Each task gets its own branch from `main` (for example `p3-4-realtime`) and is merged back into `main` locally when its gates pass. The private GitHub repository is `masonbesmer/atlas`.
+- `main` holds all completed work through P4-3. Each task gets its own branch from `main` (for example `p3-4-realtime`) and is merged back into `main` locally when its gates pass. The private GitHub repository is `masonbesmer/atlas`.
 - Phases done: Phase 0 proofs (with blockers below), **Phase 1** infrastructure and identity, **Phase 2** issue domain, and **Phase 3** web MVP (G3 passed locally).
 - G0 is blocked on a real OIDC provider and live GitHub integration evidence. G1 passed with product password and passkey sign-in on the physical Duo over trusted LAN HTTPS. G2 passed the local PostgreSQL issue and authorization tests. See `docs/STATUS.md` and `docs/evidence/g1/README.md`.
 
@@ -136,7 +136,7 @@ Settings (`apps/web/src/admin/`) covers members and invitations (with the recent
 ### P3-5 checkpoint (G3)
 Themes (system/light/dark, stored per device), rem-based type at the browser's text size, resizable navigation and issue panel with keyboard splitters, a narrow-screen Menu, and a Ctrl/Cmd+K command palette. `e2e/ux.spec.ts` requires zero axe WCAG 2.2 AA violations on the login, project list, board, issue panel, and settings in both themes and on a phone, plus keyboard-only, splitter, and 200% text checks. See [ADR 0024](adr/0024-web-ux-accessibility.md). G3 passed locally; see STATUS.
 
-Open web gaps (track them, do not drop): manual screen-reader pass (VoiceOver/NVDA), pixel-diff visual regression baselines, assignee and label pickers, person-field picker (needs a scoped user lookup), organization role refresh without reload, LAN event latency measurement (M20).
+Open web gaps (track them, do not drop): manual screen-reader pass (VoiceOver/NVDA), pixel-diff visual regression baselines, assignee and label pickers, person-field picker (needs a scoped user lookup), organization role refresh without reload, LAN event latency measurement (M20). Native: no UI test drives the photo/file pickers or `IssueAPI.attach`; comment authors show as You/Member; `AccountsTests.revokedSessionClearsContentAndOnlyThatAccount` flaked once.
 
 ### P4-1 checkpoint
 `AccountScreenModel.session` is the open `APISession` for the active account. Feature models must take it from there and call the generated client through `session.run { … }`. Never build another client or hold a session past a switch. Closing a session makes late responses throw `CancellationError`. `make test-ios-product` starts two disposable instances. See [ADR 0025](adr/0025-native-api-sessions.md).
@@ -144,7 +144,10 @@ Open web gaps (track them, do not drop): manual screen-reader pass (VoiceOver/NV
 ### P4-2 checkpoint
 `AtlasRoot` shows `WorkspaceView` (projects, boards, search → list/board/search → issue detail) keyed by session and organization. `WorkspaceStore` holds `IssueAPI` and the type cache; call `changed()` after a mutation to reload screens. The description is read-only plain text until the P4-3 editor. `IssueWorkflowUITests` is the real-API E2E; the Debug-only `ATLAS_UITEST_*` launch hook signs it in. See [ADR 0026](adr/0026-native-issue-screens.md).
 
-Continue with P4-3: the shared WKWebView editor for descriptions and comments, mentions, and the native attachment picker. P4-4 must implement the ADR 0023 event protocol with the bearer header and close its stream with the session.
+### P4-3 checkpoint
+`IssueDetailView` owns two `EditorController`s per opened issue (description, comment composer), created in `load()`. The description edit lives in `IssueDraft.description` and saves with the issue. `EditorToolbar` sits above the keyboard for the focused editor (bridge `focus` event). `CommentsSection` and `AttachmentsSection` use `CollaborationAPI.swift`. Attachment images are served by `AttachmentSchemeHandler` through the session. `CollaborationUITests` plus `packages/editor/test/roundtrip.test.ts` (run by `make test-ios-product`) prove the web↔iOS round trip. See [ADR 0027](adr/0027-native-editor-comments-attachments.md).
+
+Continue with P4-4. It must implement the ADR 0023 event protocol with the bearer header and close its stream with the session.
 
 ## 7. Open blockers and operator decisions
 | Item | Blocks | What is needed |

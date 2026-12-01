@@ -11,6 +11,7 @@ enum EditorBridge {
         case change(doc: Data)
         case height(Double)
         case openLink(URL)
+        case focus(Bool)
     }
 
     enum BridgeError: Error, Equatable {
@@ -35,6 +36,9 @@ enum EditorBridge {
         case "openLink":
             guard let href = obj["href"] as? String, let url = safeExternalURL(href) else { throw BridgeError.invalidField("href") }
             return .openLink(url)
+        case "focus":
+            guard let value = obj["focused"] as? NSNumber, CFGetTypeID(value) == CFBooleanGetTypeID() else { throw BridgeError.invalidField("focused") }
+            return .focus(value.boolValue)
         default:
             throw BridgeError.unknownType
         }

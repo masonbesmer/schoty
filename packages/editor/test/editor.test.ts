@@ -85,6 +85,8 @@ describe("bridge rejects malicious messages", () => {
     ["unknown format", JSON.stringify({ v: 1, id: "a", cmd: "format", format: "toggleHTML" })],
     ["bad mention id", JSON.stringify({ v: 1, id: "a", cmd: "insertMention", userId: "1 OR 1=1", label: "x" })],
     ["bad issue key", JSON.stringify({ v: 1, id: "a", cmd: "insertIssueRef", issueId: "0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11", key: "javascript:1" })],
+    ["bad image id", JSON.stringify({ v: 1, id: "a", cmd: "insertImage", attachmentId: "../../etc/passwd", alt: "" })],
+    ["image with URL", JSON.stringify({ v: 1, id: "a", cmd: "insertImage", attachmentId: "https://evil.test/x.png", alt: "" })],
     ["oversized", JSON.stringify({ v: 1, id: "a", cmd: "getDocument", pad: "x".repeat(1_200_000) })],
     ["deep document", JSON.stringify({ v: 1, id: "a", cmd: "setDocument", doc: { type: "doc", schemaVersion: 1, content: [nest(80)] } })],
   ])("%s", (_, raw) => {
@@ -100,3 +102,14 @@ function nest(depth: number): object {
   for (let i = 0; i < depth; i++) n = { type: "blockquote", content: [n] };
   return n;
 }
+
+describe("native inserts", () => {
+  it("inserts an attachment image by reference only", () => {
+    editor = createAtlasEditor();
+    const id = "dcdf9d58-e271-4490-917a-1c7540a45c35";
+    expect(call(editor, { v: 1, id: "a", cmd: "insertImage", attachmentId: id, alt: "Preview" }).ok).toBe(true);
+    const doc = call(editor, { v: 1, id: "b", cmd: "getDocument" }).doc;
+    expect(JSON.stringify(doc)).toContain(`"src":"atlas-attachment:${id}"`);
+    expect(JSON.stringify(doc)).toContain(`"alt":"Preview"`);
+  });
+});

@@ -10,15 +10,22 @@ final class EditorController: NSObject, WKScriptMessageHandler, WKNavigationDele
     var onChange: ((Data) -> Void)?
     var onHeight: ((Double) -> Void)?
     var onOpenLink: ((URL) -> Void)?
+    var onReady: (() -> Void)?
+    var onFocus: ((Bool) -> Void)?
+    private(set) var isReady = false
+    /// Accessibility identifier of the web view, so screens with two editors can tell them apart.
+    var identifier = "richTextEditor"
     /// Container currently allowed to display `webView` (see RichTextEditor).
     weak var host: UIView?
 
     private let indexURL: URL
-    private var isReady = false
+    private let attachments = AttachmentSchemeHandler()
     private var readyWaiters: [CheckedContinuation<Void, Never>] = []
     private var counter = 0
 
-    init?(bundle: Bundle = .main) {
+    /// `loadAttachment` serves `atlas-attachment:<uuid>` images natively, through the
+    /// account session. The page only ever holds the reference.
+    init?(bundle: Bundle = .main, loadAttachment: (@Sendable (String) async throws -> (Data, String))? = nil) {
         guard let index = bundle.url(forResource: "index", withExtension: "html", subdirectory: "Editor") else { return nil }
         indexURL = index
         let config = WKWebViewConfiguration()
@@ -26,6 +33,8 @@ final class EditorController: NSObject, WKScriptMessageHandler, WKNavigationDele
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
         config.limitsNavigationsToAppBoundDomains = false
         config.dataDetectorTypes = []
+        attachments.load = loadAttachment
+        config.setURLSchemeHandler(attachments, forURLScheme: AttachmentSchemeHandler.scheme)
         webView = WKWebView(frame: .zero, configuration: config)
         super.init()
         config.userContentController.add(self, contentWorld: .page, name: "atlasEditor")
@@ -55,6 +64,11 @@ final class EditorController: NSObject, WKScriptMessageHandler, WKNavigationDele
     }
 
     func focus() async throws { _ = try await send("focus") }
+    func format(_ format: String) async throws { _ = try await send("format", ["format": format]) }
+    func setEditable(_ editable: Bool) async throws { _ = try await send("setEditable", ["editable": editable]) }
+    func insertMention(userID: String, label: String) async throws { _ = try await send("insertMention", ["userId": userID, "label": label]) }
+    func insertIssueRef(id: String, key: String) async throws { _ = try await send("insertIssueRef", ["issueId": id, "key": key]) }
+    func insertImage(attachmentID: String, alt: String) async throws { _ = try await send("insertImage", ["attachmentId": attachmentID, "alt": alt]) }
 
     @discardableResult
     private func send(_ cmd: String, _ fields: [String: Any] = [:]) async throws -> Data? {
@@ -79,9 +93,11 @@ final class EditorController: NSObject, WKScriptMessageHandler, WKNavigationDele
             isReady = true
             readyWaiters.forEach { $0.resume() }
             readyWaiters.removeAll()
+            onReady?()
         case .change(let doc): onChange?(doc)
         case .height(let px): onHeight?(px)
         case .openLink(let url): onOpenLink?(url)
+        case .focus(let focused): onFocus?(focused)
         }
     }
 

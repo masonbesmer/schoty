@@ -8,6 +8,8 @@ struct IssueDraft: Equatable {
     var startDate: String?
     var dueDate: String?
     var fields: FieldEdits = [:]
+    /// Set once the person edits the description in the editor.
+    var description: Components.Schemas.RichTextDoc?
 
     init(_ issue: Issue) {
         title = issue.title
@@ -24,6 +26,7 @@ struct IssueDraft: Equatable {
         if startDate != base.startDate { patch.startDate = .init(value: startDate) }
         if dueDate != base.dueDate { patch.dueDate = .init(value: dueDate) }
         if !fields.isEmpty { patch.customFields = fieldChanges(fields) }
+        if let description { patch.description = description }
         return patch == Components.Schemas.IssuePatch() ? nil : patch
     }
 }
@@ -48,6 +51,19 @@ struct IssueDetailView: View {
     @State private var addingChild = false
     @State private var confirmTrash = false
     @State private var confirmDetach = false
+    /// Created once per opened issue, outside `body` (ADR 0005), so re-layout keeps
+    /// the web views, their content and the unsaved draft.
+    @State private var descriptionEditor: EditorController?
+    @State private var composer: EditorController?
+    /// The editor with keyboard focus, which the bar above the keyboard formats.
+    @State private var activeEditor: EditorController?
+    @State private var picking: Picking?
+
+    struct Picking: Identifiable {
+        let kind: Components.Schemas.SearchResultKind
+        let target: EditorController
+        var id: String { kind.rawValue }
+    }
 
     var body: some View {
         Group {
@@ -88,8 +104,8 @@ struct IssueDetailView: View {
             }
             FieldInputs(config: config, current: current, edits: draftBinding.fields)
             Section("Description") {
-                let text = plainText(issue.description)
-                Text(text.isEmpty ? "No description." : text).foregroundStyle(text.isEmpty ? .secondary : .primary)
+                if let descriptionEditor { EditorField(controller: descriptionEditor, label: "Description") }
+                else { Text("The editor is unavailable.").foregroundStyle(.secondary) }
             }
             if newer && conflictVersion == nil {
                 Section {
@@ -108,15 +124,34 @@ struct IssueDetailView: View {
             }
             if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
             if changes != nil {
-                Section { Button("Discard edits", role: .destructive) { draft = IssueDraft(issue) } }
+                Section { Button("Discard edits", role: .destructive) { draft = IssueDraft(issue); show(issue) } }
             }
             hierarchySection(issue)
+            AttachmentsSection(store: store, issue: issue) { insertImage($0) }
+            if let composer { CommentsSection(store: store, issue: issue, composer: composer) }
             Section {
                 Button("Move to trash", role: .destructive) { confirmTrash = true }.disabled(busy)
             }
         }
         .disabled(busy)
         .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom) {
+            if let activeEditor {
+                EditorToolbar(controller: activeEditor) { picking = Picking(kind: $0, target: activeEditor) }
+            }
+        }
+        .sheet(item: $picking) { picking in
+            ReferencePicker(store: store, kind: picking.kind) { item in
+                self.picking = nil
+                guard let item else { return }
+                Task {
+                    do {
+                        if picking.kind == .user { try await picking.target.insertMention(userID: item.id, label: item.name) }
+                        else if let key = item.key { try await picking.target.insertIssueRef(id: item.id, key: key) }
+                    } catch { self.error = "The editor did not accept that reference." }
+                }
+            }
+        }
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save") { save(version: issue.version) }
@@ -183,10 +218,53 @@ struct IssueDetailView: View {
                 issue = loaded
                 draft = IssueDraft(loaded)
                 newer = false
+                makeEditors(loaded)
+                show(loaded)
             }
             loadError = nil
         } catch {
             if !Task.isCancelled { loadError = describe(error) }
+        }
+    }
+
+    private func makeEditors(_ issue: Issue) {
+        guard descriptionEditor == nil else { return }
+        let api = store.api, id = issue.id
+        let load: @Sendable (String) async throws -> (Data, String) = { try await api.download($0, on: id, inline: true) }
+        descriptionEditor = EditorController(loadAttachment: load)
+        descriptionEditor?.identifier = "descriptionEditor"
+        descriptionEditor?.onChange = { data in
+            // Only edits made in the editor produce change events; loading a document does not.
+            if let doc = try? RichText.doc(data) { draft?.description = doc }
+        }
+        composer = EditorController(loadAttachment: load)
+        composer?.identifier = "commentEditor"
+        for editor in [descriptionEditor, composer].compactMap({ $0 }) {
+            editor.onFocus = { [weak editor] focused in
+                if focused { activeEditor = editor } else if activeEditor === editor { activeEditor = nil }
+            }
+        }
+    }
+
+    /// Puts the stored description in the editor. Content the editor cannot load stays
+    /// on the server untouched, and the editor is made read-only.
+    private func show(_ issue: Issue) {
+        guard let editor = descriptionEditor else { return }
+        Task {
+            do {
+                try await editor.setDocument(try RichText.data(issue.description))
+                try await editor.setEditable(true)
+            } catch {
+                try? await editor.setEditable(false)
+                self.error = "This description uses content this app cannot edit. Edit it on the web."
+            }
+        }
+    }
+
+    private func insertImage(_ attachment: IssueAttachment) {
+        Task {
+            do { try await descriptionEditor?.insertImage(attachmentID: attachment.id, alt: attachment.name) }
+            catch { self.error = "The image could not be inserted." }
         }
     }
 
@@ -215,6 +293,7 @@ struct IssueDetailView: View {
                 error = nil
                 self.issue = saved
                 draft = IssueDraft(saved)
+                show(saved)
                 store.changed()
             } catch let problem as APIProblem where problem.status == 412 {
                 conflictVersion = problem.currentVersion ?? version
