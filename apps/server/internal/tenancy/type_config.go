@@ -129,6 +129,9 @@ func (s *Service) GetProjectIssueTypes(ctx context.Context, actor, org, project 
 			if err != nil {
 				return err
 			}
+			if row.WorkflowID != nil {
+				config.Workflow = &api.WorkflowBinding{WorkflowId: *row.WorkflowID, Version: *row.WorkflowVersion}
+			}
 			result.Items = append(result.Items, config)
 		}
 		return nil
@@ -246,6 +249,25 @@ func (s *Service) SetProjectIssueType(ctx context.Context, actor, org, project u
 		result, err = projectTypeValue(ctx, q, t, input.Active, bindings, true)
 		if err != nil {
 			return err
+		}
+		config, err := q.GetProjectIssueStatus(ctx, sqlcdb.GetProjectIssueStatusParams{OrgID: org, ProjectID: project, TypeKey: typeKey})
+		if err != nil {
+			return err
+		}
+		if config.WorkflowID != nil {
+			result.Workflow = &api.WorkflowBinding{WorkflowId: *config.WorkflowID, Version: *config.WorkflowVersion}
+			m := issueMutation{q: q, org: org}
+			def, err := m.boundWorkflow(ctx, project, typeKey, true)
+			if err != nil {
+				return err
+			}
+			rules, err := m.fieldRules(ctx, project, typeKey)
+			if err != nil {
+				return err
+			}
+			if !workflowCompatible(def, rules) {
+				return ErrWorkflowBinding
+			}
 		}
 		version, err = q.BumpProjectVersion(ctx, sqlcdb.BumpProjectVersionParams{OrgID: org, ID: project})
 		if err != nil {

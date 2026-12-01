@@ -128,6 +128,8 @@ func canDeliver(ctx context.Context, q *sqlcdb.Queries, org, user uuid.UUID, cur
 		return event.ResourceType == "organization" && event.ResourceID == org, nil
 	case "issue_type.created", "issue_type.updated":
 		return event.ResourceType == "organization" && event.ResourceID == org && current.CanRead(), nil
+	case "workflow.created", "workflow.draft_updated", "workflow.draft_cloned", "workflow.published":
+		return event.ResourceType == "workflow" && current.CanManage(), nil
 	case "field.created", "field.updated":
 		return event.ResourceType == "field" && current.CanManage(), nil
 	case "organization.member_added", "organization.member_removed", "organization.member_role_changed":
@@ -157,7 +159,7 @@ func canDeliver(ctx context.Context, q *sqlcdb.Queries, org, user uuid.UUID, cur
 		}
 		policy.Role = role
 		return policy.CanReadRoster(), nil
-	case "issue.created", "issue.updated", "issue.moved", "issue.trashed", "issue.restored":
+	case "issue.created", "issue.updated", "issue.transitioned", "issue.moved", "issue.trashed", "issue.restored":
 		if event.ResourceType != "issue" {
 			return false, nil
 		}

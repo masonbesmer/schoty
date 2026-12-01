@@ -3,7 +3,7 @@ UPDATE project_counters SET next_number = next_number + 1
 WHERE org_id = $1 AND project_id = $2 RETURNING (next_number - 1)::bigint AS issue_number;
 
 -- name: GetProjectIssueStatus :one
-SELECT initial_status, active FROM project_type_configs WHERE org_id = $1 AND project_id = $2 AND type_key = $3;
+SELECT initial_status, active, workflow_id, workflow_version FROM project_type_configs WHERE org_id = $1 AND project_id = $2 AND type_key = $3;
 
 -- name: CreateIssue :one
 INSERT INTO issues (org_id, project_id, number, title, type_key, status, priority, description, start_date, due_date, creator_id, parent_id)

@@ -1,12 +1,12 @@
 # Implementation status
 
-P2-3 issue hierarchy and relations are implemented and verified. G1 passed on the product checkpoint, including physical Duo sign-in over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub evidence. See `docs/HANDOFF.md` for P2-4.
+P2-4 versioned workflows are implemented and verified. G1 passed on the product checkpoint, including physical Duo sign-in over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub evidence. See `docs/HANDOFF.md` for P2-5.
 
 | Gate | State | Evidence |
 |---|---|---|
 | G0 compatibility | Blocked (partial pass) | See "Gate G0 evaluation" |
 | G1 infrastructure and identity | Passed | Fresh setup, invitation, isolation, generated API, and LAN-only operation verified. Physical Duo password and passkey sign-in passed. See `docs/evidence/g1/`. |
-| G2 issue domain | In progress | P2-1 lifecycle, P2-2 typed fields, and P2-3 hierarchy and relations passed. P2-4 through P2-6 remain. |
+| G2 issue domain | In progress | Issue lifecycle, typed fields, hierarchy, and versioned workflows passed through P2-4. P2-5 and P2-6 remain. |
 | G3 web | Not started | — |
 | G4 native iOS | Not started | — |
 | G5 MVP | Not started | — |
@@ -248,3 +248,13 @@ API-level identity is complete: guarded setup, passwords, invites, admin reset, 
 - `make check-generated lint test-unit test-contract test-integration build` exited 0 on Apple Silicon with Go 1.27.4 and PostgreSQL 18. The Go, TypeScript, and Swift contracts verified the explicit nullable parent update. The 15-case two-organization permission matrix and River rollback, retry, and revocation checks passed.
 - `make compose-smoke` and `make test-e2e` exited 0. Compose setup survived restart and six browser auth regressions passed. `ATLAS_AUTH_PORT=18082 make test-ios-product` exited 0 with Xcode 27.2. The iOS 27.2 Duo simulator reported 16 passes, zero failures, and two opt-in hardware skips.
 - P2-4 is next for workflow versions, transitions, blocker warnings, and completion validators. UI work for hierarchy and relations follows in P3-2 and P4-2.
+
+
+### P2-4 — versioned workflows (2026-11-30, Codex)
+
+- Migration 00011 adds workflow drafts, immutable published versions, and project/type bindings. The issue service resolves the bound version for creates, moves, and transitions. Shared workflows are administered at organization scope and bound by project managers. See [ADR 0017](adr/0017-versioned-workflows.md).
+- `TestWorkflowTransitionRulesAndWarnings` verified condition evaluation, direct PATCH bypass rejection, issue ETags and retries, candidate field rollback, child and hidden blocker checks, and warning acknowledgment that cannot override validators. The rule unit tests rejected unsupported and excessive-depth rules.
+- `TestWorkflowPublicationAtomicAndStalePreview` verified removed-status mappings, stale previews after issue and project changes, rollback of a deliberately failed publication, migration of live and trashed issues across two bindings, historical version retention, and reverse mapping into a new version.
+- `make check-generated lint test-unit test-contract test-integration build` exited 0 on Apple Silicon with Go 1.27.4 and PostgreSQL 18. The recursive rule fixture passed in Go, TypeScript, and Swift. The full integration suite included the two-organization permission matrix and outbox regressions.
+- `make compose-smoke` and `make test-e2e` exited 0. Setup survived restart and all six browser auth regressions passed. `ATLAS_AUTH_PORT=18082 make test-ios-product` exited 0 with Xcode 27.2. The iOS 27.2 Duo simulator reported 16 passes, zero failures, and two opt-in hardware skips.
+- P2-5 is next for comments, the full shared rich-text schema, attachments, quotas, and activity. Board mapping checks enter the publication flow with P3-1, and the workflow editor UI follows in P3-3.

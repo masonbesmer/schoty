@@ -196,22 +196,22 @@ func (e Priority) Valid() bool {
 
 // Defines values for ProjectGrantRole.
 const (
-	Contributor    ProjectGrantRole = "contributor"
-	GuestCommenter ProjectGrantRole = "guest-commenter"
-	Manager        ProjectGrantRole = "manager"
-	Viewer         ProjectGrantRole = "viewer"
+	ProjectGrantRoleContributor    ProjectGrantRole = "contributor"
+	ProjectGrantRoleGuestCommenter ProjectGrantRole = "guest-commenter"
+	ProjectGrantRoleManager        ProjectGrantRole = "manager"
+	ProjectGrantRoleViewer         ProjectGrantRole = "viewer"
 )
 
 // Valid indicates whether the value is a known member of the ProjectGrantRole enum.
 func (e ProjectGrantRole) Valid() bool {
 	switch e {
-	case Contributor:
+	case ProjectGrantRoleContributor:
 		return true
-	case GuestCommenter:
+	case ProjectGrantRoleGuestCommenter:
 		return true
-	case Manager:
+	case ProjectGrantRoleManager:
 		return true
-	case Viewer:
+	case ProjectGrantRoleViewer:
 		return true
 	default:
 		return false
@@ -305,6 +305,33 @@ func (e SessionInfoKind) Valid() bool {
 	}
 }
 
+// Defines values for StatusCategory.
+const (
+	Active   StatusCategory = "active"
+	Backlog  StatusCategory = "backlog"
+	Canceled StatusCategory = "canceled"
+	Done     StatusCategory = "done"
+	Todo     StatusCategory = "todo"
+)
+
+// Valid indicates whether the value is a known member of the StatusCategory enum.
+func (e StatusCategory) Valid() bool {
+	switch e {
+	case Active:
+		return true
+	case Backlog:
+		return true
+	case Canceled:
+		return true
+	case Done:
+		return true
+	case Todo:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TeamRole.
 const (
 	TeamRoleLead   TeamRole = "lead"
@@ -350,6 +377,75 @@ const (
 func (e TokenResponseTokenType) Valid() bool {
 	switch e {
 	case Bearer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkflowRuleKind.
+const (
+	And              WorkflowRuleKind = "and"
+	ChildrenComplete WorkflowRuleKind = "children-complete"
+	FieldEquals      WorkflowRuleKind = "field-equals"
+	FieldRequired    WorkflowRuleKind = "field-required"
+	NoOpenBlockers   WorkflowRuleKind = "no-open-blockers"
+	Not              WorkflowRuleKind = "not"
+	Or               WorkflowRuleKind = "or"
+	RelatedStatus    WorkflowRuleKind = "related-status"
+	Role             WorkflowRuleKind = "role"
+)
+
+// Valid indicates whether the value is a known member of the WorkflowRuleKind enum.
+func (e WorkflowRuleKind) Valid() bool {
+	switch e {
+	case And:
+		return true
+	case ChildrenComplete:
+		return true
+	case FieldEquals:
+		return true
+	case FieldRequired:
+		return true
+	case NoOpenBlockers:
+		return true
+	case Not:
+		return true
+	case Or:
+		return true
+	case RelatedStatus:
+		return true
+	case Role:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkflowRuleRole.
+const (
+	WorkflowRuleRoleAdmin       WorkflowRuleRole = "admin"
+	WorkflowRuleRoleContributor WorkflowRuleRole = "contributor"
+	WorkflowRuleRoleGuest       WorkflowRuleRole = "guest"
+	WorkflowRuleRoleManager     WorkflowRuleRole = "manager"
+	WorkflowRuleRoleOwner       WorkflowRuleRole = "owner"
+	WorkflowRuleRoleViewer      WorkflowRuleRole = "viewer"
+)
+
+// Valid indicates whether the value is a known member of the WorkflowRuleRole enum.
+func (e WorkflowRuleRole) Valid() bool {
+	switch e {
+	case WorkflowRuleRoleAdmin:
+		return true
+	case WorkflowRuleRoleContributor:
+		return true
+	case WorkflowRuleRoleGuest:
+		return true
+	case WorkflowRuleRoleManager:
+		return true
+	case WorkflowRuleRoleOwner:
+		return true
+	case WorkflowRuleRoleViewer:
 		return true
 	default:
 		return false
@@ -447,6 +543,13 @@ func (e ListIssuesParamsFieldOperator) Valid() bool {
 	default:
 		return false
 	}
+}
+
+// AvailableTransition defines model for AvailableTransition.
+type AvailableTransition struct {
+	Id   openapi_types.UUID `json:"id"`
+	Name string             `json:"name"`
+	To   string             `json:"to"`
 }
 
 // CodeRequest defines model for CodeRequest.
@@ -731,6 +834,13 @@ type IssueRelationPage struct {
 	NextCursor *string         `json:"nextCursor,omitempty"`
 }
 
+// IssueTransition defines model for IssueTransition.
+type IssueTransition struct {
+	AcknowledgedWarnings *[]string          `json:"acknowledgedWarnings,omitempty"`
+	Fields               *IssueFieldValues  `json:"fields,omitempty"`
+	TransitionId         openapi_types.UUID `json:"transitionId"`
+}
+
 // IssueType defines model for IssueType.
 type IssueType = string
 
@@ -953,6 +1063,7 @@ type Problem struct {
 	Status         int32         `json:"status"`
 	Title          string        `json:"title"`
 	Type           string        `json:"type"`
+	Warnings       *[]string     `json:"warnings,omitempty"`
 }
 
 // Project defines model for Project.
@@ -1014,6 +1125,7 @@ type ProjectIssueType struct {
 	Definitions []FieldDefinition   `json:"definitions"`
 	Fields      []FieldBindingInput `json:"fields"`
 	Type        IssueTypeDefinition `json:"type"`
+	Workflow    *WorkflowBinding    `json:"workflow,omitempty"`
 }
 
 // ProjectIssueTypeInput Replaces the bindings for this project and type. Removing a binding preserves its stored issue values.
@@ -1145,6 +1257,9 @@ type SetupRequest struct {
 	SetupToken  string `json:"setupToken"`
 }
 
+// StatusCategory defines model for StatusCategory.
+type StatusCategory string
+
 // Team defines model for Team.
 type Team struct {
 	Id      openapi_types.UUID `json:"id"`
@@ -1231,6 +1346,135 @@ type TotpStatus struct {
 	Enabled bool `json:"enabled"`
 }
 
+// Workflow defines model for Workflow.
+type Workflow struct {
+	Draft         *WorkflowDefinition `json:"draft,omitempty"`
+	Id            openapi_types.UUID  `json:"id"`
+	LatestVersion int64               `json:"latestVersion"`
+	Name          string              `json:"name"`
+	Revision      int64               `json:"revision"`
+}
+
+// WorkflowBinding defines model for WorkflowBinding.
+type WorkflowBinding struct {
+	Version    int64              `json:"version"`
+	WorkflowId openapi_types.UUID `json:"workflowId"`
+}
+
+// WorkflowClone defines model for WorkflowClone.
+type WorkflowClone struct {
+	Version *int64 `json:"version,omitempty"`
+}
+
+// WorkflowDefinition defines model for WorkflowDefinition.
+type WorkflowDefinition struct {
+	InitialStatus string               `json:"initialStatus"`
+	Statuses      []WorkflowStatus     `json:"statuses"`
+	Transitions   []WorkflowTransition `json:"transitions"`
+}
+
+// WorkflowInput defines model for WorkflowInput.
+type WorkflowInput struct {
+	Definition WorkflowDefinition `json:"definition"`
+	Name       string             `json:"name"`
+}
+
+// WorkflowMappings defines model for WorkflowMappings.
+type WorkflowMappings struct {
+	Mappings []WorkflowStatusMapping `json:"mappings"`
+}
+
+// WorkflowPage defines model for WorkflowPage.
+type WorkflowPage struct {
+	Items      []Workflow `json:"items"`
+	NextCursor *string    `json:"nextCursor,omitempty"`
+}
+
+// WorkflowPreview defines model for WorkflowPreview.
+type WorkflowPreview struct {
+	BindingCount          int32                  `json:"bindingCount"`
+	ChangedRequiredFields []openapi_types.UUID   `json:"changedRequiredFields"`
+	IncompatibleBindings  []FieldBindingLocation `json:"incompatibleBindings"`
+	IssueCount            int32                  `json:"issueCount"`
+	MissingMappings       []string               `json:"missingMappings"`
+	PreviewToken          string                 `json:"previewToken"`
+	RemovedStatuses       []WorkflowStatusImpact `json:"removedStatuses"`
+}
+
+// WorkflowPublish defines model for WorkflowPublish.
+type WorkflowPublish struct {
+	Mappings     []WorkflowStatusMapping `json:"mappings"`
+	PreviewToken string                  `json:"previewToken"`
+}
+
+// WorkflowRule defines model for WorkflowRule.
+type WorkflowRule struct {
+	Category *StatusCategory     `json:"category,omitempty"`
+	FieldId  *openapi_types.UUID `json:"fieldId,omitempty"`
+	Kind     WorkflowRuleKind    `json:"kind"`
+	Relation *IssueRelationKind  `json:"relation,omitempty"`
+	Role     *WorkflowRuleRole   `json:"role,omitempty"`
+	Rules    *[]WorkflowRule     `json:"rules,omitempty"`
+
+	// Value Supply exactly one property for the configured kind. Decimal values are exact base-10 strings. Select and user values use IDs, with one ID for single-value fields.
+	Value *FieldValue `json:"value,omitempty"`
+}
+
+// WorkflowRuleKind defines model for WorkflowRule.Kind.
+type WorkflowRuleKind string
+
+// WorkflowRuleRole defines model for WorkflowRule.Role.
+type WorkflowRuleRole string
+
+// WorkflowStatus defines model for WorkflowStatus.
+type WorkflowStatus struct {
+	Category StatusCategory `json:"category"`
+	Color    string         `json:"color"`
+	Id       string         `json:"id"`
+	Name     string         `json:"name"`
+}
+
+// WorkflowStatusImpact defines model for WorkflowStatusImpact.
+type WorkflowStatusImpact struct {
+	Count  int32  `json:"count"`
+	Status string `json:"status"`
+}
+
+// WorkflowStatusMapping defines model for WorkflowStatusMapping.
+type WorkflowStatusMapping struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+// WorkflowTransition defines model for WorkflowTransition.
+type WorkflowTransition struct {
+	Condition *WorkflowRule      `json:"condition,omitempty"`
+	From      string             `json:"from"`
+	Id        openapi_types.UUID `json:"id"`
+	Name      string             `json:"name"`
+	To        string             `json:"to"`
+	Validator *WorkflowRule      `json:"validator,omitempty"`
+}
+
+// WorkflowTransitionPage defines model for WorkflowTransitionPage.
+type WorkflowTransitionPage struct {
+	Items    []AvailableTransition `json:"items"`
+	Statuses []WorkflowStatus      `json:"statuses"`
+	Warnings []string              `json:"warnings"`
+}
+
+// WorkflowVersion defines model for WorkflowVersion.
+type WorkflowVersion struct {
+	Definition WorkflowDefinition `json:"definition"`
+	Version    int64              `json:"version"`
+}
+
+// WorkflowVersionPage defines model for WorkflowVersionPage.
+type WorkflowVersionPage struct {
+	Items       []WorkflowVersion `json:"items"`
+	NextVersion *int64            `json:"nextVersion,omitempty"`
+}
+
 // Cursor defines model for Cursor.
 type Cursor = string
 
@@ -1293,6 +1537,12 @@ type TrashedIssues = bool
 
 // VersionPrecondition defines model for VersionPrecondition.
 type VersionPrecondition = string
+
+// WorkflowAfterVersion defines model for WorkflowAfterVersion.
+type WorkflowAfterVersion = int64
+
+// WorkflowID defines model for WorkflowID.
+type WorkflowID = openapi_types.UUID
 
 // AuthorizeNativeParams defines parameters for AuthorizeNative.
 type AuthorizeNativeParams struct {
@@ -1460,6 +1710,15 @@ type RestoreIssueParams struct {
 	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
 }
 
+// TransitionIssueParams defines parameters for TransitionIssue.
+type TransitionIssueParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+
+	// IdempotencyKey Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
+	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
+}
+
 // ListIssueLabelsParams defines parameters for ListIssueLabels.
 type ListIssueLabelsParams struct {
 	Cursor    *Cursor             `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -1528,6 +1787,12 @@ type SetProjectIssueTypeParams struct {
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
 
+// BindProjectWorkflowParams defines parameters for BindProjectWorkflow.
+type BindProjectWorkflowParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
 // RestoreProjectParams defines parameters for RestoreProject.
 type RestoreProjectParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
@@ -1562,6 +1827,54 @@ type RemoveTeamMemberParams struct {
 type SetTeamMemberParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// ListWorkflowsParams defines parameters for ListWorkflows.
+type ListWorkflowsParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// CreateWorkflowParams defines parameters for CreateWorkflow.
+type CreateWorkflowParams struct {
+	// IdempotencyKey Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
+	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
+}
+
+// CloneWorkflowDraftParams defines parameters for CloneWorkflowDraft.
+type CloneWorkflowDraftParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+
+	// IdempotencyKey Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
+	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
+}
+
+// UpdateWorkflowDraftParams defines parameters for UpdateWorkflowDraft.
+type UpdateWorkflowDraftParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// PreviewWorkflowPublicationParams defines parameters for PreviewWorkflowPublication.
+type PreviewWorkflowPublicationParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// PublishWorkflowParams defines parameters for PublishWorkflow.
+type PublishWorkflowParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+
+	// IdempotencyKey Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
+	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
+}
+
+// ListWorkflowVersionsParams defines parameters for ListWorkflowVersions.
+type ListWorkflowVersionsParams struct {
+	AfterVersion *WorkflowAfterVersion `form:"afterVersion,omitempty" json:"afterVersion,omitempty"`
+	Limit        *Limit                `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // CreateInviteJSONRequestBody defines body for CreateInvite for application/json ContentType.
@@ -1639,6 +1952,9 @@ type MoveIssueJSONRequestBody = IssueMove
 // CreateIssueRelationJSONRequestBody defines body for CreateIssueRelation for application/json ContentType.
 type CreateIssueRelationJSONRequestBody = IssueRelationCreate
 
+// TransitionIssueJSONRequestBody defines body for TransitionIssue for application/json ContentType.
+type TransitionIssueJSONRequestBody = IssueTransition
+
 // CreateIssueLabelJSONRequestBody defines body for CreateIssueLabel for application/json ContentType.
 type CreateIssueLabelJSONRequestBody = IssueLabelCreate
 
@@ -1657,6 +1973,9 @@ type CreateProjectGrantJSONRequestBody = ProjectGrantCreate
 // SetProjectIssueTypeJSONRequestBody defines body for SetProjectIssueType for application/json ContentType.
 type SetProjectIssueTypeJSONRequestBody = ProjectIssueTypeInput
 
+// BindProjectWorkflowJSONRequestBody defines body for BindProjectWorkflow for application/json ContentType.
+type BindProjectWorkflowJSONRequestBody = WorkflowBinding
+
 // CreateTeamJSONRequestBody defines body for CreateTeam for application/json ContentType.
 type CreateTeamJSONRequestBody = TeamCreate
 
@@ -1665,6 +1984,21 @@ type UpdateTeamJSONRequestBody = TeamUpdate
 
 // SetTeamMemberJSONRequestBody defines body for SetTeamMember for application/json ContentType.
 type SetTeamMemberJSONRequestBody = TeamMemberInput
+
+// CreateWorkflowJSONRequestBody defines body for CreateWorkflow for application/json ContentType.
+type CreateWorkflowJSONRequestBody = WorkflowInput
+
+// CloneWorkflowDraftJSONRequestBody defines body for CloneWorkflowDraft for application/json ContentType.
+type CloneWorkflowDraftJSONRequestBody = WorkflowClone
+
+// UpdateWorkflowDraftJSONRequestBody defines body for UpdateWorkflowDraft for application/json ContentType.
+type UpdateWorkflowDraftJSONRequestBody = WorkflowInput
+
+// PreviewWorkflowPublicationJSONRequestBody defines body for PreviewWorkflowPublication for application/json ContentType.
+type PreviewWorkflowPublicationJSONRequestBody = WorkflowMappings
+
+// PublishWorkflowJSONRequestBody defines body for PublishWorkflow for application/json ContentType.
+type PublishWorkflowJSONRequestBody = WorkflowPublish
 
 // CompleteSetupJSONRequestBody defines body for CompleteSetup for application/json ContentType.
 type CompleteSetupJSONRequestBody = SetupRequest
@@ -1849,6 +2183,12 @@ type ServerInterface interface {
 	// (POST /orgs/{org}/issues/{issue}/restore)
 	RestoreIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params RestoreIssueParams)
 
+	// (POST /orgs/{org}/issues/{issue}/transition)
+	TransitionIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params TransitionIssueParams)
+
+	// (GET /orgs/{org}/issues/{issue}/transitions)
+	ListIssueTransitions(w http.ResponseWriter, r *http.Request, org Org, issue IssueID)
+
 	// (GET /orgs/{org}/labels)
 	ListIssueLabels(w http.ResponseWriter, r *http.Request, org Org, params ListIssueLabelsParams)
 
@@ -1894,6 +2234,9 @@ type ServerInterface interface {
 	// (PUT /orgs/{org}/projects/{project}/issue-types/{typeId})
 	SetProjectIssueType(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, typeId IssueTypeID, params SetProjectIssueTypeParams)
 
+	// (PUT /orgs/{org}/projects/{project}/issue-types/{typeId}/workflow)
+	BindProjectWorkflow(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, typeId IssueTypeID, params BindProjectWorkflowParams)
+
 	// (POST /orgs/{org}/projects/{project}/restore)
 	RestoreProject(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params RestoreProjectParams)
 
@@ -1917,6 +2260,30 @@ type ServerInterface interface {
 
 	// (PUT /orgs/{org}/teams/{team}/members/{teamUser})
 	SetTeamMember(w http.ResponseWriter, r *http.Request, org Org, team TeamID, teamUser TeamUserID, params SetTeamMemberParams)
+
+	// (GET /orgs/{org}/workflows)
+	ListWorkflows(w http.ResponseWriter, r *http.Request, org Org, params ListWorkflowsParams)
+
+	// (POST /orgs/{org}/workflows)
+	CreateWorkflow(w http.ResponseWriter, r *http.Request, org Org, params CreateWorkflowParams)
+
+	// (GET /orgs/{org}/workflows/{workflow})
+	GetWorkflow(w http.ResponseWriter, r *http.Request, org Org, workflow WorkflowID)
+
+	// (POST /orgs/{org}/workflows/{workflow}/draft)
+	CloneWorkflowDraft(w http.ResponseWriter, r *http.Request, org Org, workflow WorkflowID, params CloneWorkflowDraftParams)
+
+	// (PUT /orgs/{org}/workflows/{workflow}/draft)
+	UpdateWorkflowDraft(w http.ResponseWriter, r *http.Request, org Org, workflow WorkflowID, params UpdateWorkflowDraftParams)
+
+	// (POST /orgs/{org}/workflows/{workflow}/preview)
+	PreviewWorkflowPublication(w http.ResponseWriter, r *http.Request, org Org, workflow WorkflowID, params PreviewWorkflowPublicationParams)
+
+	// (POST /orgs/{org}/workflows/{workflow}/publish)
+	PublishWorkflow(w http.ResponseWriter, r *http.Request, org Org, workflow WorkflowID, params PublishWorkflowParams)
+
+	// (GET /orgs/{org}/workflows/{workflow}/versions)
+	ListWorkflowVersions(w http.ResponseWriter, r *http.Request, org Org, workflow WorkflowID, params ListWorkflowVersionsParams)
 
 	// (GET /ready)
 	GetReadiness(w http.ResponseWriter, r *http.Request)
@@ -2223,6 +2590,16 @@ func (_ Unimplemented) RestoreIssue(w http.ResponseWriter, r *http.Request, org 
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (POST /orgs/{org}/issues/{issue}/transition)
+func (_ Unimplemented) TransitionIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params TransitionIssueParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/issues/{issue}/transitions)
+func (_ Unimplemented) ListIssueTransitions(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /orgs/{org}/labels)
 func (_ Unimplemented) ListIssueLabels(w http.ResponseWriter, r *http.Request, org Org, params ListIssueLabelsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -2298,6 +2675,11 @@ func (_ Unimplemented) SetProjectIssueType(w http.ResponseWriter, r *http.Reques
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (PUT /orgs/{org}/projects/{project}/issue-types/{typeId}/workflow)
+func (_ Unimplemented) BindProjectWorkflow(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, typeId IssueTypeID, params BindProjectWorkflowParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (POST /orgs/{org}/projects/{project}/restore)
 func (_ Unimplemented) RestoreProject(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params RestoreProjectParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -2335,6 +2717,46 @@ func (_ Unimplemented) RemoveTeamMember(w http.ResponseWriter, r *http.Request, 
 
 // (PUT /orgs/{org}/teams/{team}/members/{teamUser})
 func (_ Unimplemented) SetTeamMember(w http.ResponseWriter, r *http.Request, org Org, team TeamID, teamUser TeamUserID, params SetTeamMemberParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/workflows)
+func (_ Unimplemented) ListWorkflows(w http.ResponseWriter, r *http.Request, org Org, params ListWorkflowsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/workflows)
+func (_ Unimplemented) CreateWorkflow(w http.ResponseWriter, r *http.Request, org Org, params CreateWorkflowParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/workflows/{workflow})
+func (_ Unimplemented) GetWorkflow(w http.ResponseWriter, r *http.Request, org Org, workflow WorkflowID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/workflows/{workflow}/draft)
+func (_ Unimplemented) CloneWorkflowDraft(w http.ResponseWriter, r *http.Request, org Org, workflow WorkflowID, params CloneWorkflowDraftParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /orgs/{org}/workflows/{workflow}/draft)
+func (_ Unimplemented) UpdateWorkflowDraft(w http.ResponseWriter, r *http.Request, org Org, workflow WorkflowID, params UpdateWorkflowDraftParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/workflows/{workflow}/preview)
+func (_ Unimplemented) PreviewWorkflowPublication(w http.ResponseWriter, r *http.Request, org Org, workflow WorkflowID, params PreviewWorkflowPublicationParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/workflows/{workflow}/publish)
+func (_ Unimplemented) PublishWorkflow(w http.ResponseWriter, r *http.Request, org Org, workflow WorkflowID, params PublishWorkflowParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/workflows/{workflow}/versions)
+func (_ Unimplemented) ListWorkflowVersions(w http.ResponseWriter, r *http.Request, org Org, workflow WorkflowID, params ListWorkflowVersionsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4502,6 +4924,123 @@ func (siw *ServerInterfaceWrapper) RestoreIssue(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// TransitionIssue operation middleware
+func (siw *ServerInterfaceWrapper) TransitionIssue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params TransitionIssueParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IssueIdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TransitionIssue(w, r, org, issue, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListIssueTransitions operation middleware
+func (siw *ServerInterfaceWrapper) ListIssueTransitions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIssueTransitions(w, r, org, issue)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListIssueLabels operation middleware
 func (siw *ServerInterfaceWrapper) ListIssueLabels(w http.ResponseWriter, r *http.Request) {
 
@@ -5310,6 +5849,74 @@ func (siw *ServerInterfaceWrapper) SetProjectIssueType(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// BindProjectWorkflow operation middleware
+func (siw *ServerInterfaceWrapper) BindProjectWorkflow(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "typeId" -------------
+	var typeId IssueTypeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "typeId", chi.URLParam(r, "typeId"), &typeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "typeId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params BindProjectWorkflowParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.BindProjectWorkflow(w, r, org, project, typeId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RestoreProject operation middleware
 func (siw *ServerInterfaceWrapper) RestoreProject(w http.ResponseWriter, r *http.Request) {
 
@@ -5744,6 +6351,496 @@ func (siw *ServerInterfaceWrapper) SetTeamMember(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// ListWorkflows operation middleware
+func (siw *ServerInterfaceWrapper) ListWorkflows(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListWorkflowsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWorkflows(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateWorkflow operation middleware
+func (siw *ServerInterfaceWrapper) CreateWorkflow(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateWorkflowParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IssueIdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateWorkflow(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetWorkflow operation middleware
+func (siw *ServerInterfaceWrapper) GetWorkflow(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "workflow" -------------
+	var workflow WorkflowID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workflow", chi.URLParam(r, "workflow"), &workflow, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workflow", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWorkflow(w, r, org, workflow)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CloneWorkflowDraft operation middleware
+func (siw *ServerInterfaceWrapper) CloneWorkflowDraft(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "workflow" -------------
+	var workflow WorkflowID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workflow", chi.URLParam(r, "workflow"), &workflow, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workflow", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CloneWorkflowDraftParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IssueIdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CloneWorkflowDraft(w, r, org, workflow, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateWorkflowDraft operation middleware
+func (siw *ServerInterfaceWrapper) UpdateWorkflowDraft(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "workflow" -------------
+	var workflow WorkflowID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workflow", chi.URLParam(r, "workflow"), &workflow, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workflow", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateWorkflowDraftParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateWorkflowDraft(w, r, org, workflow, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PreviewWorkflowPublication operation middleware
+func (siw *ServerInterfaceWrapper) PreviewWorkflowPublication(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "workflow" -------------
+	var workflow WorkflowID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workflow", chi.URLParam(r, "workflow"), &workflow, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workflow", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PreviewWorkflowPublicationParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewWorkflowPublication(w, r, org, workflow, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PublishWorkflow operation middleware
+func (siw *ServerInterfaceWrapper) PublishWorkflow(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "workflow" -------------
+	var workflow WorkflowID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workflow", chi.URLParam(r, "workflow"), &workflow, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workflow", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PublishWorkflowParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IssueIdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PublishWorkflow(w, r, org, workflow, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListWorkflowVersions operation middleware
+func (siw *ServerInterfaceWrapper) ListWorkflowVersions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "workflow" -------------
+	var workflow WorkflowID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workflow", chi.URLParam(r, "workflow"), &workflow, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workflow", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListWorkflowVersionsParams
+
+	// ------------- Optional query parameter "afterVersion" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "afterVersion", r.URL.Query(), &params.AfterVersion, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "afterVersion"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "afterVersion", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWorkflowVersions(w, r, org, workflow, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetReadiness operation middleware
 func (siw *ServerInterfaceWrapper) GetReadiness(w http.ResponseWriter, r *http.Request) {
 
@@ -6137,6 +7234,39 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/orgs/{org}/projects/{project}/issue-types/{typeId}", wrapper.SetProjectIssueType)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/workflows", wrapper.ListWorkflows)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/workflows", wrapper.CreateWorkflow)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/workflows/{workflow}", wrapper.GetWorkflow)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/workflows/{workflow}/draft", wrapper.CloneWorkflowDraft)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/orgs/{org}/workflows/{workflow}/draft", wrapper.UpdateWorkflowDraft)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/workflows/{workflow}/preview", wrapper.PreviewWorkflowPublication)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/workflows/{workflow}/publish", wrapper.PublishWorkflow)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/workflows/{workflow}/versions", wrapper.ListWorkflowVersions)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/orgs/{org}/projects/{project}/issue-types/{typeId}/workflow", wrapper.BindProjectWorkflow)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/issues/{issue}/transitions", wrapper.ListIssueTransitions)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/issues/{issue}/transition", wrapper.TransitionIssue)
 	})
 
 	return r
@@ -8766,6 +9896,120 @@ func (response RestoreIssuedefaultApplicationProblemPlusJSONResponse) VisitResto
 	return err
 }
 
+type TransitionIssueRequestObject struct {
+	Org    Org     `json:"org"`
+	Issue  IssueID `json:"issue"`
+	Params TransitionIssueParams
+	Body   *TransitionIssueJSONRequestBody
+}
+
+type TransitionIssueResponseObject interface {
+	VisitTransitionIssueResponse(w http.ResponseWriter) error
+}
+
+type TransitionIssue200ResponseHeaders struct {
+	ETag *string
+}
+
+type TransitionIssue200JSONResponse struct {
+	Body    Issue
+	Headers TransitionIssue200ResponseHeaders
+}
+
+func (response TransitionIssue200JSONResponse) VisitTransitionIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransitionIssuedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response TransitionIssuedefaultApplicationProblemPlusJSONResponse) VisitTransitionIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueTransitionsRequestObject struct {
+	Org   Org     `json:"org"`
+	Issue IssueID `json:"issue"`
+}
+
+type ListIssueTransitionsResponseObject interface {
+	VisitListIssueTransitionsResponse(w http.ResponseWriter) error
+}
+
+type ListIssueTransitions200ResponseHeaders struct {
+	ETag *string
+}
+
+type ListIssueTransitions200JSONResponse struct {
+	Body    WorkflowTransitionPage
+	Headers ListIssueTransitions200ResponseHeaders
+}
+
+func (response ListIssueTransitions200JSONResponse) VisitListIssueTransitionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueTransitionsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListIssueTransitionsdefaultApplicationProblemPlusJSONResponse) VisitListIssueTransitionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListIssueLabelsRequestObject struct {
 	Org    Org `json:"org"`
 	Params ListIssueLabelsParams
@@ -9556,6 +10800,65 @@ func (response SetProjectIssueTypedefaultApplicationProblemPlusJSONResponse) Vis
 	return err
 }
 
+type BindProjectWorkflowRequestObject struct {
+	Org     Org         `json:"org"`
+	Project ProjectID   `json:"project"`
+	TypeId  IssueTypeID `json:"typeId"`
+	Params  BindProjectWorkflowParams
+	Body    *BindProjectWorkflowJSONRequestBody
+}
+
+type BindProjectWorkflowResponseObject interface {
+	VisitBindProjectWorkflowResponse(w http.ResponseWriter) error
+}
+
+type BindProjectWorkflow200ResponseHeaders struct {
+	ETag *string
+}
+
+type BindProjectWorkflow200JSONResponse struct {
+	Body    ProjectIssueType
+	Headers BindProjectWorkflow200ResponseHeaders
+}
+
+func (response BindProjectWorkflow200JSONResponse) VisitBindProjectWorkflowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BindProjectWorkflowdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response BindProjectWorkflowdefaultApplicationProblemPlusJSONResponse) VisitBindProjectWorkflowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RestoreProjectRequestObject struct {
 	Org     Org       `json:"org"`
 	Project ProjectID `json:"project"`
@@ -9989,6 +11292,416 @@ func (response SetTeamMemberdefaultApplicationProblemPlusJSONResponse) VisitSetT
 	return err
 }
 
+type ListWorkflowsRequestObject struct {
+	Org    Org `json:"org"`
+	Params ListWorkflowsParams
+}
+
+type ListWorkflowsResponseObject interface {
+	VisitListWorkflowsResponse(w http.ResponseWriter) error
+}
+
+type ListWorkflows200JSONResponse WorkflowPage
+
+func (response ListWorkflows200JSONResponse) VisitListWorkflowsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWorkflowsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListWorkflowsdefaultApplicationProblemPlusJSONResponse) VisitListWorkflowsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWorkflowRequestObject struct {
+	Org    Org `json:"org"`
+	Params CreateWorkflowParams
+	Body   *CreateWorkflowJSONRequestBody
+}
+
+type CreateWorkflowResponseObject interface {
+	VisitCreateWorkflowResponse(w http.ResponseWriter) error
+}
+
+type CreateWorkflow201ResponseHeaders struct {
+	ETag *string
+}
+
+type CreateWorkflow201JSONResponse struct {
+	Body    Workflow
+	Headers CreateWorkflow201ResponseHeaders
+}
+
+func (response CreateWorkflow201JSONResponse) VisitCreateWorkflowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWorkflowdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateWorkflowdefaultApplicationProblemPlusJSONResponse) VisitCreateWorkflowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkflowRequestObject struct {
+	Org      Org        `json:"org"`
+	Workflow WorkflowID `json:"workflow"`
+}
+
+type GetWorkflowResponseObject interface {
+	VisitGetWorkflowResponse(w http.ResponseWriter) error
+}
+
+type GetWorkflow200ResponseHeaders struct {
+	ETag *string
+}
+
+type GetWorkflow200JSONResponse struct {
+	Body    Workflow
+	Headers GetWorkflow200ResponseHeaders
+}
+
+func (response GetWorkflow200JSONResponse) VisitGetWorkflowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkflowdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetWorkflowdefaultApplicationProblemPlusJSONResponse) VisitGetWorkflowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloneWorkflowDraftRequestObject struct {
+	Org      Org        `json:"org"`
+	Workflow WorkflowID `json:"workflow"`
+	Params   CloneWorkflowDraftParams
+	Body     *CloneWorkflowDraftJSONRequestBody
+}
+
+type CloneWorkflowDraftResponseObject interface {
+	VisitCloneWorkflowDraftResponse(w http.ResponseWriter) error
+}
+
+type CloneWorkflowDraft200ResponseHeaders struct {
+	ETag *string
+}
+
+type CloneWorkflowDraft200JSONResponse struct {
+	Body    Workflow
+	Headers CloneWorkflowDraft200ResponseHeaders
+}
+
+func (response CloneWorkflowDraft200JSONResponse) VisitCloneWorkflowDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloneWorkflowDraftdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CloneWorkflowDraftdefaultApplicationProblemPlusJSONResponse) VisitCloneWorkflowDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateWorkflowDraftRequestObject struct {
+	Org      Org        `json:"org"`
+	Workflow WorkflowID `json:"workflow"`
+	Params   UpdateWorkflowDraftParams
+	Body     *UpdateWorkflowDraftJSONRequestBody
+}
+
+type UpdateWorkflowDraftResponseObject interface {
+	VisitUpdateWorkflowDraftResponse(w http.ResponseWriter) error
+}
+
+type UpdateWorkflowDraft200ResponseHeaders struct {
+	ETag *string
+}
+
+type UpdateWorkflowDraft200JSONResponse struct {
+	Body    Workflow
+	Headers UpdateWorkflowDraft200ResponseHeaders
+}
+
+func (response UpdateWorkflowDraft200JSONResponse) VisitUpdateWorkflowDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateWorkflowDraftdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateWorkflowDraftdefaultApplicationProblemPlusJSONResponse) VisitUpdateWorkflowDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewWorkflowPublicationRequestObject struct {
+	Org      Org        `json:"org"`
+	Workflow WorkflowID `json:"workflow"`
+	Params   PreviewWorkflowPublicationParams
+	Body     *PreviewWorkflowPublicationJSONRequestBody
+}
+
+type PreviewWorkflowPublicationResponseObject interface {
+	VisitPreviewWorkflowPublicationResponse(w http.ResponseWriter) error
+}
+
+type PreviewWorkflowPublication200JSONResponse WorkflowPreview
+
+func (response PreviewWorkflowPublication200JSONResponse) VisitPreviewWorkflowPublicationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewWorkflowPublicationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PreviewWorkflowPublicationdefaultApplicationProblemPlusJSONResponse) VisitPreviewWorkflowPublicationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishWorkflowRequestObject struct {
+	Org      Org        `json:"org"`
+	Workflow WorkflowID `json:"workflow"`
+	Params   PublishWorkflowParams
+	Body     *PublishWorkflowJSONRequestBody
+}
+
+type PublishWorkflowResponseObject interface {
+	VisitPublishWorkflowResponse(w http.ResponseWriter) error
+}
+
+type PublishWorkflow200ResponseHeaders struct {
+	ETag *string
+}
+
+type PublishWorkflow200JSONResponse struct {
+	Body    Workflow
+	Headers PublishWorkflow200ResponseHeaders
+}
+
+func (response PublishWorkflow200JSONResponse) VisitPublishWorkflowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishWorkflowdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PublishWorkflowdefaultApplicationProblemPlusJSONResponse) VisitPublishWorkflowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWorkflowVersionsRequestObject struct {
+	Org      Org        `json:"org"`
+	Workflow WorkflowID `json:"workflow"`
+	Params   ListWorkflowVersionsParams
+}
+
+type ListWorkflowVersionsResponseObject interface {
+	VisitListWorkflowVersionsResponse(w http.ResponseWriter) error
+}
+
+type ListWorkflowVersions200JSONResponse WorkflowVersionPage
+
+func (response ListWorkflowVersions200JSONResponse) VisitListWorkflowVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWorkflowVersionsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListWorkflowVersionsdefaultApplicationProblemPlusJSONResponse) VisitListWorkflowVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetReadinessRequestObject struct {
 }
 
@@ -10259,6 +11972,12 @@ type StrictServerInterface interface {
 	// (POST /orgs/{org}/issues/{issue}/restore)
 	RestoreIssue(ctx context.Context, request RestoreIssueRequestObject) (RestoreIssueResponseObject, error)
 
+	// (POST /orgs/{org}/issues/{issue}/transition)
+	TransitionIssue(ctx context.Context, request TransitionIssueRequestObject) (TransitionIssueResponseObject, error)
+
+	// (GET /orgs/{org}/issues/{issue}/transitions)
+	ListIssueTransitions(ctx context.Context, request ListIssueTransitionsRequestObject) (ListIssueTransitionsResponseObject, error)
+
 	// (GET /orgs/{org}/labels)
 	ListIssueLabels(ctx context.Context, request ListIssueLabelsRequestObject) (ListIssueLabelsResponseObject, error)
 
@@ -10304,6 +12023,9 @@ type StrictServerInterface interface {
 	// (PUT /orgs/{org}/projects/{project}/issue-types/{typeId})
 	SetProjectIssueType(ctx context.Context, request SetProjectIssueTypeRequestObject) (SetProjectIssueTypeResponseObject, error)
 
+	// (PUT /orgs/{org}/projects/{project}/issue-types/{typeId}/workflow)
+	BindProjectWorkflow(ctx context.Context, request BindProjectWorkflowRequestObject) (BindProjectWorkflowResponseObject, error)
+
 	// (POST /orgs/{org}/projects/{project}/restore)
 	RestoreProject(ctx context.Context, request RestoreProjectRequestObject) (RestoreProjectResponseObject, error)
 
@@ -10327,6 +12049,30 @@ type StrictServerInterface interface {
 
 	// (PUT /orgs/{org}/teams/{team}/members/{teamUser})
 	SetTeamMember(ctx context.Context, request SetTeamMemberRequestObject) (SetTeamMemberResponseObject, error)
+
+	// (GET /orgs/{org}/workflows)
+	ListWorkflows(ctx context.Context, request ListWorkflowsRequestObject) (ListWorkflowsResponseObject, error)
+
+	// (POST /orgs/{org}/workflows)
+	CreateWorkflow(ctx context.Context, request CreateWorkflowRequestObject) (CreateWorkflowResponseObject, error)
+
+	// (GET /orgs/{org}/workflows/{workflow})
+	GetWorkflow(ctx context.Context, request GetWorkflowRequestObject) (GetWorkflowResponseObject, error)
+
+	// (POST /orgs/{org}/workflows/{workflow}/draft)
+	CloneWorkflowDraft(ctx context.Context, request CloneWorkflowDraftRequestObject) (CloneWorkflowDraftResponseObject, error)
+
+	// (PUT /orgs/{org}/workflows/{workflow}/draft)
+	UpdateWorkflowDraft(ctx context.Context, request UpdateWorkflowDraftRequestObject) (UpdateWorkflowDraftResponseObject, error)
+
+	// (POST /orgs/{org}/workflows/{workflow}/preview)
+	PreviewWorkflowPublication(ctx context.Context, request PreviewWorkflowPublicationRequestObject) (PreviewWorkflowPublicationResponseObject, error)
+
+	// (POST /orgs/{org}/workflows/{workflow}/publish)
+	PublishWorkflow(ctx context.Context, request PublishWorkflowRequestObject) (PublishWorkflowResponseObject, error)
+
+	// (GET /orgs/{org}/workflows/{workflow}/versions)
+	ListWorkflowVersions(ctx context.Context, request ListWorkflowVersionsRequestObject) (ListWorkflowVersionsResponseObject, error)
 
 	// (GET /ready)
 	GetReadiness(ctx context.Context, request GetReadinessRequestObject) (GetReadinessResponseObject, error)
@@ -12069,6 +13815,68 @@ func (sh *strictHandler) RestoreIssue(w http.ResponseWriter, r *http.Request, or
 	}
 }
 
+// TransitionIssue operation middleware
+func (sh *strictHandler) TransitionIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params TransitionIssueParams) {
+	var request TransitionIssueRequestObject
+
+	request.Org = org
+	request.Issue = issue
+	request.Params = params
+
+	var body TransitionIssueJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.TransitionIssue(ctx, request.(TransitionIssueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TransitionIssue")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TransitionIssueResponseObject); ok {
+		if err := validResponse.VisitTransitionIssueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListIssueTransitions operation middleware
+func (sh *strictHandler) ListIssueTransitions(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	var request ListIssueTransitionsRequestObject
+
+	request.Org = org
+	request.Issue = issue
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListIssueTransitions(ctx, request.(ListIssueTransitionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIssueTransitions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIssueTransitionsResponseObject); ok {
+		if err := validResponse.VisitListIssueTransitionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListIssueLabels operation middleware
 func (sh *strictHandler) ListIssueLabels(w http.ResponseWriter, r *http.Request, org Org, params ListIssueLabelsParams) {
 	var request ListIssueLabelsRequestObject
@@ -12524,6 +14332,42 @@ func (sh *strictHandler) SetProjectIssueType(w http.ResponseWriter, r *http.Requ
 	}
 }
 
+// BindProjectWorkflow operation middleware
+func (sh *strictHandler) BindProjectWorkflow(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, typeId IssueTypeID, params BindProjectWorkflowParams) {
+	var request BindProjectWorkflowRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.TypeId = typeId
+	request.Params = params
+
+	var body BindProjectWorkflowJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.BindProjectWorkflow(ctx, request.(BindProjectWorkflowRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "BindProjectWorkflow")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(BindProjectWorkflowResponseObject); ok {
+		if err := validResponse.VisitBindProjectWorkflowResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // RestoreProject operation middleware
 func (sh *strictHandler) RestoreProject(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params RestoreProjectParams) {
 	var request RestoreProjectRequestObject
@@ -12760,6 +14604,262 @@ func (sh *strictHandler) SetTeamMember(w http.ResponseWriter, r *http.Request, o
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetTeamMemberResponseObject); ok {
 		if err := validResponse.VisitSetTeamMemberResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListWorkflows operation middleware
+func (sh *strictHandler) ListWorkflows(w http.ResponseWriter, r *http.Request, org Org, params ListWorkflowsParams) {
+	var request ListWorkflowsRequestObject
+
+	request.Org = org
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListWorkflows(ctx, request.(ListWorkflowsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListWorkflows")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListWorkflowsResponseObject); ok {
+		if err := validResponse.VisitListWorkflowsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateWorkflow operation middleware
+func (sh *strictHandler) CreateWorkflow(w http.ResponseWriter, r *http.Request, org Org, params CreateWorkflowParams) {
+	var request CreateWorkflowRequestObject
+
+	request.Org = org
+	request.Params = params
+
+	var body CreateWorkflowJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateWorkflow(ctx, request.(CreateWorkflowRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateWorkflow")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateWorkflowResponseObject); ok {
+		if err := validResponse.VisitCreateWorkflowResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetWorkflow operation middleware
+func (sh *strictHandler) GetWorkflow(w http.ResponseWriter, r *http.Request, org Org, workflow WorkflowID) {
+	var request GetWorkflowRequestObject
+
+	request.Org = org
+	request.Workflow = workflow
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetWorkflow(ctx, request.(GetWorkflowRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetWorkflow")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetWorkflowResponseObject); ok {
+		if err := validResponse.VisitGetWorkflowResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CloneWorkflowDraft operation middleware
+func (sh *strictHandler) CloneWorkflowDraft(w http.ResponseWriter, r *http.Request, org Org, workflow WorkflowID, params CloneWorkflowDraftParams) {
+	var request CloneWorkflowDraftRequestObject
+
+	request.Org = org
+	request.Workflow = workflow
+	request.Params = params
+
+	var body CloneWorkflowDraftJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CloneWorkflowDraft(ctx, request.(CloneWorkflowDraftRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CloneWorkflowDraft")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CloneWorkflowDraftResponseObject); ok {
+		if err := validResponse.VisitCloneWorkflowDraftResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateWorkflowDraft operation middleware
+func (sh *strictHandler) UpdateWorkflowDraft(w http.ResponseWriter, r *http.Request, org Org, workflow WorkflowID, params UpdateWorkflowDraftParams) {
+	var request UpdateWorkflowDraftRequestObject
+
+	request.Org = org
+	request.Workflow = workflow
+	request.Params = params
+
+	var body UpdateWorkflowDraftJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateWorkflowDraft(ctx, request.(UpdateWorkflowDraftRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateWorkflowDraft")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateWorkflowDraftResponseObject); ok {
+		if err := validResponse.VisitUpdateWorkflowDraftResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PreviewWorkflowPublication operation middleware
+func (sh *strictHandler) PreviewWorkflowPublication(w http.ResponseWriter, r *http.Request, org Org, workflow WorkflowID, params PreviewWorkflowPublicationParams) {
+	var request PreviewWorkflowPublicationRequestObject
+
+	request.Org = org
+	request.Workflow = workflow
+	request.Params = params
+
+	var body PreviewWorkflowPublicationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PreviewWorkflowPublication(ctx, request.(PreviewWorkflowPublicationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewWorkflowPublication")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewWorkflowPublicationResponseObject); ok {
+		if err := validResponse.VisitPreviewWorkflowPublicationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PublishWorkflow operation middleware
+func (sh *strictHandler) PublishWorkflow(w http.ResponseWriter, r *http.Request, org Org, workflow WorkflowID, params PublishWorkflowParams) {
+	var request PublishWorkflowRequestObject
+
+	request.Org = org
+	request.Workflow = workflow
+	request.Params = params
+
+	var body PublishWorkflowJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PublishWorkflow(ctx, request.(PublishWorkflowRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PublishWorkflow")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PublishWorkflowResponseObject); ok {
+		if err := validResponse.VisitPublishWorkflowResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListWorkflowVersions operation middleware
+func (sh *strictHandler) ListWorkflowVersions(w http.ResponseWriter, r *http.Request, org Org, workflow WorkflowID, params ListWorkflowVersionsParams) {
+	var request ListWorkflowVersionsRequestObject
+
+	request.Org = org
+	request.Workflow = workflow
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListWorkflowVersions(ctx, request.(ListWorkflowVersionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListWorkflowVersions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListWorkflowVersionsResponseObject); ok {
+		if err := validResponse.VisitListWorkflowVersionsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

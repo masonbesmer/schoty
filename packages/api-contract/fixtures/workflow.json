@@ -1,0 +1,29 @@
+{
+  "id": "31f95ee0-7503-4393-9e4a-0ab4d6d4ada8",
+  "name": "Release workflow",
+  "revision": 4,
+  "latestVersion": 2,
+  "draft": {
+    "initialStatus": "backlog",
+    "statuses": [
+      { "id": "backlog", "name": "Backlog", "category": "backlog", "color": "#64748b" },
+      { "id": "done", "name": "Released", "category": "done", "color": "#15803d" }
+    ],
+    "transitions": [
+      {
+        "id": "ddf3e34f-bbb6-4d05-90c9-6c439e9600bc",
+        "name": "Release",
+        "from": "backlog",
+        "to": "done",
+        "condition": { "kind": "role", "role": "manager" },
+        "validator": {
+          "kind": "and",
+          "rules": [
+            { "kind": "children-complete" },
+            { "kind": "field-equals", "fieldId": "a7b3cc60-7850-45f7-9528-bd3c2e9ac201", "value": { "boolean": true } }
+          ]
+        }
+      }
+    ]
+  }
+}

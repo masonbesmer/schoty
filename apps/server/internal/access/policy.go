@@ -41,7 +41,7 @@ type Project struct {
 	TeamGrants          []ProjectRole
 }
 
-func (p Project) role() ProjectRole {
+func (p Project) EffectiveRole() ProjectRole {
 	if !p.Organization.CanRead() {
 		return ""
 	}
@@ -88,17 +88,17 @@ func projectRank(role ProjectRole) int {
 	}
 }
 
-func (p Project) CanRead() bool { return p.role() != "" }
+func (p Project) CanRead() bool { return p.EffectiveRole() != "" }
 
-func (p Project) CanAdminister() bool { return p.role() == Manager }
+func (p Project) CanAdminister() bool { return p.EffectiveRole() == Manager }
 
 func (p Project) CanMutateIssues() bool {
-	role := p.role()
+	role := p.EffectiveRole()
 	return !p.Archived && (role == Manager || role == Contributor)
 }
 
 func (p Project) CanComment() bool {
-	role := p.role()
+	role := p.EffectiveRole()
 	return !p.Archived && (role == Manager || role == Contributor || role == GuestCommenter)
 }
 

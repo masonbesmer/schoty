@@ -161,3 +161,13 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     #expect(moved.headers.eTag == "\"17\"")
     #expect(try moved.body.json.projectId == project)
 }
+
+@Test func workflowFixtureDecodesRecursiveValidator() async throws {
+    let transport = FixtureTransport(try fixture("workflow"))
+    let client = Client.atlas(serverURL: URL(string: "https://atlas.test/api/v1")!, transport: transport)
+    let response = try await client.getWorkflow(path: .init(org: "o", workflow: "flow"))
+    let value = try response.ok.body.json
+    let validator = try #require(value.draft?.transitions.first?.validator)
+    #expect(validator.rules?.last?.value?.boolean == true)
+    #expect(try json(JSONEncoder().encode(value)) == json(fixture("workflow")))
+}

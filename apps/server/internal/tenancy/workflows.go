@@ -1,0 +1,283 @@
+package tenancy
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+
+	"atlas/internal/api"
+	"atlas/internal/customfield"
+	"atlas/internal/db/sqlcdb"
+	flow "atlas/internal/workflow"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+var (
+	ErrWorkflowDraft         = errors.New("workflow draft conflict")
+	ErrWorkflowPreview       = errors.New("workflow preview is stale")
+	ErrWorkflowMapping       = errors.New("workflow migration mapping required or invalid")
+	ErrWorkflowBinding       = errors.New("workflow incompatible with the project/type binding")
+	ErrTransitionUnavailable = errors.New("workflow transition is unavailable")
+	ErrTransitionValidator   = errors.New("workflow transition blocked by a validator")
+	ErrTransitionWarning     = errors.New("workflow warnings require acknowledgment")
+)
+
+func workflowValue(row sqlcdb.Workflow) (api.Workflow, error) {
+	result := api.Workflow{Id: row.ID, Name: row.Name, LatestVersion: row.LatestVersion, Revision: row.Revision}
+	if len(row.Draft) > 0 {
+		if err := json.Unmarshal(row.Draft, &result.Draft); err != nil {
+			return result, err
+		}
+	}
+	return result, nil
+}
+
+func loadWorkflowVersion(ctx context.Context, q *tenantTx, org, id uuid.UUID, version int64) (api.WorkflowDefinition, error) {
+	var def api.WorkflowDefinition
+	row, err := q.GetWorkflowVersion(ctx, sqlcdb.GetWorkflowVersionParams{OrgID: org, WorkflowID: id, Version: version})
+	if err != nil {
+		return def, missingIssue(err)
+	}
+	return def, json.Unmarshal(row.Definition, &def)
+}
+
+func (s *Service) ListWorkflows(ctx context.Context, actor, org uuid.UUID, cursor *string, limit int32) (api.WorkflowPage, error) {
+	page := api.WorkflowPage{Items: []api.Workflow{}}
+	after, err := pageStart(cursor, limit)
+	if err != nil {
+		return page, err
+	}
+	err = s.inManagedOrganization(ctx, actor, org, false, func(q *tenantTx, _ Organization) error {
+		rows, err := q.ListWorkflows(ctx, sqlcdb.ListWorkflowsParams{OrgID: org, AfterID: after, PageSize: limit + 1})
+		if err != nil {
+			return err
+		}
+		if len(rows) > int(limit) {
+			rows = rows[:limit]
+			page.NextCursor = encodeCursor(rows[limit-1].ID)
+		}
+		for _, row := range rows {
+			page.Items = append(page.Items, api.Workflow{Id: row.ID, Name: row.Name, Revision: row.Revision, LatestVersion: row.LatestVersion})
+		}
+		return nil
+	})
+	return page, err
+}
+
+func (s *Service) GetWorkflow(ctx context.Context, actor, org, id uuid.UUID) (api.Workflow, error) {
+	var result api.Workflow
+	err := s.inManagedOrganization(ctx, actor, org, false, func(q *tenantTx, _ Organization) error {
+		row, err := q.GetWorkflow(ctx, sqlcdb.GetWorkflowParams{OrgID: org, ID: id})
+		if err != nil {
+			return missingIssue(err)
+		}
+		result, err = workflowValue(row)
+		return err
+	})
+	return result, err
+}
+
+func (s *Service) ListWorkflowVersions(ctx context.Context, actor, org, id uuid.UUID, after int64, limit int32) (api.WorkflowVersionPage, error) {
+	page := api.WorkflowVersionPage{Items: []api.WorkflowVersion{}}
+	if after < 0 || limit < 1 || limit > 100 {
+		return page, ErrInvalidPage
+	}
+	err := s.inManagedOrganization(ctx, actor, org, false, func(q *tenantTx, _ Organization) error {
+		if _, err := q.GetWorkflow(ctx, sqlcdb.GetWorkflowParams{OrgID: org, ID: id}); err != nil {
+			return missingIssue(err)
+		}
+		rows, err := q.ListWorkflowVersions(ctx, sqlcdb.ListWorkflowVersionsParams{OrgID: org, WorkflowID: id, AfterVersion: after, PageSize: limit + 1})
+		if err != nil {
+			return err
+		}
+		if len(rows) > int(limit) {
+			rows = rows[:limit]
+			page.NextVersion = &rows[limit-1].Version
+		}
+		for _, row := range rows {
+			value := api.WorkflowVersion{Version: row.Version}
+			if err := json.Unmarshal(row.Definition, &value.Definition); err != nil {
+				return err
+			}
+			page.Items = append(page.Items, value)
+		}
+		return nil
+	})
+	return page, err
+}
+
+func checkedWorkflow(ctx context.Context, q *tenantTx, org, id uuid.UUID, tag *string) (sqlcdb.Workflow, error) {
+	row, err := q.GetWorkflow(ctx, sqlcdb.GetWorkflowParams{OrgID: org, ID: id})
+	if err != nil {
+		return row, missingIssue(err)
+	}
+	return row, checkVersion(tag, row.Revision)
+}
+
+func (s *Service) CreateWorkflow(ctx context.Context, actor, org uuid.UUID, meta AuditMeta, key string, input api.WorkflowInput) (api.Workflow, error) {
+	return s.writeWorkflow(ctx, actor, org, meta, "workflow.created", key, input, func(q *tenantTx) (sqlcdb.Workflow, error) {
+		raw, err := encodeWorkflowDraft(ctx, q, org, &input)
+		if err != nil {
+			return sqlcdb.Workflow{}, err
+		}
+		return q.CreateWorkflow(ctx, sqlcdb.CreateWorkflowParams{OrgID: org, Name: input.Name, Draft: raw})
+	})
+}
+
+func (s *Service) UpdateWorkflowDraft(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, input api.WorkflowInput) (api.Workflow, error) {
+	return s.writeWorkflow(ctx, actor, org, meta, "workflow.draft_updated", "", nil, func(q *tenantTx) (sqlcdb.Workflow, error) {
+		row, err := checkedWorkflow(ctx, q, org, id, tag)
+		if err != nil {
+			return row, err
+		}
+		if len(row.Draft) == 0 {
+			return row, ErrWorkflowDraft
+		}
+		raw, err := encodeWorkflowDraft(ctx, q, org, &input)
+		if err != nil {
+			return row, err
+		}
+		return q.SaveWorkflowDraft(ctx, sqlcdb.SaveWorkflowDraftParams{OrgID: org, ID: id, Name: input.Name, Draft: raw})
+	})
+}
+
+func (s *Service) CloneWorkflowDraft(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, key string, input api.WorkflowClone) (api.Workflow, error) {
+	request := struct {
+		ID    uuid.UUID
+		Tag   *string
+		Input api.WorkflowClone
+	}{id, tag, input}
+	return s.writeWorkflow(ctx, actor, org, meta, "workflow.draft_cloned", key, request, func(q *tenantTx) (sqlcdb.Workflow, error) {
+		row, err := checkedWorkflow(ctx, q, org, id, tag)
+		if err != nil {
+			return row, err
+		}
+		if len(row.Draft) != 0 || row.LatestVersion == 0 {
+			return row, ErrWorkflowDraft
+		}
+		version := row.LatestVersion
+		if input.Version != nil {
+			version = *input.Version
+		}
+		source, err := q.GetWorkflowVersion(ctx, sqlcdb.GetWorkflowVersionParams{OrgID: org, WorkflowID: id, Version: version})
+		if err != nil {
+			return row, missingIssue(err)
+		}
+		return q.SaveWorkflowDraft(ctx, sqlcdb.SaveWorkflowDraftParams{OrgID: org, ID: id, Name: row.Name, Draft: source.Definition})
+	})
+}
+
+// The organization lock also serializes issue, grant, type and field changes.
+func (s *Service) writeWorkflow(ctx context.Context, actor, org uuid.UUID, meta AuditMeta, action, key string, request any,
+	change func(*tenantTx) (sqlcdb.Workflow, error)) (api.Workflow, error) {
+	var result api.Workflow
+	var digest [32]byte
+	if request != nil {
+		var err error
+		digest, err = issueRequestDigest(key, request)
+		if err != nil {
+			return result, err
+		}
+	}
+	err := s.inManagedOrganization(ctx, actor, org, true, func(q *tenantTx, _ Organization) error {
+		if request != nil {
+			receipt, err := q.FindWorkflowReceipt(ctx, sqlcdb.FindWorkflowReceiptParams{OrgID: org, ActorID: actor, Operation: action, RequestKey: key})
+			if err == nil {
+				row, err := q.GetWorkflow(ctx, sqlcdb.GetWorkflowParams{OrgID: org, ID: receipt.WorkflowID})
+				if err != nil {
+					return err
+				}
+				if row.Revision != receipt.Revision || !bytes.Equal(digest[:], receipt.Digest) {
+					return ErrIssueIdempotency
+				}
+				result, err = workflowValue(row)
+				return err
+			}
+			if !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+		}
+		row, err := change(q)
+		if err != nil {
+			return err
+		}
+		if request != nil {
+			if err := q.SaveWorkflowReceipt(ctx, sqlcdb.SaveWorkflowReceiptParams{OrgID: org, ActorID: actor, Operation: action,
+				RequestKey: key, Digest: digest[:], WorkflowID: row.ID, Revision: row.Revision}); err != nil {
+				return err
+			}
+		}
+		if err := record(ctx, q, actor, meta, org, action, "workflow", row.ID, row.Revision); err != nil {
+			return err
+		}
+		result, err = workflowValue(row)
+		return err
+	})
+	return result, err
+}
+
+func eachWorkflowRule(def api.WorkflowDefinition, visit func(*api.WorkflowRule)) {
+	for _, edge := range def.Transitions {
+		flow.Visit(edge.Condition, visit)
+		flow.Visit(edge.Validator, visit)
+	}
+}
+
+func encodeWorkflowDraft(ctx context.Context, q *tenantTx, org uuid.UUID, input *api.WorkflowInput) ([]byte, error) {
+	if err := flow.Validate(input); err != nil {
+		return nil, err
+	}
+	var ruleError error
+	defs := map[uuid.UUID]api.FieldDefinitionInput{}
+	eachWorkflowRule(input.Definition, func(rule *api.WorkflowRule) {
+		if ruleError != nil || rule.FieldId == nil {
+			return
+		}
+		id := *rule.FieldId
+		def, ok := defs[id]
+		if !ok {
+			row, err := q.GetFieldDefinition(ctx, sqlcdb.GetFieldDefinitionParams{OrgID: org, ID: id})
+			if errors.Is(err, pgx.ErrNoRows) {
+				ruleError = flow.ErrDefinition
+				return
+			}
+			if err != nil {
+				ruleError = err
+				return
+			}
+			value, err := fieldDefinition(row)
+			if err != nil {
+				ruleError = err
+				return
+			}
+			def = value.Definition
+			defs[id] = def
+		}
+		if rule.Value != nil {
+			if _, err := customfield.Value(def, *rule.Value, nil); err != nil {
+				ruleError = flow.ErrDefinition
+			}
+		}
+	})
+	if ruleError != nil {
+		return nil, ruleError
+	}
+	return json.Marshal(input.Definition)
+}
+
+func (m issueMutation) boundWorkflow(ctx context.Context, project uuid.UUID, typeKey string, allowInactive bool) (api.WorkflowDefinition, error) {
+	config, err := m.q.GetProjectIssueStatus(ctx, sqlcdb.GetProjectIssueStatusParams{OrgID: m.org, ProjectID: project, TypeKey: typeKey})
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && !config.Active && !allowInactive {
+		return api.WorkflowDefinition{}, ErrIssueWorkflow
+	}
+	if err != nil {
+		return api.WorkflowDefinition{}, err
+	}
+	if config.WorkflowID == nil {
+		return flow.Default(), nil
+	}
+	return loadWorkflowVersion(ctx, m.q, m.org, *config.WorkflowID, *config.WorkflowVersion)
+}

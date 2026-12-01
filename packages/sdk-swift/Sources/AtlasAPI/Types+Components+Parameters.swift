@@ -61,6 +61,10 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/parameters/IssueFieldFilterValue`.
         public typealias IssueFieldFilterValue = Swift.String
+        /// - Remark: Generated from `#/components/parameters/WorkflowID`.
+        public typealias WorkflowID = Swift.String
+        /// - Remark: Generated from `#/components/parameters/WorkflowAfterVersion`.
+        public typealias WorkflowAfterVersion = Swift.Int64
         /// - Remark: Generated from `#/components/parameters/Cursor`.
         public typealias Cursor = Swift.String
         /// - Remark: Generated from `#/components/parameters/Limit`.

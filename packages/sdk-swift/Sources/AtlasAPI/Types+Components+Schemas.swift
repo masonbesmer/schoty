@@ -1759,6 +1759,8 @@ extension Components {
             public var requestId: Swift.String
             /// - Remark: Generated from `#/components/schemas/Problem/currentVersion`.
             public var currentVersion: Swift.Int64?
+            /// - Remark: Generated from `#/components/schemas/Problem/warnings`.
+            public var warnings: [Swift.String]?
             /// - Remark: Generated from `#/components/schemas/Problem/fieldErrors`.
             public var fieldErrors: [Components.Schemas.FieldError]?
             /// Creates a new `Problem`.
@@ -1771,6 +1773,7 @@ extension Components {
             ///   - detail:
             ///   - requestId:
             ///   - currentVersion:
+            ///   - warnings:
             ///   - fieldErrors:
             public init(
                 _type: Swift.String,
@@ -1780,6 +1783,7 @@ extension Components {
                 detail: Swift.String? = nil,
                 requestId: Swift.String,
                 currentVersion: Swift.Int64? = nil,
+                warnings: [Swift.String]? = nil,
                 fieldErrors: [Components.Schemas.FieldError]? = nil
             ) {
                 self._type = _type
@@ -1789,6 +1793,7 @@ extension Components {
                 self.detail = detail
                 self.requestId = requestId
                 self.currentVersion = currentVersion
+                self.warnings = warnings
                 self.fieldErrors = fieldErrors
             }
             public enum CodingKeys: String, CodingKey {
@@ -1799,6 +1804,7 @@ extension Components {
                 case detail
                 case requestId
                 case currentVersion
+                case warnings
                 case fieldErrors
             }
         }
@@ -1838,6 +1844,594 @@ extension Components {
             case high = "high"
             case medium = "medium"
             case low = "low"
+        }
+        /// - Remark: Generated from `#/components/schemas/StatusCategory`.
+        @frozen public enum StatusCategory: String, Codable, Hashable, Sendable, CaseIterable {
+            case backlog = "backlog"
+            case todo = "todo"
+            case active = "active"
+            case done = "done"
+            case canceled = "canceled"
+        }
+        /// - Remark: Generated from `#/components/schemas/WorkflowStatus`.
+        public struct WorkflowStatus: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkflowStatus/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/WorkflowStatus/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/WorkflowStatus/category`.
+            public var category: Components.Schemas.StatusCategory
+            /// - Remark: Generated from `#/components/schemas/WorkflowStatus/color`.
+            public var color: Swift.String
+            /// Creates a new `WorkflowStatus`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - name:
+            ///   - category:
+            ///   - color:
+            public init(
+                id: Swift.String,
+                name: Swift.String,
+                category: Components.Schemas.StatusCategory,
+                color: Swift.String
+            ) {
+                self.id = id
+                self.name = name
+                self.category = category
+                self.color = color
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case category
+                case color
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/WorkflowRule`.
+        public struct WorkflowRule: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkflowRule/kind`.
+            @frozen public enum KindPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case and = "and"
+                case or = "or"
+                case not = "not"
+                case role = "role"
+                case fieldRequired = "field-required"
+                case fieldEquals = "field-equals"
+                case childrenComplete = "children-complete"
+                case noOpenBlockers = "no-open-blockers"
+                case relatedStatus = "related-status"
+            }
+            /// - Remark: Generated from `#/components/schemas/WorkflowRule/kind`.
+            public var kind: Components.Schemas.WorkflowRule.KindPayload
+            /// - Remark: Generated from `#/components/schemas/WorkflowRule/rules`.
+            public var rules: [Components.Schemas.WorkflowRule]?
+            /// - Remark: Generated from `#/components/schemas/WorkflowRule/role`.
+            @frozen public enum RolePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case owner = "owner"
+                case admin = "admin"
+                case manager = "manager"
+                case contributor = "contributor"
+                case viewer = "viewer"
+                case guest = "guest"
+            }
+            /// - Remark: Generated from `#/components/schemas/WorkflowRule/role`.
+            public var role: Components.Schemas.WorkflowRule.RolePayload?
+            /// - Remark: Generated from `#/components/schemas/WorkflowRule/fieldId`.
+            public var fieldId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/WorkflowRule/value`.
+            public var value: Components.Schemas.FieldValue?
+            /// - Remark: Generated from `#/components/schemas/WorkflowRule/relation`.
+            public var relation: Components.Schemas.IssueRelationKind?
+            /// - Remark: Generated from `#/components/schemas/WorkflowRule/category`.
+            public var category: Components.Schemas.StatusCategory?
+            /// Creates a new `WorkflowRule`.
+            ///
+            /// - Parameters:
+            ///   - kind:
+            ///   - rules:
+            ///   - role:
+            ///   - fieldId:
+            ///   - value:
+            ///   - relation:
+            ///   - category:
+            public init(
+                kind: Components.Schemas.WorkflowRule.KindPayload,
+                rules: [Components.Schemas.WorkflowRule]? = nil,
+                role: Components.Schemas.WorkflowRule.RolePayload? = nil,
+                fieldId: Swift.String? = nil,
+                value: Components.Schemas.FieldValue? = nil,
+                relation: Components.Schemas.IssueRelationKind? = nil,
+                category: Components.Schemas.StatusCategory? = nil
+            ) {
+                self.kind = kind
+                self.rules = rules
+                self.role = role
+                self.fieldId = fieldId
+                self.value = value
+                self.relation = relation
+                self.category = category
+            }
+            public enum CodingKeys: String, CodingKey {
+                case kind
+                case rules
+                case role
+                case fieldId
+                case value
+                case relation
+                case category
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/WorkflowTransition`.
+        public struct WorkflowTransition: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkflowTransition/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/WorkflowTransition/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/WorkflowTransition/from`.
+            public var from: Swift.String
+            /// - Remark: Generated from `#/components/schemas/WorkflowTransition/to`.
+            public var to: Swift.String
+            /// - Remark: Generated from `#/components/schemas/WorkflowTransition/condition`.
+            public var condition: Components.Schemas.WorkflowRule?
+            /// - Remark: Generated from `#/components/schemas/WorkflowTransition/validator`.
+            public var validator: Components.Schemas.WorkflowRule?
+            /// Creates a new `WorkflowTransition`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - name:
+            ///   - from:
+            ///   - to:
+            ///   - condition:
+            ///   - validator:
+            public init(
+                id: Swift.String,
+                name: Swift.String,
+                from: Swift.String,
+                to: Swift.String,
+                condition: Components.Schemas.WorkflowRule? = nil,
+                validator: Components.Schemas.WorkflowRule? = nil
+            ) {
+                self.id = id
+                self.name = name
+                self.from = from
+                self.to = to
+                self.condition = condition
+                self.validator = validator
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case from
+                case to
+                case condition
+                case validator
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/WorkflowDefinition`.
+        public struct WorkflowDefinition: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkflowDefinition/initialStatus`.
+            public var initialStatus: Swift.String
+            /// - Remark: Generated from `#/components/schemas/WorkflowDefinition/statuses`.
+            public var statuses: [Components.Schemas.WorkflowStatus]
+            /// - Remark: Generated from `#/components/schemas/WorkflowDefinition/transitions`.
+            public var transitions: [Components.Schemas.WorkflowTransition]
+            /// Creates a new `WorkflowDefinition`.
+            ///
+            /// - Parameters:
+            ///   - initialStatus:
+            ///   - statuses:
+            ///   - transitions:
+            public init(
+                initialStatus: Swift.String,
+                statuses: [Components.Schemas.WorkflowStatus],
+                transitions: [Components.Schemas.WorkflowTransition]
+            ) {
+                self.initialStatus = initialStatus
+                self.statuses = statuses
+                self.transitions = transitions
+            }
+            public enum CodingKeys: String, CodingKey {
+                case initialStatus
+                case statuses
+                case transitions
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/WorkflowInput`.
+        public struct WorkflowInput: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkflowInput/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/WorkflowInput/definition`.
+            public var definition: Components.Schemas.WorkflowDefinition
+            /// Creates a new `WorkflowInput`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - definition:
+            public init(
+                name: Swift.String,
+                definition: Components.Schemas.WorkflowDefinition
+            ) {
+                self.name = name
+                self.definition = definition
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case definition
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/Workflow`.
+        public struct Workflow: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Workflow/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Workflow/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Workflow/revision`.
+            public var revision: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/Workflow/latestVersion`.
+            public var latestVersion: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/Workflow/draft`.
+            public var draft: Components.Schemas.WorkflowDefinition?
+            /// Creates a new `Workflow`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - name:
+            ///   - revision:
+            ///   - latestVersion:
+            ///   - draft:
+            public init(
+                id: Swift.String,
+                name: Swift.String,
+                revision: Swift.Int64,
+                latestVersion: Swift.Int64,
+                draft: Components.Schemas.WorkflowDefinition? = nil
+            ) {
+                self.id = id
+                self.name = name
+                self.revision = revision
+                self.latestVersion = latestVersion
+                self.draft = draft
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case revision
+                case latestVersion
+                case draft
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/WorkflowPage`.
+        public struct WorkflowPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkflowPage/items`.
+            public var items: [Components.Schemas.Workflow]
+            /// - Remark: Generated from `#/components/schemas/WorkflowPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `WorkflowPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.Workflow],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/WorkflowClone`.
+        public struct WorkflowClone: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkflowClone/version`.
+            public var version: Swift.Int64?
+            /// Creates a new `WorkflowClone`.
+            ///
+            /// - Parameters:
+            ///   - version:
+            public init(version: Swift.Int64? = nil) {
+                self.version = version
+            }
+            public enum CodingKeys: String, CodingKey {
+                case version
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/WorkflowVersion`.
+        public struct WorkflowVersion: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkflowVersion/version`.
+            public var version: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/WorkflowVersion/definition`.
+            public var definition: Components.Schemas.WorkflowDefinition
+            /// Creates a new `WorkflowVersion`.
+            ///
+            /// - Parameters:
+            ///   - version:
+            ///   - definition:
+            public init(
+                version: Swift.Int64,
+                definition: Components.Schemas.WorkflowDefinition
+            ) {
+                self.version = version
+                self.definition = definition
+            }
+            public enum CodingKeys: String, CodingKey {
+                case version
+                case definition
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/WorkflowVersionPage`.
+        public struct WorkflowVersionPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkflowVersionPage/items`.
+            public var items: [Components.Schemas.WorkflowVersion]
+            /// - Remark: Generated from `#/components/schemas/WorkflowVersionPage/nextVersion`.
+            public var nextVersion: Swift.Int64?
+            /// Creates a new `WorkflowVersionPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextVersion:
+            public init(
+                items: [Components.Schemas.WorkflowVersion],
+                nextVersion: Swift.Int64? = nil
+            ) {
+                self.items = items
+                self.nextVersion = nextVersion
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextVersion
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/WorkflowBinding`.
+        public struct WorkflowBinding: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkflowBinding/workflowId`.
+            public var workflowId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/WorkflowBinding/version`.
+            public var version: Swift.Int64
+            /// Creates a new `WorkflowBinding`.
+            ///
+            /// - Parameters:
+            ///   - workflowId:
+            ///   - version:
+            public init(
+                workflowId: Swift.String,
+                version: Swift.Int64
+            ) {
+                self.workflowId = workflowId
+                self.version = version
+            }
+            public enum CodingKeys: String, CodingKey {
+                case workflowId
+                case version
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/WorkflowStatusMapping`.
+        public struct WorkflowStatusMapping: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkflowStatusMapping/from`.
+            public var from: Swift.String
+            /// - Remark: Generated from `#/components/schemas/WorkflowStatusMapping/to`.
+            public var to: Swift.String
+            /// Creates a new `WorkflowStatusMapping`.
+            ///
+            /// - Parameters:
+            ///   - from:
+            ///   - to:
+            public init(
+                from: Swift.String,
+                to: Swift.String
+            ) {
+                self.from = from
+                self.to = to
+            }
+            public enum CodingKeys: String, CodingKey {
+                case from
+                case to
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/WorkflowMappings`.
+        public struct WorkflowMappings: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkflowMappings/mappings`.
+            public var mappings: [Components.Schemas.WorkflowStatusMapping]
+            /// Creates a new `WorkflowMappings`.
+            ///
+            /// - Parameters:
+            ///   - mappings:
+            public init(mappings: [Components.Schemas.WorkflowStatusMapping]) {
+                self.mappings = mappings
+            }
+            public enum CodingKeys: String, CodingKey {
+                case mappings
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/WorkflowPublish`.
+        public struct WorkflowPublish: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkflowPublish/previewToken`.
+            public var previewToken: Swift.String
+            /// - Remark: Generated from `#/components/schemas/WorkflowPublish/mappings`.
+            public var mappings: [Components.Schemas.WorkflowStatusMapping]
+            /// Creates a new `WorkflowPublish`.
+            ///
+            /// - Parameters:
+            ///   - previewToken:
+            ///   - mappings:
+            public init(
+                previewToken: Swift.String,
+                mappings: [Components.Schemas.WorkflowStatusMapping]
+            ) {
+                self.previewToken = previewToken
+                self.mappings = mappings
+            }
+            public enum CodingKeys: String, CodingKey {
+                case previewToken
+                case mappings
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/WorkflowStatusImpact`.
+        public struct WorkflowStatusImpact: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkflowStatusImpact/status`.
+            public var status: Swift.String
+            /// - Remark: Generated from `#/components/schemas/WorkflowStatusImpact/count`.
+            public var count: Swift.Int32
+            /// Creates a new `WorkflowStatusImpact`.
+            ///
+            /// - Parameters:
+            ///   - status:
+            ///   - count:
+            public init(
+                status: Swift.String,
+                count: Swift.Int32
+            ) {
+                self.status = status
+                self.count = count
+            }
+            public enum CodingKeys: String, CodingKey {
+                case status
+                case count
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/WorkflowPreview`.
+        public struct WorkflowPreview: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkflowPreview/previewToken`.
+            public var previewToken: Swift.String
+            /// - Remark: Generated from `#/components/schemas/WorkflowPreview/issueCount`.
+            public var issueCount: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/WorkflowPreview/bindingCount`.
+            public var bindingCount: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/WorkflowPreview/removedStatuses`.
+            public var removedStatuses: [Components.Schemas.WorkflowStatusImpact]
+            /// - Remark: Generated from `#/components/schemas/WorkflowPreview/changedRequiredFields`.
+            public var changedRequiredFields: [Swift.String]
+            /// - Remark: Generated from `#/components/schemas/WorkflowPreview/incompatibleBindings`.
+            public var incompatibleBindings: [Components.Schemas.FieldBindingLocation]
+            /// - Remark: Generated from `#/components/schemas/WorkflowPreview/missingMappings`.
+            public var missingMappings: [Swift.String]
+            /// Creates a new `WorkflowPreview`.
+            ///
+            /// - Parameters:
+            ///   - previewToken:
+            ///   - issueCount:
+            ///   - bindingCount:
+            ///   - removedStatuses:
+            ///   - changedRequiredFields:
+            ///   - incompatibleBindings:
+            ///   - missingMappings:
+            public init(
+                previewToken: Swift.String,
+                issueCount: Swift.Int32,
+                bindingCount: Swift.Int32,
+                removedStatuses: [Components.Schemas.WorkflowStatusImpact],
+                changedRequiredFields: [Swift.String],
+                incompatibleBindings: [Components.Schemas.FieldBindingLocation],
+                missingMappings: [Swift.String]
+            ) {
+                self.previewToken = previewToken
+                self.issueCount = issueCount
+                self.bindingCount = bindingCount
+                self.removedStatuses = removedStatuses
+                self.changedRequiredFields = changedRequiredFields
+                self.incompatibleBindings = incompatibleBindings
+                self.missingMappings = missingMappings
+            }
+            public enum CodingKeys: String, CodingKey {
+                case previewToken
+                case issueCount
+                case bindingCount
+                case removedStatuses
+                case changedRequiredFields
+                case incompatibleBindings
+                case missingMappings
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueTransition`.
+        public struct IssueTransition: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueTransition/transitionId`.
+            public var transitionId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueTransition/fields`.
+            public var fields: Components.Schemas.IssueFieldValues?
+            /// - Remark: Generated from `#/components/schemas/IssueTransition/acknowledgedWarnings`.
+            public var acknowledgedWarnings: [Swift.String]?
+            /// Creates a new `IssueTransition`.
+            ///
+            /// - Parameters:
+            ///   - transitionId:
+            ///   - fields:
+            ///   - acknowledgedWarnings:
+            public init(
+                transitionId: Swift.String,
+                fields: Components.Schemas.IssueFieldValues? = nil,
+                acknowledgedWarnings: [Swift.String]? = nil
+            ) {
+                self.transitionId = transitionId
+                self.fields = fields
+                self.acknowledgedWarnings = acknowledgedWarnings
+            }
+            public enum CodingKeys: String, CodingKey {
+                case transitionId
+                case fields
+                case acknowledgedWarnings
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AvailableTransition`.
+        public struct AvailableTransition: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AvailableTransition/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AvailableTransition/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AvailableTransition/to`.
+            public var to: Swift.String
+            /// Creates a new `AvailableTransition`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - name:
+            ///   - to:
+            public init(
+                id: Swift.String,
+                name: Swift.String,
+                to: Swift.String
+            ) {
+                self.id = id
+                self.name = name
+                self.to = to
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case to
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/WorkflowTransitionPage`.
+        public struct WorkflowTransitionPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkflowTransitionPage/items`.
+            public var items: [Components.Schemas.AvailableTransition]
+            /// - Remark: Generated from `#/components/schemas/WorkflowTransitionPage/statuses`.
+            public var statuses: [Components.Schemas.WorkflowStatus]
+            /// - Remark: Generated from `#/components/schemas/WorkflowTransitionPage/warnings`.
+            public var warnings: [Swift.String]
+            /// Creates a new `WorkflowTransitionPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - statuses:
+            ///   - warnings:
+            public init(
+                items: [Components.Schemas.AvailableTransition],
+                statuses: [Components.Schemas.WorkflowStatus],
+                warnings: [Swift.String]
+            ) {
+                self.items = items
+                self.statuses = statuses
+                self.warnings = warnings
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case statuses
+                case warnings
+            }
         }
         /// - Remark: Generated from `#/components/schemas/FieldKind`.
         @frozen public enum FieldKind: String, Codable, Hashable, Sendable, CaseIterable {
@@ -2269,6 +2863,8 @@ extension Components {
         }
         /// - Remark: Generated from `#/components/schemas/ProjectIssueType`.
         public struct ProjectIssueType: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ProjectIssueType/workflow`.
+            public var workflow: Components.Schemas.WorkflowBinding?
             /// - Remark: Generated from `#/components/schemas/ProjectIssueType/type`.
             public var _type: Components.Schemas.IssueTypeDefinition
             /// - Remark: Generated from `#/components/schemas/ProjectIssueType/active`.
@@ -2280,22 +2876,26 @@ extension Components {
             /// Creates a new `ProjectIssueType`.
             ///
             /// - Parameters:
+            ///   - workflow:
             ///   - _type:
             ///   - active:
             ///   - fields:
             ///   - definitions:
             public init(
+                workflow: Components.Schemas.WorkflowBinding? = nil,
                 _type: Components.Schemas.IssueTypeDefinition,
                 active: Swift.Bool,
                 fields: [Components.Schemas.FieldBindingInput],
                 definitions: [Components.Schemas.FieldDefinition]
             ) {
+                self.workflow = workflow
                 self._type = _type
                 self.active = active
                 self.fields = fields
                 self.definitions = definitions
             }
             public enum CodingKeys: String, CodingKey {
+                case workflow
                 case _type = "type"
                 case active
                 case fields

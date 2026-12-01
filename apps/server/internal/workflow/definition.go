@@ -1,0 +1,175 @@
+// Package workflow defines the bounded, typed workflow graph.
+package workflow
+
+import (
+	"encoding/json"
+	"errors"
+	"regexp"
+
+	"atlas/internal/api"
+	"atlas/internal/customfield"
+
+	"github.com/google/uuid"
+)
+
+var (
+	ErrDefinition = errors.New("invalid workflow definition")
+	statusKey     = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
+	color         = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+)
+
+func Status(def api.WorkflowDefinition, id string) (api.WorkflowStatus, bool) {
+	for _, status := range def.Statuses {
+		if status.Id == id {
+			return status, true
+		}
+	}
+	return api.WorkflowStatus{}, false
+}
+
+func CategoryValid(category api.StatusCategory) bool {
+	switch category {
+	case "backlog", "todo", "active", "done", "canceled":
+		return true
+	default:
+		return false
+	}
+}
+
+func Validate(input *api.WorkflowInput) error {
+	name, ok := customfield.Name(input.Name, 100)
+	def := &input.Definition
+	if !ok || len(def.Statuses) < 1 || len(def.Statuses) > 50 || def.Transitions == nil || len(def.Transitions) > 100 {
+		return ErrDefinition
+	}
+	input.Name = name
+	seen := map[string]bool{}
+	for _, status := range def.Statuses {
+		if _, ok := customfield.Name(status.Name, 100); !ok || !statusKey.MatchString(status.Id) ||
+			!CategoryValid(status.Category) || !color.MatchString(status.Color) || seen[status.Id] {
+			return ErrDefinition
+		}
+		seen[status.Id] = true
+	}
+	if !seen[def.InitialStatus] {
+		return ErrDefinition
+	}
+	transitions := map[uuid.UUID]bool{}
+	budget := 500
+	for _, edge := range def.Transitions {
+		if _, ok := customfield.Name(edge.Name, 100); !ok || edge.Id == uuid.Nil || transitions[edge.Id] ||
+			!seen[edge.From] || !seen[edge.To] || edge.From == edge.To {
+			return ErrDefinition
+		}
+		if !validRule(edge.Condition, 0, &budget) || !validRule(edge.Validator, 0, &budget) {
+			return ErrDefinition
+		}
+		transitions[edge.Id] = true
+	}
+	return nil
+}
+
+func validRule(rule *api.WorkflowRule, depth int, budget *int) bool {
+	if rule == nil {
+		return true
+	}
+	*budget--
+	if depth > 8 || *budget < 0 {
+		return false
+	}
+	extras := 0
+	for _, found := range []bool{rule.Rules != nil, rule.FieldId != nil, rule.Value != nil, rule.Role != nil, rule.Relation != nil, rule.Category != nil} {
+		if found {
+			extras++
+		}
+	}
+	switch rule.Kind {
+	case "and", "or", "not":
+		if extras != 1 || rule.Rules == nil || len(*rule.Rules) == 0 || len(*rule.Rules) > 16 || rule.Kind == "not" && len(*rule.Rules) != 1 {
+			return false
+		}
+		for _, child := range *rule.Rules {
+			if !validRule(&child, depth+1, budget) {
+				return false
+			}
+		}
+		return true
+	case "field-required":
+		return extras == 1 && rule.FieldId != nil && *rule.FieldId != uuid.Nil
+	case "field-equals":
+		if extras != 2 || rule.FieldId == nil || *rule.FieldId == uuid.Nil || rule.Value == nil {
+			return false
+		}
+		raw, err := json.Marshal(rule.Value)
+		var fields map[string]json.RawMessage
+		return err == nil && json.Unmarshal(raw, &fields) == nil && len(fields) == 1
+	case "role":
+		if extras != 1 || rule.Role == nil {
+			return false
+		}
+		switch *rule.Role {
+		case "owner", "admin", "manager", "contributor", "viewer", "guest":
+			return true
+		}
+	case "children-complete", "no-open-blockers":
+		return extras == 0
+	case "related-status":
+		if extras != 2 || rule.Relation == nil || rule.Category == nil || !CategoryValid(*rule.Category) {
+			return false
+		}
+		switch *rule.Relation {
+		case "blocks", "blocked-by", "relates", "duplicates", "duplicated-by":
+			return true
+		}
+	}
+	return false
+}
+
+func Visit(rule *api.WorkflowRule, visit func(*api.WorkflowRule)) {
+	if rule == nil {
+		return
+	}
+	visit(rule)
+	if rule.Rules != nil {
+		for _, child := range *rule.Rules {
+			Visit(&child, visit)
+		}
+	}
+}
+
+func Evaluate(rule *api.WorkflowRule, leaf func(*api.WorkflowRule) bool) bool {
+	if rule == nil {
+		return true
+	}
+	switch rule.Kind {
+	case "and", "or":
+		for _, child := range *rule.Rules {
+			result := Evaluate(&child, leaf)
+			if rule.Kind == "and" && !result || rule.Kind == "or" && result {
+				return result
+			}
+		}
+		return rule.Kind == "and"
+	case "not":
+		return !Evaluate(&(*rule.Rules)[0], leaf)
+	default:
+		return leaf(rule)
+	}
+}
+
+func Default() api.WorkflowDefinition {
+	return api.WorkflowDefinition{InitialStatus: "backlog", Statuses: []api.WorkflowStatus{
+		{Id: "backlog", Name: "Backlog", Category: "backlog", Color: "#64748b"},
+		{Id: "todo", Name: "To do", Category: "todo", Color: "#475569"},
+		{Id: "active", Name: "In progress", Category: "active", Color: "#2563eb"},
+		{Id: "done", Name: "Done", Category: "done", Color: "#15803d"},
+		{Id: "canceled", Name: "Canceled", Category: "canceled", Color: "#64748b"},
+	}, Transitions: []api.WorkflowTransition{
+		{Id: uuid.MustParse("00000000-0000-4000-8000-000000000001"), Name: "Plan", From: "backlog", To: "todo"},
+		{Id: uuid.MustParse("00000000-0000-4000-8000-000000000002"), Name: "Start", From: "todo", To: "active"},
+		{Id: uuid.MustParse("00000000-0000-4000-8000-000000000003"), Name: "Complete", From: "active", To: "done"},
+		{Id: uuid.MustParse("00000000-0000-4000-8000-000000000004"), Name: "Cancel", From: "active", To: "canceled"},
+		{Id: uuid.MustParse("00000000-0000-4000-8000-000000000005"), Name: "Reopen", From: "done", To: "todo"},
+		{Id: uuid.MustParse("00000000-0000-4000-8000-000000000006"), Name: "Reopen", From: "canceled", To: "todo"},
+	}}
+}

@@ -1411,6 +1411,226 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ProjectIssueType" }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/workflows:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      operationId: listWorkflows
+      tags: [workflows]
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkflowPage" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createWorkflow
+      tags: [workflows]
+      parameters:
+        - { $ref: "#/components/parameters/IssueIdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkflowInput" }
+      responses:
+        "201":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Workflow" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/workflows/{workflow}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkflowID" }
+    get:
+      operationId: getWorkflow
+      tags: [workflows]
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Workflow" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/workflows/{workflow}/draft:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkflowID" }
+    post:
+      operationId: cloneWorkflowDraft
+      tags: [workflows]
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+        - { $ref: "#/components/parameters/IssueIdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkflowClone" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Workflow" }
+        default: { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: updateWorkflowDraft
+      tags: [workflows]
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkflowInput" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Workflow" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/workflows/{workflow}/preview:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkflowID" }
+    post:
+      operationId: previewWorkflowPublication
+      tags: [workflows]
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkflowMappings" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkflowPreview" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/workflows/{workflow}/publish:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkflowID" }
+    post:
+      operationId: publishWorkflow
+      tags: [workflows]
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+        - { $ref: "#/components/parameters/IssueIdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkflowPublish" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Workflow" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/workflows/{workflow}/versions:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkflowID" }
+    get:
+      operationId: listWorkflowVersions
+      tags: [workflows]
+      parameters:
+        - { $ref: "#/components/parameters/WorkflowAfterVersion" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkflowVersionPage" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/issue-types/{typeId}/workflow:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/IssueTypeID" }
+    put:
+      operationId: bindProjectWorkflow
+      tags: [workflows]
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkflowBinding" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProjectIssueType" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/transitions:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+    get:
+      operationId: listIssueTransitions
+      tags: [workflows]
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkflowTransitionPage" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/transition:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+    post:
+      operationId: transitionIssue
+      tags: [workflows]
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+        - { $ref: "#/components/parameters/IssueIdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IssueTransition" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Issue" }
+        default: { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     sessionCookie:
@@ -1511,6 +1731,15 @@ components:
       in: query
       description: Scalar value encoded as text. Select and user filters accept one UUID. Supply all three field filter parameters and projectId.
       schema: { type: string, maxLength: 4096 }
+    WorkflowID:
+      name: workflow
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    WorkflowAfterVersion:
+      name: afterVersion
+      in: query
+      schema: { type: integer, format: int64 }
     Cursor:
       name: cursor
       in: query
@@ -1997,6 +2226,9 @@ components:
         detail: { type: string }
         requestId: { type: string }
         currentVersion: { type: integer, format: int64 }
+        warnings:
+          type: array
+          items: { type: string }
         fieldErrors:
           type: array
           items: { $ref: "#/components/schemas/FieldError" }
@@ -2010,6 +2242,179 @@ components:
     Priority:
       type: string
       enum: [none, urgent, high, medium, low]
+    StatusCategory:
+      type: string
+      enum: [backlog, todo, active, done, canceled]
+    WorkflowStatus:
+      type: object
+      required: [id, name, category, color]
+      properties:
+        id: { type: string, pattern: '^[a-z][a-z0-9-]{0,39}$' }
+        name: { type: string, maxLength: 100 }
+        category: { $ref: "#/components/schemas/StatusCategory" }
+        color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+    WorkflowRule:
+      type: object
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum: [and, or, not, role, field-required, field-equals, children-complete, no-open-blockers, related-status]
+        rules:
+          type: array
+          items: { $ref: "#/components/schemas/WorkflowRule" }
+        role:
+          type: string
+          enum: [owner, admin, manager, contributor, viewer, guest]
+        fieldId: { type: string, format: uuid }
+        value: { $ref: "#/components/schemas/FieldValue" }
+        relation: { $ref: "#/components/schemas/IssueRelationKind" }
+        category: { $ref: "#/components/schemas/StatusCategory" }
+    WorkflowTransition:
+      type: object
+      required: [id, name, from, to]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, maxLength: 100 }
+        from: { type: string }
+        to: { type: string }
+        condition: { $ref: "#/components/schemas/WorkflowRule" }
+        validator: { $ref: "#/components/schemas/WorkflowRule" }
+    WorkflowDefinition:
+      type: object
+      required: [initialStatus, statuses, transitions]
+      properties:
+        initialStatus: { type: string }
+        statuses:
+          type: array
+          maxItems: 50
+          items: { $ref: "#/components/schemas/WorkflowStatus" }
+        transitions:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/WorkflowTransition" }
+    WorkflowInput:
+      type: object
+      required: [name, definition]
+      properties:
+        name: { type: string, maxLength: 100 }
+        definition: { $ref: "#/components/schemas/WorkflowDefinition" }
+    Workflow:
+      type: object
+      required: [id, name, revision, latestVersion]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        revision: { type: integer, format: int64 }
+        latestVersion: { type: integer, format: int64 }
+        draft: { $ref: "#/components/schemas/WorkflowDefinition" }
+    WorkflowPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Workflow" }
+        nextCursor: { type: string }
+    WorkflowClone:
+      type: object
+      properties:
+        version: { type: integer, format: int64 }
+    WorkflowVersion:
+      type: object
+      required: [version, definition]
+      properties:
+        version: { type: integer, format: int64 }
+        definition: { $ref: "#/components/schemas/WorkflowDefinition" }
+    WorkflowVersionPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/WorkflowVersion" }
+        nextVersion: { type: integer, format: int64 }
+    WorkflowBinding:
+      type: object
+      required: [workflowId, version]
+      properties:
+        workflowId: { type: string, format: uuid }
+        version: { type: integer, format: int64, minimum: 1 }
+    WorkflowStatusMapping:
+      type: object
+      required: [from, to]
+      properties:
+        from: { type: string }
+        to: { type: string }
+    WorkflowMappings:
+      type: object
+      required: [mappings]
+      properties:
+        mappings:
+          type: array
+          items: { $ref: "#/components/schemas/WorkflowStatusMapping" }
+    WorkflowPublish:
+      type: object
+      required: [mappings, previewToken]
+      properties:
+        previewToken: { type: string }
+        mappings:
+          type: array
+          items: { $ref: "#/components/schemas/WorkflowStatusMapping" }
+    WorkflowStatusImpact:
+      type: object
+      required: [status, count]
+      properties:
+        status: { type: string }
+        count: { type: integer, format: int32 }
+    WorkflowPreview:
+      type: object
+      required: [previewToken, issueCount, bindingCount, removedStatuses, changedRequiredFields, incompatibleBindings, missingMappings]
+      properties:
+        previewToken: { type: string }
+        issueCount: { type: integer, format: int32 }
+        bindingCount: { type: integer, format: int32 }
+        removedStatuses:
+          type: array
+          items: { $ref: "#/components/schemas/WorkflowStatusImpact" }
+        changedRequiredFields:
+          type: array
+          items: { type: string, format: uuid }
+        incompatibleBindings:
+          type: array
+          items: { $ref: "#/components/schemas/FieldBindingLocation" }
+        missingMappings:
+          type: array
+          items: { type: string }
+    IssueTransition:
+      type: object
+      required: [transitionId]
+      properties:
+        transitionId: { type: string, format: uuid }
+        fields: { $ref: "#/components/schemas/IssueFieldValues" }
+        acknowledgedWarnings:
+          type: array
+          items: { type: string }
+    AvailableTransition:
+      type: object
+      required: [id, name, to]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        to: { type: string }
+    WorkflowTransitionPage:
+      type: object
+      required: [items, statuses, warnings]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AvailableTransition" }
+        statuses:
+          type: array
+          items: { $ref: "#/components/schemas/WorkflowStatus" }
+        warnings:
+          type: array
+          items: { type: string }
     FieldKind:
       type: string
       enum: [short-text, long-text, integer, decimal, boolean, date, datetime, single-select, multi-select, user, multi-user, url]
@@ -2136,6 +2541,7 @@ components:
       type: object
       required: [type, active, fields, definitions]
       properties:
+        workflow: { $ref: "#/components/schemas/WorkflowBinding" }
         type: { $ref: "#/components/schemas/IssueTypeDefinition" }
         active: { type: boolean }
         fields:

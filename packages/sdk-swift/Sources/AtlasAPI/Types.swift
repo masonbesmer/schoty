@@ -337,6 +337,39 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/issue-types/{typeId}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/issue-types/{typeId}/put(setProjectIssueType)`.
     func setProjectIssueType(_ input: Operations.SetProjectIssueType.Input) async throws -> Operations.SetProjectIssueType.Output
+    /// - Remark: HTTP `GET /orgs/{org}/workflows`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/workflows/get(listWorkflows)`.
+    func listWorkflows(_ input: Operations.ListWorkflows.Input) async throws -> Operations.ListWorkflows.Output
+    /// - Remark: HTTP `POST /orgs/{org}/workflows`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/workflows/post(createWorkflow)`.
+    func createWorkflow(_ input: Operations.CreateWorkflow.Input) async throws -> Operations.CreateWorkflow.Output
+    /// - Remark: HTTP `GET /orgs/{org}/workflows/{workflow}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/workflows/{workflow}/get(getWorkflow)`.
+    func getWorkflow(_ input: Operations.GetWorkflow.Input) async throws -> Operations.GetWorkflow.Output
+    /// - Remark: HTTP `POST /orgs/{org}/workflows/{workflow}/draft`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/workflows/{workflow}/draft/post(cloneWorkflowDraft)`.
+    func cloneWorkflowDraft(_ input: Operations.CloneWorkflowDraft.Input) async throws -> Operations.CloneWorkflowDraft.Output
+    /// - Remark: HTTP `PUT /orgs/{org}/workflows/{workflow}/draft`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/workflows/{workflow}/draft/put(updateWorkflowDraft)`.
+    func updateWorkflowDraft(_ input: Operations.UpdateWorkflowDraft.Input) async throws -> Operations.UpdateWorkflowDraft.Output
+    /// - Remark: HTTP `POST /orgs/{org}/workflows/{workflow}/preview`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/workflows/{workflow}/preview/post(previewWorkflowPublication)`.
+    func previewWorkflowPublication(_ input: Operations.PreviewWorkflowPublication.Input) async throws -> Operations.PreviewWorkflowPublication.Output
+    /// - Remark: HTTP `POST /orgs/{org}/workflows/{workflow}/publish`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/workflows/{workflow}/publish/post(publishWorkflow)`.
+    func publishWorkflow(_ input: Operations.PublishWorkflow.Input) async throws -> Operations.PublishWorkflow.Output
+    /// - Remark: HTTP `GET /orgs/{org}/workflows/{workflow}/versions`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/workflows/{workflow}/versions/get(listWorkflowVersions)`.
+    func listWorkflowVersions(_ input: Operations.ListWorkflowVersions.Input) async throws -> Operations.ListWorkflowVersions.Output
+    /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/issue-types/{typeId}/workflow`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/issue-types/{typeId}/workflow/put(bindProjectWorkflow)`.
+    func bindProjectWorkflow(_ input: Operations.BindProjectWorkflow.Input) async throws -> Operations.BindProjectWorkflow.Output
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/transitions`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/transitions/get(listIssueTransitions)`.
+    func listIssueTransitions(_ input: Operations.ListIssueTransitions.Input) async throws -> Operations.ListIssueTransitions.Output
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/transition`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/transition/post(transitionIssue)`.
+    func transitionIssue(_ input: Operations.TransitionIssue.Input) async throws -> Operations.TransitionIssue.Output
 }
 
 /// Convenience overloads for operation inputs.
@@ -1314,6 +1347,145 @@ extension APIProtocol {
         body: Operations.SetProjectIssueType.Input.Body
     ) async throws -> Operations.SetProjectIssueType.Output {
         try await setProjectIssueType(Operations.SetProjectIssueType.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/workflows`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/workflows/get(listWorkflows)`.
+    public func listWorkflows(
+        path: Operations.ListWorkflows.Input.Path,
+        query: Operations.ListWorkflows.Input.Query = .init(),
+        headers: Operations.ListWorkflows.Input.Headers = .init()
+    ) async throws -> Operations.ListWorkflows.Output {
+        try await listWorkflows(Operations.ListWorkflows.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `POST /orgs/{org}/workflows`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/workflows/post(createWorkflow)`.
+    public func createWorkflow(
+        path: Operations.CreateWorkflow.Input.Path,
+        headers: Operations.CreateWorkflow.Input.Headers,
+        body: Operations.CreateWorkflow.Input.Body
+    ) async throws -> Operations.CreateWorkflow.Output {
+        try await createWorkflow(Operations.CreateWorkflow.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/workflows/{workflow}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/workflows/{workflow}/get(getWorkflow)`.
+    public func getWorkflow(
+        path: Operations.GetWorkflow.Input.Path,
+        headers: Operations.GetWorkflow.Input.Headers = .init()
+    ) async throws -> Operations.GetWorkflow.Output {
+        try await getWorkflow(Operations.GetWorkflow.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `POST /orgs/{org}/workflows/{workflow}/draft`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/workflows/{workflow}/draft/post(cloneWorkflowDraft)`.
+    public func cloneWorkflowDraft(
+        path: Operations.CloneWorkflowDraft.Input.Path,
+        headers: Operations.CloneWorkflowDraft.Input.Headers,
+        body: Operations.CloneWorkflowDraft.Input.Body
+    ) async throws -> Operations.CloneWorkflowDraft.Output {
+        try await cloneWorkflowDraft(Operations.CloneWorkflowDraft.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `PUT /orgs/{org}/workflows/{workflow}/draft`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/workflows/{workflow}/draft/put(updateWorkflowDraft)`.
+    public func updateWorkflowDraft(
+        path: Operations.UpdateWorkflowDraft.Input.Path,
+        headers: Operations.UpdateWorkflowDraft.Input.Headers = .init(),
+        body: Operations.UpdateWorkflowDraft.Input.Body
+    ) async throws -> Operations.UpdateWorkflowDraft.Output {
+        try await updateWorkflowDraft(Operations.UpdateWorkflowDraft.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `POST /orgs/{org}/workflows/{workflow}/preview`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/workflows/{workflow}/preview/post(previewWorkflowPublication)`.
+    public func previewWorkflowPublication(
+        path: Operations.PreviewWorkflowPublication.Input.Path,
+        headers: Operations.PreviewWorkflowPublication.Input.Headers = .init(),
+        body: Operations.PreviewWorkflowPublication.Input.Body
+    ) async throws -> Operations.PreviewWorkflowPublication.Output {
+        try await previewWorkflowPublication(Operations.PreviewWorkflowPublication.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `POST /orgs/{org}/workflows/{workflow}/publish`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/workflows/{workflow}/publish/post(publishWorkflow)`.
+    public func publishWorkflow(
+        path: Operations.PublishWorkflow.Input.Path,
+        headers: Operations.PublishWorkflow.Input.Headers,
+        body: Operations.PublishWorkflow.Input.Body
+    ) async throws -> Operations.PublishWorkflow.Output {
+        try await publishWorkflow(Operations.PublishWorkflow.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/workflows/{workflow}/versions`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/workflows/{workflow}/versions/get(listWorkflowVersions)`.
+    public func listWorkflowVersions(
+        path: Operations.ListWorkflowVersions.Input.Path,
+        query: Operations.ListWorkflowVersions.Input.Query = .init(),
+        headers: Operations.ListWorkflowVersions.Input.Headers = .init()
+    ) async throws -> Operations.ListWorkflowVersions.Output {
+        try await listWorkflowVersions(Operations.ListWorkflowVersions.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/issue-types/{typeId}/workflow`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/issue-types/{typeId}/workflow/put(bindProjectWorkflow)`.
+    public func bindProjectWorkflow(
+        path: Operations.BindProjectWorkflow.Input.Path,
+        headers: Operations.BindProjectWorkflow.Input.Headers = .init(),
+        body: Operations.BindProjectWorkflow.Input.Body
+    ) async throws -> Operations.BindProjectWorkflow.Output {
+        try await bindProjectWorkflow(Operations.BindProjectWorkflow.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/transitions`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/transitions/get(listIssueTransitions)`.
+    public func listIssueTransitions(
+        path: Operations.ListIssueTransitions.Input.Path,
+        headers: Operations.ListIssueTransitions.Input.Headers = .init()
+    ) async throws -> Operations.ListIssueTransitions.Output {
+        try await listIssueTransitions(Operations.ListIssueTransitions.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/transition`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/transition/post(transitionIssue)`.
+    public func transitionIssue(
+        path: Operations.TransitionIssue.Input.Path,
+        headers: Operations.TransitionIssue.Input.Headers,
+        body: Operations.TransitionIssue.Input.Body
+    ) async throws -> Operations.TransitionIssue.Output {
+        try await transitionIssue(Operations.TransitionIssue.Input(
             path: path,
             headers: headers,
             body: body

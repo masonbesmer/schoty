@@ -11,6 +11,7 @@ import (
 	"atlas/internal/access"
 	"atlas/internal/api"
 	"atlas/internal/db/sqlcdb"
+	flow "atlas/internal/workflow"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -111,12 +112,23 @@ func (m issueMutation) issue(ctx context.Context, id uuid.UUID, tag *string, all
 }
 
 func (m issueMutation) validateStatus(ctx context.Context, row sqlcdb.Issue, project uuid.UUID) error {
-	status, err := m.statusForType(ctx, project, row.TypeKey, project == row.ProjectID)
+	target, err := m.boundWorkflow(ctx, project, row.TypeKey, project == row.ProjectID)
 	if err != nil {
 		return err
 	}
-	if status != row.Status {
+	status, ok := flow.Status(target, row.Status)
+	if !ok {
 		return ErrIssueWorkflow
+	}
+	if project != row.ProjectID {
+		source, err := m.boundWorkflow(ctx, row.ProjectID, row.TypeKey, true)
+		if err != nil {
+			return err
+		}
+		previous, ok := flow.Status(source, row.Status)
+		if !ok || previous.Category != status.Category {
+			return ErrIssueWorkflow
+		}
 	}
 	return nil
 }
@@ -143,7 +155,7 @@ func (s *Service) CreateIssue(ctx context.Context, actor, org uuid.UUID, meta Au
 		if input.TypeKey != nil {
 			typeKey = *input.TypeKey
 		}
-		status, err := m.statusForType(ctx, p.ID, typeKey, false)
+		definition, err := m.boundWorkflow(ctx, p.ID, typeKey, false)
 		if err != nil {
 			return row, p, p.ID, err
 		}
@@ -156,7 +168,7 @@ func (s *Service) CreateIssue(ctx context.Context, actor, org uuid.UUID, meta Au
 			return row, p, p.ID, err
 		}
 		row, err = m.q.CreateIssue(ctx, sqlcdb.CreateIssueParams{OrgID: org, ProjectID: p.ID, Number: number, Title: fields.Title,
-			TypeKey: typeKey, Status: status, Priority: fields.Priority, Description: fields.Description,
+			TypeKey: typeKey, Status: definition.InitialStatus, Priority: fields.Priority, Description: fields.Description,
 			StartDate: fields.StartDate, DueDate: fields.DueDate, CreatorID: &actor, ParentID: input.ParentID})
 		if err != nil {
 			return row, p, p.ID, err

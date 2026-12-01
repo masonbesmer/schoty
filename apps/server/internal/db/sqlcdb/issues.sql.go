@@ -315,7 +315,7 @@ func (q *Queries) GetIssueLabel(ctx context.Context, arg GetIssueLabelParams) (L
 }
 
 const getProjectIssueStatus = `-- name: GetProjectIssueStatus :one
-SELECT initial_status, active FROM project_type_configs WHERE org_id = $1 AND project_id = $2 AND type_key = $3
+SELECT initial_status, active, workflow_id, workflow_version FROM project_type_configs WHERE org_id = $1 AND project_id = $2 AND type_key = $3
 `
 
 type GetProjectIssueStatusParams struct {
@@ -325,14 +325,21 @@ type GetProjectIssueStatusParams struct {
 }
 
 type GetProjectIssueStatusRow struct {
-	InitialStatus string
-	Active        bool
+	InitialStatus   string
+	Active          bool
+	WorkflowID      *uuid.UUID
+	WorkflowVersion *int64
 }
 
 func (q *Queries) GetProjectIssueStatus(ctx context.Context, arg GetProjectIssueStatusParams) (GetProjectIssueStatusRow, error) {
 	row := q.db.QueryRow(ctx, getProjectIssueStatus, arg.OrgID, arg.ProjectID, arg.TypeKey)
 	var i GetProjectIssueStatusRow
-	err := row.Scan(&i.InitialStatus, &i.Active)
+	err := row.Scan(
+		&i.InitialStatus,
+		&i.Active,
+		&i.WorkflowID,
+		&i.WorkflowVersion,
+	)
 	return i, err
 }
 

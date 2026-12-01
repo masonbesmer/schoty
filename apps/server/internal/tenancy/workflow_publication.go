@@ -1,0 +1,381 @@
+package tenancy
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"slices"
+	"strings"
+
+	"atlas/internal/api"
+	"atlas/internal/customfield"
+	"atlas/internal/db/sqlcdb"
+	flow "atlas/internal/workflow"
+
+	"github.com/google/uuid"
+)
+
+const workflowPublicationLimit = 1000
+
+type workflowPublication struct {
+	preview  api.WorkflowPreview
+	bindings []sqlcdb.ListWorkflowBindingsRow
+	issues   []sqlcdb.ListWorkflowIssuesRow
+	mappings map[string]string
+}
+
+func (s *Service) PreviewWorkflowPublication(ctx context.Context, actor, org, id uuid.UUID, tag *string, input api.WorkflowMappings) (api.WorkflowPreview, error) {
+	var preview api.WorkflowPreview
+	err := s.inManagedOrganization(ctx, actor, org, false, func(q *tenantTx, _ Organization) error {
+		row, err := checkedWorkflow(ctx, q, org, id, tag)
+		if err != nil {
+			return err
+		}
+		plan, err := planWorkflowPublication(ctx, q, row, input.Mappings)
+		preview = plan.preview
+		return err
+	})
+	return preview, err
+}
+
+func (s *Service) PublishWorkflow(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, key string, input api.WorkflowPublish) (api.Workflow, error) {
+	request := struct {
+		ID    uuid.UUID
+		Tag   *string
+		Input api.WorkflowPublish
+	}{id, tag, input}
+	return s.writeWorkflow(ctx, actor, org, meta, "workflow.published", key, request, func(q *tenantTx) (sqlcdb.Workflow, error) {
+		row, err := checkedWorkflow(ctx, q, org, id, tag)
+		if err != nil {
+			return row, err
+		}
+		plan, err := planWorkflowPublication(ctx, q, row, input.Mappings)
+		if err != nil {
+			return row, err
+		}
+		if input.PreviewToken != plan.preview.PreviewToken {
+			return row, ErrWorkflowPreview
+		}
+		if len(plan.preview.MissingMappings) > 0 {
+			return row, ErrWorkflowMapping
+		}
+		if len(plan.preview.IncompatibleBindings) > 0 {
+			return row, ErrWorkflowBinding
+		}
+		version := row.LatestVersion + 1
+		if err := q.CreateWorkflowVersion(ctx, sqlcdb.CreateWorkflowVersionParams{OrgID: org, WorkflowID: id, Version: version, Definition: row.Draft}); err != nil {
+			return row, err
+		}
+		projects := map[uuid.UUID]bool{}
+		for _, binding := range plan.bindings {
+			_, err := q.SetBindingWorkflow(ctx, sqlcdb.SetBindingWorkflowParams{OrgID: org, ProjectID: binding.ProjectID,
+				TypeKey: binding.TypeKey, WorkflowID: &id, WorkflowVersion: &version})
+			if err != nil {
+				return row, err
+			}
+			projects[binding.ProjectID] = true
+		}
+		for _, issue := range plan.issues {
+			status := issue.Status
+			if target, ok := plan.mappings[status]; ok {
+				status = target
+			}
+			if err := updateWorkflowIssue(ctx, q, actor, org, issue.ID, meta, status); err != nil {
+				return row, err
+			}
+		}
+		for project := range projects {
+			if _, err := recordWorkflowProject(ctx, q, actor, org, project, meta); err != nil {
+				return row, err
+			}
+		}
+		return q.FinishWorkflowPublication(ctx, sqlcdb.FinishWorkflowPublicationParams{OrgID: org, ID: id, LatestVersion: version})
+	})
+}
+
+func planWorkflowPublication(ctx context.Context, q *tenantTx, row sqlcdb.Workflow, mappings []api.WorkflowStatusMapping) (workflowPublication, error) {
+	plan := workflowPublication{preview: api.WorkflowPreview{
+		RemovedStatuses: []api.WorkflowStatusImpact{}, ChangedRequiredFields: []uuid.UUID{},
+		IncompatibleBindings: []api.FieldBindingLocation{}, MissingMappings: []string{},
+	}, mappings: map[string]string{}}
+	if len(row.Draft) == 0 {
+		return plan, ErrWorkflowDraft
+	}
+	var candidate api.WorkflowDefinition
+	if err := json.Unmarshal(row.Draft, &candidate); err != nil {
+		return plan, err
+	}
+
+	bindings, err := q.ListWorkflowBindings(ctx, sqlcdb.ListWorkflowBindingsParams{OrgID: row.OrgID, WorkflowID: &row.ID})
+	if err != nil {
+		return plan, err
+	}
+	issues, err := q.ListWorkflowIssues(ctx, sqlcdb.ListWorkflowIssuesParams{OrgID: row.OrgID, WorkflowID: &row.ID})
+	if err != nil {
+		return plan, err
+	}
+	if len(bindings) > workflowPublicationLimit || len(issues) > workflowPublicationLimit {
+		return plan, ErrConfigLimit
+	}
+	plan.bindings, plan.issues = bindings, issues
+	plan.preview.BindingCount, plan.preview.IssueCount = int32(len(bindings)), int32(len(issues))
+	old := map[int64]api.WorkflowDefinition{}
+	if row.LatestVersion > 0 {
+		previous, err := loadWorkflowVersion(ctx, q, row.OrgID, row.ID, row.LatestVersion)
+		if err != nil {
+			return plan, err
+		}
+		old[row.LatestVersion] = previous
+		plan.preview.ChangedRequiredFields = changedWorkflowRequirements(previous, candidate)
+	} else {
+		plan.preview.ChangedRequiredFields = changedWorkflowRequirements(api.WorkflowDefinition{}, candidate)
+	}
+	m := issueMutation{q: q, org: row.OrgID}
+	for _, binding := range bindings {
+		version := *binding.WorkflowVersion
+		if _, exists := old[version]; !exists {
+			def, err := loadWorkflowVersion(ctx, q, row.OrgID, row.ID, version)
+			if err != nil {
+				return plan, err
+			}
+			old[version] = def
+		}
+		rules, err := m.fieldRules(ctx, binding.ProjectID, binding.TypeKey)
+		if err != nil {
+			return plan, err
+		}
+		if !workflowCompatible(candidate, rules) {
+			plan.preview.IncompatibleBindings = append(plan.preview.IncompatibleBindings, api.FieldBindingLocation{ProjectId: binding.ProjectID, Type: binding.TypeKey})
+		}
+	}
+	removed := map[string]int32{}
+	for _, previous := range old {
+		for _, status := range previous.Statuses {
+			if _, ok := flow.Status(candidate, status.Id); !ok {
+				removed[status.Id] = 0
+			}
+		}
+	}
+	for _, issue := range issues {
+		if _, ok := flow.Status(candidate, issue.Status); !ok {
+			removed[issue.Status]++
+		}
+	}
+	if len(mappings) > 50 {
+		return plan, ErrWorkflowMapping
+	}
+	for _, mapping := range mappings {
+		_, gone := removed[mapping.From]
+		_, valid := flow.Status(candidate, mapping.To)
+		if !gone || !valid || plan.mappings[mapping.From] != "" {
+			return plan, ErrWorkflowMapping
+		}
+		plan.mappings[mapping.From] = mapping.To
+	}
+	statusIDs := make([]string, 0, len(removed))
+	for status := range removed {
+		statusIDs = append(statusIDs, status)
+	}
+	slices.Sort(statusIDs)
+	for _, status := range statusIDs {
+		plan.preview.RemovedStatuses = append(plan.preview.RemovedStatuses, api.WorkflowStatusImpact{Status: status, Count: removed[status]})
+		if removed[status] > 0 && plan.mappings[status] == "" {
+			plan.preview.MissingMappings = append(plan.preview.MissingMappings, status)
+		}
+	}
+	snapshot, err := json.Marshal(struct {
+		Org, ID  uuid.UUID
+		Revision int64
+		Bindings []sqlcdb.ListWorkflowBindingsRow
+		Issues   []sqlcdb.ListWorkflowIssuesRow
+		Mappings map[string]string
+		Preview  api.WorkflowPreview
+	}{row.OrgID, row.ID, row.Revision, bindings, issues, plan.mappings, plan.preview})
+	if err != nil {
+		return plan, err
+	}
+	digest := sha256.Sum256(snapshot)
+	plan.preview.PreviewToken = hex.EncodeToString(digest[:])
+	return plan, nil
+}
+
+func changedWorkflowRequirements(previous, proposed api.WorkflowDefinition) []uuid.UUID {
+	type requirement struct{ transition, field uuid.UUID }
+	requirements := func(def api.WorkflowDefinition) map[requirement]bool {
+		fields := map[requirement]bool{}
+		for _, edge := range def.Transitions {
+			flow.Visit(edge.Validator, func(rule *api.WorkflowRule) {
+				if rule.Kind == "field-required" {
+					fields[requirement{edge.Id, *rule.FieldId}] = true
+				}
+			})
+		}
+		return fields
+	}
+	before, after := requirements(previous), requirements(proposed)
+	changed := map[uuid.UUID]bool{}
+	for requirement := range before {
+		if !after[requirement] {
+			changed[requirement.field] = true
+		}
+	}
+	for requirement := range after {
+		if !before[requirement] {
+			changed[requirement.field] = true
+		}
+	}
+	ids := make([]uuid.UUID, 0, len(changed))
+	for id := range changed {
+		ids = append(ids, id)
+	}
+	slices.SortFunc(ids, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
+	return ids
+}
+
+func workflowCompatible(def api.WorkflowDefinition, fields map[uuid.UUID]issueFieldRule) bool {
+	compatible := true
+	eachWorkflowRule(def, func(rule *api.WorkflowRule) {
+		if !compatible || rule.FieldId == nil {
+			return
+		}
+		field, ok := fields[*rule.FieldId]
+		if !ok {
+			compatible = false
+			return
+		}
+		if rule.Value != nil {
+			_, err := customfield.Value(field.definition, *rule.Value, nil)
+			compatible = err == nil
+		}
+	})
+	return compatible
+}
+
+func validateWorkflowFieldChange(ctx context.Context, q *tenantTx, org, field uuid.UUID, proposed api.FieldDefinitionInput) error {
+	bindings, err := q.ListBindingsForField(ctx, sqlcdb.ListBindingsForFieldParams{OrgID: org, FieldID: field})
+	if err != nil {
+		return err
+	}
+	if len(bindings) > workflowPublicationLimit {
+		return ErrConfigLimit
+	}
+	for _, binding := range bindings {
+		config, err := q.GetProjectIssueStatus(ctx, sqlcdb.GetProjectIssueStatusParams{
+			OrgID: org, ProjectID: binding.ProjectID, TypeKey: binding.TypeKey,
+		})
+		if err != nil {
+			return err
+		}
+		if config.WorkflowID == nil {
+			continue
+		}
+		def, err := loadWorkflowVersion(ctx, q, org, *config.WorkflowID, *config.WorkflowVersion)
+		if err != nil {
+			return err
+		}
+		compatible := true
+		eachWorkflowRule(def, func(rule *api.WorkflowRule) {
+			if !compatible || rule.FieldId == nil || *rule.FieldId != field {
+				return
+			}
+			compatible = proposed.Active
+			if compatible && rule.Value != nil {
+				_, err := customfield.Value(proposed, *rule.Value, nil)
+				compatible = err == nil
+			}
+		})
+		if !compatible {
+			return ErrWorkflowBinding
+		}
+	}
+	return nil
+}
+
+func updateWorkflowIssue(ctx context.Context, q *tenantTx, actor, org, id uuid.UUID, meta AuditMeta, status string) error {
+	row, err := q.SetIssueWorkflowStatus(ctx, sqlcdb.SetIssueWorkflowStatusParams{OrgID: org, ID: id, Status: status})
+	if err != nil {
+		return err
+	}
+	return record(ctx, q, actor, meta, org, "issue.updated", "issue", id, row.Version)
+}
+
+func recordWorkflowProject(ctx context.Context, q *tenantTx, actor, org, project uuid.UUID, meta AuditMeta) (int64, error) {
+	version, err := q.BumpProjectVersion(ctx, sqlcdb.BumpProjectVersionParams{OrgID: org, ID: project})
+	if err != nil {
+		return 0, err
+	}
+	return version, record(ctx, q, actor, meta, org, "project.updated", "project", project, version)
+}
+
+func (s *Service) BindProjectWorkflow(ctx context.Context, actor, org, project uuid.UUID, meta AuditMeta, typeKey string, tag *string, input api.WorkflowBinding) (api.ProjectIssueType, int64, error) {
+	var result api.ProjectIssueType
+	var version int64
+	err := s.inProject(ctx, actor, org, project, true, func(q *tenantTx, p Project) error {
+		if !p.Policy.CanAdminister() || p.Policy.Archived {
+			return ErrForbidden
+		}
+		if err := checkVersion(tag, p.Version); err != nil {
+			return err
+		}
+		config, err := q.GetProjectIssueStatus(ctx, sqlcdb.GetProjectIssueStatusParams{OrgID: org, ProjectID: project, TypeKey: typeKey})
+		if err != nil {
+			return missingIssue(err)
+		}
+		def, err := loadWorkflowVersion(ctx, q, org, input.WorkflowId, input.Version)
+		if err != nil {
+			return err
+		}
+		m := issueMutation{q: q, org: org}
+		fields, err := m.fieldRules(ctx, project, typeKey)
+		if err != nil {
+			return err
+		}
+		if !workflowCompatible(def, fields) {
+			return ErrWorkflowBinding
+		}
+		current, err := m.boundWorkflow(ctx, project, typeKey, true)
+		if err != nil {
+			return err
+		}
+		rows, err := q.ListBindingIssues(ctx, sqlcdb.ListBindingIssuesParams{OrgID: org, ProjectID: project, TypeKey: typeKey})
+		if err != nil {
+			return err
+		}
+		if len(rows) > workflowPublicationLimit {
+			return ErrConfigLimit
+		}
+		for _, row := range rows {
+			prev, found := flow.Status(current, row.Status)
+			next, legal := flow.Status(def, row.Status)
+			if !found || !legal || prev.Category != next.Category {
+				return ErrWorkflowBinding
+			}
+		}
+		if _, err := q.SetBindingWorkflow(ctx, sqlcdb.SetBindingWorkflowParams{OrgID: org, ProjectID: project, TypeKey: typeKey,
+			WorkflowID: &input.WorkflowId, WorkflowVersion: &input.Version}); err != nil {
+			return err
+		}
+		for _, row := range rows {
+			if err := updateWorkflowIssue(ctx, q, actor, org, row.ID, meta, row.Status); err != nil {
+				return err
+			}
+		}
+		t, err := q.GetOrgIssueType(ctx, sqlcdb.GetOrgIssueTypeParams{OrgID: org, Key: typeKey})
+		if err != nil {
+			return err
+		}
+		bindings, err := q.ListTypeFieldBindings(ctx, sqlcdb.ListTypeFieldBindingsParams{OrgID: org, ProjectID: project, TypeKey: &typeKey})
+		if err != nil {
+			return err
+		}
+		result, err = projectTypeValue(ctx, q, t, config.Active, bindings, true)
+		if err != nil {
+			return err
+		}
+		result.Workflow = &input
+		version, err = recordWorkflowProject(ctx, q, actor, org, project, meta)
+		return err
+	})
+	return result, version, err
+}

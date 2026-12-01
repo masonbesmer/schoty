@@ -1108,6 +1108,177 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/workflows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        get: operations["listWorkflows"];
+        put?: never;
+        post: operations["createWorkflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/workflows/{workflow}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                workflow: components["parameters"]["WorkflowID"];
+            };
+            cookie?: never;
+        };
+        get: operations["getWorkflow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/workflows/{workflow}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                workflow: components["parameters"]["WorkflowID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateWorkflowDraft"];
+        post: operations["cloneWorkflowDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/workflows/{workflow}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                workflow: components["parameters"]["WorkflowID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewWorkflowPublication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/workflows/{workflow}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                workflow: components["parameters"]["WorkflowID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["publishWorkflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/workflows/{workflow}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                workflow: components["parameters"]["WorkflowID"];
+            };
+            cookie?: never;
+        };
+        get: operations["listWorkflowVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/issue-types/{typeId}/workflow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                typeId: components["parameters"]["IssueTypeID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["bindProjectWorkflow"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issues/{issue}/transitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        get: operations["listIssueTransitions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issues/{issue}/transition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["transitionIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1467,6 +1638,7 @@ export interface components {
             requestId: string;
             /** Format: int64 */
             currentVersion?: number;
+            warnings?: string[];
             fieldErrors?: components["schemas"]["FieldError"][];
         };
         FieldError: {
@@ -1476,6 +1648,122 @@ export interface components {
         };
         /** @enum {string} */
         Priority: "none" | "urgent" | "high" | "medium" | "low";
+        /** @enum {string} */
+        StatusCategory: "backlog" | "todo" | "active" | "done" | "canceled";
+        WorkflowStatus: {
+            id: string;
+            name: string;
+            category: components["schemas"]["StatusCategory"];
+            color: string;
+        };
+        WorkflowRule: {
+            /** @enum {string} */
+            kind: "and" | "or" | "not" | "role" | "field-required" | "field-equals" | "children-complete" | "no-open-blockers" | "related-status";
+            rules?: components["schemas"]["WorkflowRule"][];
+            /** @enum {string} */
+            role?: "owner" | "admin" | "manager" | "contributor" | "viewer" | "guest";
+            /** Format: uuid */
+            fieldId?: string;
+            value?: components["schemas"]["FieldValue"];
+            relation?: components["schemas"]["IssueRelationKind"];
+            category?: components["schemas"]["StatusCategory"];
+        };
+        WorkflowTransition: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            from: string;
+            to: string;
+            condition?: components["schemas"]["WorkflowRule"];
+            validator?: components["schemas"]["WorkflowRule"];
+        };
+        WorkflowDefinition: {
+            initialStatus: string;
+            statuses: components["schemas"]["WorkflowStatus"][];
+            transitions: components["schemas"]["WorkflowTransition"][];
+        };
+        WorkflowInput: {
+            name: string;
+            definition: components["schemas"]["WorkflowDefinition"];
+        };
+        Workflow: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int64 */
+            revision: number;
+            /** Format: int64 */
+            latestVersion: number;
+            draft?: components["schemas"]["WorkflowDefinition"];
+        };
+        WorkflowPage: {
+            items: components["schemas"]["Workflow"][];
+            nextCursor?: string;
+        };
+        WorkflowClone: {
+            /** Format: int64 */
+            version?: number;
+        };
+        WorkflowVersion: {
+            /** Format: int64 */
+            version: number;
+            definition: components["schemas"]["WorkflowDefinition"];
+        };
+        WorkflowVersionPage: {
+            items: components["schemas"]["WorkflowVersion"][];
+            /** Format: int64 */
+            nextVersion?: number;
+        };
+        WorkflowBinding: {
+            /** Format: uuid */
+            workflowId: string;
+            /** Format: int64 */
+            version: number;
+        };
+        WorkflowStatusMapping: {
+            from: string;
+            to: string;
+        };
+        WorkflowMappings: {
+            mappings: components["schemas"]["WorkflowStatusMapping"][];
+        };
+        WorkflowPublish: {
+            previewToken: string;
+            mappings: components["schemas"]["WorkflowStatusMapping"][];
+        };
+        WorkflowStatusImpact: {
+            status: string;
+            /** Format: int32 */
+            count: number;
+        };
+        WorkflowPreview: {
+            previewToken: string;
+            /** Format: int32 */
+            issueCount: number;
+            /** Format: int32 */
+            bindingCount: number;
+            removedStatuses: components["schemas"]["WorkflowStatusImpact"][];
+            changedRequiredFields: string[];
+            incompatibleBindings: components["schemas"]["FieldBindingLocation"][];
+            missingMappings: string[];
+        };
+        IssueTransition: {
+            /** Format: uuid */
+            transitionId: string;
+            fields?: components["schemas"]["IssueFieldValues"];
+            acknowledgedWarnings?: string[];
+        };
+        AvailableTransition: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            to: string;
+        };
+        WorkflowTransitionPage: {
+            items: components["schemas"]["AvailableTransition"][];
+            statuses: components["schemas"]["WorkflowStatus"][];
+            warnings: string[];
+        };
         /** @enum {string} */
         FieldKind: "short-text" | "long-text" | "integer" | "decimal" | "boolean" | "date" | "datetime" | "single-select" | "multi-select" | "user" | "multi-user" | "url";
         /** @description Supply exactly one property for the configured kind. Decimal values are exact base-10 strings. Select and user values use IDs, with one ID for single-value fields. */
@@ -1566,6 +1854,7 @@ export interface components {
             fields: components["schemas"]["FieldBindingInput"][];
         };
         ProjectIssueType: {
+            workflow?: components["schemas"]["WorkflowBinding"];
             type: components["schemas"]["IssueTypeDefinition"];
             active: boolean;
             fields: components["schemas"]["FieldBindingInput"][];
@@ -1782,6 +2071,8 @@ export interface components {
         IssueFieldFilterOperator: "eq" | "contains" | "lt" | "lte" | "gt" | "gte";
         /** @description Scalar value encoded as text. Select and user filters accept one UUID. Supply all three field filter parameters and projectId. */
         IssueFieldFilterValue: string;
+        WorkflowID: string;
+        WorkflowAfterVersion: number;
         Cursor: string;
         Limit: number;
         /** @description Strong ETag of the version being modified. */
@@ -4001,6 +4292,338 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectIssueType"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listWorkflows: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createWorkflow: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                workflow: components["parameters"]["WorkflowID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateWorkflowDraft: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                workflow: components["parameters"]["WorkflowID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    cloneWorkflowDraft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                workflow: components["parameters"]["WorkflowID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowClone"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    previewWorkflowPublication: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                workflow: components["parameters"]["WorkflowID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowMappings"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowPreview"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    publishWorkflow: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                workflow: components["parameters"]["WorkflowID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowPublish"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listWorkflowVersions: {
+        parameters: {
+            query?: {
+                afterVersion?: components["parameters"]["WorkflowAfterVersion"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                workflow: components["parameters"]["WorkflowID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowVersionPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    bindProjectWorkflow: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                typeId: components["parameters"]["IssueTypeID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowBinding"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectIssueType"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listIssueTransitions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowTransitionPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    transitionIssue: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueTransition"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Issue"];
                 };
             };
             default: components["responses"]["Problem"];

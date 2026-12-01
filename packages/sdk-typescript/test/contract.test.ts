@@ -126,3 +126,20 @@ describe("contract fixtures", () => {
     expect(response.headers.get("etag")).toBe('"5"');
   });
 });
+
+it("reads a recursive workflow validator through the generated client", async () => {
+  const flow = fixture("workflow.json");
+  const client = createAtlasClient({
+    baseUrl: "http://test/api/v1",
+    fetch: async (req: Request) => {
+      expect(new URL(req.url).pathname).toBe("/api/v1/orgs/o/workflows/flow");
+      return Response.json(flow, { headers: { etag: '"4"' } });
+    },
+  });
+  const { data, response } = await client.GET("/orgs/{org}/workflows/{workflow}", {
+    params: { path: { org: "o", workflow: "flow" } },
+  });
+  expect(data).toEqual(flow);
+  expect(data?.draft?.transitions[0]?.validator?.rules?.[1]?.value?.boolean).toBe(true);
+  expect(response.headers.get("etag")).toBe('"4"');
+});

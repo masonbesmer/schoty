@@ -333,7 +333,7 @@ func (q *Queries) ListBindingsForField(ctx context.Context, arg ListBindingsForF
 }
 
 const listBoundProjectTypes = `-- name: ListBoundProjectTypes :many
-SELECT t.org_id, t.key, t.name, t.icon, t.version, p.active
+SELECT t.org_id, t.key, t.name, t.icon, t.version, p.active, p.workflow_id, p.workflow_version
 FROM project_type_configs p JOIN org_issue_types t ON (p.org_id, p.type_key) = (t.org_id, t.key)
 WHERE p.org_id = $1 AND p.project_id = $2 ORDER BY t.key
 `
@@ -344,8 +344,10 @@ type ListBoundProjectTypesParams struct {
 }
 
 type ListBoundProjectTypesRow struct {
-	OrgIssueType OrgIssueType
-	Active       bool
+	OrgIssueType    OrgIssueType
+	Active          bool
+	WorkflowID      *uuid.UUID
+	WorkflowVersion *int64
 }
 
 func (q *Queries) ListBoundProjectTypes(ctx context.Context, arg ListBoundProjectTypesParams) ([]ListBoundProjectTypesRow, error) {
@@ -364,6 +366,8 @@ func (q *Queries) ListBoundProjectTypes(ctx context.Context, arg ListBoundProjec
 			&i.OrgIssueType.Icon,
 			&i.OrgIssueType.Version,
 			&i.Active,
+			&i.WorkflowID,
+			&i.WorkflowVersion,
 		); err != nil {
 			return nil, err
 		}

@@ -53,3 +53,10 @@ func TestIssuePatchDistinguishesNullFromAbsent(t *testing.T) {
 		t.Fatal("absent priority must stay nil")
 	}
 }
+
+func TestWorkflowFixtureRoundTrip(t *testing.T) {
+	flow := roundTrip[Workflow](t, "workflow.json")
+	if flow.Draft == nil || flow.Draft.Transitions[0].Validator.Kind != "and" {
+		t.Fatal("missing workflow draft validator")
+	}
+}

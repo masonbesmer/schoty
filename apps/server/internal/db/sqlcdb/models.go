@@ -316,11 +316,13 @@ type ProjectGrant struct {
 }
 
 type ProjectTypeConfig struct {
-	OrgID         uuid.UUID
-	ProjectID     uuid.UUID
-	TypeKey       string
-	InitialStatus string
-	Active        bool
+	OrgID           uuid.UUID
+	ProjectID       uuid.UUID
+	TypeKey         string
+	InitialStatus   string
+	Active          bool
+	WorkflowID      *uuid.UUID
+	WorkflowVersion *int64
 }
 
 type RecoveryCode struct {
@@ -392,4 +394,30 @@ type User struct {
 	WebauthnHandle  []byte
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+}
+
+type Workflow struct {
+	OrgID         uuid.UUID
+	ID            uuid.UUID
+	Name          string
+	Revision      int64
+	LatestVersion int64
+	Draft         []byte
+}
+
+type WorkflowMutationReceipt struct {
+	OrgID      uuid.UUID
+	ActorID    uuid.UUID
+	Operation  string
+	RequestKey string
+	Digest     []byte
+	WorkflowID uuid.UUID
+	Revision   int64
+}
+
+type WorkflowVersion struct {
+	OrgID      uuid.UUID
+	WorkflowID uuid.UUID
+	Version    int64
+	Definition []byte
 }

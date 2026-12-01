@@ -251,6 +251,11 @@ func (s *Service) UpdateFieldDefinition(ctx context.Context, actor, org, id uuid
 		if err != nil {
 			return err
 		}
+		if old.Definition.Active != proposal.Active || !sameValueRules(old.Definition, proposal) {
+			if err := validateWorkflowFieldChange(ctx, q, org, id, proposal); err != nil {
+				return err
+			}
+		}
 		if err := reserveFieldOptions(ctx, q, org, id, proposal); err != nil {
 			return err
 		}

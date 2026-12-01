@@ -10,7 +10,6 @@ import (
 	"atlas/internal/db/sqlcdb"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 )
 
 type IssueFieldFilter struct {
@@ -222,12 +221,4 @@ func (m issueMutation) applyCustomFields(ctx context.Context, row sqlcdb.Issue, 
 
 func customFieldError(id uuid.UUID, code string) IssueFieldError {
 	return IssueFieldError{Field: "customFields." + id.String(), Code: code}
-}
-
-func (m issueMutation) statusForType(ctx context.Context, project uuid.UUID, typeKey string, allowInactive bool) (string, error) {
-	config, err := m.q.GetProjectIssueStatus(ctx, sqlcdb.GetProjectIssueStatusParams{OrgID: m.org, ProjectID: project, TypeKey: typeKey})
-	if errors.Is(err, pgx.ErrNoRows) || err == nil && !config.Active && !allowInactive {
-		err = ErrIssueWorkflow
-	}
-	return config.InitialStatus, err
 }

@@ -27,6 +27,8 @@ func (h *handlers) fieldProblem(ctx context.Context, err error) (int, api.Proble
 		return 422, h.prob(ctx, 422, "field_mappings_required", "Map each incompatible issue value and resolve incompatible binding defaults.")
 	case errors.Is(err, tenancy.ErrFieldOptions):
 		return 422, h.prob(ctx, 422, "field_option_ids_immutable", "Keep existing option IDs and deactivate unused options.")
+	case errors.Is(err, tenancy.ErrWorkflowBinding):
+		return 409, h.prob(ctx, 409, "incompatible_workflow_binding", "The workflow conflicts with the project type, its fields, or existing issue statuses.")
 	case errors.Is(err, tenancy.ErrConfigLimit):
 		return 409, h.prob(ctx, 409, "configuration_limit", "The operation exceeds the supported configuration limit.")
 	default:

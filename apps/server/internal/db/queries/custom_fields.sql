@@ -47,7 +47,7 @@ UPDATE org_issue_types SET name = $3, icon = $4, version = version + 1
 WHERE org_id = $1 AND key = $2 RETURNING *;
 
 -- name: ListBoundProjectTypes :many
-SELECT sqlc.embed(t), p.active
+SELECT sqlc.embed(t), p.active, p.workflow_id, p.workflow_version
 FROM project_type_configs p JOIN org_issue_types t ON (p.org_id, p.type_key) = (t.org_id, t.key)
 WHERE p.org_id = $1 AND p.project_id = $2 ORDER BY t.key;
 
