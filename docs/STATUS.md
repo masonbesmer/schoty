@@ -1,6 +1,6 @@
 # Implementation status
 
-P3-5 completes Phase 3. G3 (web MVP) passed locally. G1 passed on the product checkpoint, including physical Duo sign-in over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub integration evidence. See `docs/HANDOFF.md` for Phase 4.
+P4-5 completes the Phase 4 build work. G4 (native iOS) is not passed: daily issue management on the physical Duo and the manual accessibility passes are still missing (see "G4 review"). P3-5 completes Phase 3. G3 (web MVP) passed locally. G1 passed on the product checkpoint, including physical Duo sign-in over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub integration evidence. See `docs/HANDOFF.md` for Phase 4.
 
 | Gate | State | Evidence |
 |---|---|---|
@@ -8,7 +8,7 @@ P3-5 completes Phase 3. G3 (web MVP) passed locally. G1 passed on the product ch
 | G1 infrastructure and identity | Passed | Fresh setup, invitation, isolation, generated API, and LAN-only operation verified. Physical Duo password and passkey sign-in passed. See `docs/evidence/g1/`. |
 | G2 issue domain | Passed locally | PostgreSQL integration covers the issue lifecycle, typed fields, hierarchy, workflows, collaboration, and authorized search, listing, and saved views across private projects. |
 | G3 web | Passed locally | Browser journeys on a real database cover create, move, edit, search, and restore; administration with a custom workflow configured without SQL reaching the board; two browsers converging in real time with revocation; and zero axe WCAG 2.2 AA violations on core screens in both themes. Open: manual screen-reader pass and visual regression baselines (ADR 0024). |
-| G4 native iOS | In progress | P4-1 API sessions and revocation; P4-2 issue list, board, search, detail, create/edit, custom fields, hierarchy with a real-API simulator E2E; P4-3 editor, comments, attachments; P4-4 live updates, presence, conflict and revocation states with a two-user simulator E2E; P4-5 Duo outer/inner/partial and rotated layouts with drafts kept, verified on a physical Duo. |
+| G4 native iOS | Blocked on device evidence | Mac build and simulator tests pass (iPhone Duo iOS 27.2: 36 passed, 0 failed). Daily issue flows pass against a real server on the simulator only. Physical Duo signing, install, sign-in and the fold tour passed. Missing: daily flows on the physical Duo, VoiceOver and large Dynamic Type on folded layouts, outer-display landscape, Save hidden behind the keyboard on the compact display, and an iOS 26 runtime run (iOS 27.0 stood in). See "G4 review". |
 | G5 MVP | Not started | — |
 
 For every task add: ID, date, agent, commit, commands + exit codes, tests, ADR changes, blockers, next task. Keep secrets and identifying device information out of this file.
@@ -376,4 +376,37 @@ API-level identity is complete: guarded setup, passwords, invites, admin reset, 
 - Not covered: iOS 26 runtime (fallback compile-only), large Dynamic Type and VoiceOver on the folded layouts, landscape on the outer display, iPhone Mirroring/resizing. On the closed (compact) display with the description editor's keyboard up, XCUITest could not find Save; it appears once the keyboard is gone. Not investigated here.
 - `ATLAS_AUTH_PORT=18082 make test-ios-product` exited 0 with changes staged: XcodeGen regen clean, unsigned device build, iPhone Duo simulator (iOS 27.2) 36 passed, 0 failed, 3 opt-in hardware tests skipped (LAN TLS, two posture tours), web round trip 3/3. Earlier runs failed while the tour test learned to reach the editor and Save, on the observer and crash bugs above, and on the device while the runner's LAN access and the 60 s code lifetime were worked around. No server, OpenAPI, or web changes, so `test-integration`, `test-e2e`, and `compose-smoke` were not rerun.
 - P4-5's iOS 26 fallback is compile-verified only: no iOS 26 simulator runtime is installed. Next: an iOS 26 runtime run, then G4 review: daily issue management on the device, the open items above, and the M15 checks not covered here.
+
+### P4-5 addendum — fallback below iOS 27.1 (2026-12-01, Claude Code)
+
+- No iOS 26 runtime is installed. An iPhone 18 Pro Max simulator on iOS 27.0 stood in: it is below the `#available(iOS 27.1, *)` gate, so it takes the same fallback path (no hinge interaction, no reserved regions, layout by size class only). **iOS 26 itself is still unverified**; that needs an iOS 26 simulator runtime download, which has not been approved.
+- `ATLAS_AUTH_PORT=18082 SIMULATOR_ID=<iPhone 18 Pro Max, iOS 27.0> make test-ios-product` exited 2 twice. First run: 34 passed, 2 failed, 3 skipped. Second run, after the test fix below: 35 passed, 1 failed, 3 skipped. The web round trip did not run because `test-ios` failed first.
+  - `IssueWorkflowUITests` failed because the test picked text field or text view before the issue detail loaded. iOS 27.0 exposes the vertical title `TextField` as a text field, and iOS 27.2 as a text view. A shared `textInput` helper now waits for either. Test-only change.
+  - `LaunchUITests.testEditorDraftSurvivesRelayout` still fails on the Pro Max (also on iOS 27.2). It tests the debug-only P0 layout proof (`-layout-proof`). That proof's web editor goes blank when rotation changes the size class, which never happens on the Duo simulator. The product workspace is not affected (next item). Not fixed: the proof is not shipped.
+- Product workspace on iOS 27.0, operated through the simulator, against a disposable server prepared with `deploy/posture-tour-prep.sh`. The debug badge read posture `unavailable`, `div 0` throughout. Portrait showed one column, landscape the split view, then one column again in portrait. The stacked layout never appeared. Title and description drafts and an enabled Save survived both rotations. Screenshots: [docs/evidence/p4-5/ios27.0-fallback/](evidence/p4-5/ios27.0-fallback/).
+- `deploy/posture-tour-prep.sh` failed without a CA argument (`ca[@]: unbound variable`, bash 3.2 with `set -u`). Fixed.
+- Regression check on the default device: `ATLAS_AUTH_PORT=18082 make test-ios-product` exited 0: XcodeGen regen clean, unsigned device build, iPhone Duo simulator (iOS 27.2) 36 passed, 0 failed, 3 opt-in hardware tests skipped, web round trip 3/3. No server, OpenAPI, web, or app source changes.
+
+### G4 review — native iOS (2026-12-01, Claude Code)
+
+Gate G4: the real Xcode project builds and tests on a Mac, the app performs daily issue management, and physical Duo signing and install are verified or flagged as blocked, never passed on simulator evidence alone.
+
+**Verdict: not passed. It is blocked on device evidence that needs the operator's hands on the phone.**
+
+Done:
+- **Xcode project on a Mac.** XcodeGen regenerates the committed project with no diff. The unsigned device build passes. The simulator suite passes on the iPhone Duo with iOS 27.2 (36 passed, 0 failed, 3 opt-in hardware skips), with a real disposable server (P4-1 to P4-5, and the addendum above).
+- **Daily issue management, simulator only.** The tests run against a real API: quick add, edit, child issue, board move, and search (`IssueWorkflowUITests`). Rich description, mention, and comment round trip with the web editor (`CollaborationUITests`). Live updates, presence, conflict, and revocation (`RealtimeUITests`). Two servers with Keychain isolation and revocation (P4-1).
+- **Physical Duo, iOS 27.3.** Debug signing, install, and launch passed. Password and passkey sign-in over trusted LAN HTTPS passed (G1). The product workspace fold tour passed: closed, open, partially open, and rotated partially open with the stacked layout. Drafts were kept (P4-5).
+- **Fallback.** Below iOS 27.1 (iOS 27.0) the workspace uses size class only and never stacks (addendum above).
+
+Missing, so G4 stays open:
+1. **Daily flows on the physical Duo.** Create, board move, edit and save, and comment have not been run on hardware; only sign-in and the fold tour have. This needs the operator to drive the app, or to unlock the phone for a UI test run prepared from the Mac (the test runner on hardware cannot reach the LAN server).
+2. **Manual accessibility on hardware (M15).** VoiceOver, including the board's move actions, and large Dynamic Type on the closed, open, and stacked layouts.
+3. **Landscape on the outer display (M15).** Not checked on the simulator or on hardware.
+4. **Save hidden by the keyboard.** On the closed (compact) display, with the description editor's keyboard up, XCUITest could not find Save (P4-5). Not reproduced on the iOS 27.0 Pro Max, where the simulator's software keyboard was hidden. It needs a check on the phone; if Save cannot be reached there, it is a bug to fix before G4.
+5. **iOS 26 runtime.** Only iOS 27.0 stood in. This blocks the M14 "iOS 26 fallback" item, not the G4 wording itself. It needs approval to download an iOS 26 simulator runtime.
+
+Also open, but not G4 blockers: iPhone Mirroring and resizing (M15), the photo and file pickers have no UI test (P4-3), the flaky `AccountsTests.revokedSessionClearsContentAndOnlyThatAccount` (P4-3), and a reconnect against a real server (P4-4).
+
+Next: a device session with the operator for items 1 to 4, then this review again.
 

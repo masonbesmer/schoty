@@ -44,7 +44,7 @@ final class RealtimeUITests: XCTestCase {
         reveal(row, in: app)
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
-        let field = app.textFields["editTitle"].exists ? app.textFields["editTitle"] : app.textViews["editTitle"]
+        let field = textInput("editTitle", in: app)
         XCTAssertTrue(field.waitForExistence(timeout: 10))
 
         // Presence: each side sees the other on the issue, and only there.

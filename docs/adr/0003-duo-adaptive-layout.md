@@ -31,7 +31,7 @@ SwiftUI in this SDK exposes no arrangement/hinge API.
 
 ## Unverified / blocked
 - Physical iPhone Duo: closed/partial/open verified with `ManualPostureTourUITests` (operator folding); radians confirmed (3.14 flat). Stacked (horizontal-hinge) layout, rotation and accessibility checks on hardware are still open for M15/P4-5.
-- iOS 26.0 simulator runtime not installed: fallback is compile-verified only.
+- iOS 26.0 simulator runtime not installed. iOS 27.0 (below the 27.1 gate) stands in for the fallback path; iOS 26 itself is unverified.
 - Xcode does not write a project-level `Package.resolved` because all remote packages arrive via the local `AtlasAPI` package; versions are pinned `exact` in `packages/sdk-swift/Package.swift` and its committed `Package.resolved` (same 4 packages Xcode resolved).
 
 ## P4-5 — product workspace (2026-12-01)
@@ -39,5 +39,10 @@ SwiftUI in this SDK exposes no arrangement/hinge API.
 - Unsaved edits (base version, draft, conflict flags, description and comment editors) live in an `IssueEditSession` on `WorkspaceStore`, not in the detail view, so the split/stacked switch, which rebuilds the views, keeps them. Opening another issue still discards the previous edits; revocation clears the session.
 - `UIHingeInteraction` sends `hinge == nil` when its view leaves a window. A `.background` on a `Group` with `if/else` is applied to each branch, so the layout switch created a second observer and the old one's nil update overwrote the new posture with `unknown`. The workspace uses one `ZStack` container, and the observer ignores a nil hinge once its view has no window.
 - Observed on simulator and hardware: fully open reports no division region (`div 0`); partially open reports one region (vertical, or horizontal after a quarter turn). `UIArrangementViewController` stays deferred: the SwiftUI layout meets docs/07-ios.md without it.
-- Not yet verified: iOS 26 runtime (compile only), large Dynamic Type and VoiceOver on the folded layouts, landscape on the outer display.
+- Not yet verified: iOS 26 runtime itself, large Dynamic Type and VoiceOver on the folded layouts, landscape on the outer display.
+
+## Fallback below iOS 27.1 (2026-12-01)
+- No iOS 26 runtime is installed, so an iPhone 18 Pro Max simulator on iOS 27.0 stood in. It is below the `#available(iOS 27.1, *)` gate, so it runs the same code path iOS 26 would: no `UIHingeInteraction`, no reserved-region sampling. This is not iOS 26 evidence; that needs an iOS 26 runtime download.
+- Product workspace, debug badge on: posture `unavailable`, `div 0` throughout. Portrait (compact) collapsed to one column, landscape (regular) showed the split view, back to portrait collapsed again. The stacked layout never appeared. Title and description drafts and an enabled Save survived both rotations. Screenshots: docs/evidence/p4-5/ios27.0-fallback/.
+- The debug-only P0 layout proof (`-layout-proof`) does lose its editor content when the size class changes on rotation (blank web view, also on iOS 27.2 Pro Max). It never changes size class on the Duo simulator. The product workspace keeps editors in `IssueEditSession` and is not affected.
 

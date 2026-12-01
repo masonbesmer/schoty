@@ -53,7 +53,7 @@ final class IssueWorkflowUITests: XCTestCase {
 
         // Detail edit with optimistic version.
         row.tap()
-        let field = app.textFields["editTitle"].exists ? app.textFields["editTitle"] : app.textViews["editTitle"]
+        let field = textInput("editTitle", in: app)
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         let edited = title + " edited"
         // Put the cursor after the text, then replace the whole title.
@@ -69,7 +69,7 @@ final class IssueWorkflowUITests: XCTestCase {
         reveal(addChild, in: app)
         XCTAssertTrue(addChild.waitForExistence(timeout: 5), "hierarchy section not reachable")
         addChild.tap()
-        let childTitle = app.textFields["createTitle"].exists ? app.textFields["createTitle"] : app.textViews["createTitle"]
+        let childTitle = textInput("createTitle", in: app)
         XCTAssertTrue(childTitle.waitForExistence(timeout: 5))
         childTitle.tap()
         childTitle.typeText("Child of \(key)")
@@ -128,6 +128,14 @@ final class IssueWorkflowUITests: XCTestCase {
 }
 
 extension XCTestCase {
+    /// A vertical-axis `TextField` is a text field or a text view depending on the iOS
+    /// version (iOS 27.0 vs 27.2), so match either instead of picking one before it loads.
+    @MainActor func textInput(_ id: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ AND (elementType == %d OR elementType == %d)", id,
+            XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue)).firstMatch
+    }
+
     /// Scrolls a lazy list or form until the element is on screen.
     @MainActor func reveal(_ element: XCUIElement, in app: XCUIApplication) {
         // Drags in the upper part of the screen so a raised keyboard does not take the gesture.

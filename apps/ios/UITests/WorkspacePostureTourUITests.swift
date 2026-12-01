@@ -49,7 +49,7 @@ final class WorkspacePostureTourUITests: XCTestCase {
         row.tap()
 
         // Unsaved title and description.
-        let field = app.textFields["editTitle"].exists ? app.textFields["editTitle"] : app.textViews["editTitle"]
+        let field = textInput("editTitle", in: app)
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
         field.typeText(" draft")
@@ -88,7 +88,7 @@ final class WorkspacePostureTourUITests: XCTestCase {
         }
 
         // Back on the outer display: the same unsaved edits are still there.
-        let after = app.textFields["editTitle"].exists ? app.textFields["editTitle"] : app.textViews["editTitle"]
+        let after = textInput("editTitle", in: app)
         reveal(after, in: app)
         XCTAssertEqual(after.value as? String, title + " draft", "title draft lost")
         XCTAssertTrue(app.webViews["descriptionEditor"].staticTexts["Folded description draft"].waitForExistence(timeout: 5), "description draft lost")

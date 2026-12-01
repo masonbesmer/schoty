@@ -7,7 +7,7 @@ set -euo pipefail
 base="${1:?server URL}"
 ca=(); [ -n "${2:-}" ] && ca=(--cacert "$2")
 jar="$(mktemp)"; trap 'rm -f "$jar"' EXIT
-api() { curl -fsS "${ca[@]}" -b "$jar" -c "$jar" -H "Origin: $base" -H 'Content-Type: application/json' "$@"; }
+api() { curl -fsS ${ca[@]+"${ca[@]}"} -b "$jar" -c "$jar" -H "Origin: $base" -H 'Content-Type: application/json' "$@"; }
 b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 
 api -o /dev/null --data '{"email":"simulator@example.test","password":"simulator fixture password"}' "$base/api/v1/auth/login"
