@@ -254,12 +254,39 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /orgs/{org}/issues`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/get(listIssues)`.
     func listIssues(_ input: Operations.ListIssues.Input) async throws -> Operations.ListIssues.Output
+    /// - Remark: HTTP `POST /orgs/{org}/issues`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/post(createIssue)`.
+    func createIssue(_ input: Operations.CreateIssue.Input) async throws -> Operations.CreateIssue.Output
     /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/get(getIssue)`.
     func getIssue(_ input: Operations.GetIssue.Input) async throws -> Operations.GetIssue.Output
     /// - Remark: HTTP `PATCH /orgs/{org}/issues/{issue}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/patch(updateIssue)`.
     func updateIssue(_ input: Operations.UpdateIssue.Input) async throws -> Operations.UpdateIssue.Output
+    /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/delete(trashIssue)`.
+    func trashIssue(_ input: Operations.TrashIssue.Input) async throws -> Operations.TrashIssue.Output
+    /// Resolves a current or historical key through the issue’s current owning project.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/by-key/{issueKey}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/by-key/{issueKey}/get(getIssueByKey)`.
+    func getIssueByKey(_ input: Operations.GetIssueByKey.Input) async throws -> Operations.GetIssueByKey.Output
+    /// Moves within the organization. Provide replacement assignees or labels if existing values are incompatible with the destination.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/move`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/move/post(moveIssue)`.
+    func moveIssue(_ input: Operations.MoveIssue.Input) async throws -> Operations.MoveIssue.Output
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/restore`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/restore/post(restoreIssue)`.
+    func restoreIssue(_ input: Operations.RestoreIssue.Input) async throws -> Operations.RestoreIssue.Output
+    /// Lists organization labels and, when a readable project is specified, its project labels.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/labels`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/labels/get(listIssueLabels)`.
+    func listIssueLabels(_ input: Operations.ListIssueLabels.Input) async throws -> Operations.ListIssueLabels.Output
+    /// - Remark: HTTP `POST /orgs/{org}/labels`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/labels/post(createIssueLabel)`.
+    func createIssueLabel(_ input: Operations.CreateIssueLabel.Input) async throws -> Operations.CreateIssueLabel.Output
 }
 
 /// Convenience overloads for operation inputs.
@@ -941,6 +968,19 @@ extension APIProtocol {
             headers: headers
         ))
     }
+    /// - Remark: HTTP `POST /orgs/{org}/issues`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/post(createIssue)`.
+    public func createIssue(
+        path: Operations.CreateIssue.Input.Path,
+        headers: Operations.CreateIssue.Input.Headers,
+        body: Operations.CreateIssue.Input.Body
+    ) async throws -> Operations.CreateIssue.Output {
+        try await createIssue(Operations.CreateIssue.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
     /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/get(getIssue)`.
     public func getIssue(
@@ -956,10 +996,88 @@ extension APIProtocol {
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/patch(updateIssue)`.
     public func updateIssue(
         path: Operations.UpdateIssue.Input.Path,
-        headers: Operations.UpdateIssue.Input.Headers,
+        headers: Operations.UpdateIssue.Input.Headers = .init(),
         body: Operations.UpdateIssue.Input.Body
     ) async throws -> Operations.UpdateIssue.Output {
         try await updateIssue(Operations.UpdateIssue.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/delete(trashIssue)`.
+    public func trashIssue(
+        path: Operations.TrashIssue.Input.Path,
+        headers: Operations.TrashIssue.Input.Headers
+    ) async throws -> Operations.TrashIssue.Output {
+        try await trashIssue(Operations.TrashIssue.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Resolves a current or historical key through the issue’s current owning project.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/by-key/{issueKey}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/by-key/{issueKey}/get(getIssueByKey)`.
+    public func getIssueByKey(
+        path: Operations.GetIssueByKey.Input.Path,
+        headers: Operations.GetIssueByKey.Input.Headers = .init()
+    ) async throws -> Operations.GetIssueByKey.Output {
+        try await getIssueByKey(Operations.GetIssueByKey.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Moves within the organization. Provide replacement assignees or labels if existing values are incompatible with the destination.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/move`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/move/post(moveIssue)`.
+    public func moveIssue(
+        path: Operations.MoveIssue.Input.Path,
+        headers: Operations.MoveIssue.Input.Headers,
+        body: Operations.MoveIssue.Input.Body
+    ) async throws -> Operations.MoveIssue.Output {
+        try await moveIssue(Operations.MoveIssue.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/restore`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/restore/post(restoreIssue)`.
+    public func restoreIssue(
+        path: Operations.RestoreIssue.Input.Path,
+        headers: Operations.RestoreIssue.Input.Headers
+    ) async throws -> Operations.RestoreIssue.Output {
+        try await restoreIssue(Operations.RestoreIssue.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Lists organization labels and, when a readable project is specified, its project labels.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/labels`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/labels/get(listIssueLabels)`.
+    public func listIssueLabels(
+        path: Operations.ListIssueLabels.Input.Path,
+        query: Operations.ListIssueLabels.Input.Query = .init(),
+        headers: Operations.ListIssueLabels.Input.Headers = .init()
+    ) async throws -> Operations.ListIssueLabels.Output {
+        try await listIssueLabels(Operations.ListIssueLabels.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `POST /orgs/{org}/labels`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/labels/post(createIssueLabel)`.
+    public func createIssueLabel(
+        path: Operations.CreateIssueLabel.Input.Path,
+        headers: Operations.CreateIssueLabel.Input.Headers = .init(),
+        body: Operations.CreateIssueLabel.Input.Body
+    ) async throws -> Operations.CreateIssueLabel.Output {
+        try await createIssueLabel(Operations.CreateIssueLabel.Input(
             path: path,
             headers: headers,
             body: body

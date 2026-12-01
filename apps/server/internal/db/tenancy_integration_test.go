@@ -241,3 +241,67 @@ func TestInstanceIdentitySurvivesMigrationAndSetup(t *testing.T) {
 		t.Fatalf("instance identity changed after setup or restart: %v", err)
 	}
 }
+
+func TestIssueFoundationUpgradeBackfillsKeysAndCounters(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := t.Context()
+	sqlDB := stdlib.OpenDBFromPool(d.Owner)
+	defer sqlDB.Close()
+	migrations, err := goose.NewProvider(goose.DialectPostgres, sqlDB, os.DirFS("migrations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := migrations.DownTo(ctx, 7); err != nil {
+		t.Fatal(err)
+	}
+	f := seed(t, d)
+	var legacy uuid.UUID
+	if err := d.Owner.QueryRow(ctx, `INSERT INTO issues (org_id, project_id, number, title)
+		VALUES ($1,$2,41,'Existing issue') RETURNING id`, f.orgA, f.projA).Scan(&legacy); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Owner.Exec(ctx, `UPDATE project_counters SET next_number = 90 WHERE project_id = $1`, f.projB); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(ctx, d.Owner); err != nil {
+		t.Fatal(err)
+	}
+
+	var visible int
+	if err := d.App.QueryRow(ctx, "SELECT count(*) FROM issue_aliases").Scan(&visible); err != nil || visible != 0 {
+		t.Fatalf("unscoped alias count %d: %v", visible, err)
+	}
+	if err := db.InOrgTx(ctx, d.App, f.orgB, func(tx pgx.Tx) error {
+		var next int64
+		if err := tx.QueryRow(ctx, "SELECT count(*) FROM issue_aliases").Scan(&visible); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, "SELECT next_number FROM project_counters WHERE project_id = $1", f.projB).Scan(&next); err != nil {
+			return err
+		}
+		if visible != 0 || next != 90 {
+			t.Fatalf("foreign alias visible or reserved counter overwritten: aliases=%d counter=%d", visible, next)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.InOrgTx(ctx, d.App, f.orgA, func(tx pgx.Tx) error {
+		var key, status, typeKey string
+		var next int64
+		var configs int
+		if err := tx.QueryRow(ctx, `SELECT a.prefix || '-' || a.number, i.status, i.type_key, c.next_number,
+				(SELECT count(*) FROM project_type_configs WHERE project_id = i.project_id)
+			FROM issue_aliases a JOIN issues i ON (a.org_id,a.issue_id) = (i.org_id,i.id)
+			JOIN project_counters c ON (i.org_id,i.project_id) = (c.org_id,c.project_id)
+			WHERE i.id = $1`, legacy).Scan(&key, &status, &typeKey, &next, &configs); err != nil {
+			return err
+		}
+		if key != "ENG-41" || status != "backlog" || typeKey != "task" || next != 42 || configs != 4 {
+			t.Fatalf("unexpected issue upgrade: key=%s status=%s type=%s next=%d configs=%d", key, status, typeKey, next, configs)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}

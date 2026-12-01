@@ -1839,16 +1839,29 @@ extension Components {
             case medium = "medium"
             case low = "low"
         }
+        /// - Remark: Generated from `#/components/schemas/IssueType`.
+        @frozen public enum IssueType: String, Codable, Hashable, Sendable, CaseIterable {
+            case task = "task"
+            case bug = "bug"
+            case story = "story"
+            case epic = "epic"
+        }
         /// - Remark: Generated from `#/components/schemas/Issue`.
         public struct Issue: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/Issue/id`.
             public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Issue/projectId`.
+            public var projectId: Swift.String
             /// - Remark: Generated from `#/components/schemas/Issue/key`.
             public var key: Swift.String
             /// - Remark: Generated from `#/components/schemas/Issue/number`.
             public var number: Swift.Int64
             /// - Remark: Generated from `#/components/schemas/Issue/title`.
             public var title: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Issue/type`.
+            public var _type: Components.Schemas.IssueType
+            /// - Remark: Generated from `#/components/schemas/Issue/status`.
+            public var status: Swift.String
             /// - Remark: Generated from `#/components/schemas/Issue/priority`.
             public var priority: Components.Schemas.Priority
             /// Date-only, never converted to a timestamp. Null when unset.
@@ -1859,57 +1872,266 @@ extension Components {
             public var startDate: Swift.String?
             /// - Remark: Generated from `#/components/schemas/Issue/createdAt`.
             public var createdAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/Issue/updatedAt`.
+            public var updatedAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/Issue/deletedAt`.
+            public var deletedAt: Foundation.Date?
             /// - Remark: Generated from `#/components/schemas/Issue/version`.
             public var version: Swift.Int64
             /// - Remark: Generated from `#/components/schemas/Issue/description`.
             public var description: Components.Schemas.RichTextDoc
+            /// - Remark: Generated from `#/components/schemas/Issue/assigneeIds`.
+            public var assigneeIds: Components.Schemas.IssueReferenceIDs
+            /// - Remark: Generated from `#/components/schemas/Issue/labelIds`.
+            public var labelIds: Components.Schemas.IssueReferenceIDs
             /// Creates a new `Issue`.
             ///
             /// - Parameters:
             ///   - id:
+            ///   - projectId:
             ///   - key:
             ///   - number:
             ///   - title:
+            ///   - _type:
+            ///   - status:
             ///   - priority:
             ///   - dueDate: Date-only, never converted to a timestamp. Null when unset.
             ///   - startDate:
             ///   - createdAt:
+            ///   - updatedAt:
+            ///   - deletedAt:
             ///   - version:
             ///   - description:
+            ///   - assigneeIds:
+            ///   - labelIds:
             public init(
                 id: Swift.String,
+                projectId: Swift.String,
                 key: Swift.String,
                 number: Swift.Int64,
                 title: Swift.String,
+                _type: Components.Schemas.IssueType,
+                status: Swift.String,
                 priority: Components.Schemas.Priority,
                 dueDate: Swift.String? = nil,
                 startDate: Swift.String? = nil,
                 createdAt: Foundation.Date,
+                updatedAt: Foundation.Date,
+                deletedAt: Foundation.Date? = nil,
                 version: Swift.Int64,
-                description: Components.Schemas.RichTextDoc
+                description: Components.Schemas.RichTextDoc,
+                assigneeIds: Components.Schemas.IssueReferenceIDs,
+                labelIds: Components.Schemas.IssueReferenceIDs
             ) {
                 self.id = id
+                self.projectId = projectId
                 self.key = key
                 self.number = number
                 self.title = title
+                self._type = _type
+                self.status = status
                 self.priority = priority
                 self.dueDate = dueDate
                 self.startDate = startDate
                 self.createdAt = createdAt
+                self.updatedAt = updatedAt
+                self.deletedAt = deletedAt
                 self.version = version
                 self.description = description
+                self.assigneeIds = assigneeIds
+                self.labelIds = labelIds
             }
             public enum CodingKeys: String, CodingKey {
                 case id
+                case projectId
                 case key
                 case number
                 case title
+                case _type = "type"
+                case status
                 case priority
                 case dueDate
                 case startDate
                 case createdAt
+                case updatedAt
+                case deletedAt
                 case version
                 case description
+                case assigneeIds
+                case labelIds
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueReferenceIDs`.
+        public typealias IssueReferenceIDs = [Swift.String]
+        /// Quick create defaults to Task, Backlog, and no priority. The description accepts paragraphs, text, and hard breaks.
+        ///
+        /// - Remark: Generated from `#/components/schemas/IssueCreate`.
+        public struct IssueCreate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueCreate/projectId`.
+            public var projectId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueCreate/title`.
+            public var title: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueCreate/type`.
+            public var _type: Components.Schemas.IssueType?
+            /// - Remark: Generated from `#/components/schemas/IssueCreate/priority`.
+            public var priority: Components.Schemas.Priority?
+            /// - Remark: Generated from `#/components/schemas/IssueCreate/startDate`.
+            public var startDate: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/IssueCreate/dueDate`.
+            public var dueDate: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/IssueCreate/description`.
+            public var description: Components.Schemas.RichTextDoc?
+            /// - Remark: Generated from `#/components/schemas/IssueCreate/assigneeIds`.
+            public var assigneeIds: Components.Schemas.IssueReferenceIDs?
+            /// - Remark: Generated from `#/components/schemas/IssueCreate/labelIds`.
+            public var labelIds: Components.Schemas.IssueReferenceIDs?
+            /// Creates a new `IssueCreate`.
+            ///
+            /// - Parameters:
+            ///   - projectId:
+            ///   - title:
+            ///   - _type:
+            ///   - priority:
+            ///   - startDate:
+            ///   - dueDate:
+            ///   - description:
+            ///   - assigneeIds:
+            ///   - labelIds:
+            public init(
+                projectId: Swift.String,
+                title: Swift.String,
+                _type: Components.Schemas.IssueType? = nil,
+                priority: Components.Schemas.Priority? = nil,
+                startDate: Swift.String? = nil,
+                dueDate: Swift.String? = nil,
+                description: Components.Schemas.RichTextDoc? = nil,
+                assigneeIds: Components.Schemas.IssueReferenceIDs? = nil,
+                labelIds: Components.Schemas.IssueReferenceIDs? = nil
+            ) {
+                self.projectId = projectId
+                self.title = title
+                self._type = _type
+                self.priority = priority
+                self.startDate = startDate
+                self.dueDate = dueDate
+                self.description = description
+                self.assigneeIds = assigneeIds
+                self.labelIds = labelIds
+            }
+            public enum CodingKeys: String, CodingKey {
+                case projectId
+                case title
+                case _type = "type"
+                case priority
+                case startDate
+                case dueDate
+                case description
+                case assigneeIds
+                case labelIds
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueMove`.
+        public struct IssueMove: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueMove/projectId`.
+            public var projectId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueMove/assigneeIds`.
+            public var assigneeIds: Components.Schemas.IssueReferenceIDs?
+            /// - Remark: Generated from `#/components/schemas/IssueMove/labelIds`.
+            public var labelIds: Components.Schemas.IssueReferenceIDs?
+            /// Creates a new `IssueMove`.
+            ///
+            /// - Parameters:
+            ///   - projectId:
+            ///   - assigneeIds:
+            ///   - labelIds:
+            public init(
+                projectId: Swift.String,
+                assigneeIds: Components.Schemas.IssueReferenceIDs? = nil,
+                labelIds: Components.Schemas.IssueReferenceIDs? = nil
+            ) {
+                self.projectId = projectId
+                self.assigneeIds = assigneeIds
+                self.labelIds = labelIds
+            }
+            public enum CodingKeys: String, CodingKey {
+                case projectId
+                case assigneeIds
+                case labelIds
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueLabelCreate`.
+        public struct IssueLabelCreate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueLabelCreate/projectId`.
+            public var projectId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/IssueLabelCreate/name`.
+            public var name: Swift.String
+            /// Creates a new `IssueLabelCreate`.
+            ///
+            /// - Parameters:
+            ///   - projectId:
+            ///   - name:
+            public init(
+                projectId: Swift.String? = nil,
+                name: Swift.String
+            ) {
+                self.projectId = projectId
+                self.name = name
+            }
+            public enum CodingKeys: String, CodingKey {
+                case projectId
+                case name
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueLabel`.
+        public struct IssueLabel: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueLabel/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueLabel/projectId`.
+            public var projectId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/IssueLabel/name`.
+            public var name: Swift.String
+            /// Creates a new `IssueLabel`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - projectId:
+            ///   - name:
+            public init(
+                id: Swift.String,
+                projectId: Swift.String? = nil,
+                name: Swift.String
+            ) {
+                self.id = id
+                self.projectId = projectId
+                self.name = name
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case projectId
+                case name
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueLabelPage`.
+        public struct IssueLabelPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueLabelPage/items`.
+            public var items: [Components.Schemas.IssueLabel]
+            /// - Remark: Generated from `#/components/schemas/IssueLabelPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `IssueLabelPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.IssueLabel],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
             }
         }
         /// - Remark: Generated from `#/components/schemas/IssuePage`.
@@ -1935,7 +2157,7 @@ extension Components {
                 case nextCursor
             }
         }
-        /// Absent properties are unchanged. Nullable fields use a wrapper so that "set to null" is distinguishable from "absent" in every generated client.
+        /// Absent properties are unchanged. Nullable fields use a wrapper so that "set to null" is distinguishable from "absent" in every generated client. Status and type are controlled by the project binding.
         ///
         /// - Remark: Generated from `#/components/schemas/IssuePatch`.
         public struct IssuePatch: Codable, Hashable, Sendable {
@@ -1943,6 +2165,12 @@ extension Components {
             public var title: Swift.String?
             /// - Remark: Generated from `#/components/schemas/IssuePatch/priority`.
             public var priority: Components.Schemas.Priority?
+            /// - Remark: Generated from `#/components/schemas/IssuePatch/assigneeIds`.
+            public var assigneeIds: Components.Schemas.IssueReferenceIDs?
+            /// - Remark: Generated from `#/components/schemas/IssuePatch/labelIds`.
+            public var labelIds: Components.Schemas.IssueReferenceIDs?
+            /// - Remark: Generated from `#/components/schemas/IssuePatch/startDate`.
+            public var startDate: Components.Schemas.NullableDateUpdate?
             /// - Remark: Generated from `#/components/schemas/IssuePatch/dueDate`.
             public var dueDate: Components.Schemas.NullableDateUpdate?
             /// - Remark: Generated from `#/components/schemas/IssuePatch/description`.
@@ -1952,22 +2180,34 @@ extension Components {
             /// - Parameters:
             ///   - title:
             ///   - priority:
+            ///   - assigneeIds:
+            ///   - labelIds:
+            ///   - startDate:
             ///   - dueDate:
             ///   - description:
             public init(
                 title: Swift.String? = nil,
                 priority: Components.Schemas.Priority? = nil,
+                assigneeIds: Components.Schemas.IssueReferenceIDs? = nil,
+                labelIds: Components.Schemas.IssueReferenceIDs? = nil,
+                startDate: Components.Schemas.NullableDateUpdate? = nil,
                 dueDate: Components.Schemas.NullableDateUpdate? = nil,
                 description: Components.Schemas.RichTextDoc? = nil
             ) {
                 self.title = title
                 self.priority = priority
+                self.assigneeIds = assigneeIds
+                self.labelIds = labelIds
+                self.startDate = startDate
                 self.dueDate = dueDate
                 self.description = description
             }
             public enum CodingKeys: String, CodingKey {
                 case title
                 case priority
+                case assigneeIds
+                case labelIds
+                case startDate
                 case dueDate
                 case description
             }

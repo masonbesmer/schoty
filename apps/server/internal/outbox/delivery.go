@@ -153,21 +153,57 @@ func canDeliver(ctx context.Context, q *sqlcdb.Queries, org, user uuid.UUID, cur
 		}
 		policy.Role = role
 		return policy.CanReadRoster(), nil
+	case "issue.created", "issue.updated", "issue.moved", "issue.trashed", "issue.restored":
+		if event.ResourceType != "issue" {
+			return false, nil
+		}
+		issue, err := q.GetIssue(ctx, sqlcdb.GetIssueParams{OrgID: org, ID: event.ResourceID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		policy, err := deliveryProject(ctx, q, org, user, issue.ProjectID, current)
+		if issue.DeletedAt != nil || event.Type == "issue.trashed" {
+			return policy.CanMutateIssues(), err
+		}
+		return policy.CanRead(), err
+	case "label.created":
+		if event.ResourceType != "label" {
+			return false, nil
+		}
+		label, err := q.GetIssueLabel(ctx, sqlcdb.GetIssueLabelParams{OrgID: org, ID: event.ResourceID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if label.ProjectID == nil {
+			return current.CanRead(), nil
+		}
+		policy, err := deliveryProject(ctx, q, org, user, *label.ProjectID, current)
+		return policy.CanRead(), err
 	case "project.created", "project.updated", "project.archived", "project.restored", "project.grant_created", "project.grant_revoked":
 		if event.ResourceType != "project" {
 			return false, nil
 		}
-		rows, err := q.ListProjectAccess(ctx, sqlcdb.ListProjectAccessParams{OrgID: org, ActorID: user,
-			ProjectID: &event.ResourceID, IncludeArchived: true, PageSize: 1})
-		if err != nil || len(rows) == 0 {
-			return false, err
-		}
-		policy := access.ProjectFromRow(rows[0], current)
+		policy, err := deliveryProject(ctx, q, org, user, event.ResourceID, current)
 		if event.Type == "project.grant_created" || event.Type == "project.grant_revoked" {
-			return policy.CanAdminister(), nil
+			return policy.CanAdminister(), err
 		}
-		return policy.CanRead(), nil
+		return policy.CanRead(), err
 	default:
 		return false, nil
 	}
+}
+
+func deliveryProject(ctx context.Context, q *sqlcdb.Queries, org, user, project uuid.UUID, current access.Organization) (access.Project, error) {
+	rows, err := q.ListProjectAccess(ctx, sqlcdb.ListProjectAccessParams{OrgID: org, ActorID: user,
+		ProjectID: &project, IncludeArchived: true, PageSize: 1})
+	if err != nil || len(rows) == 0 {
+		return access.Project{}, err
+	}
+	return access.ProjectFromRow(rows[0], current), nil
 }

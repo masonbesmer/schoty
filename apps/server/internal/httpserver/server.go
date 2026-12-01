@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -51,15 +52,15 @@ func New(d Deps) http.Handler {
 	r := chi.NewRouter()
 	r.Use(requestID, recoverer(d.Log), accessLog(d.Log, reqs), authenticate(d.Sec, d.Identity))
 
-	api.HandlerFromMuxWithBaseURL(api.NewStrictHandlerWithOptions(&handlers{Deps: d, tenancy: tenancy.New(d.Pool)}, nil, api.StrictHTTPServerOptions{
-		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-			problem(w, r, 400, "bad_request", "Malformed request.")
-		},
+	strict := api.NewStrictHandlerWithOptions(&handlers{Deps: d, tenancy: tenancy.New(d.Pool)}, nil, api.StrictHTTPServerOptions{
+		RequestErrorHandlerFunc: requestProblem,
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			d.Log.Error("handler error", "err", err, "request_id", RequestID(r.Context()))
 			problem(w, r, 500, "internal", "Internal error.")
 		},
-	}), r, "/api/v1")
+	})
+	api.HandlerWithOptions(strict, api.ChiServerOptions{BaseRouter: r, BaseURL: "/api/v1",
+		Middlewares: []api.MiddlewareFunc{limitJSONBody}, ErrorHandlerFunc: requestProblem})
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
 		if strings.HasPrefix(req.URL.Path, "/api/") {
 			problem(w, req, 404, "not_found", "Not found.")
@@ -83,6 +84,29 @@ func New(d Deps) http.Handler {
 	return r
 }
 
+func requestProblem(w http.ResponseWriter, r *http.Request, err error) {
+	var oversized *http.MaxBytesError
+	if errors.As(err, &oversized) {
+		problem(w, r, http.StatusRequestEntityTooLarge, "body_too_large", "The request body is too large.")
+		return
+	}
+	problem(w, r, http.StatusBadRequest, "bad_request", "Malformed request.")
+}
+
+func limitJSONBody(next http.Handler) http.Handler {
+	const maxBodyBytes = 1 << 20
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength > maxBodyBytes {
+			requestProblem(w, r, &http.MaxBytesError{Limit: maxBodyBytes})
+			return
+		}
+		if r.Body != nil {
+			r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 type handlers struct {
 	Deps
 	tenancy *tenancy.Service
@@ -104,23 +128,6 @@ func (h *handlers) GetReadiness(ctx context.Context, _ api.GetReadinessRequestOb
 		return api.GetReadiness503JSONResponse(body), nil
 	}
 	return api.GetReadiness200JSONResponse(body), nil
-}
-
-// Issue endpoints are contract stubs until P2-1; they fail closed.
-func (h *handlers) ListIssues(context.Context, api.ListIssuesRequestObject) (api.ListIssuesResponseObject, error) {
-	return api.ListIssuesdefaultApplicationProblemPlusJSONResponse{StatusCode: 501, Body: notImplemented()}, nil
-}
-
-func (h *handlers) GetIssue(context.Context, api.GetIssueRequestObject) (api.GetIssueResponseObject, error) {
-	return api.GetIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: 501, Body: notImplemented()}, nil
-}
-
-func (h *handlers) UpdateIssue(context.Context, api.UpdateIssueRequestObject) (api.UpdateIssueResponseObject, error) {
-	return api.UpdateIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: 501, Body: notImplemented()}, nil
-}
-
-func notImplemented() api.Problem {
-	return api.Problem{Type: "about:blank", Title: "Not implemented", Status: 501, Code: "not_implemented", RequestId: ""}
 }
 
 // --- middleware ---

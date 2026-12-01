@@ -1,5 +1,11 @@
 {
   "id": "0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11",
+  "projectId": "d2c6092c-b7f4-4634-b431-bc8214c4aa1b",
+  "type": "bug",
+  "status": "backlog",
+  "assigneeIds": ["4d452064-1bfe-474a-b285-1ebe1b2e134f"],
+  "labelIds": [],
+  "updatedAt": "2026-11-29T14:03:07Z",
   "key": "ENG-12",
   "number": 12,
   "title": "Board drag loses rank",

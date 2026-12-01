@@ -1,12 +1,12 @@
 # Implementation status
 
-G1 passed at the P1-5 product checkpoint, including password and passkey sign-in on a physical Duo over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub evidence. See `docs/HANDOFF.md` for Phase 2.
+P2-1 issue foundation is implemented and verified. G1 passed on the product checkpoint, including physical Duo sign-in over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub evidence. See `docs/HANDOFF.md` for P2-2.
 
 | Gate | State | Evidence |
 |---|---|---|
 | G0 compatibility | Blocked (partial pass) | See "Gate G0 evaluation" |
 | G1 infrastructure and identity | Passed | Fresh setup, invitation, isolation, generated API, and LAN-only operation verified. Physical Duo password and passkey sign-in passed. See `docs/evidence/g1/`. |
-| G2 issue domain | Not started | — |
+| G2 issue domain | In progress | P2-1 issue API, migration, permission checks, and lifecycle verified. P2-2 through P2-6 remain. |
 | G3 web | Not started | — |
 | G4 native iOS | Not started | — |
 | G5 MVP | Not started | — |
@@ -220,3 +220,12 @@ API-level identity is complete: guarded setup, passwords, invites, admin reset, 
 - Fresh verified-HTTPS setup, scoped invitation redemption and separate password sign-in, project isolation, grant and revocation all passed against a disposable database. The Atlas process allowed outbound sockets only to loopback. A probe under the same policy reached the loopback database and received `EPERM` for a non-loopback socket. The phone's network settings and existing certificate trust were unchanged.
 - With operator authorization, the Debug build signed, passed `codesign --verify --strict`, installed through CoreDevice, and launched on the physical iPhone Duo with iOS 27.3. The operator confirmed Starter loaded after password and passkey sign-in. Redacted server records confirm LAN passkey registration, native consent and PKCE exchange for password and two passkey sign-ins, authorized workspace reads, and passkey session logout. Commands, acceptance matrix, and redacted logs are in [G1 evidence](evidence/g1/README.md).
 - G1 is passed. G0 stays open for a real OIDC provider and authorized live GitHub. No iOS 26 runtime or AMD64 runtime hardware was available. Full issue workflows, Duo issue/posture acceptance, restore, and remote CI remain release evidence. Phase 2 begins with P2-1.
+
+
+### P2-1 — issue foundation (2026-11-30, Codex)
+
+- Shipped the issue API with Task, Bug, Story, and Epic defaults, versioned changes, assignees, scoped labels, date-only fields, trash and restore, and same-org moves that preserve both the UUID and historical keys. Migration 00008 seeds project type bindings, backfills keys, and advances counters. Issue writes commit audit and River outbox entries transactionally. See [ADR 0014](adr/0014-issue-foundation.md).
+- `make check-generated lint test-unit test-contract test-integration build` exited 0 on Apple Silicon with Go 1.27.4, Node 26.13.1, pnpm 11.10.0, and PostgreSQL 18. OpenAPI regeneration was clean for Go, TypeScript, and Swift. The TypeScript and Swift client tests verified strong ETags, idempotency headers, and explicit empty label replacements on move.
+- PostgreSQL integration passed `TestIssueFoundationUpgradeBackfillsKeysAndCounters`, `TestIssueLifecycleMoveAliasAndTrash`, `TestConcurrentIssueCreateAndStaleUpdate`, and `TestIssueOutboxDeliveryRechecksMoveTrashAndGrant`. The tests verified same-key retry deduplication, unique concurrent allocation, exact ETag conflict behavior, alias and list isolation after move, rejected cross-org references, archive and trash restrictions, restore, and event permission rechecks. The 15-case two-org permissions matrix and River rollback, retry, and revocation regressions also passed.
+- `make compose-smoke` and `make test-e2e` exited 0. Fresh Compose setup survived restart and all six Playwright auth regressions passed. `ATLAS_AUTH_PORT=18082 make test-ios-product` exited 0 with Xcode 27.2. The iOS 27.2 Duo simulator reported 16 passes, zero failures, and two opt-in hardware skips.
+- P2-2 is next for typed fields and project/type configuration. The built-in Backlog status is the only status in this slice. Configurable transitions follow in P2-4 and full rich-text description validation follows in P2-5. Issue UI acceptance remains in P3-2 and P4-2.

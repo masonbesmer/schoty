@@ -971,30 +971,51 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/issues:
     parameters:
-      - $ref: "#/components/parameters/Org"
+      - { $ref: "#/components/parameters/Org" }
     get:
       operationId: listIssues
       tags: [issues]
       parameters:
-        - $ref: "#/components/parameters/Cursor"
-        - $ref: "#/components/parameters/Limit"
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/IssueProjectFilter" }
+        - { $ref: "#/components/parameters/TrashedIssues" }
       responses:
         "200":
-          description: A page of issues the caller may read.
+          description: Operation completed.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/IssuePage" }
         default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createIssue
+      tags: [issues]
+      parameters:
+        - { $ref: "#/components/parameters/IssueIdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IssueCreate" }
+      responses:
+        "201":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Issue" }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/issues/{issue}:
     parameters:
-      - $ref: "#/components/parameters/Org"
-      - $ref: "#/components/parameters/IssueID"
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
     get:
       operationId: getIssue
       tags: [issues]
       responses:
         "200":
-          description: The issue.
+          description: Operation completed.
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
           content:
@@ -1005,7 +1026,7 @@ paths:
       operationId: updateIssue
       tags: [issues]
       parameters:
-        - $ref: "#/components/parameters/IfMatch"
+        - { $ref: "#/components/parameters/VersionPrecondition" }
       requestBody:
         required: true
         content:
@@ -1013,12 +1034,118 @@ paths:
             schema: { $ref: "#/components/schemas/IssuePatch" }
       responses:
         "200":
-          description: The updated issue.
+          description: Operation completed.
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Issue" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: trashIssue
+      tags: [issues]
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+        - { $ref: "#/components/parameters/IssueIdempotencyKey" }
+      responses:
+        "204":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/by-key/{issueKey}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueKey" }
+    get:
+      operationId: getIssueByKey
+      tags: [issues]
+      description: Resolves a current or historical key through the issue’s current owning project.
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Issue" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/move:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+    post:
+      operationId: moveIssue
+      tags: [issues]
+      description: Moves within the organization. Provide replacement assignees or labels if existing values are incompatible with the destination.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+        - { $ref: "#/components/parameters/IssueIdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IssueMove" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Issue" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/restore:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+    post:
+      operationId: restoreIssue
+      tags: [issues]
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+        - { $ref: "#/components/parameters/IssueIdempotencyKey" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Issue" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/labels:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      operationId: listIssueLabels
+      tags: [issues]
+      description: Lists organization labels and, when a readable project is specified, its project labels.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/IssueProjectFilter" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueLabelPage" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createIssueLabel
+      tags: [issues]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IssueLabelCreate" }
+      responses:
+        "201":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueLabel" }
         default: { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
@@ -1067,6 +1194,26 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    IssueKey:
+      name: issueKey
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]{0,18}$' }
+    IssueProjectFilter:
+      name: projectId
+      in: query
+      schema: { type: string, format: uuid }
+    TrashedIssues:
+      name: trashed
+      in: query
+      description: Lists only trashed issues in projects where the caller can mutate issues.
+      schema: { type: boolean, default: false }
+    IssueIdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
+      schema: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9._-]+$' }
     Cursor:
       name: cursor
       in: query
@@ -1566,25 +1713,80 @@ components:
     Priority:
       type: string
       enum: [none, urgent, high, medium, low]
+    IssueType:
+      type: string
+      enum: [task, bug, story, epic]
     Issue:
       type: object
-      required: [id, key, number, title, priority, dueDate, createdAt, version, description]
+      required: [id, projectId, key, number, title, type, status, priority, dueDate, createdAt, updatedAt, version, description, assigneeIds, labelIds]
       properties:
         id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
         key: { type: string, examples: ["ENG-12"] }
         number: { type: integer, format: int64 }
         title: { type: string, minLength: 1, maxLength: 500 }
+        type: { $ref: "#/components/schemas/IssueType" }
+        status: { type: string, examples: ["backlog"] }
         priority: { $ref: "#/components/schemas/Priority" }
         dueDate:
           description: Date-only, never converted to a timestamp. Null when unset.
           type: [string, "null"]
           format: date
-        startDate:
-          type: string
-          format: date
+        startDate: { type: string, format: date }
         createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        deletedAt: { type: string, format: date-time }
         version: { type: integer, format: int64 }
         description: { $ref: "#/components/schemas/RichTextDoc" }
+        assigneeIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
+        labelIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
+    IssueReferenceIDs:
+      type: array
+      maxItems: 50
+      uniqueItems: true
+      items: { type: string, format: uuid }
+    IssueCreate:
+      description: Quick create defaults to Task, Backlog, and no priority. The description accepts paragraphs, text, and hard breaks.
+      type: object
+      required: [projectId, title]
+      properties:
+        projectId: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 500 }
+        type: { $ref: "#/components/schemas/IssueType" }
+        priority: { $ref: "#/components/schemas/Priority" }
+        startDate: { type: string, format: date }
+        dueDate: { type: string, format: date }
+        description: { $ref: "#/components/schemas/RichTextDoc" }
+        assigneeIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
+        labelIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
+    IssueMove:
+      type: object
+      required: [projectId]
+      properties:
+        projectId: { type: string, format: uuid }
+        assigneeIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
+        labelIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
+    IssueLabelCreate:
+      type: object
+      required: [name]
+      properties:
+        projectId: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 100 }
+    IssueLabel:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        name: { type: string }
+    IssueLabelPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/IssueLabel" }
+        nextCursor: { type: string }
     IssuePage:
       type: object
       required: [items, nextCursor]
@@ -1597,10 +1799,14 @@ components:
       description: >-
         Absent properties are unchanged. Nullable fields use a wrapper so that
         "set to null" is distinguishable from "absent" in every generated client.
+        Status and type are controlled by the project binding.
       type: object
       properties:
         title: { type: string, minLength: 1, maxLength: 500 }
         priority: { $ref: "#/components/schemas/Priority" }
+        assigneeIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
+        labelIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
+        startDate: { $ref: "#/components/schemas/NullableDateUpdate" }
         dueDate: { $ref: "#/components/schemas/NullableDateUpdate" }
         description: { $ref: "#/components/schemas/RichTextDoc" }
     NullableDateUpdate:

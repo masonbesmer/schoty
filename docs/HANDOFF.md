@@ -1,4 +1,4 @@
-# Agent handoff — G1 reviewed (2026-11-30)
+# Agent handoff — P2-1 issue foundation (2026-11-30)
 
 You are picking up the Atlas build as lead implementation agent. This file tells you where things stand, how to verify it, how the code is organised, and exactly what to do next. It does not replace the spec: `AGENTS.md` and `docs/00`–`12` are authoritative, `docs/STATUS.md` is the evidence ledger, `docs/adr/` records every decision taken so far.
 
@@ -6,7 +6,7 @@ You are picking up the Atlas build as lead implementation agent. This file tells
 1. `AGENTS.md` — operating rules (no fabricated results, no push/sign/publish without operator authorization, ADR for security/schema/contract changes).
 2. This file.
 3. `docs/STATUS.md` — task log with commands and outcomes; G0 evaluation table.
-4. `docs/adr/0001`–`0013` — pins and decisions you must stay consistent with.
+4. `docs/adr/0001`–`0014` — pins and decisions you must stay consistent with.
 5. `docs/10-implementation.md` (Phase 1 table) and `docs/11-acceptance.md` (M01–M20).
 6. For P1-3 specifically: `docs/03-security.md` (role table), `docs/02-domain.md` (entity catalog: organizations, org_memberships, teams, team_memberships, projects, project_grants).
 
@@ -95,7 +95,10 @@ The organization, team, project, membership, and grant APIs pass the P1-3 two-or
 ### P1-5 checkpoint
 The browser auth pages and workspace shell use the product API. The iOS account picker uses the consent flow, device-only Keychain storage and server-verified instance IDs. See ADR 0013. The Playwright tests cover browser consent. The product-server simulator test exercises the generated Swift client, exchange, refresh and revocation. The operator completed the trusted LAN authentication run on a signed physical Duo build during G1.
 
-Continue with Phase 2 at P2-1. Real IdP and live GitHub evidence remain separate G0 items.
+### P2-1 checkpoint
+The issue API supports quick/full create, UUID and historical-key lookup, authorized pagination, versioned edit, same-org move, trash, and restore. [ADR 0014](adr/0014-issue-foundation.md) records the move, retry, and delivery rules. Extend the issue type bindings in P2-2 and the lifecycle checks in P2-3 and P2-4 as those capabilities arrive.
+
+Continue with P2-2 typed custom fields and project/type bindings. Real IdP and live GitHub evidence remain separate G0 items.
 
 ## 7. Open blockers and operator decisions
 | Item | Blocks | What is needed |

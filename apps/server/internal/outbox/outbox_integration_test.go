@@ -356,3 +356,96 @@ func TestOutboxDeliveryChecksNativeCredentialDeadline(t *testing.T) {
 		t.Fatalf("delivery after native credential expiry: %v", err)
 	}
 }
+
+func TestIssueOutboxDeliveryRechecksMoveTrashAndGrant(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := t.Context()
+	ids := identity.New(d.App)
+	ws := bootstrap(t, d, ids)
+	service := tenancy.New(d.App)
+	owner, org := ws.owner.UserID, ws.org
+	meta := tenancy.AuditMeta{}
+	createViewer := func(email string) identity.Principal {
+		t.Helper()
+		_, token, err := ids.CreateOrganizationInvite(ctx, identity.Meta{}, ws.owner, org, email, "member")
+		check(t, err)
+		name, pw := "Viewer", testPassword
+		session, _, err := ids.RedeemOrganizationInvite(ctx, identity.Meta{}, nil, org, token, &name, &pw)
+		check(t, err)
+		principal, err := ids.Authenticate(ctx, session.Secret)
+		check(t, err)
+		return principal
+	}
+	originViewer := createViewer("source@example.test")
+	targetViewer := createViewer("target@example.test")
+	team, err := service.CreateTeam(ctx, owner, org, meta, "product", "Product")
+	check(t, err)
+	target, err := service.CreateProject(ctx, owner, org, meta, tenancy.ProjectCreate{OwningTeamID: team.ID, Name: "Destination", Slug: "destination", Key: "DEST"})
+	check(t, err)
+	first := `"1"`
+	_, _, err = service.CreateProjectGrant(ctx, owner, sqlcdb.InsertProjectGrantParams{OrgID: org, ProjectID: ws.project, UserID: &originViewer.UserID, Role: "viewer"}, meta, &first)
+	check(t, err)
+	grant, _, err := service.CreateProjectGrant(ctx, owner, sqlcdb.InsertProjectGrantParams{OrgID: org, ProjectID: target.ID, UserID: &targetViewer.UserID, Role: "viewer"}, meta, &first)
+	check(t, err)
+
+	title := "Issue with live delivery"
+	row, err := service.CreateIssue(ctx, owner, org, meta, "create", tenancy.IssueCreate{
+		ProjectID: ws.project, Changes: tenancy.IssueChanges{Title: &title},
+	})
+	check(t, err)
+	runQueue(t, d)
+
+	assertIssueEvents := func(principal identity.Principal, want ...string) {
+		t.Helper()
+		_, events, err := collect(t, d, org, recipient(principal), 0)
+		check(t, err)
+		var actual []string
+		for _, event := range events {
+			if event.ResourceType == "issue" {
+				if event.ResourceID != row.ID || event.Version == nil {
+					t.Fatalf("unexpected issue event: %v", event)
+				}
+				actual = append(actual, event.Type)
+			}
+		}
+		slices.Sort(actual)
+		slices.Sort(want)
+		if !slices.Equal(actual, want) {
+			t.Fatalf("delivered issue event types %v, want %v", actual, want)
+		}
+	}
+	waitForIssueEvents := func(want int) {
+		t.Helper()
+		waitFor(t, "committed issue events to stage", func() bool {
+			var count int
+			check(t, d.Owner.QueryRow(ctx, `SELECT count(*) FROM outbox_dispatches d JOIN outbox_events e
+				ON (e.org_id,e.seq) = (d.org_id,d.event_seq) WHERE e.resource_id = $1`, row.ID).Scan(&count))
+			return count == want
+		})
+	}
+
+	waitForIssueEvents(1)
+	assertIssueEvents(originViewer, "issue.created")
+	assertIssueEvents(targetViewer)
+	_, err = service.MoveIssue(ctx, owner, org, row.ID, meta, &first, "move", tenancy.IssueMove{ProjectID: target.ID})
+	check(t, err)
+	waitForIssueEvents(2)
+	assertIssueEvents(originViewer)
+	assertIssueEvents(targetViewer, "issue.created", "issue.moved")
+
+	second := `"2"`
+	_, err = service.SetIssueTrashed(ctx, owner, org, row.ID, meta, &second, "trash", true)
+	check(t, err)
+	waitForIssueEvents(3)
+	assertIssueEvents(targetViewer)
+	assertIssueEvents(ws.owner, "issue.created", "issue.moved", "issue.trashed")
+
+	third := `"3"`
+	_, err = service.SetIssueTrashed(ctx, owner, org, row.ID, meta, &third, "restore", false)
+	check(t, err)
+	waitForIssueEvents(4)
+	assertIssueEvents(targetViewer, "issue.created", "issue.moved", "issue.restored")
+	_, err = service.RevokeProjectGrant(ctx, owner, org, target.ID, grant.ID, meta, &second)
+	check(t, err)
+	assertIssueEvents(targetViewer)
+}

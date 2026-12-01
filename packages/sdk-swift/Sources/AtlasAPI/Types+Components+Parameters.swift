@@ -24,6 +24,18 @@ extension Components {
         public typealias IncludeArchived = Swift.Bool
         /// - Remark: Generated from `#/components/parameters/IssueID`.
         public typealias IssueID = Swift.String
+        /// - Remark: Generated from `#/components/parameters/IssueKey`.
+        public typealias IssueKey = Swift.String
+        /// - Remark: Generated from `#/components/parameters/IssueProjectFilter`.
+        public typealias IssueProjectFilter = Swift.String
+        /// Lists only trashed issues in projects where the caller can mutate issues.
+        ///
+        /// - Remark: Generated from `#/components/parameters/TrashedIssues`.
+        public typealias TrashedIssues = Swift.Bool
+        /// Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
+        ///
+        /// - Remark: Generated from `#/components/parameters/IssueIdempotencyKey`.
+        public typealias IssueIdempotencyKey = Swift.String
         /// - Remark: Generated from `#/components/parameters/Cursor`.
         public typealias Cursor = Swift.String
         /// - Remark: Generated from `#/components/parameters/Limit`.

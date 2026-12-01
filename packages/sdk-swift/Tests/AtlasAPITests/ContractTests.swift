@@ -136,3 +136,27 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     #expect(grant.teamId == teamID)
     #expect(grant.userId == nil)
 }
+
+@Test func issueMoveSendsVersionRetryAndEmptyLabels() async throws {
+    let project = "d2c6092c-b7f4-4634-b431-bc8214c4aa1b"
+    let transport = FixtureTransport(try fixture("issue"))
+    let client = Client.atlas(serverURL: URL(string: "https://atlas.test/api/v1")!, transport: transport)
+    let response = try await client.moveIssue(
+        path: .init(org: "o", issue: "i"),
+        headers: .init(ifMatch: "\"16\"", idempotencyKey: "move-issue-1"),
+        body: .json(.init(projectId: project, labelIds: []))
+    )
+    let (request, body) = try #require(transport.sent)
+    let retry = try #require(HTTPField.Name("Idempotency-Key"))
+    #expect(request.method == .post)
+    #expect(request.path == "/orgs/o/issues/i/move")
+    #expect(request.headerFields[.ifMatch] == "\"16\"")
+    #expect(request.headerFields[retry] == "move-issue-1")
+    let sent = try json(try #require(body))
+    #expect(sent["projectId"] as? String == project)
+    #expect(sent["labelIds"] as? [String] == [])
+    #expect(sent["assigneeIds"] == nil)
+    let moved = try response.ok
+    #expect(moved.headers.eTag == "\"17\"")
+    #expect(try moved.body.json.projectId == project)
+}

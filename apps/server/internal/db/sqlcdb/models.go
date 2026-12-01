@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type AuditEvent struct {
@@ -70,15 +71,64 @@ type Invite struct {
 }
 
 type Issue struct {
+	OrgID       uuid.UUID
+	ID          uuid.UUID
+	ProjectID   uuid.UUID
+	Number      int64
+	Title       string
+	Version     int64
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	DeletedAt   *time.Time
+	TypeKey     string
+	Status      string
+	Priority    string
+	Description []byte
+	StartDate   pgtype.Date
+	DueDate     pgtype.Date
+	CreatorID   *uuid.UUID
+}
+
+type IssueAlias struct {
+	OrgID   uuid.UUID
+	Prefix  string
+	Number  int64
+	IssueID uuid.UUID
+}
+
+type IssueAssignee struct {
+	OrgID   uuid.UUID
+	IssueID uuid.UUID
+	UserID  uuid.UUID
+}
+
+type IssueLabel struct {
+	OrgID   uuid.UUID
+	IssueID uuid.UUID
+	LabelID uuid.UUID
+}
+
+type IssueMutationReceipt struct {
+	OrgID           uuid.UUID
+	ActorID         uuid.UUID
+	Operation       string
+	RequestKey      string
+	RequestDigest   []byte
+	SourceProjectID uuid.UUID
+	IssueID         uuid.UUID
+	Version         int64
+}
+
+type IssueType struct {
+	Key  string
+	Name string
+}
+
+type Label struct {
 	OrgID     uuid.UUID
 	ID        uuid.UUID
-	ProjectID uuid.UUID
-	Number    int64
-	Title     string
-	Version   int64
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	DeletedAt *time.Time
+	ProjectID *uuid.UUID
+	Name      string
 }
 
 type NativeAccessToken struct {
@@ -199,6 +249,13 @@ type ProjectGrant struct {
 	TeamID    *uuid.UUID
 	Role      string
 	CreatedAt time.Time
+}
+
+type ProjectTypeConfig struct {
+	OrgID         uuid.UUID
+	ProjectID     uuid.UUID
+	TypeKey       string
+	InitialStatus string
 }
 
 type RecoveryCode struct {

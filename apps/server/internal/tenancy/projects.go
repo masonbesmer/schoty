@@ -214,19 +214,29 @@ func (s *Service) SetProjectArchived(ctx context.Context, actor, org, project uu
 
 func (s *Service) inProject(ctx context.Context, actor, org, id uuid.UUID, write bool, fn func(*tenantTx, Project) error) error {
 	return s.inOrganization(ctx, actor, org, write, getOrganization, func(q *tenantTx, current Organization) error {
-		rows, err := q.ListProjectAccess(ctx, sqlcdb.ListProjectAccessParams{ActorID: actor, OrgID: org, ProjectID: &id, IncludeArchived: true, PageSize: 1})
+		project, err := getProject(ctx, q, actor, org, id, current.policy())
 		if err != nil {
 			return err
 		}
-		if len(rows) == 0 {
-			return ErrNotFound
-		}
-		project := projectWithAccess(rows[0], current.policy())
-		if !project.Policy.CanRead() {
-			return ErrNotFound
-		}
 		return fn(q, project)
 	})
+}
+
+func getProject(ctx context.Context, q *tenantTx, actor, org, id uuid.UUID, policy access.Organization) (Project, error) {
+	rows, err := q.ListProjectAccess(ctx, sqlcdb.ListProjectAccessParams{
+		ActorID: actor, OrgID: org, ProjectID: &id, IncludeArchived: true, PageSize: 1,
+	})
+	if err != nil {
+		return Project{}, err
+	}
+	if len(rows) == 0 {
+		return Project{}, ErrNotFound
+	}
+	project := projectWithAccess(rows[0], policy)
+	if !project.Policy.CanRead() {
+		return Project{}, ErrNotFound
+	}
+	return project, nil
 }
 
 func projectWithAccess(row sqlcdb.ListProjectAccessRow, org access.Organization) Project {

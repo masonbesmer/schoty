@@ -1,0 +1,170 @@
+package tenancy
+
+import (
+	"context"
+	"errors"
+	"regexp"
+	"strconv"
+
+	"atlas/internal/access"
+	"atlas/internal/db/sqlcdb"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+type Issue struct {
+	sqlcdb.Issue
+	Key         string
+	AssigneeIDs []uuid.UUID
+	LabelIDs    []uuid.UUID
+}
+
+type IssuePage struct {
+	Items      []Issue
+	NextCursor *string
+}
+
+var issueKeyPattern = regexp.MustCompile(`^([A-Z][A-Z0-9]{1,9})-([1-9][0-9]{0,18})$`)
+
+func (s *Service) GetIssue(ctx context.Context, actor, org, id uuid.UUID) (Issue, error) {
+	return s.readIssue(ctx, actor, org, id, "", 0)
+}
+
+func (s *Service) GetIssueByKey(ctx context.Context, actor, org uuid.UUID, key string) (Issue, error) {
+	parts := issueKeyPattern.FindStringSubmatch(key)
+	if parts == nil {
+		return Issue{}, ErrNotFound
+	}
+	number, err := strconv.ParseInt(parts[2], 10, 64)
+	if err != nil {
+		return Issue{}, ErrNotFound
+	}
+	return s.readIssue(ctx, actor, org, uuid.Nil, parts[1], number)
+}
+
+func (s *Service) readIssue(ctx context.Context, actor, org, id uuid.UUID, prefix string, number int64) (Issue, error) {
+	var result Issue
+	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
+		if prefix != "" {
+			resolved, err := q.ResolveIssueAlias(ctx, sqlcdb.ResolveIssueAliasParams{OrgID: org, Prefix: prefix, Number: number})
+			if err != nil {
+				return missingIssue(err)
+			}
+			id = resolved
+		}
+		row, err := q.GetIssue(ctx, sqlcdb.GetIssueParams{OrgID: org, ID: id})
+		if err != nil {
+			return missingIssue(err)
+		}
+		if row.DeletedAt != nil {
+			return ErrNotFound
+		}
+		project, err := getProject(ctx, q, actor, org, row.ProjectID, current.policy())
+		if err != nil {
+			return err
+		}
+		result, err = loadIssue(ctx, q, row, project.Key)
+		return err
+	})
+	return result, err
+}
+
+func (s *Service) ListIssues(ctx context.Context, actor, org uuid.UUID, project *uuid.UUID, trashed bool, cursor *string, limit int32) (IssuePage, error) {
+	after, err := pageStart(cursor, limit)
+	if err != nil {
+		return IssuePage{}, err
+	}
+	page := IssuePage{Items: []Issue{}}
+	err = s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
+		ids, prefixes, err := issueProjects(ctx, q, actor, org, current.policy(), project, trashed)
+		if err != nil || len(ids) == 0 {
+			return err
+		}
+		rows, err := q.ListIssues(ctx, sqlcdb.ListIssuesParams{OrgID: org, ProjectIds: ids, Trashed: trashed, AfterID: after, PageSize: limit + 1})
+		if err != nil {
+			return err
+		}
+		if len(rows) > int(limit) {
+			rows = rows[:limit]
+			page.NextCursor = encodeCursor(rows[limit-1].ID)
+		}
+		page.Items, err = loadIssues(ctx, q, org, rows, prefixes)
+		return err
+	})
+	return page, err
+}
+
+func issueProjects(ctx context.Context, q *tenantTx, actor, org uuid.UUID, policy access.Organization, project *uuid.UUID, trashed bool) ([]uuid.UUID, map[uuid.UUID]string, error) {
+	prefixes := map[uuid.UUID]string{}
+	var ids []uuid.UUID
+	const batch = 100
+	params := sqlcdb.ListProjectAccessParams{ActorID: actor, OrgID: org, ProjectID: project, IncludeArchived: true, PageSize: batch}
+	for {
+		rows, err := q.ListProjectAccess(ctx, params)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, row := range rows {
+			p := access.ProjectFromRow(row, policy)
+			if p.CanRead() && (!trashed || p.CanMutateIssues()) {
+				ids = append(ids, row.Project.ID)
+				prefixes[row.Project.ID] = row.Project.Key
+			}
+		}
+		if len(rows) < batch {
+			break
+		}
+		params.AfterID = rows[len(rows)-1].Project.ID
+	}
+	if project != nil && len(ids) == 0 {
+		return nil, nil, ErrNotFound
+	}
+	return ids, prefixes, nil
+}
+
+func loadIssue(ctx context.Context, q *tenantTx, row sqlcdb.Issue, prefix string) (Issue, error) {
+	items, err := loadIssues(ctx, q, row.OrgID, []sqlcdb.Issue{row}, map[uuid.UUID]string{row.ProjectID: prefix})
+	if err != nil {
+		return Issue{}, err
+	}
+	return items[0], nil
+}
+
+func loadIssues(ctx context.Context, q *tenantTx, org uuid.UUID, rows []sqlcdb.Issue, prefixes map[uuid.UUID]string) ([]Issue, error) {
+	items := make([]Issue, len(rows))
+	if len(rows) == 0 {
+		return items, nil
+	}
+	ids := make([]uuid.UUID, len(rows))
+	index := make(map[uuid.UUID]int, len(rows))
+	for i, row := range rows {
+		ids[i], index[row.ID] = row.ID, i
+		items[i] = Issue{Issue: row, Key: prefixes[row.ProjectID] + "-" + strconv.FormatInt(row.Number, 10),
+			AssigneeIDs: []uuid.UUID{}, LabelIDs: []uuid.UUID{}}
+	}
+	assignees, err := q.ListIssueAssignments(ctx, sqlcdb.ListIssueAssignmentsParams{OrgID: org, IssueIds: ids})
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range assignees {
+		i := index[row.IssueID]
+		items[i].AssigneeIDs = append(items[i].AssigneeIDs, row.UserID)
+	}
+	labels, err := q.ListIssueLabelIDs(ctx, sqlcdb.ListIssueLabelIDsParams{OrgID: org, IssueIds: ids})
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range labels {
+		i := index[row.IssueID]
+		items[i].LabelIDs = append(items[i].LabelIDs, row.LabelID)
+	}
+	return items, nil
+}
+
+func missingIssue(err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	return err
+}

@@ -45,6 +45,26 @@ describe("contract fixtures", () => {
     expect(error).toBeUndefined();
   });
 
+  it("moves an issue with version and retry headers and preserves an empty label replacement", async () => {
+    const projectId = "d2c6092c-b7f4-4634-b431-bc8214c4aa1b";
+    const client = createAtlasClient({
+      baseUrl: "http://test/api/v1",
+      fetch: async (req: Request) => {
+        expect(new URL(req.url).pathname).toBe("/api/v1/orgs/o/issues/i/move");
+        expect(req.headers.get("if-match")).toBe('"16"');
+        expect(req.headers.get("idempotency-key")).toBe("move-issue-1");
+        expect(await req.json()).toEqual({ projectId, labelIds: [] });
+        return Response.json(fixture("issue.json"), { headers: { etag: '"17"' } });
+      },
+    });
+    const { data, response } = await client.POST("/orgs/{org}/issues/{issue}/move", {
+      params: { path: { org: "o", issue: "i" }, header: { "If-Match": '"16"', "Idempotency-Key": "move-issue-1" } },
+      body: { projectId, labelIds: [] },
+    });
+    expect(data?.projectId).toBe(projectId);
+    expect(response.headers.get("etag")).toBe('"17"');
+  });
+
   it("renames an organization with a strong ETag and returns the caller's role", async () => {
     const id = "7c1d2b40-0000-4000-8000-000000000001";
     const org = { id, slug: "workspace", name: "Renamed", role: "owner", version: 17 };

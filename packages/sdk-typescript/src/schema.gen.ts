@@ -810,7 +810,7 @@ export interface paths {
         };
         get: operations["listIssues"];
         put?: never;
-        post?: never;
+        post: operations["createIssue"];
         delete?: never;
         options?: never;
         head?: never;
@@ -830,10 +830,88 @@ export interface paths {
         get: operations["getIssue"];
         put?: never;
         post?: never;
-        delete?: never;
+        delete: operations["trashIssue"];
         options?: never;
         head?: never;
         patch: operations["updateIssue"];
+        trace?: never;
+    };
+    "/orgs/{org}/issues/by-key/{issueKey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issueKey: components["parameters"]["IssueKey"];
+            };
+            cookie?: never;
+        };
+        /** @description Resolves a current or historical key through the issue’s current owning project. */
+        get: operations["getIssueByKey"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issues/{issue}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Moves within the organization. Provide replacement assignees or labels if existing values are incompatible with the destination. */
+        post: operations["moveIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issues/{issue}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restoreIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        /** @description Lists organization labels and, when a readable project is specified, its project labels. */
+        get: operations["listIssueLabels"];
+        put?: never;
+        post: operations["createIssueLabel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
 }
@@ -1204,14 +1282,21 @@ export interface components {
         };
         /** @enum {string} */
         Priority: "none" | "urgent" | "high" | "medium" | "low";
+        /** @enum {string} */
+        IssueType: "task" | "bug" | "story" | "epic";
         Issue: {
             /** Format: uuid */
             id: string;
+            /** Format: uuid */
+            projectId: string;
             /** @example ENG-12 */
             key: string;
             /** Format: int64 */
             number: number;
             title: string;
+            type: components["schemas"]["IssueType"];
+            /** @example backlog */
+            status: string;
             priority: components["schemas"]["Priority"];
             /**
              * Format: date
@@ -1222,18 +1307,65 @@ export interface components {
             startDate?: string;
             /** Format: date-time */
             createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            deletedAt?: string;
             /** Format: int64 */
             version: number;
             description: components["schemas"]["RichTextDoc"];
+            assigneeIds: components["schemas"]["IssueReferenceIDs"];
+            labelIds: components["schemas"]["IssueReferenceIDs"];
+        };
+        IssueReferenceIDs: string[];
+        /** @description Quick create defaults to Task, Backlog, and no priority. The description accepts paragraphs, text, and hard breaks. */
+        IssueCreate: {
+            /** Format: uuid */
+            projectId: string;
+            title: string;
+            type?: components["schemas"]["IssueType"];
+            priority?: components["schemas"]["Priority"];
+            /** Format: date */
+            startDate?: string;
+            /** Format: date */
+            dueDate?: string;
+            description?: components["schemas"]["RichTextDoc"];
+            assigneeIds?: components["schemas"]["IssueReferenceIDs"];
+            labelIds?: components["schemas"]["IssueReferenceIDs"];
+        };
+        IssueMove: {
+            /** Format: uuid */
+            projectId: string;
+            assigneeIds?: components["schemas"]["IssueReferenceIDs"];
+            labelIds?: components["schemas"]["IssueReferenceIDs"];
+        };
+        IssueLabelCreate: {
+            /** Format: uuid */
+            projectId?: string;
+            name: string;
+        };
+        IssueLabel: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId?: string;
+            name: string;
+        };
+        IssueLabelPage: {
+            items: components["schemas"]["IssueLabel"][];
+            nextCursor?: string;
         };
         IssuePage: {
             items: components["schemas"]["Issue"][];
             nextCursor: string | null;
         };
-        /** @description Absent properties are unchanged. Nullable fields use a wrapper so that "set to null" is distinguishable from "absent" in every generated client. */
+        /** @description Absent properties are unchanged. Nullable fields use a wrapper so that "set to null" is distinguishable from "absent" in every generated client. Status and type are controlled by the project binding. */
         IssuePatch: {
             title?: string;
             priority?: components["schemas"]["Priority"];
+            assigneeIds?: components["schemas"]["IssueReferenceIDs"];
+            labelIds?: components["schemas"]["IssueReferenceIDs"];
+            startDate?: components["schemas"]["NullableDateUpdate"];
             dueDate?: components["schemas"]["NullableDateUpdate"];
             description?: components["schemas"]["RichTextDoc"];
         };
@@ -1285,6 +1417,12 @@ export interface components {
         GrantID: string;
         IncludeArchived: boolean;
         IssueID: string;
+        IssueKey: string;
+        IssueProjectFilter: string;
+        /** @description Lists only trashed issues in projects where the caller can mutate issues. */
+        TrashedIssues: boolean;
+        /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+        IssueIdempotencyKey: string;
         Cursor: string;
         Limit: number;
         /** @description Strong ETag of the version being modified. */
@@ -2816,6 +2954,9 @@ export interface operations {
             query?: {
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
+                projectId?: components["parameters"]["IssueProjectFilter"];
+                /** @description Lists only trashed issues in projects where the caller can mutate issues. */
+                trashed?: components["parameters"]["TrashedIssues"];
             };
             header?: never;
             path: {
@@ -2825,13 +2966,44 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description A page of issues the caller may read. */
+            /** @description Operation completed. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["IssuePage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createIssue: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueCreate"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Issue"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -2849,7 +3021,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The issue. */
+            /** @description Operation completed. */
             200: {
                 headers: {
                     ETag: components["headers"]["ETag"];
@@ -2862,12 +3034,40 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
-    updateIssue: {
+    trashIssue: {
         parameters: {
             query?: never;
             header: {
-                /** @description Strong ETag of the version being modified. */
-                "If-Match": components["parameters"]["IfMatch"];
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            204: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateIssue: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
                 org: components["parameters"]["Org"];
@@ -2881,7 +3081,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The updated issue. */
+            /** @description Operation completed. */
             200: {
                 headers: {
                     ETag: components["headers"]["ETag"];
@@ -2889,6 +3089,149 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Issue"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getIssueByKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issueKey: components["parameters"]["IssueKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Issue"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    moveIssue: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueMove"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Issue"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    restoreIssue: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Issue"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listIssueLabels: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                projectId?: components["parameters"]["IssueProjectFilter"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueLabelPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createIssueLabel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueLabelCreate"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueLabel"];
                 };
             };
             default: components["responses"]["Problem"];

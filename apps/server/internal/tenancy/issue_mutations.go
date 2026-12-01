@@ -1,0 +1,315 @@
+package tenancy
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"regexp"
+
+	"atlas/internal/access"
+	"atlas/internal/db/sqlcdb"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+var (
+	ErrIssueIdempotency = errors.New("issue: idempotency conflict")
+	ErrIssueState       = errors.New("issue: incompatible state")
+	ErrIssueWorkflow    = errors.New("issue: incompatible project type or status")
+	ErrLabelNameTaken   = errors.New("issue: label name in use")
+)
+
+var requestKeyPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
+
+type IssueFieldError struct {
+	Field string
+	Code  string
+}
+
+func (e IssueFieldError) Error() string { return "issue: invalid " + e.Field }
+
+type IssueVersionError struct{ Current int64 }
+
+func (e IssueVersionError) Error() string { return ErrVersionStale.Error() }
+
+type IssueReferences struct {
+	AssigneeIDs *[]uuid.UUID
+	LabelIDs    *[]uuid.UUID
+}
+
+type IssueChanges struct {
+	Title       *string
+	Priority    *string
+	Description json.RawMessage
+	StartDate   *pgtype.Date
+	DueDate     *pgtype.Date
+	IssueReferences
+}
+
+type IssueCreate struct {
+	ProjectID uuid.UUID
+	TypeKey   *string
+	Changes   IssueChanges
+}
+
+type IssueMove struct {
+	ProjectID uuid.UUID
+	IssueReferences
+}
+
+type issueMutation struct {
+	q      *tenantTx
+	actor  uuid.UUID
+	org    uuid.UUID
+	policy access.Organization
+}
+
+func (m issueMutation) project(ctx context.Context, id uuid.UUID, hidden bool) (Project, error) {
+	p, err := getProject(ctx, m.q, m.actor, m.org, id, m.policy)
+	if err != nil {
+		return Project{}, err
+	}
+	if !p.Policy.CanMutateIssues() {
+		if hidden {
+			return Project{}, ErrNotFound
+		}
+		return Project{}, ErrForbidden
+	}
+	return p, nil
+}
+
+func (m issueMutation) issue(ctx context.Context, id uuid.UUID, tag *string, allowTrash bool) (sqlcdb.Issue, Project, error) {
+	row, err := m.q.LockIssue(ctx, sqlcdb.LockIssueParams{OrgID: m.org, ID: id})
+	if err != nil {
+		return row, Project{}, missingIssue(err)
+	}
+	if row.DeletedAt != nil && !allowTrash {
+		return row, Project{}, ErrNotFound
+	}
+	project, err := m.project(ctx, row.ProjectID, row.DeletedAt != nil)
+	if err != nil {
+		return row, Project{}, err
+	}
+	if err := checkVersion(tag, row.Version); errors.Is(err, ErrVersionStale) {
+		return row, Project{}, IssueVersionError{Current: row.Version}
+	} else if err != nil {
+		return row, Project{}, err
+	}
+	return row, project, nil
+}
+
+func (m issueMutation) status(ctx context.Context, project uuid.UUID, typeKey string) (string, error) {
+	status, err := m.q.GetProjectIssueStatus(ctx, sqlcdb.GetProjectIssueStatusParams{OrgID: m.org, ProjectID: project, TypeKey: typeKey})
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrIssueWorkflow
+	}
+	return status, err
+}
+
+func (m issueMutation) validateStatus(ctx context.Context, row sqlcdb.Issue, project uuid.UUID) error {
+	status, err := m.status(ctx, project, row.TypeKey)
+	if err != nil {
+		return err
+	}
+	if status != row.Status {
+		return ErrIssueWorkflow
+	}
+	return nil
+}
+
+func (m issueMutation) alias(ctx context.Context, p Project, number int64, issue uuid.UUID) error {
+	return m.q.AddIssueAlias(ctx, sqlcdb.AddIssueAliasParams{OrgID: m.org, Prefix: p.Key, Number: number, IssueID: issue})
+}
+
+func (s *Service) CreateIssue(ctx context.Context, actor, org uuid.UUID, meta AuditMeta, key string, input IssueCreate) (Issue, error) {
+	return s.runIssueMutation(ctx, actor, org, meta, "issue.created", key, input, func(m issueMutation) (sqlcdb.Issue, Project, uuid.UUID, error) {
+		var row sqlcdb.Issue
+		p, err := m.project(ctx, input.ProjectID, false)
+		if err != nil {
+			return row, p, p.ID, err
+		}
+		typeKey := "task"
+		if input.TypeKey != nil {
+			typeKey = *input.TypeKey
+		}
+		status, err := m.status(ctx, p.ID, typeKey)
+		if err != nil {
+			return row, p, p.ID, err
+		}
+		fields := sqlcdb.Issue{Priority: "none", Description: []byte(`{"type":"doc","schemaVersion":1,"content":[]}`)}
+		if err := applyIssueChanges(&fields, input.Changes); err != nil {
+			return row, p, p.ID, err
+		}
+		number, err := m.q.AllocateIssueNumber(ctx, sqlcdb.AllocateIssueNumberParams{OrgID: org, ProjectID: p.ID})
+		if err != nil {
+			return row, p, p.ID, err
+		}
+		row, err = m.q.CreateIssue(ctx, sqlcdb.CreateIssueParams{OrgID: org, ProjectID: p.ID, Number: number, Title: fields.Title,
+			TypeKey: typeKey, Status: status, Priority: fields.Priority, Description: fields.Description,
+			StartDate: fields.StartDate, DueDate: fields.DueDate, CreatorID: &actor})
+		if err != nil {
+			return row, p, p.ID, err
+		}
+		if err := m.alias(ctx, p, row.Number, row.ID); err != nil {
+			return row, p, p.ID, err
+		}
+		return row, p, p.ID, m.replaceReferences(ctx, row.ID, p.ID, input.Changes.IssueReferences)
+	})
+}
+
+func (s *Service) UpdateIssue(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, changes IssueChanges) (Issue, error) {
+	return s.runIssueMutation(ctx, actor, org, meta, "issue.updated", "", nil, func(m issueMutation) (sqlcdb.Issue, Project, uuid.UUID, error) {
+		row, p, err := m.issue(ctx, id, tag, false)
+		if err != nil {
+			return row, p, p.ID, err
+		}
+		if err := m.validateStatus(ctx, row, p.ID); err != nil {
+			return row, p, p.ID, err
+		}
+		if changes.Title == nil && changes.Priority == nil && changes.Description == nil && changes.StartDate == nil &&
+			changes.DueDate == nil && changes.AssigneeIDs == nil && changes.LabelIDs == nil {
+			return row, p, p.ID, IssueFieldError{Field: "body", Code: "empty_patch"}
+		}
+		if err := applyIssueChanges(&row, changes); err != nil {
+			return row, p, p.ID, err
+		}
+		if err := m.replaceReferences(ctx, id, p.ID, changes.IssueReferences); err != nil {
+			return row, p, p.ID, err
+		}
+		row, err = m.q.UpdateIssue(ctx, sqlcdb.UpdateIssueParams{OrgID: org, ID: id, Title: row.Title, Priority: row.Priority,
+			Description: row.Description, StartDate: row.StartDate, DueDate: row.DueDate})
+		return row, p, p.ID, err
+	})
+}
+
+func (s *Service) MoveIssue(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, key string, input IssueMove) (Issue, error) {
+	request := struct {
+		ID  uuid.UUID
+		Tag *string
+		IssueMove
+	}{id, tag, input}
+	return s.runIssueMutation(ctx, actor, org, meta, "issue.moved", key, request, func(m issueMutation) (sqlcdb.Issue, Project, uuid.UUID, error) {
+		row, source, err := m.issue(ctx, id, tag, false)
+		if err != nil {
+			return row, source, source.ID, err
+		}
+		target, err := m.project(ctx, input.ProjectID, false)
+		if err != nil {
+			return row, target, source.ID, err
+		}
+		if source.ID == target.ID {
+			return row, target, source.ID, ErrIssueState
+		}
+		if err := m.validateStatus(ctx, row, target.ID); err != nil {
+			return row, target, source.ID, err
+		}
+		if err := m.validateMoveReferences(ctx, row, target.ID, input.IssueReferences); err != nil {
+			return row, target, source.ID, err
+		}
+		number, err := m.q.AllocateIssueNumber(ctx, sqlcdb.AllocateIssueNumberParams{OrgID: org, ProjectID: target.ID})
+		if err != nil {
+			return row, target, source.ID, err
+		}
+		row, err = m.q.MoveIssue(ctx, sqlcdb.MoveIssueParams{OrgID: org, ID: id, ProjectID: target.ID, Number: number, Status: row.Status})
+		if err != nil {
+			return row, target, source.ID, err
+		}
+		return row, target, source.ID, m.alias(ctx, target, row.Number, id)
+	})
+}
+
+func (s *Service) SetIssueTrashed(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, key string, trashed bool) (Issue, error) {
+	request := struct {
+		ID  uuid.UUID
+		Tag *string
+	}{id, tag}
+	action := "issue.restored"
+	if trashed {
+		action = "issue.trashed"
+	}
+	return s.runIssueMutation(ctx, actor, org, meta, action, key, request, func(m issueMutation) (sqlcdb.Issue, Project, uuid.UUID, error) {
+		row, p, err := m.issue(ctx, id, tag, true)
+		if err != nil {
+			return row, p, p.ID, err
+		}
+		if (row.DeletedAt != nil) == trashed {
+			return row, p, p.ID, ErrIssueState
+		}
+		if err := m.validateStatus(ctx, row, p.ID); err != nil {
+			return row, p, p.ID, err
+		}
+		row, err = m.q.SetIssueTrashed(ctx, sqlcdb.SetIssueTrashedParams{OrgID: org, ID: id, Trashed: trashed})
+		return row, p, p.ID, err
+	})
+}
+
+// Retries are evaluated under the same organization lock and never allocate a
+// second number or emit another event. Receipts contain no issue content.
+func (s *Service) runIssueMutation(ctx context.Context, actor, org uuid.UUID, meta AuditMeta, action, key string, request any,
+	change func(issueMutation) (sqlcdb.Issue, Project, uuid.UUID, error),
+) (Issue, error) {
+	var digest [32]byte
+	if request != nil {
+		if !requestKeyPattern.MatchString(key) {
+			return Issue{}, IssueFieldError{Field: "Idempotency-Key", Code: "invalid_idempotency_key"}
+		}
+		encoded, err := json.Marshal(request)
+		if err != nil {
+			return Issue{}, err
+		}
+		digest = sha256.Sum256(encoded)
+	}
+
+	var result Issue
+	err := s.inOrganization(ctx, actor, org, true, getOrganization, func(q *tenantTx, current Organization) error {
+		m := issueMutation{q: q, actor: actor, org: org, policy: current.policy()}
+		if request != nil {
+			receipt, err := q.FindIssueMutationReceipt(ctx, sqlcdb.FindIssueMutationReceiptParams{OrgID: org, ActorID: actor, Operation: action, RequestKey: key})
+			switch {
+			case err == nil:
+				result, err = m.replay(ctx, receipt, digest)
+				return err
+			case !errors.Is(err, pgx.ErrNoRows):
+				return err
+			}
+		}
+		row, project, source, err := change(m)
+		if err != nil {
+			return err
+		}
+		if request != nil {
+			if err := q.SaveIssueMutationReceipt(ctx, sqlcdb.SaveIssueMutationReceiptParams{OrgID: org, ActorID: actor,
+				Operation: action, RequestKey: key, RequestDigest: digest[:], SourceProjectID: source, IssueID: row.ID, Version: row.Version}); err != nil {
+				return err
+			}
+		}
+		if err := record(ctx, q, actor, meta, org, action, "issue", row.ID, row.Version); err != nil {
+			return err
+		}
+		result, err = loadIssue(ctx, q, row, project.Key)
+		return err
+	})
+	return result, err
+}
+
+func (m issueMutation) replay(ctx context.Context, receipt sqlcdb.IssueMutationReceipt, digest [32]byte) (Issue, error) {
+	if _, err := m.project(ctx, receipt.SourceProjectID, true); err != nil {
+		return Issue{}, err
+	}
+	row, err := m.q.GetIssue(ctx, sqlcdb.GetIssueParams{OrgID: m.org, ID: receipt.IssueID})
+	if err != nil {
+		return Issue{}, missingIssue(err)
+	}
+	target, err := m.project(ctx, row.ProjectID, true)
+	if err != nil {
+		return Issue{}, err
+	}
+	if row.Version != receipt.Version || !bytes.Equal(digest[:], receipt.RequestDigest) {
+		return Issue{}, ErrIssueIdempotency
+	}
+	return loadIssue(ctx, m.q, row, target.Key)
+}
