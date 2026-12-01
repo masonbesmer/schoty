@@ -153,7 +153,7 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
       action.run(() => apply(input));
     }}>
       <fieldset disabled={action.busy}>
-        <label className="field"><span>Field name</span><input name="name" defaultValue={field?.definition.name} required maxLength={100} autoFocus /></label>
+        <label className="field"><span>Field name</span><input name="name" defaultValue={field?.definition.name} required maxLength={100} data-autofocus /></label>
         <label className="field"><span>Kind</span><select value={kind} onChange={(event) => { setKind(event.target.value as FieldKind); }}>
           {fieldKinds.map((item) => <option key={item.kind} value={item.kind}>{item.label}</option>)}
         </select></label>

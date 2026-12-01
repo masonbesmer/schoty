@@ -89,6 +89,7 @@ test("admin configuration changes the board and is denied to members", async ({ 
   const detail = page.getByRole("complementary", { name: new RegExp(key, "u") });
   await detail.getByLabel("Estimate").fill("5");
   await detail.getByRole("button", { name: "Save changes" }).click();
+  await expect(detail.getByRole("button", { name: "Save changes" })).toBeDisabled();
   await page.reload();
   await expect(detail.getByLabel("Estimate")).toHaveValue("5");
 

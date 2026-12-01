@@ -68,7 +68,7 @@ function CreateIssue({ project, onClose }: { project: Project; onClose: () => vo
       });
     }}>
       <fieldset disabled={action.busy}>
-        <label className="field"><span>Title</span><input name="title" required maxLength={500} autoFocus /></label>
+        <label className="field"><span>Title</span><input name="title" required maxLength={500} data-autofocus /></label>
         <div className="row">
           <label className="field"><span>Type</span><select value={config?.type.key ?? ""} onChange={(event) => { setTypeKey(event.target.value); setFields({}); }}>
             {(types ?? []).map((item) => <option key={item.type.key} value={item.type.key}>{item.type.settings.name}</option>)}

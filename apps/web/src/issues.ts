@@ -1,7 +1,7 @@
 import type { components, Issue, RichTextDoc } from "@atlas/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext } from "react";
-import { api, data } from "./api.ts";
+import { api, data, pages } from "./api.ts";
 
 export type Project = components["schemas"]["Project"];
 export type SavedView = components["schemas"]["SavedView"];
@@ -76,4 +76,16 @@ type TextNode = { text?: string | undefined; content?: TextNode[] | undefined };
 export function docText(doc: RichTextDoc): string {
   const walk = (node: TextNode): string => (node.text ?? "") + (node.content ?? []).map(walk).join("");
   return (doc.content as TextNode[]).map(walk).join("\n");
+}
+
+/** Saved views the caller can read, shared by the sidebar and the command palette. */
+export function useViews() {
+  const { org } = useScope();
+  const key = useKey();
+  return useQuery({
+    queryKey: key("views"),
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/views", {
+      params: { path: { org }, query: cursor ? { cursor } : {} }, signal,
+    }))),
+  });
 }

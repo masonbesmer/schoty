@@ -1,13 +1,13 @@
 # Implementation status
 
-P3-4 adds real-time events and presence on top of the P3-3 web administration. G1 passed on the product checkpoint, including physical Duo sign-in over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub integration evidence. See `docs/HANDOFF.md` for P3-5.
+P3-5 completes Phase 3. G3 (web MVP) passed locally. G1 passed on the product checkpoint, including physical Duo sign-in over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub integration evidence. See `docs/HANDOFF.md` for Phase 4.
 
 | Gate | State | Evidence |
 |---|---|---|
 | G0 compatibility | Blocked (partial pass) | See "Gate G0 evaluation" |
 | G1 infrastructure and identity | Passed | Fresh setup, invitation, isolation, generated API, and LAN-only operation verified. Physical Duo password and passkey sign-in passed. See `docs/evidence/g1/`. |
 | G2 issue domain | Passed locally | PostgreSQL integration covers the issue lifecycle, typed fields, hierarchy, workflows, collaboration, and authorized search, listing, and saved views across private projects. |
-| G3 web | In progress | P3-1 board API and P3-2 web screens pass. The browser journey covers create, move, edit, search, trash, and restore. The admin journey shows configuration changes reaching the board and a member being denied. Two browsers converge in real time, and revoked users stop receiving data. UX polish remains (P3-5). |
+| G3 web | Passed locally | Browser journeys on a real database cover create, move, edit, search, and restore; administration with a custom workflow configured without SQL reaching the board; two browsers converging in real time with revocation; and zero axe WCAG 2.2 AA violations on core screens in both themes. Open: manual screen-reader pass and visual regression baselines (ADR 0024). |
 | G4 native iOS | Not started | — |
 | G5 MVP | Not started | — |
 
@@ -316,3 +316,12 @@ API-level identity is complete: guarded setup, passwords, invites, admin reset, 
 - `make check-generated lint test-unit test-contract test-integration` exited 0 with changes staged: 155 integration tests passed and none failed. `make test-e2e` exited 0 with 9 of 9 tests passing. `make compose-smoke` exited 0. No OpenAPI or Swift changes were made, so `make test-ios` was not rerun.
 - Not covered: iOS stream client (P4-4), LAN latency measurement for M20, multi-process wake-ups (heartbeat fallback only), and organization role refresh in the web client without a reload.
 - P3-5 is next for responsive styling and accessibility.
+
+### P3-5 — web UX and accessibility (2026-12-01, Claude Code)
+
+- Added light, dark, and system themes on shared tokens, stored per device with an early apply. The root font is now `100%` instead of `16px`, so browser text size applies. The navigation and issue panel have resizable splitters (pointer and keyboard, with `aria-valuenow`, saved per device). On narrow screens a Menu button shows the navigation. A Ctrl/Cmd+K command palette covers projects, trash, boards, settings, themes, account, and search. Dialogs now focus their marked field after `showModal`. Previously the close button took focus. See [ADR 0024](adr/0024-web-ux-accessibility.md).
+- Dependency: `@axe-core/playwright` 4.14.0 (dev, exact pin, released 2026-10-15).
+- `e2e/ux.spec.ts` (runs after realtime, before totp) found zero axe violations for the WCAG 2.0/2.1/2.2 A and AA tags on the login page, and on the project list, board, issue panel, and workflow settings in light and dark themes, plus a board at 390 px. It also covers theme persistence and reset, the mobile menu opening and closing after navigation, and keyboard-only use: the palette opening, filtering, and choosing with arrows and Enter, Tab to a card, Alt+ArrowRight announced as `Moved START-n to To do.`, and search from the palette. Splitter keyboard steps persist across a reload, and 200% text causes no horizontal scroll with the quick-add control in view. `e2e/issues.spec.ts` now opens the Menu at phone width. `e2e/admin.spec.ts` now waits for the save to finish before reloading; it previously passed only through timing.
+- `make check-generated lint test-unit test-contract test-integration` exited 0 with changes staged: 155 integration tests passed and none failed. `make test-e2e` exited 0 with 12 of 12 tests passing. No server, OpenAPI, or Swift changes, so neither `make test-ios` nor `make compose-smoke` was rerun. Palette and mobile-menu screenshots in dark mode were reviewed from a disposable instance and are not committed.
+- G3 evaluation: the usable web core, the real-time two-user scenario, and admin configuration of a custom workflow without SQL all have passing browser evidence, with no mock production paths. Still open, so not claimed: a manual VoiceOver/NVDA pass, visual regression baselines, assignee, label, and person pickers, organization role refresh without reload, and LAN latency measurement (M20).
+- Phase 4 (P4-1) is next.

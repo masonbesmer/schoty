@@ -1,6 +1,6 @@
 import type { components } from "@atlas/sdk";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import type { Me } from "./Auth.tsx";
 import { Board, NewBoard } from "./Board.tsx";
 import { IssueDetail } from "./IssueDetail.tsx";
@@ -8,9 +8,12 @@ import { ProjectIssues } from "./IssueList.tsx";
 import { SearchBox, SearchResults } from "./Search.tsx";
 import { Settings } from "./admin/Settings.tsx";
 import { RealtimeProvider, StreamIndicator, useStreamStatus } from "./realtime.tsx";
+import { CommandPalette, usePaletteShortcut } from "./CommandPalette.tsx";
+import { Resizer } from "./Resizer.tsx";
+import { applyTheme, usePreference, type Theme } from "./prefs.ts";
 import { APIError, api, check, data, message, pages } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
-import { ScopeContext, useKey, useScope, type Scope } from "./issues.ts";
+import { ScopeContext, useKey, useScope, useViews, type Scope } from "./issues.ts";
 import { href, navigate, useRoute } from "./route.ts";
 
 type Org = components["schemas"]["Organization"];
@@ -20,18 +23,12 @@ function Link({ to, current, children }: { to: Parameters<typeof href>[0]; curre
     onClick={(event) => { event.preventDefault(); navigate(to); }}>{children}</a>;
 }
 
-function Sidebar() {
+function Sidebar({ open }: { open: boolean }) {
   const { org, projects } = useScope();
   const route = useRoute();
-  const key = useKey();
   const [creating, setCreating] = useState(false);
-  const views = useQuery({
-    queryKey: key("views"),
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/views", {
-      params: { path: { org }, query: cursor ? { cursor } : {} }, signal,
-    }))),
-  });
-  return <aside className="project-index" aria-label="Workspace navigation">
+  const views = useViews();
+  return <aside className="project-index" id="workspace-nav" aria-label="Workspace navigation" data-open={open}>
     <nav aria-labelledby="nav-projects">
       <h2 id="nav-projects">Projects</h2>
       {projects.length === 0 && <p className="muted">No projects are available to this account.</p>}
@@ -65,6 +62,7 @@ function ViewPage({ id }: { id: string }) {
 }
 
 function Main({ org }: { org: Org }) {
+  const [detail, setDetail] = usePreference("detail-width", "480");
   const { projects } = useScope();
   const route = useRoute();
   const project = projects.find((item) => item.id === route.project);
@@ -80,16 +78,24 @@ function Main({ org }: { org: Org }) {
         <button className="project-card" onClick={() => { navigate({ org: org.id, project: item.id }); }}><code>{item.key}</code><strong>{item.name}</strong></button>
       </li>)}</ul>}
   </>;
-  return <div className={route.issue ? "content split" : "content"}>
+  return <div className={route.issue ? "content split" : "content"} style={{ "--detail": `${detail}px` } as CSSProperties}>
     <article className="workspace-main" id="main-content">
       <h1>{route.settings ? "Settings" : project?.name ?? org.name}</h1>
       {content}
     </article>
-    {route.issue && <IssueDetail key={route.issue} reference={route.issue} />}
+    {route.issue && <>
+      <Resizer label="Resize issue panel" value={Number(detail)} min={320} max={900} edge="end" onChange={(next) => { setDetail(String(next)); }} />
+      <IssueDetail key={route.issue} reference={route.issue} />
+    </>}
   </div>;
 }
 
-function WorkspaceContents({ user, org }: { user: Me; org: Org }) {
+type Layout = {
+  navOpen: boolean; palette: boolean; closePalette: () => void; setTheme: (theme: Theme) => void;
+  sidebar: number; setSidebar: (width: number) => void;
+};
+
+function WorkspaceContents({ user, org, layout }: { user: Me; org: Org; layout: Layout }) {
   // A query, so access changes reported by the event stream refetch the project list.
   const projects = useQuery({
     queryKey: ["atlas", user.id, org.id, "projects"],
@@ -115,8 +121,10 @@ function WorkspaceContents({ user, org }: { user: Me; org: Org }) {
   }
   const scope: Scope = { user: user.id, org: org.id, role: org.role, projects: projects.data };
   return <ScopeContext value={scope}>
-    <Sidebar />
+    <Sidebar open={layout.navOpen} />
+    <Resizer label="Resize navigation" value={layout.sidebar} min={176} max={480} edge="start" onChange={layout.setSidebar} />
     <Main org={org} />
+    {layout.palette && <CommandPalette onClose={layout.closePalette} setTheme={layout.setTheme} />}
   </ScopeContext>;
 }
 
@@ -128,6 +136,16 @@ export function Workspace({ user }: { user: Me }) {
   const action = useAction();
   const route = useRoute();
   const org = route.org ? orgs?.find((item) => item.id === route.org) : orgs?.[0];
+  const [theme, setTheme] = usePreference("theme", "system");
+  const [sidebar, setSidebar] = usePreference("sidebar-width", "240");
+  // The narrow-screen menu stays open only on the page where it was opened.
+  const here = href(route);
+  const [navOpenAt, setNavOpenAt] = useState<string>();
+  const navOpen = navOpenAt === here;
+  const [palette, setPalette] = useState(false);
+  const openPalette = useCallback(() => { setPalette(true); }, []);
+  usePaletteShortcut(openPalette);
+  useEffect(() => { applyTheme(theme); }, [theme]);
   useEffect(() => {
     const request = new AbortController();
     void pages(async (cursor) => data(await api.GET("/orgs", {
@@ -142,6 +160,8 @@ export function Workspace({ user }: { user: Me }) {
 
   const shell = <div className="shell">
     <header className="toolbar">
+      {org && <button className="quiet menu-toggle" aria-expanded={navOpen} aria-controls="workspace-nav"
+        onClick={() => { setNavOpenAt(navOpen ? undefined : here); }}>Menu</button>}
       <a className="brand" href="/"><span className="mark" aria-hidden="true">A</span>Atlas</a>
       {orgs && orgs.length > 0 && <label className="switcher"><span>Organization</span>
         <select value={org?.id ?? ""} onChange={(event) => { navigate({ org: event.target.value }); }}>
@@ -152,6 +172,12 @@ export function Workspace({ user }: { user: Me }) {
       {org && <ScopeContext value={{ user: user.id, org: org.id, role: org.role, projects: [] }}><SearchBox key={org.id} /></ScopeContext>}
       <nav aria-label="Account" className="toolbar-actions">
         {org && <StreamIndicator />}
+        {org && <button className="quiet" aria-keyshortcuts="Control+K Meta+K" onClick={openPalette}>Commands <kbd>{/Mac|iPhone|iPad/u.test(navigator.userAgent) ? "⌘K" : "Ctrl K"}</kbd></button>}
+        <label className="switcher theme"><span className="visually-hidden">Theme</span>
+          <select aria-label="Theme" value={theme} onChange={(event) => { setTheme(event.target.value); }}>
+            <option value="system">Match system</option><option value="light">Light</option><option value="dark">Dark</option>
+          </select>
+        </label>
         <a href="/account" title={user.email}>{user.displayName}</a>
         <button className="quiet" disabled={action.busy} onClick={() => void action.run(async () => {
           check(await api.POST("/auth/logout"));
@@ -161,8 +187,9 @@ export function Workspace({ user }: { user: Me }) {
       </nav>
     </header>
     <Alert>{action.error}</Alert>
-    <div className="workspace-layout">
-      {org ? <WorkspaceContents key={`${user.id}:${org.id}`} user={user} org={org} /> :
+    <div className="workspace-layout" style={{ "--sidebar": `${sidebar}px` } as CSSProperties}>
+      {org ? <WorkspaceContents key={`${user.id}:${org.id}`} user={user} org={org}
+        layout={{ navOpen, palette, closePalette: () => { setPalette(false); }, setTheme, sidebar: Number(sidebar), setSidebar: (next) => { setSidebar(String(next)); } }} /> :
         <article className="workspace-main" id="main-content">
           <h1>Workspace</h1>
           <Alert>{error}</Alert>

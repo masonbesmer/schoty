@@ -1,4 +1,4 @@
-# Agent handoff — P3-4 real-time events and presence (2026-12-01)
+# Agent handoff — P3-5 web UX and accessibility, G3 (2026-12-01)
 
 You are picking up the Atlas build as lead implementation agent. This file tells you where things stand, how to verify it, how the code is organised, and exactly what to do next. It does not replace the spec: `AGENTS.md` and `docs/00`–`12` are authoritative, `docs/STATUS.md` is the evidence ledger, `docs/adr/` records every decision taken so far.
 
@@ -6,13 +6,13 @@ You are picking up the Atlas build as lead implementation agent. This file tells
 1. `AGENTS.md` — operating rules (no fabricated results, no push/sign/publish without operator authorization, ADR for security/schema/contract changes).
 2. This file.
 3. `docs/STATUS.md` — task log with commands and outcomes; G0 evaluation table.
-4. `docs/adr/0001`–`0023` — project decisions and compatibility pins.
+4. `docs/adr/0001`–`0024` — project decisions and compatibility pins.
 5. `docs/10-implementation.md` (Phase 3) and `docs/11-acceptance.md` (M01–M20).
-6. For P3-5, read `docs/06-web-design.md` (accessibility, theming, layout) and acceptance M18 in `docs/11-acceptance.md`.
+6. For Phase 4, read `docs/07-ios.md`, ADRs 0003, 0005, 0007, 0013, and 0023, and acceptance M14 and M15.
 
 ## 2. Where things stand
-- `main` holds all completed work through P3-4. Each task gets its own branch from `main` (for example `p3-4-realtime`) and is merged back into `main` locally when its gates pass. The private GitHub repository is `masonbesmer/atlas`.
-- Phases done: Phase 0 proofs (with blockers below), **Phase 1** infrastructure and identity, and **Phase 2** issue domain. Phase 3 has started with the P3-1 board API.
+- `main` holds all completed work through P3-5. Each task gets its own branch from `main` (for example `p3-4-realtime`) and is merged back into `main` locally when its gates pass. The private GitHub repository is `masonbesmer/atlas`.
+- Phases done: Phase 0 proofs (with blockers below), **Phase 1** infrastructure and identity, **Phase 2** issue domain, and **Phase 3** web MVP (G3 passed locally).
 - G0 is blocked on a real OIDC provider and live GitHub integration evidence. G1 passed with product password and passkey sign-in on the physical Duo over trusted LAN HTTPS. G2 passed the local PostgreSQL issue and authorization tests. See `docs/STATUS.md` and `docs/evidence/g1/README.md`.
 
 | Area | State | Evidence |
@@ -31,6 +31,7 @@ You are picking up the Atlas build as lead implementation agent. This file tells
 | Web UI | Auth, security settings, workspace shell, project lists, boards with drag/drop and keyboard moves, search, issue detail, create, trash and restore, Settings (access, types/fields, workflows, board columns, view sharing) | P1-5, ADRs 0021–0022, STATUS P3-2/P3-3 |
 | iOS sign-in against product server | PKCE, Keychain, refresh, bearer access, and server/account switching | P1-5 |
 | Authorized search, issue listing, and saved views | Search over readable projects, typed filters and sorting, and personal or shared views | ADR 0019, STATUS P2-6 |
+| Web UX and accessibility | Themes, resizable panes, mobile menu, command palette, axe WCAG AA checks, keyboard and 200% text tests | ADR 0024, STATUS P3-5 |
 | Real-time events and presence | WebSocket `/api/v1/events`, sealed resume cursors, access-change resync, revocation, issue presence, web stream client | ADR 0023, STATUS P3-4 |
 | Board columns, ranks, and moves | Status columns per view, multi-project mappings with defaults, per-column ranks, atomic transition and rank moves, publication remapping | ADR 0020, STATUS P3-1 |
 
@@ -132,7 +133,12 @@ Settings (`apps/web/src/admin/`) covers members and invitations (with the recent
 ### P3-4 checkpoint
 `internal/realtime` serves `GET /api/v1/events`: cookie handshakes need the exact instance Origin, cursors are AES-GCM sealed per process and bound to user/session/org, `Delivery.Head` plus a client refetch gives a race-free snapshot, staging wakes subscribers in-process, heartbeats re-verify the session, access-fingerprint changes send `resync_required`, and denials send `permission_revoked` with close 4403. Presence is in memory with a 60-second TTL and a read check per announcement. The web stream client (`apps/web/src/realtime.tsx`) reconnects with jittered backoff, deduplicates, ignores stale versions, invalidates targeted queries, resets the cache on access change, and keeps edited drafts when remote versions arrive. See [ADR 0023](adr/0023-realtime-event-stream.md). The iOS client (P4-4) must implement the same protocol with the bearer header.
 
-Continue with P3-5: responsive styling, accessibility, dark/light, resizable sidebar and detail, command palette, keyboard and contrast checks (M18). Other open UI gaps: assignee and label pickers, person-field picker (needs a scoped user lookup), visual regression baselines, and organization role refresh without reload.
+### P3-5 checkpoint (G3)
+Themes (system/light/dark, stored per device), rem-based type at the browser's text size, resizable navigation and issue panel with keyboard splitters, a narrow-screen Menu, and a Ctrl/Cmd+K command palette. `e2e/ux.spec.ts` requires zero axe WCAG 2.2 AA violations on the login, project list, board, issue panel, and settings in both themes and on a phone, plus keyboard-only, splitter, and 200% text checks. See [ADR 0024](adr/0024-web-ux-accessibility.md). G3 passed locally; see STATUS.
+
+Open web gaps (track them, do not drop): manual screen-reader pass (VoiceOver/NVDA), pixel-diff visual regression baselines, assignee and label pickers, person-field picker (needs a scoped user lookup), organization role refresh without reload, LAN event latency measurement (M20).
+
+Continue with Phase 4, starting at P4-1: Swift API/session services, server switching, and native auth UX with multi-server and token-revocation tests. P4-4 must implement the ADR 0023 event protocol with the bearer header.
 
 ## 7. Open blockers and operator decisions
 | Item | Blocks | What is needed |

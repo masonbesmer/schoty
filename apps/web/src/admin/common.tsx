@@ -33,7 +33,7 @@ export function useAdminAction() {
     }}>
       <fieldset disabled={action.busy}>
         <p>This change needs a recent sign-in.</p>
-        <label className="field"><span>Password</span><input name="password" type="password" required autoComplete="current-password" autoFocus /></label>
+        <label className="field"><span>Password</span><input name="password" type="password" required autoComplete="current-password" data-autofocus /></label>
         <Alert>{action.error}</Alert>
         <button type="submit">Confirm and continue</button>
       </fieldset>

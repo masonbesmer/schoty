@@ -1,0 +1,83 @@
+import { useEffect, useId, useState, type KeyboardEvent } from "react";
+import { Dialog } from "./Dialog.tsx";
+import { isOrgAdmin, useScope, useViews } from "./issues.ts";
+import type { Theme } from "./prefs.ts";
+import { navigate } from "./route.ts";
+
+type Command = { id: string; group: string; label: string; run: () => void };
+
+/** Opens on Ctrl+K or Cmd+K anywhere in the workspace. */
+export function usePaletteShortcut(open: () => void) {
+  useEffect(() => {
+    const listener = (event: globalThis.KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        open();
+      }
+    };
+    window.addEventListener("keydown", listener);
+    return () => { window.removeEventListener("keydown", listener); };
+  }, [open]);
+}
+
+export function CommandPalette({ onClose, setTheme }: { onClose: () => void; setTheme: (theme: Theme) => void }) {
+  const { org, role, projects } = useScope();
+  const views = useViews();
+  const [text, setText] = useState("");
+  const [active, setActive] = useState(0);
+  const list = useId();
+  const go = (route: Parameters<typeof navigate>[0]) => () => { navigate(route); };
+  const query = text.trim();
+  const commands: Command[] = [
+    ...projects.map((p) => ({ id: `project:${p.id}`, group: "Projects", label: `${p.key} ${p.name}`, run: go({ org, project: p.id }) })),
+    ...(views.data ?? []).map((v) => ({ id: `view:${v.id}`, group: "Boards and views", label: v.name, run: go({ org, view: v.id }) })),
+    ...projects.map((p) => ({ id: `trash:${p.id}`, group: "Projects", label: `Trash in ${p.name}`, run: go({ org, project: p.id, trash: true }) })),
+    { id: "settings:projects", group: "Settings", label: "Settings: Projects", run: go({ org, settings: "projects" }) },
+    { id: "settings:teams", group: "Settings", label: "Settings: Teams", run: go({ org, settings: "teams" }) },
+    ...(isOrgAdmin(role) ? [
+      { id: "settings:members", group: "Settings", label: "Settings: Members", run: go({ org, settings: "members" }) },
+      { id: "settings:fields", group: "Settings", label: "Settings: Types and fields", run: go({ org, settings: "fields" }) },
+      { id: "settings:workflows", group: "Settings", label: "Settings: Workflows", run: go({ org, settings: "workflows" }) },
+    ] : []),
+    { id: "theme:light", group: "Appearance", label: "Theme: Light", run: () => { setTheme("light"); } },
+    { id: "theme:dark", group: "Appearance", label: "Theme: Dark", run: () => { setTheme("dark"); } },
+    { id: "theme:system", group: "Appearance", label: "Theme: Match system", run: () => { setTheme("system"); } },
+    { id: "account", group: "Account", label: "Account and security", run: () => { location.assign("/account"); } },
+  ];
+  const words = query.toLowerCase().split(/\s+/u).filter(Boolean);
+  // Matching commands come first; a full-text search is always the last choice.
+  const matches = [
+    ...commands.filter((c) => words.every((word) => c.label.toLowerCase().includes(word))).slice(0, 11),
+    ...(query ? [{ id: "search", group: "Search", label: `Search for “${query}”`, run: go({ org, q: query }) }] : []),
+  ];
+  const current = Math.min(active, matches.length - 1);
+
+  function run(command: Command | undefined) {
+    if (!command) return;
+    onClose();
+    command.run();
+  }
+  function keys(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "ArrowDown") { event.preventDefault(); setActive((current + 1) % Math.max(matches.length, 1)); }
+    else if (event.key === "ArrowUp") { event.preventDefault(); setActive((current - 1 + matches.length) % Math.max(matches.length, 1)); }
+    else if (event.key === "Enter") { event.preventDefault(); run(matches[current]); }
+  }
+
+  return <Dialog title="Commands" onClose={onClose}>
+    <div className="palette">
+      <label className="visually-hidden" htmlFor={`${list}-input`}>Type a command or search</label>
+      <input id={`${list}-input`} data-autofocus value={text} placeholder="Go to, search, or change settings…" role="combobox"
+        aria-expanded="true" aria-controls={list} aria-autocomplete="list"
+        aria-activedescendant={matches[current] ? `${list}-${String(current)}` : undefined}
+        onChange={(event) => { setText(event.target.value); setActive(0); }} onKeyDown={keys} />
+      <ul id={list} role="listbox" aria-label="Commands">
+        {matches.map((command, at) => <li key={command.id} id={`${list}-${String(at)}`} role="option" aria-selected={at === current}
+          onMouseDown={(event) => { event.preventDefault(); }} onClick={() => { run(command); }}>
+          <span className="muted">{command.group}</span> {command.label}
+        </li>)}
+        {matches.length === 0 && <li role="option" aria-selected={false} aria-disabled="true" className="muted">No matching commands</li>}
+      </ul>
+      <p className="instruction">Use the arrow keys to choose, Enter to run, Escape to close.</p>
+    </div>
+  </Dialog>;
+}

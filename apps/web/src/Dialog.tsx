@@ -7,6 +7,8 @@ export function Dialog({ title, children, onClose }: { title: string; children: 
     const dialog = ref.current;
     if (!dialog) return;
     dialog.showModal();
+    // showModal focuses the first control; prefer the field the dialog marks.
+    dialog.querySelector<HTMLElement>("[data-autofocus]")?.focus();
     return () => { dialog.close(); };
   }, []);
   return <dialog ref={ref} className="dialog" aria-labelledby="dialog-title" onCancel={(event) => { event.preventDefault(); onClose(); }}>

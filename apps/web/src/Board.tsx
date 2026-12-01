@@ -324,7 +324,7 @@ export function NewBoard({ onClose }: { onClose: () => void }) {
       });
     }}>
       <fieldset disabled={action.busy}>
-        <label className="field"><span>Board name</span><input name="name" required maxLength={200} autoFocus /></label>
+        <label className="field"><span>Board name</span><input name="name" required maxLength={200} data-autofocus /></label>
         <label className="field"><span>Project</span><select name="project">
           {projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select></label>
