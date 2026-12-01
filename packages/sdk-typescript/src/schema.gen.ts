@@ -2405,6 +2405,8 @@ export interface components {
         };
         ProjectIssueType: {
             workflow?: components["schemas"]["WorkflowBinding"];
+            /** @description Statuses of the bound workflow, in definition order. Returned by project issue-type listings. */
+            statuses?: components["schemas"]["WorkflowStatus"][];
             type: components["schemas"]["IssueTypeDefinition"];
             active: boolean;
             fields: components["schemas"]["FieldBindingInput"][];

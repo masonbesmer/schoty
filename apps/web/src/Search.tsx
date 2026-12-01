@@ -1,0 +1,86 @@
+import type { components } from "@atlas/sdk";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useId, useState } from "react";
+import { api, data, message } from "./api.ts";
+import { Alert } from "./forms.tsx";
+import { useKey, useScope } from "./issues.ts";
+import { navigate, useRoute } from "./route.ts";
+
+type Result = components["schemas"]["SearchResult"];
+const groups: { kind: Result["kind"]; title: string }[] = [
+  { kind: "issue", title: "Issues" }, { kind: "project", title: "Projects" }, { kind: "label", title: "Labels" }, { kind: "user", title: "People" },
+];
+
+function useSearch(text: string, limit: number) {
+  const { org } = useScope();
+  const key = useKey();
+  const q = text.trim();
+  return useQuery({
+    queryKey: key("search", q, limit),
+    enabled: q.length > 0 && q.length <= 200,
+    staleTime: 10_000,
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/search", { params: { path: { org }, query: { q, limit } }, signal })),
+  });
+}
+
+function open(org: string, result: Result) {
+  if (result.kind === "issue" && result.key) navigate({ org, project: result.projectId, issue: result.key });
+  else if (result.kind === "project") navigate({ org, project: result.id });
+}
+
+/** Toolbar search with live suggestions. Enter opens the full grouped results. */
+export function SearchBox() {
+  const { org } = useScope();
+  const route = useRoute();
+  const [text, setText] = useState(route.q ?? "");
+  const [debounced, setDebounced] = useState(text);
+  const [focused, setFocused] = useState(false);
+  const list = useId();
+  useEffect(() => {
+    const timer = setTimeout(() => { setDebounced(text); }, 200);
+    return () => { clearTimeout(timer); };
+  }, [text]);
+  const suggestions = useSearch(debounced, 8);
+  const items = focused && text.trim() ? suggestions.data?.items ?? [] : [];
+  return <form role="search" className="search" onSubmit={(event) => {
+    event.preventDefault();
+    if (text.trim()) { setFocused(false); navigate({ org, q: text.trim() }); }
+  }}>
+    <label className="visually-hidden" htmlFor={`${list}-input`}>Search</label>
+    <input id={`${list}-input`} type="search" placeholder="Search issues, projects, people" value={text} maxLength={200}
+      role="combobox" aria-expanded={items.length > 0} aria-controls={list} aria-autocomplete="list"
+      onChange={(event) => { setText(event.target.value); }} onFocus={() => { setFocused(true); }}
+      onBlur={() => { setTimeout(() => { setFocused(false); }, 150); }} />
+    {items.length > 0 && <ul id={list} role="listbox" className="suggestions" aria-label="Suggestions">
+      {items.map((item) => <li key={`${item.kind}:${item.id}`} role="option" aria-selected={false}>
+        <button type="button" className="quiet" onMouseDown={(event) => { event.preventDefault(); }}
+          onClick={() => { setFocused(false); open(org, item); }}>
+          <span className="muted">{item.kind}</span> {item.key && <code>{item.key}</code>} {item.name}
+        </button>
+      </li>)}
+    </ul>}
+  </form>;
+}
+
+export function SearchResults({ q }: { q: string }) {
+  const { org } = useScope();
+  const results = useSearch(q, 50);
+  return <section aria-labelledby="search-title">
+    <h2 id="search-title">Results for “{q}”</h2>
+    {results.error && <Alert>{message(results.error)}</Alert>}
+    {results.isPending && <p role="status">Searching…</p>}
+    {results.data && results.data.items.length === 0 && <p>No matches you can access.</p>}
+    {results.data && groups.map(({ kind, title }) => {
+      const items = results.data.items.filter((item) => item.kind === kind);
+      return items.length > 0 && <section key={kind} aria-label={title} className="result-group">
+        <h3>{title}</h3>
+        <ul className="records">{items.map((item) => <li key={item.id}>
+          {kind === "issue" || kind === "project"
+            ? <button className="quiet link" onClick={() => { open(org, item); }}>{item.key && <code>{item.key}</code>} {item.name}</button>
+            : <span>{item.name}</span>}
+          {item.snippet && <p className="muted">{item.snippet}</p>}
+        </li>)}</ul>
+      </section>;
+    })}
+  </section>;
+}

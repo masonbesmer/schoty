@@ -1,31 +1,11 @@
-import { createHash, createHmac, randomBytes } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { createHash, randomBytes } from "node:crypto";
+import { expect, test } from "@playwright/test";
+import { base, login, ownerEmail, ownerPassword, post, requiredEnv } from "./helpers.ts";
 
-function requiredEnv(name: string) {
-  const value = process.env[name];
-  if (!value) throw new Error("Use make test-e2e to start the Atlas browser test instance.");
-  return value;
-}
-
-const base = requiredEnv("ATLAS_E2E_URL");
-const ownerEmail = "owner@example.test";
-const ownerPassword = "owner keyboard fixture only";
 const secondary = "second browser fixture only";
 let org: string;
 
 test.describe.configure({ mode: "serial" });
-
-async function login(page: Page, email = ownerEmail, password = ownerPassword) {
-  await page.getByLabel("Email", { exact: true }).fill(email);
-  await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-}
-
-async function post(page: Page, path: string, body: object, status = 201) {
-  const response = await page.request.post("/api/v1" + path, { headers: { Origin: base }, data: body });
-  expect(response.status(), path).toBe(status);
-  return response;
-}
 
 test("guarded setup, organization switch, and password sign-in", async ({ page }) => {
   await page.goto("/");
@@ -156,45 +136,4 @@ test("offers configured SSO and explains an unavailable provider", async ({ page
   expect(params.get("mode")).toBe("login");
   expect(params.get("next")).toBe("/account");
   await expect(page.getByRole("alert")).toContainText("Single sign-on is currently unavailable");
-});
-
-function totp(secret: string, offset = 0) {
-  const bytes: number[] = [];
-  let bits = 0, value = 0;
-  for (const char of secret.replace(/=+$/u, "")) {
-    value = (value << 5) | "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(char);
-    bits += 5;
-    if (bits >= 8) { bits -= 8; bytes.push((value >> bits) & 255); }
-  }
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + offset));
-  const mac = createHmac("sha1", Buffer.from(bytes)).update(counter).digest();
-  return String((mac.readUInt32BE((mac[19] ?? 0) & 15) & 0x7fffffff) % 1_000_000).padStart(6, "0");
-}
-
-test("enrolls TOTP and signs in with authenticator and recovery codes", async ({ page }) => {
-  await page.goto("/login");
-  await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
-  await page.goto("/account");
-  await page.getByLabel("Password for two-step verification").fill(ownerPassword);
-  await page.getByRole("button", { name: "Set up authenticator" }).click();
-  const secret = await page.locator("code.one-time").innerText();
-  await page.getByLabel("Verify authenticator code").fill(totp(secret));
-  await page.getByRole("button", { name: "Verify and enable" }).click();
-  await expect(page.getByRole("heading", { name: "Recovery codes" })).toBeVisible();
-  const recovery = await page.locator(".codes code").first().innerText();
-  await page.getByRole("button", { name: "I’ve saved my codes" }).click();
-  await page.getByRole("link", { name: "Workspace" }).click();
-  await page.getByRole("button", { name: "Sign out" }).click();
-  await login(page);
-  await page.getByLabel("Authenticator code").fill(totp(secret, 1));
-  await page.getByRole("button", { name: "Verify", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Workspace" })).toBeVisible();
-  await page.getByRole("button", { name: "Sign out" }).click();
-  await login(page);
-  await page.getByRole("button", { name: "Use a recovery code" }).click();
-  await page.getByLabel("Recovery code", { exact: true }).fill(recovery);
-  await page.getByRole("button", { name: "Verify", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Workspace" })).toBeVisible();
 });

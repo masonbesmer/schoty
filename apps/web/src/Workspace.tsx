@@ -1,69 +1,126 @@
 import type { components } from "@atlas/sdk";
-import { useEffect, useState } from "react";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Me } from "./Auth.tsx";
-import { api, check, data, message, pages } from "./api.ts";
+import { Board, NewBoard } from "./Board.tsx";
+import { IssueDetail } from "./IssueDetail.tsx";
+import { ProjectIssues } from "./IssueList.tsx";
+import { SearchBox, SearchResults } from "./Search.tsx";
+import { APIError, api, check, data, message, pages } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
+import { ScopeContext, useKey, useScope, type Project, type Scope } from "./issues.ts";
+import { href, navigate, useRoute } from "./route.ts";
 
 type Org = components["schemas"]["Organization"];
-type Project = components["schemas"]["Project"];
-type Team = components["schemas"]["Team"];
 
-function WorkspaceContents({ org }: { org: Org }) {
-  const [view, setView] = useState<{ teams: Team[]; projects: Project[] }>();
+function Link({ to, current, children }: { to: Parameters<typeof href>[0]; current: boolean; children: ReactNode }) {
+  return <a className="nav-link" href={href(to)} aria-current={current ? "page" : undefined}
+    onClick={(event) => { event.preventDefault(); navigate(to); }}>{children}</a>;
+}
+
+function Sidebar() {
+  const { org, projects } = useScope();
+  const route = useRoute();
+  const key = useKey();
+  const [creating, setCreating] = useState(false);
+  const views = useQuery({
+    queryKey: key("views"),
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/views", {
+      params: { path: { org }, query: cursor ? { cursor } : {} }, signal,
+    }))),
+  });
+  return <aside className="project-index" aria-label="Workspace navigation">
+    <nav aria-labelledby="nav-projects">
+      <h2 id="nav-projects">Projects</h2>
+      {projects.length === 0 && <p className="muted">No projects are available to this account.</p>}
+      {projects.map((item) => <Link key={item.id} to={{ org, project: item.id }} current={route.project === item.id && !route.view && !route.q}>
+        <span className="project-key">{item.key}</span><span>{item.name}</span>
+      </Link>)}
+    </nav>
+    <nav aria-labelledby="nav-boards">
+      <h2 id="nav-boards">Boards and views</h2>
+      {views.error && <Alert>{message(views.error)}</Alert>}
+      {views.data?.map((item) => <Link key={item.id} to={{ org, view: item.id }} current={route.view === item.id}>{item.name}</Link>)}
+      {projects.length > 0 && <button className="secondary" onClick={() => { setCreating(true); }}>New board</button>}
+    </nav>
+    {creating && <NewBoard onClose={() => { setCreating(false); }} />}
+  </aside>;
+}
+
+function ViewPage({ id }: { id: string }) {
+  const { org } = useScope();
+  const key = useKey();
+  const view = useQuery({
+    queryKey: key("view", id),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/views/{view}", { params: { path: { org, view: id } }, signal })),
+  });
+  if (view.error) return <Alert>{view.error instanceof APIError && view.error.status === 404 ? "This view is not available." : message(view.error)}</Alert>;
+  if (!view.data) return <p role="status">Loading view…</p>;
+  return <Board key={view.data.id} view={view.data} />;
+}
+
+function Main({ org }: { org: Org }) {
+  const { projects } = useScope();
+  const route = useRoute();
+  const project = projects.find((item) => item.id === route.project);
+  let content;
+  if (route.q) content = <SearchResults q={route.q} />;
+  else if (route.view) content = <ViewPage id={route.view} />;
+  else if (project) content = <ProjectIssues key={project.id} project={project} trash={Boolean(route.trash)} />;
+  else content = <>
+    <h2>Projects</h2>
+    {projects.length === 0 ? <p>No projects are available to this account.</p> :
+      <ul className="project-grid">{projects.map((item) => <li key={item.id}>
+        <button className="project-card" onClick={() => { navigate({ org: org.id, project: item.id }); }}><code>{item.key}</code><strong>{item.name}</strong></button>
+      </li>)}</ul>}
+  </>;
+  return <div className={route.issue ? "content split" : "content"}>
+    <article className="workspace-main" id="main-content">
+      <h1>{project?.name ?? org.name}</h1>
+      {content}
+    </article>
+    {route.issue && <IssueDetail key={route.issue} reference={route.issue} />}
+  </div>;
+}
+
+function WorkspaceContents({ user, org }: { user: Me; org: Org }) {
+  const [projects, setProjects] = useState<Project[]>();
   const [failure, setFailure] = useState("");
   const [reload, setReload] = useState(0);
-  const [selected, setSelected] = useState<string>();
   useEffect(() => {
     const request = new AbortController();
-    const params = (cursor?: string) => ({ path: { org: org.id }, query: cursor ? { cursor } : {} });
-    void Promise.all([
-      pages(async (cursor) => data(await api.GET("/orgs/{org}/teams", { params: params(cursor), signal: request.signal }))),
-      pages(async (cursor) => data(await api.GET("/orgs/{org}/projects", { params: params(cursor), signal: request.signal }))),
-    ]).then(([teams, projects]) => {
-      if (!request.signal.aborted) setView({ teams, projects });
+    void pages(async (cursor) => data(await api.GET("/orgs/{org}/projects", {
+      params: { path: { org: org.id }, query: cursor ? { cursor } : {} }, signal: request.signal,
+    }))).then((next) => {
+      if (!request.signal.aborted) setProjects(next);
     }, (error: unknown) => {
       if (!request.signal.aborted) setFailure(message(error));
     });
     return () => { request.abort(); };
   }, [org.id, reload]);
 
-  const project = view?.projects.find((p) => p.id === selected);
-  return <>
-    <aside className="project-index" aria-label="Project navigation">
-      <h2>Projects</h2>
-      {view?.projects.map((item) => <button key={item.id} type="button" className="project-link"
-        aria-current={selected === item.id ? "true" : undefined} onClick={() => { setSelected(item.id); }}>
-        <span className="project-key">{item.key}</span><span>{item.name}</span>
-      </button>)}
-    </aside>
-    <article className="workspace-main" id="main-content">
-      <h1>{project?.name ?? org.name}</h1>
-      {failure && <><Alert>{failure}</Alert><button onClick={() => { setFailure(""); setReload(reload + 1); }}>Retry</button></>}
-      {!failure && !view && <p role="status">Loading projects…</p>}
-      {view && project && <dl className="project-facts">
-        <div><dt>Project key</dt><dd><code>{project.key}</code></dd></div>
-        <div><dt>Visibility</dt><dd>{project.visibility === "private" ? "Private" : "Organization"}</dd></div>
-        {view.teams.some((team) => team.id === project.owningTeamId) &&
-          <div><dt>Owning team</dt><dd>{view.teams.find((team) => team.id === project.owningTeamId)?.name}</dd></div>}
-      </dl>}
-      {view && !project && <>
-        <h2>Projects</h2>
-        {view.projects.length === 0 ? <p>No projects are available to this account.</p> :
-          <ul className="project-grid">{view.projects.map((item) => <li key={item.id}>
-            <button className="project-card" onClick={() => { setSelected(item.id); }}><code>{item.key}</code><strong>{item.name}</strong></button>
-          </li>)}</ul>}
-      </>}
-    </article>
-  </>;
+  if (failure || !projects) {
+    return <article className="workspace-main" id="main-content">
+      <h1>{org.name}</h1>
+      {failure ? <><Alert>{failure}</Alert><button onClick={() => { setFailure(""); setReload(reload + 1); }}>Retry</button></> :
+        <p role="status">Loading projects…</p>}
+    </article>;
+  }
+  const scope: Scope = { user: user.id, org: org.id, projects };
+  return <ScopeContext value={scope}>
+    <Sidebar />
+    <Main org={org} />
+  </ScopeContext>;
 }
 
 export function Workspace({ user }: { user: Me }) {
+  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true } } }));
   const [orgs, setOrgs] = useState<Org[]>();
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const action = useAction();
-  const requested = new URLSearchParams(location.search).get("org");
-  const org = (requested ? orgs?.find((item) => item.id === requested) : orgs?.[0]);
+  const route = useRoute();
+  const org = route.org ? orgs?.find((item) => item.id === route.org) : orgs?.[0];
   useEffect(() => {
     const request = new AbortController();
     void pages(async (cursor) => data(await api.GET("/orgs", {
@@ -76,26 +133,28 @@ export function Workspace({ user }: { user: Me }) {
     return () => { request.abort(); };
   }, [reload]);
 
-  return <div className="shell">
+  return <QueryClientProvider client={client}><div className="shell">
     <header className="toolbar">
       <a className="brand" href="/"><span className="mark" aria-hidden="true">A</span>Atlas</a>
       {orgs && orgs.length > 0 && <label className="switcher"><span>Organization</span>
-        <select value={org?.id ?? ""} onChange={(event) => { location.assign("/?org=" + encodeURIComponent(event.target.value)); }}>
+        <select value={org?.id ?? ""} onChange={(event) => { navigate({ org: event.target.value }); }}>
           {!org && <option value="" disabled>Choose an organization</option>}
           {orgs.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
       </label>}
+      {org && <ScopeContext value={{ user: user.id, org: org.id, projects: [] }}><SearchBox key={org.id} /></ScopeContext>}
       <nav aria-label="Account" className="toolbar-actions">
         <a href="/account" title={user.email}>{user.displayName}</a>
         <button className="quiet" disabled={action.busy} onClick={() => void action.run(async () => {
           check(await api.POST("/auth/logout"));
+          client.clear();
           location.replace("/login");
         })}>Sign out</button>
       </nav>
     </header>
     <Alert>{action.error}</Alert>
     <div className="workspace-layout">
-      {org ? <WorkspaceContents key={`${user.id}:${org.id}`} org={org} /> :
+      {org ? <WorkspaceContents key={`${user.id}:${org.id}`} user={user} org={org} /> :
         <article className="workspace-main" id="main-content">
           <h1>Workspace</h1>
           <Alert>{error}</Alert>
@@ -105,5 +164,5 @@ export function Workspace({ user }: { user: Me }) {
               <p>This organization is unavailable. Choose another organization to continue.</p>}
         </article>}
     </div>
-  </div>;
+  </div></QueryClientProvider>;
 }

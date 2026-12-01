@@ -3880,6 +3880,10 @@ extension Components {
         public struct ProjectIssueType: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/ProjectIssueType/workflow`.
             public var workflow: Components.Schemas.WorkflowBinding?
+            /// Statuses of the bound workflow, in definition order. Returned by project issue-type listings.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ProjectIssueType/statuses`.
+            public var statuses: [Components.Schemas.WorkflowStatus]?
             /// - Remark: Generated from `#/components/schemas/ProjectIssueType/type`.
             public var _type: Components.Schemas.IssueTypeDefinition
             /// - Remark: Generated from `#/components/schemas/ProjectIssueType/active`.
@@ -3892,18 +3896,21 @@ extension Components {
             ///
             /// - Parameters:
             ///   - workflow:
+            ///   - statuses: Statuses of the bound workflow, in definition order. Returned by project issue-type listings.
             ///   - _type:
             ///   - active:
             ///   - fields:
             ///   - definitions:
             public init(
                 workflow: Components.Schemas.WorkflowBinding? = nil,
+                statuses: [Components.Schemas.WorkflowStatus]? = nil,
                 _type: Components.Schemas.IssueTypeDefinition,
                 active: Swift.Bool,
                 fields: [Components.Schemas.FieldBindingInput],
                 definitions: [Components.Schemas.FieldDefinition]
             ) {
                 self.workflow = workflow
+                self.statuses = statuses
                 self._type = _type
                 self.active = active
                 self.fields = fields
@@ -3911,6 +3918,7 @@ extension Components {
             }
             public enum CodingKeys: String, CodingKey {
                 case workflow
+                case statuses
                 case _type = "type"
                 case active
                 case fields

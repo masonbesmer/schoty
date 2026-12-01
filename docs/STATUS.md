@@ -1,13 +1,13 @@
 # Implementation status
 
-P3-1 board columns, ranks, and moves start Phase 3 on top of the completed Phase 2 issue domain. G1 passed on the product checkpoint, including physical Duo sign-in over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub integration evidence. See `docs/HANDOFF.md` for P3-2.
+P3-2 adds the web board, list, search, and issue screens on top of the P3-1 board API. G1 passed on the product checkpoint, including physical Duo sign-in over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub integration evidence. See `docs/HANDOFF.md` for P3-3.
 
 | Gate | State | Evidence |
 |---|---|---|
 | G0 compatibility | Blocked (partial pass) | See "Gate G0 evaluation" |
 | G1 infrastructure and identity | Passed | Fresh setup, invitation, isolation, generated API, and LAN-only operation verified. Physical Duo password and passkey sign-in passed. See `docs/evidence/g1/`. |
 | G2 issue domain | Passed locally | PostgreSQL integration covers the issue lifecycle, typed fields, hierarchy, workflows, collaboration, and authorized search, listing, and saved views across private projects. |
-| G3 web | In progress | P3-1 board API passed PostgreSQL integration tests. Web screens start in P3-2. |
+| G3 web | In progress | P3-1 board API and P3-2 web screens pass. The browser journey covers create, move, edit, search, trash, and restore. Admin, realtime, and UX polish remain (P3-3 to P3-5). |
 | G4 native iOS | Not started | — |
 | G5 MVP | Not started | — |
 
@@ -287,3 +287,13 @@ API-level identity is complete: guarded setup, passwords, invites, admin reset, 
 - `make compose-smoke` exited 0 (fresh install applied migration 00014). `make test-ios` exited 0 with the regenerated Swift SDK: project regeneration had no diff, the device build compiled, and the iPhone Duo simulator tests passed. `make test-e2e` and `make test-ios-product` were not rerun because no auth or web code changed.
 - Not covered: boards group only by status. Assignee, priority, project, label, and custom-field grouping from docs/05 have no API yet. Keyboard moves and drag/drop belong to the P3-2 UI. Rank rebalancing is still deferred per ADR 0004.
 - P3-2 is next for the web Kanban, list, search, and issue screens on this API.
+
+### P3-2 — web board, list, search, and issue screens (2026-12-01, Claude Code)
+
+- The web workspace adds project issue lists (sort, paging, quick add, full create), trash and restore, boards (status columns from a project's workflow, drag/drop, Alt+Arrow keys, a Move dialog, the transition-choice and blocker prompts, the unmapped group, and stale-board recovery), grouped search with live suggestions, and an issue panel. The panel has transitions, title, priority and dates, a Tiptap description, children, comments, and trash. A `412` keeps the draft and offers save-over or discard. See [ADR 0021](adr/0021-web-workspace-client.md).
+- Contract: `ProjectIssueType.statuses` exposes the bound workflow's statuses to project readers. `TestBoardColumnsMovesAndRanks` asserts that a project viewer receives them.
+- Dependencies: `@tanstack/react-query` 5.107.2 (exact pin, released 2026-11-17) and the workspace `@atlas/editor` package. The Dockerfile now copies `packages/editor` into the web build stage. Tiptap loads in a separate chunk: the main bundle is 318 kB (96 kB gzip) and the editor chunk is 476 kB.
+- Browser tests: the TOTP test moved to `e2e/totp.spec.ts`, and shared helpers moved to `e2e/helpers.ts`. Playwright projects run auth, then issues, then totp. `e2e/issues.spec.ts` covers quick create, board creation, drag to To do, Alt+ArrowRight to In progress, the Move dialog to Done, an edit with a concurrent API change (conflict shown, draft kept, saved over), search suggestions and results, trash, restore from trash, and the board at 390 px width without horizontal page overflow.
+- `make check-generated lint test-unit test-contract test-integration` exited 0 with changes staged: 151 passing integration tests, none failing. `make test-e2e` exited 0 with 7 of 7 tests passing. `make test-ios` exited 0. Screenshots of the list, board, and issue panel in light, dark, and mobile widths were reviewed manually from a disposable instance. They are not committed.
+- Not covered: the browser journey does not cover the transition-choice dialog. That needs a custom two-path workflow, and P3-1 API tests cover the server behavior. Assignee and label pickers, board column editing beyond generated status columns, saved-view sharing settings, resizable panes, the command palette, and visual regression baselines remain for P3-3 and P3-5.
+- P3-3 is next for admin screens.

@@ -75,6 +75,16 @@ func TestBoardColumnsMovesAndRanks(t *testing.T) {
 	publishWorkflow(t, owner, flow, `"1"`, "initial", nil)
 	bindWorkflow(t, owner, alpha, flow, 1)
 
+	types, _ := issueRequest(t, reader, 200, "GET", alpha+"/issue-types", nil, "", "")
+	var readable []any
+	for _, item := range types["items"].([]any) {
+		if entry := item.(map[string]any); entry["type"].(map[string]any)["key"] == "task" {
+			readable = entry["statuses"].([]any)
+		}
+	}
+	if len(readable) != 4 || readable[2].(map[string]any)["id"] != "review" {
+		t.Fatalf("project readers cannot see bound workflow statuses: %v", readable)
+	}
 	a1, a1Path := createGraphIssue(t, owner, org, alpha, "Alpha-one", nil)
 	a2, a2Path := createGraphIssue(t, owner, org, alpha, "Alpha-two", nil)
 	a3, _ := createGraphIssue(t, owner, org, alpha, "Alpha-three", nil)

@@ -4,11 +4,23 @@ export const api = createAtlasClient({ cache: "no-store" });
 
 export class APIError extends Error {
   readonly code: string | undefined;
+  readonly status: number;
+  readonly problem: Problem | undefined;
   constructor(response: Response, problem?: Problem) {
     super(problem?.detail ?? problem?.title ?? "The server could not complete the request.");
     this.code = problem?.code;
+    this.status = response.status;
+    this.problem = problem;
   }
 }
+
+/** Strong ETag for a resource version. */
+export const versionTag = (version: number) => `"${String(version)}"`;
+
+/** A fresh key per user action; the server deduplicates retries of the same action. */
+export const requestKey = () => crypto.randomUUID();
+
+export const problemCode = (error: unknown) => error instanceof APIError ? error.code : undefined;
 
 export function check(result: { response: Response; error?: Problem | undefined }) {
   if (!result.response.ok) throw new APIError(result.response, result.error);

@@ -1,0 +1,331 @@
+import type { components } from "@atlas/sdk";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { Dialog } from "./Dialog.tsx";
+import { APIError, api, data, message, problemCode, requestKey, versionTag } from "./api.ts";
+import { Alert, useAction, val } from "./forms.tsx";
+import { QuickCreate } from "./IssueList.tsx";
+import { priorityLabel, useKey, useProjectTypes, useRefresh, useScope, type Issue, type SavedView } from "./issues.ts";
+import { href, navigate, useRoute } from "./route.ts";
+
+type Columns = components["schemas"]["BoardColumns"];
+type Column = components["schemas"]["BoardColumn"];
+type Transition = components["schemas"]["AvailableTransition"];
+type Move = { issue: Issue; column: string; previousId?: string | undefined; nextId?: string | undefined };
+type Pending = Move & { transitions?: Transition[] | undefined; warning?: boolean | undefined; transitionId?: string | undefined };
+type CardPage = components["schemas"]["BoardCardPage"];
+
+const UNMAPPED = "unmapped";
+
+function useCards(view: string, column: string) {
+  const { org } = useScope();
+  const key = useKey();
+  return useInfiniteQuery({
+    queryKey: key("board", view, "cards", column),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page: CardPage) => page.nextCursor,
+    queryFn: async ({ pageParam, signal }): Promise<CardPage> => data(await api.GET("/orgs/{org}/views/{view}/cards", {
+      params: { path: { org, view }, query: { limit: 100, ...(column !== UNMAPPED && { column }), ...(pageParam && { cursor: pageParam }) } },
+      signal,
+    })),
+  });
+}
+
+/** Keeps the loaded card order of every column so keyboard moves can name neighbors. */
+type Order = Record<string, Issue[]>;
+
+function Card({ issue, column, columns, order, manual, onMove }: {
+  issue: Issue; column: string; columns: Column[]; order: Order; manual: boolean; onMove: (move: Move) => void;
+}) {
+  const { org } = useScope();
+  const route = useRoute();
+  const types = useProjectTypes(issue.projectId).data;
+  const status = types?.find((item) => item.type.key === issue.type)?.statuses?.find((item) => item.id === issue.status)?.name ?? issue.status;
+  const [choosing, setChoosing] = useState(false);
+  const siblings = order[column] ?? [];
+  const index = siblings.findIndex((item) => item.id === issue.id);
+  const columnIndex = columns.findIndex((item) => item.id === column);
+
+  function keyboard(event: KeyboardEvent) {
+    if (!event.altKey || column === UNMAPPED) return;
+    if (event.key === "ArrowUp" && manual && index > 0) {
+      onMove({ issue, column, nextId: siblings[index - 1]?.id, previousId: siblings[index - 2]?.id });
+    } else if (event.key === "ArrowDown" && manual && index >= 0 && index < siblings.length - 1) {
+      onMove({ issue, column, previousId: siblings[index + 1]?.id, nextId: siblings[index + 2]?.id });
+    } else if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && columnIndex >= 0) {
+      const target = columns[columnIndex + (event.key === "ArrowLeft" ? -1 : 1)];
+      if (target) onMove({ issue, column: target.id });
+    } else return;
+    event.preventDefault();
+  }
+
+  return <li className="card" draggable onDragStart={(event) => {
+    event.dataTransfer.setData("text/plain", issue.id);
+    event.dataTransfer.effectAllowed = "move";
+  }} data-issue={issue.id}>
+    <a href={href({ org, issue: issue.key })} onKeyDown={keyboard} aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown"
+      aria-describedby="board-help" onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: issue.key }); }}>
+      <span className="card-key">{issue.key}</span>
+      <span className="card-title">{issue.title}</span>
+    </a>
+    <span className="card-meta">
+      <span>{status}</span>
+      {issue.priority !== "none" && <span className={`priority priority-${issue.priority}`}>{priorityLabel[issue.priority]}</span>}
+      {issue.dueDate && <span>Due {issue.dueDate}</span>}
+    </span>
+    {column !== UNMAPPED && <button type="button" className="quiet card-move" aria-label={`Move ${issue.key}`} onClick={() => { setChoosing(true); }}>Move…</button>}
+    {choosing && <MoveDialog issue={issue} from={column} columns={columns} order={order} manual={manual}
+      onClose={() => { setChoosing(false); }} onMove={(move) => { setChoosing(false); onMove(move); }} />}
+  </li>;
+}
+
+/** Accessible alternative to dragging: choose a column and a position. */
+function MoveDialog({ issue, from, columns, order, manual, onClose, onMove }: {
+  issue: Issue; from: string; columns: Column[]; order: Order; manual: boolean; onClose: () => void; onMove: (move: Move) => void;
+}) {
+  const [column, setColumn] = useState(from);
+  const others = (order[column] ?? []).filter((item) => item.id !== issue.id);
+  const [position, setPosition] = useState("end");
+  return <Dialog title={`Move ${issue.key}`} onClose={onClose}>
+    <form onSubmit={(event) => {
+      event.preventDefault();
+      if (position === "end") { onMove({ issue, column, previousId: others.at(-1)?.id }); return; }
+      const at = Number(position);
+      onMove({ issue, column, previousId: others[at - 1]?.id, nextId: others[at]?.id });
+    }}>
+      <fieldset>
+        <label className="field"><span>Column</span>
+          <select value={column} onChange={(event) => { setColumn(event.target.value); setPosition("end"); }}>
+            {columns.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </label>
+        {manual && <label className="field"><span>Position</span>
+          <select value={position} onChange={(event) => { setPosition(event.target.value); }}>
+            {others.map((item, at) => <option key={item.id} value={String(at)}>Before {item.key}</option>)}
+            <option value="end">At the end</option>
+          </select>
+        </label>}
+        <button type="submit">Move card</button>
+      </fieldset>
+    </form>
+  </Dialog>;
+}
+
+function BoardColumn({ view, column, columns, name, order, manual, onLoaded, onMove }: {
+  view: string; column: string; columns: Column[]; name: string; order: Order; manual: boolean;
+  onLoaded: (column: string, items: Issue[]) => void; onMove: (move: Move) => void;
+}) {
+  const cards = useCards(view, column);
+  const items = useMemo(() => cards.data?.pages.flatMap((page) => page.items) ?? [], [cards.data]);
+  const total = cards.data?.pages[0]?.total;
+  useEffect(() => { onLoaded(column, items); }, [column, items, onLoaded]);
+  const [over, setOver] = useState(false);
+  const droppable = column !== UNMAPPED;
+
+  function drop(event: DragEvent) {
+    event.preventDefault();
+    setOver(false);
+    const id = event.dataTransfer.getData("text/plain");
+    const issue = Object.values(order).flat().find((item) => item.id === id);
+    if (!issue) return;
+    const target = (event.target as HTMLElement).closest<HTMLElement>("[data-issue]")?.dataset.issue;
+    const others = items.filter((item) => item.id !== issue.id);
+    const at = target ? others.findIndex((item) => item.id === target) : -1;
+    const move: Move = { issue, column };
+    if (manual && at >= 0) {
+      move.nextId = others[at]?.id;
+      move.previousId = others[at - 1]?.id;
+    } else if (manual) move.previousId = others.at(-1)?.id;
+    onMove(move);
+  }
+
+  return <section className={`column${over ? " drop" : ""}${column === UNMAPPED ? " unmapped" : ""}`} aria-labelledby={`col-${column}`}
+    onDragOver={(event) => { if (droppable) { event.preventDefault(); setOver(true); } }}
+    onDragLeave={() => { setOver(false); }} onDrop={drop}>
+    <h3 id={`col-${column}`}>{name} <span className="count" aria-label={`${String(total ?? 0)} cards`}>{total ?? "…"}</span></h3>
+    {column === UNMAPPED && <p className="instruction">These issues match the view but their status has no column.</p>}
+    {cards.error && <Alert>{message(cards.error)}</Alert>}
+    <ol className="cards">{items.map((issue) => <Card key={issue.id} issue={issue} column={column} columns={columns} order={order}
+      manual={manual} onMove={onMove} />)}</ol>
+    {cards.hasNextPage && <button className="secondary" onClick={() => void cards.fetchNextPage()}>Load more</button>}
+  </section>;
+}
+
+function TransitionChoice({ pending, onChoose, onClose }: { pending: Pending; onChoose: (next: Pending) => void; onClose: () => void }) {
+  if (pending.warning) {
+    return <Dialog title="Open blockers" onClose={onClose}>
+      <p>{pending.issue.key} has open blockers. Move it anyway?</p>
+      <div className="actions">
+        <button onClick={() => { onChoose({ ...pending, warning: false }); }}>Move anyway</button>
+        <button className="secondary" onClick={onClose}>Cancel</button>
+      </div>
+    </Dialog>;
+  }
+  return <Dialog title="Choose a transition" onClose={onClose}>
+    <p>More than one transition leads to this column for {pending.issue.key}.</p>
+    <div className="actions">{(pending.transitions ?? []).map((item) =>
+      <button key={item.id} onClick={() => { onChoose({ ...pending, transitions: undefined, transitionId: item.id }); }}>{item.name}</button>)}
+      <button className="secondary" onClick={onClose}>Cancel</button>
+    </div>
+  </Dialog>;
+}
+
+export function Board({ view }: { view: SavedView }) {
+  const { org } = useScope();
+  const key = useKey();
+  const refresh = useRefresh();
+  const columns = useQuery({
+    queryKey: key("board", view.id, "columns"),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/views/{view}/columns", { params: { path: { org, view: view.id } }, signal })),
+  });
+  const [order, setOrder] = useState<Order>({});
+  const [pending, setPending] = useState<Pending>();
+  const [announcement, setAnnouncement] = useState("");
+  const action = useAction();
+  const acknowledged = useRef(false);
+  const loaded = useCallback((id: string, items: Issue[]) => { setOrder((current) => ({ ...current, [id]: items })); }, []);
+
+  function move(next: Pending) {
+    const list = columns.data?.columns ?? [];
+    const target = list.find((item) => item.id === next.column)?.name ?? "column";
+    const from = Object.entries(order).find(([, items]) => items.some((item) => item.id === next.issue.id))?.[0];
+    void action.run(async () => {
+      try {
+        const headers = { "If-Match": versionTag(next.issue.version), "Idempotency-Key": requestKey() };
+        const anchors = { ...(next.previousId && { previousId: next.previousId }), ...(next.nextId && { nextId: next.nextId }) };
+        if (from === next.column) {
+          data(await api.POST("/orgs/{org}/views/{view}/reorder", {
+            params: { path: { org, view: view.id }, header: headers }, body: { issueId: next.issue.id, ...anchors },
+          }));
+        } else {
+          data(await api.POST("/orgs/{org}/views/{view}/move-card", {
+            params: { path: { org, view: view.id }, header: headers },
+            body: { issueId: next.issue.id, columnId: next.column, ...anchors, ...(next.transitionId && { transitionId: next.transitionId }),
+              ...(acknowledged.current && { acknowledgedWarnings: ["blocked"] }) },
+          }));
+        }
+        setPending(undefined);
+        acknowledged.current = false;
+        setAnnouncement(`Moved ${next.issue.key} to ${target}.`);
+      } catch (error) {
+        const code = problemCode(error);
+        if (code === "transition_choice_required" && error instanceof APIError) {
+          setPending({ ...next, transitions: error.problem?.transitions ?? [] });
+          return;
+        }
+        if (code === "transition_warning") { setPending({ ...next, warning: true }); return; }
+        setPending(undefined);
+        acknowledged.current = false;
+        if (code === "stale_board" || code === "stale_version" || code === "invalid_page") {
+          throw new Error("The board changed while you were moving the card. It has been refreshed; try again.", { cause: error });
+        }
+        throw error;
+      } finally {
+        await refresh();
+      }
+    });
+  }
+
+  const board = columns.data;
+  const firstProject = view.scope === "project" ? view.scopeId : undefined;
+  const projectForAdd = useScope().projects.find((item) => item.id === firstProject);
+  return <section aria-labelledby="board-title" className="board-wrap">
+    <div className="section-head">
+      <h2 id="board-title">{view.name}</h2>
+      {board && !board.manualRank && <span className="muted">Sorted view: manual ordering is off.</span>}
+    </div>
+    <p id="board-help" className="visually-hidden">Press Alt with an arrow key to move the focused card between columns or within a column.</p>
+    <p role="status" aria-live="polite" className="visually-hidden">{announcement}</p>
+    {projectForAdd && <QuickCreate project={projectForAdd} />}
+    <Alert>{action.error}</Alert>
+    {columns.error && <Alert>{message(columns.error)}</Alert>}
+    {columns.isPending && <p role="status">Loading board…</p>}
+    {board && board.columns.length === 0 && <EmptyBoard view={view} columns={board} />}
+    {board && board.columns.length > 0 && <div className="board" aria-busy={action.busy}>
+      {board.columns.map((column) => <BoardColumn key={column.id} view={view.id} column={column.id} columns={board.columns} name={column.name}
+        order={order} manual={board.manualRank} onMove={move}
+        onLoaded={loaded} />)}
+      {board.unmappedCount > 0 && <BoardColumn view={view.id} column={UNMAPPED} columns={board.columns} name="Unmapped" order={order}
+        manual={false} onMove={move}
+        onLoaded={loaded} />}
+    </div>}
+    {pending && (pending.transitions || pending.warning) && <TransitionChoice pending={pending} onClose={() => { setPending(undefined); }}
+      onChoose={(next) => { if (pending.warning) acknowledged.current = true; move(next); }} />}
+    <a className="muted" href={href({ org, view: view.id })}>Link to this board</a>
+  </section>;
+}
+
+/** Builds one column per workflow status of a project, mapping every issue type that has the status. */
+function EmptyBoard({ view, columns }: { view: SavedView; columns: Columns }) {
+  const { org, projects } = useScope();
+  const refresh = useRefresh();
+  const [project, setProject] = useState(view.scope === "project" ? view.scopeId ?? "" : projects[0]?.id ?? "");
+  const types = useProjectTypes(project || undefined);
+  const action = useAction();
+  if (!columns.canEdit) return <p>This board has no columns yet. Ask its owner to add them.</p>;
+  return <form className="panel" onSubmit={(event) => {
+    event.preventDefault();
+    void action.run(async () => {
+      const result: { name: string; mappings: components["schemas"]["BoardColumnMapping"][] }[] = [];
+      for (const type of (types.data ?? []).filter((item) => item.active)) {
+        for (const status of type.statuses ?? []) {
+          let column = result.find((item) => item.name === status.name);
+          if (!column) { column = { name: status.name, mappings: [] }; result.push(column); }
+          column.mappings.push({ projectId: project, type: type.type.key, status: status.id, default: false });
+        }
+      }
+      data(await api.PUT("/orgs/{org}/views/{view}/columns", {
+        params: { path: { org, view: view.id }, header: { "If-Match": versionTag(columns.viewVersion) } }, body: { columns: result },
+      }));
+      await refresh();
+    });
+  }}>
+    <h3>Add columns</h3>
+    <p>Create one column for each workflow status of a project.</p>
+    <fieldset disabled={action.busy || !types.data}>
+      <label className="field"><span>Project</span>
+        <select value={project} onChange={(event) => { setProject(event.target.value); }}>
+          {projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
+      </label>
+      <Alert>{action.error}</Alert>
+      <button type="submit">Add status columns</button>
+    </fieldset>
+  </form>;
+}
+
+export function NewBoard({ onClose }: { onClose: () => void }) {
+  const { org, projects } = useScope();
+  const refresh = useRefresh();
+  const action = useAction();
+  return <Dialog title="New board" onClose={onClose}>
+    <form onSubmit={(event) => {
+      event.preventDefault();
+      const fields = new FormData(event.currentTarget);
+      void action.run(async () => {
+        const project = val(fields, "project");
+        const shared = fields.get("visibility") === "project";
+        const view = data(await api.POST("/orgs/{org}/views", {
+          params: { path: { org }, header: { "Idempotency-Key": requestKey() } },
+          body: { name: val(fields, "name").trim(), scope: shared ? "project" : "personal", ...(shared && { scopeId: project }),
+            query: { filter: { kind: "project", id: project } } },
+        }));
+        await refresh();
+        onClose();
+        navigate({ org, view: view.id });
+      });
+    }}>
+      <fieldset disabled={action.busy}>
+        <label className="field"><span>Board name</span><input name="name" required maxLength={200} autoFocus /></label>
+        <label className="field"><span>Project</span><select name="project">
+          {projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select></label>
+        <label className="field"><span>Visible to</span><select name="visibility" defaultValue="personal">
+          <option value="personal">Only me</option><option value="project">Everyone in the project</option>
+        </select></label>
+        <Alert>{action.error}</Alert>
+        <button type="submit">Create board</button>
+      </fieldset>
+    </form>
+  </Dialog>;
+}

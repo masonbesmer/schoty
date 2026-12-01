@@ -1,0 +1,100 @@
+import { expect, test, type Page } from "@playwright/test";
+import { base, login } from "./helpers.ts";
+
+test.describe.configure({ mode: "serial" });
+
+async function starterOrg(page: Page) {
+  const orgs = await (await page.request.get("/api/v1/orgs")).json() as { items: { id: string }[] };
+  for (const org of orgs.items) {
+    const projects = await (await page.request.get(`/api/v1/orgs/${org.id}/projects`)).json() as { items: { key: string }[] };
+    if (projects.items.some((project) => project.key === "START")) return org.id;
+  }
+  throw new Error("starter organization not found");
+}
+
+const column = (page: Page, name: string) => page.getByRole("region", { name: new RegExp(`^${name} \\d+ cards$`, "u") });
+
+test("create, move, edit, search, trash and restore an issue", async ({ page }) => {
+  await page.goto("/login");
+  await login(page);
+  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  const org = await starterOrg(page);
+  await page.goto(`/?org=${org}`);
+
+  // Quick create in the project list.
+  await page.getByRole("link", { name: "START Starter" }).click();
+  await page.getByLabel("Quick add to START").fill("Journey card");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  const row = page.getByRole("row", { name: /Journey card/u });
+  await expect(row).toContainText("Backlog");
+  const key = (await row.locator("code").innerText()).trim();
+
+  // Board with one column per workflow status.
+  await page.getByRole("button", { name: "New board" }).click();
+  await page.getByLabel("Board name").fill("Journey board");
+  await page.getByRole("button", { name: "Create board" }).click();
+  await expect(page.getByRole("heading", { name: "Journey board" })).toBeVisible();
+  await page.getByRole("button", { name: "Add status columns" }).click();
+  const card = page.getByRole("link", { name: new RegExp(`${key} Journey card`, "u") });
+  await expect(column(page, "Backlog").getByRole("link", { name: new RegExp(key, "u") })).toBeVisible();
+
+  // Drag to To do (Plan), keyboard to In progress (Start), dialog to Done (Complete).
+  await card.dragTo(column(page, "To do"));
+  await expect(column(page, "To do").getByRole("link", { name: new RegExp(key, "u") })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Moved" })).toHaveText(`Moved ${key} to To do.`);
+  await card.focus();
+  await page.keyboard.press("Alt+ArrowRight");
+  await expect(column(page, "In progress").getByRole("link", { name: new RegExp(key, "u") })).toBeVisible();
+  await page.getByRole("button", { name: `Move ${key}` }).click();
+  await page.getByLabel("Column").selectOption({ label: "Done" });
+  await page.getByRole("button", { name: "Move card" }).click();
+  await expect(column(page, "Done").getByRole("link", { name: new RegExp(key, "u") })).toBeVisible();
+  await expect(column(page, "In progress")).toHaveAccessibleName("In progress 0 cards");
+
+  // Edit in the detail panel; a concurrent change keeps the draft and asks for review.
+  await card.click();
+  const detail = page.getByRole("complementary", { name: new RegExp(key, "u") });
+  await expect(detail.getByText("Done", { exact: true })).toBeVisible();
+  const current = await (await page.request.get(`/api/v1/orgs/${org}/issues/by-key/${key}`)).json() as { id: string; version: number };
+  await detail.getByLabel("Title").fill("Journey card edited");
+  await detail.getByLabel("Priority").selectOption("high");
+  const concurrent = await page.request.patch(`/api/v1/orgs/${org}/issues/${current.id}`, {
+    headers: { Origin: base, "If-Match": `"${String(current.version)}"` }, data: { dueDate: { value: "2027-01-15" } },
+  });
+  expect(concurrent.status()).toBe(200);
+  await detail.getByRole("button", { name: "Save changes" }).click();
+  await expect(detail.getByRole("alert")).toContainText("Someone else changed this issue");
+  await expect(detail.getByLabel("Title")).toHaveValue("Journey card edited");
+  await detail.getByRole("button", { name: "Save my edits over theirs" }).click();
+  await expect(page.getByRole("heading", { name: `${key} Journey card edited` })).toBeVisible();
+  await expect(detail.getByLabel("Due date")).toHaveValue("2027-01-15");
+  await expect(detail.getByLabel("Priority")).toHaveValue("high");
+  await page.getByRole("button", { name: "Close issue" }).click();
+
+  // Search suggestions and grouped results.
+  const search = page.getByRole("combobox", { name: "Search" });
+  await search.fill("edited");
+  await expect(page.getByRole("option", { name: /Journey card edited/u })).toBeVisible();
+  await search.press("Enter");
+  await expect(page.getByRole("heading", { name: "Results for “edited”" })).toBeVisible();
+  await page.getByRole("region", { name: "Issues" }).getByRole("button", { name: new RegExp(key, "u") }).click();
+  await expect(page.getByRole("heading", { name: `${key} Journey card edited` })).toBeVisible();
+
+  // Trash, then restore from the project trash.
+  await page.getByRole("button", { name: "Move to trash" }).click();
+  await expect(page.getByRole("heading", { name: `${key} Journey card edited` })).toHaveCount(0);
+  await page.getByRole("link", { name: "START Starter" }).click();
+  await expect(page.getByRole("row", { name: /Journey card edited/u })).toHaveCount(0);
+  await page.getByRole("link", { name: "Trash" }).click();
+  await page.getByRole("button", { name: `Restore ${key}` }).click();
+  await expect(page.getByText("Trash is empty.")).toBeVisible();
+  await page.getByRole("link", { name: "Issues", exact: true }).click();
+  await expect(page.getByRole("row", { name: /Journey card edited/u })).toContainText("Done");
+
+  // The board stays usable on a phone-width viewport with the keyboard alternative.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("link", { name: "Journey board" }).click();
+  await expect(column(page, "Done").getByRole("link", { name: new RegExp(key, "u") })).toBeVisible();
+  await expect(page.getByRole("button", { name: `Move ${key}` })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+});

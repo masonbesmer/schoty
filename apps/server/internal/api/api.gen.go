@@ -1505,8 +1505,11 @@ type ProjectIssueType struct {
 	Active      bool                `json:"active"`
 	Definitions []FieldDefinition   `json:"definitions"`
 	Fields      []FieldBindingInput `json:"fields"`
-	Type        IssueTypeDefinition `json:"type"`
-	Workflow    *WorkflowBinding    `json:"workflow,omitempty"`
+
+	// Statuses Statuses of the bound workflow, in definition order. Returned by project issue-type listings.
+	Statuses *[]WorkflowStatus   `json:"statuses,omitempty"`
+	Type     IssueTypeDefinition `json:"type"`
+	Workflow *WorkflowBinding    `json:"workflow,omitempty"`
 }
 
 // ProjectIssueTypeInput Replaces the bindings for this project and type. Removing a binding preserves its stored issue values.

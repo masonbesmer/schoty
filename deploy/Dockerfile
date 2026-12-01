@@ -15,6 +15,7 @@ COPY packages/editor/package.json packages/editor/
 RUN pnpm install --frozen-lockfile --filter @atlas/web...
 COPY apps/web apps/web
 COPY packages/sdk-typescript packages/sdk-typescript
+COPY packages/editor packages/editor
 RUN mkdir -p apps/server/internal/web/dist && pnpm --filter @atlas/web build
 
 FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS server

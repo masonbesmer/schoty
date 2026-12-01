@@ -3318,6 +3318,10 @@ components:
       required: [type, active, fields, definitions]
       properties:
         workflow: { $ref: "#/components/schemas/WorkflowBinding" }
+        statuses:
+          type: array
+          description: Statuses of the bound workflow, in definition order. Returned by project issue-type listings.
+          items: { $ref: "#/components/schemas/WorkflowStatus" }
         type: { $ref: "#/components/schemas/IssueTypeDefinition" }
         active: { type: boolean }
         fields:

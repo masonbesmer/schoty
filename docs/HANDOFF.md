@@ -1,4 +1,4 @@
-# Agent handoff — P3-1 board columns, ranks, and moves (2026-12-01)
+# Agent handoff — P3-2 web board, list, search, and issue screens (2026-12-01)
 
 You are picking up the Atlas build as lead implementation agent. This file tells you where things stand, how to verify it, how the code is organised, and exactly what to do next. It does not replace the spec: `AGENTS.md` and `docs/00`–`12` are authoritative, `docs/STATUS.md` is the evidence ledger, `docs/adr/` records every decision taken so far.
 
@@ -6,9 +6,9 @@ You are picking up the Atlas build as lead implementation agent. This file tells
 1. `AGENTS.md` — operating rules (no fabricated results, no push/sign/publish without operator authorization, ADR for security/schema/contract changes).
 2. This file.
 3. `docs/STATUS.md` — task log with commands and outcomes; G0 evaluation table.
-4. `docs/adr/0001`–`0020` — project decisions and compatibility pins.
+4. `docs/adr/0001`–`0021` — project decisions and compatibility pins.
 5. `docs/10-implementation.md` (Phase 3) and `docs/11-acceptance.md` (M01–M20).
-6. For P3-2, read `docs/06-web-design.md`, the views sections of `docs/05-workflows-views.md`, and ADRs 0019 and 0020.
+6. For P3-3, read the Admin section of `docs/06-web-design.md`, `docs/05-workflows-views.md`, and ADRs 0009–0011, 0015, 0017, 0020, and 0021.
 
 ## 2. Where things stand
 - The current implementation is on `codex/p1-3-tenancy`. The private GitHub repository is `masonbesmer/atlas`.
@@ -28,7 +28,7 @@ You are picking up the Atlas build as lead implementation agent. This file tells
 | Organization membership and invitations | Scoped issuance, listing, revocation, same-account redemption, versioned role changes, removal, and last-owner protection | ADR 0010, STATUS P1-3B |
 | Team and project administration | Team rosters, scoped grants, project archive and restore, and the P1-3 two-org policy matrix | ADR 0011, STATUS P1-3C |
 | Outbox dispatch and internal delivery | Transactional River enqueue, durable deduplication, and session and resource rechecks | ADR 0012, STATUS P1-4 |
-| Web UI | Auth, security settings, and scoped organization/project shell | P1-5 |
+| Web UI | Auth, security settings, workspace shell, project lists, boards with drag/drop and keyboard moves, search, issue detail, create, trash and restore | P1-5, ADR 0021, STATUS P3-2 |
 | iOS sign-in against product server | PKCE, Keychain, refresh, bearer access, and server/account switching | P1-5 |
 | Authorized search, issue listing, and saved views | Search over readable projects, typed filters and sorting, and personal or shared views | ADR 0019, STATUS P2-6 |
 | Board columns, ranks, and moves | Status columns per view, multi-project mappings with defaults, per-column ranks, atomic transition and rank moves, publication remapping | ADR 0020, STATUS P3-1 |
@@ -122,7 +122,10 @@ The search API returns authorized issue, project, label, and user matches. The i
 ### P3-1 checkpoint
 Saved views carry status columns with per-project/type mappings and defaults. `GET/PUT /views/{view}/columns`, `GET /views/{view}/cards`, `POST /views/{view}/move-card` and `/reorder` are in the contract. A move applies the workflow transition and the rank in one transaction, and returns `409 transition_choice_required` with candidates when it cannot choose. Workflow publication previews and re-points or deletes board mappings for removed statuses. [ADR 0020](adr/0020-board-columns-ranks-and-moves.md) records the rules. Boards group only by status; other groupings from docs/05 are not built yet.
 
-Continue with P3-2: web Kanban, list, global search, issue detail, quick/full create, drag/drop and keyboard moves on the real API, with a Playwright create→move→edit→search→restore journey. Handle `transition_choice_required`, `stale_board`, and `invalid_page` (board version changed) in the UI.
+### P3-2 checkpoint
+The web workspace (`apps/web/src`) uses TanStack Query with keys scoped to user and organization, and query-string routes on `/` (`org`, `project`, `view`, `issue`, `q`, `trash`). Screens: project issue list with sort, quick add and full create; trash and restore; boards with status columns, drag/drop, Alt+Arrow and a Move dialog, the transition prompt, and the unmapped group; grouped search with suggestions; and an issue panel with transitions, a Tiptap description, a conflict-preserving save, children, comments, and trash. `ProjectIssueType.statuses` now gives readers the bound workflow statuses. The browser specs run in a fixed order (auth → issues → totp) through Playwright project dependencies. See [ADR 0021](adr/0021-web-workspace-client.md).
+
+Continue with P3-3: admin screens for access, issue types and fields, and the workflow draft, preview, and publish flow, including board-mapping impact (`boardMappings`, `disableBoardMappings`). Board column editing beyond "Add status columns" and saved-view sharing settings also belong there. Assignee and label pickers, resizable panes, and the command palette are still open for P3-3 and P3-5.
 
 ## 7. Open blockers and operator decisions
 | Item | Blocks | What is needed |

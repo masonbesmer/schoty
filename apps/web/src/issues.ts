@@ -1,0 +1,76 @@
+import type { components, Issue, RichTextDoc } from "@atlas/sdk";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { createContext, useContext } from "react";
+import { api, data } from "./api.ts";
+
+export type Project = components["schemas"]["Project"];
+export type SavedView = components["schemas"]["SavedView"];
+export type WorkflowStatus = components["schemas"]["WorkflowStatus"];
+export type ProjectIssueType = components["schemas"]["ProjectIssueType"];
+export type { Issue };
+
+/** Organization scope shared by the workspace screens. Query keys start with the user and organization. */
+export type Scope = { user: string; org: string; projects: Project[] };
+export const ScopeContext = createContext<Scope | undefined>(undefined);
+
+export function useScope(): Scope {
+  const scope = useContext(ScopeContext);
+  if (!scope) throw new Error("missing workspace scope");
+  return scope;
+}
+
+export function useKey() {
+  const { user, org } = useScope();
+  return (...parts: unknown[]) => ["atlas", user, org, ...parts];
+}
+
+/** Refetches every query for issues, boards, views and search in this organization. */
+export function useRefresh() {
+  const client = useQueryClient();
+  const { user, org } = useScope();
+  return () => client.invalidateQueries({ queryKey: ["atlas", user, org] });
+}
+
+export function useProjectTypes(project: string | undefined) {
+  const { org } = useScope();
+  const key = useKey();
+  return useQuery({
+    queryKey: key("project-types", project),
+    enabled: Boolean(project),
+    staleTime: 60_000,
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/projects/{project}/issue-types", {
+      params: { path: { org, project: project ?? "" } }, signal,
+    })).items,
+  });
+}
+
+export function statusName(types: ProjectIssueType[] | undefined, issue: Pick<Issue, "type" | "status">): string {
+  const type = types?.find((item) => item.type.key === issue.type);
+  return type?.statuses?.find((status) => status.id === issue.status)?.name ?? issue.status;
+}
+
+export function typeName(types: ProjectIssueType[] | undefined, key: string): string {
+  return types?.find((item) => item.type.key === key)?.type.settings.name ?? key;
+}
+
+export const priorities = ["none", "urgent", "high", "medium", "low"] as const;
+export const priorityLabel: Record<string, string> = { none: "No priority", urgent: "Urgent", high: "High", medium: "Medium", low: "Low" };
+
+/** Converts plain text to paragraphs. The server accepts paragraphs, text and hard breaks on create. */
+export function textDoc(text: string): RichTextDoc {
+  const paragraphs = text.split(/\n{2,}/u).map((part) => part.trim()).filter(Boolean);
+  return {
+    type: "doc", schemaVersion: 1,
+    content: paragraphs.map((part) => ({ type: "paragraph", content: [{ type: "text", text: part }] })),
+  };
+}
+
+export const isUUID = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(value);
+
+type TextNode = { text?: string | undefined; content?: TextNode[] | undefined };
+
+/** Plain text of a document, one line per top-level block. Kept here so list screens do not load the editor. */
+export function docText(doc: RichTextDoc): string {
+  const walk = (node: TextNode): string => (node.text ?? "") + (node.content ?? []).map(walk).join("");
+  return (doc.content as TextNode[]).map(walk).join("\n");
+}

@@ -132,6 +132,11 @@ func (s *Service) GetProjectIssueTypes(ctx context.Context, actor, org, project 
 			if row.WorkflowID != nil {
 				config.Workflow = &api.WorkflowBinding{WorkflowId: *row.WorkflowID, Version: *row.WorkflowVersion}
 			}
+			def, err := issueMutation{q: q, org: org}.boundWorkflow(ctx, project, row.OrgIssueType.Key, true)
+			if err != nil {
+				return err
+			}
+			config.Statuses = &def.Statuses
 			result.Items = append(result.Items, config)
 		}
 		return nil
