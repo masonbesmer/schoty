@@ -8,7 +8,7 @@ P3-5 completes Phase 3. G3 (web MVP) passed locally. G1 passed on the product ch
 | G1 infrastructure and identity | Passed | Fresh setup, invitation, isolation, generated API, and LAN-only operation verified. Physical Duo password and passkey sign-in passed. See `docs/evidence/g1/`. |
 | G2 issue domain | Passed locally | PostgreSQL integration covers the issue lifecycle, typed fields, hierarchy, workflows, collaboration, and authorized search, listing, and saved views across private projects. |
 | G3 web | Passed locally | Browser journeys on a real database cover create, move, edit, search, and restore; administration with a custom workflow configured without SQL reaching the board; two browsers converging in real time with revocation; and zero axe WCAG 2.2 AA violations on core screens in both themes. Open: manual screen-reader pass and visual regression baselines (ADR 0024). |
-| G4 native iOS | Not started | — |
+| G4 native iOS | In progress | P4-1 API sessions, server switching, revocation; two-instance simulator test. |
 | G5 MVP | Not started | — |
 
 For every task add: ID, date, agent, commit, commands + exit codes, tests, ADR changes, blockers, next task. Keep secrets and identifying device information out of this file.
@@ -325,3 +325,13 @@ API-level identity is complete: guarded setup, passwords, invites, admin reset, 
 - `make check-generated lint test-unit test-contract test-integration` exited 0 with changes staged: 155 integration tests passed and none failed. `make test-e2e` exited 0 with 12 of 12 tests passing. No server, OpenAPI, or Swift changes, so neither `make test-ios` nor `make compose-smoke` was rerun. Palette and mobile-menu screenshots in dark mode were reviewed from a disposable instance and are not committed.
 - G3 evaluation: the usable web core, the real-time two-user scenario, and admin configuration of a custom workflow without SQL all have passing browser evidence, with no mock production paths. Still open, so not claimed: a manual VoiceOver/NVDA pass, visual regression baselines, assignee, label, and person pickers, organization role refresh without reload, and LAN latency measurement (M20).
 - Phase 4 (P4-1) is next.
+
+### P4-1 — native API sessions, server switching, revocation UX (2026-12-01, Claude Code)
+
+- `APISession` (`apps/ios/Sources/Accounts/APISession.swift`) is the per-account API scope for all feature models. Its middleware sends the account's bearer only to the account's server, refreshes and replays once after a 401, and fails in-flight and later requests once closed. `run` unwraps the runtime's `ClientError` so `signInRequired`, `differentInstance`, and cancellation reach callers unchanged. Organization, project, and logout calls now go through it. The per-request instance check of ADR 0013 now runs when a session opens and before every refresh grant. See [ADR 0025](adr/0025-native-api-sessions.md).
+- The account screen closes the old session on every switch, sign-out, or forget. When the server ends a session it clears all workspace content, leaves other accounts alone, and shows which account and server ended with a "Sign in again" action for that server.
+- `make test-ios-product` now starts two independent disposable instances (`deploy/test-client-auth.sh`). New live test: the same email on both servers gets separate Keychain entries, tokens, and organizations; server B returns 403/404 for server A's organization ID; revoking A's native session from A's web session list ends only A (Keychain entry removed) while B keeps working; signing out of B revokes its server session. New unit tests: revocation clears content and only that account; a closed session throws `CancellationError` for later requests; a replaced instance receives neither access nor refresh token.
+- First run failed (3 tests): middleware errors arrived wrapped in `ClientError`. Fixed with `APISession.run`. Rerun: `ATLAS_AUTH_PORT=18082 make test-ios-product` exited 0 — XcodeGen regen clean, unsigned device build, iPhone Duo simulator (iOS 27.2): 18 passed, 0 failed, 2 opt-in hardware tests skipped. `make check-generated lint test-unit test-contract` exited 0. No server, OpenAPI, or web changes, so `test-integration`, `test-e2e`, and `compose-smoke` were not rerun.
+- Not covered: a physical Duo run of this build (needs fresh operator authorization), the full system-browser presentation in a UI test, and the iOS 26 runtime (not installed).
+- P4-2 is next: native board, list, search, and issue screens built on `APISession.run`.
+

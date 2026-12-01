@@ -10,6 +10,10 @@ final class AccountScreenModel {
 
     private(set) var profiles: [ServerAccount] = []
     private(set) var active: ServerAccount?
+    /// The API scope of `active`; feature models issue requests through it.
+    private(set) var session: APISession?
+    /// An account whose session the server ended, offered for a fresh sign-in.
+    private(set) var ended: ServerAccount?
     private(set) var organizations: [ProductOrg] = []
     private(set) var organization: ProductOrg?
     private(set) var projects: [ProductProject] = []
@@ -35,6 +39,7 @@ final class AccountScreenModel {
             let pkce = PKCE.random()
             let code = try await browser.authorize(server: server, pkce: pkce)
             let account = try await accounts.completeSignIn(server: server, instanceID: instance, code: code, verifier: pkce.verifier)
+            ended = nil
             profiles = try await accounts.profiles()
             select(account)
         } catch SignInError.cancelled {
@@ -44,19 +49,19 @@ final class AccountScreenModel {
         }
     }
 
+    /// Switches to another account or server. The previous session is closed first, so
+    /// its in-flight responses are discarded and nothing it loaded stays visible.
     func select(_ account: ServerAccount) {
-        operation?.cancel()
+        clearSelection()
         active = account
-        organizations = []
-        organization = nil
-        projects = []
-        error = nil
         busy = true
-        let id = UUID()
-        loadID = id
+        let id = loadID
         operation = Task {
             do {
-                let items = try await accounts.organizations(for: account.id)
+                let opened = try await accounts.session(for: account.id)
+                guard loadID == id, !Task.isCancelled else { return opened.close() }
+                session = opened
+                let items = try await opened.organizations()
                 guard loadID == id, !Task.isCancelled else { return }
                 organizations = items
                 busy = false
@@ -66,7 +71,7 @@ final class AccountScreenModel {
     }
 
     func selectOrganization(_ org: ProductOrg) {
-        guard let account = active, organizations.contains(where: { $0.id == org.id }) else { return }
+        guard let session, organizations.contains(where: { $0.id == org.id }) else { return }
         operation?.cancel()
         organization = org
         projects = []
@@ -76,7 +81,7 @@ final class AccountScreenModel {
         loadID = id
         operation = Task {
             do {
-                let items = try await accounts.projects(for: account.id, org: org.id)
+                let items = try await session.projects(org: org.id)
                 guard loadID == id, !Task.isCancelled else { return }
                 projects = items
                 busy = false
@@ -85,7 +90,7 @@ final class AccountScreenModel {
     }
 
     func reload() {
-        if let organization { selectOrganization(organization) }
+        if let organization, session != nil { selectOrganization(organization) }
         else if let active { select(active) }
         else { Task { await restore() } }
     }
@@ -94,9 +99,10 @@ final class AccountScreenModel {
         authenticationBusy = true
         defer { authenticationBusy = false }
         do {
+            if active?.id == account.id { clearSelection() }
             if locally { try await accounts.forget(account.id) }
             else { try await accounts.signOut(account.id) }
-            if active?.id == account.id { clearSelection() }
+            if ended?.id == account.id { ended = nil }
             profiles = try await accounts.profiles()
         } catch { self.error = Self.message(error) }
     }
@@ -105,22 +111,25 @@ final class AccountScreenModel {
         guard loadID == id, !Task.isCancelled else { return }
         busy = false
         if case AccountError.signInRequired = reason {
+            ended = active
             clearSelection()
-            let clearedID = loadID
             await restore()
-            guard loadID == clearedID else { return }
+            return // The ended-session prompt explains this case.
         }
         error = Self.message(reason)
     }
 
     private func clearSelection() {
         operation?.cancel()
+        session?.close()
+        session = nil
         loadID = UUID()
         active = nil
         organizations = []
         organization = nil
         projects = []
         busy = false
+        error = nil
     }
 
     private static func message(_ error: any Error) -> String {
@@ -153,6 +162,16 @@ struct AccountScreen: View {
                         Button("Retry", action: model.reload)
                     }
                 }
+                if let ended = model.ended {
+                    Section {
+                        Label("The session for \(ended.email) on \(ended.id.server.host() ?? "this server") ended. Sign in again to continue.",
+                              systemImage: "person.crop.circle.badge.exclamationmark")
+                            .accessibilityIdentifier("sessionEnded")
+                        Button("Sign in again") { Task { await model.signIn(ended.id.server.absoluteString) } }
+                            .disabled(model.authenticationBusy)
+                            .accessibilityIdentifier("signInAgain")
+                    }
+                }
                 Section("Server") {
                     HealthSection(model: health)
                     Button("Sign in with browser") { Task { await model.signIn(health.address) } }
@@ -180,7 +199,7 @@ struct AccountScreen: View {
                     }
                 }
                 if let account = model.active {
-                    Section("Workspace") {
+                    Section("Workspace · \(account.id.server.host() ?? "")") {
                         if !model.organizations.isEmpty {
                             Picker("Organization", selection: Binding(
                                 get: { model.organization?.id ?? "" },

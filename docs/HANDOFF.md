@@ -1,4 +1,4 @@
-# Agent handoff — P3-5 web UX and accessibility, G3 (2026-12-01)
+# Agent handoff — P4-1 native API sessions (2026-12-01)
 
 You are picking up the Atlas build as lead implementation agent. This file tells you where things stand, how to verify it, how the code is organised, and exactly what to do next. It does not replace the spec: `AGENTS.md` and `docs/00`–`12` are authoritative, `docs/STATUS.md` is the evidence ledger, `docs/adr/` records every decision taken so far.
 
@@ -6,12 +6,12 @@ You are picking up the Atlas build as lead implementation agent. This file tells
 1. `AGENTS.md` — operating rules (no fabricated results, no push/sign/publish without operator authorization, ADR for security/schema/contract changes).
 2. This file.
 3. `docs/STATUS.md` — task log with commands and outcomes; G0 evaluation table.
-4. `docs/adr/0001`–`0024` — project decisions and compatibility pins.
+4. `docs/adr/0001`–`0025` — project decisions and compatibility pins.
 5. `docs/10-implementation.md` (Phase 3) and `docs/11-acceptance.md` (M01–M20).
 6. For Phase 4, read `docs/07-ios.md`, ADRs 0003, 0005, 0007, 0013, and 0023, and acceptance M14 and M15.
 
 ## 2. Where things stand
-- `main` holds all completed work through P3-5. Each task gets its own branch from `main` (for example `p3-4-realtime`) and is merged back into `main` locally when its gates pass. The private GitHub repository is `masonbesmer/atlas`.
+- `main` holds all completed work through P4-1. Each task gets its own branch from `main` (for example `p3-4-realtime`) and is merged back into `main` locally when its gates pass. The private GitHub repository is `masonbesmer/atlas`.
 - Phases done: Phase 0 proofs (with blockers below), **Phase 1** infrastructure and identity, **Phase 2** issue domain, and **Phase 3** web MVP (G3 passed locally).
 - G0 is blocked on a real OIDC provider and live GitHub integration evidence. G1 passed with product password and passkey sign-in on the physical Duo over trusted LAN HTTPS. G2 passed the local PostgreSQL issue and authorization tests. See `docs/STATUS.md` and `docs/evidence/g1/README.md`.
 
@@ -29,7 +29,7 @@ You are picking up the Atlas build as lead implementation agent. This file tells
 | Team and project administration | Team rosters, scoped grants, project archive and restore, and the P1-3 two-org policy matrix | ADR 0011, STATUS P1-3C |
 | Outbox dispatch and internal delivery | Transactional River enqueue, durable deduplication, and session and resource rechecks | ADR 0012, STATUS P1-4 |
 | Web UI | Auth, security settings, workspace shell, project lists, boards with drag/drop and keyboard moves, search, issue detail, create, trash and restore, Settings (access, types/fields, workflows, board columns, view sharing) | P1-5, ADRs 0021–0022, STATUS P3-2/P3-3 |
-| iOS sign-in against product server | PKCE, Keychain, refresh, bearer access, and server/account switching | P1-5 |
+| iOS sign-in against product server | PKCE, Keychain, refresh, per-account `APISession`, switching, revocation prompt, two-instance test | P1-5, P4-1, ADR 0025 |
 | Authorized search, issue listing, and saved views | Search over readable projects, typed filters and sorting, and personal or shared views | ADR 0019, STATUS P2-6 |
 | Web UX and accessibility | Themes, resizable panes, mobile menu, command palette, axe WCAG AA checks, keyboard and 200% text tests | ADR 0024, STATUS P3-5 |
 | Real-time events and presence | WebSocket `/api/v1/events`, sealed resume cursors, access-change resync, revocation, issue presence, web stream client | ADR 0023, STATUS P3-4 |
@@ -138,7 +138,10 @@ Themes (system/light/dark, stored per device), rem-based type at the browser's t
 
 Open web gaps (track them, do not drop): manual screen-reader pass (VoiceOver/NVDA), pixel-diff visual regression baselines, assignee and label pickers, person-field picker (needs a scoped user lookup), organization role refresh without reload, LAN event latency measurement (M20).
 
-Continue with Phase 4, starting at P4-1: Swift API/session services, server switching, and native auth UX with multi-server and token-revocation tests. P4-4 must implement the ADR 0023 event protocol with the bearer header.
+### P4-1 checkpoint
+`AccountScreenModel.session` is the open `APISession` for the active account. Feature models must take it from there and call the generated client through `session.run { … }`. Never build another client or hold a session past a switch. Closing a session makes late responses throw `CancellationError`. `make test-ios-product` starts two disposable instances. See [ADR 0025](adr/0025-native-api-sessions.md).
+
+Continue with P4-2: native board, list, search, issue detail, create, and edit on `APISession`. P4-4 must implement the ADR 0023 event protocol with the bearer header and close its stream with the session.
 
 ## 7. Open blockers and operator decisions
 | Item | Blocks | What is needed |

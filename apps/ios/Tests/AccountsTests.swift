@@ -1,5 +1,7 @@
 import AtlasAPI
 import Foundation
+import HTTPTypes
+import OpenAPIRuntime
 import Testing
 import XCTest
 @testable import Atlas
@@ -10,9 +12,12 @@ private actor FixtureAPI: AccountAPI {
     private var identityOverride: String?
     private var requests: [(URL, String)] = []
     private var recordedRefresh: [(URL, String)] = []
+    private var revoked: Set<URL> = []
     private var organizationPause: CheckedContinuation<[ProductOrg], Never>?
 
     init(_ a: URL, _ b: URL) { self.a = a; self.b = b }
+
+    nonisolated var transport: any ClientTransport { FixtureTransport(api: self) }
 
     func instance(at server: URL) async throws -> String {
         if let identityOverride { return identityOverride }
@@ -20,6 +25,8 @@ private actor FixtureAPI: AccountAPI {
     }
 
     func replaceInstance() { identityOverride = "replacement" }
+    /// Ends every session on one server, as revoking it from the web would.
+    func revoke(_ server: URL) { revoked.insert(server) }
 
     func exchange(server: URL, code: String, verifier: String) async throws -> ProductTokens {
         let user = code == "alternate" ? "other-user" : "shared-user"
@@ -29,6 +36,7 @@ private actor FixtureAPI: AccountAPI {
     func refresh(server: URL, token: String) async throws -> ProductTokens {
         recordedRefresh.append((server, token))
         try await Task.sleep(for: .milliseconds(30))
+        if revoked.contains(server) { throw AccountError.signInRequired }
         return tokens(user: "shared-user", prefix: server == a ? "a-next" : "b-next")
     }
 
@@ -38,21 +46,25 @@ private actor FixtureAPI: AccountAPI {
                       user: .init(id: user, email: "\(user)@example.test", displayName: user, isInstanceAdmin: false))
     }
 
-    func organizations(server: URL, bearer: String) async throws -> [ProductOrg] {
+    /// Answers authenticated operations; nil means 401.
+    func answer(_ operation: String, server: URL, bearer: String, path: String) async -> (any Encodable & Sendable)? {
         requests.append((server, bearer))
-        if server == a, bearer == "a-access-shared-user" {
-            return await withCheckedContinuation { organizationPause = $0 }
+        guard !revoked.contains(server) else { return nil }
+        switch operation {
+        case "listOrganizations":
+            if server == a, bearer == "a-access-shared-user" {
+                let items = await withCheckedContinuation { organizationPause = $0 }
+                return Components.Schemas.OrganizationPage(items: items)
+            }
+            return Components.Schemas.OrganizationPage(items: [org(server == a ? "A" : "B")])
+        case "listProjects":
+            let id = path.split(separator: "/").dropLast().last.map(String.init) ?? ""
+            return Components.Schemas.ProjectPage(items: [.init(
+                id: id, owningTeamId: "team", slug: "project", key: "START", name: id, visibility: ._private, version: 1,
+                capabilities: .init(administer: true, mutateIssues: true, comment: true))])
+        default: return ""
         }
-        return [org(server == a ? "A" : "B")]
     }
-
-    func projects(server: URL, bearer: String, org: String) async throws -> [ProductProject] {
-        requests.append((server, bearer))
-        return [.init(id: org, owningTeamId: "team", slug: "project", key: "START", name: org,
-                      visibility: ._private, version: 1, capabilities: .init(administer: true, mutateIssues: true, comment: true))]
-    }
-
-    func logout(server: URL, bearer: String) async throws { requests.append((server, bearer)) }
 
     func wasPaused() -> Bool { organizationPause != nil }
     func resumeA() {
@@ -68,6 +80,21 @@ private actor FixtureAPI: AccountAPI {
     }
 }
 
+private struct FixtureTransport: ClientTransport {
+    let api: FixtureAPI
+
+    func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+        let bearer = request.headerFields[.authorization].map { String($0.dropFirst("Bearer ".count)) } ?? ""
+        guard let value = await api.answer(operationID, server: baseURL, bearer: bearer, path: request.path ?? "") else {
+            return (HTTPResponse(status: .unauthorized), nil)
+        }
+        if operationID == "logout" { return (HTTPResponse(status: .noContent), nil) }
+        var response = HTTPResponse(status: .ok)
+        response.headerFields[.contentType] = "application/json"
+        return (response, HTTPBody(try JSONEncoder().encode(value)))
+    }
+}
+
 @MainActor private func eventually(_ condition: () async -> Bool) async -> Bool {
     for _ in 0..<200 {
         if await condition() { return true }
@@ -76,9 +103,12 @@ private actor FixtureAPI: AccountAPI {
     return false
 }
 
+private func servers() throws -> (URL, URL) {
+    (try normalizeServerURL("a.example.test"), try normalizeServerURL("b.example.test"))
+}
+
 @Test @MainActor func switchingServersClearsOldContentAndRejectsDelayedResponses() async throws {
-    let a = try normalizeServerURL("a.example.test")
-    let b = try normalizeServerURL("b.example.test")
+    let (a, b) = try servers()
     let api = FixtureAPI(a, b)
     let store = KeychainAccountStore(service: "atlas.tests.\(UUID())")
     let accounts = Accounts(api: api, store: store)
@@ -97,10 +127,12 @@ private actor FixtureAPI: AccountAPI {
     model.select(first)
     let paused = await eventually { await api.wasPaused() }
     if !paused {
-        Issue.record("First server’s project request was not started")
+        Issue.record("First server’s organization request was not started")
         return
     }
+    let firstSession = try #require(model.session)
     model.select(second)
+    #expect(firstSession.isClosed)
     #expect(model.organizations.isEmpty && model.projects.isEmpty)
     #expect(await eventually { @MainActor in model.projects.map(\.id) == ["B"] })
     await api.resumeA()
@@ -110,50 +142,70 @@ private actor FixtureAPI: AccountAPI {
     #expect(model.projects.isEmpty)
     #expect(await eventually { @MainActor in model.projects.map(\.id) == ["A"] })
     #expect(await api.used(a, "a-access-other-user"))
+    await #expect(throws: CancellationError.self) { try await firstSession.organizations() }
+}
+
+@Test @MainActor func revokedSessionClearsContentAndOnlyThatAccount() async throws {
+    let (a, b) = try servers()
+    let api = FixtureAPI(a, b)
+    let store = KeychainAccountStore(service: "atlas.tests.\(UUID())")
+    let accounts = Accounts(api: api, store: store)
+    let onA = try await accounts.completeSignIn(server: a, instanceID: "instance-a", code: "alternate", verifier: "fixture")
+    let onB = try await accounts.completeSignIn(server: b, instanceID: "instance-b", code: "primary", verifier: "fixture")
+    defer { for profile in [onA, onB] { try? store.remove(profile.id) } }
+
+    let model = AccountScreenModel(accounts: accounts)
+    model.select(onA)
+    #expect(await eventually { @MainActor in model.projects.map(\.id) == ["A"] })
+    await api.revoke(a)
+    model.reload()
+    #expect(await eventually { @MainActor in model.ended?.id == onA.id })
+    #expect(model.active == nil && model.session == nil && model.organizations.isEmpty && model.projects.isEmpty)
+    #expect(model.profiles.map(\.id) == [onB.id])
+    #expect(try store.load(onA.id) == nil)
+    #expect(try store.load(onB.id) != nil)
+
+    model.select(onB)
+    #expect(await eventually { @MainActor in model.projects.map(\.id) == ["B"] })
+    #expect(model.ended?.id == onA.id)
 }
 
 @Test func refreshRotatesOnceAndReplacementServerReceivesNoCredential() async throws {
-    let a = try normalizeServerURL("a.example.test")
-    let b = try normalizeServerURL("b.example.test")
+    let (a, b) = try servers()
     let api = FixtureAPI(a, b)
     let store = KeychainAccountStore(service: "atlas.tests.\(UUID())")
     let initial = Accounts(api: api, store: store)
     let profile = try await initial.completeSignIn(server: b, instanceID: "instance-b", code: "primary", verifier: "fixture")
     defer { try? store.remove(profile.id) }
     let restarted = Accounts(api: api, store: store)
-    async let first = restarted.organizations(for: profile.id)
-    async let second = restarted.organizations(for: profile.id)
+    async let first = restarted.session(for: profile.id).organizations()
+    async let second = restarted.session(for: profile.id).organizations()
     let result = try await (first, second)
     #expect(result.0.map(\.id) == ["B"] && result.1.map(\.id) == ["B"])
     #expect(await api.refreshCount() == 1)
     #expect(try store.load(profile.id)?.refreshToken == "b-next-refresh-shared-user")
-    let before = await api.requestCount()
+    let before = (await api.requestCount(), await api.refreshCount())
     await api.replaceInstance()
-    await #expect(throws: AccountError.differentInstance) { try await restarted.organizations(for: profile.id) }
-    #expect(await api.requestCount() == before)
+    await #expect(throws: AccountError.differentInstance) { try await restarted.session(for: profile.id) }
+    // A fresh process holds no access token; the refresh token must not leave either.
+    await #expect(throws: AccountError.differentInstance) { try await Accounts(api: api, store: store).bearer(for: profile.id) }
+    let after = (await api.requestCount(), await api.refreshCount())
+    #expect(after == before)
 }
 
+/// Live tests against disposable Atlas servers started by `make test-ios-product`.
 final class ProductSessionTests: XCTestCase {
-    func testRealProductPKCEExchangeRefreshAndRevoke() async throws {
-        let address = try XCTUnwrap(ProcessInfo.processInfo.environment["ATLAS_PRODUCT_URL"] ?? "unconfigured")
-        try XCTSkipIf(address == "unconfigured", "Run make test-ios-product to start a disposable Atlas instance.")
-        let server = try normalizeServerURL(address)
-        let pkce = PKCE.random()
-        let browser = URLSession(configuration: .ephemeral)
-        defer { browser.invalidateAndCancel() }
+    private func configured(_ name: String) throws -> URL {
+        let address = ProcessInfo.processInfo.environment[name] ?? "unconfigured"
+        try XCTSkipIf(address == "unconfigured", "Run make test-ios-product to start disposable Atlas instances.")
+        return try normalizeServerURL(address)
+    }
 
-        let login = try await browserPost(browser, server, address, "auth/login", [
-            "email": "simulator@example.test", "password": "simulator fixture password",
-        ])
-        XCTAssertEqual(login.statusCode, 200)
-        let answer = try await browserPost(browser, server, address, "auth/authorize", [
-            "clientId": "atlas-ios", "redirectUri": "atlas://auth/callback", "codeChallenge": pkce.challenge,
-            "codeChallengeMethod": "S256", "state": pkce.state,
-        ])
-        XCTAssertEqual(answer.statusCode, 200)
-        let redirect = try XCTUnwrap(try JSONSerialization.jsonObject(with: answer.data) as? [String: String])
-        let callback = try XCTUnwrap(URL(string: redirect["redirectTo", default: ""]))
-        let code = try parseCallback(callback, expectedState: pkce.state)
+    func testRealProductPKCEExchangeRefreshAndRevoke() async throws {
+        let server = try configured("ATLAS_PRODUCT_URL")
+        let browser = try await Browser(server)
+        defer { browser.close() }
+        let (pkce, code) = try await browser.authorize()
 
         let api = ProductAPI()
         let store = KeychainAccountStore(service: "atlas.tests.\(UUID())")
@@ -161,27 +213,128 @@ final class ProductSessionTests: XCTestCase {
         let instance = try await accounts.instance(at: server)
         let profile = try await accounts.completeSignIn(server: server, instanceID: instance, code: code, verifier: pkce.verifier)
         defer { try? store.remove(profile.id) }
-        let orgs = try await accounts.organizations(for: profile.id)
+        let session = try await accounts.session(for: profile.id)
+        let orgs = try await session.organizations()
         XCTAssertEqual(orgs.map(\.name), ["Workspace"])
         let org = try XCTUnwrap(orgs.first)
-        let projects = try await accounts.projects(for: profile.id, org: org.id)
+        let projects = try await session.projects(org: org.id)
         XCTAssertEqual(projects.map(\.key), ["START"])
 
         let previous = try XCTUnwrap(store.load(profile.id))
         let relaunched = Accounts(api: api, store: store)
-        _ = try await relaunched.organizations(for: profile.id)
+        _ = try await relaunched.session(for: profile.id).organizations()
         XCTAssertTrue(try store.load(profile.id)?.refreshToken != previous.refreshToken)
         try await relaunched.signOut(profile.id)
         XCTAssertTrue(try store.load(profile.id) == nil)
-        let (sessionData, response) = try await browser.data(from: server.appending(path: "me/sessions"))
-        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
-        let sessions = try XCTUnwrap(try JSONSerialization.jsonObject(with: sessionData) as? [String: Any])
-        let items = try XCTUnwrap(sessions["items"] as? [[String: Any]])
-        XCTAssertFalse(items.contains(where: { $0["kind"] as? String == "native" }))
+        let natives = try await browser.nativeSessions()
+        XCTAssertTrue(natives.isEmpty)
     }
 
-    private func browserPost(_ session: URLSession, _ server: URL, _ origin: String, _ path: String,
-                             _ fields: [String: String]) async throws -> (data: Data, statusCode: Int) {
+    /// Same person on two independent instances: separate Keychain entries and tokens,
+    /// and revoking the session on one server from the web ends only that account.
+    func testTwoServersStayIsolatedAndWebRevocationEndsOnlyThatSession() async throws {
+        let serverA = try configured("ATLAS_PRODUCT_URL")
+        let serverB = try configured("ATLAS_PRODUCT_URL_B")
+        XCTAssertNotEqual(serverA, serverB)
+        let store = KeychainAccountStore(service: "atlas.tests.\(UUID())")
+        let accounts = Accounts(api: ProductAPI(), store: store)
+        var profiles: [ServerAccount] = []
+        var browsers: [Browser] = []
+        defer {
+            for browser in browsers { browser.close() }
+            for profile in profiles { try? store.remove(profile.id) }
+        }
+        for server in [serverA, serverB] {
+            let browser = try await Browser(server)
+            browsers.append(browser)
+            let (pkce, code) = try await browser.authorize()
+            let instance = try await accounts.instance(at: server)
+            profiles.append(try await accounts.completeSignIn(server: server, instanceID: instance, code: code, verifier: pkce.verifier))
+        }
+        let (onA, onB) = (profiles[0], profiles[1])
+        XCTAssertEqual(onA.email, onB.email)
+        XCTAssertNotEqual(onA.id.instanceID, onB.id.instanceID)
+        XCTAssertEqual(Set(try store.profiles().map(\.id)), [onA.id, onB.id])
+        XCTAssertNotEqual(try store.load(onA.id)?.refreshToken, try store.load(onB.id)?.refreshToken)
+
+        let sessionA = try await accounts.session(for: onA.id)
+        let sessionB = try await accounts.session(for: onB.id)
+        let orgsA = try await sessionA.organizations()
+        let orgsB = try await sessionB.organizations()
+        let orgA = try XCTUnwrap(orgsA.first)
+        let orgB = try XCTUnwrap(orgsB.first)
+        XCTAssertNotEqual(orgA.id, orgB.id)
+        // A's workspace ID means nothing to B's server and B's token gains no access to it.
+        do {
+            _ = try await sessionB.projects(org: orgA.id)
+            XCTFail("Server B listed projects for server A's organization")
+        } catch AccountError.response(let status) {
+            XCTAssertTrue([403, 404].contains(status), "status \(status)")
+        }
+
+        let nativesA = try await browsers[0].nativeSessions()
+        XCTAssertEqual(nativesA.count, 1)
+        let native = try XCTUnwrap(nativesA.first)
+        try await browsers[0].revoke(native)
+        do {
+            _ = try await sessionA.organizations()
+            XCTFail("A revoked session still read data")
+        } catch AccountError.signInRequired {}
+        XCTAssertNil(try store.load(onA.id))
+        let stillB = try await sessionB.organizations()
+        XCTAssertEqual(stillB.map(\.id), [orgB.id])
+        XCTAssertNotNil(try store.load(onB.id))
+        let nativesB = try await browsers[1].nativeSessions()
+        XCTAssertEqual(nativesB.count, 1)
+        try await accounts.signOut(onB.id)
+        let remainingB = try await browsers[1].nativeSessions()
+        XCTAssertTrue(remainingB.isEmpty)
+    }
+}
+
+/// A cookie session standing in for the system browser during native consent.
+private struct Browser {
+    let server: URL
+    private let session = URLSession(configuration: .ephemeral)
+    private var origin: String { server.absoluteString.replacingOccurrences(of: server.path, with: "") }
+
+    init(_ server: URL) async throws {
+        self.server = server
+        let login = try await post("auth/login", ["email": "simulator@example.test", "password": "simulator fixture password"])
+        XCTAssertEqual(login.statusCode, 200)
+    }
+
+    func close() { session.invalidateAndCancel() }
+
+    func authorize() async throws -> (PKCE, String) {
+        let pkce = PKCE.random()
+        let answer = try await post("auth/authorize", [
+            "clientId": "atlas-ios", "redirectUri": "atlas://auth/callback", "codeChallenge": pkce.challenge,
+            "codeChallengeMethod": "S256", "state": pkce.state,
+        ])
+        XCTAssertEqual(answer.statusCode, 200)
+        let redirect = try XCTUnwrap(try JSONSerialization.jsonObject(with: answer.data) as? [String: String])
+        let callback = try XCTUnwrap(URL(string: redirect["redirectTo", default: ""]))
+        return (pkce, try parseCallback(callback, expectedState: pkce.state))
+    }
+
+    func nativeSessions() async throws -> [String] {
+        let (data, response) = try await session.data(from: server.appending(path: "me/sessions"))
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+        let body = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let items = try XCTUnwrap(body["items"] as? [[String: Any]])
+        return items.filter { $0["kind"] as? String == "native" }.compactMap { $0["id"] as? String }
+    }
+
+    func revoke(_ id: String) async throws {
+        var request = URLRequest(url: server.appending(path: "me/sessions/\(id)"))
+        request.httpMethod = "DELETE"
+        request.setValue(origin, forHTTPHeaderField: "Origin")
+        let (_, response) = try await session.data(for: request)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 204)
+    }
+
+    private func post(_ path: String, _ fields: [String: String]) async throws -> (data: Data, statusCode: Int) {
         var request = URLRequest(url: server.appending(path: path))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")

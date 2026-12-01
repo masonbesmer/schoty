@@ -38,22 +38,28 @@ actor Accounts {
         return profile
     }
 
-    func organizations(for account: AccountKey) async throws -> [ProductOrg] {
-        try await request(account) { [api] token in
-            try await api.organizations(server: account.server, bearer: token)
-        }
+    /// Opens the API scope for one account. The server must still report the
+    /// installation the account was created on before any credential is sent.
+    func session(for key: AccountKey) async throws -> APISession {
+        try await verify(key)
+        _ = try await credential(for: key)
+        return APISession(account: key, accounts: self, transport: api.transport)
     }
 
-    func projects(for account: AccountKey, org: String) async throws -> [ProductProject] {
-        try await request(account) { [api] token in
-            try await api.projects(server: account.server, bearer: token, org: org)
-        }
+    func bearer(for key: AccountKey) async throws -> String { try await credential(for: key).token }
+
+    /// Drops an access token the server rejected so the next request refreshes.
+    func discard(_ token: String, for key: AccountKey) {
+        if access[key]?.token == token { access.removeValue(forKey: key) }
     }
 
     func signOut(_ account: AccountKey) async throws {
         do {
-            try await request(account) { [api] token in
-                try await api.logout(server: account.server, bearer: token)
+            let session = try await session(for: account)
+            switch try await session.run({ try await $0.logout() }) {
+            case .noContent: break
+            case .default(let status, _) where status != 401: throw AccountError.response(status)
+            case .default: break // The session is already gone.
             }
         } catch AccountError.signInRequired {
             // The session is already gone. Remove any local record.
@@ -67,19 +73,9 @@ actor Accounts {
         access.removeValue(forKey: account)
     }
 
-    private func request<T: Sendable>(_ key: AccountKey, action: @Sendable (String) async throws -> T) async throws -> T {
+    private func verify(_ key: AccountKey) async throws {
         guard try await api.instance(at: key.server) == key.instanceID else { throw AccountError.differentInstance }
         try Task.checkCancellation()
-        let current = try await credential(for: key)
-        try Task.checkCancellation()
-        do { return try await action(current.token) }
-        catch AccountError.response(401) {
-            if access[key]?.token == current.token { access.removeValue(forKey: key) }
-            try Task.checkCancellation()
-            let renewed = try await credential(for: key)
-            try Task.checkCancellation()
-            return try await action(renewed.token)
-        }
     }
 
     private func credential(for key: AccountKey) async throws -> Access {
@@ -96,6 +92,8 @@ actor Accounts {
 
     private func renew(_ key: AccountKey) async throws -> Access {
         guard let saved = try store.load(key) else { throw AccountError.signInRequired }
+        // The refresh token outlives any session, so its destination is rechecked each time.
+        try await verify(key)
         do {
             let tokens = try await api.refresh(server: key.server, token: saved.refreshToken)
             guard tokens.user.id == key.userID else { throw AccountError.signInRequired }

@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		0AAF8EEA58074547751EEC43 /* AtlasAPI in Frameworks */ = {isa = PBXBuildFile; productRef = 889EA0C99AD04952176BDB3E /* AtlasAPI */; };
+		10D39B2D4FDC9CEDF0279219 /* APISession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DBD787C4A60D8E278F143EB /* APISession.swift */; };
 		2750986A3422B175AB921A87 /* EditorBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8ED05E41B45A923F215250BF /* EditorBridge.swift */; };
 		595D588E7F2D0B8B70B920DA /* Accounts.swift in Sources */ = {isa = PBXBuildFile; fileRef = E69E71F69DB7F522FA2C773B /* Accounts.swift */; };
 		5FF540A104F1202E877DE1F8 /* ServerHealthModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44D521D1006F9F019F9F9AD5 /* ServerHealthModel.swift */; };
@@ -65,6 +66,7 @@
 		6695944D51D62B82C4596DC3 /* Editor */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Editor; path = Resources/Editor; sourceTree = SOURCE_ROOT; };
 		6CAFA8A4B31EB0A34156C781 /* AtlasTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = AtlasTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		86BAE9F1D9463D0D63EB03C6 /* EditorController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorController.swift; sourceTree = "<group>"; };
+		8DBD787C4A60D8E278F143EB /* APISession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APISession.swift; sourceTree = "<group>"; };
 		8ED05E41B45A923F215250BF /* EditorBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorBridge.swift; sourceTree = "<group>"; };
 		97503D64B9B2579483B472F6 /* AdaptivePanes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptivePanes.swift; sourceTree = "<group>"; };
 		A10A6692036D24C331A128C1 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
@@ -161,6 +163,7 @@
 				E69E71F69DB7F522FA2C773B /* Accounts.swift */,
 				58BB0A6AA2D14156ECEA0B21 /* AccountScreen.swift */,
 				326F4C0FC6716845CF94F167 /* AccountStore.swift */,
+				8DBD787C4A60D8E278F143EB /* APISession.swift */,
 				5159A4370674002D319F7309 /* NativeSignIn.swift */,
 				4F421D7E51CFA0155BF9387C /* ProductAPI.swift */,
 			);
@@ -373,6 +376,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				10D39B2D4FDC9CEDF0279219 /* APISession.swift in Sources */,
 				F92B75C5D36222A2A9B9C5BB /* AccountScreen.swift in Sources */,
 				86742C42DE0C335F0C14233A /* AccountStore.swift in Sources */,
 				595D588E7F2D0B8B70B920DA /* Accounts.swift in Sources */,
