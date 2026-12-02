@@ -19,4 +19,8 @@ Ctrl+K or Cmd+K, or the toolbar button, opens a modal combobox with `aria-active
 
 `e2e/ux.spec.ts` runs `@axe-core/playwright` 4.14.0 with the WCAG 2.0, 2.1, and 2.2 A and AA rules on the login page, the project list, a board, the issue panel, and settings, in both themes. It also checks a board at 390 px. The spec requires zero violations. Further tests cover keyboard-only navigation (palette, Tab to a card, an Alt+Arrow move with its live announcement), splitter operation and persistence, theme persistence, the mobile menu, and 200% text without horizontal scrolling.
 
-Not automated: a screen-reader pass with VoiceOver or NVDA, and pixel-diff visual regression baselines (docs/06). Baselines need a fixed rendering environment and fixtures without timestamps. Both remain open before release.
+Not automated: a screen-reader pass with VoiceOver or NVDA (waived by the operator for this release, 2026-12-02).
+
+## Visual baselines
+
+`e2e/visual.spec.ts` (added 2026-12-02) compares pixel screenshots of the login page, a board, and the issue panel in both themes at 1280×900 against committed baselines in `e2e/visual.spec.ts-snapshots/`. It builds its own fixture project (VIS) with fixed issues and moves, so earlier specs do not change the images. It screenshots the board region and the issue panel rather than the whole page, because the navigation lists projects other specs create. Times are masked by their fixed-width container. Baselines are macOS Chromium (`-darwin`); font rendering differs on Linux, so CI does not run them. Refresh after an intended UI change with `PLAYWRIGHT_ARGS=--update-snapshots make test-e2e` and review the image diff in the commit.

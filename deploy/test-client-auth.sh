@@ -36,7 +36,7 @@ projects+=("$COMPOSE_PROJECT_NAME")
 setup="$(start)"
 test -n "$setup"
 if [ "$mode" = browser ]; then
-    ATLAS_E2E_URL="$ATLAS_BASE_URL" ATLAS_E2E_SETUP_TOKEN="$setup" pnpm --filter @atlas/web exec playwright test
+    ATLAS_E2E_URL="$ATLAS_BASE_URL" ATLAS_E2E_SETUP_TOKEN="$setup" pnpm --filter @atlas/web exec playwright test ${PLAYWRIGHT_ARGS:-}
 else
     setup_account "$ATLAS_BASE_URL" "$setup"
     first="$ATLAS_BASE_URL"

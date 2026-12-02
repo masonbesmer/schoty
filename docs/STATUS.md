@@ -525,7 +525,7 @@ New evidence in this review:
 | M15 Duo | Partial | Fold tour, rotation, Dynamic Type, VoiceOver board moves on hardware (G4). **Missing:** iPhone Mirroring/resizing |
 | M16 Backups | Pass | P5-3 drill, P5-4 admin and upgrade restore |
 | M17 Hosting | Pass (waiver) | arm64 run, multi-arch build, trusted LAN HTTPS, upgrade test pass; AMD64 image built natively and run (`make compose-smoke`, `make test-restore`) on GitHub's ubuntu-24.04 x86_64 runner (CI run 46953956657). Pi-class hardware run waived by the operator (2026-12-02) |
-| M18 UX | Partial | axe on all main screens both themes, keyboard, 200% text. Manual VoiceOver/NVDA pass waived by the operator (2026-12-02). **Missing:** visual regression baselines (ADR 0024) |
+| M18 UX | Pass (waiver) | axe on all main screens both themes, keyboard, 200% text. Manual VoiceOver/NVDA pass waived by the operator (2026-12-02). Visual regression baselines for login, board, and issue panel in both themes (ADR 0024) |
 | M19 Security | Partial | Scan, credentials, CSRF/XSS/SSRF/replay/traversal tests, TLS refusal, independent review (ADR 0033: 0 critical/high; all medium findings fixed), webhook rate limit. **Missing:** dev-only cross-spawn fix after 2026-12-12; deferred low findings (presence after move, existence oracles) |
 | M20 Performance | Pass (recorded host) | P5-4: Apple M4 under 2 vCPU/1 GB, all p95 targets met, 221 MiB peak. Pi-class not measured |
 
@@ -565,4 +565,12 @@ Next, in order of what unblocks most: (1) operator checks why Actions does not r
 
 - M17: the Pi-class hardware run is waived. AMD64 (CI) and arm64 (Apple Silicon) runs stand; M20 performance remains measured on the recorded host only.
 - M18: the manual screen-reader pass on the web is waived. Automated axe checks on all main screens in both themes still pass. Visual regression baselines remain open.
+
+### Visual regression baselines — M18 (2026-12-02, Claude Code)
+
+- `apps/web/e2e/visual.spec.ts`: six baselines (login, board, issue panel × light, dark), macOS Chromium, 1280×900, own VIS fixture project, times masked. Runs in `make test-e2e` after the backups spec.
+- Evidence: baselines written, then `make test-e2e` twice without updating: 16 passed, 0 failed both times (0 pixels different).
+- First check run caught the time mask changing width with the timestamp text (54 px); the mask now covers the fixed-width container.
+- Seen once while iterating, not reproduced in the next four runs: `admin.spec.ts` "Move START-2" matched two buttons (strict-mode violation). Not changed here.
+- Note: the workspace content uses `<article id="main-content">`, not a `main` landmark (login and account pages do use `main`). axe does not flag it; left as is.
 
