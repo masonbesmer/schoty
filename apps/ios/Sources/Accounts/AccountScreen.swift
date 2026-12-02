@@ -137,9 +137,11 @@ final class AccountScreenModel {
         guard loadID == id, !Task.isCancelled else { return }
         busy = false
         if case AccountError.signInRequired = reason {
-            ended = active
+            let account = active
             clearSelection()
-            await restore()
+            // Refresh the saved accounts first so the prompt never shows beside a stale list.
+            do { profiles = try await accounts.profiles() } catch { self.error = Self.message(error) }
+            ended = account
             return // The ended-session prompt explains this case.
         }
         error = Self.message(reason)

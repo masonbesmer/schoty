@@ -162,8 +162,9 @@ final class CollaborationUITests: XCTestCase {
     /// Web content reports itself hittable even off screen, so scroll by position.
     @MainActor private func scrollIntoView(_ element: XCUIElement, in app: XCUIApplication) {
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
-        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
-        for _ in 0..<15 where element.frame.midY > app.frame.height * 0.55 {
+        // Short drags so the element stops mid-screen on any height, not under the navigation bar.
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        for _ in 0..<40 where element.frame.midY > app.frame.height * 0.55 {
             start.press(forDuration: 0.05, thenDragTo: end)
         }
         Thread.sleep(forTimeInterval: 1)

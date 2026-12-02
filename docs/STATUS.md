@@ -521,7 +521,7 @@ New evidence in this review:
 | M11 Collaboration | Pass | P2-5, P4-3 web↔iOS round trip |
 | M12 Live updates | Pass | P3-4, P4-4, perf event latency |
 | M13 GitHub | Partial | Live polling, links, refresh in both clients pass. **Missing:** real webhook delivery from github.com (needs a public HTTPS endpoint or tunnel) and a registered GitHub App |
-| M14 Native project | Partial | Regeneration, builds, tests, multi-server pass. **Missing:** iOS 26 runtime (27.0 stood in; download needs approval) |
+| M14 Native project | Pass | Regeneration, builds, tests, multi-server pass. iOS 26 fallback: unit/UI suite and real-server product suite pass on an iPhone 17 Pro simulator running iOS 26.4 (23E244); see "iOS 26 runtime" |
 | M15 Duo | Partial | Fold tour, rotation, Dynamic Type, VoiceOver board moves on hardware (G4). **Missing:** iPhone Mirroring/resizing |
 | M16 Backups | Pass | P5-3 drill, P5-4 admin and upgrade restore |
 | M17 Hosting | Partial | arm64 run, multi-arch build, trusted LAN HTTPS, upgrade test pass; AMD64 image built natively and run (`make compose-smoke`, `make test-restore`) on GitHub's ubuntu-24.04 x86_64 runner (CI run 46953956657). **Missing:** Pi-class hardware run |
@@ -551,3 +551,13 @@ Next, in order of what unblocks most: (1) operator checks why Actions does not r
 - The operator enabled Actions on `masonbesmer/atlas` (it had been disabled, which is why no run ever existed). The workflow gained the integration suite, `make compose-smoke`, `make test-restore`, `make scan`, a sqlc generation check, and `workflow_dispatch`.
 - Run 46949254252 (manual) **failed** at `make lint`: `internal/web/web.go:9:12: pattern all:dist: no matching files found`. A clean clone had no `internal/web/dist/.gitkeep`: the broad `dist/` ignore excluded the directory, so the later `!…/.gitkeep` exception could not apply, and the file was never committed. Fixed in d378a12 (directory re-included before the content rule; placeholder committed).
 - Run 46953956657 (push, d378a12): **backend-web succeeded on ubuntu-24.04 (go1.27.4 linux/amd64)**: generated-code check including sqlc, lint, unit, build, contract, `make test-integration` (0 skips), `make compose-smoke` (image built with `GOARCH=amd64` and run: PASS), `make test-restore` (PASS), `make scan` (no Go or production npm vulnerabilities). **apple was cancelled both times without starting**: "The job was not acquired by Runner of type hosted even after multiple attempts" (GitHub macOS arm64 capacity). The Swift client is generated and tested locally by `make verify`; the CI job runs when GitHub has capacity.
+
+### iOS 26 runtime — M14 fallback run (2026-12-02, Claude Code)
+
+- Installed the iOS 26.4 simulator runtime (23E244, arm64, 8.46 GB) with operator approval via `xcodebuild -downloadPlatform iOS -buildVersion 26.4`. The iPhone Duo device type is iOS 27-only, so an iPhone 17 Pro simulator ran iOS 26.4.
+- `make test-ios SIMULATOR_ID=<iOS 26.4>`: 50 passed, 0 failed, 9 skipped (the real-server UI tests). Same on iPhone Duo iOS 27.2: 50/0/9.
+- `make test-ios-product` (two disposable servers): iOS 26.4 55 passed, 0 failed, 4 skipped; iPhone Duo iOS 27.2 55/0/4. Skips: GitHub fixture (`make test-ios-github`), manual LAN HTTPS, and the two manual Duo posture tours.
+- Fixed `AccountsTests.revokedSessionClearsContentAndOnlyThatAccount` (failed on the first iOS 26.4 run). Cause: on a revoked session the account screen set `ended` before reloading saved accounts, so the "sign in again" prompt could show beside a stale list. It now reloads accounts first. Unit suite then passed 5 of 5 runs on iOS 26.4.
+- Fixed `CollaborationUITests` on taller screens: its scroll helper dragged 30% of the screen per step and left the target under the navigation bar on iPhone 17 Pro, so the tap missed the editor. Shorter drags; passes on both devices.
+- M14 is now Pass.
+
