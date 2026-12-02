@@ -1,6 +1,6 @@
 # Installing Atlas (pre-release)
 
-Atlas is not released yet; this installs the current development build. Requirements: Docker with Compose v2, `openssl`, 1 GB RAM minimum (2 GB recommended, unmeasured).
+Atlas is not released yet; this installs the current development build. Requirements: Docker with Compose v2 on Linux or macOS (AMD64 or ARM64), `openssl`, 1 GB RAM minimum and 2 GB recommended (see "Resource use" in docs/STATUS.md for measured numbers).
 
 ```sh
 git clone <your fork> atlas && cd atlas
@@ -20,16 +20,52 @@ curl -fsS http://localhost:8080/api/v1/ready
 - In Atlas for iOS, enter the address of your HTTPS Atlas server, then choose **Sign in with browser**. After sign-in, confirm the account on the consent page. The account picker can switch between saved accounts on different servers. The device must trust the server certificate.
 - An instance upgraded from an already-configured version prior to migration 00004 can create its first organization with `POST /api/v1/orgs` as a recently authenticated instance administrator.
 
-Attachments default to 25 MiB per file and 2 GiB per organization. Set `ATLAS_ATTACHMENT_MAX_BYTES` and `ATLAS_ATTACHMENT_QUOTA_BYTES` in bytes to change them. A native server uses `ATLAS_ATTACHMENT_ROOT` for its private file directory, with `./atlas-data/attachments` as the default.
+Attachments default to 25 MiB per file and 2 GiB per organization. Set `ATLAS_ATTACHMENT_MAX_BYTES` and `ATLAS_ATTACHMENT_QUOTA_BYTES` in bytes to change them. Uploads beyond the quota are refused, also under concurrent uploads. Organization owners and admins see usage under **Settings › Data**; files being deleted count until cleanup removes them. A native server uses `ATLAS_ATTACHMENT_ROOT` for its private file directory, with `./atlas-data/attachments` as the default.
+
+## HTTPS and reverse proxies
+
+Atlas can terminate TLS itself (`ATLAS_TLS_CERT_FILE`, `ATLAS_TLS_KEY_FILE`) or run behind a proxy. Behind a proxy, set `ATLAS_BASE_URL` to the public `https://` address (its host is the passkey RP ID) and `ATLAS_TRUSTED_PROXIES` to the proxy's address or CIDR, so client IPs for rate limits and audit come from `X-Forwarded-For`. A minimal Caddy configuration, with Caddy's internal CA for a LAN name (install its root certificate on every client):
+
+```caddyfile
+atlas.home.arpa {
+    tls internal
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+The event stream uses WebSockets on `/api/v1/events`; Caddy forwards them by default. Other proxies must allow the `Upgrade` header and long-lived connections. Keep port 8080 reachable only from the proxy (for example `ATLAS_PORT=127.0.0.1:8080`).
+
+## Images, architectures, and offline installs
+
+`deploy/Dockerfile` builds for `linux/amd64` and `linux/arm64`. To build both and load one into Docker:
+
+```sh
+docker buildx build --platform linux/amd64,linux/arm64 -f deploy/Dockerfile -t atlas:local .   # build check
+docker buildx build --platform linux/arm64 -f deploy/Dockerfile -t atlas:local --load .        # for this host
+```
+
+The image has no shell, makes no outbound requests, and needs no CDN or license server. For a host without internet access, build or pull on another machine, then copy both images: `docker save atlas:local postgres:18-alpine | gzip > atlas-images.tar.gz`, and on the target `docker load < atlas-images.tar.gz` followed by `docker compose up -d --wait` (Compose then uses the loaded `atlas:local`).
+
+## Upgrades
+
+Atlas never updates itself. To upgrade:
+
+1. Take a backup and copy it off the host (**Settings › Backups › Back up now**, or `atlas admin backup create`), and confirm it with `admin backup verify`.
+2. Update the checkout (or load the new image), then run `docker compose up -d --build --wait`. The new app migrates the schema under a database lock before it serves; readiness stays failing until migrations succeed.
+3. Sign in and check recent issues and attachments.
+
+Migrations only move forward. An older image refuses a database a newer release migrated ("database schema N is newer than this binary"). To roll back, restore the pre-upgrade backup onto a clean installation of the older version (see "Restore onto a clean installation"); do not point an older image at upgraded data. A backup from an older version also restores into a newer one: restore recreates the archive's schema, loads it, and then applies the newer migrations. `make test-upgrade` checks all three paths from the previous version.
 
 ## Backups
 
-The app writes a daily archive at 02:00 UTC to the `backup-data` volume. It keeps the newest archive of each of the last 7 days and 4 ISO weeks. An archive holds a consistent database snapshot, every attachment it references, and a checksummed manifest. Users keep working while it runs. ADR 0029 has the details.
+The app writes a daily archive at 02:00 UTC to the `backup-data` volume. It keeps the newest archive of each of the last 7 days and 4 ISO weeks. An archive holds a consistent database snapshot, every attachment it references, and a checksummed manifest. Users keep working while it runs. ADRs 0029 and 0030 have the details.
+
+Instance administrators manage backups under **Settings › Backups**: the last successful backup, the next scheduled one, recent runs with errors, **Back up now** (starts within a minute), and the daily time and retention. Once saved there, those settings replace `ATLAS_BACKUP_SCHEDULE`, `_KEEP_DAILY`, and `_KEEP_WEEKLY`. The target, S3 credentials, and encryption keys stay in configuration. Monitor `atlas_backup_last_success_timestamp_seconds` and `atlas_backup_last_run_failed` on `/metrics`. Restore is CLI-only.
 
 - **Run, list, and copy out:** `docker compose exec app /usr/local/bin/atlas admin backup create`, then `... admin backup list`, then `docker compose cp app:/var/lib/atlas-backups/<name> .`. Keep copies off this host.
 - **Encrypt (recommended):** generate a key pair on another machine with `age-keygen -o atlas-backup.key` (from the [age](https://age-encryption.org) tools). Set `ATLAS_BACKUP_AGE_RECIPIENTS=age1...` (the printed public key) in `.env`, then run `docker compose up -d`. Keep the `.key` file and `secrets/master_key` offline and apart from the archives. Without both you cannot restore.
 - **S3-compatible target:** set `ATLAS_BACKUP_TARGET=s3://bucket/prefix`, `ATLAS_BACKUP_S3_ENDPOINT=https://...`, and `ATLAS_BACKUP_S3_ACCESS_KEY_ID`. Put the secret key in a file and mount it as `/run/secrets/backup_s3_secret_key` with `ATLAS_BACKUP_S3_SECRET_KEY_FILE` pointing there (a `compose.override.yaml` with a `secrets:` entry). Plain-HTTP endpoints are accepted only on loopback.
-- **Settings:** `ATLAS_BACKUP_SCHEDULE` (`daily@HH:MM` UTC or `off`), `ATLAS_BACKUP_KEEP_DAILY`, and `ATLAS_BACKUP_KEEP_WEEKLY`. Backups need the owner role (`ATLAS_DB_OWNER_USER`, set by Compose).
+- **Defaults:** `ATLAS_BACKUP_SCHEDULE` (`daily@HH:MM` UTC or `off`), `ATLAS_BACKUP_KEEP_DAILY`, and `ATLAS_BACKUP_KEEP_WEEKLY` apply until an administrator saves settings in the web app. Backups need the owner role (`ATLAS_DB_OWNER_USER`, set by Compose). Archives made with `atlas admin backup create` are not shown in the run history.
 - **Space:** the target needs room for the archives you keep, plus temporary space for the largest table while a backup runs. Each backup is read back once before old archives are pruned.
 - **Check an archive:** `docker compose run --rm --no-deps -v "$PWD/restore:/restore:ro" app admin backup verify --input /restore/<name> [--identity /restore/atlas-backup.key]`.
 
@@ -44,6 +80,12 @@ Restore is offline and only fills an installation that was never set up. It neve
 5. Run `docker compose up -d --wait`, sign in, and check recent issues and attachments. Then delete the copied key from `./restore`.
 
 Restore verifies every checksum and the master key before changing anything. It loads the database and attachments in one step that rolls back on any error, then applies newer migrations if this version is newer. Everyone must sign in again (`--keep-sessions` keeps sessions). Restore refuses to run while the app is connected to the database, when the database has accounts, or when the attachment volume is not empty. `make test-restore` runs this whole procedure on two disposable installations.
+
+## Exporting an organization
+
+Organization owners and admins can download the organization's data under **Settings › Data › Download export** (or `GET /api/v1/orgs/{org}/export`). The file is newline-delimited JSON: a header line with the format version and what is left out, one line per record, and a footer with row counts; a file without the footer is incomplete. It lists attachments with their checksums but not their bytes, and never contains passwords, sessions, tokens, or personal views. ADR 0031 describes the format. Importing is not available yet.
+
+## Checks
 
 Verify an install end to end with `make compose-smoke`. It uses Python 3 to check the API response and keeps its containers and secrets in a disposable project.
 

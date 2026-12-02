@@ -53,6 +53,12 @@ test("screens meet WCAG AA in both themes and on a phone", async ({ page }) => {
     await page.goto(`/?org=${org}&settings=workflows`);
     await expect(page.getByRole("heading", { name: "Workflows" })).toBeVisible();
     await audit(page, `${theme} settings`);
+    await page.goto(`/?org=${org}&settings=backups`);
+    await expect(page.getByRole("heading", { name: "Schedule and retention" })).toBeVisible();
+    await audit(page, `${theme} backups`);
+    await page.goto(`/?org=${org}&settings=data`);
+    await expect(page.getByRole("heading", { name: "Storage" })).toBeVisible();
+    await audit(page, `${theme} data`);
   }
   // The choice persists across reloads; "Match system" removes the override.
   await page.reload();

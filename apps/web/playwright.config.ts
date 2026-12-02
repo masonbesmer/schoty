@@ -1,7 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
 // One disposable instance is shared, so the specs run in a fixed order:
-// auth performs setup, issues, admin, realtime and ux use the owner's password, totp then enables two-step verification.
+// auth performs setup, issues, admin, realtime, ux and backups use the owner's password, totp then enables two-step verification.
 export default defineConfig({
   testDir: "./e2e",
   workers: 1,
@@ -19,6 +19,7 @@ export default defineConfig({
     { name: "admin", testMatch: "admin.spec.ts", dependencies: ["issues"] },
     { name: "realtime", testMatch: "realtime.spec.ts", dependencies: ["admin"] },
     { name: "ux", testMatch: "ux.spec.ts", dependencies: ["realtime"] },
-    { name: "totp", testMatch: "totp.spec.ts", dependencies: ["ux"] },
+    { name: "backups", testMatch: "backups.spec.ts", dependencies: ["ux"] },
+    { name: "totp", testMatch: "totp.spec.ts", dependencies: ["backups"] },
   ],
 });

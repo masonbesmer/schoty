@@ -11,7 +11,7 @@ SWIFT_SDK := packages/sdk-swift
 IOS := apps/ios
 
 .PHONY: bootstrap generate generate-go generate-sqlc generate-ts generate-swift generate-editor check-generated lint \
-        test-unit test-integration test-contract test-e2e test-ios test-ios-product build compose-smoke test-restore verify
+        test-unit test-integration test-contract test-e2e test-ios test-ios-product build compose-smoke test-restore test-upgrade test-perf verify
 
 bootstrap:
 	command -v pnpm >/dev/null || npm install -g pnpm@11.10.0
@@ -92,5 +92,13 @@ compose-smoke:
 
 test-restore:
 	./deploy/restore-drill.sh
+
+# 10 users / 10 projects / 10k issues under a 2 vCPU, 1 GB limit (M20). Report in .build/perf-report.json.
+test-perf:
+	./deploy/perf.sh
+
+# Previous version (ATLAS_UPGRADE_FROM, default: before the newest migration) -> this tree.
+test-upgrade:
+	./deploy/upgrade-test.sh
 
 verify: check-generated lint test-unit test-contract test-integration test-e2e test-ios build

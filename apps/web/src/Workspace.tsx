@@ -119,7 +119,7 @@ function WorkspaceContents({ user, org, layout }: { user: Me; org: Org; layout: 
         <p role="status">Loading projects…</p>}
     </article>;
   }
-  const scope: Scope = { user: user.id, org: org.id, role: org.role, projects: projects.data };
+  const scope: Scope = { user: user.id, org: org.id, role: org.role, projects: projects.data, instanceAdmin: user.isInstanceAdmin };
   return <ScopeContext value={scope}>
     <Sidebar open={layout.navOpen} />
     <Resizer label="Resize navigation" value={layout.sidebar} min={176} max={480} edge="start" onChange={layout.setSidebar} />

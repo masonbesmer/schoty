@@ -197,6 +197,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Backup availability, schedule, retention, and the 20 most recent runs. Instance administrators only. */
+        get: operations["getBackupStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/backups/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Sets the daily schedule (UTC) and retention. Requires an instance administrator with recent authentication. Enabling the schedule on a server without a backup target returns 409. */
+        put: operations["updateBackupSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/backups/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Queues a backup that starts within a minute. Returns 409 while another backup is queued or running. Restore is CLI-only. */
+        post: operations["startBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/invites/redeem": {
         parameters: {
             query?: never;
@@ -492,6 +543,44 @@ export interface paths {
         head?: never;
         /** @description Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. */
         patch: operations["updateOrganization"];
+        trace?: never;
+    };
+    "/orgs/{org}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        /** @description Streams the organization dataset as newline-delimited JSON for an organization owner or admin with recent authentication. Line 1 is a header (`kind: header`, `format: atlas-org-export`, `version`, `schemaVersion`, `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts. A stream without the footer is incomplete. Attachments are a manifest; credentials are never included. */
+        get: operations["exportOrganization"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        /** @description Attachment storage used against the organization quota. Organization owners and admins only. */
+        get: operations["getOrganizationUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/orgs/{org}/members": {
@@ -1844,6 +1933,65 @@ export interface components {
             invite: components["schemas"]["Invite"];
             token: string;
         };
+        BackupSettings: {
+            enabled: boolean;
+            /** @description Daily start time */
+            time: string;
+            /** Format: int32 */
+            keepDaily: number;
+            /** Format: int32 */
+            keepWeekly: number;
+        };
+        BackupRun: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            trigger: "scheduled" | "manual";
+            /** @enum {string} */
+            state: "queued" | "running" | "succeeded" | "failed" | "interrupted";
+            archive?: string;
+            /** Format: int64 */
+            bytes?: number;
+            /** Format: int32 */
+            tables?: number;
+            /** Format: int32 */
+            attachments?: number;
+            error?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+        };
+        BackupStatus: {
+            available: boolean;
+            unavailableReason?: string;
+            /** @description Directory or s3://bucket/prefix. Never includes credentials. */
+            target?: string;
+            encrypted: boolean;
+            settings: components["schemas"]["BackupSettings"];
+            /**
+             * @description Whether server configuration defaults or admin settings apply.
+             * @enum {string}
+             */
+            settingsSource: "configuration" | "admin";
+            /** Format: date-time */
+            nextRunAt?: string;
+            lastSuccess?: components["schemas"]["BackupRun"];
+            runs: components["schemas"]["BackupRun"][];
+        };
+        OrganizationUsage: {
+            /**
+             * Format: int64
+             * @description Bytes of uploaded and reserved attachments counted against the quota.
+             */
+            attachmentBytes: number;
+            /** Format: int64 */
+            attachmentQuotaBytes: number;
+            /** Format: int64 */
+            attachmentMaxFileBytes: number;
+        };
         InviteList: {
             items: components["schemas"]["Invite"][];
         };
@@ -2946,6 +3094,73 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    getBackupStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Backup status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupStatus"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateBackupSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupSettings"];
+            };
+        };
+        responses: {
+            /** @description Updated status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupStatus"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    startBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Backup queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupRun"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     redeemInvite: {
         parameters: {
             query?: never;
@@ -3513,6 +3728,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Organization"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    exportOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Export stream. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getOrganizationUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Usage and limits. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationUsage"];
                 };
             };
             default: components["responses"]["Problem"];

@@ -17,6 +17,7 @@ import (
 
 	"atlas/internal/api"
 	"atlas/internal/attachment"
+	"atlas/internal/backup"
 	"atlas/internal/db"
 	"atlas/internal/identity"
 	"atlas/internal/outbox"
@@ -40,7 +41,8 @@ type Deps struct {
 	Identity     *identity.Service
 	Sec          Security
 	Attachments  *attachment.Store
-	OIDCName     string // provider display name for the login page
+	Backups      *backup.Admin // nil disables the backup admin endpoints
+	OIDCName     string        // provider display name for the login page
 	// Hub receives staging wake-ups and holds presence. New creates one when nil.
 	Hub *realtime.Hub
 	// EventHeartbeat overrides the 20-second stream heartbeat (tests).
@@ -56,14 +58,19 @@ func New(d Deps) http.Handler {
 		Buckets: []float64{.005, .01, .025, .05, .1, .2, .5, 1, 2.5},
 	}, []string{"method", "route", "status"})
 	reg.MustRegister(reqs, poolCollector{d.Pool})
+	if d.Hub == nil {
+		d.Hub = realtime.NewHub(60 * time.Second)
+	}
+	ops := opsCollector{pool: d.Pool, hub: d.Hub, log: d.Log}
+	if d.Attachments != nil {
+		ops.quotaBytes = d.Attachments.QuotaBytes
+	}
+	reg.MustRegister(ops)
 
 	r := chi.NewRouter()
 	r.Use(requestID, recoverer(d.Log), accessLog(d.Log, reqs), authenticate(d.Sec, d.Identity))
 
 	service := tenancy.NewWithAttachments(d.Pool, d.Attachments)
-	if d.Hub == nil {
-		d.Hub = realtime.NewHub(60 * time.Second)
-	}
 	events, err := realtime.NewHandler(realtime.Handler{Log: d.Log, Hub: d.Hub, Delivery: outbox.NewDelivery(d.Pool), Tenancy: service,
 		Identity: d.Identity, Origin: d.Sec.origin(), Principal: principalFrom, Heartbeat: d.EventHeartbeat})
 	if err != nil {

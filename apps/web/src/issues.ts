@@ -10,7 +10,7 @@ export type ProjectIssueType = components["schemas"]["ProjectIssueType"];
 export type { Issue };
 
 /** Organization scope shared by the workspace screens. Query keys start with the user and organization. */
-export type Scope = { user: string; org: string; role: OrgRole; projects: Project[] };
+export type Scope = { user: string; org: string; role: OrgRole; projects: Project[]; instanceAdmin?: boolean };
 export type OrgRole = components["schemas"]["OrgRole"];
 export const ScopeContext = createContext<Scope | undefined>(undefined);
 

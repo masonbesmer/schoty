@@ -39,6 +39,13 @@ func MigrateTo(ctx context.Context, owner *pgxpool.Pool, atlasVersion int64, riv
 	if err != nil {
 		return fmt.Errorf("goose provider: %w", err)
 	}
+	current, err := provider.GetDBVersion(ctx)
+	if err != nil {
+		return fmt.Errorf("read schema version: %w", err)
+	}
+	if latest := LatestVersion(); current > latest {
+		return fmt.Errorf("database schema %d is newer than this binary (%d): run the release that migrated it, or restore a backup taken before the upgrade", current, latest)
+	}
 	if atlasVersion == 0 {
 		_, err = provider.Up(ctx)
 	} else {

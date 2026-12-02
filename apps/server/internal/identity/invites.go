@@ -23,6 +23,11 @@ const (
 	PasswordResetTTL = 24 * time.Hour
 )
 
+// RequireInstanceAdmin returns ErrForbidden unless p is an active instance administrator.
+func (s *Service) RequireInstanceAdmin(ctx context.Context, p Principal) error {
+	return s.requireAdmin(ctx, p)
+}
+
 // requireAdmin re-reads the caller so revoked admin rights take effect immediately.
 func (s *Service) requireAdmin(ctx context.Context, p Principal) error {
 	u, err := s.q.GetUser(ctx, p.UserID)

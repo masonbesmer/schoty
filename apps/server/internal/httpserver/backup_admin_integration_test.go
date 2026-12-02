@@ -1,0 +1,182 @@
+//go:build integration
+
+package httpserver_test
+
+import (
+	"io"
+	"log/slog"
+	"net/http"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"atlas/internal/attachment"
+	"atlas/internal/backup"
+	"atlas/internal/db/dbtest"
+	"atlas/internal/httpserver"
+)
+
+func backupAdminRequest(t *testing.T, c *client, want int, method, path, body string) map[string]any {
+	t.Helper()
+	hdr := map[string]string{}
+	if method != "GET" {
+		hdr = sameOrigin
+	}
+	code, out, _ := c.do(method, "/api/v1/admin/backups"+path, body, hdr)
+	if code != want {
+		t.Fatalf("%s %s: got %d want %d: %v", method, path, code, want, out)
+	}
+	return out
+}
+
+func TestBackupAdministration(t *testing.T) {
+	files := t.TempDir()
+	storage, err := attachment.Open(files, 1<<20, 8<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = storage.Close() })
+	target := t.TempDir()
+	store, err := backup.OpenStore(backup.StoreConfig{Target: target})
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.DiscardHandler)
+	clock := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC) // archive names must differ
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	adm := &backup.Admin{Target: target, Now: func() time.Time { return now },
+		Defaults: backup.Settings{Enabled: false, Time: "02:00", KeepDaily: 7, KeepWeekly: 4}}
+	d, owner, org, _, _ := bootServer(t, httpserver.Deps{Attachments: storage, Backups: adm, MetricsToken: token})
+	adm.Pool = d.App
+	adm.Job = &backup.Job{Source: backup.Source{Owner: d.Owner, AttachmentRoot: files, MasterKey: make([]byte, 32), AppVersion: "test"},
+		Store: store, KeepDaily: 7, KeepWeekly: 4, Log: log, Now: func() time.Time { clock = clock.Add(time.Minute); return clock }}
+	sched := &backup.Scheduler{Admin: adm}
+
+	// Authorization: signed-out 401, organization owner without instance admin 403.
+	anon := &client{t: t, srv: owner.srv}
+	backupAdminRequest(t, anon, 401, "GET", "", "")
+	member, _ := registerOrgMember(t, owner, org, "member@example.com", "admin")
+	backupAdminRequest(t, member, 403, "GET", "", "")
+	backupAdminRequest(t, member, 403, "POST", "/runs", "")
+	backupAdminRequest(t, member, 403, "PUT", "/settings", `{"enabled":true,"time":"03:00","keepDaily":7,"keepWeekly":4}`)
+
+	st := backupAdminRequest(t, owner, 200, "GET", "", "")
+	if st["available"] != true || st["settingsSource"] != "configuration" || st["nextRunAt"] != nil || len(st["runs"].([]any)) != 0 {
+		t.Fatalf("initial status: %v", st)
+	}
+
+	// Validation, then settings stored with an audit record.
+	backupAdminRequest(t, owner, 422, "PUT", "/settings", `{"enabled":true,"time":"24:00","keepDaily":7,"keepWeekly":4}`)
+	backupAdminRequest(t, owner, 422, "PUT", "/settings", `{"enabled":true,"time":"03:00","keepDaily":0,"keepWeekly":4}`)
+	st = backupAdminRequest(t, owner, 200, "PUT", "/settings", `{"enabled":true,"time":"09:30","keepDaily":3,"keepWeekly":2}`)
+	if st["settingsSource"] != "admin" || st["nextRunAt"] != "2026-12-02T09:30:00Z" {
+		t.Fatalf("after settings: %v", st)
+	}
+	var audits int
+	if err := d.Owner.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'backup.settings_changed'`).Scan(&audits); err != nil || audits != 1 {
+		t.Fatalf("settings audit: %d %v", audits, err)
+	}
+
+	// Manual run: queued once, conflicts while active, then completes on a tick.
+	run := backupAdminRequest(t, owner, 202, "POST", "/runs", "")
+	if run["state"] != "queued" || run["trigger"] != "manual" {
+		t.Fatalf("queued run: %v", run)
+	}
+	backupAdminRequest(t, owner, 409, "POST", "/runs", "")
+	if err := sched.Tick(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	st = backupAdminRequest(t, owner, 200, "GET", "", "")
+	runs := st["runs"].([]any)
+	first := runs[len(runs)-1].(map[string]any)
+	if first["id"] != run["id"] || first["state"] != "succeeded" || first["archive"] == nil || first["tables"].(float64) < 50 {
+		t.Fatalf("manual run result: %v", first)
+	}
+	if st["lastSuccess"].(map[string]any)["id"] != run["id"] {
+		t.Fatalf("last success: %v", st["lastSuccess"])
+	}
+
+	// The 09:30 slot today is past: the next tick runs it, and the slot is then done.
+	if err := sched.Tick(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := sched.Tick(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var scheduled int
+	if err := d.Owner.QueryRow(t.Context(), `SELECT count(*) FROM backup_runs WHERE trigger = 'scheduled' AND state = 'succeeded'`).Scan(&scheduled); err != nil || scheduled != 1 {
+		t.Fatalf("scheduled runs: %d %v", scheduled, err)
+	}
+	names, err := store.List(t.Context())
+	if err != nil || len(names) == 0 {
+		t.Fatalf("archives in target: %v %v", names, err)
+	}
+
+	// A running row whose heartbeat stopped (server killed) is closed as interrupted,
+	// which frees the slot for a new run.
+	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO backup_runs (trigger, state, started_at, heartbeat_at)
+		VALUES ('manual', 'running', now() - interval '1 hour', now() - interval '10 minutes')`); err != nil {
+		t.Fatal(err)
+	}
+	backupAdminRequest(t, owner, 409, "POST", "/runs", "")
+	if err := sched.Tick(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var interrupted int
+	if err := d.Owner.QueryRow(t.Context(), `SELECT count(*) FROM backup_runs WHERE state = 'interrupted'`).Scan(&interrupted); err != nil || interrupted != 1 {
+		t.Fatalf("interrupted runs: %d %v", interrupted, err)
+	}
+	backupAdminRequest(t, owner, 202, "POST", "/runs", "")
+
+	// Metrics report backup, job, and storage state.
+	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO river_job (args, kind, max_attempts, queue, state, scheduled_at)
+		VALUES ('{}', 'atlas_metrics_probe', 1, 'unserved', 'available', now() - interval '5 seconds')`); err != nil {
+		t.Fatal(err)
+	}
+	req, _ := http.NewRequest("GET", owner.srv.URL+"/metrics", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := owner.srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	for _, want := range []string{"atlas_backup_last_success_timestamp_seconds ", "atlas_backup_last_run_failed 1", "atlas_attachment_bytes 0",
+		"atlas_attachment_quota_bytes 8.388608e+06", "atlas_realtime_clients 0",
+		`atlas_jobs{kind="atlas_metrics_probe",state="available"} 1`, `atlas_jobs_oldest_wait_seconds{kind="atlas_metrics_probe"} `} {
+		if !strings.Contains(string(body), want) {
+			t.Errorf("metrics missing %q", want)
+		}
+	}
+
+	// Without a backup engine, enabling the schedule and manual runs are refused.
+	adm.Job, adm.Reason = nil, "No backup target is configured (ATLAS_BACKUP_TARGET)."
+	st = backupAdminRequest(t, owner, 200, "GET", "", "")
+	if st["available"] != false || st["unavailableReason"] == nil {
+		t.Fatalf("unavailable status: %v", st)
+	}
+	if out := backupAdminRequest(t, owner, 409, "PUT", "/settings", `{"enabled":true,"time":"09:30","keepDaily":3,"keepWeekly":2}`); out["code"] != "backups_unavailable" {
+		t.Fatalf("unavailable problem: %v", out)
+	}
+	backupAdminRequest(t, owner, 409, "POST", "/runs", "")
+	backupAdminRequest(t, owner, 200, "PUT", "/settings", `{"enabled":false,"time":"09:30","keepDaily":3,"keepWeekly":2}`)
+}
+
+// A backup's own run is active in its snapshot; after restore it must not block new runs.
+func TestRestoreClosesActiveBackupRuns(t *testing.T) {
+	f := seedBackupFixture(t)
+	if _, err := f.d.Owner.Exec(t.Context(), `INSERT INTO backup_runs (trigger, state, started_at, heartbeat_at) VALUES ('manual', 'running', now(), now())`); err != nil {
+		t.Fatal(err)
+	}
+	archive, _ := createArchive(t, f.source())
+	target := dbtest.Empty(t)
+	if _, err := backup.Restore(t.Context(), opener(archive), backup.Target{Owner: target, AppRole: "atlas_app",
+		AttachmentRoot: filepath.Join(t.TempDir(), "attachments"), MasterKey: f.masterKey}); err != nil {
+		t.Fatal(err)
+	}
+	var state, msg string
+	if err := target.QueryRow(t.Context(), `SELECT state, error FROM backup_runs`).Scan(&state, &msg); err != nil || state != "interrupted" || msg == "" {
+		t.Fatalf("restored run: %q %q %v", state, msg, err)
+	}
+}

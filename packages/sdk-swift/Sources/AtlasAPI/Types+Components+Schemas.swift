@@ -1164,6 +1164,240 @@ extension Components {
                 case token
             }
         }
+        /// - Remark: Generated from `#/components/schemas/BackupSettings`.
+        public struct BackupSettings: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/BackupSettings/enabled`.
+            public var enabled: Swift.Bool
+            /// Daily start time
+            ///
+            /// - Remark: Generated from `#/components/schemas/BackupSettings/time`.
+            public var time: Swift.String
+            /// - Remark: Generated from `#/components/schemas/BackupSettings/keepDaily`.
+            public var keepDaily: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/BackupSettings/keepWeekly`.
+            public var keepWeekly: Swift.Int32
+            /// Creates a new `BackupSettings`.
+            ///
+            /// - Parameters:
+            ///   - enabled:
+            ///   - time: Daily start time
+            ///   - keepDaily:
+            ///   - keepWeekly:
+            public init(
+                enabled: Swift.Bool,
+                time: Swift.String,
+                keepDaily: Swift.Int32,
+                keepWeekly: Swift.Int32
+            ) {
+                self.enabled = enabled
+                self.time = time
+                self.keepDaily = keepDaily
+                self.keepWeekly = keepWeekly
+            }
+            public enum CodingKeys: String, CodingKey {
+                case enabled
+                case time
+                case keepDaily
+                case keepWeekly
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/BackupRun`.
+        public struct BackupRun: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/BackupRun/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/BackupRun/trigger`.
+            @frozen public enum TriggerPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case scheduled = "scheduled"
+                case manual = "manual"
+            }
+            /// - Remark: Generated from `#/components/schemas/BackupRun/trigger`.
+            public var trigger: Components.Schemas.BackupRun.TriggerPayload
+            /// - Remark: Generated from `#/components/schemas/BackupRun/state`.
+            @frozen public enum StatePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case queued = "queued"
+                case running = "running"
+                case succeeded = "succeeded"
+                case failed = "failed"
+                case interrupted = "interrupted"
+            }
+            /// - Remark: Generated from `#/components/schemas/BackupRun/state`.
+            public var state: Components.Schemas.BackupRun.StatePayload
+            /// - Remark: Generated from `#/components/schemas/BackupRun/archive`.
+            public var archive: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/BackupRun/bytes`.
+            public var bytes: Swift.Int64?
+            /// - Remark: Generated from `#/components/schemas/BackupRun/tables`.
+            public var tables: Swift.Int32?
+            /// - Remark: Generated from `#/components/schemas/BackupRun/attachments`.
+            public var attachments: Swift.Int32?
+            /// - Remark: Generated from `#/components/schemas/BackupRun/error`.
+            public var error: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/BackupRun/createdAt`.
+            public var createdAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/BackupRun/startedAt`.
+            public var startedAt: Foundation.Date?
+            /// - Remark: Generated from `#/components/schemas/BackupRun/finishedAt`.
+            public var finishedAt: Foundation.Date?
+            /// Creates a new `BackupRun`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - trigger:
+            ///   - state:
+            ///   - archive:
+            ///   - bytes:
+            ///   - tables:
+            ///   - attachments:
+            ///   - error:
+            ///   - createdAt:
+            ///   - startedAt:
+            ///   - finishedAt:
+            public init(
+                id: Swift.String,
+                trigger: Components.Schemas.BackupRun.TriggerPayload,
+                state: Components.Schemas.BackupRun.StatePayload,
+                archive: Swift.String? = nil,
+                bytes: Swift.Int64? = nil,
+                tables: Swift.Int32? = nil,
+                attachments: Swift.Int32? = nil,
+                error: Swift.String? = nil,
+                createdAt: Foundation.Date,
+                startedAt: Foundation.Date? = nil,
+                finishedAt: Foundation.Date? = nil
+            ) {
+                self.id = id
+                self.trigger = trigger
+                self.state = state
+                self.archive = archive
+                self.bytes = bytes
+                self.tables = tables
+                self.attachments = attachments
+                self.error = error
+                self.createdAt = createdAt
+                self.startedAt = startedAt
+                self.finishedAt = finishedAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case trigger
+                case state
+                case archive
+                case bytes
+                case tables
+                case attachments
+                case error
+                case createdAt
+                case startedAt
+                case finishedAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/BackupStatus`.
+        public struct BackupStatus: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/BackupStatus/available`.
+            public var available: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/BackupStatus/unavailableReason`.
+            public var unavailableReason: Swift.String?
+            /// Directory or s3://bucket/prefix. Never includes credentials.
+            ///
+            /// - Remark: Generated from `#/components/schemas/BackupStatus/target`.
+            public var target: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/BackupStatus/encrypted`.
+            public var encrypted: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/BackupStatus/settings`.
+            public var settings: Components.Schemas.BackupSettings
+            /// Whether server configuration defaults or admin settings apply.
+            ///
+            /// - Remark: Generated from `#/components/schemas/BackupStatus/settingsSource`.
+            @frozen public enum SettingsSourcePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case configuration = "configuration"
+                case admin = "admin"
+            }
+            /// Whether server configuration defaults or admin settings apply.
+            ///
+            /// - Remark: Generated from `#/components/schemas/BackupStatus/settingsSource`.
+            public var settingsSource: Components.Schemas.BackupStatus.SettingsSourcePayload
+            /// - Remark: Generated from `#/components/schemas/BackupStatus/nextRunAt`.
+            public var nextRunAt: Foundation.Date?
+            /// - Remark: Generated from `#/components/schemas/BackupStatus/lastSuccess`.
+            public var lastSuccess: Components.Schemas.BackupRun?
+            /// - Remark: Generated from `#/components/schemas/BackupStatus/runs`.
+            public var runs: [Components.Schemas.BackupRun]
+            /// Creates a new `BackupStatus`.
+            ///
+            /// - Parameters:
+            ///   - available:
+            ///   - unavailableReason:
+            ///   - target: Directory or s3://bucket/prefix. Never includes credentials.
+            ///   - encrypted:
+            ///   - settings:
+            ///   - settingsSource: Whether server configuration defaults or admin settings apply.
+            ///   - nextRunAt:
+            ///   - lastSuccess:
+            ///   - runs:
+            public init(
+                available: Swift.Bool,
+                unavailableReason: Swift.String? = nil,
+                target: Swift.String? = nil,
+                encrypted: Swift.Bool,
+                settings: Components.Schemas.BackupSettings,
+                settingsSource: Components.Schemas.BackupStatus.SettingsSourcePayload,
+                nextRunAt: Foundation.Date? = nil,
+                lastSuccess: Components.Schemas.BackupRun? = nil,
+                runs: [Components.Schemas.BackupRun]
+            ) {
+                self.available = available
+                self.unavailableReason = unavailableReason
+                self.target = target
+                self.encrypted = encrypted
+                self.settings = settings
+                self.settingsSource = settingsSource
+                self.nextRunAt = nextRunAt
+                self.lastSuccess = lastSuccess
+                self.runs = runs
+            }
+            public enum CodingKeys: String, CodingKey {
+                case available
+                case unavailableReason
+                case target
+                case encrypted
+                case settings
+                case settingsSource
+                case nextRunAt
+                case lastSuccess
+                case runs
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/OrganizationUsage`.
+        public struct OrganizationUsage: Codable, Hashable, Sendable {
+            /// Bytes of uploaded and reserved attachments counted against the quota.
+            ///
+            /// - Remark: Generated from `#/components/schemas/OrganizationUsage/attachmentBytes`.
+            public var attachmentBytes: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/OrganizationUsage/attachmentQuotaBytes`.
+            public var attachmentQuotaBytes: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/OrganizationUsage/attachmentMaxFileBytes`.
+            public var attachmentMaxFileBytes: Swift.Int64
+            /// Creates a new `OrganizationUsage`.
+            ///
+            /// - Parameters:
+            ///   - attachmentBytes: Bytes of uploaded and reserved attachments counted against the quota.
+            ///   - attachmentQuotaBytes:
+            ///   - attachmentMaxFileBytes:
+            public init(
+                attachmentBytes: Swift.Int64,
+                attachmentQuotaBytes: Swift.Int64,
+                attachmentMaxFileBytes: Swift.Int64
+            ) {
+                self.attachmentBytes = attachmentBytes
+                self.attachmentQuotaBytes = attachmentQuotaBytes
+                self.attachmentMaxFileBytes = attachmentMaxFileBytes
+            }
+            public enum CodingKeys: String, CodingKey {
+                case attachmentBytes
+                case attachmentQuotaBytes
+                case attachmentMaxFileBytes
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/InviteList`.
         public struct InviteList: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/InviteList/items`.

@@ -49,6 +49,17 @@ func (h *Hub) Notify(org uuid.UUID) {
 	}
 }
 
+// Clients counts subscribed event streams on this process.
+func (h *Hub) Clients() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	n := 0
+	for _, clients := range h.orgs {
+		n += len(clients)
+	}
+	return n
+}
+
 func (h *Hub) subscribe(c *client, org uuid.UUID) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

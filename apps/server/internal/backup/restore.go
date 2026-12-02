@@ -178,6 +178,15 @@ func Restore(ctx context.Context, open Opener, t Target) (*Manifest, error) {
 		if err := checkAttachments(ctx, tx, m); err != nil {
 			return err
 		}
+		// The archive was written while its own run (and possibly a queued one) was active.
+		// Archives older than schema 15 have no run history; the table appears later.
+		if _, ok := byName["backup_runs"]; ok {
+			if _, err := tx.Exec(ctx, `UPDATE backup_runs SET state = 'interrupted', finished_at = now(),
+				error = 'Active when the restored archive was written; the archive itself is the result.'
+				WHERE state IN ('queued', 'running')`); err != nil {
+				return fmt.Errorf("close backup runs: %w", err)
+			}
+		}
 		if !t.KeepSessions {
 			if _, err := tx.Exec(ctx, `DELETE FROM sessions; DELETE FROM auth_codes`); err != nil {
 				return fmt.Errorf("revoke sessions: %w", err)

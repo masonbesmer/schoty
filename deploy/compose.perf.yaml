@@ -1,0 +1,8 @@
+# Resource limits for the docs/01 minimum target (2 vCPU, 1 GB) used by deploy/perf.sh.
+services:
+  db:
+    cpus: 1.0
+    mem_limit: 512m
+  app:
+    cpus: 1.0
+    mem_limit: 512m

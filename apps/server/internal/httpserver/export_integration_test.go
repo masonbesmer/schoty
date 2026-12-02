@@ -1,0 +1,109 @@
+//go:build integration
+
+package httpserver_test
+
+import (
+	"bufio"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+)
+
+func TestOrganizationExport(t *testing.T) {
+	f := seedBackupFixture(t)
+	owner := f.owner
+	orgs, _ := orgRequest(t, owner, 200, "GET", "/api/v1/orgs", nil, nil)
+	var a, b string
+	for _, item := range orgs["items"].([]any) {
+		org := item.(map[string]any)
+		if strings.HasPrefix(f.issuePath, "/api/v1/orgs/"+org["id"].(string)) {
+			a = "/api/v1/orgs/" + org["id"].(string)
+		} else {
+			b = "/api/v1/orgs/" + org["id"].(string)
+		}
+	}
+	issueRequest(t, owner, 201, "POST", a+"/views", fieldObject{"name": "Private plan", "scope": "personal", "query": fieldObject{}}, "", "pv")
+	issueRequest(t, owner, 201, "POST", a+"/views", fieldObject{"name": "Shared board", "scope": "organization", "query": fieldObject{}}, "", "sv")
+	// Data in the other organization must not appear in A's export.
+	teamB := createTeamFixture(t, owner, b, "other", "Other")
+	projectB := createProjectFixture(t, owner, b, teamB, "other", "OTH", "Other")
+	createGraphIssue(t, owner, b, projectB, "SecretInOrgB", nil)
+
+	member, _ := registerOrgMember(t, owner, a, "reader@example.com", "member")
+	if code, _, _ := member.do("GET", a+"/export", "", nil); code != 403 {
+		t.Fatalf("member export: %d", code)
+	}
+	if code, _, _ := member.do("GET", b+"/export", "", nil); code != 404 {
+		t.Fatalf("non-member export: %d", code)
+	}
+
+	req, _ := http.NewRequest("GET", owner.srv.URL+a+"/export", nil)
+	req.Header.Set("Cookie", owner.cookie)
+	resp, err := owner.srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "application/x-ndjson" ||
+		!strings.HasPrefix(resp.Header.Get("Content-Disposition"), `attachment; filename="atlas-export-`) {
+		t.Fatalf("export response: %d %v", resp.StatusCode, resp.Header)
+	}
+	var lines []map[string]any
+	var raw strings.Builder
+	scan := bufio.NewScanner(resp.Body)
+	scan.Buffer(make([]byte, 1<<20), 1<<24)
+	for scan.Scan() {
+		raw.Write(scan.Bytes())
+		raw.WriteByte('\n')
+		var line map[string]any
+		if err := json.Unmarshal(scan.Bytes(), &line); err != nil {
+			t.Fatalf("line is not JSON: %s", scan.Text())
+		}
+		lines = append(lines, line)
+	}
+	if err := scan.Err(); err != nil {
+		t.Fatal(err)
+	}
+	header, footer := lines[0], lines[len(lines)-1]
+	if header["kind"] != "header" || header["format"] != "atlas-org-export" || header["version"] != 1.0 || footer["kind"] != "footer" {
+		t.Fatalf("framing: %v ... %v", header, footer)
+	}
+	rows := map[string][]map[string]any{}
+	for _, l := range lines[1 : len(lines)-1] {
+		rows[l["table"].(string)] = append(rows[l["table"].(string)], l["row"].(map[string]any))
+	}
+	counts := footer["rows"].(map[string]any)
+	for table, got := range rows {
+		if counts[table] != float64(len(got)) {
+			t.Errorf("footer count for %s: %v, streamed %d", table, counts[table], len(got))
+		}
+	}
+	if len(rows["organizations"]) != 1 || len(rows["issues"]) != 1 || len(rows["issue_comments"]) != 1 || len(rows["members"]) != 2 {
+		t.Fatalf("row counts: orgs %d issues %d comments %d members %d", len(rows["organizations"]), len(rows["issues"]), len(rows["issue_comments"]), len(rows["members"]))
+	}
+	// Only the ready attachment is in the manifest, with its checksum and no bytes.
+	if att := rows["issue_attachments"]; len(att) != 1 || att[0]["name"] != "kept.bin" || att[0]["sha256"] == nil || att[0]["byte_size"] != 300000.0 {
+		t.Fatalf("attachment manifest: %v", att)
+	}
+	if views := rows["saved_views"]; len(views) != 1 || views[0]["name"] != "Shared board" {
+		t.Fatalf("saved views: %v", views)
+	}
+	text := raw.String()
+	for _, leak := range []string{"SecretInOrgB", "Private plan", "token_hash", "password", "argon2", "secret_ciphertext"} {
+		if strings.Contains(text, leak) {
+			t.Errorf("export contains %q", leak)
+		}
+	}
+	var audits int
+	if err := f.d.Owner.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'organization.exported'`).Scan(&audits); err != nil || audits != 1 {
+		t.Fatalf("export audit: %d %v", audits, err)
+	}
+
+	// Quota usage counts ready, reserved, and not-yet-cleaned deleted attachments.
+	usage, _ := orgRequest(t, owner, 200, "GET", a+"/usage", nil, nil)
+	if usage["attachmentBytes"] != float64(300000+len("never sent")+len("removed later")) || usage["attachmentQuotaBytes"] != float64(8<<20) || usage["attachmentMaxFileBytes"] != float64(1<<20) {
+		t.Fatalf("usage: %v", usage)
+	}
+	orgRequest(t, member, 403, "GET", a+"/usage", nil, nil)
+}

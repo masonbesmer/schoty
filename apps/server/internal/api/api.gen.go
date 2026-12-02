@@ -18,6 +18,69 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for BackupRunState.
+const (
+	Failed      BackupRunState = "failed"
+	Interrupted BackupRunState = "interrupted"
+	Queued      BackupRunState = "queued"
+	Running     BackupRunState = "running"
+	Succeeded   BackupRunState = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the BackupRunState enum.
+func (e BackupRunState) Valid() bool {
+	switch e {
+	case Failed:
+		return true
+	case Interrupted:
+		return true
+	case Queued:
+		return true
+	case Running:
+		return true
+	case Succeeded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BackupRunTrigger.
+const (
+	Manual    BackupRunTrigger = "manual"
+	Scheduled BackupRunTrigger = "scheduled"
+)
+
+// Valid indicates whether the value is a known member of the BackupRunTrigger enum.
+func (e BackupRunTrigger) Valid() bool {
+	switch e {
+	case Manual:
+		return true
+	case Scheduled:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BackupStatusSettingsSource.
+const (
+	BackupStatusSettingsSourceAdmin         BackupStatusSettingsSource = "admin"
+	BackupStatusSettingsSourceConfiguration BackupStatusSettingsSource = "configuration"
+)
+
+// Valid indicates whether the value is a known member of the BackupStatusSettingsSource enum.
+func (e BackupStatusSettingsSource) Valid() bool {
+	switch e {
+	case BackupStatusSettingsSourceAdmin:
+		return true
+	case BackupStatusSettingsSourceConfiguration:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FieldKind.
 const (
 	FieldKindBoolean      FieldKind = "boolean"
@@ -761,6 +824,57 @@ type AvailableTransition struct {
 	To   string             `json:"to"`
 }
 
+// BackupRun defines model for BackupRun.
+type BackupRun struct {
+	Archive     *string            `json:"archive,omitempty"`
+	Attachments *int32             `json:"attachments,omitempty"`
+	Bytes       *int64             `json:"bytes,omitempty"`
+	CreatedAt   time.Time          `json:"createdAt"`
+	Error       *string            `json:"error,omitempty"`
+	FinishedAt  *time.Time         `json:"finishedAt,omitempty"`
+	Id          openapi_types.UUID `json:"id"`
+	StartedAt   *time.Time         `json:"startedAt,omitempty"`
+	State       BackupRunState     `json:"state"`
+	Tables      *int32             `json:"tables,omitempty"`
+	Trigger     BackupRunTrigger   `json:"trigger"`
+}
+
+// BackupRunState defines model for BackupRun.State.
+type BackupRunState string
+
+// BackupRunTrigger defines model for BackupRun.Trigger.
+type BackupRunTrigger string
+
+// BackupSettings defines model for BackupSettings.
+type BackupSettings struct {
+	Enabled    bool  `json:"enabled"`
+	KeepDaily  int32 `json:"keepDaily"`
+	KeepWeekly int32 `json:"keepWeekly"`
+
+	// Time Daily start time
+	Time string `json:"time"`
+}
+
+// BackupStatus defines model for BackupStatus.
+type BackupStatus struct {
+	Available   bool           `json:"available"`
+	Encrypted   bool           `json:"encrypted"`
+	LastSuccess *BackupRun     `json:"lastSuccess,omitempty"`
+	NextRunAt   *time.Time     `json:"nextRunAt,omitempty"`
+	Runs        []BackupRun    `json:"runs"`
+	Settings    BackupSettings `json:"settings"`
+
+	// SettingsSource Whether server configuration defaults or admin settings apply.
+	SettingsSource BackupStatusSettingsSource `json:"settingsSource"`
+
+	// Target Directory or s3://bucket/prefix. Never includes credentials.
+	Target            *string `json:"target,omitempty"`
+	UnavailableReason *string `json:"unavailableReason,omitempty"`
+}
+
+// BackupStatusSettingsSource Whether server configuration defaults or admin settings apply.
+type BackupStatusSettingsSource string
+
 // BoardCardPage defines model for BoardCardPage.
 type BoardCardPage struct {
 	BoardVersion int64   `json:"boardVersion"`
@@ -1387,6 +1501,14 @@ type OrganizationPage struct {
 // OrganizationUpdate defines model for OrganizationUpdate.
 type OrganizationUpdate struct {
 	Name string `json:"name"`
+}
+
+// OrganizationUsage defines model for OrganizationUsage.
+type OrganizationUsage struct {
+	// AttachmentBytes Bytes of uploaded and reserved attachments counted against the quota.
+	AttachmentBytes        int64 `json:"attachmentBytes"`
+	AttachmentMaxFileBytes int64 `json:"attachmentMaxFileBytes"`
+	AttachmentQuotaBytes   int64 `json:"attachmentQuotaBytes"`
 }
 
 // Passkey defines model for Passkey.
@@ -2499,6 +2621,9 @@ type ListWorkflowVersionsParams struct {
 	Limit        *Limit                `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// UpdateBackupSettingsJSONRequestBody defines body for UpdateBackupSettings for application/json ContentType.
+type UpdateBackupSettingsJSONRequestBody = BackupSettings
+
 // CreateInviteJSONRequestBody defines body for CreateInvite for application/json ContentType.
 type CreateInviteJSONRequestBody = CreateInviteRequest
 
@@ -2655,6 +2780,15 @@ type CompleteSetupJSONRequestBody = SetupRequest
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 
+	// (GET /admin/backups)
+	GetBackupStatus(w http.ResponseWriter, r *http.Request)
+
+	// (POST /admin/backups/runs)
+	StartBackup(w http.ResponseWriter, r *http.Request)
+
+	// (PUT /admin/backups/settings)
+	UpdateBackupSettings(w http.ResponseWriter, r *http.Request)
+
 	// (GET /admin/invites)
 	ListInvites(w http.ResponseWriter, r *http.Request)
 
@@ -2759,6 +2893,9 @@ type ServerInterface interface {
 
 	// (PATCH /orgs/{org})
 	UpdateOrganization(w http.ResponseWriter, r *http.Request, org Org, params UpdateOrganizationParams)
+
+	// (GET /orgs/{org}/export)
+	ExportOrganization(w http.ResponseWriter, r *http.Request, org Org)
 
 	// (GET /orgs/{org}/fields)
 	ListFieldDefinitions(w http.ResponseWriter, r *http.Request, org Org, params ListFieldDefinitionsParams)
@@ -2952,6 +3089,9 @@ type ServerInterface interface {
 	// (PUT /orgs/{org}/teams/{team}/members/{teamUser})
 	SetTeamMember(w http.ResponseWriter, r *http.Request, org Org, team TeamID, teamUser TeamUserID, params SetTeamMemberParams)
 
+	// (GET /orgs/{org}/usage)
+	GetOrganizationUsage(w http.ResponseWriter, r *http.Request, org Org)
+
 	// (GET /orgs/{org}/views)
 	ListSavedViews(w http.ResponseWriter, r *http.Request, org Org, params ListSavedViewsParams)
 
@@ -3018,6 +3158,21 @@ type ServerInterface interface {
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
 type Unimplemented struct{}
+
+// (GET /admin/backups)
+func (_ Unimplemented) GetBackupStatus(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /admin/backups/runs)
+func (_ Unimplemented) StartBackup(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /admin/backups/settings)
+func (_ Unimplemented) UpdateBackupSettings(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
 
 // (GET /admin/invites)
 func (_ Unimplemented) ListInvites(w http.ResponseWriter, r *http.Request) {
@@ -3191,6 +3346,11 @@ func (_ Unimplemented) GetOrganization(w http.ResponseWriter, r *http.Request, o
 
 // (PATCH /orgs/{org})
 func (_ Unimplemented) UpdateOrganization(w http.ResponseWriter, r *http.Request, org Org, params UpdateOrganizationParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/export)
+func (_ Unimplemented) ExportOrganization(w http.ResponseWriter, r *http.Request, org Org) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3514,6 +3674,11 @@ func (_ Unimplemented) SetTeamMember(w http.ResponseWriter, r *http.Request, org
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /orgs/{org}/usage)
+func (_ Unimplemented) GetOrganizationUsage(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /orgs/{org}/views)
 func (_ Unimplemented) ListSavedViews(w http.ResponseWriter, r *http.Request, org Org, params ListSavedViewsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -3627,6 +3792,48 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// GetBackupStatus operation middleware
+func (siw *ServerInterfaceWrapper) GetBackupStatus(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBackupStatus(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartBackup operation middleware
+func (siw *ServerInterfaceWrapper) StartBackup(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartBackup(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateBackupSettings operation middleware
+func (siw *ServerInterfaceWrapper) UpdateBackupSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateBackupSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // ListInvites operation middleware
 func (siw *ServerInterfaceWrapper) ListInvites(w http.ResponseWriter, r *http.Request) {
@@ -4385,6 +4592,32 @@ func (siw *ServerInterfaceWrapper) UpdateOrganization(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateOrganization(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportOrganization operation middleware
+func (siw *ServerInterfaceWrapper) ExportOrganization(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportOrganization(w, r, org)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8172,6 +8405,32 @@ func (siw *ServerInterfaceWrapper) SetTeamMember(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// GetOrganizationUsage operation middleware
+func (siw *ServerInterfaceWrapper) GetOrganizationUsage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrganizationUsage(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListSavedViews operation middleware
 func (siw *ServerInterfaceWrapper) ListSavedViews(w http.ResponseWriter, r *http.Request) {
 
@@ -9505,6 +9764,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/admin/users/{user}/password-reset", wrapper.CreatePasswordReset)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/admin/backups", wrapper.GetBackupStatus)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/admin/backups/settings", wrapper.UpdateBackupSettings)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/admin/backups/runs", wrapper.StartBackup)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/invites/redeem", wrapper.RedeemInvite)
 	})
 	r.Group(func(r chi.Router) {
@@ -9575,6 +9843,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/orgs/{org}", wrapper.UpdateOrganization)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/export", wrapper.ExportOrganization)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/usage", wrapper.GetOrganizationUsage)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/members", wrapper.ListOrganizationMembers)
@@ -9830,6 +10104,121 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 }
 
 type ProblemApplicationProblemPlusJSONResponse Problem
+
+type GetBackupStatusRequestObject struct {
+}
+
+type GetBackupStatusResponseObject interface {
+	VisitGetBackupStatusResponse(w http.ResponseWriter) error
+}
+
+type GetBackupStatus200JSONResponse BackupStatus
+
+func (response GetBackupStatus200JSONResponse) VisitGetBackupStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBackupStatusdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetBackupStatusdefaultApplicationProblemPlusJSONResponse) VisitGetBackupStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartBackupRequestObject struct {
+}
+
+type StartBackupResponseObject interface {
+	VisitStartBackupResponse(w http.ResponseWriter) error
+}
+
+type StartBackup202JSONResponse BackupRun
+
+func (response StartBackup202JSONResponse) VisitStartBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartBackupdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response StartBackupdefaultApplicationProblemPlusJSONResponse) VisitStartBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateBackupSettingsRequestObject struct {
+	Body *UpdateBackupSettingsJSONRequestBody
+}
+
+type UpdateBackupSettingsResponseObject interface {
+	VisitUpdateBackupSettingsResponse(w http.ResponseWriter) error
+}
+
+type UpdateBackupSettings200JSONResponse BackupStatus
+
+func (response UpdateBackupSettings200JSONResponse) VisitUpdateBackupSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateBackupSettingsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateBackupSettingsdefaultApplicationProblemPlusJSONResponse) VisitUpdateBackupSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type ListInvitesRequestObject struct {
 }
@@ -11245,6 +11634,88 @@ type UpdateOrganizationdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response UpdateOrganizationdefaultApplicationProblemPlusJSONResponse) VisitUpdateOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportOrganizationRequestObject struct {
+	Org Org `json:"org"`
+}
+
+type ExportOrganizationResponseObject interface {
+	VisitExportOrganizationResponse(w http.ResponseWriter) error
+}
+
+type ExportOrganization200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type ExportOrganization200ApplicationxNdjsonResponse struct {
+	Body          io.Reader
+	Headers       ExportOrganization200ResponseHeaders
+	ContentLength int64
+}
+
+func (response ExportOrganization200ApplicationxNdjsonResponse) VisitExportOrganizationResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		// If w doesn't support flushing, fall back to io.Copy.
+		_, err := io.Copy(w, response.Body)
+		return err
+	}
+	// text/event-stream messages are typically small; use a
+	// modest buffer and flush after each chunk so clients see
+	// events immediately instead of waiting on OS buffering.
+	buf := make([]byte, 4096)
+	for {
+		n, err := response.Body.Read(buf)
+		if n > 0 {
+			if _, writeErr := w.Write(buf[:n]); writeErr != nil {
+				return writeErr
+			}
+			flusher.Flush()
+		}
+		if err != nil {
+			if err == io.EOF {
+				return nil
+			}
+			return err
+		}
+	}
+}
+
+type ExportOrganizationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ExportOrganizationdefaultApplicationProblemPlusJSONResponse) VisitExportOrganizationResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -14610,6 +15081,45 @@ func (response SetTeamMemberdefaultApplicationProblemPlusJSONResponse) VisitSetT
 	return err
 }
 
+type GetOrganizationUsageRequestObject struct {
+	Org Org `json:"org"`
+}
+
+type GetOrganizationUsageResponseObject interface {
+	VisitGetOrganizationUsageResponse(w http.ResponseWriter) error
+}
+
+type GetOrganizationUsage200JSONResponse OrganizationUsage
+
+func (response GetOrganizationUsage200JSONResponse) VisitGetOrganizationUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationUsagedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetOrganizationUsagedefaultApplicationProblemPlusJSONResponse) VisitGetOrganizationUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListSavedViewsRequestObject struct {
 	Org    Org `json:"org"`
 	Params ListSavedViewsParams
@@ -15685,6 +16195,15 @@ func (response CompleteSetupdefaultApplicationProblemPlusJSONResponse) VisitComp
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 
+	// (GET /admin/backups)
+	GetBackupStatus(ctx context.Context, request GetBackupStatusRequestObject) (GetBackupStatusResponseObject, error)
+
+	// (POST /admin/backups/runs)
+	StartBackup(ctx context.Context, request StartBackupRequestObject) (StartBackupResponseObject, error)
+
+	// (PUT /admin/backups/settings)
+	UpdateBackupSettings(ctx context.Context, request UpdateBackupSettingsRequestObject) (UpdateBackupSettingsResponseObject, error)
+
 	// (GET /admin/invites)
 	ListInvites(ctx context.Context, request ListInvitesRequestObject) (ListInvitesResponseObject, error)
 
@@ -15789,6 +16308,9 @@ type StrictServerInterface interface {
 
 	// (PATCH /orgs/{org})
 	UpdateOrganization(ctx context.Context, request UpdateOrganizationRequestObject) (UpdateOrganizationResponseObject, error)
+
+	// (GET /orgs/{org}/export)
+	ExportOrganization(ctx context.Context, request ExportOrganizationRequestObject) (ExportOrganizationResponseObject, error)
 
 	// (GET /orgs/{org}/fields)
 	ListFieldDefinitions(ctx context.Context, request ListFieldDefinitionsRequestObject) (ListFieldDefinitionsResponseObject, error)
@@ -15982,6 +16504,9 @@ type StrictServerInterface interface {
 	// (PUT /orgs/{org}/teams/{team}/members/{teamUser})
 	SetTeamMember(ctx context.Context, request SetTeamMemberRequestObject) (SetTeamMemberResponseObject, error)
 
+	// (GET /orgs/{org}/usage)
+	GetOrganizationUsage(ctx context.Context, request GetOrganizationUsageRequestObject) (GetOrganizationUsageResponseObject, error)
+
 	// (GET /orgs/{org}/views)
 	ListSavedViews(ctx context.Context, request ListSavedViewsRequestObject) (ListSavedViewsResponseObject, error)
 
@@ -16086,6 +16611,85 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// GetBackupStatus operation middleware
+func (sh *strictHandler) GetBackupStatus(w http.ResponseWriter, r *http.Request) {
+	var request GetBackupStatusRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetBackupStatus(ctx, request.(GetBackupStatusRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBackupStatus")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBackupStatusResponseObject); ok {
+		if err := validResponse.VisitGetBackupStatusResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartBackup operation middleware
+func (sh *strictHandler) StartBackup(w http.ResponseWriter, r *http.Request) {
+	var request StartBackupRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartBackup(ctx, request.(StartBackupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartBackup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartBackupResponseObject); ok {
+		if err := validResponse.VisitStartBackupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateBackupSettings operation middleware
+func (sh *strictHandler) UpdateBackupSettings(w http.ResponseWriter, r *http.Request) {
+	var request UpdateBackupSettingsRequestObject
+
+	var body UpdateBackupSettingsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateBackupSettings(ctx, request.(UpdateBackupSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateBackupSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateBackupSettingsResponseObject); ok {
+		if err := validResponse.VisitUpdateBackupSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // ListInvites operation middleware
@@ -17040,6 +17644,32 @@ func (sh *strictHandler) UpdateOrganization(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateOrganizationResponseObject); ok {
 		if err := validResponse.VisitUpdateOrganizationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportOrganization operation middleware
+func (sh *strictHandler) ExportOrganization(w http.ResponseWriter, r *http.Request, org Org) {
+	var request ExportOrganizationRequestObject
+
+	request.Org = org
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportOrganization(ctx, request.(ExportOrganizationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportOrganization")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportOrganizationResponseObject); ok {
+		if err := validResponse.VisitExportOrganizationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -18995,6 +19625,32 @@ func (sh *strictHandler) SetTeamMember(w http.ResponseWriter, r *http.Request, o
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetTeamMemberResponseObject); ok {
 		if err := validResponse.VisitSetTeamMemberResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOrganizationUsage operation middleware
+func (sh *strictHandler) GetOrganizationUsage(w http.ResponseWriter, r *http.Request, org Org) {
+	var request GetOrganizationUsageRequestObject
+
+	request.Org = org
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetOrganizationUsage(ctx, request.(GetOrganizationUsageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrganizationUsage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOrganizationUsageResponseObject); ok {
+		if err := validResponse.VisitGetOrganizationUsageResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

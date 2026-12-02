@@ -144,21 +144,17 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	defer storage.Close()
 	hub := realtime.NewHub(60 * time.Second)
 	go hub.Run(ctx)
-	var job *backup.Job
-	if cfg.Backup.Daily {
-		owner, err := ownerPool(ctx, cfg)
-		if err != nil {
-			return err
-		}
-		defer owner.Close()
-		if job, err = backupJob(cfg, owner, log); err != nil {
-			return fmt.Errorf("backup target: %w", err)
-		}
+	backups, err := backupAdmin(ctx, cfg, pool, log)
+	if err != nil {
+		return err
+	}
+	if backups.Job != nil {
+		defer backups.Job.Source.Owner.Close()
 	}
 	queue, err := outbox.NewNotifyingQueue(pool, log, hub.Notify, func(rc *river.Config) {
 		storage.Register(pool, rc)
-		if job != nil {
-			job.Register(rc, backup.Daily{Hour: cfg.Backup.Hour, Minute: cfg.Backup.Minute})
+		if backups.Job != nil {
+			(&backup.Scheduler{Admin: backups}).Register(rc)
 		}
 	})
 	if err != nil {
@@ -177,7 +173,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr: cfg.Listen,
-		Handler: httpserver.New(httpserver.Deps{Log: log, Pool: pool, Version: version, MetricsToken: cfg.MetricsToken, Web: web.FS(), Attachments: storage,
+		Handler: httpserver.New(httpserver.Deps{Log: log, Pool: pool, Version: version, MetricsToken: cfg.MetricsToken, Web: web.FS(), Attachments: storage, Backups: backups,
 			Identity: identity.New(pool, identity.WithMasterKey(cfg.MasterKey), identity.WithWebAuthn(cfg.BaseURL),
 				identity.WithOIDC(identity.OIDCConfig{Issuer: cfg.OIDC.Issuer, ClientID: cfg.OIDC.ClientID, ClientSecret: cfg.OIDC.ClientSecret,
 					RedirectURL: cfg.BaseURL.String() + "/api/v1/auth/oidc/callback"})),

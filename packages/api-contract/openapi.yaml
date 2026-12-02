@@ -186,6 +186,47 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/OneTimeToken" }
         default: { $ref: "#/components/responses/Problem" }
+  /admin/backups:
+    get:
+      operationId: getBackupStatus
+      tags: [admin]
+      description: Backup availability, schedule, retention, and the 20 most recent runs. Instance administrators only.
+      responses:
+        "200":
+          description: Backup status.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BackupStatus" }
+        default: { $ref: "#/components/responses/Problem" }
+  /admin/backups/settings:
+    put:
+      operationId: updateBackupSettings
+      tags: [admin]
+      description: Sets the daily schedule (UTC) and retention. Requires an instance administrator with recent authentication. Enabling the schedule on a server without a backup target returns 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BackupSettings" }
+      responses:
+        "200":
+          description: Updated status.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BackupStatus" }
+        default: { $ref: "#/components/responses/Problem" }
+  /admin/backups/runs:
+    post:
+      operationId: startBackup
+      tags: [admin]
+      description: Queues a backup that starts within a minute. Returns 409 while another backup is queued or running. Restore is CLI-only.
+      responses:
+        "202":
+          description: Backup queued.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BackupRun" }
+        default: { $ref: "#/components/responses/Problem" }
   /invites/redeem:
     post:
       operationId: redeemInvite
@@ -541,6 +582,41 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Organization" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/export:
+    parameters:
+      - $ref: "#/components/parameters/Org"
+    get:
+      operationId: exportOrganization
+      tags: [organizations]
+      description: >-
+        Streams the organization dataset as newline-delimited JSON for an organization owner or admin with recent
+        authentication. Line 1 is a header (`kind: header`, `format: atlas-org-export`, `version`, `schemaVersion`,
+        `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts.
+        A stream without the footer is incomplete. Attachments are a manifest; credentials are never included.
+      responses:
+        "200":
+          description: Export stream.
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+          content:
+            application/x-ndjson:
+              schema: { type: string, format: binary }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/usage:
+    parameters:
+      - $ref: "#/components/parameters/Org"
+    get:
+      operationId: getOrganizationUsage
+      tags: [organizations]
+      description: Attachment storage used against the organization quota. Organization owners and admins only.
+      responses:
+        "200":
+          description: Usage and limits.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrganizationUsage" }
         default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/members:
     parameters:
@@ -2569,6 +2645,51 @@ components:
       properties:
         invite: { $ref: "#/components/schemas/Invite" }
         token: { type: string }
+    BackupSettings:
+      type: object
+      required: [enabled, time, keepDaily, keepWeekly]
+      properties:
+        enabled: { type: boolean }
+        time: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$', description: Daily start time, HH:MM UTC. }
+        keepDaily: { type: integer, format: int32, minimum: 1, maximum: 1000 }
+        keepWeekly: { type: integer, format: int32, minimum: 1, maximum: 1000 }
+    BackupRun:
+      type: object
+      required: [id, trigger, state, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        trigger: { type: string, enum: [scheduled, manual] }
+        state: { type: string, enum: [queued, running, succeeded, failed, interrupted] }
+        archive: { type: string }
+        bytes: { type: integer, format: int64 }
+        tables: { type: integer, format: int32 }
+        attachments: { type: integer, format: int32 }
+        error: { type: string }
+        createdAt: { type: string, format: date-time }
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time }
+    BackupStatus:
+      type: object
+      required: [available, encrypted, settings, settingsSource, runs]
+      properties:
+        available: { type: boolean }
+        unavailableReason: { type: string }
+        target: { type: string, description: Directory or s3://bucket/prefix. Never includes credentials. }
+        encrypted: { type: boolean }
+        settings: { $ref: "#/components/schemas/BackupSettings" }
+        settingsSource: { type: string, enum: [configuration, admin], description: Whether server configuration defaults or admin settings apply. }
+        nextRunAt: { type: string, format: date-time }
+        lastSuccess: { $ref: "#/components/schemas/BackupRun" }
+        runs:
+          type: array
+          items: { $ref: "#/components/schemas/BackupRun" }
+    OrganizationUsage:
+      type: object
+      required: [attachmentBytes, attachmentQuotaBytes, attachmentMaxFileBytes]
+      properties:
+        attachmentBytes: { type: integer, format: int64, description: Bytes of uploaded and reserved attachments counted against the quota. }
+        attachmentQuotaBytes: { type: integer, format: int64 }
+        attachmentMaxFileBytes: { type: integer, format: int64 }
     InviteList:
       type: object
       required: [items]

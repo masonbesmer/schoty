@@ -44,6 +44,22 @@ type AuthCode struct {
 	RecentAuthAt  time.Time
 }
 
+type BackupRun struct {
+	ID          uuid.UUID
+	Trigger     string
+	RequestedBy *uuid.UUID
+	State       string
+	Archive     *string
+	Bytes       *int64
+	Tables      *int32
+	Attachments *int32
+	Error       *string
+	CreatedAt   time.Time
+	StartedAt   *time.Time
+	HeartbeatAt *time.Time
+	FinishedAt  *time.Time
+}
+
 type BoardColumn struct {
 	OrgID    uuid.UUID
 	ViewID   uuid.UUID
@@ -126,6 +142,10 @@ type InstanceSetting struct {
 	SetupCompletedAt *time.Time
 	CreatedAt        time.Time
 	InstanceID       uuid.UUID
+	BackupEnabled    *bool
+	BackupTime       *string
+	BackupKeepDaily  *int32
+	BackupKeepWeekly *int32
 }
 
 type Invite struct {

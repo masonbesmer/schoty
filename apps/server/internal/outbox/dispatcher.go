@@ -65,7 +65,9 @@ func NewQueue(pool *pgxpool.Pool, log *slog.Logger, register ...func(*river.Conf
 // NewNotifyingQueue also calls staged(org) after a staging transaction commits.
 // The callback is only a wake-up hint for local subscribers; it must not block.
 func NewNotifyingQueue(pool *pgxpool.Pool, log *slog.Logger, staged func(uuid.UUID), register ...func(*river.Config)) (*river.Client[pgx.Tx], error) {
-	cfg := &river.Config{Logger: log, JobTimeout: 10 * time.Second, Workers: river.NewWorkers(),
+	// Each fetch takes at most MaxWorkers jobs; River's default 100 ms cooldown between
+	// fetches capped dispatch at about 20 events/s (P5-4 perf run).
+	cfg := &river.Config{Logger: log, JobTimeout: 10 * time.Second, FetchCooldown: 10 * time.Millisecond, Workers: river.NewWorkers(),
 		Queues: map[string]river.QueueConfig{dispatchQueue: {MaxWorkers: 2}}}
 	river.AddWorker(cfg.Workers, &dispatchWorker{pool: pool, staged: staged})
 	for _, hook := range register {

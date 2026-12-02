@@ -50,6 +50,21 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /admin/users/{user}/password-reset`.
     /// - Remark: Generated from `#/paths//admin/users/{user}/password-reset/post(createPasswordReset)`.
     func createPasswordReset(_ input: Operations.CreatePasswordReset.Input) async throws -> Operations.CreatePasswordReset.Output
+    /// Backup availability, schedule, retention, and the 20 most recent runs. Instance administrators only.
+    ///
+    /// - Remark: HTTP `GET /admin/backups`.
+    /// - Remark: Generated from `#/paths//admin/backups/get(getBackupStatus)`.
+    func getBackupStatus(_ input: Operations.GetBackupStatus.Input) async throws -> Operations.GetBackupStatus.Output
+    /// Sets the daily schedule (UTC) and retention. Requires an instance administrator with recent authentication. Enabling the schedule on a server without a backup target returns 409.
+    ///
+    /// - Remark: HTTP `PUT /admin/backups/settings`.
+    /// - Remark: Generated from `#/paths//admin/backups/settings/put(updateBackupSettings)`.
+    func updateBackupSettings(_ input: Operations.UpdateBackupSettings.Input) async throws -> Operations.UpdateBackupSettings.Output
+    /// Queues a backup that starts within a minute. Returns 409 while another backup is queued or running. Restore is CLI-only.
+    ///
+    /// - Remark: HTTP `POST /admin/backups/runs`.
+    /// - Remark: Generated from `#/paths//admin/backups/runs/post(startBackup)`.
+    func startBackup(_ input: Operations.StartBackup.Input) async throws -> Operations.StartBackup.Output
     /// - Remark: HTTP `POST /invites/redeem`.
     /// - Remark: Generated from `#/paths//invites/redeem/post(redeemInvite)`.
     func redeemInvite(_ input: Operations.RedeemInvite.Input) async throws -> Operations.RedeemInvite.Output
@@ -136,6 +151,16 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `PATCH /orgs/{org}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/patch(updateOrganization)`.
     func updateOrganization(_ input: Operations.UpdateOrganization.Input) async throws -> Operations.UpdateOrganization.Output
+    /// Streams the organization dataset as newline-delimited JSON for an organization owner or admin with recent authentication. Line 1 is a header (`kind: header`, `format: atlas-org-export`, `version`, `schemaVersion`, `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts. A stream without the footer is incomplete. Attachments are a manifest; credentials are never included.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/export`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/export/get(exportOrganization)`.
+    func exportOrganization(_ input: Operations.ExportOrganization.Input) async throws -> Operations.ExportOrganization.Output
+    /// Attachment storage used against the organization quota. Organization owners and admins only.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/usage`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/usage/get(getOrganizationUsage)`.
+    func getOrganizationUsage(_ input: Operations.GetOrganizationUsage.Input) async throws -> Operations.GetOrganizationUsage.Output
     /// Lists members for an organization owner or admin.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/members`.
@@ -552,6 +577,33 @@ extension APIProtocol {
             headers: headers
         ))
     }
+    /// Backup availability, schedule, retention, and the 20 most recent runs. Instance administrators only.
+    ///
+    /// - Remark: HTTP `GET /admin/backups`.
+    /// - Remark: Generated from `#/paths//admin/backups/get(getBackupStatus)`.
+    public func getBackupStatus(headers: Operations.GetBackupStatus.Input.Headers = .init()) async throws -> Operations.GetBackupStatus.Output {
+        try await getBackupStatus(Operations.GetBackupStatus.Input(headers: headers))
+    }
+    /// Sets the daily schedule (UTC) and retention. Requires an instance administrator with recent authentication. Enabling the schedule on a server without a backup target returns 409.
+    ///
+    /// - Remark: HTTP `PUT /admin/backups/settings`.
+    /// - Remark: Generated from `#/paths//admin/backups/settings/put(updateBackupSettings)`.
+    public func updateBackupSettings(
+        headers: Operations.UpdateBackupSettings.Input.Headers = .init(),
+        body: Operations.UpdateBackupSettings.Input.Body
+    ) async throws -> Operations.UpdateBackupSettings.Output {
+        try await updateBackupSettings(Operations.UpdateBackupSettings.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Queues a backup that starts within a minute. Returns 409 while another backup is queued or running. Restore is CLI-only.
+    ///
+    /// - Remark: HTTP `POST /admin/backups/runs`.
+    /// - Remark: Generated from `#/paths//admin/backups/runs/post(startBackup)`.
+    public func startBackup(headers: Operations.StartBackup.Input.Headers = .init()) async throws -> Operations.StartBackup.Output {
+        try await startBackup(Operations.StartBackup.Input(headers: headers))
+    }
     /// - Remark: HTTP `POST /invites/redeem`.
     /// - Remark: Generated from `#/paths//invites/redeem/post(redeemInvite)`.
     public func redeemInvite(
@@ -782,6 +834,32 @@ extension APIProtocol {
             path: path,
             headers: headers,
             body: body
+        ))
+    }
+    /// Streams the organization dataset as newline-delimited JSON for an organization owner or admin with recent authentication. Line 1 is a header (`kind: header`, `format: atlas-org-export`, `version`, `schemaVersion`, `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts. A stream without the footer is incomplete. Attachments are a manifest; credentials are never included.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/export`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/export/get(exportOrganization)`.
+    public func exportOrganization(
+        path: Operations.ExportOrganization.Input.Path,
+        headers: Operations.ExportOrganization.Input.Headers = .init()
+    ) async throws -> Operations.ExportOrganization.Output {
+        try await exportOrganization(Operations.ExportOrganization.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Attachment storage used against the organization quota. Organization owners and admins only.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/usage`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/usage/get(getOrganizationUsage)`.
+    public func getOrganizationUsage(
+        path: Operations.GetOrganizationUsage.Input.Path,
+        headers: Operations.GetOrganizationUsage.Input.Headers = .init()
+    ) async throws -> Operations.GetOrganizationUsage.Output {
+        try await getOrganizationUsage(Operations.GetOrganizationUsage.Input(
+            path: path,
+            headers: headers
         ))
     }
     /// Lists members for an organization owner or admin.

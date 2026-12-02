@@ -63,6 +63,35 @@ func backupJob(cfg *config.Config, owner *pgxpool.Pool, log *slog.Logger) (*back
 	return &backup.Job{Source: src, Store: store, KeepDaily: cfg.Backup.KeepDaily, KeepWeekly: cfg.Backup.KeepWeekly, Log: log}, nil
 }
 
+// backupAdmin describes backups for the admin page. Without a target or an owner role
+// backups are unavailable and Job is nil.
+func backupAdmin(ctx context.Context, cfg *config.Config, app *pgxpool.Pool, log *slog.Logger) (*backup.Admin, error) {
+	b := cfg.Backup
+	at := "02:00"
+	if b.Daily {
+		at = fmt.Sprintf("%02d:%02d", b.Hour, b.Minute)
+	}
+	a := &backup.Admin{Pool: app, Target: b.Target, Encrypted: len(b.Recipients) > 0,
+		Defaults: backup.Settings{Enabled: b.Daily, Time: at, KeepDaily: b.KeepDaily, KeepWeekly: b.KeepWeekly}}
+	switch {
+	case b.Target == "":
+		a.Reason = "No backup target is configured (ATLAS_BACKUP_TARGET)."
+		return a, nil
+	case cfg.DB.OwnerUser == "":
+		a.Reason = "Backups need ATLAS_DB_OWNER_USER, a database role that bypasses row-level security."
+		return a, nil
+	}
+	owner, err := ownerPool(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	if a.Job, err = backupJob(cfg, owner, log); err != nil {
+		owner.Close()
+		return nil, fmt.Errorf("backup target: %w", err)
+	}
+	return a, nil
+}
+
 func backupCommand(ctx context.Context, cfg *config.Config, log *slog.Logger, args []string) error {
 	if len(args) == 0 {
 		return errors.New(backupUsage)

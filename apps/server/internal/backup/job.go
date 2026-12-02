@@ -9,8 +9,6 @@ import (
 	"log/slog"
 	"slices"
 	"time"
-
-	"github.com/riverqueue/river"
 )
 
 // Job publishes an archive to a store, re-reads it, and only then applies retention.
@@ -128,36 +126,4 @@ func (d Daily) Next(t time.Time) time.Time {
 		next = next.AddDate(0, 0, 1)
 	}
 	return next
-}
-
-type runArgs struct{}
-
-func (runArgs) Kind() string { return "atlas_backup" }
-
-type worker struct {
-	river.WorkerDefaults[runArgs]
-	job *Job
-}
-
-// Timeout replaces the queue's short default; a large instance can take hours.
-func (*worker) Timeout(*river.Job[runArgs]) time.Duration { return 6 * time.Hour }
-
-func (w *worker) Work(ctx context.Context, _ *river.Job[runArgs]) error {
-	_, _, err := w.job.Run(ctx)
-	if err != nil {
-		w.job.Log.Error("scheduled backup failed", "err", err)
-	}
-	return err
-}
-
-const queueName = "backup"
-
-// Register adds the scheduled backup to a River client configuration. Only the elected
-// leader enqueues periodic jobs, so replicas do not duplicate runs.
-func (j *Job) Register(cfg *river.Config, at Daily) {
-	river.AddWorker(cfg.Workers, &worker{job: j})
-	cfg.Queues[queueName] = river.QueueConfig{MaxWorkers: 1}
-	cfg.PeriodicJobs = append(cfg.PeriodicJobs, river.NewPeriodicJob(at, func() (river.JobArgs, *river.InsertOpts) {
-		return runArgs{}, &river.InsertOpts{Queue: queueName, MaxAttempts: 3}
-	}, nil))
 }

@@ -1,6 +1,8 @@
 import { isOrgAdmin, useScope } from "../issues.ts";
 import { href, navigate, useRoute } from "../route.ts";
 import { Members, Teams } from "./Access.tsx";
+import { Backups } from "./Backups.tsx";
+import { Export, Storage } from "./Export.tsx";
 import { TypesAndFields } from "./Config.tsx";
 import { Projects } from "./Projects.tsx";
 import { Workflows } from "./Workflows.tsx";
@@ -11,18 +13,22 @@ const sections = [
   { id: "members", label: "Members", admin: true },
   { id: "fields", label: "Types and fields", admin: true },
   { id: "workflows", label: "Workflows", admin: true },
+  { id: "data", label: "Data", admin: true },
+  { id: "backups", label: "Backups", admin: false, instance: true },
 ] as const;
 
 export function Settings({ section }: { section: string }) {
-  const { org, role } = useScope();
+  const { org, role, instanceAdmin } = useScope();
   const route = useRoute();
-  const visible = sections.filter((item) => !item.admin || isOrgAdmin(role));
+  const visible = sections.filter((item) => "instance" in item ? instanceAdmin : !item.admin || isOrgAdmin(role));
   let content;
   switch (section) {
     case "members": content = <Members />; break;
     case "teams": content = <Teams />; break;
     case "fields": content = <TypesAndFields />; break;
     case "workflows": content = <Workflows />; break;
+    case "data": content = isOrgAdmin(role) ? <><Storage /><Export /></> : <p className="notice">Only organization owners and admins manage data.</p>; break;
+    case "backups": content = instanceAdmin ? <Backups /> : <p className="notice">Only instance administrators manage backups.</p>; break;
     default: content = <Projects />;
   }
   return <section aria-labelledby="settings-title" className="settings">
