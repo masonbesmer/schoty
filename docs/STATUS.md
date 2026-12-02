@@ -520,7 +520,7 @@ New evidence in this review:
 | M10 List/search | Pass | P2-6, P3-2 |
 | M11 Collaboration | Pass | P2-5, P4-3 web↔iOS round trip |
 | M12 Live updates | Pass | P3-4, P4-4, perf event latency |
-| M13 GitHub | Partial | Live polling, links, refresh in both clients pass. **Missing:** real webhook delivery from github.com (needs a public HTTPS endpoint or tunnel) and a registered GitHub App |
+| M13 GitHub | Partial | Live polling, links, refresh in both clients pass. Real github.com webhook deliveries (ping, push, status) verified through a tunnel; see "Real GitHub webhook". **Missing:** a registered GitHub App (needs the operator to create one on GitHub) |
 | M14 Native project | Pass | Regeneration, builds, tests, multi-server pass. iOS 26 fallback: unit/UI suite and real-server product suite pass on an iPhone 17 Pro simulator running iOS 26.4 (23E244); see "iOS 26 runtime" |
 | M15 Duo | Partial | Fold tour, rotation, Dynamic Type, VoiceOver board moves on hardware (G4). **Missing:** iPhone Mirroring/resizing |
 | M16 Backups | Pass | P5-3 drill, P5-4 admin and upgrade restore |
@@ -573,4 +573,14 @@ Next, in order of what unblocks most: (1) operator checks why Actions does not r
 - First check run caught the time mask changing width with the timestamp text (54 px); the mask now covers the fixed-width container.
 - Seen once while iterating, not reproduced in the next four runs: `admin.spec.ts` "Move START-2" matched two buttons (strict-mode violation). Not changed here.
 - Note: the workspace content uses `<article id="main-content">`, not a `main` landmark (login and account pages do use `main`). axe does not flag it; left as is.
+
+### Real GitHub webhook — M13 (2026-12-02, Claude Code)
+
+- Disposable Atlas (compose project `atlas-hook`) with a PAT connection to `masonbesmer/atlas-github-fixture`, mapped to START; issue START-1. Public HTTPS via a Cloudflare quick tunnel (cloudflared 2026.11.2). Operator approved the repository webhook and commit.
+- Webhook 719867139 (events: push, pull_request, status, check_suite; JSON; signed with the connection's secret):
+  - ping: 202.
+  - push of commit `7526e59` ("START-1 webhook delivery check"): 202, delivery `6a957430-eea6-11f1-858a-805f9ba6dca8`. The commit link for START-1 was created at 23:16:35.364Z in the same transaction as the `git_deliveries` row; the last poll ran at 23:16:05Z, before the commit existed.
+  - status `success` on that commit: 202, delivery `76bcb610-eea6-11f1-99bc-fd874831b85d`; the link's `ci_status` became `success`.
+- Torn down: webhook deleted (repository has 0 hooks), tunnel stopped, containers and volumes removed, secrets deleted. The fixture repository keeps the check commit under `webhook-checks/`.
+- Still open for M13: a registered GitHub App. The App connection path is covered only by tests against a fake GitHub.
 
