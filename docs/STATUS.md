@@ -524,8 +524,8 @@ New evidence in this review:
 | M14 Native project | Pass | Regeneration, builds, tests, multi-server pass. iOS 26 fallback: unit/UI suite and real-server product suite pass on an iPhone 17 Pro simulator running iOS 26.4 (23E244); see "iOS 26 runtime" |
 | M15 Duo | Partial | Fold tour, rotation, Dynamic Type, VoiceOver board moves on hardware (G4). **Missing:** iPhone Mirroring/resizing |
 | M16 Backups | Pass | P5-3 drill, P5-4 admin and upgrade restore |
-| M17 Hosting | Partial | arm64 run, multi-arch build, trusted LAN HTTPS, upgrade test pass; AMD64 image built natively and run (`make compose-smoke`, `make test-restore`) on GitHub's ubuntu-24.04 x86_64 runner (CI run 46953956657). **Missing:** Pi-class hardware run |
-| M18 UX | Partial | axe on all main screens both themes, keyboard, 200% text. **Missing:** manual VoiceOver/NVDA pass on web, visual regression baselines (ADR 0024) |
+| M17 Hosting | Pass (waiver) | arm64 run, multi-arch build, trusted LAN HTTPS, upgrade test pass; AMD64 image built natively and run (`make compose-smoke`, `make test-restore`) on GitHub's ubuntu-24.04 x86_64 runner (CI run 46953956657). Pi-class hardware run waived by the operator (2026-12-02) |
+| M18 UX | Partial | axe on all main screens both themes, keyboard, 200% text. Manual VoiceOver/NVDA pass waived by the operator (2026-12-02). **Missing:** visual regression baselines (ADR 0024) |
 | M19 Security | Partial | Scan, credentials, CSRF/XSS/SSRF/replay/traversal tests, TLS refusal, independent review (ADR 0033: 0 critical/high; all medium findings fixed), webhook rate limit. **Missing:** dev-only cross-spawn fix after 2026-12-12; deferred low findings (presence after move, existence oracles) |
 | M20 Performance | Pass (recorded host) | P5-4: Apple M4 under 2 vCPU/1 GB, all p95 targets met, 221 MiB peak. Pi-class not measured |
 
@@ -560,4 +560,9 @@ Next, in order of what unblocks most: (1) operator checks why Actions does not r
 - Fixed `AccountsTests.revokedSessionClearsContentAndOnlyThatAccount` (failed on the first iOS 26.4 run). Cause: on a revoked session the account screen set `ended` before reloading saved accounts, so the "sign in again" prompt could show beside a stale list. It now reloads accounts first. Unit suite then passed 5 of 5 runs on iOS 26.4.
 - Fixed `CollaborationUITests` on taller screens: its scroll helper dragged 30% of the screen per step and left the target under the navigation bar on iPhone 17 Pro, so the tap missed the editor. Shorter drags; passes on both devices.
 - M14 is now Pass.
+
+### Operator waivers (2026-12-02)
+
+- M17: the Pi-class hardware run is waived. AMD64 (CI) and arm64 (Apple Silicon) runs stand; M20 performance remains measured on the recorded host only.
+- M18: the manual screen-reader pass on the web is waived. Automated axe checks on all main screens in both themes still pass. Visual regression baselines remain open.
 
