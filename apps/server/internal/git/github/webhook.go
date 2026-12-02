@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // MaxPayloadBytes bounds webhook bodies (GitHub caps deliveries at 25 MB; Atlas needs far less).
@@ -85,6 +86,7 @@ type Link struct {
 	IssueKeys []string // candidate keys; resolved only within the connection's mapped projects
 	CIStatus  string   // for check events: success | failure | pending | neutral | ...
 	PRNumbers []int64  // check events: PRs whose head is HeadSHA
+	UpdatedAt time.Time
 }
 
 var issueKey = regexp.MustCompile(`\b[A-Z][A-Z0-9]{1,9}-[1-9][0-9]{0,15}\b`)
@@ -114,13 +116,14 @@ func Normalize(d Delivery) ([]Link, error) {
 		var p struct {
 			Repository  repo `json:"repository"`
 			PullRequest struct {
-				Number  int64   `json:"number"`
-				State   string  `json:"state"`
-				Draft   bool    `json:"draft"`
-				Merged  bool    `json:"merged"`
-				Title   string  `json:"title"`
-				Body    *string `json:"body"`
-				HTMLURL string  `json:"html_url"`
+				Number  int64     `json:"number"`
+				State   string    `json:"state"`
+				Draft   bool      `json:"draft"`
+				Merged  bool      `json:"merged"`
+				Title   string    `json:"title"`
+				Body    *string   `json:"body"`
+				HTMLURL string    `json:"html_url"`
+				Updated time.Time `json:"updated_at"`
 				Head    struct {
 					Ref string `json:"ref"`
 					SHA string `json:"sha"`
@@ -145,15 +148,16 @@ func Normalize(d Delivery) ([]Link, error) {
 		return []Link{{
 			Kind: "pull_request", RepoID: p.Repository.ID, RemoteID: fmt.Sprint(pr.Number), URL: pr.HTMLURL,
 			Title: truncate(pr.Title, 300), State: state, HeadSHA: pr.Head.SHA,
-			IssueKeys: IssueKeys(pr.Head.Ref, pr.Title, body),
+			IssueKeys: IssueKeys(pr.Head.Ref, pr.Title, body), UpdatedAt: pr.Updated,
 		}}, nil
 	case "push":
 		var p struct {
 			Repository repo `json:"repository"`
 			Commits    []struct {
-				ID      string `json:"id"`
-				Message string `json:"message"`
-				URL     string `json:"url"`
+				ID        string    `json:"id"`
+				Message   string    `json:"message"`
+				URL       string    `json:"url"`
+				Timestamp time.Time `json:"timestamp"`
 			} `json:"commits"`
 		}
 		if err := json.Unmarshal(d.Body, &p); err != nil || p.Repository.ID == 0 {
@@ -166,7 +170,7 @@ func Normalize(d Delivery) ([]Link, error) {
 				continue
 			}
 			subject, _, _ := strings.Cut(c.Message, "\n")
-			links = append(links, Link{Kind: "commit", RepoID: p.Repository.ID, RemoteID: c.ID, URL: c.URL, Title: truncate(subject, 300), HeadSHA: c.ID, IssueKeys: keys})
+			links = append(links, Link{Kind: "commit", RepoID: p.Repository.ID, RemoteID: c.ID, URL: c.URL, Title: truncate(subject, 300), HeadSHA: c.ID, IssueKeys: keys, UpdatedAt: c.Timestamp})
 		}
 		return links, nil
 	case "check_suite":
@@ -188,7 +192,7 @@ func Normalize(d Delivery) ([]Link, error) {
 		cs := p.CheckSuite
 		status := "pending"
 		if cs.Status == "completed" && cs.Conclusion != nil {
-			status = *cs.Conclusion
+			status = CombineCI(*cs.Conclusion)
 		}
 		var prs []int64
 		for _, pr := range cs.PullRequests {
@@ -199,6 +203,19 @@ func Normalize(d Delivery) ([]Link, error) {
 			branch = *cs.HeadBranch
 		}
 		return []Link{{Kind: "check_suite", RepoID: p.Repository.ID, RemoteID: cs.HeadSHA, HeadSHA: cs.HeadSHA, CIStatus: status, PRNumbers: prs, IssueKeys: IssueKeys(branch)}}, nil
+	case "status":
+		var p struct {
+			Repository repo   `json:"repository"`
+			SHA        string `json:"sha"`
+			State      string `json:"state"`
+		}
+		if err := json.Unmarshal(d.Body, &p); err != nil || p.Repository.ID == 0 || p.SHA == "" {
+			return nil, ErrMalformed
+		}
+		// One context's state only; the processor refreshes the combined status.
+		return []Link{{Kind: "status", RepoID: p.Repository.ID, RemoteID: p.SHA, HeadSHA: p.SHA, CIStatus: CombineCI(p.State)}}, nil
+	case "ping":
+		return nil, nil
 	default:
 		return nil, ErrUnsupported
 	}

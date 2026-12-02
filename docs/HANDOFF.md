@@ -160,10 +160,13 @@ Continue with P4-5 (Duo layouts, rotation, partial fold, physical device check; 
 ### P5-4 checkpoint
 Backups are run by `backup.Scheduler.Tick` (River periodic `atlas_backup_tick`, every minute): it closes stale `running` rows (heartbeat older than 3 minutes), claims a queued manual run or the due daily slot, and records the result in `backup_runs`. Schedule and retention live in `instance_settings.backup_*` once an admin saves them; NULL means the `ATLAS_BACKUP_*` defaults. `backup.Admin` (nil `Job` = unavailable, with `Reason`) serves `/admin/backups*` for instance admins. Restore marks restored active runs `interrupted`, only when the archive has the table. Org export is `tenancy.BeginExport` (NDJSON, explicit table allowlist in `exportTables`; add new org tables there deliberately). `/metrics` gains a scrape-time `opsCollector`; keep its labels to fixed kinds/states. `make test-upgrade` builds the commit before the newest migration and checks in-place upgrade, downgrade refusal, and old-archive restore; `make test-perf` runs the M20 fixture under 2 vCPU/1 GB. See ADRs 0030 and 0031.
 
+### P5-1 checkpoint
+GitHub lives in `internal/git/github` (REST client with the SSRF-guarded `HTTPClient`, PAT and App token sources, webhook verify/normalize) and `internal/tenancy/git.go`/`git_sync.go` (connections, repositories, mappings, links, webhook processing, poller). `tenancy.Service.EnableGit` turns it on; serve enables it whenever a master key is configured. Links are written only through `applyLink`/`upsertLink` (freshness rule, key resolution limited to mapped projects). The webhook route is a plain chi route registered next to `/api/v1/events` and is matched by `isGitWebhook` for the CSRF exemption. P5-2 builds the web/iOS screens on these endpoints and on `issue.git_links_changed` events. See ADR 0032.
+
 ## 7. Open blockers and operator decisions
 | Item | Blocks | What is needed |
 |---|---|---|
-| Live GitHub App / token + throwaway repo | G0 item 6, M13, P5-1 live tests | Operator provides credentials (never commit them) |
+| Registered GitHub App; public HTTPS endpoint for real webhooks | Remaining M13 evidence | Fixture repo `masonbesmer/atlas-github-fixture` (private, PR #1 "START-1 …", `fixture-ci` success status) and a fine-grained read-only token for it only in `~/.atlas-dev-github-token` (0600, expires 2027-01-01) exist; `make test-github-live` uses them |
 | Real OIDC provider (e.g. Authentik) | G0 item 2 (OIDC part), M02 | Operator approves running one locally (Docker) or provides a test IdP |
 | iOS 26 simulator runtime not installed | M14 "iOS 26 fallback" (compile-only today) | Operator installs runtime in Xcode › Settings › Components |
 | AMD64 image never run on AMD64 hardware | M17 | AMD64 host or CI run |

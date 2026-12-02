@@ -161,6 +161,76 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /orgs/{org}/usage`.
     /// - Remark: Generated from `#/paths//orgs/{org}/usage/get(getOrganizationUsage)`.
     func getOrganizationUsage(_ input: Operations.GetOrganizationUsage.Input) async throws -> Operations.GetOrganizationUsage.Output
+    /// GitHub connections of the organization. Organization owners and admins only. Credentials are never returned.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/git/connections`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/git/connections/get(listGitConnections)`.
+    func listGitConnections(_ input: Operations.ListGitConnections.Input) async throws -> Operations.ListGitConnections.Output
+    /// Adds a GitHub App installation or fine-grained personal access token connection after checking the credential with GitHub. Requires an organization owner or admin with recent authentication. The webhook secret is returned only in this response.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/git/connections`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/git/connections/post(createGitConnection)`.
+    func createGitConnection(_ input: Operations.CreateGitConnection.Input) async throws -> Operations.CreateGitConnection.Output
+    /// Renames, pauses or resumes polling, changes the poll interval, or replaces the credential (checked with GitHub). Recent authentication is required to replace a credential.
+    ///
+    /// - Remark: HTTP `PATCH /orgs/{org}/git/connections/{connection}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/git/connections/{connection}/patch(updateGitConnection)`.
+    func updateGitConnection(_ input: Operations.UpdateGitConnection.Input) async throws -> Operations.UpdateGitConnection.Output
+    /// Deletes the connection with its repositories, project mappings, and links. Remote resources are not touched. Requires recent authentication.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/git/connections/{connection}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/git/connections/{connection}/delete(deleteGitConnection)`.
+    func deleteGitConnection(_ input: Operations.DeleteGitConnection.Input) async throws -> Operations.DeleteGitConnection.Output
+    /// Repositories added from the organization's connections, with polling health. Organization owners and admins only.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/git/repositories`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/git/repositories/get(listGitRepositories)`.
+    func listGitRepositories(_ input: Operations.ListGitRepositories.Input) async throws -> Operations.ListGitRepositories.Output
+    /// Resolves owner/name through the connection and stores the repository's stable id. 404 when the credential cannot read it.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/git/repositories`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/git/repositories/post(addGitRepository)`.
+    func addGitRepository(_ input: Operations.AddGitRepository.Input) async throws -> Operations.AddGitRepository.Output
+    /// Removes the repository with its project mappings and links.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/git/repositories/{repository}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/git/repositories/{repository}/delete(removeGitRepository)`.
+    func removeGitRepository(_ input: Operations.RemoveGitRepository.Input) async throws -> Operations.RemoveGitRepository.Output
+    /// Repositories mapped to a project the caller can read. Issue keys in these repositories link to this project's issues.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/repositories`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/repositories/get(listProjectRepositories)`.
+    func listProjectRepositories(_ input: Operations.ListProjectRepositories.Input) async throws -> Operations.ListProjectRepositories.Output
+    /// Maps a repository to a project. Organization owners and admins only.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/repositories/{repository}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/repositories/{repository}/put(mapProjectRepository)`.
+    func mapProjectRepository(_ input: Operations.MapProjectRepository.Input) async throws -> Operations.MapProjectRepository.Output
+    /// Removes the mapping. Existing links to this project's issues from the repository are removed.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/projects/{project}/repositories/{repository}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/repositories/{repository}/delete(unmapProjectRepository)`.
+    func unmapProjectRepository(_ input: Operations.UnmapProjectRepository.Input) async throws -> Operations.UnmapProjectRepository.Output
+    /// Pull requests and commits linked to an issue the caller can read, with cached state and CI status.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/git-links`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/git-links/get(listIssueGitLinks)`.
+    func listIssueGitLinks(_ input: Operations.ListIssueGitLinks.Input) async throws -> Operations.ListIssueGitLinks.Output
+    /// Links a pull request or commit from a repository mapped to the issue's project. The server fetches it from GitHub. Requires permission to edit the issue.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/git-links`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/git-links/post(createIssueGitLink)`.
+    func createIssueGitLink(_ input: Operations.CreateIssueGitLink.Input) async throws -> Operations.CreateIssueGitLink.Output
+    /// Re-reads every link of the issue and its CI status from GitHub now. Links whose connection is paused or rate limited keep their cached values and refreshedAt.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/git-links/refresh`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/git-links/refresh/post(refreshIssueGitLinks)`.
+    func refreshIssueGitLinks(_ input: Operations.RefreshIssueGitLinks.Input) async throws -> Operations.RefreshIssueGitLinks.Output
+    /// Removes the link in Atlas only; the pull request or commit is not changed. An issue key still present on GitHub links it again on the next update.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/git-links/{link}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/git-links/{link}/delete(deleteIssueGitLink)`.
+    func deleteIssueGitLink(_ input: Operations.DeleteIssueGitLink.Input) async throws -> Operations.DeleteIssueGitLink.Output
     /// Lists members for an organization owner or admin.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/members`.
@@ -858,6 +928,196 @@ extension APIProtocol {
         headers: Operations.GetOrganizationUsage.Input.Headers = .init()
     ) async throws -> Operations.GetOrganizationUsage.Output {
         try await getOrganizationUsage(Operations.GetOrganizationUsage.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// GitHub connections of the organization. Organization owners and admins only. Credentials are never returned.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/git/connections`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/git/connections/get(listGitConnections)`.
+    public func listGitConnections(
+        path: Operations.ListGitConnections.Input.Path,
+        headers: Operations.ListGitConnections.Input.Headers = .init()
+    ) async throws -> Operations.ListGitConnections.Output {
+        try await listGitConnections(Operations.ListGitConnections.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Adds a GitHub App installation or fine-grained personal access token connection after checking the credential with GitHub. Requires an organization owner or admin with recent authentication. The webhook secret is returned only in this response.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/git/connections`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/git/connections/post(createGitConnection)`.
+    public func createGitConnection(
+        path: Operations.CreateGitConnection.Input.Path,
+        headers: Operations.CreateGitConnection.Input.Headers = .init(),
+        body: Operations.CreateGitConnection.Input.Body
+    ) async throws -> Operations.CreateGitConnection.Output {
+        try await createGitConnection(Operations.CreateGitConnection.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Renames, pauses or resumes polling, changes the poll interval, or replaces the credential (checked with GitHub). Recent authentication is required to replace a credential.
+    ///
+    /// - Remark: HTTP `PATCH /orgs/{org}/git/connections/{connection}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/git/connections/{connection}/patch(updateGitConnection)`.
+    public func updateGitConnection(
+        path: Operations.UpdateGitConnection.Input.Path,
+        headers: Operations.UpdateGitConnection.Input.Headers = .init(),
+        body: Operations.UpdateGitConnection.Input.Body
+    ) async throws -> Operations.UpdateGitConnection.Output {
+        try await updateGitConnection(Operations.UpdateGitConnection.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Deletes the connection with its repositories, project mappings, and links. Remote resources are not touched. Requires recent authentication.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/git/connections/{connection}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/git/connections/{connection}/delete(deleteGitConnection)`.
+    public func deleteGitConnection(
+        path: Operations.DeleteGitConnection.Input.Path,
+        headers: Operations.DeleteGitConnection.Input.Headers = .init()
+    ) async throws -> Operations.DeleteGitConnection.Output {
+        try await deleteGitConnection(Operations.DeleteGitConnection.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Repositories added from the organization's connections, with polling health. Organization owners and admins only.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/git/repositories`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/git/repositories/get(listGitRepositories)`.
+    public func listGitRepositories(
+        path: Operations.ListGitRepositories.Input.Path,
+        headers: Operations.ListGitRepositories.Input.Headers = .init()
+    ) async throws -> Operations.ListGitRepositories.Output {
+        try await listGitRepositories(Operations.ListGitRepositories.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Resolves owner/name through the connection and stores the repository's stable id. 404 when the credential cannot read it.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/git/repositories`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/git/repositories/post(addGitRepository)`.
+    public func addGitRepository(
+        path: Operations.AddGitRepository.Input.Path,
+        headers: Operations.AddGitRepository.Input.Headers = .init(),
+        body: Operations.AddGitRepository.Input.Body
+    ) async throws -> Operations.AddGitRepository.Output {
+        try await addGitRepository(Operations.AddGitRepository.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Removes the repository with its project mappings and links.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/git/repositories/{repository}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/git/repositories/{repository}/delete(removeGitRepository)`.
+    public func removeGitRepository(
+        path: Operations.RemoveGitRepository.Input.Path,
+        headers: Operations.RemoveGitRepository.Input.Headers = .init()
+    ) async throws -> Operations.RemoveGitRepository.Output {
+        try await removeGitRepository(Operations.RemoveGitRepository.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Repositories mapped to a project the caller can read. Issue keys in these repositories link to this project's issues.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/repositories`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/repositories/get(listProjectRepositories)`.
+    public func listProjectRepositories(
+        path: Operations.ListProjectRepositories.Input.Path,
+        headers: Operations.ListProjectRepositories.Input.Headers = .init()
+    ) async throws -> Operations.ListProjectRepositories.Output {
+        try await listProjectRepositories(Operations.ListProjectRepositories.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Maps a repository to a project. Organization owners and admins only.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/repositories/{repository}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/repositories/{repository}/put(mapProjectRepository)`.
+    public func mapProjectRepository(
+        path: Operations.MapProjectRepository.Input.Path,
+        headers: Operations.MapProjectRepository.Input.Headers = .init()
+    ) async throws -> Operations.MapProjectRepository.Output {
+        try await mapProjectRepository(Operations.MapProjectRepository.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Removes the mapping. Existing links to this project's issues from the repository are removed.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/projects/{project}/repositories/{repository}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/repositories/{repository}/delete(unmapProjectRepository)`.
+    public func unmapProjectRepository(
+        path: Operations.UnmapProjectRepository.Input.Path,
+        headers: Operations.UnmapProjectRepository.Input.Headers = .init()
+    ) async throws -> Operations.UnmapProjectRepository.Output {
+        try await unmapProjectRepository(Operations.UnmapProjectRepository.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Pull requests and commits linked to an issue the caller can read, with cached state and CI status.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/git-links`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/git-links/get(listIssueGitLinks)`.
+    public func listIssueGitLinks(
+        path: Operations.ListIssueGitLinks.Input.Path,
+        headers: Operations.ListIssueGitLinks.Input.Headers = .init()
+    ) async throws -> Operations.ListIssueGitLinks.Output {
+        try await listIssueGitLinks(Operations.ListIssueGitLinks.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Links a pull request or commit from a repository mapped to the issue's project. The server fetches it from GitHub. Requires permission to edit the issue.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/git-links`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/git-links/post(createIssueGitLink)`.
+    public func createIssueGitLink(
+        path: Operations.CreateIssueGitLink.Input.Path,
+        headers: Operations.CreateIssueGitLink.Input.Headers = .init(),
+        body: Operations.CreateIssueGitLink.Input.Body
+    ) async throws -> Operations.CreateIssueGitLink.Output {
+        try await createIssueGitLink(Operations.CreateIssueGitLink.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Re-reads every link of the issue and its CI status from GitHub now. Links whose connection is paused or rate limited keep their cached values and refreshedAt.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/git-links/refresh`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/git-links/refresh/post(refreshIssueGitLinks)`.
+    public func refreshIssueGitLinks(
+        path: Operations.RefreshIssueGitLinks.Input.Path,
+        headers: Operations.RefreshIssueGitLinks.Input.Headers = .init()
+    ) async throws -> Operations.RefreshIssueGitLinks.Output {
+        try await refreshIssueGitLinks(Operations.RefreshIssueGitLinks.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Removes the link in Atlas only; the pull request or commit is not changed. An issue key still present on GitHub links it again on the next update.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/git-links/{link}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/git-links/{link}/delete(deleteIssueGitLink)`.
+    public func deleteIssueGitLink(
+        path: Operations.DeleteIssueGitLink.Input.Path,
+        headers: Operations.DeleteIssueGitLink.Input.Headers = .init()
+    ) async throws -> Operations.DeleteIssueGitLink.Output {
+        try await deleteIssueGitLink(Operations.DeleteIssueGitLink.Input(
             path: path,
             headers: headers
         ))

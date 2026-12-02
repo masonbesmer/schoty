@@ -583,6 +583,191 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/git/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        /** @description GitHub connections of the organization. Organization owners and admins only. Credentials are never returned. */
+        get: operations["listGitConnections"];
+        put?: never;
+        /** @description Adds a GitHub App installation or fine-grained personal access token connection after checking the credential with GitHub. Requires an organization owner or admin with recent authentication. The webhook secret is returned only in this response. */
+        post: operations["createGitConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/git/connections/{connection}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                connection: components["parameters"]["GitConnectionID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Deletes the connection with its repositories, project mappings, and links. Remote resources are not touched. Requires recent authentication. */
+        delete: operations["deleteGitConnection"];
+        options?: never;
+        head?: never;
+        /** @description Renames, pauses or resumes polling, changes the poll interval, or replaces the credential (checked with GitHub). Recent authentication is required to replace a credential. */
+        patch: operations["updateGitConnection"];
+        trace?: never;
+    };
+    "/orgs/{org}/git/repositories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        /** @description Repositories added from the organization's connections, with polling health. Organization owners and admins only. */
+        get: operations["listGitRepositories"];
+        put?: never;
+        /** @description Resolves owner/name through the connection and stores the repository's stable id. 404 when the credential cannot read it. */
+        post: operations["addGitRepository"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/git/repositories/{repository}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                repository: components["parameters"]["GitRepositoryID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Removes the repository with its project mappings and links. */
+        delete: operations["removeGitRepository"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/repositories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        /** @description Repositories mapped to a project the caller can read. Issue keys in these repositories link to this project's issues. */
+        get: operations["listProjectRepositories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/repositories/{repository}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                repository: components["parameters"]["GitRepositoryID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Maps a repository to a project. Organization owners and admins only. */
+        put: operations["mapProjectRepository"];
+        post?: never;
+        /** @description Removes the mapping. Existing links to this project's issues from the repository are removed. */
+        delete: operations["unmapProjectRepository"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issues/{issue}/git-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        /** @description Pull requests and commits linked to an issue the caller can read, with cached state and CI status. */
+        get: operations["listIssueGitLinks"];
+        put?: never;
+        /** @description Links a pull request or commit from a repository mapped to the issue's project. The server fetches it from GitHub. Requires permission to edit the issue. */
+        post: operations["createIssueGitLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issues/{issue}/git-links/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Re-reads every link of the issue and its CI status from GitHub now. Links whose connection is paused or rate limited keep their cached values and refreshedAt. */
+        post: operations["refreshIssueGitLinks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issues/{issue}/git-links/{link}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+                link: components["parameters"]["GitLinkID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Removes the link in Atlas only; the pull request or commit is not changed. An issue key still present on GitHub links it again on the next update. */
+        delete: operations["deleteIssueGitLink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/members": {
         parameters: {
             query?: never;
@@ -1992,6 +2177,137 @@ export interface components {
             /** Format: int64 */
             attachmentMaxFileBytes: number;
         };
+        GitConnection: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            kind: "pat" | "app";
+            /** @description GitHub REST API URL: https://api.github.com or https://host/api/v3. */
+            baseUrl: string;
+            /** Format: int64 */
+            appId?: number;
+            /** Format: int64 */
+            installationId?: number;
+            /** Format: int32 */
+            pollIntervalSeconds: number;
+            /** @description Polling and webhook processing are suspended (also set by restore). */
+            paused: boolean;
+            /** Format: date-time */
+            lastOkAt?: string;
+            lastError?: string;
+            /** @description Path on this server for the GitHub webhook (content type application/json). */
+            webhookPath: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int64 */
+            version: number;
+        };
+        GitConnectionList: {
+            items: components["schemas"]["GitConnection"][];
+        };
+        GitConnectionCreate: {
+            name: string;
+            /** @enum {string} */
+            kind: "pat" | "app";
+            /** @description Defaults to https://api.github.com. */
+            baseUrl?: string;
+            /** @description Fine-grained personal access token (kind pat). */
+            token?: string;
+            /** Format: int64 */
+            appId?: number;
+            /** Format: int64 */
+            installationId?: number;
+            /** @description GitHub App private key PEM (kind app). */
+            privateKey?: string;
+            /** Format: int32 */
+            pollIntervalSeconds?: number;
+        };
+        CreatedGitConnection: {
+            connection: components["schemas"]["GitConnection"];
+            /** @description Shown once. Configure it as the webhook secret on GitHub. */
+            webhookSecret: string;
+        };
+        GitConnectionUpdate: {
+            name?: string;
+            paused?: boolean;
+            /** Format: int32 */
+            pollIntervalSeconds?: number;
+            token?: string;
+            privateKey?: string;
+        };
+        GitRepository: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            connectionId: string;
+            /** Format: int64 */
+            providerRepoId: number;
+            fullName: string;
+            htmlUrl: string;
+            /** Format: date-time */
+            lastPolledAt?: string;
+            /** Format: date-time */
+            rateLimitedUntil?: string;
+            lastError?: string;
+        };
+        GitRepositoryList: {
+            items: components["schemas"]["GitRepository"][];
+        };
+        GitRepositoryCreate: {
+            /** Format: uuid */
+            connectionId: string;
+            fullName: string;
+        };
+        ProjectRepository: {
+            /** Format: uuid */
+            id: string;
+            fullName: string;
+            htmlUrl: string;
+        };
+        ProjectRepositoryList: {
+            items: components["schemas"]["ProjectRepository"][];
+        };
+        GitLink: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            issueId: string;
+            /** Format: uuid */
+            repositoryId: string;
+            repositoryName: string;
+            /** @enum {string} */
+            kind: "pull_request" | "commit";
+            /** @description Pull request number or full commit SHA. */
+            remoteId: string;
+            url: string;
+            title: string;
+            /** @enum {string} */
+            state?: "open" | "draft" | "closed" | "merged";
+            headSha?: string;
+            /** @enum {string} */
+            ciStatus?: "success" | "failure" | "pending";
+            /** @enum {string} */
+            source: "explicit" | "key";
+            /** Format: date-time */
+            remoteUpdatedAt?: string;
+            /**
+             * Format: date-time
+             * @description When Atlas last read this from GitHub.
+             */
+            refreshedAt: string;
+        };
+        GitLinkList: {
+            items: components["schemas"]["GitLink"][];
+        };
+        /** @description Exactly one of pullRequest or commit. */
+        GitLinkCreate: {
+            /** Format: uuid */
+            repositoryId: string;
+            /** Format: int64 */
+            pullRequest?: number;
+            commit?: string;
+        };
         InviteList: {
             items: components["schemas"]["Invite"][];
         };
@@ -2784,6 +3100,9 @@ export interface components {
         SearchKind: components["schemas"]["SearchResultKind"];
         Cursor: string;
         Limit: number;
+        GitConnectionID: string;
+        GitRepositoryID: string;
+        GitLinkID: string;
         /** @description Strong ETag of the version being modified. */
         IfMatch: string;
         /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
@@ -3776,6 +4095,347 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["OrganizationUsage"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listGitConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Connections. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitConnectionList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createGitConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitConnectionCreate"];
+            };
+        };
+        responses: {
+            /** @description Connection created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedGitConnection"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteGitConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                connection: components["parameters"]["GitConnectionID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateGitConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                connection: components["parameters"]["GitConnectionID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitConnectionUpdate"];
+            };
+        };
+        responses: {
+            /** @description Updated connection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitConnection"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listGitRepositories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Repositories. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitRepositoryList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    addGitRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitRepositoryCreate"];
+            };
+        };
+        responses: {
+            /** @description Repository added. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitRepository"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    removeGitRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                repository: components["parameters"]["GitRepositoryID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listProjectRepositories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mapped repositories. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectRepositoryList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    mapProjectRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                repository: components["parameters"]["GitRepositoryID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mapped. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    unmapProjectRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                repository: components["parameters"]["GitRepositoryID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unmapped. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listIssueGitLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Links. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitLinkList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createIssueGitLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitLinkCreate"];
+            };
+        };
+        responses: {
+            /** @description Linked. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitLink"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    refreshIssueGitLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Refreshed links. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitLinkList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteIssueGitLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+                link: components["parameters"]["GitLinkID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

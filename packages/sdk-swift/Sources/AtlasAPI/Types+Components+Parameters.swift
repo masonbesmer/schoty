@@ -87,6 +87,12 @@ extension Components {
         public typealias Cursor = Swift.String
         /// - Remark: Generated from `#/components/parameters/Limit`.
         public typealias Limit = Swift.Int32
+        /// - Remark: Generated from `#/components/parameters/GitConnectionID`.
+        public typealias GitConnectionID = Swift.String
+        /// - Remark: Generated from `#/components/parameters/GitRepositoryID`.
+        public typealias GitRepositoryID = Swift.String
+        /// - Remark: Generated from `#/components/parameters/GitLinkID`.
+        public typealias GitLinkID = Swift.String
         /// Strong ETag of the version being modified.
         ///
         /// - Remark: Generated from `#/components/parameters/IfMatch`.

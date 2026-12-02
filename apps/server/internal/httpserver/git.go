@@ -1,0 +1,224 @@
+package httpserver
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+
+	"atlas/internal/api"
+	"atlas/internal/git/github"
+	"atlas/internal/identity"
+	"atlas/internal/tenancy"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+)
+
+// gitProblem maps tenancy and Git errors; ok is false for unexpected errors.
+func (h *handlers) gitProblem(ctx context.Context, err error) (int, api.Problem, bool) {
+	if code, pb := h.tenancyProblem(ctx, err); code != 0 {
+		return code, pb, true
+	}
+	var rl tenancy.GitRateLimited
+	switch {
+	case errors.As(err, &rl):
+		return 503, h.prob(ctx, 503, "git_rate_limited", "GitHub asked Atlas to wait. Try again after "+rl.Until.UTC().Format("15:04 UTC")+"."), true
+	case errors.Is(err, tenancy.ErrGitUnavailable):
+		return 409, h.prob(ctx, 409, "git_unavailable", "The GitHub integration is not configured on this server."), true
+	case errors.Is(err, tenancy.ErrGitInvalid), errors.Is(err, github.ErrBadBaseURL):
+		return 422, h.prob(ctx, 422, "validation_failed", "Check the connection settings: a name, https API URL, and either a token or an app id, installation id, and RSA private key."), true
+	case errors.Is(err, tenancy.ErrGitCredential):
+		return 422, h.prob(ctx, 422, "git_credential_rejected", "GitHub rejected the credential."), true
+	case errors.Is(err, tenancy.ErrGitRemote):
+		return 404, h.prob(ctx, 404, "git_remote_not_found", "Not found on GitHub, or this connection cannot read it."), true
+	case errors.Is(err, tenancy.ErrGitUnmapped):
+		return 422, h.prob(ctx, 422, "git_repository_unmapped", "That repository is not mapped to this issue's project."), true
+	case errors.Is(err, tenancy.ErrGitExists):
+		return 409, h.prob(ctx, 409, "git_repository_exists", "That repository was already added."), true
+	case errors.Is(err, tenancy.ErrGitPaused):
+		return 409, h.prob(ctx, 409, "git_connection_paused", "The connection is paused. An administrator can resume it."), true
+	}
+	return 0, api.Problem{}, false
+}
+
+// gitCall runs fn for a signed-in principal and maps errors.
+func gitCall[T any](h *handlers, ctx context.Context, recent bool, fn func(identity.Principal) (T, error), fail func(int, api.Problem) T) (T, error) {
+	p, pr, code := h.signedIn(ctx)
+	if pr != nil {
+		return fail(code, *pr), nil
+	}
+	if recent {
+		if err := h.Identity.RequireRecentAuth(p); err != nil {
+			code, pb := h.tenancyProblem(ctx, err)
+			return fail(code, pb), nil
+		}
+	}
+	out, err := fn(p)
+	if err != nil {
+		if code, pb, ok := h.gitProblem(ctx, err); ok {
+			return fail(code, pb), nil
+		}
+		var zero T
+		return zero, err
+	}
+	return out, nil
+}
+
+func (h *handlers) ListGitConnections(ctx context.Context, req api.ListGitConnectionsRequestObject) (api.ListGitConnectionsResponseObject, error) {
+	return gitCall(h, ctx, false, func(p identity.Principal) (api.ListGitConnectionsResponseObject, error) {
+		items, err := h.tenancy.ListGitConnections(ctx, p.UserID, req.Org)
+		return api.ListGitConnections200JSONResponse{Items: nonNil(items)}, err
+	}, func(c int, pb api.Problem) api.ListGitConnectionsResponseObject {
+		return api.ListGitConnectionsdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
+	})
+}
+
+func (h *handlers) CreateGitConnection(ctx context.Context, req api.CreateGitConnectionRequestObject) (api.CreateGitConnectionResponseObject, error) {
+	return gitCall(h, ctx, true, func(p identity.Principal) (api.CreateGitConnectionResponseObject, error) {
+		c, secret, err := h.tenancy.CreateGitConnection(ctx, p.UserID, req.Org, tenancyMeta(ctx), *req.Body)
+		return api.CreateGitConnection201JSONResponse{Connection: c, WebhookSecret: secret}, err
+	}, func(c int, pb api.Problem) api.CreateGitConnectionResponseObject {
+		return api.CreateGitConnectiondefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
+	})
+}
+
+func (h *handlers) UpdateGitConnection(ctx context.Context, req api.UpdateGitConnectionRequestObject) (api.UpdateGitConnectionResponseObject, error) {
+	recent := req.Body.Token != nil || req.Body.PrivateKey != nil
+	return gitCall(h, ctx, recent, func(p identity.Principal) (api.UpdateGitConnectionResponseObject, error) {
+		c, err := h.tenancy.UpdateGitConnection(ctx, p.UserID, req.Org, req.Connection, tenancyMeta(ctx), *req.Body)
+		return api.UpdateGitConnection200JSONResponse(c), err
+	}, func(c int, pb api.Problem) api.UpdateGitConnectionResponseObject {
+		return api.UpdateGitConnectiondefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
+	})
+}
+
+func (h *handlers) DeleteGitConnection(ctx context.Context, req api.DeleteGitConnectionRequestObject) (api.DeleteGitConnectionResponseObject, error) {
+	return gitCall(h, ctx, true, func(p identity.Principal) (api.DeleteGitConnectionResponseObject, error) {
+		return api.DeleteGitConnection204Response{}, h.tenancy.DeleteGitConnection(ctx, p.UserID, req.Org, req.Connection, tenancyMeta(ctx))
+	}, func(c int, pb api.Problem) api.DeleteGitConnectionResponseObject {
+		return api.DeleteGitConnectiondefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
+	})
+}
+
+func (h *handlers) ListGitRepositories(ctx context.Context, req api.ListGitRepositoriesRequestObject) (api.ListGitRepositoriesResponseObject, error) {
+	return gitCall(h, ctx, false, func(p identity.Principal) (api.ListGitRepositoriesResponseObject, error) {
+		items, err := h.tenancy.ListGitRepositories(ctx, p.UserID, req.Org)
+		return api.ListGitRepositories200JSONResponse{Items: nonNil(items)}, err
+	}, func(c int, pb api.Problem) api.ListGitRepositoriesResponseObject {
+		return api.ListGitRepositoriesdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
+	})
+}
+
+func (h *handlers) AddGitRepository(ctx context.Context, req api.AddGitRepositoryRequestObject) (api.AddGitRepositoryResponseObject, error) {
+	return gitCall(h, ctx, false, func(p identity.Principal) (api.AddGitRepositoryResponseObject, error) {
+		r, err := h.tenancy.AddGitRepository(ctx, p.UserID, req.Org, tenancyMeta(ctx), *req.Body)
+		return api.AddGitRepository201JSONResponse(r), err
+	}, func(c int, pb api.Problem) api.AddGitRepositoryResponseObject {
+		return api.AddGitRepositorydefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
+	})
+}
+
+func (h *handlers) RemoveGitRepository(ctx context.Context, req api.RemoveGitRepositoryRequestObject) (api.RemoveGitRepositoryResponseObject, error) {
+	return gitCall(h, ctx, false, func(p identity.Principal) (api.RemoveGitRepositoryResponseObject, error) {
+		return api.RemoveGitRepository204Response{}, h.tenancy.RemoveGitRepository(ctx, p.UserID, req.Org, req.Repository, tenancyMeta(ctx))
+	}, func(c int, pb api.Problem) api.RemoveGitRepositoryResponseObject {
+		return api.RemoveGitRepositorydefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
+	})
+}
+
+func (h *handlers) ListProjectRepositories(ctx context.Context, req api.ListProjectRepositoriesRequestObject) (api.ListProjectRepositoriesResponseObject, error) {
+	return gitCall(h, ctx, false, func(p identity.Principal) (api.ListProjectRepositoriesResponseObject, error) {
+		items, err := h.tenancy.ListProjectRepositories(ctx, p.UserID, req.Org, req.Project)
+		return api.ListProjectRepositories200JSONResponse{Items: nonNil(items)}, err
+	}, func(c int, pb api.Problem) api.ListProjectRepositoriesResponseObject {
+		return api.ListProjectRepositoriesdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
+	})
+}
+
+func (h *handlers) MapProjectRepository(ctx context.Context, req api.MapProjectRepositoryRequestObject) (api.MapProjectRepositoryResponseObject, error) {
+	return gitCall(h, ctx, false, func(p identity.Principal) (api.MapProjectRepositoryResponseObject, error) {
+		return api.MapProjectRepository204Response{}, h.tenancy.SetProjectRepository(ctx, p.UserID, req.Org, req.Project, req.Repository, tenancyMeta(ctx), true)
+	}, func(c int, pb api.Problem) api.MapProjectRepositoryResponseObject {
+		return api.MapProjectRepositorydefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
+	})
+}
+
+func (h *handlers) UnmapProjectRepository(ctx context.Context, req api.UnmapProjectRepositoryRequestObject) (api.UnmapProjectRepositoryResponseObject, error) {
+	return gitCall(h, ctx, false, func(p identity.Principal) (api.UnmapProjectRepositoryResponseObject, error) {
+		return api.UnmapProjectRepository204Response{}, h.tenancy.SetProjectRepository(ctx, p.UserID, req.Org, req.Project, req.Repository, tenancyMeta(ctx), false)
+	}, func(c int, pb api.Problem) api.UnmapProjectRepositoryResponseObject {
+		return api.UnmapProjectRepositorydefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
+	})
+}
+
+func (h *handlers) ListIssueGitLinks(ctx context.Context, req api.ListIssueGitLinksRequestObject) (api.ListIssueGitLinksResponseObject, error) {
+	return gitCall(h, ctx, false, func(p identity.Principal) (api.ListIssueGitLinksResponseObject, error) {
+		items, err := h.tenancy.ListIssueGitLinks(ctx, p.UserID, req.Org, req.Issue)
+		return api.ListIssueGitLinks200JSONResponse{Items: nonNil(items)}, err
+	}, func(c int, pb api.Problem) api.ListIssueGitLinksResponseObject {
+		return api.ListIssueGitLinksdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
+	})
+}
+
+func (h *handlers) CreateIssueGitLink(ctx context.Context, req api.CreateIssueGitLinkRequestObject) (api.CreateIssueGitLinkResponseObject, error) {
+	return gitCall(h, ctx, false, func(p identity.Principal) (api.CreateIssueGitLinkResponseObject, error) {
+		l, err := h.tenancy.CreateIssueGitLink(ctx, p.UserID, req.Org, req.Issue, tenancyMeta(ctx), *req.Body)
+		return api.CreateIssueGitLink201JSONResponse(l), err
+	}, func(c int, pb api.Problem) api.CreateIssueGitLinkResponseObject {
+		return api.CreateIssueGitLinkdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
+	})
+}
+
+func (h *handlers) RefreshIssueGitLinks(ctx context.Context, req api.RefreshIssueGitLinksRequestObject) (api.RefreshIssueGitLinksResponseObject, error) {
+	return gitCall(h, ctx, false, func(p identity.Principal) (api.RefreshIssueGitLinksResponseObject, error) {
+		items, err := h.tenancy.RefreshIssueGitLinks(ctx, p.UserID, req.Org, req.Issue)
+		return api.RefreshIssueGitLinks200JSONResponse{Items: nonNil(items)}, err
+	}, func(c int, pb api.Problem) api.RefreshIssueGitLinksResponseObject {
+		return api.RefreshIssueGitLinksdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
+	})
+}
+
+func (h *handlers) DeleteIssueGitLink(ctx context.Context, req api.DeleteIssueGitLinkRequestObject) (api.DeleteIssueGitLinkResponseObject, error) {
+	return gitCall(h, ctx, false, func(p identity.Principal) (api.DeleteIssueGitLinkResponseObject, error) {
+		return api.DeleteIssueGitLink204Response{}, h.tenancy.DeleteIssueGitLink(ctx, p.UserID, req.Org, req.Issue, req.Link, tenancyMeta(ctx))
+	}, func(c int, pb api.Problem) api.DeleteIssueGitLinkResponseObject {
+		return api.DeleteIssueGitLinkdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
+	})
+}
+
+func nonNil[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}
+
+// gitWebhook receives GitHub deliveries. It is authenticated only by the HMAC
+// signature (never by session), so it is outside the generated client API.
+func gitWebhook(service *tenancy.Service) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		org, err1 := uuid.Parse(chi.URLParam(r, "org"))
+		conn, err2 := uuid.Parse(chi.URLParam(r, "connection"))
+		if err1 != nil || err2 != nil {
+			problem(w, r, 404, "not_found", "Not found.")
+			return
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, github.MaxPayloadBytes))
+		if err != nil {
+			problem(w, r, http.StatusRequestEntityTooLarge, "body_too_large", "The request body is too large.")
+			return
+		}
+		switch err := service.HandleGitWebhook(r.Context(), org, conn, r.Header, body); {
+		case err == nil:
+			w.WriteHeader(http.StatusAccepted)
+		case errors.Is(err, tenancy.ErrNotFound), errors.Is(err, tenancy.ErrWebhookSignature):
+			// Unknown connection and bad signature look the same to the sender.
+			problem(w, r, 401, "invalid_signature", "Signature verification failed.")
+		case errors.Is(err, tenancy.ErrWebhookMalformed):
+			problem(w, r, 400, "bad_request", "Malformed delivery.")
+		default:
+			problem(w, r, 500, "internal", "Internal error.")
+		}
+	}
+}

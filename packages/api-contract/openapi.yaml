@@ -618,6 +618,199 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/OrganizationUsage" }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/git/connections:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      operationId: listGitConnections
+      tags: [git]
+      description: GitHub connections of the organization. Organization owners and admins only. Credentials are never returned.
+      responses:
+        "200":
+          description: Connections.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GitConnectionList" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createGitConnection
+      tags: [git]
+      description: >-
+        Adds a GitHub App installation or fine-grained personal access token connection after checking the credential
+        with GitHub. Requires an organization owner or admin with recent authentication. The webhook secret is returned
+        only in this response.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GitConnectionCreate" }
+      responses:
+        "201":
+          description: Connection created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CreatedGitConnection" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/git/connections/{connection}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/GitConnectionID" }
+    patch:
+      operationId: updateGitConnection
+      tags: [git]
+      description: Renames, pauses or resumes polling, changes the poll interval, or replaces the credential (checked with GitHub). Recent authentication is required to replace a credential.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GitConnectionUpdate" }
+      responses:
+        "200":
+          description: Updated connection.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GitConnection" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteGitConnection
+      tags: [git]
+      description: Deletes the connection with its repositories, project mappings, and links. Remote resources are not touched. Requires recent authentication.
+      responses:
+        "204": { description: Deleted. }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/git/repositories:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      operationId: listGitRepositories
+      tags: [git]
+      description: Repositories added from the organization's connections, with polling health. Organization owners and admins only.
+      responses:
+        "200":
+          description: Repositories.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GitRepositoryList" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: addGitRepository
+      tags: [git]
+      description: Resolves owner/name through the connection and stores the repository's stable id. 404 when the credential cannot read it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GitRepositoryCreate" }
+      responses:
+        "201":
+          description: Repository added.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GitRepository" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/git/repositories/{repository}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/GitRepositoryID" }
+    delete:
+      operationId: removeGitRepository
+      tags: [git]
+      description: Removes the repository with its project mappings and links.
+      responses:
+        "204": { description: Removed. }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/repositories:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+    get:
+      operationId: listProjectRepositories
+      tags: [git]
+      description: Repositories mapped to a project the caller can read. Issue keys in these repositories link to this project's issues.
+      responses:
+        "200":
+          description: Mapped repositories.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProjectRepositoryList" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/repositories/{repository}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/GitRepositoryID" }
+    put:
+      operationId: mapProjectRepository
+      tags: [git]
+      description: Maps a repository to a project. Organization owners and admins only.
+      responses:
+        "204": { description: Mapped. }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: unmapProjectRepository
+      tags: [git]
+      description: Removes the mapping. Existing links to this project's issues from the repository are removed.
+      responses:
+        "204": { description: Unmapped. }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/git-links:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+    get:
+      operationId: listIssueGitLinks
+      tags: [git]
+      description: Pull requests and commits linked to an issue the caller can read, with cached state and CI status.
+      responses:
+        "200":
+          description: Links.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GitLinkList" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createIssueGitLink
+      tags: [git]
+      description: Links a pull request or commit from a repository mapped to the issue's project. The server fetches it from GitHub. Requires permission to edit the issue.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GitLinkCreate" }
+      responses:
+        "201":
+          description: Linked.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GitLink" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/git-links/refresh:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+    post:
+      operationId: refreshIssueGitLinks
+      tags: [git]
+      description: Re-reads every link of the issue and its CI status from GitHub now. Links whose connection is paused or rate limited keep their cached values and refreshedAt.
+      responses:
+        "200":
+          description: Refreshed links.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GitLinkList" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/git-links/{link}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+      - { $ref: "#/components/parameters/GitLinkID" }
+    delete:
+      operationId: deleteIssueGitLink
+      tags: [git]
+      description: Removes the link in Atlas only; the pull request or commit is not changed. An issue key still present on GitHub links it again on the next update.
+      responses:
+        "204": { description: Removed. }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/members:
     parameters:
       - $ref: "#/components/parameters/Org"
@@ -2323,6 +2516,21 @@ components:
       in: query
       required: false
       schema: { type: integer, format: int32, minimum: 1, maximum: 100, default: 50 }
+    GitConnectionID:
+      name: connection
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    GitRepositoryID:
+      name: repository
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    GitLinkID:
+      name: link
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     IfMatch:
       name: If-Match
       in: header
@@ -2690,6 +2898,120 @@ components:
         attachmentBytes: { type: integer, format: int64, description: Bytes of uploaded and reserved attachments counted against the quota. }
         attachmentQuotaBytes: { type: integer, format: int64 }
         attachmentMaxFileBytes: { type: integer, format: int64 }
+    GitConnection:
+      type: object
+      required: [id, name, kind, baseUrl, pollIntervalSeconds, paused, webhookPath, createdAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        kind: { type: string, enum: [pat, app] }
+        baseUrl: { type: string, description: "GitHub REST API URL: https://api.github.com or https://host/api/v3." }
+        appId: { type: integer, format: int64 }
+        installationId: { type: integer, format: int64 }
+        pollIntervalSeconds: { type: integer, format: int32 }
+        paused: { type: boolean, description: Polling and webhook processing are suspended (also set by restore). }
+        lastOkAt: { type: string, format: date-time }
+        lastError: { type: string }
+        webhookPath: { type: string, description: Path on this server for the GitHub webhook (content type application/json). }
+        createdAt: { type: string, format: date-time }
+        version: { type: integer, format: int64 }
+    GitConnectionList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/GitConnection" } }
+    GitConnectionCreate:
+      type: object
+      required: [name, kind]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        kind: { type: string, enum: [pat, app] }
+        baseUrl: { type: string, description: Defaults to https://api.github.com. }
+        token: { type: string, minLength: 1, maxLength: 512, description: Fine-grained personal access token (kind pat). }
+        appId: { type: integer, format: int64 }
+        installationId: { type: integer, format: int64 }
+        privateKey: { type: string, maxLength: 16384, description: GitHub App private key PEM (kind app). }
+        pollIntervalSeconds: { type: integer, format: int32, minimum: 60, maximum: 86400 }
+    CreatedGitConnection:
+      type: object
+      required: [connection, webhookSecret]
+      properties:
+        connection: { $ref: "#/components/schemas/GitConnection" }
+        webhookSecret: { type: string, description: Shown once. Configure it as the webhook secret on GitHub. }
+    GitConnectionUpdate:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        paused: { type: boolean }
+        pollIntervalSeconds: { type: integer, format: int32, minimum: 60, maximum: 86400 }
+        token: { type: string, minLength: 1, maxLength: 512 }
+        privateKey: { type: string, maxLength: 16384 }
+    GitRepository:
+      type: object
+      required: [id, connectionId, providerRepoId, fullName, htmlUrl]
+      properties:
+        id: { type: string, format: uuid }
+        connectionId: { type: string, format: uuid }
+        providerRepoId: { type: integer, format: int64 }
+        fullName: { type: string }
+        htmlUrl: { type: string }
+        lastPolledAt: { type: string, format: date-time }
+        rateLimitedUntil: { type: string, format: date-time }
+        lastError: { type: string }
+    GitRepositoryList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/GitRepository" } }
+    GitRepositoryCreate:
+      type: object
+      required: [connectionId, fullName]
+      properties:
+        connectionId: { type: string, format: uuid }
+        fullName: { type: string, pattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$', maxLength: 200 }
+    ProjectRepository:
+      type: object
+      required: [id, fullName, htmlUrl]
+      properties:
+        id: { type: string, format: uuid }
+        fullName: { type: string }
+        htmlUrl: { type: string }
+    ProjectRepositoryList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ProjectRepository" } }
+    GitLink:
+      type: object
+      required: [id, issueId, repositoryId, repositoryName, kind, remoteId, url, title, source, refreshedAt]
+      properties:
+        id: { type: string, format: uuid }
+        issueId: { type: string, format: uuid }
+        repositoryId: { type: string, format: uuid }
+        repositoryName: { type: string }
+        kind: { type: string, enum: [pull_request, commit] }
+        remoteId: { type: string, description: Pull request number or full commit SHA. }
+        url: { type: string }
+        title: { type: string }
+        state: { type: string, enum: [open, draft, closed, merged] }
+        headSha: { type: string }
+        ciStatus: { type: string, enum: [success, failure, pending] }
+        source: { type: string, enum: [explicit, key] }
+        remoteUpdatedAt: { type: string, format: date-time }
+        refreshedAt: { type: string, format: date-time, description: When Atlas last read this from GitHub. }
+    GitLinkList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/GitLink" } }
+    GitLinkCreate:
+      type: object
+      required: [repositoryId]
+      description: Exactly one of pullRequest or commit.
+      properties:
+        repositoryId: { type: string, format: uuid }
+        pullRequest: { type: integer, format: int64, minimum: 1 }
+        commit: { type: string, pattern: '^[0-9a-f]{7,40}$' }
     InviteList:
       type: object
       required: [items]

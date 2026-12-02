@@ -116,6 +116,14 @@ func principalFrom(ctx context.Context) (identity.Principal, bool) {
 // credentials (PKCE token exchange; signature-verified webhooks).
 var csrfExempt = map[string]bool{}
 
+// isGitWebhook matches /api/v1/orgs/{org}/git/connections/{connection}/webhook, which
+// ignores cookies and is authenticated by its HMAC signature.
+func isGitWebhook(r *http.Request) bool {
+	parts := strings.Split(r.URL.Path, "/")
+	return r.Method == http.MethodPost && len(parts) == 9 && parts[1] == "api" && parts[2] == "v1" && parts[3] == "orgs" &&
+		parts[5] == "git" && parts[6] == "connections" && parts[8] == "webhook"
+}
+
 // authenticate attaches request metadata and, for API calls, the session principal.
 // Unsafe requests that are not bearer-authenticated must carry this instance's Origin:
 // this blocks cross-site form/fetch CSRF (including login CSRF) in every browser that
@@ -137,7 +145,7 @@ func authenticate(sec Security, ids *identity.Service) func(http.Handler) http.H
 			}
 			bearer := strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ")
 			unsafe := r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions
-			if unsafe && !bearer && !csrfExempt[r.URL.Path] && r.Header.Get("Origin") != sec.origin() {
+			if unsafe && !bearer && !csrfExempt[r.URL.Path] && !isGitWebhook(r) && r.Header.Get("Origin") != sec.origin() {
 				problem(w, r.WithContext(ctx), http.StatusForbidden, "csrf_origin_mismatch", "Cross-site request refused.")
 				return
 			}

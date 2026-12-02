@@ -178,6 +178,13 @@ func Restore(ctx context.Context, open Opener, t Target) (*Manifest, error) {
 		if err := checkAttachments(ctx, tx, m); err != nil {
 			return err
 		}
+		// Restored GitHub connections stay paused until an administrator confirms that
+		// polling and webhooks from this installation are wanted (ADR 0029).
+		if _, ok := byName["git_connections"]; ok {
+			if _, err := tx.Exec(ctx, `UPDATE git_connections SET paused = true`); err != nil {
+				return fmt.Errorf("pause git connections: %w", err)
+			}
+		}
 		// The archive was written while its own run (and possibly a queued one) was active.
 		// Archives older than schema 15 have no run history; the table appears later.
 		if _, ok := byName["backup_runs"]; ok {

@@ -41,8 +41,9 @@ type Deps struct {
 	Identity     *identity.Service
 	Sec          Security
 	Attachments  *attachment.Store
-	Backups      *backup.Admin // nil disables the backup admin endpoints
-	OIDCName     string        // provider display name for the login page
+	Backups      *backup.Admin      // nil disables the backup admin endpoints
+	Git          *tenancy.GitConfig // nil disables the GitHub integration
+	OIDCName     string             // provider display name for the login page
 	// Hub receives staging wake-ups and holds presence. New creates one when nil.
 	Hub *realtime.Hub
 	// EventHeartbeat overrides the 20-second stream heartbeat (tests).
@@ -71,12 +72,16 @@ func New(d Deps) http.Handler {
 	r.Use(requestID, recoverer(d.Log), accessLog(d.Log, reqs), authenticate(d.Sec, d.Identity))
 
 	service := tenancy.NewWithAttachments(d.Pool, d.Attachments)
+	if d.Git != nil {
+		service.EnableGit(*d.Git)
+	}
 	events, err := realtime.NewHandler(realtime.Handler{Log: d.Log, Hub: d.Hub, Delivery: outbox.NewDelivery(d.Pool), Tenancy: service,
 		Identity: d.Identity, Origin: d.Sec.origin(), Principal: principalFrom, Heartbeat: d.EventHeartbeat})
 	if err != nil {
 		panic(err) // crypto/rand failure
 	}
 	r.Get("/api/v1/events", events.ServeHTTP)
+	r.Post("/api/v1/orgs/{org}/git/connections/{connection}/webhook", gitWebhook(service))
 
 	strict := api.NewStrictHandlerWithOptions(&handlers{Deps: d, tenancy: service}, nil, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: requestProblem,

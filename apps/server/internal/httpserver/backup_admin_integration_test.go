@@ -163,10 +163,15 @@ func TestBackupAdministration(t *testing.T) {
 	backupAdminRequest(t, owner, 200, "PUT", "/settings", `{"enabled":false,"time":"09:30","keepDaily":3,"keepWeekly":2}`)
 }
 
-// A backup's own run is active in its snapshot; after restore it must not block new runs.
+// A backup's own run is active in its snapshot; after restore it must not block new runs,
+// and GitHub connections stay paused until an administrator resumes them.
 func TestRestoreClosesActiveBackupRuns(t *testing.T) {
 	f := seedBackupFixture(t)
 	if _, err := f.d.Owner.Exec(t.Context(), `INSERT INTO backup_runs (trigger, state, started_at, heartbeat_at) VALUES ('manual', 'running', now(), now())`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.d.Owner.Exec(t.Context(), `INSERT INTO git_connections (org_id, name, kind, base_url, credential, webhook_secret, created_by)
+		SELECT o.id, 'GitHub', 'pat', 'https://api.github.com', '\x00', '\x00', u.id FROM organizations o, users u LIMIT 1`); err != nil {
 		t.Fatal(err)
 	}
 	archive, _ := createArchive(t, f.source())
@@ -178,5 +183,9 @@ func TestRestoreClosesActiveBackupRuns(t *testing.T) {
 	var state, msg string
 	if err := target.QueryRow(t.Context(), `SELECT state, error FROM backup_runs`).Scan(&state, &msg); err != nil || state != "interrupted" || msg == "" {
 		t.Fatalf("restored run: %q %q %v", state, msg, err)
+	}
+	var paused bool
+	if err := target.QueryRow(t.Context(), `SELECT paused FROM git_connections`).Scan(&paused); err != nil || !paused {
+		t.Fatalf("restored GitHub connection must be paused: %v %v", paused, err)
 	}
 }

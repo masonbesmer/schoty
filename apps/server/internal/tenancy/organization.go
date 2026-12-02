@@ -59,6 +59,7 @@ type Service struct {
 	pool        *pgxpool.Pool
 	writer      *outbox.Writer
 	attachments *attachment.Store
+	git         *gitState
 }
 
 func New(pool *pgxpool.Pool) *Service {

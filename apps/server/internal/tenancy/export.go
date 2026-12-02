@@ -56,6 +56,9 @@ var exportTables = []struct{ name, where string }{
 	{"board_columns", "org_id = $1 AND view_id IN (SELECT id FROM saved_views WHERE org_id = $1 AND scope <> 'personal')"},
 	{"column_status_mappings", "org_id = $1 AND view_id IN (SELECT id FROM saved_views WHERE org_id = $1 AND scope <> 'personal')"},
 	{"board_ranks", "org_id = $1 AND view_id IN (SELECT id FROM saved_views WHERE org_id = $1 AND scope <> 'personal')"},
+	{"git_repositories", "org_id = $1"},
+	{"project_repositories", "org_id = $1"},
+	{"git_links", "org_id = $1"},
 }
 
 // ExportExcluded documents organization data that the export leaves out.
@@ -67,6 +70,7 @@ var ExportExcluded = []struct {
 	{"attachment contents", "issue_attachments is a manifest (name, size, SHA-256, media type). Download each file through the attachment API."},
 	{"saved_views (personal)", "Personal views are private to their owners."},
 	{"org_invites", "Open invitations carry secret token hashes."},
+	{"git_connections, git_deliveries", "Connections hold sealed credentials and webhook secrets; deliveries are replay protection. Repositories, mappings, and links are exported."},
 	{"audit_events", "The security audit log is instance data, not organization content."},
 	{"outbox_events, outbox_dispatches", "Event delivery state."},
 	{"document_mentions", "Derived from descriptions and comments."},

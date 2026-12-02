@@ -1398,6 +1398,566 @@ extension Components {
                 case attachmentMaxFileBytes
             }
         }
+        /// - Remark: Generated from `#/components/schemas/GitConnection`.
+        public struct GitConnection: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/GitConnection/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/GitConnection/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/GitConnection/kind`.
+            @frozen public enum KindPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case pat = "pat"
+                case app = "app"
+            }
+            /// - Remark: Generated from `#/components/schemas/GitConnection/kind`.
+            public var kind: Components.Schemas.GitConnection.KindPayload
+            /// GitHub REST API URL: https://api.github.com or https://host/api/v3.
+            ///
+            /// - Remark: Generated from `#/components/schemas/GitConnection/baseUrl`.
+            public var baseUrl: Swift.String
+            /// - Remark: Generated from `#/components/schemas/GitConnection/appId`.
+            public var appId: Swift.Int64?
+            /// - Remark: Generated from `#/components/schemas/GitConnection/installationId`.
+            public var installationId: Swift.Int64?
+            /// - Remark: Generated from `#/components/schemas/GitConnection/pollIntervalSeconds`.
+            public var pollIntervalSeconds: Swift.Int32
+            /// Polling and webhook processing are suspended (also set by restore).
+            ///
+            /// - Remark: Generated from `#/components/schemas/GitConnection/paused`.
+            public var paused: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/GitConnection/lastOkAt`.
+            public var lastOkAt: Foundation.Date?
+            /// - Remark: Generated from `#/components/schemas/GitConnection/lastError`.
+            public var lastError: Swift.String?
+            /// Path on this server for the GitHub webhook (content type application/json).
+            ///
+            /// - Remark: Generated from `#/components/schemas/GitConnection/webhookPath`.
+            public var webhookPath: Swift.String
+            /// - Remark: Generated from `#/components/schemas/GitConnection/createdAt`.
+            public var createdAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/GitConnection/version`.
+            public var version: Swift.Int64
+            /// Creates a new `GitConnection`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - name:
+            ///   - kind:
+            ///   - baseUrl: GitHub REST API URL: https://api.github.com or https://host/api/v3.
+            ///   - appId:
+            ///   - installationId:
+            ///   - pollIntervalSeconds:
+            ///   - paused: Polling and webhook processing are suspended (also set by restore).
+            ///   - lastOkAt:
+            ///   - lastError:
+            ///   - webhookPath: Path on this server for the GitHub webhook (content type application/json).
+            ///   - createdAt:
+            ///   - version:
+            public init(
+                id: Swift.String,
+                name: Swift.String,
+                kind: Components.Schemas.GitConnection.KindPayload,
+                baseUrl: Swift.String,
+                appId: Swift.Int64? = nil,
+                installationId: Swift.Int64? = nil,
+                pollIntervalSeconds: Swift.Int32,
+                paused: Swift.Bool,
+                lastOkAt: Foundation.Date? = nil,
+                lastError: Swift.String? = nil,
+                webhookPath: Swift.String,
+                createdAt: Foundation.Date,
+                version: Swift.Int64
+            ) {
+                self.id = id
+                self.name = name
+                self.kind = kind
+                self.baseUrl = baseUrl
+                self.appId = appId
+                self.installationId = installationId
+                self.pollIntervalSeconds = pollIntervalSeconds
+                self.paused = paused
+                self.lastOkAt = lastOkAt
+                self.lastError = lastError
+                self.webhookPath = webhookPath
+                self.createdAt = createdAt
+                self.version = version
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case kind
+                case baseUrl
+                case appId
+                case installationId
+                case pollIntervalSeconds
+                case paused
+                case lastOkAt
+                case lastError
+                case webhookPath
+                case createdAt
+                case version
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/GitConnectionList`.
+        public struct GitConnectionList: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/GitConnectionList/items`.
+            public var items: [Components.Schemas.GitConnection]
+            /// Creates a new `GitConnectionList`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            public init(items: [Components.Schemas.GitConnection]) {
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/GitConnectionCreate`.
+        public struct GitConnectionCreate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/GitConnectionCreate/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/GitConnectionCreate/kind`.
+            @frozen public enum KindPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case pat = "pat"
+                case app = "app"
+            }
+            /// - Remark: Generated from `#/components/schemas/GitConnectionCreate/kind`.
+            public var kind: Components.Schemas.GitConnectionCreate.KindPayload
+            /// Defaults to https://api.github.com.
+            ///
+            /// - Remark: Generated from `#/components/schemas/GitConnectionCreate/baseUrl`.
+            public var baseUrl: Swift.String?
+            /// Fine-grained personal access token (kind pat).
+            ///
+            /// - Remark: Generated from `#/components/schemas/GitConnectionCreate/token`.
+            public var token: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/GitConnectionCreate/appId`.
+            public var appId: Swift.Int64?
+            /// - Remark: Generated from `#/components/schemas/GitConnectionCreate/installationId`.
+            public var installationId: Swift.Int64?
+            /// GitHub App private key PEM (kind app).
+            ///
+            /// - Remark: Generated from `#/components/schemas/GitConnectionCreate/privateKey`.
+            public var privateKey: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/GitConnectionCreate/pollIntervalSeconds`.
+            public var pollIntervalSeconds: Swift.Int32?
+            /// Creates a new `GitConnectionCreate`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - kind:
+            ///   - baseUrl: Defaults to https://api.github.com.
+            ///   - token: Fine-grained personal access token (kind pat).
+            ///   - appId:
+            ///   - installationId:
+            ///   - privateKey: GitHub App private key PEM (kind app).
+            ///   - pollIntervalSeconds:
+            public init(
+                name: Swift.String,
+                kind: Components.Schemas.GitConnectionCreate.KindPayload,
+                baseUrl: Swift.String? = nil,
+                token: Swift.String? = nil,
+                appId: Swift.Int64? = nil,
+                installationId: Swift.Int64? = nil,
+                privateKey: Swift.String? = nil,
+                pollIntervalSeconds: Swift.Int32? = nil
+            ) {
+                self.name = name
+                self.kind = kind
+                self.baseUrl = baseUrl
+                self.token = token
+                self.appId = appId
+                self.installationId = installationId
+                self.privateKey = privateKey
+                self.pollIntervalSeconds = pollIntervalSeconds
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case kind
+                case baseUrl
+                case token
+                case appId
+                case installationId
+                case privateKey
+                case pollIntervalSeconds
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/CreatedGitConnection`.
+        public struct CreatedGitConnection: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/CreatedGitConnection/connection`.
+            public var connection: Components.Schemas.GitConnection
+            /// Shown once. Configure it as the webhook secret on GitHub.
+            ///
+            /// - Remark: Generated from `#/components/schemas/CreatedGitConnection/webhookSecret`.
+            public var webhookSecret: Swift.String
+            /// Creates a new `CreatedGitConnection`.
+            ///
+            /// - Parameters:
+            ///   - connection:
+            ///   - webhookSecret: Shown once. Configure it as the webhook secret on GitHub.
+            public init(
+                connection: Components.Schemas.GitConnection,
+                webhookSecret: Swift.String
+            ) {
+                self.connection = connection
+                self.webhookSecret = webhookSecret
+            }
+            public enum CodingKeys: String, CodingKey {
+                case connection
+                case webhookSecret
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/GitConnectionUpdate`.
+        public struct GitConnectionUpdate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/GitConnectionUpdate/name`.
+            public var name: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/GitConnectionUpdate/paused`.
+            public var paused: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/GitConnectionUpdate/pollIntervalSeconds`.
+            public var pollIntervalSeconds: Swift.Int32?
+            /// - Remark: Generated from `#/components/schemas/GitConnectionUpdate/token`.
+            public var token: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/GitConnectionUpdate/privateKey`.
+            public var privateKey: Swift.String?
+            /// Creates a new `GitConnectionUpdate`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - paused:
+            ///   - pollIntervalSeconds:
+            ///   - token:
+            ///   - privateKey:
+            public init(
+                name: Swift.String? = nil,
+                paused: Swift.Bool? = nil,
+                pollIntervalSeconds: Swift.Int32? = nil,
+                token: Swift.String? = nil,
+                privateKey: Swift.String? = nil
+            ) {
+                self.name = name
+                self.paused = paused
+                self.pollIntervalSeconds = pollIntervalSeconds
+                self.token = token
+                self.privateKey = privateKey
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case paused
+                case pollIntervalSeconds
+                case token
+                case privateKey
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/GitRepository`.
+        public struct GitRepository: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/GitRepository/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/GitRepository/connectionId`.
+            public var connectionId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/GitRepository/providerRepoId`.
+            public var providerRepoId: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/GitRepository/fullName`.
+            public var fullName: Swift.String
+            /// - Remark: Generated from `#/components/schemas/GitRepository/htmlUrl`.
+            public var htmlUrl: Swift.String
+            /// - Remark: Generated from `#/components/schemas/GitRepository/lastPolledAt`.
+            public var lastPolledAt: Foundation.Date?
+            /// - Remark: Generated from `#/components/schemas/GitRepository/rateLimitedUntil`.
+            public var rateLimitedUntil: Foundation.Date?
+            /// - Remark: Generated from `#/components/schemas/GitRepository/lastError`.
+            public var lastError: Swift.String?
+            /// Creates a new `GitRepository`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - connectionId:
+            ///   - providerRepoId:
+            ///   - fullName:
+            ///   - htmlUrl:
+            ///   - lastPolledAt:
+            ///   - rateLimitedUntil:
+            ///   - lastError:
+            public init(
+                id: Swift.String,
+                connectionId: Swift.String,
+                providerRepoId: Swift.Int64,
+                fullName: Swift.String,
+                htmlUrl: Swift.String,
+                lastPolledAt: Foundation.Date? = nil,
+                rateLimitedUntil: Foundation.Date? = nil,
+                lastError: Swift.String? = nil
+            ) {
+                self.id = id
+                self.connectionId = connectionId
+                self.providerRepoId = providerRepoId
+                self.fullName = fullName
+                self.htmlUrl = htmlUrl
+                self.lastPolledAt = lastPolledAt
+                self.rateLimitedUntil = rateLimitedUntil
+                self.lastError = lastError
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case connectionId
+                case providerRepoId
+                case fullName
+                case htmlUrl
+                case lastPolledAt
+                case rateLimitedUntil
+                case lastError
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/GitRepositoryList`.
+        public struct GitRepositoryList: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/GitRepositoryList/items`.
+            public var items: [Components.Schemas.GitRepository]
+            /// Creates a new `GitRepositoryList`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            public init(items: [Components.Schemas.GitRepository]) {
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/GitRepositoryCreate`.
+        public struct GitRepositoryCreate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/GitRepositoryCreate/connectionId`.
+            public var connectionId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/GitRepositoryCreate/fullName`.
+            public var fullName: Swift.String
+            /// Creates a new `GitRepositoryCreate`.
+            ///
+            /// - Parameters:
+            ///   - connectionId:
+            ///   - fullName:
+            public init(
+                connectionId: Swift.String,
+                fullName: Swift.String
+            ) {
+                self.connectionId = connectionId
+                self.fullName = fullName
+            }
+            public enum CodingKeys: String, CodingKey {
+                case connectionId
+                case fullName
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ProjectRepository`.
+        public struct ProjectRepository: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ProjectRepository/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ProjectRepository/fullName`.
+            public var fullName: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ProjectRepository/htmlUrl`.
+            public var htmlUrl: Swift.String
+            /// Creates a new `ProjectRepository`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - fullName:
+            ///   - htmlUrl:
+            public init(
+                id: Swift.String,
+                fullName: Swift.String,
+                htmlUrl: Swift.String
+            ) {
+                self.id = id
+                self.fullName = fullName
+                self.htmlUrl = htmlUrl
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case fullName
+                case htmlUrl
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ProjectRepositoryList`.
+        public struct ProjectRepositoryList: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ProjectRepositoryList/items`.
+            public var items: [Components.Schemas.ProjectRepository]
+            /// Creates a new `ProjectRepositoryList`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            public init(items: [Components.Schemas.ProjectRepository]) {
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/GitLink`.
+        public struct GitLink: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/GitLink/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/GitLink/issueId`.
+            public var issueId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/GitLink/repositoryId`.
+            public var repositoryId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/GitLink/repositoryName`.
+            public var repositoryName: Swift.String
+            /// - Remark: Generated from `#/components/schemas/GitLink/kind`.
+            @frozen public enum KindPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case pullRequest = "pull_request"
+                case commit = "commit"
+            }
+            /// - Remark: Generated from `#/components/schemas/GitLink/kind`.
+            public var kind: Components.Schemas.GitLink.KindPayload
+            /// Pull request number or full commit SHA.
+            ///
+            /// - Remark: Generated from `#/components/schemas/GitLink/remoteId`.
+            public var remoteId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/GitLink/url`.
+            public var url: Swift.String
+            /// - Remark: Generated from `#/components/schemas/GitLink/title`.
+            public var title: Swift.String
+            /// - Remark: Generated from `#/components/schemas/GitLink/state`.
+            @frozen public enum StatePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case open = "open"
+                case draft = "draft"
+                case closed = "closed"
+                case merged = "merged"
+            }
+            /// - Remark: Generated from `#/components/schemas/GitLink/state`.
+            public var state: Components.Schemas.GitLink.StatePayload?
+            /// - Remark: Generated from `#/components/schemas/GitLink/headSha`.
+            public var headSha: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/GitLink/ciStatus`.
+            @frozen public enum CiStatusPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case success = "success"
+                case failure = "failure"
+                case pending = "pending"
+            }
+            /// - Remark: Generated from `#/components/schemas/GitLink/ciStatus`.
+            public var ciStatus: Components.Schemas.GitLink.CiStatusPayload?
+            /// - Remark: Generated from `#/components/schemas/GitLink/source`.
+            @frozen public enum SourcePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case explicit = "explicit"
+                case key = "key"
+            }
+            /// - Remark: Generated from `#/components/schemas/GitLink/source`.
+            public var source: Components.Schemas.GitLink.SourcePayload
+            /// - Remark: Generated from `#/components/schemas/GitLink/remoteUpdatedAt`.
+            public var remoteUpdatedAt: Foundation.Date?
+            /// When Atlas last read this from GitHub.
+            ///
+            /// - Remark: Generated from `#/components/schemas/GitLink/refreshedAt`.
+            public var refreshedAt: Foundation.Date
+            /// Creates a new `GitLink`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - issueId:
+            ///   - repositoryId:
+            ///   - repositoryName:
+            ///   - kind:
+            ///   - remoteId: Pull request number or full commit SHA.
+            ///   - url:
+            ///   - title:
+            ///   - state:
+            ///   - headSha:
+            ///   - ciStatus:
+            ///   - source:
+            ///   - remoteUpdatedAt:
+            ///   - refreshedAt: When Atlas last read this from GitHub.
+            public init(
+                id: Swift.String,
+                issueId: Swift.String,
+                repositoryId: Swift.String,
+                repositoryName: Swift.String,
+                kind: Components.Schemas.GitLink.KindPayload,
+                remoteId: Swift.String,
+                url: Swift.String,
+                title: Swift.String,
+                state: Components.Schemas.GitLink.StatePayload? = nil,
+                headSha: Swift.String? = nil,
+                ciStatus: Components.Schemas.GitLink.CiStatusPayload? = nil,
+                source: Components.Schemas.GitLink.SourcePayload,
+                remoteUpdatedAt: Foundation.Date? = nil,
+                refreshedAt: Foundation.Date
+            ) {
+                self.id = id
+                self.issueId = issueId
+                self.repositoryId = repositoryId
+                self.repositoryName = repositoryName
+                self.kind = kind
+                self.remoteId = remoteId
+                self.url = url
+                self.title = title
+                self.state = state
+                self.headSha = headSha
+                self.ciStatus = ciStatus
+                self.source = source
+                self.remoteUpdatedAt = remoteUpdatedAt
+                self.refreshedAt = refreshedAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case issueId
+                case repositoryId
+                case repositoryName
+                case kind
+                case remoteId
+                case url
+                case title
+                case state
+                case headSha
+                case ciStatus
+                case source
+                case remoteUpdatedAt
+                case refreshedAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/GitLinkList`.
+        public struct GitLinkList: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/GitLinkList/items`.
+            public var items: [Components.Schemas.GitLink]
+            /// Creates a new `GitLinkList`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            public init(items: [Components.Schemas.GitLink]) {
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+            }
+        }
+        /// Exactly one of pullRequest or commit.
+        ///
+        /// - Remark: Generated from `#/components/schemas/GitLinkCreate`.
+        public struct GitLinkCreate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/GitLinkCreate/repositoryId`.
+            public var repositoryId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/GitLinkCreate/pullRequest`.
+            public var pullRequest: Swift.Int64?
+            /// - Remark: Generated from `#/components/schemas/GitLinkCreate/commit`.
+            public var commit: Swift.String?
+            /// Creates a new `GitLinkCreate`.
+            ///
+            /// - Parameters:
+            ///   - repositoryId:
+            ///   - pullRequest:
+            ///   - commit:
+            public init(
+                repositoryId: Swift.String,
+                pullRequest: Swift.Int64? = nil,
+                commit: Swift.String? = nil
+            ) {
+                self.repositoryId = repositoryId
+                self.pullRequest = pullRequest
+                self.commit = commit
+            }
+            public enum CodingKeys: String, CodingKey {
+                case repositoryId
+                case pullRequest
+                case commit
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/InviteList`.
         public struct InviteList: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/InviteList/items`.

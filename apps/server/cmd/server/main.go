@@ -27,10 +27,12 @@ import (
 	"atlas/internal/backup"
 	"atlas/internal/config"
 	"atlas/internal/db"
+	"atlas/internal/git/github"
 	"atlas/internal/httpserver"
 	"atlas/internal/identity"
 	"atlas/internal/outbox"
 	"atlas/internal/realtime"
+	"atlas/internal/tenancy"
 	"atlas/internal/web"
 	"github.com/riverqueue/river"
 )
@@ -151,8 +153,17 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	if backups.Job != nil {
 		defer backups.Job.Source.Owner.Close()
 	}
+	var gitConfig *tenancy.GitConfig
+	if len(cfg.MasterKey) == 32 {
+		gitConfig = &tenancy.GitConfig{MasterKey: cfg.MasterKey, HTTP: github.HTTPClient(cfg.GitPrivateHosts)}
+	}
 	queue, err := outbox.NewNotifyingQueue(pool, log, hub.Notify, func(rc *river.Config) {
 		storage.Register(pool, rc)
+		if gitConfig != nil {
+			poller := tenancy.NewWithAttachments(pool, storage)
+			poller.EnableGit(*gitConfig)
+			poller.RegisterGitPolling(rc)
+		}
 		if backups.Job != nil {
 			(&backup.Scheduler{Admin: backups}).Register(rc)
 		}
@@ -173,7 +184,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr: cfg.Listen,
-		Handler: httpserver.New(httpserver.Deps{Log: log, Pool: pool, Version: version, MetricsToken: cfg.MetricsToken, Web: web.FS(), Attachments: storage, Backups: backups,
+		Handler: httpserver.New(httpserver.Deps{Log: log, Pool: pool, Version: version, MetricsToken: cfg.MetricsToken, Web: web.FS(), Attachments: storage, Backups: backups, Git: gitConfig,
 			Identity: identity.New(pool, identity.WithMasterKey(cfg.MasterKey), identity.WithWebAuthn(cfg.BaseURL),
 				identity.WithOIDC(identity.OIDCConfig{Issuer: cfg.OIDC.Issuer, ClientID: cfg.OIDC.ClientID, ClientSecret: cfg.OIDC.ClientSecret,
 					RedirectURL: cfg.BaseURL.String() + "/api/v1/auth/oidc/callback"})),

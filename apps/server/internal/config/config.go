@@ -31,9 +31,12 @@ type Config struct {
 
 	Backup Backup
 
-	MasterKey    []byte // 32 bytes; encrypts stored integration secrets (P1-2+)
-	OIDC         OIDC   // optional single external identity provider
-	MetricsToken string // bearer token for /metrics; empty disables the endpoint
+	MasterKey []byte // 32 bytes; encrypts stored integration secrets (P1-2+)
+	// GitPrivateHosts may resolve to private or loopback addresses (GitHub Enterprise
+	// Server on the LAN). Every other Git host must be public (SSRF policy, ADR 0006).
+	GitPrivateHosts []string
+	OIDC            OIDC   // optional single external identity provider
+	MetricsToken    string // bearer token for /metrics; empty disables the endpoint
 }
 
 // OIDC configures one optional OpenID Connect provider (e.g. Authentik). Discovery and
@@ -190,6 +193,11 @@ func Load(env Getenv) (*Config, error) {
 			bad("ATLAS_OIDC_CLIENT_ID", "required when ATLAS_OIDC_ISSUER is set")
 		}
 	}
+	for _, h := range strings.Split(get("ATLAS_GIT_PRIVATE_HOSTS", ""), ",") {
+		if h = strings.TrimSpace(h); h != "" {
+			c.GitPrivateHosts = append(c.GitPrivateHosts, h)
+		}
+	}
 	c.Backup = Backup{Target: get("ATLAS_BACKUP_TARGET", ""), S3Endpoint: get("ATLAS_BACKUP_S3_ENDPOINT", ""),
 		S3Region: get("ATLAS_BACKUP_S3_REGION", ""), S3AccessKeyID: get("ATLAS_BACKUP_S3_ACCESS_KEY_ID", "")}
 	switch sched := get("ATLAS_BACKUP_SCHEDULE", "daily@02:00"); {
@@ -281,6 +289,7 @@ func (c *Config) Redacted() map[string]string {
 		"backup_target": c.Backup.Target, "backup_schedule": backupSchedule(c.Backup),
 		"backup_keep":       fmt.Sprintf("%d daily, %d weekly", c.Backup.KeepDaily, c.Backup.KeepWeekly),
 		"backup_encryption": fmt.Sprintf("%d age recipients", len(c.Backup.Recipients)),
+		"git_private_hosts": strings.Join(c.GitPrivateHosts, ","),
 	}
 }
 

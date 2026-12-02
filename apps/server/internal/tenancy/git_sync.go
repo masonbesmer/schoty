@@ -1,0 +1,455 @@
+package tenancy
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"atlas/internal/api"
+	"atlas/internal/db"
+	"atlas/internal/db/sqlcdb"
+	"atlas/internal/git/github"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
+)
+
+// applyLink records a normalized GitHub object against issues and returns the issues
+// whose links changed. Existing links to the same object are refreshed; issue keys
+// link only issues in projects mapped to this repository.
+func applyLink(ctx context.Context, q *tenantTx, org, repository uuid.UUID, l github.Link) ([]uuid.UUID, error) {
+	if l.Kind == "status" || l.Kind == "check_suite" {
+		if l.CIStatus == "" {
+			return nil, nil
+		}
+		rows, err := q.tx.Query(ctx, `UPDATE git_links SET ci_status = $4, refreshed_at = now()
+			WHERE org_id = $1 AND repository_id = $2 AND head_sha = $3 AND ci_status IS DISTINCT FROM $4 RETURNING issue_id`,
+			org, repository, l.HeadSHA, l.CIStatus)
+		if err != nil {
+			return nil, err
+		}
+		return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	}
+	if l.Kind == "commit" && len(l.RemoteID) != 40 || l.Kind == "pull_request" && l.RemoteID == "" {
+		return nil, nil
+	}
+	targets, err := linkedIssues(ctx, q, org, `repository_id = $2 AND kind = $3 AND remote_id = $4`, repository, l.Kind, l.RemoteID)
+	if err != nil {
+		return nil, err
+	}
+	for _, key := range l.IssueKeys {
+		prefix, n, _ := strings.Cut(key, "-")
+		number, err := strconv.ParseInt(n, 10, 64)
+		if err != nil {
+			continue
+		}
+		var issue uuid.UUID
+		err = q.tx.QueryRow(ctx, `SELECT a.issue_id FROM issue_aliases a
+			JOIN issues i ON (i.org_id, i.id) = (a.org_id, a.issue_id)
+			JOIN project_repositories m ON (m.org_id, m.project_id) = (i.org_id, i.project_id) AND m.repository_id = $4
+			WHERE a.org_id = $1 AND a.prefix = $2 AND a.number = $3 AND i.deleted_at IS NULL`, org, prefix, number, repository).Scan(&issue)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		} else if err != nil {
+			return nil, err
+		}
+		if !slices.Contains(targets, issue) {
+			targets = append(targets, issue)
+		}
+	}
+	for _, issue := range targets {
+		if _, err := upsertLink(ctx, q, org, issue, repository, l, "key", nil); err != nil {
+			return nil, err
+		}
+	}
+	return targets, nil
+}
+
+func repositoryByProviderID(ctx context.Context, q *tenantTx, org, connection uuid.UUID, providerID int64) (uuid.UUID, bool, error) {
+	var id uuid.UUID
+	err := q.tx.QueryRow(ctx, `SELECT id FROM git_repositories WHERE org_id = $1 AND connection_id = $2 AND provider_repo_id = $3`,
+		org, connection, providerID).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return id, false, nil
+	}
+	return id, err == nil, err
+}
+
+// Webhook outcomes the HTTP layer maps to status codes.
+var (
+	ErrWebhookSignature = errors.New("git: webhook signature invalid")
+	ErrWebhookMalformed = errors.New("git: webhook malformed")
+)
+
+// HandleGitWebhook verifies and applies one delivery in a single transaction. Replays,
+// paused connections, unknown repositories, and unsupported events are acknowledged
+// without effect. Unknown connections are ErrNotFound.
+func (s *Service) HandleGitWebhook(ctx context.Context, org, connection uuid.UUID, h http.Header, body []byte) error {
+	if s.git == nil {
+		return ErrNotFound
+	}
+	return db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
+		q := s.tenantTx(tx)
+		c, err := scanConnection(tx.QueryRow(ctx, `SELECT `+connectionColumns+` FROM git_connections WHERE org_id = $1 AND id = $2`, org, connection))
+		if err != nil {
+			return err
+		}
+		secret, err := s.git.open(c.WebhookSecret, webhookAAD(org, connection))
+		if err != nil {
+			return err
+		}
+		d, err := github.ParseRequest(secret, h, body)
+		switch {
+		case errors.Is(err, github.ErrSignature):
+			return ErrWebhookSignature
+		case err != nil:
+			return ErrWebhookMalformed
+		case c.Paused:
+			return nil
+		}
+		tag, err := tx.Exec(ctx, `INSERT INTO git_deliveries (org_id, connection_id, delivery_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+			org, connection, d.DeliveryID)
+		if err != nil || tag.RowsAffected() == 0 {
+			return err // replay: already processed
+		}
+		links, err := github.Normalize(d)
+		if errors.Is(err, github.ErrUnsupported) {
+			return nil
+		} else if err != nil {
+			return ErrWebhookMalformed
+		}
+		var changed []uuid.UUID
+		for _, l := range links {
+			repo, ok, err := repositoryByProviderID(ctx, q, org, connection, l.RepoID)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				continue
+			}
+			issues, err := applyLink(ctx, q, org, repo, l)
+			if err != nil {
+				return err
+			}
+			changed = appendNew(changed, issues...)
+		}
+		return linksChanged(ctx, q, org, changed...)
+	})
+}
+
+func appendNew(list []uuid.UUID, ids ...uuid.UUID) []uuid.UUID {
+	for _, id := range ids {
+		if !slices.Contains(list, id) {
+			list = append(list, id)
+		}
+	}
+	return list
+}
+
+// --- polling ---
+
+type pollTarget struct {
+	conn                   gitConnection
+	repoID                 uuid.UUID
+	providerID             int64
+	pullsETag, commitsETag *string
+	commitsSince           *time.Time
+	shas                   []string
+}
+
+// PollGitRepositories polls up to 20 due repositories. It runs in the background job
+// as the app role; each repository is read and written inside its own organization scope.
+func (s *Service) PollGitRepositories(ctx context.Context) error {
+	if s.git == nil {
+		return nil
+	}
+	rows, err := s.pool.Query(ctx, `SELECT org_id, id FROM due_git_repositories(20)`)
+	if err != nil {
+		return err
+	}
+	type due struct{ org, id uuid.UUID }
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (due, error) {
+		var d due
+		return d, r.Scan(&d.org, &d.id)
+	})
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, d := range list {
+		if err := s.pollRepository(ctx, d.org, d.id); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (s *Service) pollRepository(ctx context.Context, org, id uuid.UUID) error {
+	var t pollTarget
+	err := db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
+		var connID uuid.UUID
+		if err := tx.QueryRow(ctx, `UPDATE git_repositories r SET next_poll_at = now() + make_interval(secs => c.poll_interval_seconds)
+			FROM git_connections c WHERE (c.org_id, c.id) = (r.org_id, r.connection_id) AND r.org_id = $1 AND r.id = $2 AND NOT c.paused
+			RETURNING r.connection_id, r.provider_repo_id, r.pulls_etag, r.commits_etag, r.commits_since`, org, id).
+			Scan(&connID, &t.providerID, &t.pullsETag, &t.commitsETag, &t.commitsSince); err != nil {
+			return err
+		}
+		var err error
+		if t.conn, err = scanConnection(tx.QueryRow(ctx, `SELECT `+connectionColumns+` FROM git_connections WHERE org_id = $1 AND id = $2`, org, connID)); err != nil {
+			return err
+		}
+		// CI for open pull requests and recent commits; bounded per poll.
+		rows, err := tx.Query(ctx, `SELECT DISTINCT head_sha FROM git_links WHERE org_id = $1 AND repository_id = $2 AND head_sha IS NOT NULL
+			AND (state IN ('open', 'draft') OR (kind = 'commit' AND created_at > now() - interval '1 day') OR ci_status = 'pending') LIMIT 20`, org, id)
+		if err != nil {
+			return err
+		}
+		t.shas, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil // paused or removed meanwhile
+	} else if err != nil {
+		return err
+	}
+	t.repoID = id
+	pulls, commits, ci, etags, pollErr := s.fetchRepository(ctx, &t)
+	return db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
+		q := s.tenantTx(tx)
+		if pollErr != nil {
+			msg := pollErr.Error()
+			if len(msg) > 500 {
+				msg = msg[:500]
+			}
+			var rl GitRateLimited
+			var until *time.Time
+			if errors.As(pollErr, &rl) {
+				until = &rl.Until
+			}
+			_, err := tx.Exec(ctx, `UPDATE git_repositories SET last_error = $3, rate_limited_until = $4,
+				next_poll_at = GREATEST(next_poll_at, COALESCE($4, next_poll_at)) WHERE org_id = $1 AND id = $2`, org, id, msg, until)
+			if err == nil {
+				_, err = tx.Exec(ctx, `UPDATE git_connections SET last_error = $3 WHERE org_id = $1 AND id = $2`, org, t.conn.ID, msg)
+			}
+			return err
+		}
+		var changed []uuid.UUID
+		since := t.commitsSince
+		for _, l := range append(pulls, commits...) {
+			issues, err := applyLink(ctx, q, org, id, l)
+			if err != nil {
+				return err
+			}
+			changed = appendNew(changed, issues...)
+			if l.Kind == "commit" && (since == nil || l.UpdatedAt.After(*since)) {
+				at := l.UpdatedAt
+				since = &at
+			}
+		}
+		for sha, status := range ci {
+			issues, err := applyLink(ctx, q, org, id, github.Link{Kind: "status", HeadSHA: sha, CIStatus: status})
+			if err != nil {
+				return err
+			}
+			changed = appendNew(changed, issues...)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE git_repositories SET pulls_etag = $3, commits_etag = $4, commits_since = $5, last_polled_at = now(),
+			last_error = NULL, rate_limited_until = NULL WHERE org_id = $1 AND id = $2`, org, id, etags[0], etags[1], since); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE git_connections SET last_ok_at = now(), last_error = NULL WHERE org_id = $1 AND id = $2`, org, t.conn.ID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM git_deliveries WHERE org_id = $1 AND received_at < now() - interval '7 days'`, org); err != nil {
+			return err
+		}
+		return linksChanged(ctx, q, org, changed...)
+	})
+}
+
+// fetchRepository makes the GitHub calls for one poll outside any transaction.
+func (s *Service) fetchRepository(ctx context.Context, t *pollTarget) (pulls, commits []github.Link, ci map[string]string, etags [2]*string, err error) {
+	gc, err := s.git.client(t.conn)
+	if err != nil {
+		return nil, nil, nil, etags, err
+	}
+	deref := func(p *string) string {
+		if p == nil {
+			return ""
+		}
+		return *p
+	}
+	pulls, pe, err := gc.RecentPulls(ctx, t.providerID, deref(t.pullsETag))
+	if err != nil {
+		return nil, nil, nil, etags, gitRemoteError(err)
+	}
+	since := time.Now().Add(-7 * 24 * time.Hour)
+	if t.commitsSince != nil {
+		since = *t.commitsSince
+	}
+	commits, ce, err := gc.RecentCommits(ctx, t.providerID, since, deref(t.commitsETag))
+	if err != nil {
+		return nil, nil, nil, etags, gitRemoteError(err)
+	}
+	ci = map[string]string{}
+	for _, sha := range t.shas {
+		status, err := gc.CIStatus(ctx, t.providerID, sha)
+		if err != nil {
+			return nil, nil, nil, etags, gitRemoteError(err)
+		}
+		if status != "" {
+			ci[sha] = status
+		}
+	}
+	return pulls, commits, ci, [2]*string{&pe, &ce}, nil
+}
+
+// RefreshIssueGitLinks re-reads a readable issue's links from GitHub now.
+func (s *Service) RefreshIssueGitLinks(ctx context.Context, actor, org, issue uuid.UUID) ([]api.GitLink, error) {
+	if s.git == nil {
+		return nil, ErrGitUnavailable
+	}
+	type target struct {
+		repo       uuid.UUID
+		providerID int64
+		kind       string
+		remoteID   string
+		conn       gitConnection
+	}
+	var targets []target
+	err := s.inCollaboration(ctx, actor, org, issue, false, func(m issueMutation, _ sqlcdb.Issue, _ Project) error {
+		rows, err := m.q.tx.Query(ctx, `SELECT l.repository_id, r.provider_repo_id, l.kind, l.remote_id, r.connection_id
+			FROM git_links l JOIN git_repositories r ON (r.org_id, r.id) = (l.org_id, l.repository_id)
+			WHERE l.org_id = $1 AND l.issue_id = $2`, org, issue)
+		if err != nil {
+			return err
+		}
+		type row struct {
+			target
+			connID uuid.UUID
+		}
+		list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
+			var x row
+			return x, r.Scan(&x.repo, &x.providerID, &x.kind, &x.remoteID, &x.connID)
+		})
+		if err != nil {
+			return err
+		}
+		for _, x := range list {
+			if x.conn, err = scanConnection(m.q.tx.QueryRow(ctx, `SELECT `+connectionColumns+` FROM git_connections WHERE org_id = $1 AND id = $2`, org, x.connID)); err != nil {
+				return err
+			}
+			targets = append(targets, x.target)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	type fetched struct {
+		repo uuid.UUID
+		link github.Link
+	}
+	var fresh []fetched
+	for _, t := range targets {
+		if t.conn.Paused {
+			continue
+		}
+		gc, err := s.git.client(t.conn)
+		if err != nil {
+			return nil, err
+		}
+		var l github.Link
+		if t.kind == "pull_request" {
+			n, _ := strconv.ParseInt(t.remoteID, 10, 64)
+			l, err = gc.PullRequest(ctx, t.providerID, n)
+		} else {
+			l, err = gc.Commit(ctx, t.providerID, t.remoteID)
+		}
+		var rl GitRateLimited
+		if err = gitRemoteError(err); errors.As(err, &rl) {
+			break // keep cached values; refreshedAt shows their age
+		} else if errors.Is(err, ErrGitRemote) {
+			continue // deleted or no longer readable: keep the cached link
+		} else if err != nil {
+			return nil, err
+		}
+		if l.CIStatus, err = gc.CIStatus(ctx, t.providerID, l.HeadSHA); err != nil {
+			if err = gitRemoteError(err); errors.As(err, &rl) {
+				break
+			}
+			return nil, err
+		}
+		fresh = append(fresh, fetched{t.repo, l})
+	}
+	var out []api.GitLink
+	err = s.inCollaboration(ctx, actor, org, issue, true, func(m issueMutation, _ sqlcdb.Issue, _ Project) error {
+		for _, f := range fresh {
+			if _, err := upsertLink(ctx, m.q, org, issue, f.repo, f.link, "key", nil); err != nil {
+				return err
+			}
+		}
+		if len(fresh) > 0 {
+			if err := linksChanged(ctx, m.q, org, issue); err != nil {
+				return err
+			}
+		}
+		var err error
+		out, err = issueLinks(ctx, m.q, org, issue)
+		return err
+	})
+	return out, err
+}
+
+// DeleteIssueGitLink removes a link in Atlas; GitHub is not changed.
+func (s *Service) DeleteIssueGitLink(ctx context.Context, actor, org, issue, link uuid.UUID, meta AuditMeta) error {
+	return s.inCollaboration(ctx, actor, org, issue, true, func(m issueMutation, _ sqlcdb.Issue, project Project) error {
+		if !project.Policy.CanMutateIssues() {
+			return ErrForbidden
+		}
+		tag, err := m.q.tx.Exec(ctx, `DELETE FROM git_links WHERE org_id = $1 AND issue_id = $2 AND id = $3`, org, issue, link)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+		if err := linksChanged(ctx, m.q, org, issue); err != nil {
+			return err
+		}
+		return gitAudit(ctx, m.q, actor, meta, org, "issue.git_unlinked", "issue", issue, map[string]any{"link_id": link})
+	})
+}
+
+// --- background job ---
+
+type gitPollArgs struct{}
+
+func (gitPollArgs) Kind() string { return "atlas_git_poll" }
+
+type gitPollWorker struct {
+	river.WorkerDefaults[gitPollArgs]
+	s *Service
+}
+
+func (*gitPollWorker) Timeout(*river.Job[gitPollArgs]) time.Duration { return 10 * time.Minute }
+
+func (w *gitPollWorker) Work(ctx context.Context, _ *river.Job[gitPollArgs]) error {
+	return w.s.PollGitRepositories(ctx)
+}
+
+// RegisterGitPolling adds a one-minute tick that polls due repositories, one at a time.
+func (s *Service) RegisterGitPolling(cfg *river.Config) {
+	river.AddWorker(cfg.Workers, &gitPollWorker{s: s})
+	cfg.Queues["git"] = river.QueueConfig{MaxWorkers: 1}
+	cfg.PeriodicJobs = append(cfg.PeriodicJobs, river.NewPeriodicJob(river.PeriodicInterval(time.Minute), func() (river.JobArgs, *river.InsertOpts) {
+		return gitPollArgs{}, &river.InsertOpts{Queue: "git", MaxAttempts: 1, UniqueOpts: river.UniqueOpts{ByState: []rivertype.JobState{
+			rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning, rivertype.JobStateRetryable, rivertype.JobStateScheduled}}}
+	}, &river.PeriodicJobOpts{RunOnStart: true}))
+}

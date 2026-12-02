@@ -81,6 +81,16 @@ Restore is offline and only fills an installation that was never set up. It neve
 
 Restore verifies every checksum and the master key before changing anything. It loads the database and attachments in one step that rolls back on any error, then applies newer migrations if this version is newer. Everyone must sign in again (`--keep-sessions` keeps sessions). Restore refuses to run while the app is connected to the database, when the database has accounts, or when the attachment volume is not empty. `make test-restore` runs this whole procedure on two disposable installations.
 
+## GitHub
+
+Organization owners and admins connect GitHub over the API (the web screens arrive with P5-2). Atlas only reads from GitHub.
+
+1. Create a fine-grained personal access token limited to the repositories you want, with read-only **Contents**, **Pull requests**, and **Commit statuses** (Metadata is added automatically). A GitHub App installation with the same read permissions also works.
+2. `POST /api/v1/orgs/{org}/git/connections` with `{"name":"GitHub","kind":"pat","token":"…"}`. For GitHub Enterprise Server add `"baseUrl":"https://ghe.example.lan/api/v3"`, and list that host in `ATLAS_GIT_PRIVATE_HOSTS` if it resolves to a private address. Save the `webhookSecret` from the response; it is shown once.
+3. `POST /api/v1/orgs/{org}/git/repositories` with `{"connectionId":"…","fullName":"owner/repo"}`, then `PUT /api/v1/orgs/{org}/projects/{project}/repositories/{repository}`.
+
+Atlas polls every 5 minutes, which works on a LAN with no inbound access. Pull requests and commits whose branch, title, body, or message contain an issue key of a mapped project (for example `ENG-12`) link to that issue, with their state and CI status. If GitHub can reach Atlas over HTTPS, add a repository webhook to `https://<your Atlas>` plus the connection's `webhookPath`, content type `application/json`, the saved secret, and the events pull requests, pushes, statuses, and check suites. After a restore, connections are paused until you `PATCH` them with `{"paused": false}`.
+
 ## Exporting an organization
 
 Organization owners and admins can download the organization's data under **Settings › Data › Download export** (or `GET /api/v1/orgs/{org}/export`). The file is newline-delimited JSON: a header line with the format version and what is left out, one line per record, and a footer with row counts; a file without the footer is incomplete. It lists attachments with their checksums but not their bytes, and never contains passwords, sessions, tokens, or personal views. ADR 0031 describes the format. Importing is not available yet.

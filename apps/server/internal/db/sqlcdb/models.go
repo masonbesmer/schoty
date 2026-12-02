@@ -137,6 +137,68 @@ type FieldBinding struct {
 	DefaultValue []byte
 }
 
+type GitConnection struct {
+	OrgID               uuid.UUID
+	ID                  uuid.UUID
+	Name                string
+	Kind                string
+	BaseUrl             string
+	Credential          []byte
+	AppID               *int64
+	InstallationID      *int64
+	WebhookSecret       []byte
+	PollIntervalSeconds int32
+	Paused              bool
+	LastOkAt            *time.Time
+	LastError           *string
+	CreatedBy           uuid.UUID
+	CreatedAt           time.Time
+	Version             int64
+}
+
+type GitDelivery struct {
+	OrgID        uuid.UUID
+	ConnectionID uuid.UUID
+	DeliveryID   string
+	ReceivedAt   time.Time
+}
+
+type GitLink struct {
+	OrgID           uuid.UUID
+	ID              uuid.UUID
+	IssueID         uuid.UUID
+	RepositoryID    uuid.UUID
+	Kind            string
+	RemoteID        string
+	Url             string
+	Title           string
+	State           *string
+	HeadSha         *string
+	CiStatus        *string
+	Source          string
+	CreatedBy       *uuid.UUID
+	RemoteUpdatedAt *time.Time
+	RefreshedAt     time.Time
+	CreatedAt       time.Time
+}
+
+type GitRepository struct {
+	OrgID            uuid.UUID
+	ID               uuid.UUID
+	ConnectionID     uuid.UUID
+	ProviderRepoID   int64
+	FullName         string
+	HtmlUrl          string
+	PullsEtag        *string
+	CommitsEtag      *string
+	CommitsSince     *time.Time
+	NextPollAt       time.Time
+	RateLimitedUntil *time.Time
+	LastPolledAt     *time.Time
+	LastError        *string
+	CreatedAt        time.Time
+}
+
 type InstanceSetting struct {
 	Singleton        bool
 	SetupCompletedAt *time.Time
@@ -419,6 +481,13 @@ type ProjectGrant struct {
 	TeamID    *uuid.UUID
 	Role      string
 	CreatedAt time.Time
+}
+
+type ProjectRepository struct {
+	OrgID        uuid.UUID
+	ProjectID    uuid.UUID
+	RepositoryID uuid.UUID
+	CreatedAt    time.Time
 }
 
 type ProjectTypeConfig struct {

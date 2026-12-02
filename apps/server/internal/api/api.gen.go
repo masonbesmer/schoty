@@ -129,6 +129,123 @@ func (e FieldKind) Valid() bool {
 	}
 }
 
+// Defines values for GitConnectionKind.
+const (
+	GitConnectionKindApp GitConnectionKind = "app"
+	GitConnectionKindPat GitConnectionKind = "pat"
+)
+
+// Valid indicates whether the value is a known member of the GitConnectionKind enum.
+func (e GitConnectionKind) Valid() bool {
+	switch e {
+	case GitConnectionKindApp:
+		return true
+	case GitConnectionKindPat:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GitConnectionCreateKind.
+const (
+	GitConnectionCreateKindApp GitConnectionCreateKind = "app"
+	GitConnectionCreateKindPat GitConnectionCreateKind = "pat"
+)
+
+// Valid indicates whether the value is a known member of the GitConnectionCreateKind enum.
+func (e GitConnectionCreateKind) Valid() bool {
+	switch e {
+	case GitConnectionCreateKindApp:
+		return true
+	case GitConnectionCreateKindPat:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GitLinkCiStatus.
+const (
+	GitLinkCiStatusFailure GitLinkCiStatus = "failure"
+	GitLinkCiStatusPending GitLinkCiStatus = "pending"
+	GitLinkCiStatusSuccess GitLinkCiStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the GitLinkCiStatus enum.
+func (e GitLinkCiStatus) Valid() bool {
+	switch e {
+	case GitLinkCiStatusFailure:
+		return true
+	case GitLinkCiStatusPending:
+		return true
+	case GitLinkCiStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GitLinkKind.
+const (
+	Commit      GitLinkKind = "commit"
+	PullRequest GitLinkKind = "pull_request"
+)
+
+// Valid indicates whether the value is a known member of the GitLinkKind enum.
+func (e GitLinkKind) Valid() bool {
+	switch e {
+	case Commit:
+		return true
+	case PullRequest:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GitLinkSource.
+const (
+	Explicit GitLinkSource = "explicit"
+	Key      GitLinkSource = "key"
+)
+
+// Valid indicates whether the value is a known member of the GitLinkSource enum.
+func (e GitLinkSource) Valid() bool {
+	switch e {
+	case Explicit:
+		return true
+	case Key:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GitLinkState.
+const (
+	Closed GitLinkState = "closed"
+	Draft  GitLinkState = "draft"
+	Merged GitLinkState = "merged"
+	Open   GitLinkState = "open"
+)
+
+// Valid indicates whether the value is a known member of the GitLinkState enum.
+func (e GitLinkState) Valid() bool {
+	switch e {
+	case Closed:
+		return true
+	case Draft:
+		return true
+	case Merged:
+		return true
+	case Open:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthStatus.
 const (
 	Ok HealthStatus = "ok"
@@ -972,6 +1089,14 @@ type CreateInviteRequest struct {
 	Email string `json:"email"`
 }
 
+// CreatedGitConnection defines model for CreatedGitConnection.
+type CreatedGitConnection struct {
+	Connection GitConnection `json:"connection"`
+
+	// WebhookSecret Shown once. Configure it as the webhook secret on GitHub.
+	WebhookSecret string `json:"webhookSecret"`
+}
+
 // CreatedInvite defines model for CreatedInvite.
 type CreatedInvite struct {
 	Invite Invite `json:"invite"`
@@ -1074,6 +1199,136 @@ type FieldValue struct {
 	Ids      *IssueReferenceIDs  `json:"ids,omitempty"`
 	Integer  *int64              `json:"integer,omitempty"`
 	Text     *string             `json:"text,omitempty"`
+}
+
+// GitConnection defines model for GitConnection.
+type GitConnection struct {
+	AppId *int64 `json:"appId,omitempty"`
+
+	// BaseUrl GitHub REST API URL: https://api.github.com or https://host/api/v3.
+	BaseUrl        string             `json:"baseUrl"`
+	CreatedAt      time.Time          `json:"createdAt"`
+	Id             openapi_types.UUID `json:"id"`
+	InstallationId *int64             `json:"installationId,omitempty"`
+	Kind           GitConnectionKind  `json:"kind"`
+	LastError      *string            `json:"lastError,omitempty"`
+	LastOkAt       *time.Time         `json:"lastOkAt,omitempty"`
+	Name           string             `json:"name"`
+
+	// Paused Polling and webhook processing are suspended (also set by restore).
+	Paused              bool  `json:"paused"`
+	PollIntervalSeconds int32 `json:"pollIntervalSeconds"`
+	Version             int64 `json:"version"`
+
+	// WebhookPath Path on this server for the GitHub webhook (content type application/json).
+	WebhookPath string `json:"webhookPath"`
+}
+
+// GitConnectionKind defines model for GitConnection.Kind.
+type GitConnectionKind string
+
+// GitConnectionCreate defines model for GitConnectionCreate.
+type GitConnectionCreate struct {
+	AppId *int64 `json:"appId,omitempty"`
+
+	// BaseUrl Defaults to https://api.github.com.
+	BaseUrl             *string                 `json:"baseUrl,omitempty"`
+	InstallationId      *int64                  `json:"installationId,omitempty"`
+	Kind                GitConnectionCreateKind `json:"kind"`
+	Name                string                  `json:"name"`
+	PollIntervalSeconds *int32                  `json:"pollIntervalSeconds,omitempty"`
+
+	// PrivateKey GitHub App private key PEM (kind app).
+	PrivateKey *string `json:"privateKey,omitempty"`
+
+	// Token Fine-grained personal access token (kind pat).
+	Token *string `json:"token,omitempty"`
+}
+
+// GitConnectionCreateKind defines model for GitConnectionCreate.Kind.
+type GitConnectionCreateKind string
+
+// GitConnectionList defines model for GitConnectionList.
+type GitConnectionList struct {
+	Items []GitConnection `json:"items"`
+}
+
+// GitConnectionUpdate defines model for GitConnectionUpdate.
+type GitConnectionUpdate struct {
+	Name                *string `json:"name,omitempty"`
+	Paused              *bool   `json:"paused,omitempty"`
+	PollIntervalSeconds *int32  `json:"pollIntervalSeconds,omitempty"`
+	PrivateKey          *string `json:"privateKey,omitempty"`
+	Token               *string `json:"token,omitempty"`
+}
+
+// GitLink defines model for GitLink.
+type GitLink struct {
+	CiStatus *GitLinkCiStatus   `json:"ciStatus,omitempty"`
+	HeadSha  *string            `json:"headSha,omitempty"`
+	Id       openapi_types.UUID `json:"id"`
+	IssueId  openapi_types.UUID `json:"issueId"`
+	Kind     GitLinkKind        `json:"kind"`
+
+	// RefreshedAt When Atlas last read this from GitHub.
+	RefreshedAt time.Time `json:"refreshedAt"`
+
+	// RemoteId Pull request number or full commit SHA.
+	RemoteId        string             `json:"remoteId"`
+	RemoteUpdatedAt *time.Time         `json:"remoteUpdatedAt,omitempty"`
+	RepositoryId    openapi_types.UUID `json:"repositoryId"`
+	RepositoryName  string             `json:"repositoryName"`
+	Source          GitLinkSource      `json:"source"`
+	State           *GitLinkState      `json:"state,omitempty"`
+	Title           string             `json:"title"`
+	Url             string             `json:"url"`
+}
+
+// GitLinkCiStatus defines model for GitLink.CiStatus.
+type GitLinkCiStatus string
+
+// GitLinkKind defines model for GitLink.Kind.
+type GitLinkKind string
+
+// GitLinkSource defines model for GitLink.Source.
+type GitLinkSource string
+
+// GitLinkState defines model for GitLink.State.
+type GitLinkState string
+
+// GitLinkCreate Exactly one of pullRequest or commit.
+type GitLinkCreate struct {
+	Commit       *string            `json:"commit,omitempty"`
+	PullRequest  *int64             `json:"pullRequest,omitempty"`
+	RepositoryId openapi_types.UUID `json:"repositoryId"`
+}
+
+// GitLinkList defines model for GitLinkList.
+type GitLinkList struct {
+	Items []GitLink `json:"items"`
+}
+
+// GitRepository defines model for GitRepository.
+type GitRepository struct {
+	ConnectionId     openapi_types.UUID `json:"connectionId"`
+	FullName         string             `json:"fullName"`
+	HtmlUrl          string             `json:"htmlUrl"`
+	Id               openapi_types.UUID `json:"id"`
+	LastError        *string            `json:"lastError,omitempty"`
+	LastPolledAt     *time.Time         `json:"lastPolledAt,omitempty"`
+	ProviderRepoId   int64              `json:"providerRepoId"`
+	RateLimitedUntil *time.Time         `json:"rateLimitedUntil,omitempty"`
+}
+
+// GitRepositoryCreate defines model for GitRepositoryCreate.
+type GitRepositoryCreate struct {
+	ConnectionId openapi_types.UUID `json:"connectionId"`
+	FullName     string             `json:"fullName"`
+}
+
+// GitRepositoryList defines model for GitRepositoryList.
+type GitRepositoryList struct {
+	Items []GitRepository `json:"items"`
 }
 
 // Health defines model for Health.
@@ -1651,6 +1906,18 @@ type ProjectPage struct {
 	NextCursor *string   `json:"nextCursor,omitempty"`
 }
 
+// ProjectRepository defines model for ProjectRepository.
+type ProjectRepository struct {
+	FullName string             `json:"fullName"`
+	HtmlUrl  string             `json:"htmlUrl"`
+	Id       openapi_types.UUID `json:"id"`
+}
+
+// ProjectRepositoryList defines model for ProjectRepositoryList.
+type ProjectRepositoryList struct {
+	Items []ProjectRepository `json:"items"`
+}
+
 // ProjectUpdate defines model for ProjectUpdate.
 type ProjectUpdate struct {
 	Name         *string             `json:"name,omitempty"`
@@ -2061,6 +2328,15 @@ type DetachIssueChildren = bool
 
 // FieldID defines model for FieldID.
 type FieldID = openapi_types.UUID
+
+// GitConnectionID defines model for GitConnectionID.
+type GitConnectionID = openapi_types.UUID
+
+// GitLinkID defines model for GitLinkID.
+type GitLinkID = openapi_types.UUID
+
+// GitRepositoryID defines model for GitRepositoryID.
+type GitRepositoryID = openapi_types.UUID
 
 // GrantID defines model for GrantID.
 type GrantID = openapi_types.UUID
@@ -2675,6 +2951,15 @@ type UpdateFieldDefinitionJSONRequestBody = FieldDefinitionUpdate
 // PreviewFieldMigrationJSONRequestBody defines body for PreviewFieldMigration for application/json ContentType.
 type PreviewFieldMigrationJSONRequestBody = FieldDefinitionInput
 
+// CreateGitConnectionJSONRequestBody defines body for CreateGitConnection for application/json ContentType.
+type CreateGitConnectionJSONRequestBody = GitConnectionCreate
+
+// UpdateGitConnectionJSONRequestBody defines body for UpdateGitConnection for application/json ContentType.
+type UpdateGitConnectionJSONRequestBody = GitConnectionUpdate
+
+// AddGitRepositoryJSONRequestBody defines body for AddGitRepository for application/json ContentType.
+type AddGitRepositoryJSONRequestBody = GitRepositoryCreate
+
 // CreateOrganizationInviteJSONRequestBody defines body for CreateOrganizationInvite for application/json ContentType.
 type CreateOrganizationInviteJSONRequestBody = OrgInviteCreate
 
@@ -2704,6 +2989,9 @@ type CreateIssueCommentJSONRequestBody = CommentCreate
 
 // UpdateIssueCommentJSONRequestBody defines body for UpdateIssueComment for application/json ContentType.
 type UpdateIssueCommentJSONRequestBody = CommentUpdate
+
+// CreateIssueGitLinkJSONRequestBody defines body for CreateIssueGitLink for application/json ContentType.
+type CreateIssueGitLinkJSONRequestBody = GitLinkCreate
 
 // MoveIssueJSONRequestBody defines body for MoveIssue for application/json ContentType.
 type MoveIssueJSONRequestBody = IssueMove
@@ -2912,6 +3200,27 @@ type ServerInterface interface {
 	// (POST /orgs/{org}/fields/{field}/preview)
 	PreviewFieldMigration(w http.ResponseWriter, r *http.Request, org Org, field FieldID, params PreviewFieldMigrationParams)
 
+	// (GET /orgs/{org}/git/connections)
+	ListGitConnections(w http.ResponseWriter, r *http.Request, org Org)
+
+	// (POST /orgs/{org}/git/connections)
+	CreateGitConnection(w http.ResponseWriter, r *http.Request, org Org)
+
+	// (DELETE /orgs/{org}/git/connections/{connection})
+	DeleteGitConnection(w http.ResponseWriter, r *http.Request, org Org, connection GitConnectionID)
+
+	// (PATCH /orgs/{org}/git/connections/{connection})
+	UpdateGitConnection(w http.ResponseWriter, r *http.Request, org Org, connection GitConnectionID)
+
+	// (GET /orgs/{org}/git/repositories)
+	ListGitRepositories(w http.ResponseWriter, r *http.Request, org Org)
+
+	// (POST /orgs/{org}/git/repositories)
+	AddGitRepository(w http.ResponseWriter, r *http.Request, org Org)
+
+	// (DELETE /orgs/{org}/git/repositories/{repository})
+	RemoveGitRepository(w http.ResponseWriter, r *http.Request, org Org, repository GitRepositoryID)
+
 	// (GET /orgs/{org}/invites)
 	ListOrganizationInvites(w http.ResponseWriter, r *http.Request, org Org, params ListOrganizationInvitesParams)
 
@@ -2993,6 +3302,18 @@ type ServerInterface interface {
 	// (PATCH /orgs/{org}/issues/{issue}/comments/{comment})
 	UpdateIssueComment(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, comment CommentID, params UpdateIssueCommentParams)
 
+	// (GET /orgs/{org}/issues/{issue}/git-links)
+	ListIssueGitLinks(w http.ResponseWriter, r *http.Request, org Org, issue IssueID)
+
+	// (POST /orgs/{org}/issues/{issue}/git-links)
+	CreateIssueGitLink(w http.ResponseWriter, r *http.Request, org Org, issue IssueID)
+
+	// (POST /orgs/{org}/issues/{issue}/git-links/refresh)
+	RefreshIssueGitLinks(w http.ResponseWriter, r *http.Request, org Org, issue IssueID)
+
+	// (DELETE /orgs/{org}/issues/{issue}/git-links/{link})
+	DeleteIssueGitLink(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, link GitLinkID)
+
 	// (POST /orgs/{org}/issues/{issue}/move)
 	MoveIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params MoveIssueParams)
 
@@ -3061,6 +3382,15 @@ type ServerInterface interface {
 
 	// (PUT /orgs/{org}/projects/{project}/issue-types/{typeId}/workflow)
 	BindProjectWorkflow(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, typeId IssueTypeID, params BindProjectWorkflowParams)
+
+	// (GET /orgs/{org}/projects/{project}/repositories)
+	ListProjectRepositories(w http.ResponseWriter, r *http.Request, org Org, project ProjectID)
+
+	// (DELETE /orgs/{org}/projects/{project}/repositories/{repository})
+	UnmapProjectRepository(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, repository GitRepositoryID)
+
+	// (PUT /orgs/{org}/projects/{project}/repositories/{repository})
+	MapProjectRepository(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, repository GitRepositoryID)
 
 	// (POST /orgs/{org}/projects/{project}/restore)
 	RestoreProject(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params RestoreProjectParams)
@@ -3379,6 +3709,41 @@ func (_ Unimplemented) PreviewFieldMigration(w http.ResponseWriter, r *http.Requ
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /orgs/{org}/git/connections)
+func (_ Unimplemented) ListGitConnections(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/git/connections)
+func (_ Unimplemented) CreateGitConnection(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /orgs/{org}/git/connections/{connection})
+func (_ Unimplemented) DeleteGitConnection(w http.ResponseWriter, r *http.Request, org Org, connection GitConnectionID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PATCH /orgs/{org}/git/connections/{connection})
+func (_ Unimplemented) UpdateGitConnection(w http.ResponseWriter, r *http.Request, org Org, connection GitConnectionID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/git/repositories)
+func (_ Unimplemented) ListGitRepositories(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/git/repositories)
+func (_ Unimplemented) AddGitRepository(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /orgs/{org}/git/repositories/{repository})
+func (_ Unimplemented) RemoveGitRepository(w http.ResponseWriter, r *http.Request, org Org, repository GitRepositoryID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /orgs/{org}/invites)
 func (_ Unimplemented) ListOrganizationInvites(w http.ResponseWriter, r *http.Request, org Org, params ListOrganizationInvitesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -3514,6 +3879,26 @@ func (_ Unimplemented) UpdateIssueComment(w http.ResponseWriter, r *http.Request
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /orgs/{org}/issues/{issue}/git-links)
+func (_ Unimplemented) ListIssueGitLinks(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/issues/{issue}/git-links)
+func (_ Unimplemented) CreateIssueGitLink(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/issues/{issue}/git-links/refresh)
+func (_ Unimplemented) RefreshIssueGitLinks(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /orgs/{org}/issues/{issue}/git-links/{link})
+func (_ Unimplemented) DeleteIssueGitLink(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, link GitLinkID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (POST /orgs/{org}/issues/{issue}/move)
 func (_ Unimplemented) MoveIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params MoveIssueParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -3626,6 +4011,21 @@ func (_ Unimplemented) SetProjectIssueType(w http.ResponseWriter, r *http.Reques
 
 // (PUT /orgs/{org}/projects/{project}/issue-types/{typeId}/workflow)
 func (_ Unimplemented) BindProjectWorkflow(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, typeId IssueTypeID, params BindProjectWorkflowParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/projects/{project}/repositories)
+func (_ Unimplemented) ListProjectRepositories(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /orgs/{org}/projects/{project}/repositories/{repository})
+func (_ Unimplemented) UnmapProjectRepository(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, repository GitRepositoryID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /orgs/{org}/projects/{project}/repositories/{repository})
+func (_ Unimplemented) MapProjectRepository(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, repository GitRepositoryID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4852,6 +5252,215 @@ func (siw *ServerInterfaceWrapper) PreviewFieldMigration(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PreviewFieldMigration(w, r, org, field, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListGitConnections operation middleware
+func (siw *ServerInterfaceWrapper) ListGitConnections(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListGitConnections(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateGitConnection operation middleware
+func (siw *ServerInterfaceWrapper) CreateGitConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateGitConnection(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteGitConnection operation middleware
+func (siw *ServerInterfaceWrapper) DeleteGitConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "connection" -------------
+	var connection GitConnectionID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "connection", chi.URLParam(r, "connection"), &connection, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "connection", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteGitConnection(w, r, org, connection)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateGitConnection operation middleware
+func (siw *ServerInterfaceWrapper) UpdateGitConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "connection" -------------
+	var connection GitConnectionID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "connection", chi.URLParam(r, "connection"), &connection, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "connection", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateGitConnection(w, r, org, connection)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListGitRepositories operation middleware
+func (siw *ServerInterfaceWrapper) ListGitRepositories(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListGitRepositories(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddGitRepository operation middleware
+func (siw *ServerInterfaceWrapper) AddGitRepository(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddGitRepository(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveGitRepository operation middleware
+func (siw *ServerInterfaceWrapper) RemoveGitRepository(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repository" -------------
+	var repository GitRepositoryID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repository", chi.URLParam(r, "repository"), &repository, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repository", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveGitRepository(w, r, org, repository)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6496,6 +7105,155 @@ func (siw *ServerInterfaceWrapper) UpdateIssueComment(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ListIssueGitLinks operation middleware
+func (siw *ServerInterfaceWrapper) ListIssueGitLinks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIssueGitLinks(w, r, org, issue)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateIssueGitLink operation middleware
+func (siw *ServerInterfaceWrapper) CreateIssueGitLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateIssueGitLink(w, r, org, issue)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RefreshIssueGitLinks operation middleware
+func (siw *ServerInterfaceWrapper) RefreshIssueGitLinks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RefreshIssueGitLinks(w, r, org, issue)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteIssueGitLink operation middleware
+func (siw *ServerInterfaceWrapper) DeleteIssueGitLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "link" -------------
+	var link GitLinkID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "link", chi.URLParam(r, "link"), &link, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "link", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteIssueGitLink(w, r, org, issue, link)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // MoveIssue operation middleware
 func (siw *ServerInterfaceWrapper) MoveIssue(w http.ResponseWriter, r *http.Request) {
 
@@ -7881,6 +8639,129 @@ func (siw *ServerInterfaceWrapper) BindProjectWorkflow(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.BindProjectWorkflow(w, r, org, project, typeId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListProjectRepositories operation middleware
+func (siw *ServerInterfaceWrapper) ListProjectRepositories(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListProjectRepositories(w, r, org, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnmapProjectRepository operation middleware
+func (siw *ServerInterfaceWrapper) UnmapProjectRepository(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repository" -------------
+	var repository GitRepositoryID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repository", chi.URLParam(r, "repository"), &repository, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repository", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnmapProjectRepository(w, r, org, project, repository)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MapProjectRepository operation middleware
+func (siw *ServerInterfaceWrapper) MapProjectRepository(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repository" -------------
+	var repository GitRepositoryID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repository", chi.URLParam(r, "repository"), &repository, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repository", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MapProjectRepository(w, r, org, project, repository)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9849,6 +10730,48 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/usage", wrapper.GetOrganizationUsage)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/git/connections", wrapper.ListGitConnections)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/git/connections", wrapper.CreateGitConnection)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/orgs/{org}/git/connections/{connection}", wrapper.DeleteGitConnection)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/orgs/{org}/git/connections/{connection}", wrapper.UpdateGitConnection)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/git/repositories", wrapper.ListGitRepositories)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/git/repositories", wrapper.AddGitRepository)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/orgs/{org}/git/repositories/{repository}", wrapper.RemoveGitRepository)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/repositories", wrapper.ListProjectRepositories)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/orgs/{org}/projects/{project}/repositories/{repository}", wrapper.UnmapProjectRepository)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/orgs/{org}/projects/{project}/repositories/{repository}", wrapper.MapProjectRepository)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/issues/{issue}/git-links", wrapper.ListIssueGitLinks)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/issues/{issue}/git-links", wrapper.CreateIssueGitLink)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/issues/{issue}/git-links/refresh", wrapper.RefreshIssueGitLinks)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/orgs/{org}/issues/{issue}/git-links/{link}", wrapper.DeleteIssueGitLink)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/members", wrapper.ListOrganizationMembers)
@@ -11979,6 +12902,273 @@ func (response PreviewFieldMigrationdefaultApplicationProblemPlusJSONResponse) V
 	return err
 }
 
+type ListGitConnectionsRequestObject struct {
+	Org Org `json:"org"`
+}
+
+type ListGitConnectionsResponseObject interface {
+	VisitListGitConnectionsResponse(w http.ResponseWriter) error
+}
+
+type ListGitConnections200JSONResponse GitConnectionList
+
+func (response ListGitConnections200JSONResponse) VisitListGitConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGitConnectionsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListGitConnectionsdefaultApplicationProblemPlusJSONResponse) VisitListGitConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateGitConnectionRequestObject struct {
+	Org  Org `json:"org"`
+	Body *CreateGitConnectionJSONRequestBody
+}
+
+type CreateGitConnectionResponseObject interface {
+	VisitCreateGitConnectionResponse(w http.ResponseWriter) error
+}
+
+type CreateGitConnection201JSONResponse CreatedGitConnection
+
+func (response CreateGitConnection201JSONResponse) VisitCreateGitConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateGitConnectiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateGitConnectiondefaultApplicationProblemPlusJSONResponse) VisitCreateGitConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteGitConnectionRequestObject struct {
+	Org        Org             `json:"org"`
+	Connection GitConnectionID `json:"connection"`
+}
+
+type DeleteGitConnectionResponseObject interface {
+	VisitDeleteGitConnectionResponse(w http.ResponseWriter) error
+}
+
+type DeleteGitConnection204Response struct {
+}
+
+func (response DeleteGitConnection204Response) VisitDeleteGitConnectionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteGitConnectiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteGitConnectiondefaultApplicationProblemPlusJSONResponse) VisitDeleteGitConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateGitConnectionRequestObject struct {
+	Org        Org             `json:"org"`
+	Connection GitConnectionID `json:"connection"`
+	Body       *UpdateGitConnectionJSONRequestBody
+}
+
+type UpdateGitConnectionResponseObject interface {
+	VisitUpdateGitConnectionResponse(w http.ResponseWriter) error
+}
+
+type UpdateGitConnection200JSONResponse GitConnection
+
+func (response UpdateGitConnection200JSONResponse) VisitUpdateGitConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateGitConnectiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateGitConnectiondefaultApplicationProblemPlusJSONResponse) VisitUpdateGitConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGitRepositoriesRequestObject struct {
+	Org Org `json:"org"`
+}
+
+type ListGitRepositoriesResponseObject interface {
+	VisitListGitRepositoriesResponse(w http.ResponseWriter) error
+}
+
+type ListGitRepositories200JSONResponse GitRepositoryList
+
+func (response ListGitRepositories200JSONResponse) VisitListGitRepositoriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGitRepositoriesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListGitRepositoriesdefaultApplicationProblemPlusJSONResponse) VisitListGitRepositoriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddGitRepositoryRequestObject struct {
+	Org  Org `json:"org"`
+	Body *AddGitRepositoryJSONRequestBody
+}
+
+type AddGitRepositoryResponseObject interface {
+	VisitAddGitRepositoryResponse(w http.ResponseWriter) error
+}
+
+type AddGitRepository201JSONResponse GitRepository
+
+func (response AddGitRepository201JSONResponse) VisitAddGitRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddGitRepositorydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AddGitRepositorydefaultApplicationProblemPlusJSONResponse) VisitAddGitRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveGitRepositoryRequestObject struct {
+	Org        Org             `json:"org"`
+	Repository GitRepositoryID `json:"repository"`
+}
+
+type RemoveGitRepositoryResponseObject interface {
+	VisitRemoveGitRepositoryResponse(w http.ResponseWriter) error
+}
+
+type RemoveGitRepository204Response struct {
+}
+
+func (response RemoveGitRepository204Response) VisitRemoveGitRepositoryResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveGitRepositorydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RemoveGitRepositorydefaultApplicationProblemPlusJSONResponse) VisitRemoveGitRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListOrganizationInvitesRequestObject struct {
 	Org    Org `json:"org"`
 	Params ListOrganizationInvitesParams
@@ -13381,6 +14571,162 @@ func (response UpdateIssueCommentdefaultApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type ListIssueGitLinksRequestObject struct {
+	Org   Org     `json:"org"`
+	Issue IssueID `json:"issue"`
+}
+
+type ListIssueGitLinksResponseObject interface {
+	VisitListIssueGitLinksResponse(w http.ResponseWriter) error
+}
+
+type ListIssueGitLinks200JSONResponse GitLinkList
+
+func (response ListIssueGitLinks200JSONResponse) VisitListIssueGitLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueGitLinksdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListIssueGitLinksdefaultApplicationProblemPlusJSONResponse) VisitListIssueGitLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIssueGitLinkRequestObject struct {
+	Org   Org     `json:"org"`
+	Issue IssueID `json:"issue"`
+	Body  *CreateIssueGitLinkJSONRequestBody
+}
+
+type CreateIssueGitLinkResponseObject interface {
+	VisitCreateIssueGitLinkResponse(w http.ResponseWriter) error
+}
+
+type CreateIssueGitLink201JSONResponse GitLink
+
+func (response CreateIssueGitLink201JSONResponse) VisitCreateIssueGitLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIssueGitLinkdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateIssueGitLinkdefaultApplicationProblemPlusJSONResponse) VisitCreateIssueGitLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshIssueGitLinksRequestObject struct {
+	Org   Org     `json:"org"`
+	Issue IssueID `json:"issue"`
+}
+
+type RefreshIssueGitLinksResponseObject interface {
+	VisitRefreshIssueGitLinksResponse(w http.ResponseWriter) error
+}
+
+type RefreshIssueGitLinks200JSONResponse GitLinkList
+
+func (response RefreshIssueGitLinks200JSONResponse) VisitRefreshIssueGitLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshIssueGitLinksdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RefreshIssueGitLinksdefaultApplicationProblemPlusJSONResponse) VisitRefreshIssueGitLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIssueGitLinkRequestObject struct {
+	Org   Org       `json:"org"`
+	Issue IssueID   `json:"issue"`
+	Link  GitLinkID `json:"link"`
+}
+
+type DeleteIssueGitLinkResponseObject interface {
+	VisitDeleteIssueGitLinkResponse(w http.ResponseWriter) error
+}
+
+type DeleteIssueGitLink204Response struct {
+}
+
+func (response DeleteIssueGitLink204Response) VisitDeleteIssueGitLinkResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteIssueGitLinkdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteIssueGitLinkdefaultApplicationProblemPlusJSONResponse) VisitDeleteIssueGitLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type MoveIssueRequestObject struct {
 	Org    Org     `json:"org"`
 	Issue  IssueID `json:"issue"`
@@ -14597,6 +15943,116 @@ type BindProjectWorkflowdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response BindProjectWorkflowdefaultApplicationProblemPlusJSONResponse) VisitBindProjectWorkflowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProjectRepositoriesRequestObject struct {
+	Org     Org       `json:"org"`
+	Project ProjectID `json:"project"`
+}
+
+type ListProjectRepositoriesResponseObject interface {
+	VisitListProjectRepositoriesResponse(w http.ResponseWriter) error
+}
+
+type ListProjectRepositories200JSONResponse ProjectRepositoryList
+
+func (response ListProjectRepositories200JSONResponse) VisitListProjectRepositoriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProjectRepositoriesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListProjectRepositoriesdefaultApplicationProblemPlusJSONResponse) VisitListProjectRepositoriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnmapProjectRepositoryRequestObject struct {
+	Org        Org             `json:"org"`
+	Project    ProjectID       `json:"project"`
+	Repository GitRepositoryID `json:"repository"`
+}
+
+type UnmapProjectRepositoryResponseObject interface {
+	VisitUnmapProjectRepositoryResponse(w http.ResponseWriter) error
+}
+
+type UnmapProjectRepository204Response struct {
+}
+
+func (response UnmapProjectRepository204Response) VisitUnmapProjectRepositoryResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UnmapProjectRepositorydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UnmapProjectRepositorydefaultApplicationProblemPlusJSONResponse) VisitUnmapProjectRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MapProjectRepositoryRequestObject struct {
+	Org        Org             `json:"org"`
+	Project    ProjectID       `json:"project"`
+	Repository GitRepositoryID `json:"repository"`
+}
+
+type MapProjectRepositoryResponseObject interface {
+	VisitMapProjectRepositoryResponse(w http.ResponseWriter) error
+}
+
+type MapProjectRepository204Response struct {
+}
+
+func (response MapProjectRepository204Response) VisitMapProjectRepositoryResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type MapProjectRepositorydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response MapProjectRepositorydefaultApplicationProblemPlusJSONResponse) VisitMapProjectRepositoryResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -16327,6 +17783,27 @@ type StrictServerInterface interface {
 	// (POST /orgs/{org}/fields/{field}/preview)
 	PreviewFieldMigration(ctx context.Context, request PreviewFieldMigrationRequestObject) (PreviewFieldMigrationResponseObject, error)
 
+	// (GET /orgs/{org}/git/connections)
+	ListGitConnections(ctx context.Context, request ListGitConnectionsRequestObject) (ListGitConnectionsResponseObject, error)
+
+	// (POST /orgs/{org}/git/connections)
+	CreateGitConnection(ctx context.Context, request CreateGitConnectionRequestObject) (CreateGitConnectionResponseObject, error)
+
+	// (DELETE /orgs/{org}/git/connections/{connection})
+	DeleteGitConnection(ctx context.Context, request DeleteGitConnectionRequestObject) (DeleteGitConnectionResponseObject, error)
+
+	// (PATCH /orgs/{org}/git/connections/{connection})
+	UpdateGitConnection(ctx context.Context, request UpdateGitConnectionRequestObject) (UpdateGitConnectionResponseObject, error)
+
+	// (GET /orgs/{org}/git/repositories)
+	ListGitRepositories(ctx context.Context, request ListGitRepositoriesRequestObject) (ListGitRepositoriesResponseObject, error)
+
+	// (POST /orgs/{org}/git/repositories)
+	AddGitRepository(ctx context.Context, request AddGitRepositoryRequestObject) (AddGitRepositoryResponseObject, error)
+
+	// (DELETE /orgs/{org}/git/repositories/{repository})
+	RemoveGitRepository(ctx context.Context, request RemoveGitRepositoryRequestObject) (RemoveGitRepositoryResponseObject, error)
+
 	// (GET /orgs/{org}/invites)
 	ListOrganizationInvites(ctx context.Context, request ListOrganizationInvitesRequestObject) (ListOrganizationInvitesResponseObject, error)
 
@@ -16408,6 +17885,18 @@ type StrictServerInterface interface {
 	// (PATCH /orgs/{org}/issues/{issue}/comments/{comment})
 	UpdateIssueComment(ctx context.Context, request UpdateIssueCommentRequestObject) (UpdateIssueCommentResponseObject, error)
 
+	// (GET /orgs/{org}/issues/{issue}/git-links)
+	ListIssueGitLinks(ctx context.Context, request ListIssueGitLinksRequestObject) (ListIssueGitLinksResponseObject, error)
+
+	// (POST /orgs/{org}/issues/{issue}/git-links)
+	CreateIssueGitLink(ctx context.Context, request CreateIssueGitLinkRequestObject) (CreateIssueGitLinkResponseObject, error)
+
+	// (POST /orgs/{org}/issues/{issue}/git-links/refresh)
+	RefreshIssueGitLinks(ctx context.Context, request RefreshIssueGitLinksRequestObject) (RefreshIssueGitLinksResponseObject, error)
+
+	// (DELETE /orgs/{org}/issues/{issue}/git-links/{link})
+	DeleteIssueGitLink(ctx context.Context, request DeleteIssueGitLinkRequestObject) (DeleteIssueGitLinkResponseObject, error)
+
 	// (POST /orgs/{org}/issues/{issue}/move)
 	MoveIssue(ctx context.Context, request MoveIssueRequestObject) (MoveIssueResponseObject, error)
 
@@ -16476,6 +17965,15 @@ type StrictServerInterface interface {
 
 	// (PUT /orgs/{org}/projects/{project}/issue-types/{typeId}/workflow)
 	BindProjectWorkflow(ctx context.Context, request BindProjectWorkflowRequestObject) (BindProjectWorkflowResponseObject, error)
+
+	// (GET /orgs/{org}/projects/{project}/repositories)
+	ListProjectRepositories(ctx context.Context, request ListProjectRepositoriesRequestObject) (ListProjectRepositoriesResponseObject, error)
+
+	// (DELETE /orgs/{org}/projects/{project}/repositories/{repository})
+	UnmapProjectRepository(ctx context.Context, request UnmapProjectRepositoryRequestObject) (UnmapProjectRepositoryResponseObject, error)
+
+	// (PUT /orgs/{org}/projects/{project}/repositories/{repository})
+	MapProjectRepository(ctx context.Context, request MapProjectRepositoryRequestObject) (MapProjectRepositoryResponseObject, error)
 
 	// (POST /orgs/{org}/projects/{project}/restore)
 	RestoreProject(ctx context.Context, request RestoreProjectRequestObject) (RestoreProjectResponseObject, error)
@@ -17834,6 +19332,212 @@ func (sh *strictHandler) PreviewFieldMigration(w http.ResponseWriter, r *http.Re
 	}
 }
 
+// ListGitConnections operation middleware
+func (sh *strictHandler) ListGitConnections(w http.ResponseWriter, r *http.Request, org Org) {
+	var request ListGitConnectionsRequestObject
+
+	request.Org = org
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListGitConnections(ctx, request.(ListGitConnectionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListGitConnections")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListGitConnectionsResponseObject); ok {
+		if err := validResponse.VisitListGitConnectionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateGitConnection operation middleware
+func (sh *strictHandler) CreateGitConnection(w http.ResponseWriter, r *http.Request, org Org) {
+	var request CreateGitConnectionRequestObject
+
+	request.Org = org
+
+	var body CreateGitConnectionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateGitConnection(ctx, request.(CreateGitConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateGitConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateGitConnectionResponseObject); ok {
+		if err := validResponse.VisitCreateGitConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteGitConnection operation middleware
+func (sh *strictHandler) DeleteGitConnection(w http.ResponseWriter, r *http.Request, org Org, connection GitConnectionID) {
+	var request DeleteGitConnectionRequestObject
+
+	request.Org = org
+	request.Connection = connection
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteGitConnection(ctx, request.(DeleteGitConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteGitConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteGitConnectionResponseObject); ok {
+		if err := validResponse.VisitDeleteGitConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateGitConnection operation middleware
+func (sh *strictHandler) UpdateGitConnection(w http.ResponseWriter, r *http.Request, org Org, connection GitConnectionID) {
+	var request UpdateGitConnectionRequestObject
+
+	request.Org = org
+	request.Connection = connection
+
+	var body UpdateGitConnectionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateGitConnection(ctx, request.(UpdateGitConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateGitConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateGitConnectionResponseObject); ok {
+		if err := validResponse.VisitUpdateGitConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListGitRepositories operation middleware
+func (sh *strictHandler) ListGitRepositories(w http.ResponseWriter, r *http.Request, org Org) {
+	var request ListGitRepositoriesRequestObject
+
+	request.Org = org
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListGitRepositories(ctx, request.(ListGitRepositoriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListGitRepositories")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListGitRepositoriesResponseObject); ok {
+		if err := validResponse.VisitListGitRepositoriesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddGitRepository operation middleware
+func (sh *strictHandler) AddGitRepository(w http.ResponseWriter, r *http.Request, org Org) {
+	var request AddGitRepositoryRequestObject
+
+	request.Org = org
+
+	var body AddGitRepositoryJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AddGitRepository(ctx, request.(AddGitRepositoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddGitRepository")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddGitRepositoryResponseObject); ok {
+		if err := validResponse.VisitAddGitRepositoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveGitRepository operation middleware
+func (sh *strictHandler) RemoveGitRepository(w http.ResponseWriter, r *http.Request, org Org, repository GitRepositoryID) {
+	var request RemoveGitRepositoryRequestObject
+
+	request.Org = org
+	request.Repository = repository
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemoveGitRepository(ctx, request.(RemoveGitRepositoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveGitRepository")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveGitRepositoryResponseObject); ok {
+		if err := validResponse.VisitRemoveGitRepositoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListOrganizationInvites operation middleware
 func (sh *strictHandler) ListOrganizationInvites(w http.ResponseWriter, r *http.Request, org Org, params ListOrganizationInvitesParams) {
 	var request ListOrganizationInvitesRequestObject
@@ -18654,6 +20358,122 @@ func (sh *strictHandler) UpdateIssueComment(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+// ListIssueGitLinks operation middleware
+func (sh *strictHandler) ListIssueGitLinks(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	var request ListIssueGitLinksRequestObject
+
+	request.Org = org
+	request.Issue = issue
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListIssueGitLinks(ctx, request.(ListIssueGitLinksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIssueGitLinks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIssueGitLinksResponseObject); ok {
+		if err := validResponse.VisitListIssueGitLinksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateIssueGitLink operation middleware
+func (sh *strictHandler) CreateIssueGitLink(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	var request CreateIssueGitLinkRequestObject
+
+	request.Org = org
+	request.Issue = issue
+
+	var body CreateIssueGitLinkJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateIssueGitLink(ctx, request.(CreateIssueGitLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateIssueGitLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateIssueGitLinkResponseObject); ok {
+		if err := validResponse.VisitCreateIssueGitLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RefreshIssueGitLinks operation middleware
+func (sh *strictHandler) RefreshIssueGitLinks(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	var request RefreshIssueGitLinksRequestObject
+
+	request.Org = org
+	request.Issue = issue
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RefreshIssueGitLinks(ctx, request.(RefreshIssueGitLinksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RefreshIssueGitLinks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RefreshIssueGitLinksResponseObject); ok {
+		if err := validResponse.VisitRefreshIssueGitLinksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteIssueGitLink operation middleware
+func (sh *strictHandler) DeleteIssueGitLink(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, link GitLinkID) {
+	var request DeleteIssueGitLinkRequestObject
+
+	request.Org = org
+	request.Issue = issue
+	request.Link = link
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteIssueGitLink(ctx, request.(DeleteIssueGitLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteIssueGitLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteIssueGitLinkResponseObject); ok {
+		if err := validResponse.VisitDeleteIssueGitLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // MoveIssue operation middleware
 func (sh *strictHandler) MoveIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params MoveIssueParams) {
 	var request MoveIssueRequestObject
@@ -19355,6 +21175,89 @@ func (sh *strictHandler) BindProjectWorkflow(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(BindProjectWorkflowResponseObject); ok {
 		if err := validResponse.VisitBindProjectWorkflowResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListProjectRepositories operation middleware
+func (sh *strictHandler) ListProjectRepositories(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	var request ListProjectRepositoriesRequestObject
+
+	request.Org = org
+	request.Project = project
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListProjectRepositories(ctx, request.(ListProjectRepositoriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListProjectRepositories")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListProjectRepositoriesResponseObject); ok {
+		if err := validResponse.VisitListProjectRepositoriesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UnmapProjectRepository operation middleware
+func (sh *strictHandler) UnmapProjectRepository(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, repository GitRepositoryID) {
+	var request UnmapProjectRepositoryRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Repository = repository
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UnmapProjectRepository(ctx, request.(UnmapProjectRepositoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnmapProjectRepository")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnmapProjectRepositoryResponseObject); ok {
+		if err := validResponse.VisitUnmapProjectRepositoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// MapProjectRepository operation middleware
+func (sh *strictHandler) MapProjectRepository(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, repository GitRepositoryID) {
+	var request MapProjectRepositoryRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Repository = repository
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.MapProjectRepository(ctx, request.(MapProjectRepositoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MapProjectRepository")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MapProjectRepositoryResponseObject); ok {
+		if err := validResponse.VisitMapProjectRepositoryResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
