@@ -1,0 +1,170 @@
+import type { components } from "@atlas/sdk";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { api, check, data, message } from "../api.ts";
+import { Alert, val } from "../forms.tsx";
+import { useKey, useScope } from "../issues.ts";
+import { useAdminAction } from "./common.tsx";
+
+type Connection = components["schemas"]["GitConnection"];
+type Repository = components["schemas"]["GitRepository"];
+
+const when = (at: string | undefined) => at ? new Date(at).toLocaleString() : "never";
+
+function health(c: Connection) {
+  if (c.paused) return "Paused";
+  if (c.lastError) return `Error: ${c.lastError}`;
+  return c.lastOkAt ? `OK, last checked ${when(c.lastOkAt)}` : "Not checked yet";
+}
+
+/** Organization GitHub connections, repositories, and project mappings (ADR 0032). */
+export function GitHub() {
+  const { org, projects } = useScope();
+  const key = useKey();
+  const client = useQueryClient();
+  const action = useAdminAction();
+  const [kind, setKind] = useState<"pat" | "app">("pat");
+  const [created, setCreated] = useState<{ path: string; secret: string }>();
+  const connections = useQuery({
+    queryKey: key("admin", "git", "connections"),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/git/connections", { params: { path: { org } }, signal })).items,
+  });
+  const repos = useQuery({
+    queryKey: key("admin", "git", "repositories"),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/git/repositories", { params: { path: { org } }, signal })).items,
+  });
+  const mappings = useQueries({
+    queries: projects.map((p) => ({
+      queryKey: key("project", p.id, "repositories"),
+      queryFn: async ({ signal }: { signal: AbortSignal }) =>
+        data(await api.GET("/orgs/{org}/projects/{project}/repositories", { params: { path: { org, project: p.id } }, signal })).items.map((r) => r.id),
+    })),
+  });
+  const refresh = () => client.invalidateQueries({ queryKey: key("admin", "git") });
+  const connectionName = (id: string) => connections.data?.find((c) => c.id === id)?.name ?? "—";
+
+  return <>
+    {action.dialog}
+    <section className="panel" aria-labelledby="git-connections-title">
+      <h2 id="git-connections-title">GitHub connections</h2>
+      <p className="muted">Atlas only reads from GitHub. It checks mapped repositories every few minutes, so no inbound access is needed. Pull requests and commits that mention an issue key of a mapped project link to that issue.</p>
+      <Alert>{action.error}</Alert>
+      {connections.error && <Alert>{message(connections.error)}</Alert>}
+      {created && <div className="notice" role="status">
+        <p>Connection added. To receive updates instantly, add a repository webhook on GitHub (content type <code>application/json</code>; events: pull requests, pushes, statuses, check suites):</p>
+        <p>Payload URL: <code className="one-time">{location.origin + created.path}</code></p>
+        <p>Secret (shown once): <code className="one-time">{created.secret}</code></p>
+        <button className="secondary" onClick={() => { setCreated(undefined); }}>Done</button>
+      </div>}
+      {(connections.data?.length ?? 0) > 0 && <table className="issues">
+        <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+        <tbody>{connections.data?.map((c) => <tr key={c.id}>
+          <td>{c.name}<br /><span className="muted">{c.baseUrl}</span></td>
+          <td>{c.kind === "pat" ? "Access token" : `GitHub App ${String(c.appId ?? "")}`}</td>
+          <td className={c.lastError && !c.paused ? "danger" : undefined}>{health(c)}</td>
+          <td>
+            <button className="quiet" disabled={action.busy} onClick={() => {
+              action.run(async () => {
+                data(await api.PATCH("/orgs/{org}/git/connections/{connection}", { params: { path: { org, connection: c.id } }, body: { paused: !c.paused } }));
+                await refresh();
+              });
+            }}>{c.paused ? "Resume" : "Pause"}</button>
+            <button className="quiet danger" disabled={action.busy} onClick={() => {
+              if (!confirm(`Delete ${c.name}? Its repositories and links are removed from Atlas. Nothing changes on GitHub.`)) return;
+              action.run(async () => {
+                check(await api.DELETE("/orgs/{org}/git/connections/{connection}", { params: { path: { org, connection: c.id } } }));
+                await refresh();
+                await client.invalidateQueries({ queryKey: key("project") });
+              });
+            }}>Delete</button>
+          </td>
+        </tr>)}</tbody>
+      </table>}
+      <form onSubmit={(event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const f = new FormData(form);
+        const baseUrl = val(f, "baseUrl").trim();
+        const body = kind === "pat"
+          ? { name: val(f, "name"), kind, token: val(f, "token"), ...(baseUrl && { baseUrl }) }
+          : { name: val(f, "name"), kind, appId: Number(val(f, "appId")), installationId: Number(val(f, "installationId")), privateKey: val(f, "privateKey"), ...(baseUrl && { baseUrl }) };
+        action.run(async () => {
+          const res = data(await api.POST("/orgs/{org}/git/connections", { params: { path: { org } }, body }));
+          setCreated({ path: res.connection.webhookPath, secret: res.webhookSecret });
+          form.reset();
+          await refresh();
+        });
+      }}>
+        <fieldset disabled={action.busy}>
+          <legend>Add a connection</legend>
+          <label className="field"><span>Name</span><input name="name" required maxLength={100} defaultValue="GitHub" /></label>
+          <div className="check-row" role="radiogroup" aria-label="Connection type">
+            <label className="check"><input type="radio" name="kind" checked={kind === "pat"} onChange={() => { setKind("pat"); }} /> Fine-grained access token</label>
+            <label className="check"><input type="radio" name="kind" checked={kind === "app"} onChange={() => { setKind("app"); }} /> GitHub App installation</label>
+          </div>
+          {kind === "pat"
+            ? <label className="field"><span>Token (read-only Contents, Pull requests, Commit statuses)</span><input name="token" type="password" required autoComplete="off" /></label>
+            : <>
+              <label className="field"><span>App ID</span><input name="appId" required inputMode="numeric" pattern="[0-9]+" /></label>
+              <label className="field"><span>Installation ID</span><input name="installationId" required inputMode="numeric" pattern="[0-9]+" /></label>
+              <label className="field"><span>Private key (PEM)</span><textarea name="privateKey" required rows={4} spellCheck={false} /></label>
+            </>}
+          <label className="field"><span>API URL (GitHub Enterprise Server only)</span><input name="baseUrl" type="url" placeholder="https://api.github.com" /></label>
+          <button type="submit">Add connection</button>
+        </fieldset>
+      </form>
+    </section>
+
+    <section className="panel" aria-labelledby="git-repos-title">
+      <h2 id="git-repos-title">Repositories</h2>
+      {repos.error && <Alert>{message(repos.error)}</Alert>}
+      {(repos.data?.length ?? 0) > 0 && <table className="issues">
+        <thead><tr><th scope="col">Repository</th><th scope="col">Connection</th><th scope="col">Last checked</th>
+          {projects.map((p) => <th key={p.id} scope="col">{p.key}</th>)}<th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+        <tbody>{repos.data?.map((r: Repository) => <tr key={r.id}>
+          <td><a href={r.htmlUrl} target="_blank" rel="noopener noreferrer">{r.fullName}</a></td>
+          <td>{connectionName(r.connectionId)}</td>
+          <td className={r.lastError ? "danger" : undefined}>{r.rateLimitedUntil ? `Rate limited until ${when(r.rateLimitedUntil)}` : r.lastError ?? when(r.lastPolledAt)}</td>
+          {projects.map((p, i) => {
+            const mapped = mappings[i]?.data?.includes(r.id) ?? false;
+            return <td key={p.id}><input type="checkbox" aria-label={`Link ${r.fullName} to ${p.name}`} checked={mapped} disabled={action.busy || !mappings[i]?.data}
+              onChange={() => {
+                action.run(async () => {
+                  const opts = { params: { path: { org, project: p.id, repository: r.id } } };
+                  check(mapped ? await api.DELETE("/orgs/{org}/projects/{project}/repositories/{repository}", opts)
+                    : await api.PUT("/orgs/{org}/projects/{project}/repositories/{repository}", opts));
+                  await client.invalidateQueries({ queryKey: key("project", p.id, "repositories") });
+                });
+              }} /></td>;
+          })}
+          <td><button className="quiet danger" disabled={action.busy} onClick={() => {
+            if (!confirm(`Remove ${r.fullName}? Its links are removed from Atlas.`)) return;
+            action.run(async () => {
+              check(await api.DELETE("/orgs/{org}/git/repositories/{repository}", { params: { path: { org, repository: r.id } } }));
+              await refresh();
+              await client.invalidateQueries({ queryKey: key("project") });
+            });
+          }}>Remove</button></td>
+        </tr>)}</tbody>
+      </table>}
+      {(connections.data?.length ?? 0) > 0 ? <form onSubmit={(event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const f = new FormData(form);
+        action.run(async () => {
+          data(await api.POST("/orgs/{org}/git/repositories", { params: { path: { org } }, body: { connectionId: val(f, "connection"), fullName: val(f, "fullName").trim() } }));
+          form.reset();
+          await refresh();
+        });
+      }}>
+        <fieldset disabled={action.busy}>
+          <legend>Add a repository</legend>
+          <label className="field"><span>Connection</span><select name="connection">{connections.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+          <label className="field"><span>Repository (owner/name)</span><input name="fullName" required pattern="[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+" autoComplete="off" /></label>
+          <button type="submit">Add repository</button>
+        </fieldset>
+      </form> : <p className="muted">Add a connection first.</p>}
+      {(repos.data?.length ?? 0) > 0 && <p className="muted">Tick a project to link the repository's pull requests and commits to that project's issues.</p>}
+    </section>
+  </>;
+}

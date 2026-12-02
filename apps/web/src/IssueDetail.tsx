@@ -1,3 +1,4 @@
+import { GitLinks } from "./GitLinks.tsx";
 import type { IssuePatch, RichTextDoc } from "@atlas/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useState } from "react";
@@ -236,6 +237,7 @@ export function IssueDetail({ reference }: { reference: string }) {
       <Transitions issue={current} onChanged={refresh} />
       <Properties key={current.id} issue={current} onSaved={refresh} />
       <Children issue={current} />
+      <GitLinks issue={current} />
       <Comments issue={current} />
       <Alert>{action.error}</Alert>
       <button className="secondary danger" disabled={action.busy} onClick={() => { trash(false); }}>Move to trash</button>

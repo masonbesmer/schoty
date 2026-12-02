@@ -20,6 +20,8 @@ export default defineConfig({
     { name: "realtime", testMatch: "realtime.spec.ts", dependencies: ["admin"] },
     { name: "ux", testMatch: "ux.spec.ts", dependencies: ["realtime"] },
     { name: "backups", testMatch: "backups.spec.ts", dependencies: ["ux"] },
-    { name: "totp", testMatch: "totp.spec.ts", dependencies: ["backups"] },
+    // Real GitHub only when a fixture token is provided (make test-e2e-github).
+    ...(process.env.ATLAS_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["backups"] }] : []),
+    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.ATLAS_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["backups"] },
   ],
 });

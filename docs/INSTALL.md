@@ -83,13 +83,15 @@ Restore verifies every checksum and the master key before changing anything. It 
 
 ## GitHub
 
-Organization owners and admins connect GitHub over the API (the web screens arrive with P5-2). Atlas only reads from GitHub.
+Organization owners and admins connect GitHub under **Settings › GitHub**. Atlas only reads from GitHub.
 
 1. Create a fine-grained personal access token limited to the repositories you want, with read-only **Contents**, **Pull requests**, and **Commit statuses** (Metadata is added automatically). A GitHub App installation with the same read permissions also works.
-2. `POST /api/v1/orgs/{org}/git/connections` with `{"name":"GitHub","kind":"pat","token":"…"}`. For GitHub Enterprise Server add `"baseUrl":"https://ghe.example.lan/api/v3"`, and list that host in `ATLAS_GIT_PRIVATE_HOSTS` if it resolves to a private address. Save the `webhookSecret` from the response; it is shown once.
-3. `POST /api/v1/orgs/{org}/git/repositories` with `{"connectionId":"…","fullName":"owner/repo"}`, then `PUT /api/v1/orgs/{org}/projects/{project}/repositories/{repository}`.
+2. Under **GitHub connections**, paste the token and choose **Add connection**. For GitHub Enterprise Server, also enter its API URL (`https://ghe.example.lan/api/v3`), and list that host in `ATLAS_GIT_PRIVATE_HOSTS` if it resolves to a private address. The webhook URL and secret are shown once.
+3. Under **Repositories**, add `owner/repo`, then tick the projects whose issues it should link to.
 
-Atlas polls every 5 minutes, which works on a LAN with no inbound access. Pull requests and commits whose branch, title, body, or message contain an issue key of a mapped project (for example `ENG-12`) link to that issue, with their state and CI status. If GitHub can reach Atlas over HTTPS, add a repository webhook to `https://<your Atlas>` plus the connection's `webhookPath`, content type `application/json`, the saved secret, and the events pull requests, pushes, statuses, and check suites. After a restore, connections are paused until you `PATCH` them with `{"paused": false}`.
+The same steps are available over the API (`/api/v1/orgs/{org}/git/…`, see the OpenAPI contract).
+
+Each issue then shows a **GitHub** section on the web and in the iOS app, with linked pull requests and commits, their state, CI result, and when Atlas last checked; **Refresh** re-reads them now. On the web, contributors can also link a pull request number or commit SHA by hand or unlink it (GitHub is not changed). Atlas polls every 5 minutes, which works on a LAN with no inbound access. Pull requests and commits whose branch, title, body, or message contain an issue key of a mapped project (for example `ENG-12`) link to that issue, with their state and CI status. If GitHub can reach Atlas over HTTPS, add a repository webhook to `https://<your Atlas>` plus the connection's `webhookPath`, content type `application/json`, the saved secret, and the events pull requests, pushes, statuses, and check suites. After a restore, connections are paused until an administrator chooses **Resume** under Settings › GitHub.
 
 ## Exporting an organization
 

@@ -163,6 +163,9 @@ Backups are run by `backup.Scheduler.Tick` (River periodic `atlas_backup_tick`, 
 ### P5-1 checkpoint
 GitHub lives in `internal/git/github` (REST client with the SSRF-guarded `HTTPClient`, PAT and App token sources, webhook verify/normalize) and `internal/tenancy/git.go`/`git_sync.go` (connections, repositories, mappings, links, webhook processing, poller). `tenancy.Service.EnableGit` turns it on; serve enables it whenever a master key is configured. Links are written only through `applyLink`/`upsertLink` (freshness rule, key resolution limited to mapped projects). The webhook route is a plain chi route registered next to `/api/v1/events` and is matched by `isGitWebhook` for the CSRF exemption. P5-2 builds the web/iOS screens on these endpoints and on `issue.git_links_changed` events. See ADR 0032.
 
+### P5-2 checkpoint
+Web: `apps/web/src/admin/GitHub.tsx` (Settings › GitHub) and `apps/web/src/GitLinks.tsx` (issue panel; query key `["issue", id, "git-links"]`, so issue events refresh it). iOS: `Sources/Issues/GitLinksSection.swift` (read-only, always present in the form so its `.task` runs). Real-GitHub client tests are opt-in: `make test-e2e-github` and `make test-ios-github` use the fixture token and repository (defaults `GITHUB_TOKEN_FILE`, `GITHUB_FIXTURE_REPO` in the Makefile); without them the GitHub Playwright project is omitted and `GitHubUITests` skips.
+
 ## 7. Open blockers and operator decisions
 | Item | Blocks | What is needed |
 |---|---|---|

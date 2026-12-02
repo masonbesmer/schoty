@@ -200,3 +200,5 @@ kbd { font: .75rem ui-monospace, SFMono-Regular, Consolas, monospace; border: 1p
 .palette [role="listbox"] { list-style: none; margin: 0; padding: 0; max-height: 22rem; overflow: auto; }
 .palette [role="option"] { padding: .55rem .6rem; border-radius: 6px; cursor: pointer; min-height: 44px; display: flex; gap: .5rem; align-items: center; }
 .palette [role="option"][aria-selected="true"] { background: var(--rail); outline: 2px solid var(--focus); outline-offset: -2px; }
+.panel legend { font-weight: 600; margin-block-end: .5rem; }
+.check-row { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; }

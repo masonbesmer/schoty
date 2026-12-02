@@ -11,7 +11,7 @@ SWIFT_SDK := packages/sdk-swift
 IOS := apps/ios
 
 .PHONY: bootstrap generate generate-go generate-sqlc generate-ts generate-swift generate-editor check-generated lint \
-        test-unit test-integration test-contract test-e2e test-ios test-ios-product build compose-smoke test-restore test-upgrade test-perf test-github-live verify
+        test-unit test-integration test-contract test-e2e test-ios test-ios-product build compose-smoke test-restore test-upgrade test-perf test-github-live test-e2e-github test-ios-github verify
 
 bootstrap:
 	command -v pnpm >/dev/null || npm install -g pnpm@11.10.0
@@ -75,6 +75,14 @@ test-github-live:
 
 test-e2e:
 	./deploy/test-client-auth.sh browser
+
+# The iOS product suite plus GitHub links on the issue screen (real fixture repository).
+test-ios-github:
+	TEST_RUNNER_ATLAS_GITHUB_TOKEN_FILE=$(GITHUB_TOKEN_FILE) TEST_RUNNER_ATLAS_GITHUB_REPO=$(GITHUB_FIXTURE_REPO) ./deploy/test-client-auth.sh ios
+
+# Browser journeys plus the GitHub settings and issue links against the real fixture repository.
+test-e2e-github:
+	ATLAS_E2E_GITHUB_TOKEN_FILE=$(GITHUB_TOKEN_FILE) ATLAS_E2E_GITHUB_REPO=$(GITHUB_FIXTURE_REPO) ./deploy/test-client-auth.sh browser
 
 test-ios-product:
 	./deploy/test-client-auth.sh ios
