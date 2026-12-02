@@ -3,6 +3,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 
@@ -17,10 +18,17 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version: "26.13.1", cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      - run: make generate-go generate-ts
-      - run: git diff --exit-code -- apps/server/internal/api packages/sdk-typescript/src
+      - run: mkdir -p .build
+      - run: make generate-go generate-sqlc generate-ts
+      - run: git diff --exit-code -- apps/server/internal/api apps/server/internal/db/sqlcdb packages/sdk-typescript/src
       - run: make lint test-unit build
       - run: cd apps/server && go test ./internal/api/...
+      # Real PostgreSQL (and the S3 test gateway) in Docker on the runner.
+      - run: make test-integration
+      # Builds the image natively on this amd64 runner and runs the two-service install.
+      - run: make compose-smoke
+      - run: make test-restore
+      - run: make scan
 
   apple:
     runs-on: macos-26
