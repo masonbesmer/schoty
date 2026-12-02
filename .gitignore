@@ -14,6 +14,10 @@ playwright-report/
 Package.resolved.bak
 Config/Signing.local.xcconfig
 .build/
+# Built web app embedded by the server; the placeholder keeps `go:embed all:dist` valid in
+# a clean clone. The directory must be re-included first: Git cannot re-include a file
+# inside a directory that an earlier rule (dist/) excluded.
+!apps/server/internal/web/dist/
 apps/server/internal/web/dist/*
 !apps/server/internal/web/dist/.gitkeep
 secrets/
