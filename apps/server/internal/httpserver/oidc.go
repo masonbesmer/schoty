@@ -63,7 +63,13 @@ func (h *handlers) OidcCallback(ctx context.Context, req api.OidcCallbackRequest
 		return nil, err
 	}
 	next := res.Next
-	if res.Session == nil { // linked
+	if res.Session == nil { // linked: tell the (same-site) page so it can confirm
+		if u, err := url.Parse(next); err == nil {
+			v := u.Query()
+			v.Set("sso", "linked")
+			u.RawQuery = v.Encode()
+			next = u.String()
+		}
 		return redirect(&next)
 	}
 	cookie := h.Sec.sessionCookie(res.Session.Secret, res.Session.ExpiresAt)

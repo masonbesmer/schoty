@@ -4,12 +4,12 @@ Phase 4 is complete: G4 (native iOS) passed on the physical iPhone Duo (see "G4 
 
 | Gate | State | Evidence |
 |---|---|---|
-| G0 compatibility | Blocked (partial pass) | Only OIDC (item 2) remains; GitHub (item 6) passed live on 2026-12-02. See "Gate G0 evaluation" |
+| G0 compatibility | Passed | All seven proofs have evidence. OIDC passed against a real Authentik (2026-12-02, `make test-oidc`); GitHub passed live polling (P5-1). Real webhook delivery remains an M13 item. See "Gate G0 evaluation" and "G5 review". |
 | G1 infrastructure and identity | Passed | Fresh setup, invitation, isolation, generated API, and LAN-only operation verified. Physical Duo password and passkey sign-in passed. See `docs/evidence/g1/`. |
 | G2 issue domain | Passed locally | PostgreSQL integration covers the issue lifecycle, typed fields, hierarchy, workflows, collaboration, and authorized search, listing, and saved views across private projects. |
 | G3 web | Passed locally | Browser journeys on a real database cover create, move, edit, search, and restore; administration with a custom workflow configured without SQL reaching the board; two browsers converging in real time with revocation; and zero axe WCAG 2.2 AA violations on core screens in both themes. Open: manual screen-reader pass and visual regression baselines (ADR 0024). |
 | G4 native iOS | Passed | Mac build and simulator tests pass (iPhone Duo iOS 27.2: 36 passed, 0 failed). On the physical Duo (iOS 27.3) the operator created, edited, described, commented on, moved on a board, and searched an issue; the server records confirm each change. Fold tour, outer-display landscape, large Dynamic Type, and VoiceOver board moves passed on hardware. Open, not G4 blockers: an iOS 26 runtime run (iOS 27.0 stood in, M14) and iPhone Mirroring/resizing (M15). See "G4 device session". |
-| G5 MVP | Not started | P5-3 restore drill (M16) and P5-4 upgrade test, multi-arch build, and reference perf on an Apple M4 under a 2 vCPU/1 GB cap (M20 targets met) pass locally. AMD64/Pi hardware, P5-1/P5-2 live GitHub, and OIDC remain. |
+| G5 MVP | Not passed (review 2026-12-02) | `make verify` passes; 12 of 20 release checks pass, 8 partial with named blockers. See "G5 review". |
 
 For every task add: ID, date, agent, commit, commands + exit codes, tests, ADR changes, blockers, next task. Keep secrets and identifying device information out of this file.
 
@@ -491,3 +491,42 @@ Commands: `ATLAS_AUTH_PORT=18082 make test-ios-product` exited 0 after all three
   - `make test-ios-github` → exit 0 on the iPhone Duo simulator (iOS 27.2): 40 tests, 37 passed, 3 skipped (manual LAN/posture tests), 0 failed. `GitHubUITests.testIssueShowsAndRefreshesLinkedPullRequest` sets up the connection over the API, then in the app opens START-1, finds PR #1 with its title and repository, taps Refresh, and sees "CI passed".
 - Also exit 0: `make check-generated lint test-unit`, `make test-e2e` (14 passed without the GitHub project).
 - Not covered: physical Duo run of the new section (simulator only), VoiceOver pass of the new screens, iOS manual linking (web only by design). Phase 5 tasks are now all implemented; next is the G5 review (see the open items in P5-1, P5-3, and P5-4 and the blockers in HANDOFF).
+
+
+### G5 review — MVP release (2026-12-02, Claude Code)
+
+Gate G5: G1–G4 and all Phase 5 acceptance pass, negative security suite and independent review complete, `make verify` succeeds, clean-clone install documented, actual Duo evidence, no secret leakage. Missing signing, GitHub credentials, or ARM64 hardware are blockers, not passes.
+
+**Verdict: not passed.** Everything that can run on this Mac passes; what remains needs hardware, an external endpoint, an operator's hands, or an independent reviewer.
+
+New evidence in this review:
+- **OIDC (M02, G0 item 2).** `make test-oidc` (`deploy/oidc-test.sh`, `deploy/oidc/`) → exit 0, twice. A disposable Authentik 2026.8.5 (digest-pinned; newer patches were under two weeks old) behind a pinned nginx 1.29.3 with a throwaway CA for `authentik.localhost`; Atlas trusts only that CA (`SSL_CERT_FILE`), Chromium accepts only that key (SPKI pin). Browser: SSO before linking is refused with `sso_not_linked` and no account is created; the owner links from Account after re-entering the password; after sign-out, "Continue with Authentik" signs in; a new browser signs in through Authentik's username and password steps. Server records: one `oidc_identities` row, `auth.oidc_linked` once, `auth.oidc_not_linked` audited, one user. Fixed: the account page now confirms a link (`?sso=linked`). Authentik 2026.8 needs `grant_types: [authorization_code]` on the provider (documented in INSTALL).
+- **Dependency scan (M19).** New `make scan`: `go tool govulncheck ./...` (pinned v1.9.0) → no vulnerabilities; `pnpm audit --prod` → none. Full `pnpm audit` → 1 critical in build tooling only: `cross-spawn` 7.0.x under eslint (GHSA-ghv9-86vm-4v8m, Windows batch-file injection). The fix (7.1.0) was released 2026-11-28, under the two-week pinning rule; take it after 2026-12-12. Not shipped in the image or app.
+- **Credentials.** `git log -p --all` and the working tree searched for GitHub tokens, private keys, AWS keys, Slack and API keys → none. The fixture token lives outside the repository.
+- **`make verify`** → exit 0 on this tree: check-generated, lint, unit, contract, integration (15 packages, 129 passed, 0 skipped), browser E2E (14 passed), iOS simulator suite, build.
+- **CI.** Never ran: `masonbesmer/atlas` (private) has an active workflow and Actions enabled, yet 0 runs after four pushes to `main`. Operator check needed on github.com (Actions billing or private-repo policy).
+
+| Check | Result | Evidence / what is missing |
+|---|---|---|
+| M01 Fresh install | Pass | `make compose-smoke`; G1 loopback-only outbound check |
+| M02 Identity | Pass | P1-2, G1 device passkey, `make test-oidc` |
+| M03 Orgs/projects | Pass | P1-3 integration |
+| M04 Isolation | Pass | Integration suites incl. search, events, exports, GitHub keys; consolidated adversarial suite still part of the independent review |
+| M05 Issue lifecycle | Pass | P2-1, P3-2, G4 device session |
+| M06 Concurrency | Pass | P0-7, P2-x races, quota race test |
+| M07 Custom fields | Pass | P2-2, P3-3 |
+| M08 Workflow | Pass | P2-4, `admin.spec.ts` |
+| M09 Board | Pass | P3-1, P3-2, P4-2 |
+| M10 List/search | Pass | P2-6, P3-2 |
+| M11 Collaboration | Pass | P2-5, P4-3 web↔iOS round trip |
+| M12 Live updates | Pass | P3-4, P4-4, perf event latency |
+| M13 GitHub | Partial | Live polling, links, refresh in both clients pass. **Missing:** real webhook delivery from github.com (needs a public HTTPS endpoint or tunnel) and a registered GitHub App |
+| M14 Native project | Partial | Regeneration, builds, tests, multi-server pass. **Missing:** iOS 26 runtime (27.0 stood in; download needs approval) |
+| M15 Duo | Partial | Fold tour, rotation, Dynamic Type, VoiceOver board moves on hardware (G4). **Missing:** iPhone Mirroring/resizing |
+| M16 Backups | Pass | P5-3 drill, P5-4 admin and upgrade restore |
+| M17 Hosting | Partial | arm64 run, multi-arch build, trusted LAN HTTPS, upgrade test pass. **Missing:** AMD64 (and Pi-class) hardware run |
+| M18 UX | Partial | axe on all main screens both themes, keyboard, 200% text. **Missing:** manual VoiceOver/NVDA pass on web, visual regression baselines (ADR 0024) |
+| M19 Security | Partial | Scan, credentials, CSRF/XSS/SSRF/replay/traversal tests, TLS refusal. **Missing:** independent security review; webhook rate limit (docs/09); dev-only cross-spawn fix after 2026-12-12 |
+| M20 Performance | Pass (recorded host) | P5-4: Apple M4 under 2 vCPU/1 GB, all p95 targets met, 221 MiB peak. Pi-class not measured |
+
+Next, in order of what unblocks most: (1) operator checks why Actions does not run (an Ubuntu runner also gives the AMD64 evidence); (2) an independent security review of auth, tenancy, GitHub webhook/SSRF, backup/restore, and export; (3) webhook rate limit; (4) operator sessions for VoiceOver on web, iPhone Mirroring, and the iOS 26 runtime download; (5) a public HTTPS endpoint (or tunnel) to receive a real GitHub webhook.

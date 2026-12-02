@@ -11,7 +11,7 @@ SWIFT_SDK := packages/sdk-swift
 IOS := apps/ios
 
 .PHONY: bootstrap generate generate-go generate-sqlc generate-ts generate-swift generate-editor check-generated lint \
-        test-unit test-integration test-contract test-e2e test-ios test-ios-product build compose-smoke test-restore test-upgrade test-perf test-github-live test-e2e-github test-ios-github verify
+        test-unit test-integration test-contract test-e2e test-ios test-ios-product build compose-smoke test-restore test-upgrade test-perf test-github-live test-e2e-github test-ios-github test-oidc scan verify
 
 bootstrap:
 	command -v pnpm >/dev/null || npm install -g pnpm@11.10.0
@@ -113,6 +113,18 @@ test-restore:
 # 10 users / 10 projects / 10k issues under a 2 vCPU, 1 GB limit (M20). Report in .build/perf-report.json.
 test-perf:
 	./deploy/perf.sh
+
+# Dependency scan (M19): Go call graph against the Go vulnerability database, shipped
+# (production) npm dependencies against the npm advisory database, then a report of all
+# npm dependencies including build tooling.
+scan:
+	cd $(SERVER) && go tool govulncheck ./...
+	pnpm audit --prod
+	pnpm audit || echo "dev-only advisories above: see docs/STATUS.md (G5 review)"
+
+# OIDC sign-in against a disposable, pinned Authentik (M02; G0 item 2).
+test-oidc:
+	./deploy/oidc-test.sh
 
 # Previous version (ATLAS_UPGRADE_FROM, default: before the newest migration) -> this tree.
 test-upgrade:

@@ -32,7 +32,8 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
   const [loadError, setLoadError] = useState("");
   const [enrollment, setEnrollment] = useState<string>();
   const [recovery, setRecovery] = useState<string[]>([]);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(() =>
+    new URLSearchParams(location.search).get("sso") === "linked" ? `${instance.oidcProvider ?? "Single sign-on"} is linked. You can now sign in with it.` : "");
   const action = useAction();
   const refresh = async () => { setSecurity(await loadSecurity()); };
   useEffect(() => {

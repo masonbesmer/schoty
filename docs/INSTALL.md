@@ -81,6 +81,16 @@ Restore is offline and only fills an installation that was never set up. It neve
 
 Restore verifies every checksum and the master key before changing anything. It loads the database and attachments in one step that rolls back on any error, then applies newer migrations if this version is newer. Everyone must sign in again (`--keep-sessions` keeps sessions). Restore refuses to run while the app is connected to the database, when the database has accounts, or when the attachment volume is not empty. `make test-restore` runs this whole procedure on two disposable installations.
 
+## Single sign-on (OIDC)
+
+Atlas can use one OpenID Connect provider, such as Authentik, alongside passwords and passkeys. It never creates accounts or matches them by email: each person signs in to Atlas first and links the provider under **Account › Single sign-on** (this needs their password again). After that, **Continue with <provider>** on the sign-in page works.
+
+1. In the provider, create a confidential OAuth2/OpenID client using the authorization code grant (Authentik 2026.8 and later: allow the `authorization_code` grant type), RS256-signed ID tokens, the scopes `openid`, `profile`, and `email`, and the redirect URI `<ATLAS_BASE_URL>/api/v1/auth/oidc/callback` with exact matching.
+2. Put the client secret in a file and mount it (for example a `compose.override.yaml` `secrets:` entry), then set `ATLAS_OIDC_ISSUER` (the provider's https issuer URL, e.g. `https://auth.example.lan/application/o/atlas/`), `ATLAS_OIDC_CLIENT_ID`, `ATLAS_OIDC_CLIENT_SECRET_FILE`, and optionally `ATLAS_OIDC_DISPLAY_NAME`.
+3. The Atlas container must trust the provider's certificate. For a private CA, mount a bundle containing the public roots plus your CA and set `SSL_CERT_FILE` to it (the variable replaces the image's bundle, and GitHub still needs the public roots).
+
+`make test-oidc` runs this whole setup against a disposable Authentik (deploy/oidc/).
+
 ## GitHub
 
 Organization owners and admins connect GitHub under **Settings › GitHub**. Atlas only reads from GitHub.
