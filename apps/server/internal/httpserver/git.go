@@ -5,6 +5,8 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/netip"
+	"time"
 
 	"atlas/internal/api"
 	"atlas/internal/git/github"
@@ -36,6 +38,8 @@ func (h *handlers) gitProblem(ctx context.Context, err error) (int, api.Problem,
 		return 422, h.prob(ctx, 422, "git_repository_unmapped", "That repository is not mapped to this issue's project."), true
 	case errors.Is(err, tenancy.ErrGitExists):
 		return 409, h.prob(ctx, 409, "git_repository_exists", "That repository was already added."), true
+	case errors.Is(err, tenancy.ErrGitRefreshBusy):
+		return 429, h.prob(ctx, 429, "rate_limited", "Too many refreshes. Try again in a minute."), true
 	case errors.Is(err, tenancy.ErrGitPaused):
 		return 409, h.prob(ctx, 409, "git_connection_paused", "The connection is paused. An administrator can resume it."), true
 	}
@@ -194,28 +198,64 @@ func nonNil[T any](s []T) []T {
 	return s
 }
 
+// Webhook limits: failed verifications per client address (cheap rejection before any
+// database work), and accepted deliveries per connection (bounds the work a leaked secret
+// can cause; polling repairs anything dropped).
+type webhookLimits struct{ failures, accepted *identity.Limiter }
+
+func newWebhookLimits() webhookLimits {
+	return webhookLimits{failures: identity.NewLimiter(30, time.Minute), accepted: identity.NewLimiter(600, time.Minute)}
+}
+
+// limitKey groups IPv6 clients by /64, the smallest block one host usually controls.
+func limitKey(ip netip.Addr) string {
+	if ip.Is6() && !ip.Is4In6() {
+		p, _ := ip.Prefix(64)
+		return p.String()
+	}
+	return ip.Unmap().String()
+}
+
 // gitWebhook receives GitHub deliveries. It is authenticated only by the HMAC
 // signature (never by session), so it is outside the generated client API.
-func gitWebhook(service *tenancy.Service) http.HandlerFunc {
+func gitWebhook(service *tenancy.Service, limits webhookLimits) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		ip := limitKey(metaFrom(r.Context()).IP)
+		if limits.failures.Blocked(ip) {
+			w.Header().Set("Retry-After", "60")
+			problem(w, r, http.StatusTooManyRequests, "rate_limited", "Too many failed deliveries. Try again in a minute.")
+			return
+		}
 		org, err1 := uuid.Parse(chi.URLParam(r, "org"))
 		conn, err2 := uuid.Parse(chi.URLParam(r, "connection"))
 		if err1 != nil || err2 != nil {
+			limits.failures.Allow(ip)
 			problem(w, r, 404, "not_found", "Not found.")
+			return
+		}
+		// Only verified deliveries count against the connection, so unsigned traffic
+		// cannot crowd out GitHub's.
+		if limits.accepted.Blocked(conn.String()) {
+			w.Header().Set("Retry-After", "60")
+			problem(w, r, http.StatusTooManyRequests, "rate_limited", "Too many deliveries for this connection.")
 			return
 		}
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, github.MaxPayloadBytes))
 		if err != nil {
+			limits.failures.Allow(ip)
 			problem(w, r, http.StatusRequestEntityTooLarge, "body_too_large", "The request body is too large.")
 			return
 		}
 		switch err := service.HandleGitWebhook(r.Context(), org, conn, r.Header, body); {
 		case err == nil:
+			limits.accepted.Allow(conn.String())
 			w.WriteHeader(http.StatusAccepted)
 		case errors.Is(err, tenancy.ErrNotFound), errors.Is(err, tenancy.ErrWebhookSignature):
 			// Unknown connection and bad signature look the same to the sender.
+			limits.failures.Allow(ip)
 			problem(w, r, 401, "invalid_signature", "Signature verification failed.")
 		case errors.Is(err, tenancy.ErrWebhookMalformed):
+			limits.failures.Allow(ip)
 			problem(w, r, 400, "bad_request", "Malformed delivery.")
 		default:
 			problem(w, r, 500, "internal", "Internal error.")

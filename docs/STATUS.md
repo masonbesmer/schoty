@@ -526,7 +526,21 @@ New evidence in this review:
 | M16 Backups | Pass | P5-3 drill, P5-4 admin and upgrade restore |
 | M17 Hosting | Partial | arm64 run, multi-arch build, trusted LAN HTTPS, upgrade test pass. **Missing:** AMD64 (and Pi-class) hardware run |
 | M18 UX | Partial | axe on all main screens both themes, keyboard, 200% text. **Missing:** manual VoiceOver/NVDA pass on web, visual regression baselines (ADR 0024) |
-| M19 Security | Partial | Scan, credentials, CSRF/XSS/SSRF/replay/traversal tests, TLS refusal. **Missing:** independent security review; webhook rate limit (docs/09); dev-only cross-spawn fix after 2026-12-12 |
+| M19 Security | Partial | Scan, credentials, CSRF/XSS/SSRF/replay/traversal tests, TLS refusal, independent review (ADR 0033: 0 critical/high; all medium findings fixed), webhook rate limit. **Missing:** dev-only cross-spawn fix after 2026-12-12; deferred low findings (presence after move, existence oracles) |
 | M20 Performance | Pass (recorded host) | P5-4: Apple M4 under 2 vCPU/1 GB, all p95 targets met, 221 MiB peak. Pi-class not measured |
 
 Next, in order of what unblocks most: (1) operator checks why Actions does not run (an Ubuntu runner also gives the AMD64 evidence); (2) an independent security review of auth, tenancy, GitHub webhook/SSRF, backup/restore, and export; (3) webhook rate limit; (4) operator sessions for VoiceOver on web, iPhone Mirroring, and the iOS 26 runtime download; (5) a public HTTPS endpoint (or tunnel) to receive a real GitHub webhook.
+
+
+### Security review — independent G5 review and fixes (2026-12-02, Claude Code)
+
+- Four independent read-only reviewers (identity and sessions; tenancy and authorization; integrations, files, and backups; web and iOS clients), each given only code, spec, and a threat model. **No critical or high findings.** 7 medium and 18 low/informational in total. All mediums and most lows are fixed with regression tests; the rest are recorded with reasons in ADR 0033.
+- Fixed:
+  - **Identity:** one SSO link per account (migration 00017), with view and unlink via `GET/DELETE /me/sso` (recent auth). A password reset removes the SSO link, other reset links, and pending native codes. Admin reset and instance invites need recent auth. MFA is capped at 30 guesses per hour. Every `X-Forwarded-For` line is read.
+  - **GitHub:** at most 50 issue keys per object. The webhook quota counts only verified deliveries, and failures are keyed by IPv6 /64. CI status moves only forward (`ci_updated_at`). Link and repository URLs must be https on the connection's web host. Admin-facing poll errors are generic. NAT64, 6to4, Teredo, and benchmarking ranges are refused. Credential probes are never cached. Manual refresh is limited to 10 per minute per user.
+  - **Tenancy:** guests without grants see no org labels or org label events.
+  - **Backup:** archive manifests carry an HMAC under the master key. Older archives need `--allow-unauthenticated-archive`.
+  - **Clients:** native sign-in approval needs a recent sign-in, and the consent page has a warning and a password step. The app no longer registers `atlas://`. iOS opens only https GitHub links, and the iOS editor no longer loads remote images.
+- One existing test encoded the old behavior: `TestNativeCodeFlow` expected a stale browser session to approve a native sign-in. Now it asserts the refusal and approval after re-authentication.
+- Commands, all exit 0 on the final tree: `make verify` (integration: 136 passed, 0 skipped; browser: 14 passed; iOS suite; build), `make test-ios-github` (iOS product suite incl. GitHub), `make test-e2e-github`, `make test-oidc`, `make test-upgrade` (old archive restored with the new flag).
+- Deferred (ADR 0033): presence re-authorization on move/trash (≤60 s exposure of viewer names), existence oracles from cycle checks, board column drops, project key uniqueness, and replay after a move; a claimed https redirect for native sign-in (needs a public domain).

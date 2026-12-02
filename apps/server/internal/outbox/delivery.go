@@ -278,7 +278,8 @@ func canDeliver(ctx context.Context, q *sqlcdb.Queries, org, user uuid.UUID, cur
 			return false, err
 		}
 		if label.ProjectID == nil {
-			return current.CanRead(), nil
+			// Guests list org labels only through readable projects (search rule).
+			return current.CanRead() && current.Role != access.Guest, nil
 		}
 		policy, err := deliveryProject(ctx, q, org, user, *label.ProjectID, current)
 		return policy.CanRead(), err

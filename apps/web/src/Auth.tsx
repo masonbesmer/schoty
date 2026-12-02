@@ -34,6 +34,7 @@ const ssoErrors: Record<string, string> = {
   sso_failed: "Single sign-on could not be verified.",
   sso_not_linked: "Sign in to Atlas first, then link your single sign-on account in Account settings.",
   sso_linked_elsewhere: "This single sign-on account is already linked.",
+  sso_account_has_link: "Your account already has a single sign-on link. Unlink it in Account settings first.",
   recent_auth_required: "Confirm your password before linking single sign-on.",
   sign_in_required: "Sign in to Atlas to continue.",
 };
@@ -171,28 +172,45 @@ export function Reset() {
 
 export function Consent({ user }: { user: Me }) {
   const action = useAction();
+  const [needPassword, setNeedPassword] = useState(false);
   const state = query.get("state") ?? "";
   const challenge = query.get("code_challenge") ?? "";
   const valid = query.get("client_id") === "atlas-ios" && query.get("redirect_uri") === "atlas://auth/callback" &&
     query.get("code_challenge_method") === "S256" && /^[A-Za-z0-9_-]{43}$/u.test(challenge) &&
     /^[A-Za-z0-9_-]{16,128}$/u.test(state);
+  async function approve() {
+    const res = await api.POST("/auth/authorize", { body: {
+      clientId: "atlas-ios", redirectUri: "atlas://auth/callback", codeChallenge: challenge, codeChallengeMethod: "S256", state,
+    } });
+    if (res.error?.code === "recent_auth_required") { setNeedPassword(true); return; }
+    const result = data(res);
+    const target = new URL(result.redirectTo);
+    if (target.protocol !== "atlas:" || target.host !== "auth" || target.pathname !== "/callback" ||
+        target.searchParams.get("state") !== state || !target.searchParams.get("code")) throw new Error("Invalid callback.");
+    location.replace(target.href);
+  }
   return <AuthFrame title="Connect Atlas for iOS">
     {valid ? <>
       <p>Allow Atlas for iOS on this device to sign in as <strong>{user.displayName}</strong> ({user.email})?</p>
+      <p className="muted">Only allow this if you just started signing in from Atlas for iOS. If you followed a link to get here, choose Cancel: another app could be asking for your account.</p>
       <Alert>{action.error}</Alert>
-      <div className="actions">
-        <button disabled={action.busy} onClick={() => void action.run(async () => {
-          const result = data(await api.POST("/auth/authorize", { body: {
-            clientId: "atlas-ios", redirectUri: "atlas://auth/callback", codeChallenge: challenge, codeChallengeMethod: "S256", state,
-          } }));
-          const target = new URL(result.redirectTo);
-          if (target.protocol !== "atlas:" || target.host !== "auth" || target.pathname !== "/callback" ||
-              target.searchParams.get("state") !== state || !target.searchParams.get("code")) throw new Error("Invalid callback.");
-          location.replace(target.href);
-        })}>Allow sign-in</button>
+      {needPassword ? <form onSubmit={(event) => {
+        event.preventDefault();
+        const fields = new FormData(event.currentTarget);
+        void action.run(async () => {
+          check(await api.POST("/auth/reauthenticate", { body: { password: val(fields, "password") } }));
+          await approve();
+        });
+      }}>
+        <fieldset disabled={action.busy}>
+          <label className="field"><span>Password to allow this sign-in</span><input name="password" type="password" required autoComplete="current-password" data-autofocus /></label>
+          <button type="submit">Confirm and allow</button>
+        </fieldset>
+      </form> : <div className="actions">
+        <button disabled={action.busy} onClick={() => void action.run(approve)}>Allow sign-in</button>
         <button className="secondary" disabled={action.busy}
           onClick={() => { location.replace("atlas://auth/callback?" + new URLSearchParams({ error: "access_denied", state }).toString()); }}>Cancel</button>
-      </div>
+      </div>}
       <button className="quiet" disabled={action.busy} onClick={() => void action.run(async () => {
         check(await api.POST("/auth/logout"));
         location.replace(loginPath(location.pathname + location.search));

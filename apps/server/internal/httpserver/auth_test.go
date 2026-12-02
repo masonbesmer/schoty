@@ -26,3 +26,15 @@ func TestClientIPHonorsOnlyTrustedProxies(t *testing.T) {
 		}
 	}
 }
+
+// A proxy that adds its own header line must not let the client's line decide the address.
+func TestClientIPReadsEveryForwardedForLine(t *testing.T) {
+	sec := Security{TrustedProxies: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}}
+	r := httptest.NewRequest("GET", "/", nil)
+	r.RemoteAddr = "10.0.0.2:1234"
+	r.Header.Add("X-Forwarded-For", "6.6.6.6") // supplied by the client
+	r.Header.Add("X-Forwarded-For", "1.2.3.4") // appended by the proxy
+	if got := sec.clientIP(r).String(); got != "1.2.3.4" {
+		t.Fatalf("got %s, want the proxy-observed 1.2.3.4", got)
+	}
+}

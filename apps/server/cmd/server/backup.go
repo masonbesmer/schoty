@@ -24,7 +24,7 @@ const backupUsage = `usage:
   atlas admin backup create [--output FILE] [--no-encrypt]
   atlas admin backup list
   atlas admin backup verify  (--input FILE | --from-target NAME) [--identity FILE]
-  atlas admin backup restore (--input FILE | --from-target NAME) [--identity FILE] [--keep-sessions]
+  atlas admin backup restore (--input FILE | --from-target NAME) [--identity FILE] [--keep-sessions] [--allow-unauthenticated-archive]
 Without --output, create publishes to ATLAS_BACKUP_TARGET and applies retention.
 Restore runs offline into an installation that was never set up; see docs/INSTALL.md.`
 
@@ -103,6 +103,7 @@ func backupCommand(ctx context.Context, cfg *config.Config, log *slog.Logger, ar
 	fromTarget := fs.String("from-target", "", "archive name in ATLAS_BACKUP_TARGET")
 	identity := fs.String("identity", "", "age identity file for an encrypted archive")
 	keepSessions := fs.Bool("keep-sessions", false, "keep restored sign-in sessions (default: everyone signs in again)")
+	allowUnauth := fs.Bool("allow-unauthenticated-archive", false, "accept an archive made before manifest authentication (2026-12-02)")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
@@ -188,7 +189,7 @@ func backupCommand(ctx context.Context, cfg *config.Config, log *slog.Logger, ar
 		}
 		defer owner.Close()
 		m, err := backup.Restore(ctx, open, backup.Target{Owner: owner, AppRole: cfg.DB.AppUser, AttachmentRoot: cfg.AttachmentRoot,
-			MasterKey: cfg.MasterKey, Identities: ids, KeepSessions: *keepSessions})
+			MasterKey: cfg.MasterKey, Identities: ids, KeepSessions: *keepSessions, AllowUnauthenticated: *allowUnauth})
 		if err != nil {
 			return err
 		}

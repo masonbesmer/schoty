@@ -159,6 +159,36 @@ func (q *Queries) DeleteTOTP(ctx context.Context, userID uuid.UUID) error {
 	return err
 }
 
+const deleteUserAuthCodes = `-- name: DeleteUserAuthCodes :exec
+DELETE FROM auth_codes WHERE user_id = $1
+`
+
+func (q *Queries) DeleteUserAuthCodes(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteUserAuthCodes, userID)
+	return err
+}
+
+const deleteUserOIDCIdentities = `-- name: DeleteUserOIDCIdentities :execrows
+DELETE FROM oidc_identities WHERE user_id = $1
+`
+
+func (q *Queries) DeleteUserOIDCIdentities(ctx context.Context, userID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteUserOIDCIdentities, userID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteUserPasswordResets = `-- name: DeleteUserPasswordResets :exec
+DELETE FROM password_resets WHERE user_id = $1
+`
+
+func (q *Queries) DeleteUserPasswordResets(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteUserPasswordResets, userID)
+	return err
+}
+
 const extendNativeSession = `-- name: ExtendNativeSession :exec
 UPDATE sessions SET last_seen_at = now(), idle_expires_at = LEAST($1::timestamptz, absolute_expires_at) WHERE id = $2
 `
@@ -393,6 +423,22 @@ func (q *Queries) GetUserByWebAuthnHandle(ctx context.Context, webauthnHandle []
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
+	return i, err
+}
+
+const getUserOIDCIdentity = `-- name: GetUserOIDCIdentity :one
+SELECT issuer, created_at FROM oidc_identities WHERE user_id = $1
+`
+
+type GetUserOIDCIdentityRow struct {
+	Issuer    string
+	CreatedAt time.Time
+}
+
+func (q *Queries) GetUserOIDCIdentity(ctx context.Context, userID uuid.UUID) (GetUserOIDCIdentityRow, error) {
+	row := q.db.QueryRow(ctx, getUserOIDCIdentity, userID)
+	var i GetUserOIDCIdentityRow
+	err := row.Scan(&i.Issuer, &i.CreatedAt)
 	return i, err
 }
 

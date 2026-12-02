@@ -3,6 +3,11 @@
 package httpserver_test
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -187,5 +192,65 @@ func TestRestoreClosesActiveBackupRuns(t *testing.T) {
 	var paused bool
 	if err := target.QueryRow(t.Context(), `SELECT paused FROM git_connections`).Scan(&paused); err != nil || !paused {
 		t.Fatalf("restored GitHub connection must be paused: %v %v", paused, err)
+	}
+}
+
+// rewriteManifest edits the manifest of an unencrypted archive and re-packs it.
+func rewriteManifest(t *testing.T, archive []byte, edit func(map[string]any)) []byte {
+	t.Helper()
+	zr, err := gzip.NewReader(bytes.NewReader(archive))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := tar.NewReader(zr)
+	var out bytes.Buffer
+	zw := gzip.NewWriter(&out)
+	tw := tar.NewWriter(zw)
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			break
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(tr)
+		if hdr.Name == "manifest.json" {
+			var m map[string]any
+			_ = json.Unmarshal(body, &m)
+			edit(m)
+			body, _ = json.Marshal(m)
+			hdr.Size = int64(len(body))
+		}
+		_ = tw.WriteHeader(hdr)
+		_, _ = tw.Write(body)
+	}
+	_ = tw.Close()
+	_ = zw.Close()
+	return out.Bytes()
+}
+
+// The manifest is authenticated with the master key: a modified manifest is rejected,
+// and an archive without the MAC restores only when explicitly allowed.
+func TestRestoreChecksManifestAuthentication(t *testing.T) {
+	f := seedBackupFixture(t)
+	archive, _ := createArchive(t, f.source())
+	restore := func(b []byte, allow bool) error {
+		_, err := backup.Restore(t.Context(), opener(b), backup.Target{Owner: dbtest.Empty(t), AppRole: "atlas_app",
+			AttachmentRoot: filepath.Join(t.TempDir(), "attachments"), MasterKey: f.masterKey, AllowUnauthenticated: allow})
+		return err
+	}
+	forged := rewriteManifest(t, archive, func(m map[string]any) { m["app_version"] = "forged" })
+	if err := restore(forged, true); !errors.Is(err, backup.ErrCorrupt) {
+		t.Fatalf("modified manifest: %v", err)
+	}
+	stripped := rewriteManifest(t, archive, func(m map[string]any) { delete(m, "manifest_mac") })
+	if err := restore(stripped, false); !errors.Is(err, backup.ErrUnauthenticated) {
+		t.Fatalf("unauthenticated archive without the flag: %v", err)
+	}
+	if err := restore(stripped, true); err != nil {
+		t.Fatalf("unauthenticated archive with the flag: %v", err)
+	}
+	if err := restore(archive, false); err != nil {
+		t.Fatalf("authenticated archive: %v", err)
 	}
 }

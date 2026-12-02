@@ -1,6 +1,8 @@
 package backup
 
 import (
+	"crypto/hmac"
+
 	"bytes"
 	"context"
 	"fmt"
@@ -51,6 +53,9 @@ type Target struct {
 	MasterKey      []byte
 	Identities     []age.Identity
 	KeepSessions   bool // default: sign everyone out and drop outstanding auth codes
+	// AllowUnauthenticated accepts an archive without manifest_mac (written before the
+	// 2026-12-02 security review). Only for archives the operator knows are genuine.
+	AllowUnauthenticated bool
 }
 
 // Restore verifies the archive, recreates its schema version, loads every table and
@@ -66,6 +71,12 @@ func Restore(ctx context.Context, open Opener, t Target) (*Manifest, error) {
 	}
 	if masterKeyCheck(t.MasterKey) != m.MasterKeyCheck {
 		return nil, ErrMasterKey
+	}
+	switch {
+	case m.ManifestMAC == "" && !t.AllowUnauthenticated:
+		return nil, ErrUnauthenticated
+	case m.ManifestMAC != "" && !hmac.Equal([]byte(m.ManifestMAC), []byte(manifestMAC(t.MasterKey, *m))):
+		return nil, fmt.Errorf("%w: manifest authentication failed", ErrCorrupt)
 	}
 	if err := checkTargetDB(ctx, t.Owner, t.AppRole, m); err != nil {
 		return nil, err

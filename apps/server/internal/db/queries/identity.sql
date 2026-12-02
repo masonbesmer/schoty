@@ -60,6 +60,12 @@ UPDATE sessions SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND revoke
 -- name: RevokeAllUserSessions :exec
 UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL;
 
+-- name: DeleteUserPasswordResets :exec
+DELETE FROM password_resets WHERE user_id = $1;
+
+-- name: DeleteUserAuthCodes :exec
+DELETE FROM auth_codes WHERE user_id = $1;
+
 -- name: ListUserSessions :many
 SELECT id, kind, auth_method, client_label, created_at, last_seen_at, absolute_expires_at
 FROM sessions WHERE user_id = $1 AND revoked_at IS NULL AND absolute_expires_at > now() AND idle_expires_at > now()
@@ -178,6 +184,12 @@ DELETE FROM native_access_tokens WHERE expires_at <= now();
 
 -- name: GetOIDCIdentity :one
 SELECT i.user_id, u.status FROM oidc_identities i JOIN users u ON u.id = i.user_id WHERE i.issuer = $1 AND i.subject = $2;
+
+-- name: GetUserOIDCIdentity :one
+SELECT issuer, created_at FROM oidc_identities WHERE user_id = $1;
+
+-- name: DeleteUserOIDCIdentities :execrows
+DELETE FROM oidc_identities WHERE user_id = $1;
 
 -- name: InsertOIDCIdentity :exec
 INSERT INTO oidc_identities (issuer, subject, user_id) VALUES ($1, $2, $3);

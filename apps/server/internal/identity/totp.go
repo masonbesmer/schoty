@@ -238,7 +238,7 @@ func (s *Service) VerifySecondFactor(ctx context.Context, m Meta, p Principal, t
 	if !p.MFAPending {
 		return SessionResult{}, ErrNotMFAPending
 	}
-	if !s.mfaLimiter.Allow(p.UserID.String()) {
+	if !s.mfaLimiter.Allow(p.UserID.String()) || !s.mfaHourly.Allow(p.UserID.String()) {
 		_ = s.audit(ctx, s.q, m, &p.UserID, "mfa.rate_limited", "", "", nil)
 		return SessionResult{}, ErrRateLimited
 	}

@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 )
@@ -91,13 +90,21 @@ type Link struct {
 
 var issueKey = regexp.MustCompile(`\b[A-Z][A-Z0-9]{1,9}-[1-9][0-9]{0,15}\b`)
 
-// IssueKeys returns unique issue-key candidates in order of appearance.
+// MaxIssueKeys bounds keys taken from one object; each costs a database lookup.
+const MaxIssueKeys = 50
+
+// IssueKeys returns up to MaxIssueKeys unique issue-key candidates in order of appearance.
 func IssueKeys(texts ...string) []string {
 	var keys []string
+	seen := map[string]bool{}
 	for _, t := range texts {
 		for _, k := range issueKey.FindAllString(t, -1) {
-			if !slices.Contains(keys, k) {
-				keys = append(keys, k)
+			if seen[k] {
+				continue
+			}
+			seen[k] = true
+			if keys = append(keys, k); len(keys) == MaxIssueKeys {
+				return keys
 			}
 		}
 	}
@@ -177,16 +184,17 @@ func Normalize(d Delivery) ([]Link, error) {
 		var p struct {
 			Repository repo `json:"repository"`
 			CheckSuite struct {
-				HeadSHA      string  `json:"head_sha"`
-				HeadBranch   *string `json:"head_branch"`
-				Status       string  `json:"status"`
-				Conclusion   *string `json:"conclusion"`
+				HeadSHA      string    `json:"head_sha"`
+				HeadBranch   *string   `json:"head_branch"`
+				UpdatedAt    time.Time `json:"updated_at"`
+				Status       string    `json:"status"`
+				Conclusion   *string   `json:"conclusion"`
 				PullRequests []struct {
 					Number int64 `json:"number"`
 				} `json:"pull_requests"`
 			} `json:"check_suite"`
 		}
-		if err := json.Unmarshal(d.Body, &p); err != nil || p.Repository.ID == 0 || p.CheckSuite.HeadSHA == "" {
+		if err := json.Unmarshal(d.Body, &p); err != nil || p.Repository.ID == 0 || p.CheckSuite.HeadSHA == "" || p.CheckSuite.UpdatedAt.IsZero() {
 			return nil, ErrMalformed
 		}
 		cs := p.CheckSuite
@@ -202,18 +210,19 @@ func Normalize(d Delivery) ([]Link, error) {
 		if cs.HeadBranch != nil {
 			branch = *cs.HeadBranch
 		}
-		return []Link{{Kind: "check_suite", RepoID: p.Repository.ID, RemoteID: cs.HeadSHA, HeadSHA: cs.HeadSHA, CIStatus: status, PRNumbers: prs, IssueKeys: IssueKeys(branch)}}, nil
+		return []Link{{Kind: "check_suite", RepoID: p.Repository.ID, RemoteID: cs.HeadSHA, HeadSHA: cs.HeadSHA, CIStatus: status, PRNumbers: prs, IssueKeys: IssueKeys(branch), UpdatedAt: cs.UpdatedAt}}, nil
 	case "status":
 		var p struct {
-			Repository repo   `json:"repository"`
-			SHA        string `json:"sha"`
-			State      string `json:"state"`
+			Repository repo      `json:"repository"`
+			SHA        string    `json:"sha"`
+			State      string    `json:"state"`
+			UpdatedAt  time.Time `json:"updated_at"`
 		}
-		if err := json.Unmarshal(d.Body, &p); err != nil || p.Repository.ID == 0 || p.SHA == "" {
+		if err := json.Unmarshal(d.Body, &p); err != nil || p.Repository.ID == 0 || p.SHA == "" || p.UpdatedAt.IsZero() {
 			return nil, ErrMalformed
 		}
-		// One context's state only; the processor refreshes the combined status.
-		return []Link{{Kind: "status", RepoID: p.Repository.ID, RemoteID: p.SHA, HeadSHA: p.SHA, CIStatus: CombineCI(p.State)}}, nil
+		// One context's state only; polling refreshes the combined status.
+		return []Link{{Kind: "status", RepoID: p.Repository.ID, RemoteID: p.SHA, HeadSHA: p.SHA, CIStatus: CombineCI(p.State), UpdatedAt: p.UpdatedAt}}, nil
 	case "ping":
 		return nil, nil
 	default:

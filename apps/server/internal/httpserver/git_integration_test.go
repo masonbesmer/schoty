@@ -33,11 +33,12 @@ type fakeGitHub struct {
 	calls       map[string]int
 	rateLimited bool
 	sawETag     bool
+	web         string // the server's own https origin, like GitHub Enterprise Server
 }
 
 func (f *fakeGitHub) pull(n int, title, ref, sha string, updated time.Time) map[string]any {
 	return map[string]any{"number": n, "state": "open", "draft": false, "merged_at": nil, "title": title, "body": "",
-		"html_url": fmt.Sprintf("https://github.com/acme/widgets/pull/%d", n), "updated_at": updated, "head": map[string]any{"ref": ref, "sha": sha}}
+		"html_url": fmt.Sprintf("%s/acme/widgets/pull/%d", f.web, n), "updated_at": updated, "head": map[string]any{"ref": ref, "sha": sha}}
 }
 
 func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -59,7 +60,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case p == "/rate_limit":
 		write(map[string]any{})
 	case p == "/repos/acme/widgets":
-		write(map[string]any{"id": 42, "full_name": "acme/widgets", "html_url": "https://github.com/acme/widgets"})
+		write(map[string]any{"id": 42, "full_name": "acme/widgets", "html_url": f.web + "/acme/widgets"})
 	case p == "/repositories/42/pulls":
 		etag := fmt.Sprintf(`"pulls-%d"`, len(f.pulls))
 		if r.Header.Get("If-None-Match") == etag {
@@ -78,7 +79,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.WriteHeader(404)
 	case p == "/repositories/42/commits":
-		write([]any{map[string]any{"sha": otherSHA, "html_url": "https://github.com/acme/widgets/commit/" + otherSHA,
+		write([]any{map[string]any{"sha": otherSHA, "html_url": f.web + "/acme/widgets/commit/" + otherSHA,
 			"commit": map[string]any{"message": "ENG-2 polish\n\nbody", "committer": map[string]any{"date": time.Now().UTC()}}}})
 	case strings.HasSuffix(p, "/status"):
 		sha := strings.Split(p, "/")[4]
@@ -92,7 +93,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(403) // fine-grained tokens cannot read checks
 	case strings.HasPrefix(p, "/repositories/42/commits/"):
 		sha := strings.TrimPrefix(p, "/repositories/42/commits/")
-		write(map[string]any{"sha": sha, "html_url": "https://github.com/acme/widgets/commit/" + sha,
+		write(map[string]any{"sha": sha, "html_url": f.web + "/acme/widgets/commit/" + sha,
 			"commit": map[string]any{"message": "Manual commit", "committer": map[string]any{"date": time.Now().UTC()}}})
 	default:
 		w.WriteHeader(404)
@@ -131,6 +132,7 @@ func TestGitHubIntegration(t *testing.T) {
 	fake := &fakeGitHub{ci: map[string]string{}, calls: map[string]int{}}
 	gh := httptest.NewTLSServer(fake)
 	defer gh.Close()
+	fake.web = gh.URL
 	key := make([]byte, 32)
 	cfg := &tenancy.GitConfig{MasterKey: key, HTTP: gh.Client()}
 	d, owner, org, orgB, _ := bootServer(t, httpserver.Deps{Git: cfg})
@@ -210,10 +212,23 @@ func TestGitHubIntegration(t *testing.T) {
 	if l := gitLinks(t, owner, eng1Path); l[0]["title"] != "ENG-1 Fix login, see SEC-1" {
 		t.Fatalf("replay or stale delivery changed the link: %v", l[0]["title"])
 	}
-	status := map[string]any{"repository": map[string]any{"id": 42}, "sha": headSHA, "state": "failure"}
+	status := map[string]any{"repository": map[string]any{"id": 42}, "sha": headSHA, "state": "failure", "updated_at": now}
 	signedDelivery(t, owner, hook, secret, "status", "aaaaaaaa-0005", status)
 	if l := gitLinks(t, owner, eng1Path); l[0]["ciStatus"] != "failure" {
 		t.Fatalf("status event: %v", l[0])
+	}
+	// A replayed older status (new delivery id, old payload) does not turn CI green.
+	replayed := map[string]any{"repository": map[string]any{"id": 42}, "sha": headSHA, "state": "success", "updated_at": now.Add(-time.Hour)}
+	signedDelivery(t, owner, hook, secret, "status", "aaaaaaaa-0015", replayed)
+	if l := gitLinks(t, owner, eng1Path); l[0]["ciStatus"] != "failure" {
+		t.Fatalf("stale status replaced newer CI: %v", l[0])
+	}
+	// A delivery whose URL points off the GitHub host is not linked.
+	forged := map[string]any{"repository": map[string]any{"id": 42}, "pull_request": fake.pull(8, "ENG-2 Phish", "eng-2", otherSHA, now)}
+	forged["pull_request"].(map[string]any)["html_url"] = "https://evil.example/acme/widgets/pull/8"
+	signedDelivery(t, owner, hook, secret, "pull_request", "aaaaaaaa-0016", forged)
+	if l := gitLinks(t, owner, eng2Path); len(l) != 0 {
+		t.Fatalf("off-host URL was linked: %v", l)
 	}
 	if code := signedDelivery(t, owner, hook, secret, "issues", "aaaaaaaa-0006", map[string]any{}); code != 202 {
 		t.Fatalf("unsupported event: %d", code)
@@ -280,10 +295,20 @@ func TestGitHubIntegration(t *testing.T) {
 	fake.mu.Lock()
 	fake.rateLimited = false
 	fake.mu.Unlock()
+	// Manual refresh spends the organization's GitHub quota, so it is limited per user.
+	for i := 0; ; i++ {
+		code, _, _ := owner.do("POST", eng1Path+"/git-links/refresh", "", sameOrigin)
+		if code == 429 {
+			break
+		}
+		if code != 200 || i > 10 {
+			t.Fatalf("refresh %d: %d", i, code)
+		}
+	}
 
 	// Pausing stops webhooks and polling; restore relies on this.
 	issueRequest(t, owner, 200, "PATCH", conns+"/"+conn["id"].(string), fieldObject{"paused": true}, "", "")
-	paused := map[string]any{"repository": map[string]any{"id": 42}, "sha": headSHA, "state": "failure"}
+	paused := map[string]any{"repository": map[string]any{"id": 42}, "sha": headSHA, "state": "failure", "updated_at": time.Now().UTC()}
 	if code := signedDelivery(t, owner, hook, secret, "status", "aaaaaaaa-0007", paused); code != 202 {
 		t.Fatalf("paused delivery: %d", code)
 	}
@@ -307,5 +332,20 @@ func TestGitHubIntegration(t *testing.T) {
 	var sealed []byte
 	if err := d.Owner.QueryRow(t.Context(), `SELECT credential FROM git_connections`).Scan(&sealed); err != nil || strings.Contains(string(sealed), fakeToken) {
 		t.Fatal("credential stored in plain text")
+	}
+}
+
+// Failed deliveries are limited per client address before any database work.
+func TestGitWebhookRateLimit(t *testing.T) {
+	cfg := &tenancy.GitConfig{MasterKey: make([]byte, 32), HTTP: http.DefaultClient}
+	_, owner, org, _, _ := bootServer(t, httpserver.Deps{Git: cfg})
+	path := org + "/git/connections/01a20000-0000-7000-8000-000000000000/webhook"
+	for i := range 30 {
+		if code := signedDelivery(t, owner, path, "guess", "ping", fmt.Sprintf("bbbbbbbb-%04d", i), map[string]any{}); code != 401 {
+			t.Fatalf("attempt %d: %d", i, code)
+		}
+	}
+	if code := signedDelivery(t, owner, path, "guess", "ping", "bbbbbbbb-9999", map[string]any{}); code != 429 {
+		t.Fatalf("after 30 failures: %d, want 429", code)
 	}
 }

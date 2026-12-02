@@ -28,6 +28,8 @@ var (
 	ErrUnauthorized = errors.New("github: credential rejected")
 	ErrNotFound     = errors.New("github: not found or not accessible")
 	ErrBadBaseURL   = errors.New("github: base URL must be https://host[/api/v3]")
+	// ErrNonPublic: the host resolved to a private or reserved address that is not allowed.
+	ErrNonPublic = errors.New("github: host resolves to a non-public address")
 )
 
 // RateLimitError means GitHub asked us to wait until Until.
@@ -73,7 +75,7 @@ func HTTPClient(allowPrivate []string) *http.Client {
 				d.Control = func(_, address string, _ syscall.RawConn) error {
 					ap, err := netip.ParseAddrPort(address)
 					if err != nil || !publicAddr(ap.Addr()) {
-						return fmt.Errorf("github: refusing non-public address %s for %s", address, host)
+						return fmt.Errorf("%w (%s)", ErrNonPublic, host)
 					}
 					return nil
 				}
@@ -90,10 +92,26 @@ func HTTPClient(allowPrivate []string) *http.Client {
 		}}
 }
 
+// nonPublic lists ranges that are global unicast by syntax but reach private networks:
+// CGNAT, IETF protocol assignments, benchmarking, unique-local, and the IPv6 transition
+// prefixes that embed an IPv4 address (NAT64, 6to4, Teredo).
+var nonPublic = []netip.Prefix{
+	netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("192.0.0.0/24"), netip.MustParsePrefix("198.18.0.0/15"),
+	netip.MustParsePrefix("fc00::/7"), netip.MustParsePrefix("64:ff9b::/96"), netip.MustParsePrefix("64:ff9b:1::/48"),
+	netip.MustParsePrefix("2002::/16"), netip.MustParsePrefix("2001::/32"),
+}
+
 func publicAddr(a netip.Addr) bool {
 	a = a.Unmap()
-	return a.IsGlobalUnicast() && !a.IsPrivate() && !a.IsLoopback() && !a.IsLinkLocalUnicast() &&
-		!netip.MustParsePrefix("100.64.0.0/10").Contains(a) && !netip.MustParsePrefix("fc00::/7").Contains(a)
+	if !a.IsGlobalUnicast() || a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast() {
+		return false
+	}
+	for _, p := range nonPublic {
+		if p.Contains(a) {
+			return false
+		}
+	}
+	return true
 }
 
 // TokenSource returns a bearer token for API calls.

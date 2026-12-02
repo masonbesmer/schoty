@@ -51,6 +51,9 @@ func (s *Service) CreateInvite(ctx context.Context, m Meta, p Principal, email s
 	if err := s.requireAdmin(ctx, p); err != nil {
 		return InviteResult{}, err
 	}
+	if err := s.RequireRecentAuth(p); err != nil {
+		return InviteResult{}, err
+	}
 	_, normalized, err := NormalizeEmail(email)
 	if err != nil {
 		return InviteResult{}, err
@@ -146,6 +149,10 @@ func (s *Service) CreatePasswordReset(ctx context.Context, m Meta, p Principal, 
 	if err := s.requireAdmin(ctx, p); err != nil {
 		return "", time.Time{}, err
 	}
+	// A stolen or idle admin session must not be enough to take over other accounts.
+	if err := s.RequireRecentAuth(p); err != nil {
+		return "", time.Time{}, err
+	}
 	if _, err := s.q.GetUser(ctx, user); errors.Is(err, pgx.ErrNoRows) {
 		return "", time.Time{}, ErrNotFound
 	} else if err != nil {
@@ -185,6 +192,18 @@ func (s *Service) ResetPassword(ctx context.Context, m Meta, token, password str
 			return err
 		}
 		if err := q.RevokeAllUserSessions(ctx, user); err != nil {
+			return err
+		}
+		// Other reset links and pending native sign-in codes die with the old password;
+		// single sign-on links are removed too, so access can only resume through this
+		// password (and the second factor, if any).
+		if err := q.DeleteUserPasswordResets(ctx, user); err != nil {
+			return err
+		}
+		if err := q.DeleteUserAuthCodes(ctx, user); err != nil {
+			return err
+		}
+		if _, err := q.DeleteUserOIDCIdentities(ctx, user); err != nil {
 			return err
 		}
 		return s.audit(ctx, q, m, &user, "password.reset", "user", user.String(), nil)

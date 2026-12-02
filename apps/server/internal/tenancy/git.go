@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -18,6 +19,7 @@ import (
 	"atlas/internal/api"
 	"atlas/internal/db/sqlcdb"
 	"atlas/internal/git/github"
+	"atlas/internal/ratelimit"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -32,6 +34,7 @@ var (
 	ErrGitUnmapped    = errors.New("git: repository is not mapped to the issue's project")
 	ErrGitExists      = errors.New("git: already added")
 	ErrGitPaused      = errors.New("git: connection is paused")
+	ErrGitRefreshBusy = errors.New("git: too many refreshes; try again in a minute")
 )
 
 // GitRateLimited carries GitHub's retry time to the caller.
@@ -50,11 +53,14 @@ type GitConfig struct {
 
 type gitState struct {
 	GitConfig
-	apps sync.Map // connection id + version -> *github.AppInstallation (token cache)
+	apps    sync.Map           // connection id + version -> *github.AppInstallation (token cache)
+	refresh *ratelimit.Limiter // manual refreshes per user: each spends the org's GitHub quota
 }
 
 // EnableGit turns on the GitHub integration.
-func (s *Service) EnableGit(c GitConfig) { s.git = &gitState{GitConfig: c} }
+func (s *Service) EnableGit(c GitConfig) {
+	s.git = &gitState{GitConfig: c, refresh: ratelimit.New(10, time.Minute)}
+}
 
 func (g *gitState) seal(plain []byte, aad string) ([]byte, error) {
 	if g == nil || len(g.MasterKey) != 32 {
@@ -119,6 +125,26 @@ func (c gitConnection) value() api.GitConnection {
 		WebhookPath: fmt.Sprintf("/api/v1/orgs/%s/git/connections/%s/webhook", c.OrgID, c.ID), CreatedAt: c.CreatedAt, Version: c.Version}
 }
 
+// webHost is where the connection's repositories live in a browser: github.com for the
+// public API, otherwise the Enterprise Server host itself.
+func (c gitConnection) webHost() string {
+	u, err := url.Parse(c.BaseURL)
+	if err != nil {
+		return ""
+	}
+	if u.Hostname() == "api.github.com" {
+		return "github.com"
+	}
+	return u.Host
+}
+
+// remoteURL accepts only https URLs on the connection's web host, so a forged delivery
+// or hostile server cannot plant links to other sites or schemes.
+func (c gitConnection) remoteURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "https" && u.User == nil && u.Host != "" && strings.EqualFold(u.Host, c.webHost())
+}
+
 // client builds a GitHub client for a stored connection.
 func (g *gitState) client(c gitConnection) (*github.Client, error) {
 	base, err := github.ParseBaseURL(c.BaseURL)
@@ -134,16 +160,20 @@ func (g *gitState) client(c gitConnection) (*github.Client, error) {
 		gc.Tokens = github.StaticToken(secret)
 		return gc, nil
 	}
-	cacheKey := c.ID.String() + "/" + strconv.FormatInt(c.Version, 10)
-	if v, ok := g.apps.Load(cacheKey); ok {
-		gc.Tokens = v.(*github.AppInstallation)
-		return gc, nil
-	}
 	key, err := github.ParseAppKey(secret)
 	if err != nil {
 		return nil, err
 	}
 	app := &github.AppInstallation{Base: base, HTTP: g.HTTP, AppID: *c.AppID, InstallationID: *c.InstallationID, Key: key}
+	if c.Version <= 0 { // a credential being checked before it is stored: never cached
+		gc.Tokens = app
+		return gc, nil
+	}
+	cacheKey := c.ID.String() + "/" + strconv.FormatInt(c.Version, 10)
+	if v, ok := g.apps.Load(cacheKey); ok {
+		gc.Tokens = v.(*github.AppInstallation)
+		return gc, nil
+	}
 	v, _ := g.apps.LoadOrStore(cacheKey, app)
 	gc.Tokens = v.(*github.AppInstallation)
 	return gc, nil
@@ -391,6 +421,9 @@ func (s *Service) AddGitRepository(ctx context.Context, actor, org uuid.UUID, me
 	if err != nil {
 		return api.GitRepository{}, gitRemoteError(err)
 	}
+	if !c.remoteURL(remote.HTMLURL) {
+		return api.GitRepository{}, ErrGitRemote
+	}
 	var out api.GitRepository
 	err = s.inManagedOrganization(ctx, actor, org, true, func(q *tenantTx, _ Organization) error {
 		row := q.tx.QueryRow(ctx, `INSERT INTO git_repositories (org_id, connection_id, provider_repo_id, full_name, html_url, commits_since)
@@ -630,6 +663,9 @@ func (s *Service) CreateIssueGitLink(ctx context.Context, actor, org, issue uuid
 	if err != nil {
 		return api.GitLink{}, gitRemoteError(err)
 	}
+	if !conn.remoteURL(remote.URL) {
+		return api.GitLink{}, ErrGitRemote
+	}
 	ci, err := gc.CIStatus(ctx, providerID, remote.HeadSHA)
 	if err != nil {
 		return api.GitLink{}, gitRemoteError(err)
@@ -673,14 +709,16 @@ func upsertLink(ctx context.Context, q *tenantTx, org, issue, repository uuid.UU
 		updated = &l.UpdatedAt
 	}
 	err := q.tx.QueryRow(ctx, `INSERT INTO git_links (org_id, issue_id, repository_id, kind, remote_id, url, title, state, head_sha, ci_status,
-			source, created_by, remote_updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, NULLIF($8, ''), NULLIF($9, ''), NULLIF($10, ''), $11, $12, $13)
+			source, created_by, remote_updated_at, ci_updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, NULLIF($8, ''), NULLIF($9, ''), NULLIF($10, ''), $11, $12, $13,
+			CASE WHEN $10 = '' THEN NULL ELSE now() END)
 		ON CONFLICT (org_id, issue_id, repository_id, kind, remote_id) DO UPDATE SET
 			url = CASE WHEN `+upsertFresher+` THEN EXCLUDED.url ELSE git_links.url END,
 			title = CASE WHEN `+upsertFresher+` THEN EXCLUDED.title ELSE git_links.title END,
 			state = CASE WHEN `+upsertFresher+` THEN EXCLUDED.state ELSE git_links.state END,
 			head_sha = CASE WHEN `+upsertFresher+` THEN EXCLUDED.head_sha ELSE git_links.head_sha END,
 			ci_status = COALESCE(EXCLUDED.ci_status, git_links.ci_status),
+			ci_updated_at = CASE WHEN EXCLUDED.ci_status IS NULL THEN git_links.ci_updated_at ELSE now() END,
 			source = CASE WHEN EXCLUDED.source = 'explicit' THEN 'explicit' ELSE git_links.source END,
 			remote_updated_at = GREATEST(EXCLUDED.remote_updated_at, git_links.remote_updated_at),
 			refreshed_at = now()

@@ -180,6 +180,7 @@ type GitLink struct {
 	RemoteUpdatedAt *time.Time
 	RefreshedAt     time.Time
 	CreatedAt       time.Time
+	CiUpdatedAt     *time.Time
 }
 
 type GitRepository struct {

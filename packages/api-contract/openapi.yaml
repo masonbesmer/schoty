@@ -109,6 +109,25 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Me" }
         default: { $ref: "#/components/responses/Problem" }
+  /me/sso:
+    get:
+      operationId: getSSOLink
+      tags: [auth]
+      description: The signed-in account's single sign-on link, if any.
+      responses:
+        "200":
+          description: Link state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SSOLink" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: unlinkSSO
+      tags: [auth]
+      description: Removes the account's single sign-on link. Requires recent authentication. A password reset also removes it.
+      responses:
+        "204": { description: Unlinked. }
+        default: { $ref: "#/components/responses/Problem" }
   /me/sessions:
     get:
       operationId: listMySessions
@@ -3012,6 +3031,13 @@ components:
         repositoryId: { type: string, format: uuid }
         pullRequest: { type: integer, format: int64, minimum: 1 }
         commit: { type: string, pattern: '^[0-9a-f]{7,40}$' }
+    SSOLink:
+      type: object
+      required: [linked]
+      properties:
+        linked: { type: boolean }
+        issuer: { type: string }
+        linkedAt: { type: string, format: date-time }
     InviteList:
       type: object
       required: [items]

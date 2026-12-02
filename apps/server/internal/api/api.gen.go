@@ -2002,6 +2002,13 @@ type RichTextNode struct {
 	Type    string          `json:"type"`
 }
 
+// SSOLink defines model for SSOLink.
+type SSOLink struct {
+	Issuer   *string    `json:"issuer,omitempty"`
+	Linked   bool       `json:"linked"`
+	LinkedAt *time.Time `json:"linkedAt,omitempty"`
+}
+
 // SavedView defines model for SavedView.
 type SavedView struct {
 	CanEdit bool               `json:"canEdit"`
@@ -3158,6 +3165,12 @@ type ServerInterface interface {
 	// (DELETE /me/sessions/{session})
 	RevokeMySession(w http.ResponseWriter, r *http.Request, session openapi_types.UUID)
 
+	// (DELETE /me/sso)
+	UnlinkSSO(w http.ResponseWriter, r *http.Request)
+
+	// (GET /me/sso)
+	GetSSOLink(w http.ResponseWriter, r *http.Request)
+
 	// (DELETE /me/totp)
 	DisableTotp(w http.ResponseWriter, r *http.Request)
 
@@ -3636,6 +3649,16 @@ func (_ Unimplemented) ListMySessions(w http.ResponseWriter, r *http.Request) {
 
 // (DELETE /me/sessions/{session})
 func (_ Unimplemented) RevokeMySession(w http.ResponseWriter, r *http.Request, session openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /me/sso)
+func (_ Unimplemented) UnlinkSSO(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /me/sso)
+func (_ Unimplemented) GetSSOLink(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4800,6 +4823,34 @@ func (siw *ServerInterfaceWrapper) RevokeMySession(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RevokeMySession(w, r, session)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnlinkSSO operation middleware
+func (siw *ServerInterfaceWrapper) UnlinkSSO(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnlinkSSO(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSSOLink operation middleware
+func (siw *ServerInterfaceWrapper) GetSSOLink(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSSOLink(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10627,6 +10678,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/me", wrapper.GetMe)
 	})
 	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/me/sso", wrapper.UnlinkSSO)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/me/sso", wrapper.GetSSOLink)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/me/sessions", wrapper.ListMySessions)
 	})
 	r.Group(func(r chi.Router) {
@@ -12204,6 +12261,76 @@ type RevokeMySessiondefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response RevokeMySessiondefaultApplicationProblemPlusJSONResponse) VisitRevokeMySessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkSSORequestObject struct {
+}
+
+type UnlinkSSOResponseObject interface {
+	VisitUnlinkSSOResponse(w http.ResponseWriter) error
+}
+
+type UnlinkSSO204Response struct {
+}
+
+func (response UnlinkSSO204Response) VisitUnlinkSSOResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UnlinkSSOdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UnlinkSSOdefaultApplicationProblemPlusJSONResponse) VisitUnlinkSSOResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSSOLinkRequestObject struct {
+}
+
+type GetSSOLinkResponseObject interface {
+	VisitGetSSOLinkResponse(w http.ResponseWriter) error
+}
+
+type GetSSOLink200JSONResponse SSOLink
+
+func (response GetSSOLink200JSONResponse) VisitGetSSOLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSSOLinkdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetSSOLinkdefaultApplicationProblemPlusJSONResponse) VisitGetSSOLinkResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -17741,6 +17868,12 @@ type StrictServerInterface interface {
 	// (DELETE /me/sessions/{session})
 	RevokeMySession(ctx context.Context, request RevokeMySessionRequestObject) (RevokeMySessionResponseObject, error)
 
+	// (DELETE /me/sso)
+	UnlinkSSO(ctx context.Context, request UnlinkSSORequestObject) (UnlinkSSOResponseObject, error)
+
+	// (GET /me/sso)
+	GetSSOLink(ctx context.Context, request GetSSOLinkRequestObject) (GetSSOLinkResponseObject, error)
+
 	// (DELETE /me/totp)
 	DisableTotp(ctx context.Context, request DisableTotpRequestObject) (DisableTotpResponseObject, error)
 
@@ -18922,6 +19055,54 @@ func (sh *strictHandler) RevokeMySession(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeMySessionResponseObject); ok {
 		if err := validResponse.VisitRevokeMySessionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UnlinkSSO operation middleware
+func (sh *strictHandler) UnlinkSSO(w http.ResponseWriter, r *http.Request) {
+	var request UnlinkSSORequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UnlinkSSO(ctx, request.(UnlinkSSORequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnlinkSSO")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnlinkSSOResponseObject); ok {
+		if err := validResponse.VisitUnlinkSSOResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSSOLink operation middleware
+func (sh *strictHandler) GetSSOLink(w http.ResponseWriter, r *http.Request) {
+	var request GetSSOLinkRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSSOLink(ctx, request.(GetSSOLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSSOLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSSOLinkResponseObject); ok {
+		if err := validResponse.VisitGetSSOLinkResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

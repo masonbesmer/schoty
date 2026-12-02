@@ -9,14 +9,15 @@ type Security = {
   enabled: boolean;
   sessions: components["schemas"]["SessionInfo"][];
   passkeys: components["schemas"]["Passkey"][];
+  sso: components["schemas"]["SSOLink"];
 };
 
 async function loadSecurity(signal?: AbortSignal): Promise<Security> {
   const options = signal ? { signal } : {};
-  const [status, sessions, passkeys] = await Promise.all([
-    api.GET("/me/totp", options), api.GET("/me/sessions", options), api.GET("/me/passkeys", options),
+  const [status, sessions, passkeys, sso] = await Promise.all([
+    api.GET("/me/totp", options), api.GET("/me/sessions", options), api.GET("/me/passkeys", options), api.GET("/me/sso", options),
   ]);
-  return { enabled: data(status).enabled, sessions: data(sessions).items, passkeys: data(passkeys).items };
+  return { enabled: data(status).enabled, sessions: data(sessions).items, passkeys: data(passkeys).items, sso: data(sso) };
 }
 
 const confirmPassword = async (fields: FormData) => {
@@ -120,13 +121,25 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
       </section>
       {instance.oidcProvider && <section className="panel">
         <h2>Single sign-on</h2>
-        <Form busy={action.busy} submit={(fields) => void action.run(async () => {
+        {security.sso.linked ? <>
+          <p>Linked to {instance.oidcProvider}{security.sso.linkedAt && ` since ${new Date(security.sso.linkedAt).toLocaleDateString()}`}.
+            If you did not link it, unlink it now and change your password.</p>
+          <Form busy={action.busy} submit={(fields) => void action.run(async () => {
+            await confirmPassword(fields);
+            check(await api.DELETE("/me/sso"));
+            setNotice(`${instance.oidcProvider ?? "Single sign-on"} is unlinked.`);
+            await refresh();
+          })}>
+            <PasswordField label="Password to unlink single sign-on" />
+            <button className="secondary danger">Unlink {instance.oidcProvider}</button>
+          </Form>
+        </> : <Form busy={action.busy} submit={(fields) => void action.run(async () => {
           await confirmPassword(fields);
           location.assign("/api/v1/auth/oidc/start?" + new URLSearchParams({ mode: "link", next: "/account" }).toString());
         })}>
           <PasswordField label="Password to link single sign-on" />
           <button className="secondary">Link {instance.oidcProvider}</button>
-        </Form>
+        </Form>}
       </section>}
       <section className="panel">
         <h2>Sessions</h2>

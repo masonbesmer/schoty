@@ -255,6 +255,7 @@ WHERE state IN ('staged', 'ready', 'deleting') ORDER BY org_id, id`)
 		m.Files = append(m.Files, File{Path: name, Size: o.size, SHA256: sum})
 	}
 
+	m.ManifestMAC = manifestMAC(src.MasterKey, *m)
 	raw, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		return nil, err

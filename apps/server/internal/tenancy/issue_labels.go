@@ -1,6 +1,8 @@
 package tenancy
 
 import (
+	"atlas/internal/access"
+
 	"context"
 	"errors"
 	"strings"
@@ -26,6 +28,12 @@ func (s *Service) ListIssueLabels(ctx context.Context, actor, org uuid.UUID, pro
 	err = s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
 		if project != nil {
 			if _, err := getProject(ctx, q, actor, org, *project, current.policy()); err != nil {
+				return err
+			}
+		} else if current.policy().Role == access.Guest {
+			// Same rule as search: a guest without readable projects sees no org labels.
+			projects, _, err := issueProjects(ctx, q, actor, org, current.policy(), nil, false)
+			if err != nil || len(projects) == 0 {
 				return err
 			}
 		}

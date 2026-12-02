@@ -63,7 +63,10 @@ struct GitLinksSection: View {
 
     private func row(_ link: GitLink) -> some View {
         let number = link.kind == .pullRequest ? "#\(link.remoteId)" : String(link.remoteId.prefix(7))
-        return Link(destination: URL(string: link.url) ?? URL(string: "https://github.com")!) {
+        // The server only stores https links on the connection's GitHub host; check again
+        // so nothing else (tel:, other apps' schemes) can be opened from here.
+        let safe = URL(string: link.url).flatMap { $0.scheme == "https" && $0.host != nil ? $0 : nil }
+        return Link(destination: safe ?? URL(string: "https://github.com")!) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("\(number) \(link.title)").foregroundStyle(.primary)
                 HStack(spacing: 6) {
@@ -76,6 +79,7 @@ struct GitLinksSection: View {
                     .font(.caption2).foregroundStyle(.secondary)
             }
         }
+        .disabled(safe == nil)
         .accessibilityIdentifier("gitLink-\(number)")
     }
 

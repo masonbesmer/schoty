@@ -24,6 +24,7 @@ var (
 	ErrOIDCDisabled      = errors.New("identity: single sign-on is not configured")
 	ErrOIDCNotLinked     = errors.New("identity: this sign-on identity is not linked to an account")
 	ErrOIDCAlreadyLinked = errors.New("identity: this sign-on identity is linked to another account")
+	ErrOIDCHasLink       = errors.New("identity: this account already has a single sign-on link")
 	ErrOIDCFailed        = errors.New("identity: single sign-on failed")
 )
 
@@ -199,7 +200,9 @@ func (s *Service) OIDCCallback(ctx context.Context, m Meta, code, state, binding
 		err := s.tx(ctx, func(q *sqlcdb.Queries) error {
 			err := q.InsertOIDCIdentity(ctx, sqlcdb.InsertOIDCIdentityParams{Issuer: issuer, Subject: idt.Subject, UserID: *row.UserID})
 			var pe *pgconn.PgError
-			if errors.As(err, &pe) && pe.Code == "23505" {
+			if errors.As(err, &pe) && pe.Code == "23505" && pe.ConstraintName == "oidc_identities_one_per_user" {
+				return ErrOIDCHasLink
+			} else if errors.As(err, &pe) && pe.Code == "23505" {
 				return ErrOIDCAlreadyLinked
 			} else if err != nil {
 				return err
@@ -233,4 +236,38 @@ func (s *Service) OIDCCallback(ctx context.Context, m Meta, code, state, binding
 		return s.audit(ctx, q, m, &u.ID, "auth.login", "user", u.ID.String(), map[string]any{"method": "oidc", "mfa_pending": mfa})
 	})
 	return OIDCResult{Mode: "login", Session: &res, Next: c.Next}, err
+}
+
+// SSOLink describes the account's single sign-on link, if any.
+type SSOLink struct {
+	Issuer   string
+	LinkedAt time.Time
+}
+
+// SSOLinkOf returns the signed-in user's link, or nil.
+func (s *Service) SSOLinkOf(ctx context.Context, p Principal) (*SSOLink, error) {
+	row, err := s.q.GetUserOIDCIdentity(ctx, p.UserID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return &SSOLink{Issuer: row.Issuer, LinkedAt: row.CreatedAt}, nil
+}
+
+// UnlinkSSO removes the account's single sign-on link after a recent sign-in.
+func (s *Service) UnlinkSSO(ctx context.Context, m Meta, p Principal) error {
+	if err := s.RequireRecentAuth(p); err != nil {
+		return err
+	}
+	return s.tx(ctx, func(q *sqlcdb.Queries) error {
+		n, err := q.DeleteUserOIDCIdentities(ctx, p.UserID)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return ErrNotFound
+		}
+		return s.audit(ctx, q, m, &p.UserID, "auth.oidc_unlinked", "user", p.UserID.String(), nil)
+	})
 }

@@ -307,11 +307,17 @@ func TestNativeCodeFlow(t *testing.T) {
 		t.Fatal("rotated refresh token survived family revocation")
 	}
 
-	// A stale browser session cannot mint a native session that passes step-up checks.
+	// A stale browser session cannot approve a native sign-in (security review: a request
+	// opened from a link, not the app's fresh ephemeral session); re-entering the password does.
 	_, _ = d.Owner.Exec(ctx, `UPDATE sessions SET recent_auth_at = now() - interval '1 day' WHERE kind = 'browser'`)
-	_, t3 := exchange(approve(), verifier)
-	if code, body, _ := app.do("POST", "/api/v1/me/totp", "", bearer(t3["accessToken"].(string))); code != 403 || body["code"] != "recent_auth_required" {
-		t.Fatalf("native step-up with stale browser auth: %d %v", code, body)
+	if code, body, _ := browser.do("POST", "/api/v1/auth/authorize", approval, sameOrigin); code != 403 || body["code"] != "recent_auth_required" {
+		t.Fatalf("stale browser session approved a native sign-in: %d %v", code, body)
+	}
+	if code, _, _ := browser.do("POST", "/api/v1/auth/reauthenticate", `{"password":"correct horse battery staple"}`, sameOrigin); code != 204 {
+		t.Fatalf("reauthenticate: %d", code)
+	}
+	if _, t3 := exchange(approve(), verifier); t3["accessToken"] == nil {
+		t.Fatal("approval after re-authentication failed")
 	}
 
 	// SSO not configured / cancelled: safe redirects to the login page, never raw errors.

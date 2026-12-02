@@ -72,6 +72,12 @@ func (s *Service) IssueAuthCode(ctx context.Context, m Meta, p Principal, client
 	if err := ValidateAuthorizeRequest(clientID, redirectURI, challenge, method); err != nil {
 		return "", err
 	}
+	// The app signs in through an ephemeral browser session, so a real request always
+	// follows a fresh sign-in. An older session means the request did not start in the
+	// app (another app could hold the custom-scheme callback): ask for the password.
+	if err := s.RequireRecentAuth(p); err != nil {
+		return "", err
+	}
 	code, hash := NewSecret()
 	return code, s.tx(ctx, func(q *sqlcdb.Queries) error {
 		if err := q.InsertAuthCode(ctx, sqlcdb.InsertAuthCodeParams{CodeHash: hash, UserID: p.UserID, ClientID: clientID, RedirectUri: redirectURI,

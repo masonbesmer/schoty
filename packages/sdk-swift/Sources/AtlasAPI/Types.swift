@@ -32,6 +32,16 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /me`.
     /// - Remark: Generated from `#/paths//me/get(getMe)`.
     func getMe(_ input: Operations.GetMe.Input) async throws -> Operations.GetMe.Output
+    /// The signed-in account's single sign-on link, if any.
+    ///
+    /// - Remark: HTTP `GET /me/sso`.
+    /// - Remark: Generated from `#/paths//me/sso/get(getSSOLink)`.
+    func getSSOLink(_ input: Operations.GetSSOLink.Input) async throws -> Operations.GetSSOLink.Output
+    /// Removes the account's single sign-on link. Requires recent authentication. A password reset also removes it.
+    ///
+    /// - Remark: HTTP `DELETE /me/sso`.
+    /// - Remark: Generated from `#/paths//me/sso/delete(unlinkSSO)`.
+    func unlinkSSO(_ input: Operations.UnlinkSSO.Input) async throws -> Operations.UnlinkSSO.Output
     /// - Remark: HTTP `GET /me/sessions`.
     /// - Remark: Generated from `#/paths//me/sessions/get(listMySessions)`.
     func listMySessions(_ input: Operations.ListMySessions.Input) async throws -> Operations.ListMySessions.Output
@@ -592,6 +602,20 @@ extension APIProtocol {
     /// - Remark: Generated from `#/paths//me/get(getMe)`.
     public func getMe(headers: Operations.GetMe.Input.Headers = .init()) async throws -> Operations.GetMe.Output {
         try await getMe(Operations.GetMe.Input(headers: headers))
+    }
+    /// The signed-in account's single sign-on link, if any.
+    ///
+    /// - Remark: HTTP `GET /me/sso`.
+    /// - Remark: Generated from `#/paths//me/sso/get(getSSOLink)`.
+    public func getSSOLink(headers: Operations.GetSSOLink.Input.Headers = .init()) async throws -> Operations.GetSSOLink.Output {
+        try await getSSOLink(Operations.GetSSOLink.Input(headers: headers))
+    }
+    /// Removes the account's single sign-on link. Requires recent authentication. A password reset also removes it.
+    ///
+    /// - Remark: HTTP `DELETE /me/sso`.
+    /// - Remark: Generated from `#/paths//me/sso/delete(unlinkSSO)`.
+    public func unlinkSSO(headers: Operations.UnlinkSSO.Input.Headers = .init()) async throws -> Operations.UnlinkSSO.Output {
+        try await unlinkSSO(Operations.UnlinkSSO.Input(headers: headers))
     }
     /// - Remark: HTTP `GET /me/sessions`.
     /// - Remark: Generated from `#/paths//me/sessions/get(listMySessions)`.

@@ -87,7 +87,7 @@ step "recovery: the old version's backup restores into a clean new install"
 cp "$work/secrets-a/master_key" "$work/secrets-b/master_key"
 as_b env ATLAS_IMAGE="$new_image" docker compose -p atlas-upgrade-b up -d --wait db
 as_b env ATLAS_IMAGE="$new_image" docker compose -p atlas-upgrade-b run --rm --no-deps -T -v "$work/restore:/restore:ro" app \
-  admin backup restore --input "/restore/$archive" | json 'd["schema_version"]'
+  admin backup restore --input "/restore/$archive" --allow-unauthenticated-archive | json 'd["schema_version"]'
 as_b env ATLAS_IMAGE="$new_image" docker compose -p atlas-upgrade-b up -d --wait --wait-timeout 120
 b="http://127.0.0.1:$port_b" origin_b="http://localhost:$port_b" jar_b="$work/cookie-b"
 printf '{"email":"upgrade@example.test","password":"%s"}' "$password" |

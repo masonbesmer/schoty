@@ -3,6 +3,7 @@ package tenancy
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
@@ -23,20 +24,28 @@ import (
 // applyLink records a normalized GitHub object against issues and returns the issues
 // whose links changed. Existing links to the same object are refreshed; issue keys
 // link only issues in projects mapped to this repository.
-func applyLink(ctx context.Context, q *tenantTx, org, repository uuid.UUID, l github.Link) ([]uuid.UUID, error) {
+func applyLink(ctx context.Context, q *tenantTx, conn gitConnection, repository uuid.UUID, l github.Link) ([]uuid.UUID, error) {
+	org := conn.OrgID
 	if l.Kind == "status" || l.Kind == "check_suite" {
 		if l.CIStatus == "" {
 			return nil, nil
 		}
-		rows, err := q.tx.Query(ctx, `UPDATE git_links SET ci_status = $4, refreshed_at = now()
-			WHERE org_id = $1 AND repository_id = $2 AND head_sha = $3 AND ci_status IS DISTINCT FROM $4 RETURNING issue_id`,
-			org, repository, l.HeadSHA, l.CIStatus)
+		// Webhook states carry GitHub's updated_at; a polled combined status is current
+		// (now). Older states, such as a replayed delivery, never replace newer ones.
+		var at *time.Time
+		if !l.UpdatedAt.IsZero() {
+			at = &l.UpdatedAt
+		}
+		rows, err := q.tx.Query(ctx, `UPDATE git_links SET ci_status = $4, ci_updated_at = COALESCE($5, now()), refreshed_at = now()
+			WHERE org_id = $1 AND repository_id = $2 AND head_sha = $3 AND ci_status IS DISTINCT FROM $4
+			AND (ci_updated_at IS NULL OR ci_updated_at <= COALESCE($5, now())) RETURNING issue_id`,
+			org, repository, l.HeadSHA, l.CIStatus, at)
 		if err != nil {
 			return nil, err
 		}
 		return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 	}
-	if l.Kind == "commit" && len(l.RemoteID) != 40 || l.Kind == "pull_request" && l.RemoteID == "" {
+	if l.Kind == "commit" && len(l.RemoteID) != 40 || l.Kind == "pull_request" && l.RemoteID == "" || !conn.remoteURL(l.URL) {
 		return nil, nil
 	}
 	targets, err := linkedIssues(ctx, q, org, `repository_id = $2 AND kind = $3 AND remote_id = $4`, repository, l.Kind, l.RemoteID)
@@ -133,7 +142,7 @@ func (s *Service) HandleGitWebhook(ctx context.Context, org, connection uuid.UUI
 			if !ok {
 				continue
 			}
-			issues, err := applyLink(ctx, q, org, repo, l)
+			issues, err := applyLink(ctx, q, c, repo, l)
 			if err != nil {
 				return err
 			}
@@ -223,10 +232,8 @@ func (s *Service) pollRepository(ctx context.Context, org, id uuid.UUID) error {
 	return db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
 		q := s.tenantTx(tx)
 		if pollErr != nil {
-			msg := pollErr.Error()
-			if len(msg) > 500 {
-				msg = msg[:500]
-			}
+			msg := pollErrorText(pollErr)
+			slog.Warn("git poll failed", "org", org, "repository", id, "err", pollErr)
 			var rl GitRateLimited
 			var until *time.Time
 			if errors.As(pollErr, &rl) {
@@ -242,7 +249,7 @@ func (s *Service) pollRepository(ctx context.Context, org, id uuid.UUID) error {
 		var changed []uuid.UUID
 		since := t.commitsSince
 		for _, l := range append(pulls, commits...) {
-			issues, err := applyLink(ctx, q, org, id, l)
+			issues, err := applyLink(ctx, q, t.conn, id, l)
 			if err != nil {
 				return err
 			}
@@ -253,7 +260,7 @@ func (s *Service) pollRepository(ctx context.Context, org, id uuid.UUID) error {
 			}
 		}
 		for sha, status := range ci {
-			issues, err := applyLink(ctx, q, org, id, github.Link{Kind: "status", HeadSHA: sha, CIStatus: status})
+			issues, err := applyLink(ctx, q, t.conn, id, github.Link{Kind: "status", HeadSHA: sha, CIStatus: status})
 			if err != nil {
 				return err
 			}
@@ -271,6 +278,23 @@ func (s *Service) pollRepository(ctx context.Context, org, id uuid.UUID) error {
 		}
 		return linksChanged(ctx, q, org, changed...)
 	})
+}
+
+// pollErrorText is what organization admins see; details that could reveal the
+// server's network (resolved addresses, internal names) stay in the server log.
+func pollErrorText(err error) string {
+	var rl GitRateLimited
+	switch {
+	case errors.As(err, &rl):
+		return "GitHub rate limit reached; polling resumes after it resets."
+	case errors.Is(err, ErrGitCredential):
+		return "GitHub rejected the credential."
+	case errors.Is(err, ErrGitRemote):
+		return "The repository was not found or is no longer readable with this connection."
+	case errors.Is(err, github.ErrNonPublic):
+		return "The GitHub host resolves to a non-public address that this server does not allow."
+	}
+	return "GitHub could not be reached or returned an error."
 }
 
 // fetchRepository makes the GitHub calls for one poll outside any transaction.
@@ -314,6 +338,9 @@ func (s *Service) fetchRepository(ctx context.Context, t *pollTarget) (pulls, co
 func (s *Service) RefreshIssueGitLinks(ctx context.Context, actor, org, issue uuid.UUID) ([]api.GitLink, error) {
 	if s.git == nil {
 		return nil, ErrGitUnavailable
+	}
+	if !s.git.refresh.Allow(actor.String()) {
+		return nil, ErrGitRefreshBusy
 	}
 	type target struct {
 		repo       uuid.UUID
@@ -379,6 +406,9 @@ func (s *Service) RefreshIssueGitLinks(ctx context.Context, actor, org, issue uu
 			continue // deleted or no longer readable: keep the cached link
 		} else if err != nil {
 			return nil, err
+		}
+		if !t.conn.remoteURL(l.URL) {
+			continue
 		}
 		if l.CIStatus, err = gc.CIStatus(ctx, t.providerID, l.HeadSHA); err != nil {
 			if err = gitRemoteError(err); errors.As(err, &rl) {

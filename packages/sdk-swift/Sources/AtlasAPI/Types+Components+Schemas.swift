@@ -1958,6 +1958,35 @@ extension Components {
                 case commit
             }
         }
+        /// - Remark: Generated from `#/components/schemas/SSOLink`.
+        public struct SSOLink: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SSOLink/linked`.
+            public var linked: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/SSOLink/issuer`.
+            public var issuer: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SSOLink/linkedAt`.
+            public var linkedAt: Foundation.Date?
+            /// Creates a new `SSOLink`.
+            ///
+            /// - Parameters:
+            ///   - linked:
+            ///   - issuer:
+            ///   - linkedAt:
+            public init(
+                linked: Swift.Bool,
+                issuer: Swift.String? = nil,
+                linkedAt: Foundation.Date? = nil
+            ) {
+                self.linked = linked
+                self.issuer = issuer
+                self.linkedAt = linkedAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case linked
+                case issuer
+                case linkedAt
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/InviteList`.
         public struct InviteList: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/InviteList/items`.

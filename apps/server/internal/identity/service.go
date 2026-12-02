@@ -58,6 +58,7 @@ type Service struct {
 	loginAcct     *Limiter // failures per account across all IPs (distributed guessing cap)
 	loginUser     *Limiter // re-authentication attempts per signed-in user
 	mfaLimiter    *Limiter
+	mfaHourly     *Limiter // long-window cap: 5/min alone allows ~7,200 guesses a day
 	inviteLimiter *Limiter
 }
 
@@ -77,6 +78,7 @@ func New(pool *pgxpool.Pool, opts ...Option) *Service {
 		loginAcct:     NewLimiter(100, 15*time.Minute),
 		loginUser:     NewLimiter(5, time.Minute),
 		mfaLimiter:    NewLimiter(5, time.Minute),
+		mfaHourly:     NewLimiter(30, time.Hour),
 		inviteLimiter: NewLimiter(20, time.Minute),
 	}
 	for _, o := range opts {

@@ -30,12 +30,13 @@ const (
 )
 
 var (
-	ErrEncrypted     = errors.New("archive is encrypted: an age identity is required")
-	ErrCorrupt       = errors.New("archive is corrupt or incomplete")
-	ErrUnsupported   = errors.New("archive format or schema is newer than this binary")
-	ErrMasterKey     = errors.New("configured master key does not match the archive's instance")
-	ErrTargetInUse   = errors.New("restore target is not empty")
-	ErrTargetRunning = errors.New("an Atlas server is connected to the target database")
+	ErrEncrypted       = errors.New("archive is encrypted: an age identity is required")
+	ErrCorrupt         = errors.New("archive is corrupt or incomplete")
+	ErrUnsupported     = errors.New("archive format or schema is newer than this binary")
+	ErrMasterKey       = errors.New("configured master key does not match the archive's instance")
+	ErrTargetInUse     = errors.New("restore target is not empty")
+	ErrTargetRunning   = errors.New("an Atlas server is connected to the target database")
+	ErrUnauthenticated = errors.New("archive has no manifest authentication (made before 2026-12-02); restore with --allow-unauthenticated-archive only if you know it is genuine")
 )
 
 type Manifest struct {
@@ -50,6 +51,20 @@ type Manifest struct {
 	Tables         []Table    `json:"tables"`
 	Sequences      []Sequence `json:"sequences"`
 	Files          []File     `json:"files"`
+	// ManifestMAC authenticates everything above (and through the per-entry SHA-256s,
+	// every entry) with the master key, so an archive cannot be forged from the public
+	// age recipients alone. Absent in archives from before the 2026-12-02 security review.
+	ManifestMAC string `json:"manifest_mac,omitempty"`
+}
+
+// manifestMAC is an HMAC-SHA256 over the manifest serialized without its MAC.
+func manifestMAC(key []byte, m Manifest) string {
+	m.ManifestMAC = ""
+	raw, _ := json.Marshal(m)
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte("atlas backup manifest v1\n"))
+	mac.Write(raw)
+	return hex.EncodeToString(mac.Sum(nil))
 }
 
 // Table data is PostgreSQL COPY text for Columns (generated columns excluded),
@@ -79,7 +94,8 @@ const keyRecovery = `Restoring needs (1) this archive, (2) when encrypted, an ag
 the recipients it was encrypted to, and (3) the original instance master key
 (ATLAS_MASTER_KEY_FILE). Neither key is stored in the archive. The master key seals
 stored secrets such as TOTP factors; restore refuses a different key (master_key_check
-is an HMAC of the key, not the key). Keep both keys apart from the backups.`
+is an HMAC of the key, not the key), and the manifest itself is authenticated with
+the master key (manifest_mac). Keep both keys apart from the backups.`
 
 // masterKeyCheck identifies a master key without revealing it.
 func masterKeyCheck(key []byte) string {

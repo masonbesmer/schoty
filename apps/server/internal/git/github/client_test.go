@@ -140,3 +140,13 @@ func mustAddr(t *testing.T, s string) netip.Addr {
 	}
 	return a
 }
+
+func TestIssueKeysAreCapped(t *testing.T) {
+	var b strings.Builder
+	for i := 1; i <= 5000; i++ {
+		b.WriteString("AB-" + jsonInt(int64(i)) + " ")
+	}
+	if got := IssueKeys(b.String(), "AB-1 AB-2"); len(got) != MaxIssueKeys || got[0] != "AB-1" {
+		t.Fatalf("got %d keys", len(got))
+	}
+}

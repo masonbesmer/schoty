@@ -44,6 +44,8 @@ func (h *handlers) ApproveNative(ctx context.Context, req api.ApproveNativeReque
 	authCode, err := h.Identity.IssueAuthCode(ctx, metaFrom(ctx), p, b.ClientId, b.RedirectUri, b.CodeChallenge, string(b.CodeChallengeMethod))
 	if errors.Is(err, identity.ErrInvalidClient) || errors.Is(err, identity.ErrInvalidGrant) {
 		return api.ApproveNativedefaultApplicationProblemPlusJSONResponse{StatusCode: 400, Body: h.prob(ctx, 400, "invalid_authorize_request", "This sign-in request is not valid.")}, nil
+	} else if errors.Is(err, identity.ErrRecentAuthRequired) {
+		return api.ApproveNativedefaultApplicationProblemPlusJSONResponse{StatusCode: 403, Body: h.prob(ctx, 403, "recent_auth_required", "Confirm your password to allow this sign-in.")}, nil
 	} else if err != nil {
 		return nil, err
 	}

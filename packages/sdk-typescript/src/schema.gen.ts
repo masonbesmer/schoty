@@ -117,6 +117,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/sso": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The signed-in account's single sign-on link, if any. */
+        get: operations["getSSOLink"];
+        put?: never;
+        post?: never;
+        /** @description Removes the account's single sign-on link. Requires recent authentication. A password reset also removes it. */
+        delete: operations["unlinkSSO"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/sessions": {
         parameters: {
             query?: never;
@@ -2308,6 +2326,12 @@ export interface components {
             pullRequest?: number;
             commit?: string;
         };
+        SSOLink: {
+            linked: boolean;
+            issuer?: string;
+            /** Format: date-time */
+            linkedAt?: string;
+        };
         InviteList: {
             items: components["schemas"]["Invite"][];
         };
@@ -3277,6 +3301,46 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Me"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getSSOLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Link state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SSOLink"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    unlinkSSO: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unlinked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

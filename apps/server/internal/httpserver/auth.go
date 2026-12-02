@@ -80,7 +80,8 @@ func (s Security) clientIP(r *http.Request) netip.Addr {
 	if !s.trusted(peer) {
 		return peer
 	}
-	hops := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
+	// Some proxies append a separate header line instead of extending the first one.
+	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
 	for i := len(hops) - 1; i >= 0; i-- {
 		ip, err := netip.ParseAddr(strings.TrimSpace(hops[i]))
 		if err != nil {
@@ -193,6 +194,8 @@ func (h *handlers) identityProblem(ctx context.Context, err error) (int, api.Pro
 		return 429, h.prob(ctx, 429, "rate_limited", "Too many attempts. Try again in a minute.")
 	case errors.Is(err, identity.ErrForbidden):
 		return 403, h.prob(ctx, 403, "forbidden", "You don't have permission to do that.")
+	case errors.Is(err, identity.ErrRecentAuthRequired):
+		return 403, h.prob(ctx, 403, "recent_auth_required", "Confirm your password again to continue.")
 	case errors.Is(err, identity.ErrInvalidToken):
 		return 400, h.prob(ctx, 400, "invalid_token", "This link is invalid, already used, or expired.")
 	case errors.Is(err, identity.ErrEmailTaken):
