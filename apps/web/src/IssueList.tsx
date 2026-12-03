@@ -5,7 +5,7 @@ import { FieldInputs, fieldChanges, type FieldValues } from "./CustomFields.tsx"
 import { Dialog } from "./Dialog.tsx";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { Alert, useAction, val } from "./forms.tsx";
-import { priorities, priorityLabel, statusName, textDoc, typeName, useKey, useProjectTypes, useRefresh, useScope, type Issue, type Project } from "./issues.ts";
+import { dateAfter, priorities, priorityLabel, statusName, textDoc, typeName, useKey, useProjectTypes, useRefresh, useScope, useTemplates, type Issue, type Project } from "./issues.ts";
 import { href, navigate } from "./route.ts";
 
 type Sort = components["schemas"]["IssueSort"];
@@ -42,21 +42,25 @@ function CreateIssue({ project, onClose }: { project: Project; onClose: () => vo
   const { org } = useScope();
   const refresh = useRefresh();
   const types = useProjectTypes(project.id).data?.filter((item) => item.active);
+  const templates = useTemplates(project.id).data;
   const action = useAction();
   const [typeKey, setTypeKey] = useState("");
+  const [templateId, setTemplateId] = useState("");
   const [fields, setFields] = useState<FieldValues>({});
+  const template = templates?.find((item) => item.id === templateId);
   const config = types?.find((item) => item.type.key === typeKey) ?? types?.find((item) => item.type.key === "task") ?? types?.[0];
   return <Dialog title={`New issue in ${project.name}`} onClose={onClose}>
-    <form onSubmit={(event) => {
+    <form key={templateId} onSubmit={(event) => {
       event.preventDefault();
       const form = new FormData(event.currentTarget);
       void action.run(async () => {
         const description = val(form, "description").trim();
         const due = val(form, "dueDate");
+        const title = val(form, "title").trim();
         const issue = data(await api.POST("/orgs/{org}/issues", {
           params: { path: { org }, header: { "Idempotency-Key": requestKey() } },
           body: {
-            projectId: project.id, title: val(form, "title").trim(), ...(config && { type: config.type.key }),
+            projectId: project.id, ...(title && { title }), ...(template ? { templateId: template.id } : config && { type: config.type.key }),
             ...(Object.keys(fields).length > 0 && { customFields: fieldChanges(fields) }),
             priority: val(form, "priority") as Issue["priority"], ...(due && { dueDate: due }),
             ...(description && { description: textDoc(description) }),
@@ -68,18 +72,28 @@ function CreateIssue({ project, onClose }: { project: Project; onClose: () => vo
       });
     }}>
       <fieldset disabled={action.busy}>
-        <label className="field"><span>Title</span><input name="title" required maxLength={500} data-autofocus /></label>
+        {templates && templates.length > 0 && <label className="field"><span>Template</span>
+          <select value={templateId} onChange={(event) => {
+            const next = templates.find((item) => item.id === event.target.value);
+            setTemplateId(event.target.value); setFields({});
+            if (next) setTypeKey(next.type);
+          }}>
+            <option value="">No template</option>
+            {templates.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select></label>}
+        <label className="field"><span>Title</span><input name="title" required={!template?.title} maxLength={500} defaultValue={template?.title} data-autofocus /></label>
         <div className="row">
-          <label className="field"><span>Type</span><select value={config?.type.key ?? ""} onChange={(event) => { setTypeKey(event.target.value); setFields({}); }}>
+          <label className="field"><span>Type</span><select value={config?.type.key ?? ""} disabled={Boolean(template)} onChange={(event) => { setTypeKey(event.target.value); setFields({}); }}>
             {(types ?? []).map((item) => <option key={item.type.key} value={item.type.key}>{item.type.settings.name}</option>)}
           </select></label>
-          <label className="field"><span>Priority</span><select name="priority" defaultValue="none">
+          <label className="field"><span>Priority</span><select name="priority" defaultValue={template?.priority ?? "none"}>
             {priorities.map((item) => <option key={item} value={item}>{priorityLabel[item]}</option>)}
           </select></label>
-          <label className="field"><span>Due date</span><input name="dueDate" type="date" /></label>
+          <label className="field"><span>Due date</span><input name="dueDate" type="date" defaultValue={template?.dueOffsetDays === undefined ? undefined : dateAfter(template.dueOffsetDays)} /></label>
         </div>
         <FieldInputs config={config} current={{}} edits={fields} onChange={setFields} />
-        <label className="field"><span>Description</span><textarea name="description" rows={5} /></label>
+        <label className="field"><span>Description</span><textarea name="description" rows={5} placeholder={template?.description.content.length ? "Leave empty to use the template’s description" : undefined} /></label>
+        {template && <p className="hint">Labels, assignees and field values come from the template.</p>}
         <Alert>{action.error}</Alert>
         <button type="submit">Create issue</button>
       </fieldset>

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"time"
 
 	"schoty/internal/access"
 	"schoty/internal/api"
@@ -57,10 +58,13 @@ type IssueChanges struct {
 type ParentChange struct{ ID *uuid.UUID }
 
 type IssueCreate struct {
-	ProjectID uuid.UUID
-	ParentID  *uuid.UUID `json:"ParentID,omitempty"`
-	TypeKey   *string
-	Changes   IssueChanges
+	ProjectID  uuid.UUID
+	ParentID   *uuid.UUID `json:"ParentID,omitempty"`
+	TemplateID *uuid.UUID `json:"TemplateID,omitempty"`
+	TypeKey    *string
+	Changes    IssueChanges
+	// BaseDate anchors template date offsets; zero means today in UTC.
+	BaseDate time.Time `json:"BaseDate,omitzero"`
 }
 
 type IssueMove struct {
@@ -142,6 +146,9 @@ func (s *Service) CreateIssue(ctx context.Context, actor, org uuid.UUID, meta Au
 		var row sqlcdb.Issue
 		p, err := m.project(ctx, input.ProjectID, false)
 		if err != nil {
+			return row, p, p.ID, err
+		}
+		if err := m.applyTemplate(ctx, &input); err != nil {
 			return row, p, p.ID, err
 		}
 		parent, err := m.parent(ctx, p.ID, input.ParentID)

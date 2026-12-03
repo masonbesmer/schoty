@@ -1446,8 +1446,11 @@ type IssueCreate struct {
 	Priority     *Priority           `json:"priority,omitempty"`
 	ProjectId    openapi_types.UUID  `json:"projectId"`
 	StartDate    *openapi_types.Date `json:"startDate,omitempty"`
-	Title        string              `json:"title"`
-	Type         *IssueType          `json:"type,omitempty"`
+
+	// TemplateId Start from this project template. Values sent in the request replace the template's values. A title is required unless the template has one.
+	TemplateId *openapi_types.UUID `json:"templateId,omitempty"`
+	Title      *string             `json:"title,omitempty"`
+	Type       *IssueType          `json:"type,omitempty"`
 }
 
 // IssueFieldValue Omit value to clear the field. Omitted fields remain unchanged on update and move.
@@ -1582,6 +1585,49 @@ type IssueSortDirection string
 
 // IssueSortField defines model for IssueSort.Field.
 type IssueSortField string
+
+// IssueTemplate defines model for IssueTemplate.
+type IssueTemplate struct {
+	AssigneeIds     []openapi_types.UUID `json:"assigneeIds"`
+	CreatedAt       time.Time            `json:"createdAt"`
+	CustomFields    IssueFieldValues     `json:"customFields"`
+	Description     RichTextDoc          `json:"description"`
+	DueOffsetDays   *int32               `json:"dueOffsetDays,omitempty"`
+	Id              openapi_types.UUID   `json:"id"`
+	LabelIds        []openapi_types.UUID `json:"labelIds"`
+	Name            string               `json:"name"`
+	Priority        Priority             `json:"priority"`
+	ProjectId       openapi_types.UUID   `json:"projectId"`
+	StartOffsetDays *int32               `json:"startOffsetDays,omitempty"`
+	Title           string               `json:"title"`
+	Type            IssueType            `json:"type"`
+	UpdatedAt       time.Time            `json:"updatedAt"`
+	Version         int64                `json:"version"`
+}
+
+// IssueTemplateInput defines model for IssueTemplateInput.
+type IssueTemplateInput struct {
+	AssigneeIds  *IssueReferenceIDs `json:"assigneeIds,omitempty"`
+	CustomFields *IssueFieldValues  `json:"customFields,omitempty"`
+	Description  *RichTextDoc       `json:"description,omitempty"`
+
+	// DueOffsetDays Due date is the creation date plus this many days.
+	DueOffsetDays *int32             `json:"dueOffsetDays,omitempty"`
+	LabelIds      *IssueReferenceIDs `json:"labelIds,omitempty"`
+	Name          string             `json:"name"`
+	Priority      *Priority          `json:"priority,omitempty"`
+
+	// StartOffsetDays Start date is the creation date plus this many days.
+	StartOffsetDays *int32    `json:"startOffsetDays,omitempty"`
+	Title           *string   `json:"title,omitempty"`
+	Type            IssueType `json:"type"`
+}
+
+// IssueTemplatePage defines model for IssueTemplatePage.
+type IssueTemplatePage struct {
+	Items      []IssueTemplate `json:"items"`
+	NextCursor *string         `json:"nextCursor,omitempty"`
+}
 
 // IssueTransition defines model for IssueTransition.
 type IssueTransition struct {
@@ -2402,6 +2448,9 @@ type TeamID = openapi_types.UUID
 // TeamUserID defines model for TeamUserID.
 type TeamUserID = openapi_types.UUID
 
+// TemplateID defines model for TemplateID.
+type TemplateID = openapi_types.UUID
+
 // TrashedIssues defines model for TrashedIssues.
 type TrashedIssues = bool
 
@@ -2756,6 +2805,24 @@ type RestoreProjectParams struct {
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
 
+// ListIssueTemplatesParams defines parameters for ListIssueTemplates.
+type ListIssueTemplatesParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// DeleteIssueTemplateParams defines parameters for DeleteIssueTemplate.
+type DeleteIssueTemplateParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// UpdateIssueTemplateParams defines parameters for UpdateIssueTemplate.
+type UpdateIssueTemplateParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
 // SearchOrganizationParams defines parameters for SearchOrganization.
 type SearchOrganizationParams struct {
 	Q      SearchQuery `form:"q" json:"q"`
@@ -3029,6 +3096,12 @@ type SetProjectIssueTypeJSONRequestBody = ProjectIssueTypeInput
 
 // BindProjectWorkflowJSONRequestBody defines body for BindProjectWorkflow for application/json ContentType.
 type BindProjectWorkflowJSONRequestBody = WorkflowBinding
+
+// CreateIssueTemplateJSONRequestBody defines body for CreateIssueTemplate for application/json ContentType.
+type CreateIssueTemplateJSONRequestBody = IssueTemplateInput
+
+// UpdateIssueTemplateJSONRequestBody defines body for UpdateIssueTemplate for application/json ContentType.
+type UpdateIssueTemplateJSONRequestBody = IssueTemplateInput
 
 // CreateTeamJSONRequestBody defines body for CreateTeam for application/json ContentType.
 type CreateTeamJSONRequestBody = TeamCreate
@@ -3407,6 +3480,21 @@ type ServerInterface interface {
 
 	// (POST /orgs/{org}/projects/{project}/restore)
 	RestoreProject(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params RestoreProjectParams)
+
+	// (GET /orgs/{org}/projects/{project}/templates)
+	ListIssueTemplates(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ListIssueTemplatesParams)
+
+	// (POST /orgs/{org}/projects/{project}/templates)
+	CreateIssueTemplate(w http.ResponseWriter, r *http.Request, org Org, project ProjectID)
+
+	// (DELETE /orgs/{org}/projects/{project}/templates/{template})
+	DeleteIssueTemplate(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, template TemplateID, params DeleteIssueTemplateParams)
+
+	// (GET /orgs/{org}/projects/{project}/templates/{template})
+	GetIssueTemplate(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, template TemplateID)
+
+	// (PUT /orgs/{org}/projects/{project}/templates/{template})
+	UpdateIssueTemplate(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, template TemplateID, params UpdateIssueTemplateParams)
 
 	// (GET /orgs/{org}/search)
 	SearchOrganization(w http.ResponseWriter, r *http.Request, org Org, params SearchOrganizationParams)
@@ -4054,6 +4142,31 @@ func (_ Unimplemented) MapProjectRepository(w http.ResponseWriter, r *http.Reque
 
 // (POST /orgs/{org}/projects/{project}/restore)
 func (_ Unimplemented) RestoreProject(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params RestoreProjectParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/projects/{project}/templates)
+func (_ Unimplemented) ListIssueTemplates(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ListIssueTemplatesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/projects/{project}/templates)
+func (_ Unimplemented) CreateIssueTemplate(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /orgs/{org}/projects/{project}/templates/{template})
+func (_ Unimplemented) DeleteIssueTemplate(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, template TemplateID, params DeleteIssueTemplateParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/projects/{project}/templates/{template})
+func (_ Unimplemented) GetIssueTemplate(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, template TemplateID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /orgs/{org}/projects/{project}/templates/{template})
+func (_ Unimplemented) UpdateIssueTemplate(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, template TemplateID, params UpdateIssueTemplateParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -8881,6 +8994,285 @@ func (siw *ServerInterfaceWrapper) RestoreProject(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListIssueTemplates operation middleware
+func (siw *ServerInterfaceWrapper) ListIssueTemplates(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListIssueTemplatesParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIssueTemplates(w, r, org, project, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateIssueTemplate operation middleware
+func (siw *ServerInterfaceWrapper) CreateIssueTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateIssueTemplate(w, r, org, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteIssueTemplate operation middleware
+func (siw *ServerInterfaceWrapper) DeleteIssueTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "template" -------------
+	var template TemplateID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "template", chi.URLParam(r, "template"), &template, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "template", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteIssueTemplateParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteIssueTemplate(w, r, org, project, template, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetIssueTemplate operation middleware
+func (siw *ServerInterfaceWrapper) GetIssueTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "template" -------------
+	var template TemplateID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "template", chi.URLParam(r, "template"), &template, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "template", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIssueTemplate(w, r, org, project, template)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateIssueTemplate operation middleware
+func (siw *ServerInterfaceWrapper) UpdateIssueTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "template" -------------
+	var template TemplateID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "template", chi.URLParam(r, "template"), &template, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "template", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateIssueTemplateParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateIssueTemplate(w, r, org, project, template, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SearchOrganization operation middleware
 func (siw *ServerInterfaceWrapper) SearchOrganization(w http.ResponseWriter, r *http.Request) {
 
@@ -10934,6 +11326,21 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/orgs/{org}/issues/{issue}/relations/{relation}", wrapper.DeleteIssueRelation)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/templates", wrapper.ListIssueTemplates)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/projects/{project}/templates", wrapper.CreateIssueTemplate)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/orgs/{org}/projects/{project}/templates/{template}", wrapper.DeleteIssueTemplate)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/templates/{template}", wrapper.GetIssueTemplate)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/orgs/{org}/projects/{project}/templates/{template}", wrapper.UpdateIssueTemplate)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/labels", wrapper.ListIssueLabels)
@@ -16248,6 +16655,256 @@ func (response RestoreProjectdefaultApplicationProblemPlusJSONResponse) VisitRes
 	return err
 }
 
+type ListIssueTemplatesRequestObject struct {
+	Org     Org       `json:"org"`
+	Project ProjectID `json:"project"`
+	Params  ListIssueTemplatesParams
+}
+
+type ListIssueTemplatesResponseObject interface {
+	VisitListIssueTemplatesResponse(w http.ResponseWriter) error
+}
+
+type ListIssueTemplates200JSONResponse IssueTemplatePage
+
+func (response ListIssueTemplates200JSONResponse) VisitListIssueTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueTemplatesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListIssueTemplatesdefaultApplicationProblemPlusJSONResponse) VisitListIssueTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIssueTemplateRequestObject struct {
+	Org     Org       `json:"org"`
+	Project ProjectID `json:"project"`
+	Body    *CreateIssueTemplateJSONRequestBody
+}
+
+type CreateIssueTemplateResponseObject interface {
+	VisitCreateIssueTemplateResponse(w http.ResponseWriter) error
+}
+
+type CreateIssueTemplate201ResponseHeaders struct {
+	ETag *string
+}
+
+type CreateIssueTemplate201JSONResponse struct {
+	Body    IssueTemplate
+	Headers CreateIssueTemplate201ResponseHeaders
+}
+
+func (response CreateIssueTemplate201JSONResponse) VisitCreateIssueTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIssueTemplatedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateIssueTemplatedefaultApplicationProblemPlusJSONResponse) VisitCreateIssueTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIssueTemplateRequestObject struct {
+	Org      Org        `json:"org"`
+	Project  ProjectID  `json:"project"`
+	Template TemplateID `json:"template"`
+	Params   DeleteIssueTemplateParams
+}
+
+type DeleteIssueTemplateResponseObject interface {
+	VisitDeleteIssueTemplateResponse(w http.ResponseWriter) error
+}
+
+type DeleteIssueTemplate204Response struct {
+}
+
+func (response DeleteIssueTemplate204Response) VisitDeleteIssueTemplateResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteIssueTemplatedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteIssueTemplatedefaultApplicationProblemPlusJSONResponse) VisitDeleteIssueTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIssueTemplateRequestObject struct {
+	Org      Org        `json:"org"`
+	Project  ProjectID  `json:"project"`
+	Template TemplateID `json:"template"`
+}
+
+type GetIssueTemplateResponseObject interface {
+	VisitGetIssueTemplateResponse(w http.ResponseWriter) error
+}
+
+type GetIssueTemplate200ResponseHeaders struct {
+	ETag *string
+}
+
+type GetIssueTemplate200JSONResponse struct {
+	Body    IssueTemplate
+	Headers GetIssueTemplate200ResponseHeaders
+}
+
+func (response GetIssueTemplate200JSONResponse) VisitGetIssueTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIssueTemplatedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetIssueTemplatedefaultApplicationProblemPlusJSONResponse) VisitGetIssueTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIssueTemplateRequestObject struct {
+	Org      Org        `json:"org"`
+	Project  ProjectID  `json:"project"`
+	Template TemplateID `json:"template"`
+	Params   UpdateIssueTemplateParams
+	Body     *UpdateIssueTemplateJSONRequestBody
+}
+
+type UpdateIssueTemplateResponseObject interface {
+	VisitUpdateIssueTemplateResponse(w http.ResponseWriter) error
+}
+
+type UpdateIssueTemplate200ResponseHeaders struct {
+	ETag *string
+}
+
+type UpdateIssueTemplate200JSONResponse struct {
+	Body    IssueTemplate
+	Headers UpdateIssueTemplate200ResponseHeaders
+}
+
+func (response UpdateIssueTemplate200JSONResponse) VisitUpdateIssueTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIssueTemplatedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateIssueTemplatedefaultApplicationProblemPlusJSONResponse) VisitUpdateIssueTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SearchOrganizationRequestObject struct {
 	Org    Org `json:"org"`
 	Params SearchOrganizationParams
@@ -18110,6 +18767,21 @@ type StrictServerInterface interface {
 
 	// (POST /orgs/{org}/projects/{project}/restore)
 	RestoreProject(ctx context.Context, request RestoreProjectRequestObject) (RestoreProjectResponseObject, error)
+
+	// (GET /orgs/{org}/projects/{project}/templates)
+	ListIssueTemplates(ctx context.Context, request ListIssueTemplatesRequestObject) (ListIssueTemplatesResponseObject, error)
+
+	// (POST /orgs/{org}/projects/{project}/templates)
+	CreateIssueTemplate(ctx context.Context, request CreateIssueTemplateRequestObject) (CreateIssueTemplateResponseObject, error)
+
+	// (DELETE /orgs/{org}/projects/{project}/templates/{template})
+	DeleteIssueTemplate(ctx context.Context, request DeleteIssueTemplateRequestObject) (DeleteIssueTemplateResponseObject, error)
+
+	// (GET /orgs/{org}/projects/{project}/templates/{template})
+	GetIssueTemplate(ctx context.Context, request GetIssueTemplateRequestObject) (GetIssueTemplateResponseObject, error)
+
+	// (PUT /orgs/{org}/projects/{project}/templates/{template})
+	UpdateIssueTemplate(ctx context.Context, request UpdateIssueTemplateRequestObject) (UpdateIssueTemplateResponseObject, error)
 
 	// (GET /orgs/{org}/search)
 	SearchOrganization(ctx context.Context, request SearchOrganizationRequestObject) (SearchOrganizationResponseObject, error)
@@ -21467,6 +22139,161 @@ func (sh *strictHandler) RestoreProject(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RestoreProjectResponseObject); ok {
 		if err := validResponse.VisitRestoreProjectResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListIssueTemplates operation middleware
+func (sh *strictHandler) ListIssueTemplates(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ListIssueTemplatesParams) {
+	var request ListIssueTemplatesRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListIssueTemplates(ctx, request.(ListIssueTemplatesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIssueTemplates")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIssueTemplatesResponseObject); ok {
+		if err := validResponse.VisitListIssueTemplatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateIssueTemplate operation middleware
+func (sh *strictHandler) CreateIssueTemplate(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	var request CreateIssueTemplateRequestObject
+
+	request.Org = org
+	request.Project = project
+
+	var body CreateIssueTemplateJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateIssueTemplate(ctx, request.(CreateIssueTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateIssueTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateIssueTemplateResponseObject); ok {
+		if err := validResponse.VisitCreateIssueTemplateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteIssueTemplate operation middleware
+func (sh *strictHandler) DeleteIssueTemplate(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, template TemplateID, params DeleteIssueTemplateParams) {
+	var request DeleteIssueTemplateRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Template = template
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteIssueTemplate(ctx, request.(DeleteIssueTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteIssueTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteIssueTemplateResponseObject); ok {
+		if err := validResponse.VisitDeleteIssueTemplateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetIssueTemplate operation middleware
+func (sh *strictHandler) GetIssueTemplate(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, template TemplateID) {
+	var request GetIssueTemplateRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Template = template
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetIssueTemplate(ctx, request.(GetIssueTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIssueTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetIssueTemplateResponseObject); ok {
+		if err := validResponse.VisitGetIssueTemplateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateIssueTemplate operation middleware
+func (sh *strictHandler) UpdateIssueTemplate(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, template TemplateID, params UpdateIssueTemplateParams) {
+	var request UpdateIssueTemplateRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Template = template
+	request.Params = params
+
+	var body UpdateIssueTemplateJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateIssueTemplate(ctx, request.(UpdateIssueTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateIssueTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateIssueTemplateResponseObject); ok {
+		if err := validResponse.VisitUpdateIssueTemplateResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

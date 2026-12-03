@@ -1481,6 +1481,89 @@ paths:
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/templates:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+    get:
+      operationId: listIssueTemplates
+      tags: [issue-configuration]
+      description: Lists the project's issue templates. Requires permission to create issues in the project.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueTemplatePage" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createIssueTemplate
+      tags: [issue-configuration]
+      description: Project administrators create templates. Values are validated again whenever the template is used.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IssueTemplateInput" }
+      responses:
+        "201":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueTemplate" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/templates/{template}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/TemplateID" }
+    get:
+      operationId: getIssueTemplate
+      tags: [issue-configuration]
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueTemplate" }
+        default: { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: updateIssueTemplate
+      tags: [issue-configuration]
+      description: Replaces every template value.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IssueTemplateInput" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueTemplate" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteIssueTemplate
+      tags: [issue-configuration]
+      description: Deletes the template. Fails with 409 while a recurrence rule uses it.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      responses:
+        "204":
+          description: Operation completed.
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/labels:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -2411,6 +2494,11 @@ components:
       schema: { type: string, format: uuid }
     ProjectID:
       name: project
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    TemplateID:
+      name: template
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -3870,9 +3958,13 @@ components:
     IssueCreate:
       description: Quick create defaults to Task, Backlog, and no priority. The description accepts paragraphs, text, and hard breaks.
       type: object
-      required: [projectId, title]
+      required: [projectId]
       properties:
         parentId: { type: string, format: uuid }
+        templateId:
+          type: string
+          format: uuid
+          description: Start from this project template. Values sent in the request replace the template's values. A title is required unless the template has one.
         customFields: { $ref: "#/components/schemas/IssueFieldValues" }
         projectId: { type: string, format: uuid }
         title: { type: string, minLength: 1, maxLength: 500 }
@@ -3894,6 +3986,57 @@ components:
         projectId: { type: string, format: uuid }
         assigneeIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
         labelIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
+    IssueTemplateInput:
+      type: object
+      required: [name, type]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        type: { $ref: "#/components/schemas/IssueType" }
+        title: { type: string, maxLength: 500 }
+        description: { $ref: "#/components/schemas/RichTextDoc" }
+        priority: { $ref: "#/components/schemas/Priority" }
+        assigneeIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
+        labelIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
+        customFields: { $ref: "#/components/schemas/IssueFieldValues" }
+        startOffsetDays:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 3650
+          description: Start date is the creation date plus this many days.
+        dueOffsetDays:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 3650
+          description: Due date is the creation date plus this many days.
+    IssueTemplate:
+      type: object
+      required: [id, projectId, name, type, title, description, priority, assigneeIds, labelIds, customFields, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        name: { type: string }
+        type: { $ref: "#/components/schemas/IssueType" }
+        title: { type: string }
+        description: { $ref: "#/components/schemas/RichTextDoc" }
+        priority: { $ref: "#/components/schemas/Priority" }
+        assigneeIds: { type: array, items: { type: string, format: uuid } }
+        labelIds: { type: array, items: { type: string, format: uuid } }
+        customFields: { $ref: "#/components/schemas/IssueFieldValues" }
+        startOffsetDays: { type: integer, format: int32 }
+        dueOffsetDays: { type: integer, format: int32 }
+        version: { type: integer, format: int64 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    IssueTemplatePage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/IssueTemplate" }
+        nextCursor: { type: string }
     IssueLabelCreate:
       type: object
       required: [name]

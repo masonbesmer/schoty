@@ -344,6 +344,26 @@ type IssueRelation struct {
 	RemovedAt   *time.Time
 }
 
+type IssueTemplate struct {
+	OrgID           uuid.UUID
+	ID              uuid.UUID
+	ProjectID       uuid.UUID
+	Name            string
+	TypeKey         string
+	Title           string
+	Description     []byte
+	Priority        string
+	AssigneeIds     []uuid.UUID
+	LabelIds        []uuid.UUID
+	CustomFields    []byte
+	StartOffsetDays *int32
+	DueOffsetDays   *int32
+	Version         int64
+	CreatedBy       uuid.UUID
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
 type IssueType struct {
 	Key  string
 	Name string

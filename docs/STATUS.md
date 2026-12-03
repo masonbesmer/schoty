@@ -1,6 +1,6 @@
 # Implementation status
 
-G5 (MVP release) passed on 2026-12-03; see `docs/evidence/g5/release-report.md`. Tagging `v0.1.0` awaits operator authorization. Next: detailed v0.2 tasks and acceptance (docs/10-implementation.md, "Later releases").
+G5 (MVP release) passed on 2026-12-03; see `docs/evidence/g5/release-report.md`. Tagging `v0.1.0` awaits operator authorization. v0.2 is in progress: tasks and acceptance in `docs/14-v0.2.md`; task entries below from V2-1.
 
 Phase 4 is complete: G4 (native iOS) passed on the physical iPhone Duo (see "G4 device session"). iOS 26 itself and iPhone Mirroring/resizing remain unverified. P3-5 completes Phase 3. G3 (web MVP) passed locally. G1 passed on the product checkpoint, including physical Duo sign-in over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub integration evidence. See `docs/HANDOFF.md` for Phase 4.
 
@@ -613,3 +613,11 @@ Next, in order of what unblocks most: (1) operator checks why Actions does not r
 - `docker buildx build --platform linux/amd64,linux/arm64 … --output type=oci` → exit 0; index `sha256:4810ce06…`, digests in the report. Not pushed.
 - G5 marked passed. Report: `docs/evidence/g5/release-report.md`. No ADR changes. Blockers: none; `v0.1.0` tag needs operator authorization.
 - Next: v0.2 detailed tasks and acceptance.
+
+### V2-1 — issue templates (2026-12-03, Claude Code)
+
+- Plan: `docs/14-v0.2.md` (tasks V2-1…V2-9, acceptance A01–A09). ADR 0034.
+- Migration `00019_issue_templates.sql` (RLS, composite FK to projects). Endpoints `GET/POST /orgs/{org}/projects/{project}/templates`, `GET/PUT/DELETE …/templates/{template}` (`If-Match`); `createIssue` takes `templateId` and `title` became optional. Clients regenerated.
+- Web: Settings → Projects → "Issue templates" panel; template picker in "New issue". iOS: template picker in the create screen.
+- `TestIssueTemplates` (real PostgreSQL) → PASS: admin-only management (member 403, other org 404), readers without create rights 403, no project 404, cross-project template rejected, type mismatch 422, request values override (including an empty label list), assignee who left the team fails at use (422) instead of being dropped, 428/412 versioning, delete.
+- `make test-e2e` → 16 passed, including the new `v02.spec.ts` "create an issue from a template (A01)". The two login baselines were refreshed: they still showed the old "Atlas" name from before the rename (`3d15abf`); the logo mark letter was also still "A" and is now "S".

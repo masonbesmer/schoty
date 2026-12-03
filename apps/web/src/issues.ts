@@ -89,3 +89,25 @@ export function useViews() {
     }))),
   });
 }
+
+export type IssueTemplate = components["schemas"]["IssueTemplate"];
+
+/** Templates of a project. Only people who can create issues there may list them. */
+export function useTemplates(project: string | undefined) {
+  const { org } = useScope();
+  const key = useKey();
+  return useQuery({
+    queryKey: key("templates", project),
+    enabled: Boolean(project),
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/projects/{project}/templates", {
+      params: { path: { org, project: project ?? "" }, query: cursor ? { cursor } : {} }, signal,
+    }))),
+  });
+}
+
+/** Date `days` after today, in the browser's time zone, as YYYY-MM-DD. */
+export function dateAfter(days: number): string {
+  const day = new Date();
+  day.setDate(day.getDate() + days);
+  return `${String(day.getFullYear())}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+}

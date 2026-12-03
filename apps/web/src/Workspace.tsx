@@ -162,7 +162,7 @@ export function Workspace({ user }: { user: Me }) {
     <header className="toolbar">
       {org && <button className="quiet menu-toggle" aria-expanded={navOpen} aria-controls="workspace-nav"
         onClick={() => { setNavOpenAt(navOpen ? undefined : here); }}>Menu</button>}
-      <a className="brand" href="/"><span className="mark" aria-hidden="true">A</span>Schoty</a>
+      <a className="brand" href="/"><span className="mark" aria-hidden="true">S</span>Schoty</a>
       {orgs && orgs.length > 0 && <label className="switcher"><span>Organization</span>
         <select value={org?.id ?? ""} onChange={(event) => { navigate({ org: event.target.value }); }}>
           {!org && <option value="" disabled>Choose an organization</option>}

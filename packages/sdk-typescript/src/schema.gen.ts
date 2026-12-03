@@ -1249,6 +1249,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/projects/{project}/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        /** @description Lists the project's issue templates. Requires permission to create issues in the project. */
+        get: operations["listIssueTemplates"];
+        put?: never;
+        /** @description Project administrators create templates. Values are validated again whenever the template is used. */
+        post: operations["createIssueTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/templates/{template}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                template: components["parameters"]["TemplateID"];
+            };
+            cookie?: never;
+        };
+        get: operations["getIssueTemplate"];
+        /** @description Replaces every template value. */
+        put: operations["updateIssueTemplate"];
+        post?: never;
+        /** @description Deletes the template. Fails with 409 while a recurrence rule uses it. */
+        delete: operations["deleteIssueTemplate"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/labels": {
         parameters: {
             query?: never;
@@ -2963,10 +3006,15 @@ export interface components {
         IssueCreate: {
             /** Format: uuid */
             parentId?: string;
+            /**
+             * Format: uuid
+             * @description Start from this project template. Values sent in the request replace the template's values. A title is required unless the template has one.
+             */
+            templateId?: string;
             customFields?: components["schemas"]["IssueFieldValues"];
             /** Format: uuid */
             projectId: string;
-            title: string;
+            title?: string;
             type?: components["schemas"]["IssueType"];
             priority?: components["schemas"]["Priority"];
             /** Format: date */
@@ -2985,6 +3033,54 @@ export interface components {
             projectId: string;
             assigneeIds?: components["schemas"]["IssueReferenceIDs"];
             labelIds?: components["schemas"]["IssueReferenceIDs"];
+        };
+        IssueTemplateInput: {
+            name: string;
+            type: components["schemas"]["IssueType"];
+            title?: string;
+            description?: components["schemas"]["RichTextDoc"];
+            priority?: components["schemas"]["Priority"];
+            assigneeIds?: components["schemas"]["IssueReferenceIDs"];
+            labelIds?: components["schemas"]["IssueReferenceIDs"];
+            customFields?: components["schemas"]["IssueFieldValues"];
+            /**
+             * Format: int32
+             * @description Start date is the creation date plus this many days.
+             */
+            startOffsetDays?: number;
+            /**
+             * Format: int32
+             * @description Due date is the creation date plus this many days.
+             */
+            dueOffsetDays?: number;
+        };
+        IssueTemplate: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string;
+            name: string;
+            type: components["schemas"]["IssueType"];
+            title: string;
+            description: components["schemas"]["RichTextDoc"];
+            priority: components["schemas"]["Priority"];
+            assigneeIds: string[];
+            labelIds: string[];
+            customFields: components["schemas"]["IssueFieldValues"];
+            /** Format: int32 */
+            startOffsetDays?: number;
+            /** Format: int32 */
+            dueOffsetDays?: number;
+            /** Format: int64 */
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        IssueTemplatePage: {
+            items: components["schemas"]["IssueTemplate"][];
+            nextCursor?: string;
         };
         IssueLabelCreate: {
             /** Format: uuid */
@@ -3093,6 +3189,7 @@ export interface components {
         TeamID: string;
         TeamUserID: string;
         ProjectID: string;
+        TemplateID: string;
         GrantID: string;
         IncludeArchived: boolean;
         IssueID: string;
@@ -5497,6 +5594,147 @@ export interface operations {
             204: {
                 headers: {
                     ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listIssueTemplates: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueTemplatePage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createIssueTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueTemplateInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueTemplate"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getIssueTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                template: components["parameters"]["TemplateID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueTemplate"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateIssueTemplate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                template: components["parameters"]["TemplateID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueTemplateInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueTemplate"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteIssueTemplate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                template: components["parameters"]["TemplateID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            204: {
+                headers: {
                     [name: string]: unknown;
                 };
                 content?: never;

@@ -4998,12 +4998,16 @@ extension Components {
         public struct IssueCreate: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/IssueCreate/parentId`.
             public var parentId: Swift.String?
+            /// Start from this project template. Values sent in the request replace the template's values. A title is required unless the template has one.
+            ///
+            /// - Remark: Generated from `#/components/schemas/IssueCreate/templateId`.
+            public var templateId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/IssueCreate/customFields`.
             public var customFields: Components.Schemas.IssueFieldValues?
             /// - Remark: Generated from `#/components/schemas/IssueCreate/projectId`.
             public var projectId: Swift.String
             /// - Remark: Generated from `#/components/schemas/IssueCreate/title`.
-            public var title: Swift.String
+            public var title: Swift.String?
             /// - Remark: Generated from `#/components/schemas/IssueCreate/type`.
             public var _type: Components.Schemas.IssueType?
             /// - Remark: Generated from `#/components/schemas/IssueCreate/priority`.
@@ -5022,6 +5026,7 @@ extension Components {
             ///
             /// - Parameters:
             ///   - parentId:
+            ///   - templateId: Start from this project template. Values sent in the request replace the template's values. A title is required unless the template has one.
             ///   - customFields:
             ///   - projectId:
             ///   - title:
@@ -5034,9 +5039,10 @@ extension Components {
             ///   - labelIds:
             public init(
                 parentId: Swift.String? = nil,
+                templateId: Swift.String? = nil,
                 customFields: Components.Schemas.IssueFieldValues? = nil,
                 projectId: Swift.String,
-                title: Swift.String,
+                title: Swift.String? = nil,
                 _type: Components.Schemas.IssueType? = nil,
                 priority: Components.Schemas.Priority? = nil,
                 startDate: Swift.String? = nil,
@@ -5046,6 +5052,7 @@ extension Components {
                 labelIds: Components.Schemas.IssueReferenceIDs? = nil
             ) {
                 self.parentId = parentId
+                self.templateId = templateId
                 self.customFields = customFields
                 self.projectId = projectId
                 self.title = title
@@ -5059,6 +5066,7 @@ extension Components {
             }
             public enum CodingKeys: String, CodingKey {
                 case parentId
+                case templateId
                 case customFields
                 case projectId
                 case title
@@ -5112,6 +5120,205 @@ extension Components {
                 case projectId
                 case assigneeIds
                 case labelIds
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueTemplateInput`.
+        public struct IssueTemplateInput: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueTemplateInput/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueTemplateInput/type`.
+            public var _type: Components.Schemas.IssueType
+            /// - Remark: Generated from `#/components/schemas/IssueTemplateInput/title`.
+            public var title: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/IssueTemplateInput/description`.
+            public var description: Components.Schemas.RichTextDoc?
+            /// - Remark: Generated from `#/components/schemas/IssueTemplateInput/priority`.
+            public var priority: Components.Schemas.Priority?
+            /// - Remark: Generated from `#/components/schemas/IssueTemplateInput/assigneeIds`.
+            public var assigneeIds: Components.Schemas.IssueReferenceIDs?
+            /// - Remark: Generated from `#/components/schemas/IssueTemplateInput/labelIds`.
+            public var labelIds: Components.Schemas.IssueReferenceIDs?
+            /// - Remark: Generated from `#/components/schemas/IssueTemplateInput/customFields`.
+            public var customFields: Components.Schemas.IssueFieldValues?
+            /// Start date is the creation date plus this many days.
+            ///
+            /// - Remark: Generated from `#/components/schemas/IssueTemplateInput/startOffsetDays`.
+            public var startOffsetDays: Swift.Int32?
+            /// Due date is the creation date plus this many days.
+            ///
+            /// - Remark: Generated from `#/components/schemas/IssueTemplateInput/dueOffsetDays`.
+            public var dueOffsetDays: Swift.Int32?
+            /// Creates a new `IssueTemplateInput`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - _type:
+            ///   - title:
+            ///   - description:
+            ///   - priority:
+            ///   - assigneeIds:
+            ///   - labelIds:
+            ///   - customFields:
+            ///   - startOffsetDays: Start date is the creation date plus this many days.
+            ///   - dueOffsetDays: Due date is the creation date plus this many days.
+            public init(
+                name: Swift.String,
+                _type: Components.Schemas.IssueType,
+                title: Swift.String? = nil,
+                description: Components.Schemas.RichTextDoc? = nil,
+                priority: Components.Schemas.Priority? = nil,
+                assigneeIds: Components.Schemas.IssueReferenceIDs? = nil,
+                labelIds: Components.Schemas.IssueReferenceIDs? = nil,
+                customFields: Components.Schemas.IssueFieldValues? = nil,
+                startOffsetDays: Swift.Int32? = nil,
+                dueOffsetDays: Swift.Int32? = nil
+            ) {
+                self.name = name
+                self._type = _type
+                self.title = title
+                self.description = description
+                self.priority = priority
+                self.assigneeIds = assigneeIds
+                self.labelIds = labelIds
+                self.customFields = customFields
+                self.startOffsetDays = startOffsetDays
+                self.dueOffsetDays = dueOffsetDays
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case _type = "type"
+                case title
+                case description
+                case priority
+                case assigneeIds
+                case labelIds
+                case customFields
+                case startOffsetDays
+                case dueOffsetDays
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueTemplate`.
+        public struct IssueTemplate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/projectId`.
+            public var projectId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/type`.
+            public var _type: Components.Schemas.IssueType
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/title`.
+            public var title: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/description`.
+            public var description: Components.Schemas.RichTextDoc
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/priority`.
+            public var priority: Components.Schemas.Priority
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/assigneeIds`.
+            public var assigneeIds: [Swift.String]
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/labelIds`.
+            public var labelIds: [Swift.String]
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/customFields`.
+            public var customFields: Components.Schemas.IssueFieldValues
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/startOffsetDays`.
+            public var startOffsetDays: Swift.Int32?
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/dueOffsetDays`.
+            public var dueOffsetDays: Swift.Int32?
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/version`.
+            public var version: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/createdAt`.
+            public var createdAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/updatedAt`.
+            public var updatedAt: Foundation.Date
+            /// Creates a new `IssueTemplate`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - projectId:
+            ///   - name:
+            ///   - _type:
+            ///   - title:
+            ///   - description:
+            ///   - priority:
+            ///   - assigneeIds:
+            ///   - labelIds:
+            ///   - customFields:
+            ///   - startOffsetDays:
+            ///   - dueOffsetDays:
+            ///   - version:
+            ///   - createdAt:
+            ///   - updatedAt:
+            public init(
+                id: Swift.String,
+                projectId: Swift.String,
+                name: Swift.String,
+                _type: Components.Schemas.IssueType,
+                title: Swift.String,
+                description: Components.Schemas.RichTextDoc,
+                priority: Components.Schemas.Priority,
+                assigneeIds: [Swift.String],
+                labelIds: [Swift.String],
+                customFields: Components.Schemas.IssueFieldValues,
+                startOffsetDays: Swift.Int32? = nil,
+                dueOffsetDays: Swift.Int32? = nil,
+                version: Swift.Int64,
+                createdAt: Foundation.Date,
+                updatedAt: Foundation.Date
+            ) {
+                self.id = id
+                self.projectId = projectId
+                self.name = name
+                self._type = _type
+                self.title = title
+                self.description = description
+                self.priority = priority
+                self.assigneeIds = assigneeIds
+                self.labelIds = labelIds
+                self.customFields = customFields
+                self.startOffsetDays = startOffsetDays
+                self.dueOffsetDays = dueOffsetDays
+                self.version = version
+                self.createdAt = createdAt
+                self.updatedAt = updatedAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case projectId
+                case name
+                case _type = "type"
+                case title
+                case description
+                case priority
+                case assigneeIds
+                case labelIds
+                case customFields
+                case startOffsetDays
+                case dueOffsetDays
+                case version
+                case createdAt
+                case updatedAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueTemplatePage`.
+        public struct IssueTemplatePage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueTemplatePage/items`.
+            public var items: [Components.Schemas.IssueTemplate]
+            /// - Remark: Generated from `#/components/schemas/IssueTemplatePage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `IssueTemplatePage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.IssueTemplate],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
             }
         }
         /// - Remark: Generated from `#/components/schemas/IssueLabelCreate`.

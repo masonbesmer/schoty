@@ -404,6 +404,29 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/relations/{relation}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/relations/{relation}/delete(deleteIssueRelation)`.
     func deleteIssueRelation(_ input: Operations.DeleteIssueRelation.Input) async throws -> Operations.DeleteIssueRelation.Output
+    /// Lists the project's issue templates. Requires permission to create issues in the project.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/templates`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/templates/get(listIssueTemplates)`.
+    func listIssueTemplates(_ input: Operations.ListIssueTemplates.Input) async throws -> Operations.ListIssueTemplates.Output
+    /// Project administrators create templates. Values are validated again whenever the template is used.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/templates`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/templates/post(createIssueTemplate)`.
+    func createIssueTemplate(_ input: Operations.CreateIssueTemplate.Input) async throws -> Operations.CreateIssueTemplate.Output
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/templates/{template}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/templates/{template}/get(getIssueTemplate)`.
+    func getIssueTemplate(_ input: Operations.GetIssueTemplate.Input) async throws -> Operations.GetIssueTemplate.Output
+    /// Replaces every template value.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/templates/{template}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/templates/{template}/put(updateIssueTemplate)`.
+    func updateIssueTemplate(_ input: Operations.UpdateIssueTemplate.Input) async throws -> Operations.UpdateIssueTemplate.Output
+    /// Deletes the template. Fails with 409 while a recurrence rule uses it.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/projects/{project}/templates/{template}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/templates/{template}/delete(deleteIssueTemplate)`.
+    func deleteIssueTemplate(_ input: Operations.DeleteIssueTemplate.Input) async throws -> Operations.DeleteIssueTemplate.Output
     /// Lists organization labels and, when a readable project is specified, its project labels.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/labels`.
@@ -1631,6 +1654,75 @@ extension APIProtocol {
         headers: Operations.DeleteIssueRelation.Input.Headers
     ) async throws -> Operations.DeleteIssueRelation.Output {
         try await deleteIssueRelation(Operations.DeleteIssueRelation.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Lists the project's issue templates. Requires permission to create issues in the project.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/templates`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/templates/get(listIssueTemplates)`.
+    public func listIssueTemplates(
+        path: Operations.ListIssueTemplates.Input.Path,
+        query: Operations.ListIssueTemplates.Input.Query = .init(),
+        headers: Operations.ListIssueTemplates.Input.Headers = .init()
+    ) async throws -> Operations.ListIssueTemplates.Output {
+        try await listIssueTemplates(Operations.ListIssueTemplates.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Project administrators create templates. Values are validated again whenever the template is used.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/templates`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/templates/post(createIssueTemplate)`.
+    public func createIssueTemplate(
+        path: Operations.CreateIssueTemplate.Input.Path,
+        headers: Operations.CreateIssueTemplate.Input.Headers = .init(),
+        body: Operations.CreateIssueTemplate.Input.Body
+    ) async throws -> Operations.CreateIssueTemplate.Output {
+        try await createIssueTemplate(Operations.CreateIssueTemplate.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/templates/{template}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/templates/{template}/get(getIssueTemplate)`.
+    public func getIssueTemplate(
+        path: Operations.GetIssueTemplate.Input.Path,
+        headers: Operations.GetIssueTemplate.Input.Headers = .init()
+    ) async throws -> Operations.GetIssueTemplate.Output {
+        try await getIssueTemplate(Operations.GetIssueTemplate.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Replaces every template value.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/templates/{template}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/templates/{template}/put(updateIssueTemplate)`.
+    public func updateIssueTemplate(
+        path: Operations.UpdateIssueTemplate.Input.Path,
+        headers: Operations.UpdateIssueTemplate.Input.Headers = .init(),
+        body: Operations.UpdateIssueTemplate.Input.Body
+    ) async throws -> Operations.UpdateIssueTemplate.Output {
+        try await updateIssueTemplate(Operations.UpdateIssueTemplate.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Deletes the template. Fails with 409 while a recurrence rule uses it.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/projects/{project}/templates/{template}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/templates/{template}/delete(deleteIssueTemplate)`.
+    public func deleteIssueTemplate(
+        path: Operations.DeleteIssueTemplate.Input.Path,
+        headers: Operations.DeleteIssueTemplate.Input.Headers = .init()
+    ) async throws -> Operations.DeleteIssueTemplate.Output {
+        try await deleteIssueTemplate(Operations.DeleteIssueTemplate.Input(
             path: path,
             headers: headers
         ))
