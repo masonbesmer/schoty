@@ -470,6 +470,27 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/recurrences/{recurrence}/occurrences`.
     /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/{recurrence}/occurrences/get(listRecurrenceOccurrences)`.
     func listRecurrenceOccurrences(_ input: Operations.ListRecurrenceOccurrences.Input) async throws -> Operations.ListRecurrenceOccurrences.Output
+    /// The caller's in-app notifications, newest first. Notifications about issues the caller can no longer read are left out of the list and the unread count.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/notifications`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/notifications/get(listNotifications)`.
+    func listNotifications(_ input: Operations.ListNotifications.Input) async throws -> Operations.ListNotifications.Output
+    /// - Remark: HTTP `POST /orgs/{org}/notifications/read-all`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/notifications/read-all/post(markAllNotificationsRead)`.
+    func markAllNotificationsRead(_ input: Operations.MarkAllNotificationsRead.Input) async throws -> Operations.MarkAllNotificationsRead.Output
+    /// Marks one notification read or unread.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/notifications/{notification}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/notifications/{notification}/put(markNotification)`.
+    func markNotification(_ input: Operations.MarkNotification.Input) async throws -> Operations.MarkNotification.Output
+    /// - Remark: HTTP `GET /orgs/{org}/notification-preferences`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/notification-preferences/get(getNotificationPreferences)`.
+    func getNotificationPreferences(_ input: Operations.GetNotificationPreferences.Input) async throws -> Operations.GetNotificationPreferences.Output
+    /// Sets the listed kinds; kinds not listed keep their current setting.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/notification-preferences`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/notification-preferences/put(setNotificationPreferences)`.
+    func setNotificationPreferences(_ input: Operations.SetNotificationPreferences.Input) async throws -> Operations.SetNotificationPreferences.Output
     /// Lists organization labels and, when a readable project is specified, its project labels.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/labels`.
@@ -1897,6 +1918,73 @@ extension APIProtocol {
             path: path,
             query: query,
             headers: headers
+        ))
+    }
+    /// The caller's in-app notifications, newest first. Notifications about issues the caller can no longer read are left out of the list and the unread count.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/notifications`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/notifications/get(listNotifications)`.
+    public func listNotifications(
+        path: Operations.ListNotifications.Input.Path,
+        query: Operations.ListNotifications.Input.Query = .init(),
+        headers: Operations.ListNotifications.Input.Headers = .init()
+    ) async throws -> Operations.ListNotifications.Output {
+        try await listNotifications(Operations.ListNotifications.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `POST /orgs/{org}/notifications/read-all`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/notifications/read-all/post(markAllNotificationsRead)`.
+    public func markAllNotificationsRead(
+        path: Operations.MarkAllNotificationsRead.Input.Path,
+        headers: Operations.MarkAllNotificationsRead.Input.Headers = .init()
+    ) async throws -> Operations.MarkAllNotificationsRead.Output {
+        try await markAllNotificationsRead(Operations.MarkAllNotificationsRead.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Marks one notification read or unread.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/notifications/{notification}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/notifications/{notification}/put(markNotification)`.
+    public func markNotification(
+        path: Operations.MarkNotification.Input.Path,
+        headers: Operations.MarkNotification.Input.Headers = .init(),
+        body: Operations.MarkNotification.Input.Body
+    ) async throws -> Operations.MarkNotification.Output {
+        try await markNotification(Operations.MarkNotification.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/notification-preferences`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/notification-preferences/get(getNotificationPreferences)`.
+    public func getNotificationPreferences(
+        path: Operations.GetNotificationPreferences.Input.Path,
+        headers: Operations.GetNotificationPreferences.Input.Headers = .init()
+    ) async throws -> Operations.GetNotificationPreferences.Output {
+        try await getNotificationPreferences(Operations.GetNotificationPreferences.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Sets the listed kinds; kinds not listed keep their current setting.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/notification-preferences`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/notification-preferences/put(setNotificationPreferences)`.
+    public func setNotificationPreferences(
+        path: Operations.SetNotificationPreferences.Input.Path,
+        headers: Operations.SetNotificationPreferences.Input.Headers = .init(),
+        body: Operations.SetNotificationPreferences.Input.Body
+    ) async throws -> Operations.SetNotificationPreferences.Output {
+        try await setNotificationPreferences(Operations.SetNotificationPreferences.Input(
+            path: path,
+            headers: headers,
+            body: body
         ))
     }
     /// Lists organization labels and, when a readable project is specified, its project labels.

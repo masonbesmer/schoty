@@ -292,6 +292,21 @@ func canDeliver(ctx context.Context, q *sqlcdb.Queries, org, user uuid.UUID, cur
 		}
 		policy, err := deliveryProject(ctx, q, org, user, *label.ProjectID, current)
 		return policy.CanRead(), err
+	case "notification.created":
+		// Only the recipient, and only while the issue is still readable.
+		if event.ResourceType != "notification" {
+			return false, nil
+		}
+		scope, err := q.GetNotificationDeliveryScope(ctx, sqlcdb.GetNotificationDeliveryScopeParams{OrgID: org, ID: event.ResourceID})
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && (scope.RecipientID != user || scope.Trashed) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		project := scope.ProjectID
+		policy, err := deliveryProject(ctx, q, org, user, project, current)
+		return policy.CanRead(), err
 	case "project.template_created", "project.template_updated", "project.template_deleted",
 		"project.recurrence_created", "project.recurrence_updated", "project.recurrence_deleted", "project.recurrence_paused", "project.recurrence_resumed":
 		if event.ResourceType != "project" {

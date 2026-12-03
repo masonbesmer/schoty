@@ -48,6 +48,8 @@ type Deps struct {
 	Hub *realtime.Hub
 	// EventHeartbeat overrides the 20-second stream heartbeat (tests).
 	EventHeartbeat time.Duration
+	// Mail, when set, queues notification email for people who want it.
+	Mail tenancy.Mailer
 }
 
 // New returns the root handler.
@@ -72,6 +74,9 @@ func New(d Deps) http.Handler {
 	r.Use(requestID, recoverer(d.Log), accessLog(d.Log, reqs), authenticate(d.Sec, d.Identity))
 
 	service := tenancy.NewWithAttachments(d.Pool, d.Attachments)
+	if d.Mail != nil {
+		service.EnableEmail(d.Mail, d.Sec.BaseURL)
+	}
 	if d.Git != nil {
 		service.EnableGit(*d.Git)
 	}

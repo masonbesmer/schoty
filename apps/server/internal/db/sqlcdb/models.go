@@ -398,6 +398,31 @@ type NativeRefreshToken struct {
 	UsedAt    *time.Time
 }
 
+type Notification struct {
+	OrgID         uuid.UUID
+	ID            uuid.UUID
+	RecipientID   uuid.UUID
+	Kind          string
+	IssueID       uuid.UUID
+	CommentID     *uuid.UUID
+	ActorID       uuid.UUID
+	Cause         string
+	InApp         bool
+	EmailState    string
+	EmailAttempts int16
+	CreatedAt     time.Time
+	ReadAt        *time.Time
+}
+
+type NotificationPreference struct {
+	OrgID     uuid.UUID
+	UserID    uuid.UUID
+	Kind      string
+	InApp     bool
+	Email     bool
+	UpdatedAt time.Time
+}
+
 type OidcIdentity struct {
 	Issuer    string
 	Subject   string

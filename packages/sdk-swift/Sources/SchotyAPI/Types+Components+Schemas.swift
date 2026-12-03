@@ -5841,6 +5841,167 @@ extension Components {
                 case results
             }
         }
+        /// - Remark: Generated from `#/components/schemas/NotificationKind`.
+        @frozen public enum NotificationKind: String, Codable, Hashable, Sendable, CaseIterable {
+            case assigned = "assigned"
+            case mentioned = "mentioned"
+            case commented = "commented"
+            case statusChanged = "status_changed"
+        }
+        /// - Remark: Generated from `#/components/schemas/Notification`.
+        public struct Notification: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Notification/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Notification/kind`.
+            public var kind: Components.Schemas.NotificationKind
+            /// - Remark: Generated from `#/components/schemas/Notification/issueId`.
+            public var issueId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Notification/issueKey`.
+            public var issueKey: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Notification/issueTitle`.
+            public var issueTitle: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Notification/commentId`.
+            public var commentId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/Notification/actorId`.
+            public var actorId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Notification/actorName`.
+            public var actorName: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Notification/createdAt`.
+            public var createdAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/Notification/readAt`.
+            public var readAt: Foundation.Date?
+            /// Creates a new `Notification`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - kind:
+            ///   - issueId:
+            ///   - issueKey:
+            ///   - issueTitle:
+            ///   - commentId:
+            ///   - actorId:
+            ///   - actorName:
+            ///   - createdAt:
+            ///   - readAt:
+            public init(
+                id: Swift.String,
+                kind: Components.Schemas.NotificationKind,
+                issueId: Swift.String,
+                issueKey: Swift.String,
+                issueTitle: Swift.String,
+                commentId: Swift.String? = nil,
+                actorId: Swift.String,
+                actorName: Swift.String,
+                createdAt: Foundation.Date,
+                readAt: Foundation.Date? = nil
+            ) {
+                self.id = id
+                self.kind = kind
+                self.issueId = issueId
+                self.issueKey = issueKey
+                self.issueTitle = issueTitle
+                self.commentId = commentId
+                self.actorId = actorId
+                self.actorName = actorName
+                self.createdAt = createdAt
+                self.readAt = readAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case kind
+                case issueId
+                case issueKey
+                case issueTitle
+                case commentId
+                case actorId
+                case actorName
+                case createdAt
+                case readAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/NotificationPage`.
+        public struct NotificationPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/NotificationPage/items`.
+            public var items: [Components.Schemas.Notification]
+            /// - Remark: Generated from `#/components/schemas/NotificationPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/NotificationPage/unreadCount`.
+            public var unreadCount: Swift.Int64
+            /// Creates a new `NotificationPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            ///   - unreadCount:
+            public init(
+                items: [Components.Schemas.Notification],
+                nextCursor: Swift.String? = nil,
+                unreadCount: Swift.Int64
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+                self.unreadCount = unreadCount
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+                case unreadCount
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/NotificationPreference`.
+        public struct NotificationPreference: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/NotificationPreference/kind`.
+            public var kind: Components.Schemas.NotificationKind
+            /// - Remark: Generated from `#/components/schemas/NotificationPreference/inApp`.
+            public var inApp: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/NotificationPreference/email`.
+            public var email: Swift.Bool
+            /// Creates a new `NotificationPreference`.
+            ///
+            /// - Parameters:
+            ///   - kind:
+            ///   - inApp:
+            ///   - email:
+            public init(
+                kind: Components.Schemas.NotificationKind,
+                inApp: Swift.Bool,
+                email: Swift.Bool
+            ) {
+                self.kind = kind
+                self.inApp = inApp
+                self.email = email
+            }
+            public enum CodingKeys: String, CodingKey {
+                case kind
+                case inApp
+                case email
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/NotificationPreferences`.
+        public struct NotificationPreferences: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/NotificationPreferences/items`.
+            public var items: [Components.Schemas.NotificationPreference]
+            /// False when the server has no SMTP configuration; email settings are kept but nothing is sent.
+            ///
+            /// - Remark: Generated from `#/components/schemas/NotificationPreferences/emailAvailable`.
+            public var emailAvailable: Swift.Bool
+            /// Creates a new `NotificationPreferences`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - emailAvailable: False when the server has no SMTP configuration; email settings are kept but nothing is sent.
+            public init(
+                items: [Components.Schemas.NotificationPreference],
+                emailAvailable: Swift.Bool
+            ) {
+                self.items = items
+                self.emailAvailable = emailAvailable
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case emailAvailable
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/IssueLabelCreate`.
         public struct IssueLabelCreate: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/IssueLabelCreate/projectId`.

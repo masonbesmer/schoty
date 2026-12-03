@@ -1,0 +1,143 @@
+//go:build integration
+
+package httpserver_test
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	"schoty/internal/httpserver"
+	"schoty/internal/realtime"
+)
+
+func inbox(t *testing.T, c *client, org, query string) ([]map[string]any, float64) {
+	t.Helper()
+	body, _ := issueRequest(t, c, 200, "GET", org+"/notifications"+query, nil, "", "")
+	var out []map[string]any
+	for _, n := range body["items"].([]any) {
+		out = append(out, n.(map[string]any))
+	}
+	return out, body["unreadCount"].(float64)
+}
+
+func kinds(items []map[string]any) []string {
+	var out []string
+	for _, n := range items {
+		out = append(out, n["kind"].(string))
+	}
+	return out
+}
+
+func TestNotifications(t *testing.T) {
+	hub := realtime.NewHub(time.Minute)
+	go hub.Run(t.Context())
+	_, owner, a, b, ownerID := bootServer(t, httpserver.Deps{Hub: hub, EventHeartbeat: 300 * time.Millisecond})
+	member, memberID := registerOrgMember(t, owner, a, "member@example.test", "member")
+	second, secondID := registerOrgMember(t, owner, a, "second@example.test", "member")
+	bystander, _ := registerOrgMember(t, owner, a, "bystander@example.test", "member")
+	outsider, _ := registerOrgMember(t, owner, b, "outsider@example.test", "member")
+	team := createTeamFixture(t, owner, a, "eng", "Engineering")
+	project := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
+	putTeamFixture(t, owner, a, team, memberID, "member")
+	putTeamFixture(t, owner, a, team, secondID, "member")
+	memberStream := openStream(t, member, a)
+	bystanderStream := openStream(t, bystander, a)
+
+	// Assignment notifies the assignee, never the actor.
+	issue, _ := issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(project), "title": "Fix login",
+		"assigneeIds": []string{ownerID, memberID}}, "", "create")
+	id := a + "/issues/" + issue["id"].(string)
+	items, unread := inbox(t, member, a, "")
+	if len(items) != 1 || items[0]["kind"] != "assigned" || items[0]["issueKey"] != "ENG-1" || items[0]["actorName"] == nil || unread != 1 {
+		t.Fatalf("assignment: %v %v", items, unread)
+	}
+	if ev := memberStream.event(items[0]["id"].(string)); ev["eventType"] != "notification.created" {
+		t.Fatalf("recipient event: %v", ev)
+	}
+	if own, _ := inbox(t, owner, a, ""); len(own) != 0 {
+		t.Fatalf("actor notified: %v", own)
+	}
+
+	// A comment mentioning the member: one mention, no second "commented" for the same comment.
+	mention := fieldObject{"type": "mention", "attrs": fieldObject{"id": memberID, "label": "Member"}}
+	issueRequest(t, owner, 201, "POST", id+"/comments", fieldObject{"body": document(paragraph(richText("Can you look? "), mention))}, `"1"`, "c1")
+	items, unread = inbox(t, member, a, "")
+	if fmt.Sprint(kinds(items)) != "[mentioned assigned]" || unread != 2 || items[0]["commentId"] == nil {
+		t.Fatalf("mention: %v", kinds(items))
+	}
+	// Adding the second person: only the newly added assignee hears about it.
+	current, _ := issueRequest(t, owner, 200, "GET", id, nil, "", "")
+	issueRequest(t, owner, 200, "PATCH", id, map[string]any{"assigneeIds": []string{ownerID, memberID, secondID}}, fmt.Sprintf(`"%v"`, current["version"]), "")
+	if got, _ := inbox(t, member, a, ""); len(got) != 2 {
+		t.Fatalf("existing assignee notified again: %v", kinds(got))
+	}
+	// The member comments: the creator and the other assignee are told, the author is not.
+	current, _ = issueRequest(t, owner, 200, "GET", id, nil, "", "")
+	issueRequest(t, member, 201, "POST", id+"/comments", fieldObject{"body": document(paragraph(richText("Done")))}, fmt.Sprintf(`"%v"`, current["version"]), "c2")
+	if got, _ := inbox(t, owner, a, ""); fmt.Sprint(kinds(got)) != "[commented]" {
+		t.Fatalf("creator: %v", kinds(got))
+	}
+	if got, _ := inbox(t, second, a, ""); fmt.Sprint(kinds(got)) != "[commented assigned]" {
+		t.Fatalf("second assignee: %v", kinds(got))
+	}
+	// The second person turns comment notifications off.
+	prefs, _ := issueRequest(t, second, 200, "PUT", a+"/notification-preferences", map[string]any{"items": []any{map[string]any{"kind": "commented", "inApp": false, "email": false}}}, "", "")
+	if prefs["emailAvailable"] != false {
+		t.Fatalf("email without SMTP: %v", prefs)
+	}
+	issueRequest(t, second, 422, "PUT", a+"/notification-preferences", map[string]any{"items": []any{map[string]any{"kind": "nope", "inApp": true, "email": true}}}, "", "")
+	// Transition: every watcher except the actor, regardless of comment preferences.
+	current, _ = issueRequest(t, owner, 200, "GET", id, nil, "", "")
+	issueRequest(t, owner, 200, "POST", id+"/transition", map[string]any{"transitionId": "00000000-0000-4000-8000-000000000001"}, fmt.Sprintf(`"%v"`, current["version"]), "t1")
+	current, _ = issueRequest(t, owner, 200, "GET", id, nil, "", "")
+	issueRequest(t, member, 201, "POST", id+"/comments", fieldObject{"body": document(paragraph(richText("Again")))}, fmt.Sprintf(`"%v"`, current["version"]), "c3")
+	if got, _ := inbox(t, second, a, ""); fmt.Sprint(kinds(got)) != "[status_changed commented assigned]" {
+		t.Fatalf("second after preference: %v", kinds(got))
+	}
+
+	// Filters, read state, read-all.
+	items, unread = inbox(t, member, a, "?unread=true&kind=status_changed")
+	if len(items) != 1 || unread != 3 {
+		t.Fatalf("filter: %v %v", kinds(items), unread)
+	}
+	n := a + "/notifications/" + items[0]["id"].(string)
+	read, _ := issueRequest(t, member, 200, "PUT", n, map[string]any{"read": true}, "", "")
+	if read["readAt"] == nil {
+		t.Fatal("not marked read")
+	}
+	issueRequest(t, second, 404, "PUT", n, map[string]any{"read": true}, "", "")
+	issueRequest(t, outsider, 404, "PUT", b+"/notifications/"+items[0]["id"].(string), map[string]any{"read": true}, "", "")
+	issueRequest(t, outsider, 404, "GET", a+"/notifications", nil, "", "")
+	if _, unread = inbox(t, member, a, ""); unread != 2 {
+		t.Fatalf("unread after mark: %v", unread)
+	}
+	all, _ := issueRequest(t, member, 200, "POST", a+"/notifications/read-all", nil, "", "")
+	if all["updated"] != float64(2) {
+		t.Fatalf("read-all: %v", all)
+	}
+	// Paging.
+	page, _ := issueRequest(t, second, 200, "GET", a+"/notifications?limit=2", nil, "", "")
+	rest, _ := issueRequest(t, second, 200, "GET", a+"/notifications?limit=2&cursor="+page["nextCursor"].(string), nil, "", "")
+	if len(page["items"].([]any)) != 2 || len(rest["items"].([]any)) != 1 {
+		t.Fatal("paging")
+	}
+
+	// Losing access hides existing notifications and their count, and stops new ones.
+	orgRequest(t, owner, 204, "DELETE", a+"/teams/"+team+"/members/"+secondID, nil, orgPrecondition(orgVersion(t, owner, a+"/teams/"+team)))
+	if got, unread := inbox(t, second, a, ""); len(got) != 0 || unread != 0 {
+		t.Fatalf("revoked user still sees %v (%v unread)", kinds(got), unread)
+	}
+	current, _ = issueRequest(t, owner, 200, "GET", id, nil, "", "")
+	issueRequest(t, member, 201, "POST", id+"/comments", fieldObject{"body": document(paragraph(richText("After")))}, fmt.Sprintf(`"%v"`, current["version"]), "c4")
+	putTeamFixture(t, owner, a, team, secondID, "member")
+	if got, _ := inbox(t, second, a, ""); len(got) != 3 {
+		t.Fatalf("no notification may be written while access is revoked: %v", kinds(got))
+	}
+	// Nobody else received notification events (read a couple of heartbeats to drain).
+	bystanderStream.next("heartbeat")
+	bystanderStream.next("heartbeat")
+	if bystanderStream.leaked("notification.created") {
+		t.Fatal("bystander received a notification event")
+	}
+}

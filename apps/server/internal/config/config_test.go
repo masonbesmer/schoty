@@ -109,3 +109,31 @@ func TestBackupConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestSMTPConfig(t *testing.T) {
+	env := validEnv(t)
+	env["SCHOTY_SMTP_URL"] = "smtp://schoty@mail.example.lan"
+	env["SCHOTY_SMTP_FROM"] = "Schoty <schoty@example.lan>"
+	env["SCHOTY_SMTP_PASSWORD_FILE"] = write(t, "smtp", "smtp-secret-value")
+	c, err := load(env)
+	if err != nil || !c.SMTP.Enabled() || c.SMTP.Password != "smtp-secret-value" {
+		t.Fatalf("%v %+v", err, c.SMTP)
+	}
+	if v := c.Redacted()["smtp_password"]; v != "(set)" {
+		t.Fatalf("redaction: %q", v)
+	}
+	for _, bad := range []map[string]string{
+		{"SCHOTY_SMTP_URL": "smtp://user:inline@mail.example.lan", "SCHOTY_SMTP_FROM": "a@example.lan"},
+		{"SCHOTY_SMTP_URL": "ftp://mail.example.lan", "SCHOTY_SMTP_FROM": "a@example.lan"},
+		{"SCHOTY_SMTP_FROM": "a@example.lan"},
+		{"SCHOTY_SMTP_URL": "smtp://mail.example.lan", "SCHOTY_SMTP_PASSWORD": "inline"},
+	} {
+		env := validEnv(t)
+		for k, v := range bad {
+			env[k] = v
+		}
+		if _, err := load(env); err == nil || !strings.Contains(err.Error(), "SMTP") {
+			t.Errorf("%v accepted: %v", bad, err)
+		}
+	}
+}

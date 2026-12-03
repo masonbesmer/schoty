@@ -1,0 +1,279 @@
+package tenancy
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strconv"
+	"time"
+
+	"schoty/internal/access"
+	"schoty/internal/api"
+	"schoty/internal/db/sqlcdb"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+// Notification kinds and their defaults (ADR 0037). Email starts on only for things
+// addressed to the person directly.
+var notificationDefaults = map[string]struct{ inApp, email bool }{
+	"assigned": {true, true}, "mentioned": {true, true}, "commented": {true, false}, "status_changed": {true, false},
+}
+
+var NotificationKinds = []string{"assigned", "mentioned", "commented", "status_changed"}
+
+// canRead reports whether user can read the project now, by the same rules as everyone else.
+func (m issueMutation) canRead(ctx context.Context, user, project uuid.UUID) (bool, error) {
+	member, err := m.q.GetOrgMember(ctx, sqlcdb.GetOrgMemberParams{OrgID: m.org, UserID: user})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil || !member.Active {
+		return false, err
+	}
+	policy := access.Organization{Active: true, Role: access.OrgRole(member.Role)}
+	_, err = getProject(ctx, m.q, user, m.org, project, policy)
+	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// notify writes one notification per recipient in the current transaction. The actor,
+// duplicates, people who cannot read the issue, and people who turned the kind off get
+// nothing. The cause makes a retried transaction or a second hook in the same
+// transaction a no-op.
+func (m issueMutation) notify(ctx context.Context, kind string, issue, project uuid.UUID, comment *uuid.UUID, recipients []uuid.UUID) error {
+	var xact int64
+	if err := m.q.tx.QueryRow(ctx, `SELECT pg_current_xact_id()::text::bigint`).Scan(&xact); err != nil {
+		return err
+	}
+	cause := issue.String() + ":" + strconv.FormatInt(xact, 10)
+	seen := map[uuid.UUID]bool{m.actor: true}
+	for _, r := range recipients {
+		if seen[r] {
+			continue
+		}
+		seen[r] = true
+		ok, err := m.canRead(ctx, r, project)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			continue
+		}
+		pref := notificationDefaults[kind]
+		var inApp, email bool
+		err = m.q.tx.QueryRow(ctx, `SELECT in_app, email FROM notification_preferences WHERE org_id = $1 AND user_id = $2 AND kind = $3`,
+			m.org, r, kind).Scan(&inApp, &email)
+		if err == nil {
+			pref.inApp, pref.email = inApp, email
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		emailState := "none"
+		if pref.email && m.q.mail {
+			emailState = "pending"
+		}
+		if !pref.inApp && emailState == "none" {
+			continue
+		}
+		var id uuid.UUID
+		err = m.q.tx.QueryRow(ctx, `INSERT INTO notifications (org_id, recipient_id, kind, issue_id, comment_id, actor_id, cause, in_app, email_state)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT DO NOTHING RETURNING id`,
+			m.org, r, kind, issue, comment, m.actor, cause, pref.inApp, emailState).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if pref.inApp {
+			if err := m.q.writer.Append(ctx, m.q.tx, sqlcdb.AppendTenantEventParams{OrgID: m.org, Type: "notification.created",
+				ResourceType: "notification", ResourceID: id}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// watchers are the people an issue's updates concern: its creator and assignees.
+func (m issueMutation) watchers(ctx context.Context, issue sqlcdb.Issue) ([]uuid.UUID, error) {
+	people, err := m.q.GetStoredIssueAssignees(ctx, sqlcdb.GetStoredIssueAssigneesParams{OrgID: m.org, IssueID: issue.ID})
+	if err != nil {
+		return nil, err
+	}
+	if issue.CreatorID != nil {
+		people = append(people, *issue.CreatorID)
+	}
+	return people, nil
+}
+
+type Notification struct {
+	ID, IssueID, ActorID       uuid.UUID
+	Kind, IssueKey, IssueTitle string
+	ActorName                  string
+	CommentID                  *uuid.UUID
+	CreatedAt                  time.Time
+	ReadAt                     *time.Time
+}
+
+type NotificationPage struct {
+	Items      []Notification
+	NextCursor *string
+	Unread     int64
+}
+
+type NotificationFilter struct {
+	UnreadOnly bool
+	Kind       *string
+}
+
+const notificationColumns = `n.id, n.issue_id, n.actor_id, n.kind, p.key || '-' || i.number, i.title, u.display_name, n.comment_id, n.created_at, n.read_at`
+
+// visible limits notifications to the recipient's in-app rows on issues they can read now.
+const notificationVisible = `FROM notifications n
+	JOIN issues i ON (i.org_id, i.id) = (n.org_id, n.issue_id) AND i.deleted_at IS NULL
+	JOIN projects p ON (p.org_id, p.id) = (i.org_id, i.project_id)
+	JOIN users u ON u.id = n.actor_id
+	WHERE n.org_id = $1 AND n.recipient_id = $2 AND n.in_app AND i.project_id = ANY($3::uuid[])`
+
+func scanNotification(row pgx.Row) (Notification, error) {
+	var n Notification
+	return n, row.Scan(&n.ID, &n.IssueID, &n.ActorID, &n.Kind, &n.IssueKey, &n.IssueTitle, &n.ActorName, &n.CommentID, &n.CreatedAt, &n.ReadAt)
+}
+
+func (s *Service) inInbox(ctx context.Context, actor, org uuid.UUID, write bool, fn func(*tenantTx, []uuid.UUID) error) error {
+	return s.inOrganization(ctx, actor, org, write, getOrganization, func(q *tenantTx, current Organization) error {
+		projects, _, err := issueProjects(ctx, q, actor, org, current.policy(), nil, false)
+		if err != nil {
+			return err
+		}
+		return fn(q, projects)
+	})
+}
+
+func (s *Service) ListNotifications(ctx context.Context, actor, org uuid.UUID, filter NotificationFilter, cursor *string, limit int32) (NotificationPage, error) {
+	page := NotificationPage{Items: []Notification{}}
+	var before *uuid.UUID
+	if cursor != nil {
+		id, err := pageStart(cursor, limit)
+		if err != nil {
+			return page, err
+		}
+		before = &id
+	}
+	if filter.Kind != nil && !slices.Contains(NotificationKinds, *filter.Kind) {
+		return page, IssueFieldError{Field: "kind", Code: "invalid_kind"}
+	}
+	err := s.inInbox(ctx, actor, org, false, func(q *tenantTx, projects []uuid.UUID) error {
+		rows, err := q.tx.Query(ctx, `SELECT `+notificationColumns+` `+notificationVisible+`
+			AND ($4::uuid IS NULL OR n.id < $4) AND (NOT $5 OR n.read_at IS NULL) AND ($6::text IS NULL OR n.kind = $6)
+			ORDER BY n.id DESC LIMIT $7`, org, actor, projects, before, filter.UnreadOnly, filter.Kind, limit+1)
+		if err != nil {
+			return err
+		}
+		items, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Notification, error) { return scanNotification(r) })
+		if err != nil {
+			return err
+		}
+		if len(items) > int(limit) {
+			items = items[:limit]
+			page.NextCursor = encodeCursor(items[limit-1].ID)
+		}
+		if len(items) > 0 {
+			page.Items = items
+		}
+		return q.tx.QueryRow(ctx, `SELECT count(*) `+notificationVisible+` AND n.read_at IS NULL`, org, actor, projects).Scan(&page.Unread)
+	})
+	return page, err
+}
+
+// UnreadNotifications counts unread in-app notifications the caller can still see.
+func (s *Service) UnreadNotifications(ctx context.Context, actor, org uuid.UUID) (int64, error) {
+	var n int64
+	err := s.inInbox(ctx, actor, org, false, func(q *tenantTx, projects []uuid.UUID) error {
+		return q.tx.QueryRow(ctx, `SELECT count(*) `+notificationVisible+` AND n.read_at IS NULL`, org, actor, projects).Scan(&n)
+	})
+	return n, err
+}
+
+func (s *Service) MarkNotification(ctx context.Context, actor, org, id uuid.UUID, read bool) (Notification, error) {
+	var n Notification
+	err := s.inInbox(ctx, actor, org, true, func(q *tenantTx, projects []uuid.UUID) error {
+		var err error
+		n, err = scanNotification(q.tx.QueryRow(ctx, `SELECT `+notificationColumns+` `+notificationVisible+` AND n.id = $4 FOR UPDATE OF n`,
+			org, actor, projects, id))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if (n.ReadAt != nil) == read {
+			return nil
+		}
+		err = q.tx.QueryRow(ctx, `UPDATE notifications SET read_at = CASE WHEN $3 THEN statement_timestamp() END
+			WHERE org_id = $1 AND id = $2 RETURNING read_at`, org, id, read).Scan(&n.ReadAt)
+		return err
+	})
+	return n, err
+}
+
+// MarkAllNotificationsRead marks every visible unread notification read.
+func (s *Service) MarkAllNotificationsRead(ctx context.Context, actor, org uuid.UUID) (int64, error) {
+	var n int64
+	err := s.inInbox(ctx, actor, org, true, func(q *tenantTx, projects []uuid.UUID) error {
+		tag, err := q.tx.Exec(ctx, `UPDATE notifications SET read_at = statement_timestamp() WHERE org_id = $1 AND id IN (
+			SELECT n.id `+notificationVisible+` AND n.read_at IS NULL)`, org, actor, projects)
+		n = tag.RowsAffected()
+		return err
+	})
+	return n, err
+}
+
+func (s *Service) NotificationPreferences(ctx context.Context, actor, org uuid.UUID) ([]api.NotificationPreference, error) {
+	out := make([]api.NotificationPreference, len(NotificationKinds))
+	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, _ Organization) error {
+		for i, kind := range NotificationKinds {
+			d := notificationDefaults[kind]
+			out[i] = api.NotificationPreference{Kind: api.NotificationKind(kind), InApp: d.inApp, Email: d.email}
+			err := q.tx.QueryRow(ctx, `SELECT in_app, email FROM notification_preferences WHERE org_id = $1 AND user_id = $2 AND kind = $3`,
+				org, actor, kind).Scan(&out[i].InApp, &out[i].Email)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+func (s *Service) SetNotificationPreferences(ctx context.Context, actor, org uuid.UUID, prefs []api.NotificationPreference) ([]api.NotificationPreference, error) {
+	seen := map[api.NotificationKind]bool{}
+	for _, p := range prefs {
+		if !slices.Contains(NotificationKinds, string(p.Kind)) || seen[p.Kind] {
+			return nil, IssueFieldError{Field: "items", Code: "invalid_kind"}
+		}
+		seen[p.Kind] = true
+	}
+	err := s.inOrganization(ctx, actor, org, true, getOrganization, func(q *tenantTx, _ Organization) error {
+		for _, p := range prefs {
+			if _, err := q.tx.Exec(ctx, `INSERT INTO notification_preferences (org_id, user_id, kind, in_app, email) VALUES ($1, $2, $3, $4, $5)
+				ON CONFLICT (org_id, user_id, kind) DO UPDATE SET in_app = EXCLUDED.in_app, email = EXCLUDED.email, updated_at = statement_timestamp()`,
+				org, actor, string(p.Kind), p.InApp, p.Email); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.NotificationPreferences(ctx, actor, org)
+}
+
+// EmailEnabled reports whether notification email is delivered (an SMTP server is configured).
+func (s *Service) EmailEnabled() bool { return s.mail }

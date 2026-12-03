@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 
+	"schoty/internal/mail"
+
 	"filippo.io/age"
 )
 
@@ -36,6 +38,7 @@ type Config struct {
 	// Server on the LAN). Every other Git host must be public (SSRF policy, ADR 0006).
 	GitPrivateHosts []string
 	OIDC            OIDC   // optional single external identity provider
+	SMTP            SMTP   // optional notification email
 	MetricsToken    string // bearer token for /metrics; empty disables the endpoint
 }
 
@@ -47,6 +50,14 @@ type OIDC struct {
 }
 
 func (o OIDC) Enabled() bool { return o.Issuer != "" }
+
+// SMTP configures notification email: smtps:// (implicit TLS) or smtp:// (STARTTLS;
+// plain only to a loopback relay). The password is read from a secret file.
+type SMTP struct {
+	URL, Password, From string
+}
+
+func (s SMTP) Enabled() bool { return s.URL != "" }
 
 // Backup configures archives (docs/09). Target is a directory or s3://bucket/prefix.
 // Recipients are public age keys; the matching identities never live on the server.
@@ -133,6 +144,15 @@ func Load(env Getenv) (*Config, error) {
 			continue
 		}
 		c.TrustedProxies = append(c.TrustedProxies, prefix)
+	}
+
+	c.SMTP = SMTP{URL: get("SCHOTY_SMTP_URL", ""), From: get("SCHOTY_SMTP_FROM", ""), Password: secret("SCHOTY_SMTP_PASSWORD_FILE", false)}
+	if c.SMTP.Enabled() {
+		if _, err := mail.New(c.SMTP.URL, c.SMTP.Password, c.SMTP.From); err != nil {
+			bad("SCHOTY_SMTP_URL/SCHOTY_SMTP_FROM", "use smtps://[user@]host[:port] or smtp://[user@]host[:port] (no password in the URL) and a valid From address")
+		}
+	} else if c.SMTP.From != "" || c.SMTP.Password != "" {
+		bad("SCHOTY_SMTP_URL", "required when SCHOTY_SMTP_FROM or SCHOTY_SMTP_PASSWORD_FILE is set")
 	}
 
 	if err := c.LogLevel.UnmarshalText([]byte(get("SCHOTY_LOG_LEVEL", "info"))); err != nil {
@@ -290,6 +310,7 @@ func (c *Config) Redacted() map[string]string {
 		"backup_keep":       fmt.Sprintf("%d daily, %d weekly", c.Backup.KeepDaily, c.Backup.KeepWeekly),
 		"backup_encryption": fmt.Sprintf("%d age recipients", len(c.Backup.Recipients)),
 		"git_private_hosts": strings.Join(c.GitPrivateHosts, ","),
+		"smtp_url":          c.SMTP.URL, "smtp_from": c.SMTP.From, "smtp_password": set(c.SMTP.Password),
 	}
 }
 

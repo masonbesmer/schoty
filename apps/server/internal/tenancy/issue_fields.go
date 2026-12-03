@@ -3,6 +3,7 @@ package tenancy
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -111,10 +112,18 @@ func (m issueMutation) replaceReferences(ctx context.Context, issue, project uui
 		if err := m.validateAssignees(ctx, project, *refs.AssigneeIDs); err != nil {
 			return err
 		}
+		before, err := m.q.GetStoredIssueAssignees(ctx, sqlcdb.GetStoredIssueAssigneesParams{OrgID: m.org, IssueID: issue})
+		if err != nil {
+			return err
+		}
 		if err := m.q.DeleteIssueAssignees(ctx, sqlcdb.DeleteIssueAssigneesParams{OrgID: m.org, IssueID: issue}); err != nil {
 			return err
 		}
 		if err := m.q.AddIssueAssignees(ctx, sqlcdb.AddIssueAssigneesParams{OrgID: m.org, IssueID: issue, UserIds: *refs.AssigneeIDs}); err != nil {
+			return err
+		}
+		added := slices.DeleteFunc(slices.Clone(*refs.AssigneeIDs), func(id uuid.UUID) bool { return slices.Contains(before, id) })
+		if err := m.notify(ctx, "assigned", issue, project, nil, added); err != nil {
 			return err
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"net/netip"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -60,6 +61,9 @@ type Service struct {
 	writer      *outbox.Writer
 	attachments *attachment.Store
 	git         *gitState
+	mail        bool
+	mailer      Mailer
+	baseURL     *url.URL
 }
 
 func New(pool *pgxpool.Pool) *Service {
@@ -74,10 +78,11 @@ type tenantTx struct {
 	*sqlcdb.Queries
 	tx     pgx.Tx
 	writer *outbox.Writer
+	mail   bool // email notifications are delivered (V2-5)
 }
 
 func (s *Service) tenantTx(tx pgx.Tx) *tenantTx {
-	return &tenantTx{Queries: sqlcdb.New(tx), tx: tx, writer: s.writer}
+	return &tenantTx{Queries: sqlcdb.New(tx), tx: tx, writer: s.writer, mail: s.mail}
 }
 
 func (s *Service) ListOrganizations(ctx context.Context, user uuid.UUID, cursor *string, limit int32) (OrganizationPage, error) {

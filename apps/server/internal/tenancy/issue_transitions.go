@@ -201,5 +201,13 @@ func (m issueMutation) applyTransition(ctx context.Context, row sqlcdb.Issue, p 
 	if !acknowledged && state.hasIncomplete("blocked-by") {
 		return row, ErrTransitionWarning
 	}
-	return m.q.SetIssueWorkflowStatus(ctx, sqlcdb.SetIssueWorkflowStatusParams{OrgID: m.org, ID: row.ID, Status: edge.To})
+	row, err := m.q.SetIssueWorkflowStatus(ctx, sqlcdb.SetIssueWorkflowStatusParams{OrgID: m.org, ID: row.ID, Status: edge.To})
+	if err != nil {
+		return row, err
+	}
+	watchers, err := m.watchers(ctx, row)
+	if err != nil {
+		return row, err
+	}
+	return row, m.notify(ctx, "status_changed", row.ID, p.ID, nil, watchers)
 }

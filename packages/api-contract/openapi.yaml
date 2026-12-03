@@ -1749,6 +1749,111 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/RecurrenceOccurrencePage" }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/notifications:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      operationId: listNotifications
+      tags: [notifications]
+      description: >-
+        The caller's in-app notifications, newest first. Notifications about issues the
+        caller can no longer read are left out of the list and the unread count.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+        - name: unread
+          in: query
+          schema: { type: boolean, default: false }
+        - name: kind
+          in: query
+          schema: { $ref: "#/components/schemas/NotificationKind" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationPage" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/notifications/read-all:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    post:
+      operationId: markAllNotificationsRead
+      tags: [notifications]
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [updated]
+                properties:
+                  updated: { type: integer, format: int64 }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/notifications/{notification}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - name: notification
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: markNotification
+      tags: [notifications]
+      description: Marks one notification read or unread.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [read]
+              properties:
+                read: { type: boolean }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Notification" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/notification-preferences:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      operationId: getNotificationPreferences
+      tags: [notifications]
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationPreferences" }
+        default: { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: setNotificationPreferences
+      tags: [notifications]
+      description: Sets the listed kinds; kinds not listed keep their current setting.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  maxItems: 4
+                  items: { $ref: "#/components/schemas/NotificationPreference" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationPreferences" }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/labels:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -4359,6 +4464,47 @@ components:
         results:
           type: array
           items: { $ref: "#/components/schemas/IssueBulkItemResult" }
+    NotificationKind:
+      type: string
+      enum: [assigned, mentioned, commented, status_changed]
+    Notification:
+      type: object
+      required: [id, kind, issueId, issueKey, issueTitle, actorId, actorName, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/NotificationKind" }
+        issueId: { type: string, format: uuid }
+        issueKey: { type: string }
+        issueTitle: { type: string }
+        commentId: { type: string, format: uuid }
+        actorId: { type: string, format: uuid }
+        actorName: { type: string }
+        createdAt: { type: string, format: date-time }
+        readAt: { type: string, format: date-time }
+    NotificationPage:
+      type: object
+      required: [items, unreadCount]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Notification" }
+        nextCursor: { type: string }
+        unreadCount: { type: integer, format: int64 }
+    NotificationPreference:
+      type: object
+      required: [kind, inApp, email]
+      properties:
+        kind: { $ref: "#/components/schemas/NotificationKind" }
+        inApp: { type: boolean }
+        email: { type: boolean }
+    NotificationPreferences:
+      type: object
+      required: [items, emailAvailable]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/NotificationPreference" }
+        emailAvailable: { type: boolean, description: False when the server has no SMTP configuration; email settings are kept but nothing is sent. }
     IssueLabelCreate:
       type: object
       required: [name]
