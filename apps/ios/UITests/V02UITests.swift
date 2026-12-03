@@ -83,7 +83,11 @@ final class V02UITests: XCTestCase {
             for _ in 0..<3 where !(count.exists && count.label == "\(n + 1) selected") {
                 reveal(row, in: app)
                 XCTAssertTrue(row.waitForExistence(timeout: 10), "\(key) not listed")
-                row.tap()
+                if n > 0 {
+                    // The bottom bar floats over the end of the list; scroll the row above it.
+                    app.swipeUp()
+                }
+                row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
                 _ = count.waitForExistence(timeout: 2)
             }
             XCTAssertEqual(count.label, "\(n + 1) selected")

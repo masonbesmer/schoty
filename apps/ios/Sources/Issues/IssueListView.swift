@@ -99,8 +99,11 @@ struct IssueListView: View {
             Button(selecting ? "Done" : "Select") { selecting.toggle(); chosen = [] }.accessibilityIdentifier("selectIssues")
             Button("New issue", systemImage: "plus") { creating = true }.accessibilityIdentifier("newIssue")
         }
-        .safeAreaInset(edge: .bottom) {
-            if selecting && !chosen.isEmpty { bulkBar }
+        // The system bottom bar insets the list, so the last rows stay reachable.
+        .toolbar {
+            if selecting && !chosen.isEmpty {
+                ToolbarItemGroup(placement: .bottomBar) { bulkBar }
+            }
         }
         .refreshable { await load(more: false) }
         .task(id: "\(store.revision)-\(order.rawValue)") { await load(more: false) }
@@ -109,23 +112,24 @@ struct IssueListView: View {
         }
     }
 
-    private var bulkBar: some View {
-        HStack {
-            Text("\(chosen.count) selected").font(.callout).accessibilityIdentifier("bulkCount")
-            Spacer()
-            Menu("Priority") {
-                ForEach(Priority.allCases, id: \.self) { p in
-                    Button(p.label) { apply(.init(priority: p)) }.accessibilityIdentifier("bulkPriority-\(p.rawValue)")
-                }
-            }.accessibilityIdentifier("bulkPriority")
-            Menu("Status") {
-                ForEach(statuses, id: \.id) { s in Button(s.name) { apply(.init(status: s.id)) } }
-            }.accessibilityIdentifier("bulkStatus")
-            Button("Trash", systemImage: "trash", role: .destructive) { apply(.init(trash: true)) }.accessibilityIdentifier("bulkTrash")
+    @ViewBuilder private var bulkBar: some View {
+        Text("\(chosen.count) selected").font(.callout).accessibilityIdentifier("bulkCount")
+        Spacer()
+        Menu("Priority") {
+            ForEach(Priority.allCases, id: \.self) { p in
+                Button(p.label) { apply(.init(priority: p)) }.accessibilityIdentifier("bulkPriority-\(p.rawValue)")
+            }
         }
         .disabled(bulkBusy)
-        .padding()
-        .background(.bar)
+        .accessibilityIdentifier("bulkPriority")
+        Menu("Status") {
+            ForEach(statuses, id: \.id) { s in Button(s.name) { apply(.init(status: s.id)) } }
+        }
+        .disabled(bulkBusy)
+        .accessibilityIdentifier("bulkStatus")
+        Button("Trash", systemImage: "trash", role: .destructive) { apply(.init(trash: true)) }
+            .disabled(bulkBusy)
+            .accessibilityIdentifier("bulkTrash")
     }
 
     /// Statuses of the project's active types, once each.
