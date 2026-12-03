@@ -20,8 +20,8 @@ verifier="$(openssl rand 32 | b64url)"
 challenge="$(printf %s "$verifier" | openssl dgst -sha256 -binary | b64url)"
 state="$(uuidgen)"
 redirect="$(api --data "$(jq -n --arg c "$challenge" --arg s "$state" \
-    '{clientId:"atlas-ios",redirectUri:"atlas://auth/callback",codeChallenge:$c,codeChallengeMethod:"S256",state:$s}')" \
+    '{clientId:"schoty-ios",redirectUri:"schoty://auth/callback",codeChallenge:$c,codeChallengeMethod:"S256",state:$s}')" \
     "$base/api/v1/auth/authorize" | jq -r '.redirectTo')"
 code="$(printf %s "$redirect" | sed -n 's/.*[?&]code=\([^&]*\).*/\1/p')"
-printf 'export TEST_RUNNER_ATLAS_PRODUCT_URL=%q TEST_RUNNER_ATLAS_TOUR_CODE=%q TEST_RUNNER_ATLAS_TOUR_VERIFIER=%q TEST_RUNNER_ATLAS_TOUR_ISSUE=%q TEST_RUNNER_ATLAS_TOUR_TITLE=%q\n' \
+printf 'export TEST_RUNNER_SCHOTY_PRODUCT_URL=%q TEST_RUNNER_SCHOTY_TOUR_CODE=%q TEST_RUNNER_SCHOTY_TOUR_VERIFIER=%q TEST_RUNNER_SCHOTY_TOUR_ISSUE=%q TEST_RUNNER_SCHOTY_TOUR_TITLE=%q\n' \
     "$base" "$code" "$verifier" "$key" "$title"

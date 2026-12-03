@@ -1,4 +1,4 @@
-import type { components } from "@atlas/sdk";
+import type { components } from "@schoty/sdk";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, check, data, message } from "../api.ts";
@@ -47,7 +47,7 @@ export function GitHub() {
     {action.dialog}
     <section className="panel" aria-labelledby="git-connections-title">
       <h2 id="git-connections-title">GitHub connections</h2>
-      <p className="muted">Atlas only reads from GitHub. It checks mapped repositories every few minutes, so no inbound access is needed. Pull requests and commits that mention an issue key of a mapped project link to that issue.</p>
+      <p className="muted">Schoty only reads from GitHub. It checks mapped repositories every few minutes, so no inbound access is needed. Pull requests and commits that mention an issue key of a mapped project link to that issue.</p>
       <Alert>{action.error}</Alert>
       {connections.error && <Alert>{message(connections.error)}</Alert>}
       {created && <div className="notice" role="status">
@@ -70,7 +70,7 @@ export function GitHub() {
               });
             }}>{c.paused ? "Resume" : "Pause"}</button>
             <button className="quiet danger" disabled={action.busy} onClick={() => {
-              if (!confirm(`Delete ${c.name}? Its repositories and links are removed from Atlas. Nothing changes on GitHub.`)) return;
+              if (!confirm(`Delete ${c.name}? Its repositories and links are removed from Schoty. Nothing changes on GitHub.`)) return;
               action.run(async () => {
                 check(await api.DELETE("/orgs/{org}/git/connections/{connection}", { params: { path: { org, connection: c.id } } }));
                 await refresh();
@@ -138,7 +138,7 @@ export function GitHub() {
               }} /></td>;
           })}
           <td><button className="quiet danger" disabled={action.busy} onClick={() => {
-            if (!confirm(`Remove ${r.fullName}? Its links are removed from Atlas.`)) return;
+            if (!confirm(`Remove ${r.fullName}? Its links are removed from Schoty.`)) return;
             action.run(async () => {
               check(await api.DELETE("/orgs/{org}/git/repositories/{repository}", { params: { path: { org, repository: r.id } } }));
               await refresh();

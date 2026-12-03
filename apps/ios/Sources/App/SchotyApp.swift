@@ -1,22 +1,22 @@
 import SwiftUI
 
 @main
-struct AtlasApp: App {
+struct SchotyApp: App {
     var body: some Scene {
         WindowGroup {
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-layout-proof") { LayoutProofView() }
-            else { AtlasRoot() }
+            else { SchotyRoot() }
             #else
-            AtlasRoot()
+            SchotyRoot()
             #endif
         }
     }
 }
 
 /// The open organization's workspace, or account and server selection.
-struct AtlasRoot: View {
-    @State private var model = AtlasRoot.makeModel()
+struct SchotyRoot: View {
+    @State private var model = SchotyRoot.makeModel()
     @State private var showingAccounts = false
 
     var body: some View {
@@ -36,7 +36,7 @@ struct AtlasRoot: View {
         #if DEBUG
         .task {
             let env = ProcessInfo.processInfo.environment
-            if let server = env["ATLAS_UITEST_SERVER"], let code = env["ATLAS_UITEST_CODE"], let verifier = env["ATLAS_UITEST_VERIFIER"] {
+            if let server = env["SCHOTY_UITEST_SERVER"], let code = env["SCHOTY_UITEST_CODE"], let verifier = env["SCHOTY_UITEST_VERIFIER"] {
                 await model.completeTestSignIn(server: server, code: code, verifier: verifier)
             }
         }
@@ -46,7 +46,7 @@ struct AtlasRoot: View {
     private static func makeModel() -> AccountScreenModel {
         #if DEBUG
         // UI tests use their own Keychain service, emptied at launch.
-        if let service = ProcessInfo.processInfo.environment["ATLAS_UITEST_KEYCHAIN"] {
+        if let service = ProcessInfo.processInfo.environment["SCHOTY_UITEST_KEYCHAIN"] {
             let store = KeychainAccountStore(service: service)
             for profile in (try? store.profiles()) ?? [] { try? store.remove(profile.id) }
             return AccountScreenModel(accounts: Accounts(store: store))
@@ -78,7 +78,7 @@ struct LayoutProofView: View {
                     }
                 }
             }
-            .navigationTitle("Atlas")
+            .navigationTitle("Schoty")
         } secondary: {
             Group {
                 if let selection {
@@ -121,7 +121,7 @@ struct HealthSection: View {
     @Bindable var model: ServerHealthModel
 
     var body: some View {
-        TextField("https://atlas.example.lan", text: $model.address)
+        TextField("https://schoty.example.lan", text: $model.address)
             .textContentType(.URL)
             .keyboardType(.URL)
             .textInputAutocapitalization(.never)

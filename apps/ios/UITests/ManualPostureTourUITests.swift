@@ -1,13 +1,13 @@
 import XCTest
 
 /// Physical-device posture evidence (M15). Opt-in: runs only with
-/// `TEST_RUNNER_ATLAS_MANUAL_POSTURE=1` while a person folds the device through closed,
+/// `TEST_RUNNER_SCHOTY_MANUAL_POSTURE=1` while a person folds the device through closed,
 /// fully open and partially open. Every new posture/layout seen on the diagnostic badge is
 /// recorded with a screenshot; the editor draft must survive the whole tour.
 final class ManualPostureTourUITests: XCTestCase {
     @MainActor
     func testManualPostureTour() throws {
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["ATLAS_MANUAL_POSTURE"] == "1", "manual hardware test")
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["SCHOTY_MANUAL_POSTURE"] == "1", "manual hardware test")
         let app = XCUIApplication()
         app.launchArguments = ["-layout-proof"]
         app.launch()

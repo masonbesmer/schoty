@@ -14,13 +14,13 @@ import (
 	"testing"
 	"time"
 
-	"atlas/internal/api"
-	"atlas/internal/db"
-	"atlas/internal/db/dbtest"
-	"atlas/internal/db/sqlcdb"
-	"atlas/internal/identity"
-	"atlas/internal/outbox"
-	"atlas/internal/tenancy"
+	"schoty/internal/api"
+	"schoty/internal/db"
+	"schoty/internal/db/dbtest"
+	"schoty/internal/db/sqlcdb"
+	"schoty/internal/identity"
+	"schoty/internal/outbox"
+	"schoty/internal/tenancy"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -29,7 +29,7 @@ import (
 )
 
 const testPassword = "correct horse battery staple"
-const jobKind = "atlas_outbox_dispatch"
+const jobKind = "schoty_outbox_dispatch"
 
 func check(t *testing.T, err error) {
 	t.Helper()
@@ -108,7 +108,7 @@ func TestOutboxProductionWriteRollsBackWithRiverJob(t *testing.T) {
 	ctx := t.Context()
 	token, err := ids.CreateSetupToken(ctx)
 	check(t, err)
-	check(t, exec(ctx, d, `ALTER TABLE river_job ADD CONSTRAINT reject_dispatch_test CHECK (kind <> 'atlas_outbox_dispatch')`))
+	check(t, exec(ctx, d, `ALTER TABLE river_job ADD CONSTRAINT reject_dispatch_test CHECK (kind <> 'schoty_outbox_dispatch')`))
 	_, err = ids.Setup(ctx, identity.Meta{}, token, "owner@example.test", "Owner", testPassword)
 	if err == nil {
 		t.Fatal("setup succeeded when its dispatch enqueue failed")
@@ -327,7 +327,7 @@ func TestOutboxDeliveryChecksNativeCredentialDeadline(t *testing.T) {
 	runQueue(t, d)
 	staged(t, d, 3)
 
-	const clientID, redirect = "atlas-ios", "atlas://auth/callback"
+	const clientID, redirect = "schoty-ios", "schoty://auth/callback"
 	verifier, _ := identity.NewSecret()
 	hash := sha256.Sum256([]byte(verifier))
 	code, err := ids.IssueAuthCode(ctx, identity.Meta{}, ws.owner, clientID, redirect, base64.RawURLEncoding.EncodeToString(hash[:]), "S256")

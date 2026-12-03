@@ -8,13 +8,13 @@ import (
 	"net/url"
 	"testing"
 
-	"atlas/internal/db/dbtest"
-	"atlas/internal/identity"
+	"schoty/internal/db/dbtest"
+	"schoty/internal/identity"
 
 	"github.com/descope/virtualwebauthn"
 )
 
-var rp = virtualwebauthn.RelyingParty{ID: "atlas.test", Name: "Atlas", Origin: "https://atlas.test"}
+var rp = virtualwebauthn.RelyingParty{ID: "schoty.test", Name: "Schoty", Origin: "https://schoty.test"}
 
 type device struct {
 	auth virtualwebauthn.Authenticator
@@ -60,12 +60,12 @@ func login(t *testing.T, s *identity.Service, d *device, rp virtualwebauthn.Rely
 func TestPasskeyRegistrationAndLogin(t *testing.T) {
 	d := dbtest.New(t)
 	ctx := context.Background()
-	base, _ := url.Parse("https://atlas.test")
+	base, _ := url.Parse("https://schoty.test")
 	s := identity.New(d.App, identity.WithWebAuthn(base))
 	admin := setupAdmin(t, s)
 	p, _ := s.Authenticate(ctx, admin.Secret)
 
-	if _, err := register(t, s, p, admin.User.WebauthnHandle, virtualwebauthn.RelyingParty{ID: "atlas.test", Name: "x", Origin: "https://evil.test"}, true); !errors.Is(err, identity.ErrPasskeyFailed) {
+	if _, err := register(t, s, p, admin.User.WebauthnHandle, virtualwebauthn.RelyingParty{ID: "schoty.test", Name: "x", Origin: "https://evil.test"}, true); !errors.Is(err, identity.ErrPasskeyFailed) {
 		t.Fatalf("wrong-origin registration: %v", err)
 	}
 	if _, err := register(t, s, p, admin.User.WebauthnHandle, rp, false); !errors.Is(err, identity.ErrPasskeyFailed) {
@@ -87,14 +87,14 @@ func TestPasskeyRegistrationAndLogin(t *testing.T) {
 	if _, err := s.FinishPasskeyLogin(ctx, meta("10.0.0.5"), ceremony, []byte(resp)); !errors.Is(err, identity.ErrCeremonyExpired) {
 		t.Fatalf("ceremony replay: %v", err)
 	}
-	if _, _, _, err := login(t, s, dev, virtualwebauthn.RelyingParty{ID: "atlas.test", Name: "x", Origin: "https://evil.test"}); !errors.Is(err, identity.ErrPasskeyFailed) {
+	if _, _, _, err := login(t, s, dev, virtualwebauthn.RelyingParty{ID: "schoty.test", Name: "x", Origin: "https://evil.test"}); !errors.Is(err, identity.ErrPasskeyFailed) {
 		t.Fatalf("phished assertion (wrong origin): %v", err)
 	}
 
 	// A failed assertion consumes its ceremony: no retries against the same challenge.
 	ceremony2, opts2, _ := s.BeginPasskeyLogin(ctx, meta("10.0.0.6"))
 	ass2, _ := virtualwebauthn.ParseAssertionOptions(string(opts2))
-	evil := virtualwebauthn.CreateAssertionResponse(virtualwebauthn.RelyingParty{ID: "atlas.test", Name: "x", Origin: "https://evil.test"}, dev.auth, dev.cred, *ass2)
+	evil := virtualwebauthn.CreateAssertionResponse(virtualwebauthn.RelyingParty{ID: "schoty.test", Name: "x", Origin: "https://evil.test"}, dev.auth, dev.cred, *ass2)
 	if _, err := s.FinishPasskeyLogin(ctx, meta("10.0.0.6"), ceremony2, []byte(evil)); !errors.Is(err, identity.ErrPasskeyFailed) {
 		t.Fatalf("evil assertion: %v", err)
 	}

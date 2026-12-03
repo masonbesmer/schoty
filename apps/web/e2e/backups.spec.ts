@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { login, requiredEnv } from "./helpers.ts";
 
-requiredEnv("ATLAS_E2E_URL");
+requiredEnv("SCHOTY_E2E_URL");
 
 test("instance admin schedules and runs a backup from settings", async ({ page }) => {
   test.setTimeout(180_000);
@@ -41,7 +41,7 @@ test("organization admin downloads a complete export", async ({ page }) => {
   await page.getByRole("button", { name: "Download export" }).click();
   const file = await (await download).path();
   const lines = (await readFile(file, "utf8")).trim().split("\n").map((line) => JSON.parse(line) as { kind: string; table?: string });
-  expect(lines[0]).toMatchObject({ kind: "header", format: "atlas-org-export", version: 1 });
+  expect(lines[0]).toMatchObject({ kind: "header", format: "schoty-org-export", version: 1 });
   expect(lines.at(-1)?.kind).toBe("footer");
   expect(lines.some((line) => line.table === "issues")).toBe(true);
 });

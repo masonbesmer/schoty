@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"atlas/internal/api"
-	"atlas/internal/backup"
-	"atlas/internal/identity"
+	"schoty/internal/api"
+	"schoty/internal/backup"
+	"schoty/internal/identity"
 )
 
 // backupAdmin authorizes an instance administrator; recent additionally requires a fresh sign-in.

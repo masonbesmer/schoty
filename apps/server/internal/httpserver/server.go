@@ -15,14 +15,14 @@ import (
 	"strings"
 	"time"
 
-	"atlas/internal/api"
-	"atlas/internal/attachment"
-	"atlas/internal/backup"
-	"atlas/internal/db"
-	"atlas/internal/identity"
-	"atlas/internal/outbox"
-	"atlas/internal/realtime"
-	"atlas/internal/tenancy"
+	"schoty/internal/api"
+	"schoty/internal/attachment"
+	"schoty/internal/backup"
+	"schoty/internal/db"
+	"schoty/internal/identity"
+	"schoty/internal/outbox"
+	"schoty/internal/realtime"
+	"schoty/internal/tenancy"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -55,7 +55,7 @@ func New(d Deps) http.Handler {
 	reg := prometheus.NewRegistry()
 	reg.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	reqs := prometheus.NewHistogramVec(prometheus.HistogramOpts{
-		Name: "atlas_http_request_duration_seconds", Help: "HTTP request latency by route pattern and status class.",
+		Name: "schoty_http_request_duration_seconds", Help: "HTTP request latency by route pattern and status class.",
 		Buckets: []float64{.005, .01, .025, .05, .1, .2, .5, 1, 2.5},
 	}, []string{"method", "route", "status"})
 	reg.MustRegister(reqs, poolCollector{d.Pool})
@@ -283,9 +283,9 @@ func serveWeb(web fs.FS, w http.ResponseWriter, r *http.Request) {
 type poolCollector struct{ pool *pgxpool.Pool }
 
 var (
-	poolTotal    = prometheus.NewDesc("atlas_db_pool_connections", "Connections in the pool by state.", []string{"state"}, nil)
-	poolAcquires = prometheus.NewDesc("atlas_db_pool_acquire_total", "Total connection acquires.", nil, nil)
-	poolWait     = prometheus.NewDesc("atlas_db_pool_acquire_wait_seconds_total", "Total time waiting to acquire.", nil, nil)
+	poolTotal    = prometheus.NewDesc("schoty_db_pool_connections", "Connections in the pool by state.", []string{"state"}, nil)
+	poolAcquires = prometheus.NewDesc("schoty_db_pool_acquire_total", "Total connection acquires.", nil, nil)
+	poolWait     = prometheus.NewDesc("schoty_db_pool_acquire_wait_seconds_total", "Total time waiting to acquire.", nil, nil)
 )
 
 func (poolCollector) Describe(ch chan<- *prometheus.Desc) {

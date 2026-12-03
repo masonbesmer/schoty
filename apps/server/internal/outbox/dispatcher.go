@@ -8,8 +8,8 @@ import (
 	"log/slog"
 	"time"
 
-	"atlas/internal/db"
-	"atlas/internal/db/sqlcdb"
+	"schoty/internal/db"
+	"schoty/internal/db/sqlcdb"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -25,7 +25,7 @@ type dispatchArgs struct {
 	Seq   int64     `json:"seq"`
 }
 
-func (dispatchArgs) Kind() string { return "atlas_outbox_dispatch" }
+func (dispatchArgs) Kind() string { return "schoty_outbox_dispatch" }
 
 func (dispatchArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{

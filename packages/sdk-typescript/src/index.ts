@@ -8,6 +8,6 @@ export type Problem = components["schemas"]["Problem"];
 export type RichTextDoc = components["schemas"]["RichTextDoc"];
 
 /** Typed API client. Browser auth is cookie-based; callers never pass bearer tokens from storage. */
-export function createAtlasClient(options: ClientOptions = {}) {
+export function createSchotyClient(options: ClientOptions = {}) {
   return createClient<paths>({ baseUrl: "/api/v1", credentials: "same-origin", ...options });
 }

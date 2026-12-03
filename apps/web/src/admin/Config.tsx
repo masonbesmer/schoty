@@ -1,4 +1,4 @@
-import type { components } from "@atlas/sdk";
+import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Dialog } from "../Dialog.tsx";
@@ -48,7 +48,7 @@ export function useWorkflows(enabled = true) {
 function useConfigRefresh() {
   const client = useQueryClient();
   const { user, org } = useScope();
-  return () => client.invalidateQueries({ queryKey: ["atlas", user, org] });
+  return () => client.invalidateQueries({ queryKey: ["schoty", user, org] });
 }
 
 function IssueTypes() {

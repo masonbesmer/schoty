@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"strconv"
 
-	"atlas/internal/api"
-	"atlas/internal/identity"
-	"atlas/internal/tenancy"
+	"schoty/internal/api"
+	"schoty/internal/identity"
+	"schoty/internal/tenancy"
 )
 
 func organizationValue(org tenancy.Organization) api.Organization {

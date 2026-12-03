@@ -12,25 +12,25 @@ import (
 	"path/filepath"
 	"strings"
 
-	"atlas/internal/backup"
-	"atlas/internal/config"
-	"atlas/internal/db"
+	"schoty/internal/backup"
+	"schoty/internal/config"
+	"schoty/internal/db"
 
 	"filippo.io/age"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const backupUsage = `usage:
-  atlas admin backup create [--output FILE] [--no-encrypt]
-  atlas admin backup list
-  atlas admin backup verify  (--input FILE | --from-target NAME) [--identity FILE]
-  atlas admin backup restore (--input FILE | --from-target NAME) [--identity FILE] [--keep-sessions] [--allow-unauthenticated-archive]
-Without --output, create publishes to ATLAS_BACKUP_TARGET and applies retention.
+  schoty admin backup create [--output FILE] [--no-encrypt]
+  schoty admin backup list
+  schoty admin backup verify  (--input FILE | --from-target NAME) [--identity FILE]
+  schoty admin backup restore (--input FILE | --from-target NAME) [--identity FILE] [--keep-sessions] [--allow-unauthenticated-archive]
+Without --output, create publishes to SCHOTY_BACKUP_TARGET and applies retention.
 Restore runs offline into an installation that was never set up; see docs/INSTALL.md.`
 
 func ownerPool(ctx context.Context, cfg *config.Config) (*pgxpool.Pool, error) {
 	if cfg.DB.OwnerUser == "" {
-		return nil, errors.New("ATLAS_DB_OWNER_USER is not set; backups need a role that bypasses row-level security")
+		return nil, errors.New("SCHOTY_DB_OWNER_USER is not set; backups need a role that bypasses row-level security")
 	}
 	pool, err := db.Connect(ctx, cfg.DB.Host, cfg.DB.Port, cfg.DB.Name, cfg.DB.SSLMode, cfg.DB.OwnerUser, cfg.DB.OwnerPassword, 4)
 	if err != nil {
@@ -75,10 +75,10 @@ func backupAdmin(ctx context.Context, cfg *config.Config, app *pgxpool.Pool, log
 		Defaults: backup.Settings{Enabled: b.Daily, Time: at, KeepDaily: b.KeepDaily, KeepWeekly: b.KeepWeekly}}
 	switch {
 	case b.Target == "":
-		a.Reason = "No backup target is configured (ATLAS_BACKUP_TARGET)."
+		a.Reason = "No backup target is configured (SCHOTY_BACKUP_TARGET)."
 		return a, nil
 	case cfg.DB.OwnerUser == "":
-		a.Reason = "Backups need ATLAS_DB_OWNER_USER, a database role that bypasses row-level security."
+		a.Reason = "Backups need SCHOTY_DB_OWNER_USER, a database role that bypasses row-level security."
 		return a, nil
 	}
 	owner, err := ownerPool(ctx, cfg)
@@ -96,11 +96,11 @@ func backupCommand(ctx context.Context, cfg *config.Config, log *slog.Logger, ar
 	if len(args) == 0 {
 		return errors.New(backupUsage)
 	}
-	fs := flag.NewFlagSet("atlas admin backup "+args[0], flag.ContinueOnError)
+	fs := flag.NewFlagSet("schoty admin backup "+args[0], flag.ContinueOnError)
 	output := fs.String("output", "", "write the archive to this file instead of the configured target")
-	noEncrypt := fs.Bool("no-encrypt", false, "do not encrypt even if ATLAS_BACKUP_AGE_RECIPIENTS is set")
+	noEncrypt := fs.Bool("no-encrypt", false, "do not encrypt even if SCHOTY_BACKUP_AGE_RECIPIENTS is set")
 	input := fs.String("input", "", "archive file")
-	fromTarget := fs.String("from-target", "", "archive name in ATLAS_BACKUP_TARGET")
+	fromTarget := fs.String("from-target", "", "archive name in SCHOTY_BACKUP_TARGET")
 	identity := fs.String("identity", "", "age identity file for an encrypted archive")
 	keepSessions := fs.Bool("keep-sessions", false, "keep restored sign-in sessions (default: everyone signs in again)")
 	allowUnauth := fs.Bool("allow-unauthenticated-archive", false, "accept an archive made before manifest authentication (2026-12-02)")

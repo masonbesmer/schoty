@@ -1,4 +1,4 @@
-import type { components } from "@atlas/sdk";
+import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, data, message } from "../api.ts";
 import { Alert, Form, val } from "../forms.tsx";
@@ -57,7 +57,7 @@ export function Backups() {
           await client.invalidateQueries({ queryKey: key });
         });
       }}>{active ? "Backup in progress…" : "Back up now"}</button>
-      <p className="muted">Backups start within a minute. Restoring is done offline with <code>atlas admin backup restore</code>.</p>
+      <p className="muted">Backups start within a minute. Restoring is done offline with <code>schoty admin backup restore</code>.</p>
     </section>
     <section className="panel" aria-labelledby="backup-schedule-title">
       <h2 id="backup-schedule-title">Schedule and retention</h2>

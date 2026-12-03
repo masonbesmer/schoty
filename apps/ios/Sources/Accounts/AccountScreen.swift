@@ -167,7 +167,7 @@ final class AccountScreenModel {
         case SignInError.stateMismatch, SignInError.badCallback: return "The sign-in response could not be verified. Try again."
         case SignInError.noWindow: return "The sign-in browser could not open. Try again."
         case AccountError.storage: return "Could not access this device’s Keychain."
-        case AccountError.differentInstance: return "This address now points to a different Atlas instance. Sign in again to use it."
+        case AccountError.differentInstance: return "This address now points to a different Schoty instance. Sign in again to use it."
         case AccountError.signInRequired: return "Your session has ended. Sign in again."
         case AccountError.response(403), AccountError.response(404): return "This workspace is no longer available to this account."
         case AccountError.response: return "The server could not complete the request."
@@ -253,7 +253,7 @@ struct AccountScreen: View {
                     }
                 }
             }
-            .navigationTitle("Atlas")
+            .navigationTitle("Schoty")
             .task { await model.restore() }
             .confirmationDialog("Forget this account?", isPresented: Binding(
                 get: { pendingForget != nil },
@@ -261,7 +261,7 @@ struct AccountScreen: View {
             ), presenting: pendingForget) { account in
                 Button("Forget on this device", role: .destructive) { Task { await model.remove(account, locally: true) } }
             } message: { _ in
-                Text("Atlas will remove the saved credentials from this device. The server session may remain active.")
+                Text("Schoty will remove the saved credentials from this device. The server session may remain active.")
             }
         }
     }

@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"atlas/internal/db/sqlcdb"
+	"schoty/internal/db/sqlcdb"
 
 	"github.com/jackc/pgx/v5"
 )

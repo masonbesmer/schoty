@@ -42,10 +42,10 @@ BEGIN
   FOREACH t IN ARRAY ARRAY['board_columns','column_status_mappings'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
-    EXECUTE format($p$CREATE POLICY tenant_isolation ON %I TO atlas_app
-      USING (org_id = NULLIF(current_setting('atlas.org_id', true), '')::uuid)
-      WITH CHECK (org_id = NULLIF(current_setting('atlas.org_id', true), '')::uuid)$p$, t);
-    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO atlas_app', t);
+    EXECUTE format($p$CREATE POLICY tenant_isolation ON %I TO schoty_app
+      USING (org_id = NULLIF(current_setting('schoty.org_id', true), '')::uuid)
+      WITH CHECK (org_id = NULLIF(current_setting('schoty.org_id', true), '')::uuid)$p$, t);
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO schoty_app', t);
   END LOOP;
 END $$;
 -- +goose StatementEnd

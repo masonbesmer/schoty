@@ -1,7 +1,7 @@
 import Synchronization
 import XCTest
 
-/// Cross-client live updates against a disposable Atlas server (`make test-ios-product`):
+/// Cross-client live updates against a disposable Schoty server (`make test-ios-product`):
 /// a second, invited user edits an issue the app has open, both see each other's
 /// presence, an unsaved local edit survives a remote save and is saved over only after
 /// review, and revoking the app's session from the web ends it through the stream.
@@ -10,8 +10,8 @@ final class RealtimeUITests: XCTestCase {
 
     override func setUp() async throws {
         continueAfterFailure = false
-        let address = ProcessInfo.processInfo.environment["ATLAS_PRODUCT_URL"] ?? "unconfigured"
-        try XCTSkipIf(address == "unconfigured", "Run make test-ios-product to start a disposable Atlas instance.")
+        let address = ProcessInfo.processInfo.environment["SCHOTY_PRODUCT_URL"] ?? "unconfigured"
+        try XCTSkipIf(address == "unconfigured", "Run make test-ios-product to start a disposable Schoty instance.")
         server = try await Server(address)
     }
 
@@ -32,8 +32,8 @@ final class RealtimeUITests: XCTestCase {
 
         let app = XCUIApplication()
         app.launchEnvironment = [
-            "ATLAS_UITEST_SERVER": server.address, "ATLAS_UITEST_CODE": code, "ATLAS_UITEST_VERIFIER": verifier,
-            "ATLAS_UITEST_KEYCHAIN": "atlas.uitest.\(UUID())",
+            "SCHOTY_UITEST_SERVER": server.address, "SCHOTY_UITEST_CODE": code, "SCHOTY_UITEST_VERIFIER": verifier,
+            "SCHOTY_UITEST_KEYCHAIN": "schoty.uitest.\(UUID())",
         ]
         app.launch()
         let status = app.descendants(matching: .any)["streamStatus"]

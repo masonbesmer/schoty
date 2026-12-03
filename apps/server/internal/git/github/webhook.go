@@ -1,6 +1,6 @@
 // Package github verifies and normalizes GitHub (and GitHub Enterprise Server) webhook
 // deliveries. It never trusts payload content: signatures are checked over the raw body
-// before parsing, sizes are bounded, and only the fields Atlas links on are extracted.
+// before parsing, sizes are bounded, and only the fields Schoty links on are extracted.
 package github
 
 import (
@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-// MaxPayloadBytes bounds webhook bodies (GitHub caps deliveries at 25 MB; Atlas needs far less).
+// MaxPayloadBytes bounds webhook bodies (GitHub caps deliveries at 25 MB; Schoty needs far less).
 const MaxPayloadBytes = 5 << 20
 
 var (

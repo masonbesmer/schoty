@@ -1,4 +1,4 @@
-# Atlas v0.1.0 — MVP release report
+# Schoty v0.1.0 — MVP release report
 
 Date: 2026-12-03. Prepared by Claude Code for operator review (docs/11-acceptance.md, "MVP release report").
 
@@ -10,12 +10,12 @@ Date: 2026-12-03. Prepared by Claude Code for operator review (docs/11-acceptanc
 |---|---|
 | Source commit | `0879197` (main) — code under test; this report adds docs only |
 | Migration range | `00001_tenancy_foundation` … `00018_event_project_scope` |
-| Image index (OCI, `atlas:v0.1.0`) | `sha256:4810ce06a17b9e495b2cdb34ddea2730193407150415a7cef62173cd6a203107` |
+| Image index (OCI, `schoty:v0.1.0`) | `sha256:4810ce06a17b9e495b2cdb34ddea2730193407150415a7cef62173cd6a203107` |
 | linux/amd64 manifest | `sha256:0b1e96b3b307a45f4f3b1662e746df198193787189dc9d8791aa8431839c47a6` (10.2 MB compressed) |
 | linux/arm64 manifest | `sha256:ea9767556d51162732ababb9801b81aee503b59d3eeaaeaf9b625e79bf8f6fed` (9.3 MB compressed) |
 | Database image | `postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71` |
 
-Image command: `docker buildx build --platform linux/amd64,linux/arm64 -f deploy/Dockerfile -t atlas:v0.1.0 --output type=oci,…` → exit 0. Not pushed to any registry.
+Image command: `docker buildx build --platform linux/amd64,linux/arm64 -f deploy/Dockerfile -t schoty:v0.1.0 --output type=oci,…` → exit 0. Not pushed to any registry.
 
 ## Toolchain and hardware
 
@@ -79,5 +79,5 @@ Details and evidence per check: docs/STATUS.md, "G5 review".
 ## Install and recovery
 
 - Install: docs/INSTALL.md (clean-clone install, LAN HTTPS, OIDC, GitHub App/PAT).
-- Backup and restore: `atlas admin backup create` / `verify` / `restore`, drilled by `make test-restore`; age encryption and master-key handling in docs/INSTALL.md.
+- Backup and restore: `schoty admin backup create` / `verify` / `restore`, drilled by `make test-restore`; age encryption and master-key handling in docs/INSTALL.md.
 - Upgrade: `make test-upgrade` restores the previous version's archive into this tree.

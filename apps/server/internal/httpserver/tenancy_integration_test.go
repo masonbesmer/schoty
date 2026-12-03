@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"atlas/internal/db/dbtest"
-	"atlas/internal/httpserver"
-	"atlas/internal/identity"
+	"schoty/internal/db/dbtest"
+	"schoty/internal/httpserver"
+	"schoty/internal/identity"
 )
 
 func TestOrganizationRoutesRequireCurrentMembership(t *testing.T) {

@@ -5,7 +5,7 @@
 
 ## Preferences
 
-The theme (system, light, or dark), the navigation width, and the issue panel width are stored per device in `localStorage` under `atlas:` keys. They hold no secrets and no server data. Reads and writes tolerate blocked storage, and the defaults apply when storage is unavailable. The theme is applied before the first render to avoid a flash. "Match system" removes the override and follows `prefers-color-scheme`. Both themes use the same color tokens. No state library was added, because docs/06 limits client state to UI preferences and a small hook covers them.
+The theme (system, light, or dark), the navigation width, and the issue panel width are stored per device in `localStorage` under `schoty:` keys. They hold no secrets and no server data. Reads and writes tolerate blocked storage, and the defaults apply when storage is unavailable. The theme is applied before the first render to avoid a flash. "Match system" removes the override and follows `prefers-color-scheme`. Both themes use the same color tokens. No state library was added, because docs/06 limits client state to UI preferences and a small hook covers them.
 
 ## Layout
 

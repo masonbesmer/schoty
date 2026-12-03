@@ -1,5 +1,5 @@
 import { GitLinks } from "./GitLinks.tsx";
-import type { IssuePatch, RichTextDoc } from "@atlas/sdk";
+import type { IssuePatch, RichTextDoc } from "@schoty/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useState } from "react";
 import { api, data, message, problemCode, requestKey, versionTag } from "./api.ts";

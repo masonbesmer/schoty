@@ -16,10 +16,10 @@ import (
 	"sync"
 	"time"
 
-	"atlas/internal/api"
-	"atlas/internal/db/sqlcdb"
-	"atlas/internal/git/github"
-	"atlas/internal/ratelimit"
+	"schoty/internal/api"
+	"schoty/internal/db/sqlcdb"
+	"schoty/internal/git/github"
+	"schoty/internal/ratelimit"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"

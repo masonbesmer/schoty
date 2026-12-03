@@ -26,10 +26,10 @@ CREATE INDEX org_invites_open_issuer_idx
 
 ALTER TABLE org_invites ENABLE ROW LEVEL SECURITY;
 ALTER TABLE org_invites FORCE ROW LEVEL SECURITY;
-CREATE POLICY tenant_isolation ON org_invites TO atlas_app
-  USING (org_id = NULLIF(current_setting('atlas.org_id', true), '')::uuid)
-  WITH CHECK (org_id = NULLIF(current_setting('atlas.org_id', true), '')::uuid);
-GRANT SELECT, INSERT, UPDATE (revoked_at, redeemed_at, redeemed_user_id) ON org_invites TO atlas_app;
+CREATE POLICY tenant_isolation ON org_invites TO schoty_app
+  USING (org_id = NULLIF(current_setting('schoty.org_id', true), '')::uuid)
+  WITH CHECK (org_id = NULLIF(current_setting('schoty.org_id', true), '')::uuid);
+GRANT SELECT, INSERT, UPDATE (revoked_at, redeemed_at, redeemed_user_id) ON org_invites TO schoty_app;
 
 -- +goose Down
 DROP TABLE org_invites;

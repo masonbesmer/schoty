@@ -6,11 +6,11 @@ import (
 	"encoding/json"
 	"slices"
 
-	"atlas/internal/access"
-	"atlas/internal/api"
-	"atlas/internal/customfield"
-	"atlas/internal/db/sqlcdb"
-	flow "atlas/internal/workflow"
+	"schoty/internal/access"
+	"schoty/internal/api"
+	"schoty/internal/customfield"
+	"schoty/internal/db/sqlcdb"
+	flow "schoty/internal/workflow"
 
 	"github.com/google/uuid"
 )

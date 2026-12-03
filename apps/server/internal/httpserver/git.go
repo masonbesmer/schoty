@@ -8,10 +8,10 @@ import (
 	"net/netip"
 	"time"
 
-	"atlas/internal/api"
-	"atlas/internal/git/github"
-	"atlas/internal/identity"
-	"atlas/internal/tenancy"
+	"schoty/internal/api"
+	"schoty/internal/git/github"
+	"schoty/internal/identity"
+	"schoty/internal/tenancy"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -25,7 +25,7 @@ func (h *handlers) gitProblem(ctx context.Context, err error) (int, api.Problem,
 	var rl tenancy.GitRateLimited
 	switch {
 	case errors.As(err, &rl):
-		return 503, h.prob(ctx, 503, "git_rate_limited", "GitHub asked Atlas to wait. Try again after "+rl.Until.UTC().Format("15:04 UTC")+"."), true
+		return 503, h.prob(ctx, 503, "git_rate_limited", "GitHub asked Schoty to wait. Try again after "+rl.Until.UTC().Format("15:04 UTC")+"."), true
 	case errors.Is(err, tenancy.ErrGitUnavailable):
 		return 409, h.prob(ctx, 409, "git_unavailable", "The GitHub integration is not configured on this server."), true
 	case errors.Is(err, tenancy.ErrGitInvalid), errors.Is(err, github.ErrBadBaseURL):

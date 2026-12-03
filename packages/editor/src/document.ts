@@ -1,5 +1,5 @@
 import { getSchema, type JSONContent } from "@tiptap/core";
-import { atlasExtensions, isSafeHref, isSafeImageSrc, SCHEMA_VERSION } from "./schema.ts";
+import { schotyExtensions, isSafeHref, isSafeImageSrc, SCHEMA_VERSION } from "./schema.ts";
 
 /** Wire shape of RichTextDoc in the API contract. */
 export interface RichTextDoc {
@@ -11,9 +11,9 @@ export interface RichTextDoc {
 export const MAX_DOC_BYTES = 1_000_000;
 const MAX_DEPTH = 64;
 
-const schema = getSchema(atlasExtensions());
+const schema = getSchema(schotyExtensions());
 const textblocks = new Set(Object.values(schema.nodes).filter((n) => n.isTextblock).map((n) => n.name));
-const unknownTypes = new Set(["atlasUnknown", "atlasUnknownInline"]);
+const unknownTypes = new Set(["schotyUnknown", "schotyUnknownInline"]);
 
 export class DocumentError extends Error {}
 
@@ -32,7 +32,7 @@ function wrap(node: JSONContent, inline: boolean, depth: number): JSONContent {
   if (depth > MAX_DEPTH) throw new DocumentError("document nested too deeply");
   if (!node || typeof node.type !== "string") throw new DocumentError("node without type");
   if (!schema.nodes[node.type] || unknownTypes.has(node.type)) {
-    return { type: inline ? "atlasUnknownInline" : "atlasUnknown", attrs: { raw: node } };
+    return { type: inline ? "schotyUnknownInline" : "schotyUnknown", attrs: { raw: node } };
   }
   const out: JSONContent = { ...node };
   if (node.type === "image" && !isSafeImageSrc(node.attrs?.["src"])) {
@@ -40,7 +40,7 @@ function wrap(node: JSONContent, inline: boolean, depth: number): JSONContent {
   }
   if (node.marks) {
     out.marks = node.marks.flatMap((m) => {
-      if (!schema.marks[m.type] || m.type === "atlasUnknownMark") return [{ type: "atlasUnknownMark", attrs: { raw: m } }];
+      if (!schema.marks[m.type] || m.type === "schotyUnknownMark") return [{ type: "schotyUnknownMark", attrs: { raw: m } }];
       if (m.type === "link" && !isSafeHref(m.attrs?.["href"])) return [];
       return [m];
     });
@@ -64,7 +64,7 @@ function unwrap(node: JSONContent): JSONContent {
   if (attrs) out.attrs = attrs;
   if (node.marks?.length) {
     out.marks = node.marks.map((m) => {
-      if (m.type === "atlasUnknownMark") return m.attrs?.["raw"] as { type: string };
+      if (m.type === "schotyUnknownMark") return m.attrs?.["raw"] as { type: string };
       const a = canonicalAttrs(m.attrs, schema.marks[m.type]?.spec.attrs);
       return a ? { type: m.type, attrs: a } : { type: m.type };
     });

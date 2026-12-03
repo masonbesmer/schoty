@@ -6,8 +6,8 @@
 -- +goose StatementBegin
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'atlas_app') THEN
-    CREATE ROLE atlas_app NOLOGIN NOSUPERUSER NOBYPASSRLS;
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'schoty_app') THEN
+    CREATE ROLE schoty_app NOLOGIN NOSUPERUSER NOBYPASSRLS;
   END IF;
 END $$;
 -- +goose StatementEnd
@@ -91,7 +91,7 @@ CREATE TABLE board_ranks (
 );
 
 -- Row-level security keyed on a transaction-local setting set by the repository layer:
---   SELECT set_config('atlas.org_id', $1, true)
+--   SELECT set_config('schoty.org_id', $1, true)
 -- Unset => no rows. The app role is not the table owner, so policies always apply.
 -- +goose StatementBegin
 DO $$
@@ -101,9 +101,9 @@ BEGIN
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format($p$CREATE POLICY tenant_isolation ON %I
-      USING (org_id = NULLIF(current_setting('atlas.org_id', true), '')::uuid)
-      WITH CHECK (org_id = NULLIF(current_setting('atlas.org_id', true), '')::uuid)$p$, t);
-    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO atlas_app', t);
+      USING (org_id = NULLIF(current_setting('schoty.org_id', true), '')::uuid)
+      WITH CHECK (org_id = NULLIF(current_setting('schoty.org_id', true), '')::uuid)$p$, t);
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO schoty_app', t);
   END LOOP;
 END $$;
 -- +goose StatementEnd
@@ -112,9 +112,9 @@ END $$;
 ALTER TABLE organizations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE organizations FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation ON organizations
-  USING (id = NULLIF(current_setting('atlas.org_id', true), '')::uuid);
-GRANT SELECT ON organizations TO atlas_app;
-GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO atlas_app;
+  USING (id = NULLIF(current_setting('schoty.org_id', true), '')::uuid);
+GRANT SELECT ON organizations TO schoty_app;
+GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO schoty_app;
 
 -- +goose Down
 DROP TABLE board_ranks, saved_views, outbox_events, issues, project_counters, projects, organizations;

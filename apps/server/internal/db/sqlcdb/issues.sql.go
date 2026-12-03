@@ -495,7 +495,7 @@ const listIssues = `-- name: ListIssues :many
 SELECT i.org_id, i.id, i.project_id, i.number, i.title, i.version, i.created_at, i.updated_at, i.deleted_at, i.type_key, i.status, i.priority, i.description, i.start_date, i.due_date, i.creator_id, i.parent_id, i.search_text FROM issues i
 WHERE i.org_id = $1 AND i.project_id = ANY($2::uuid[])
   AND (i.deleted_at IS NOT NULL) = $3::boolean AND i.id > $4
-  AND ($5::uuid IS NULL OR atlas_issue_matches_custom(i.org_id,i.id,i.project_id,i.type_key,
+  AND ($5::uuid IS NULL OR schoty_issue_matches_custom(i.org_id,i.id,i.project_id,i.type_key,
     $5::uuid,$6::text,$7::jsonb))
 ORDER BY i.id LIMIT $8
 `

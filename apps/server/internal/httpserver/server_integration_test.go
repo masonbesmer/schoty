@@ -13,8 +13,8 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"atlas/internal/db/dbtest"
-	"atlas/internal/httpserver"
+	"schoty/internal/db/dbtest"
+	"schoty/internal/httpserver"
 )
 
 const token = "metrics-token-for-tests-0123456789"
@@ -66,8 +66,8 @@ func TestSystemEndpoints(t *testing.T) {
 		t.Fatalf("metrics with wrong token: %d", resp.StatusCode)
 	}
 	resp, body = get(t, srv, "/metrics", token)
-	if resp.StatusCode != 200 || !strings.Contains(body, `atlas_http_request_duration_seconds_count{method="GET",route="/api/v1/health",status="2xx"}`) ||
-		!strings.Contains(body, "atlas_db_pool_connections") || strings.Contains(body, "/api/v1/nope") {
+	if resp.StatusCode != 200 || !strings.Contains(body, `schoty_http_request_duration_seconds_count{method="GET",route="/api/v1/health",status="2xx"}`) ||
+		!strings.Contains(body, "schoty_db_pool_connections") || strings.Contains(body, "/api/v1/nope") {
 		t.Fatalf("metrics content unexpected:\n%s", body)
 	}
 
@@ -82,11 +82,11 @@ func TestSystemEndpoints(t *testing.T) {
 
 func TestWebFallbackServesIndex(t *testing.T) {
 	d := dbtest.New(t)
-	web := fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>Atlas</title>")}, "assets/app-abc.js": {Data: []byte("x")}}
+	web := fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>Schoty</title>")}, "assets/app-abc.js": {Data: []byte("x")}}
 	srv := httptest.NewServer(httpserver.New(httpserver.Deps{Log: slog.New(slog.DiscardHandler), Pool: d.App, Web: web}))
 	defer srv.Close()
 	resp, body := get(t, srv, "/orgs/a/board", "")
-	if resp.StatusCode != 200 || !strings.Contains(body, "<title>Atlas</title>") || resp.Header.Get("Content-Security-Policy") == "" {
+	if resp.StatusCode != 200 || !strings.Contains(body, "<title>Schoty</title>") || resp.Header.Get("Content-Security-Policy") == "" {
 		t.Fatalf("spa fallback: %d %s", resp.StatusCode, body)
 	}
 	if resp, _ = get(t, srv, "/assets/app-abc.js", ""); !strings.Contains(resp.Header.Get("Cache-Control"), "immutable") {
@@ -94,7 +94,7 @@ func TestWebFallbackServesIndex(t *testing.T) {
 	}
 	// Traversal never escapes the embedded FS: rejected (400) or answered with index.html.
 	resp, body = get(t, srv, "/../../etc/passwd", "")
-	if strings.Contains(body, "root:") || (resp.StatusCode != 400 && !strings.Contains(body, "<title>Atlas</title>")) {
+	if strings.Contains(body, "root:") || (resp.StatusCode != 400 && !strings.Contains(body, "<title>Schoty</title>")) {
 		t.Fatalf("traversal: %d %s", resp.StatusCode, body)
 	}
 }

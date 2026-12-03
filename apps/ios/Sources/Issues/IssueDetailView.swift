@@ -1,4 +1,4 @@
-import AtlasAPI
+import SchotyAPI
 import SwiftUI
 
 /// Unsaved edits to one issue, based on the version they were loaded from.

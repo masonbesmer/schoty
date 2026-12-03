@@ -6,10 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 
-	"atlas/internal/api"
-	"atlas/internal/customfield"
-	"atlas/internal/db/sqlcdb"
-	flow "atlas/internal/workflow"
+	"schoty/internal/api"
+	"schoty/internal/customfield"
+	"schoty/internal/db/sqlcdb"
+	flow "schoty/internal/workflow"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"

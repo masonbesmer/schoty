@@ -3,8 +3,8 @@ package httpserver
 import (
 	"context"
 
-	"atlas/internal/api"
-	"atlas/internal/db/sqlcdb"
+	"schoty/internal/api"
+	"schoty/internal/db/sqlcdb"
 
 	"github.com/google/uuid"
 )

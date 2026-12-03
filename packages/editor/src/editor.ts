@@ -1,20 +1,20 @@
 import { Editor } from "@tiptap/core";
 import { BridgeError, parseRequest, type Event, type Format, type Response } from "./bridge.ts";
 import { DocumentError, fromEditorContent, toEditorContent, type RichTextDoc } from "./document.ts";
-import { atlasExtensions, isSafeHref } from "./schema.ts";
+import { schotyExtensions, isSafeHref } from "./schema.ts";
 
-export interface AtlasEditorOptions {
+export interface SchotyEditorOptions {
   element?: HTMLElement;
   doc?: RichTextDoc;
   editable?: boolean;
   onChange?: (doc: RichTextDoc) => void;
 }
 
-/** Creates an editor bound to the shared Atlas schema. Used by web and the mobile bundle. */
-export function createAtlasEditor(opts: AtlasEditorOptions = {}): Editor {
+/** Creates an editor bound to the shared Schoty schema. Used by web and the mobile bundle. */
+export function createSchotyEditor(opts: SchotyEditorOptions = {}): Editor {
   const editor = new Editor({
     ...(opts.element ? { element: opts.element } : {}),
-    extensions: atlasExtensions(),
+    extensions: schotyExtensions(),
     content: opts.doc ? toEditorContent(opts.doc) : { type: "doc", content: [{ type: "paragraph" }] },
     editable: opts.editable ?? true,
     onUpdate: ({ editor: e }) => opts.onChange?.(fromEditorContent(e.getJSON())),
@@ -74,7 +74,7 @@ export function handleBridgeRequest(editor: Editor, raw: unknown): string {
         break;
       case "insertImage":
         // Only an attachment reference crosses the bridge; the host serves its bytes.
-        editor.chain().focus().setImage({ src: `atlas-attachment:${req.attachmentId}`, ...(req.alt ? { alt: req.alt } : {}) }).run();
+        editor.chain().focus().setImage({ src: `schoty-attachment:${req.attachmentId}`, ...(req.alt ? { alt: req.alt } : {}) }).run();
         break;
     }
     return JSON.stringify(res);

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Editor } from "@tiptap/core";
-import { createAtlasEditor, fromEditorContent, handleBridgeRequest, plainText, type RichTextDoc } from "../src/index.ts";
+import { createSchotyEditor, fromEditorContent, handleBridgeRequest, plainText, type RichTextDoc } from "../src/index.ts";
 
 const load = (path: string): RichTextDoc => JSON.parse(readFileSync(resolve(import.meta.dirname, path), "utf8")) as RichTextDoc;
 const rich = load("../fixtures/rich.json");
@@ -22,13 +22,13 @@ describe("round trip", () => {
     ["API contract fixture", contractIssue.description],
     ["API comment fixture", contractComment.body],
   ])("preserves every node, mark and unknown content: %s", (_, doc) => {
-    editor = createAtlasEditor({ doc });
+    editor = createSchotyEditor({ doc });
     expect(fromEditorContent(editor.getJSON())).toEqual(doc);
   });
 
   it("reports no change for loading a document or toggling editable", () => {
     const changes: RichTextDoc[] = [];
-    editor = createAtlasEditor({ onChange: (doc) => changes.push(doc) });
+    editor = createSchotyEditor({ onChange: (doc) => changes.push(doc) });
     expect(call(editor, { v: 1, id: "a", cmd: "setDocument", doc: rich }).ok).toBe(true);
     expect(call(editor, { v: 1, id: "b", cmd: "setEditable", editable: false }).ok).toBe(true);
     expect(call(editor, { v: 1, id: "c", cmd: "setEditable", editable: true }).ok).toBe(true);
@@ -36,13 +36,13 @@ describe("round trip", () => {
   });
 
   it("round-trips through the bridge (setDocument → getDocument)", () => {
-    editor = createAtlasEditor();
+    editor = createSchotyEditor();
     expect(call(editor, { v: 1, id: "a", cmd: "setDocument", doc: rich }).ok).toBe(true);
     expect(call(editor, { v: 1, id: "b", cmd: "getDocument" }).doc).toEqual(rich);
   });
 
   it("rejects documents from a newer schema version instead of dropping content", () => {
-    editor = createAtlasEditor();
+    editor = createSchotyEditor();
     const res = call(editor, { v: 1, id: "a", cmd: "setDocument", doc: { ...rich, schemaVersion: 2 } });
     expect(res).toMatchObject({ ok: false, error: "document is from a newer schema version" });
   });
@@ -58,25 +58,25 @@ describe("XSS and unsafe content", () => {
   it.each(["javascript:alert(1)", "JAVASCRIPT:alert(1)", " javascript:alert(1)", "data:text/html,<script>alert(1)</script>", "vbscript:x", "/relative"])(
     "drops link with href %s",
     (href) => {
-      editor = createAtlasEditor({ doc: para([{ type: "link", attrs: { href } }]) });
+      editor = createSchotyEditor({ doc: para([{ type: "link", attrs: { href } }]) });
       expect(JSON.stringify(editor.getJSON())).not.toContain('"link"');
       expect(editor.getHTML()).not.toMatch(/javascript|data:|vbscript/i);
     },
   );
 
   it("neutralizes unsafe image sources", () => {
-    editor = createAtlasEditor({ doc: { type: "doc", schemaVersion: 1, content: [{ type: "image", attrs: { src: "javascript:alert(1)" } }] } });
+    editor = createSchotyEditor({ doc: { type: "doc", schemaVersion: 1, content: [{ type: "image", attrs: { src: "javascript:alert(1)" } }] } });
     expect(editor.getHTML()).not.toContain("javascript");
   });
 
   it("renders text content as text, never HTML", () => {
-    editor = createAtlasEditor({ doc: para([], '<img src=x onerror="alert(1)"><script>alert(1)</script>') });
+    editor = createSchotyEditor({ doc: para([], '<img src=x onerror="alert(1)"><script>alert(1)</script>') });
     expect(editor.view.dom.querySelector("img, script")).toBeNull();
   });
 
   it("does not execute or render HTML smuggled in unknown node attrs", () => {
     const doc = { type: "doc", schemaVersion: 1, content: [{ type: "evil", attrs: { html: "<img src=x onerror=alert(1)>" } }] } as RichTextDoc;
-    editor = createAtlasEditor({ doc });
+    editor = createSchotyEditor({ doc });
     expect(editor.view.dom.querySelector("img")).toBeNull();
     expect(fromEditorContent(editor.getJSON())).toEqual(doc);
   });
@@ -99,7 +99,7 @@ describe("bridge rejects malicious messages", () => {
     ["oversized", JSON.stringify({ v: 1, id: "a", cmd: "getDocument", pad: "x".repeat(1_200_000) })],
     ["deep document", JSON.stringify({ v: 1, id: "a", cmd: "setDocument", doc: { type: "doc", schemaVersion: 1, content: [nest(80)] } })],
   ])("%s", (_, raw) => {
-    editor = createAtlasEditor();
+    editor = createSchotyEditor();
     const res = JSON.parse(handleBridgeRequest(editor, raw)) as { ok: boolean };
     expect(res.ok).toBe(false);
     expect(({} as Record<string, unknown>)["polluted"]).toBeUndefined();
@@ -114,11 +114,11 @@ function nest(depth: number): object {
 
 describe("native inserts", () => {
   it("inserts an attachment image by reference only", () => {
-    editor = createAtlasEditor();
+    editor = createSchotyEditor();
     const id = "dcdf9d58-e271-4490-917a-1c7540a45c35";
     expect(call(editor, { v: 1, id: "a", cmd: "insertImage", attachmentId: id, alt: "Preview" }).ok).toBe(true);
     const doc = call(editor, { v: 1, id: "b", cmd: "getDocument" }).doc;
-    expect(JSON.stringify(doc)).toContain(`"src":"atlas-attachment:${id}"`);
+    expect(JSON.stringify(doc)).toContain(`"src":"schoty-attachment:${id}"`);
     expect(JSON.stringify(doc)).toContain(`"alt":"Preview"`);
   });
 });

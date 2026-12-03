@@ -35,7 +35,7 @@ var (
 	ErrUnsupported     = errors.New("archive format or schema is newer than this binary")
 	ErrMasterKey       = errors.New("configured master key does not match the archive's instance")
 	ErrTargetInUse     = errors.New("restore target is not empty")
-	ErrTargetRunning   = errors.New("an Atlas server is connected to the target database")
+	ErrTargetRunning   = errors.New("an Schoty server is connected to the target database")
 	ErrUnauthenticated = errors.New("archive has no manifest authentication (made before 2026-12-02); restore with --allow-unauthenticated-archive only if you know it is genuine")
 )
 
@@ -62,7 +62,7 @@ func manifestMAC(key []byte, m Manifest) string {
 	m.ManifestMAC = ""
 	raw, _ := json.Marshal(m)
 	mac := hmac.New(sha256.New, key)
-	mac.Write([]byte("atlas backup manifest v1\n"))
+	mac.Write([]byte("schoty backup manifest v1\n"))
 	mac.Write(raw)
 	return hex.EncodeToString(mac.Sum(nil))
 }
@@ -92,7 +92,7 @@ type File struct {
 
 const keyRecovery = `Restoring needs (1) this archive, (2) when encrypted, an age identity matching one of
 the recipients it was encrypted to, and (3) the original instance master key
-(ATLAS_MASTER_KEY_FILE). Neither key is stored in the archive. The master key seals
+(SCHOTY_MASTER_KEY_FILE). Neither key is stored in the archive. The master key seals
 stored secrets such as TOTP factors; restore refuses a different key (master_key_check
 is an HMAC of the key, not the key), and the manifest itself is authenticated with
 the master key (manifest_mac). Keep both keys apart from the backups.`
@@ -100,7 +100,7 @@ the master key (manifest_mac). Keep both keys apart from the backups.`
 // masterKeyCheck identifies a master key without revealing it.
 func masterKeyCheck(key []byte) string {
 	mac := hmac.New(sha256.New, key)
-	mac.Write([]byte("atlas backup master key check v1"))
+	mac.Write([]byte("schoty backup master key check v1"))
 	return hex.EncodeToString(mac.Sum(nil)[:16])
 }
 

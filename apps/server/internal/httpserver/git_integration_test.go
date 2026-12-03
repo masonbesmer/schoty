@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"atlas/internal/httpserver"
-	"atlas/internal/tenancy"
+	"schoty/internal/httpserver"
+	"schoty/internal/tenancy"
 )
 
 const (
@@ -25,7 +25,7 @@ const (
 	otherSHA  = "2222222222222222222222222222222222222222"
 )
 
-// fakeGitHub serves the REST calls Atlas makes, for repository acme/widgets (id 42).
+// fakeGitHub serves the REST calls Schoty makes, for repository acme/widgets (id 42).
 type fakeGitHub struct {
 	mu          sync.Mutex
 	pulls       []map[string]any

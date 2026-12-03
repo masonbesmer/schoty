@@ -1,4 +1,4 @@
-import type { components } from "@atlas/sdk";
+import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import { Dialog } from "./Dialog.tsx";

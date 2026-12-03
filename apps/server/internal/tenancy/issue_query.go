@@ -11,10 +11,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"atlas/internal/access"
-	"atlas/internal/api"
-	"atlas/internal/customfield"
-	"atlas/internal/db/sqlcdb"
+	"schoty/internal/access"
+	"schoty/internal/api"
+	"schoty/internal/customfield"
+	"schoty/internal/db/sqlcdb"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -198,7 +198,7 @@ func (b *issueQueryBuilder) filter(ctx context.Context, node *api.IssueFilter, d
 		if err != nil {
 			return "", err
 		}
-		return "atlas_issue_matches_custom(i.org_id,i.id,i.project_id,i.type_key," + b.arg(*node.Id, "uuid") +
+		return "schoty_issue_matches_custom(i.org_id,i.id,i.project_id,i.type_key," + b.arg(*node.Id, "uuid") +
 			"," + b.arg(string(*node.Operator), "text") + "," + b.arg(string(value), "jsonb") + ")", nil
 	default:
 		return "", ErrInvalidFilter

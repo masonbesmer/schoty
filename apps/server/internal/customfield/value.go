@@ -13,7 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"atlas/internal/api"
+	"schoty/internal/api"
 
 	"github.com/google/uuid"
 	openapi "github.com/oapi-codegen/runtime/types"

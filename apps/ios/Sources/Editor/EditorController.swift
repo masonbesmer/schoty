@@ -23,7 +23,7 @@ final class EditorController: NSObject, WKScriptMessageHandler, WKNavigationDele
     private var readyWaiters: [CheckedContinuation<Void, Never>] = []
     private var counter = 0
 
-    /// `loadAttachment` serves `atlas-attachment:<uuid>` images natively, through the
+    /// `loadAttachment` serves `schoty-attachment:<uuid>` images natively, through the
     /// account session. The page only ever holds the reference.
     init?(bundle: Bundle = .main, loadAttachment: (@Sendable (String) async throws -> (Data, String))? = nil) {
         guard let index = bundle.url(forResource: "index", withExtension: "html", subdirectory: "Editor") else { return nil }
@@ -37,7 +37,7 @@ final class EditorController: NSObject, WKScriptMessageHandler, WKNavigationDele
         config.setURLSchemeHandler(attachments, forURLScheme: AttachmentSchemeHandler.scheme)
         webView = WKWebView(frame: .zero, configuration: config)
         super.init()
-        config.userContentController.add(self, contentWorld: .page, name: "atlasEditor")
+        config.userContentController.add(self, contentWorld: .page, name: "schotyEditor")
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.isOpaque = false
@@ -78,7 +78,7 @@ final class EditorController: NSObject, WKScriptMessageHandler, WKNavigationDele
         let message = try EditorBridge.request(id: id, cmd: cmd, fields: fields)
         // Passed as an argument value, never concatenated into script source.
         let reply = try await webView.callAsyncJavaScript(
-            "return window.atlasEditor.receive(m)", arguments: ["m": message], in: nil, contentWorld: .page)
+            "return window.schotyEditor.receive(m)", arguments: ["m": message], in: nil, contentWorld: .page)
         return try EditorBridge.decodeResponse(reply, id: id)
     }
 

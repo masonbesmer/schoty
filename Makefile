@@ -1,4 +1,4 @@
-# Atlas developer interface. Every target runs real tools and fails nonzero.
+# Schoty developer interface. Every target runs real tools and fails nonzero.
 # Prerequisites: Go 1.27, Node 24+ with corepack/pnpm 11, Docker (compose/integration),
 # Xcode 27.1+ with XcodeGen (iOS targets, macOS only). See docs/STATUS.md for verified versions.
 SHELL := /bin/bash
@@ -27,15 +27,15 @@ generate-sqlc:
 	cd $(SERVER) && go tool sqlc generate
 
 generate-ts:
-	pnpm --filter @atlas/sdk generate
+	pnpm --filter @schoty/sdk generate
 
 # Bundled rich-text editor for the iOS app (committed, deterministic Vite build).
 generate-editor:
-	pnpm --filter @atlas/editor build
+	pnpm --filter @schoty/editor build
 
 generate-swift:
 	cd $(SWIFT_SDK)/Generator && swift run -c release swift-openapi-generator generate \
-	  --config openapi-generator-config.yaml --output-directory ../Sources/AtlasAPI ../../api-contract/openapi.yaml
+	  --config openapi-generator-config.yaml --output-directory ../Sources/SchotyAPI ../../api-contract/openapi.yaml
 
 # Fails if regenerating changes any committed generated file.
 check-generated: generate
@@ -53,32 +53,32 @@ test-unit:
 
 test-contract:
 	cd $(SERVER) && go test ./internal/api/...
-	pnpm --filter @atlas/sdk test
+	pnpm --filter @schoty/sdk test
 	cd $(SWIFT_SDK) && swift test
 
 # Real PostgreSQL in a disposable compose project (tmpfs storage, own project name).
-TEST_COMPOSE := docker compose -p atlas-test -f deploy/compose.test.yaml
+TEST_COMPOSE := docker compose -p schoty-test -f deploy/compose.test.yaml
 test-integration:
 	$(TEST_COMPOSE) up -d --wait
-	cd $(SERVER) && ATLAS_TEST_DATABASE_URL='postgres://atlas_test:atlas-test-only@127.0.0.1:55432/atlas_test?sslmode=disable' \
-	  ATLAS_TEST_S3_ENDPOINT=http://127.0.0.1:57070 go test -tags integration -count=1 -v ./... 2>&1 | tee ../../.build/test-integration.log; \
+	cd $(SERVER) && SCHOTY_TEST_DATABASE_URL='postgres://schoty_test:schoty-test-only@127.0.0.1:55432/schoty_test?sslmode=disable' \
+	  SCHOTY_TEST_S3_ENDPOINT=http://127.0.0.1:57070 go test -tags integration -count=1 -v ./... 2>&1 | tee ../../.build/test-integration.log; \
 	  status=$${PIPESTATUS[0]}; cd ../.. && $(TEST_COMPOSE) down; exit $$status
 
 # Real GitHub (M13): a fine-grained read-only token for the fixture repository only.
-GITHUB_TOKEN_FILE ?= $(HOME)/.atlas-dev-github-token
-GITHUB_FIXTURE_REPO ?= masonbesmer/atlas-github-fixture
+GITHUB_TOKEN_FILE ?= $(HOME)/.schoty-dev-github-token
+GITHUB_FIXTURE_REPO ?= masonbesmer/schoty-github-fixture
 test-github-live:
 	$(TEST_COMPOSE) up -d --wait
-	cd $(SERVER) && ATLAS_TEST_DATABASE_URL='postgres://atlas_test:atlas-test-only@127.0.0.1:55432/atlas_test?sslmode=disable' \
-	  ATLAS_LIVE_GITHUB_TOKEN_FILE=$(GITHUB_TOKEN_FILE) ATLAS_LIVE_GITHUB_REPO=$(GITHUB_FIXTURE_REPO) \
+	cd $(SERVER) && SCHOTY_TEST_DATABASE_URL='postgres://schoty_test:schoty-test-only@127.0.0.1:55432/schoty_test?sslmode=disable' \
+	  SCHOTY_LIVE_GITHUB_TOKEN_FILE=$(GITHUB_TOKEN_FILE) SCHOTY_LIVE_GITHUB_REPO=$(GITHUB_FIXTURE_REPO) \
 	  go test -tags 'integration live' -count=1 -v -run TestGitHubLive ./internal/httpserver/; status=$$?; cd ../.. && $(TEST_COMPOSE) down; exit $$status
 
 # The same journey through a registered GitHub App installed on the fixture repository only.
-GITHUB_APP_DIR ?= $(HOME)/.atlas-dev-github-app
+GITHUB_APP_DIR ?= $(HOME)/.schoty-dev-github-app
 test-github-app-live:
 	$(TEST_COMPOSE) up -d --wait
-	cd $(SERVER) && ATLAS_TEST_DATABASE_URL='postgres://atlas_test:atlas-test-only@127.0.0.1:55432/atlas_test?sslmode=disable' \
-	  ATLAS_LIVE_GITHUB_APP_DIR=$(GITHUB_APP_DIR) ATLAS_LIVE_GITHUB_REPO=$(GITHUB_FIXTURE_REPO) \
+	cd $(SERVER) && SCHOTY_TEST_DATABASE_URL='postgres://schoty_test:schoty-test-only@127.0.0.1:55432/schoty_test?sslmode=disable' \
+	  SCHOTY_LIVE_GITHUB_APP_DIR=$(GITHUB_APP_DIR) SCHOTY_LIVE_GITHUB_REPO=$(GITHUB_FIXTURE_REPO) \
 	  go test -tags 'integration live' -count=1 -v -run TestGitHubLive ./internal/httpserver/; status=$$?; cd ../.. && $(TEST_COMPOSE) down; exit $$status
 
 test-e2e:
@@ -86,11 +86,11 @@ test-e2e:
 
 # The iOS product suite plus GitHub links on the issue screen (real fixture repository).
 test-ios-github:
-	TEST_RUNNER_ATLAS_GITHUB_TOKEN_FILE=$(GITHUB_TOKEN_FILE) TEST_RUNNER_ATLAS_GITHUB_REPO=$(GITHUB_FIXTURE_REPO) ./deploy/test-client-auth.sh ios
+	TEST_RUNNER_SCHOTY_GITHUB_TOKEN_FILE=$(GITHUB_TOKEN_FILE) TEST_RUNNER_SCHOTY_GITHUB_REPO=$(GITHUB_FIXTURE_REPO) ./deploy/test-client-auth.sh ios
 
 # Browser journeys plus the GitHub settings and issue links against the real fixture repository.
 test-e2e-github:
-	ATLAS_E2E_GITHUB_TOKEN_FILE=$(GITHUB_TOKEN_FILE) ATLAS_E2E_GITHUB_REPO=$(GITHUB_FIXTURE_REPO) ./deploy/test-client-auth.sh browser
+	SCHOTY_E2E_GITHUB_TOKEN_FILE=$(GITHUB_TOKEN_FILE) SCHOTY_E2E_GITHUB_REPO=$(GITHUB_FIXTURE_REPO) ./deploy/test-client-auth.sh browser
 
 test-ios-product:
 	./deploy/test-client-auth.sh ios
@@ -101,15 +101,15 @@ test-ios-product:
 IOS_DD ?= $(CURDIR)/.build/ios-derived
 test-ios:
 	cd $(IOS) && xcodegen generate --spec project.yml --quiet
-	git diff --exit-code -- $(IOS)/Atlas.xcodeproj
-	cd $(IOS) && xcodebuild -quiet -project Atlas.xcodeproj -scheme Atlas -destination 'generic/platform=iOS' \
+	git diff --exit-code -- $(IOS)/Schoty.xcodeproj
+	cd $(IOS) && xcodebuild -quiet -project Schoty.xcodeproj -scheme Schoty -destination 'generic/platform=iOS' \
 	  CODE_SIGNING_ALLOWED=NO -derivedDataPath $(IOS_DD) build
 	sim="$${SIMULATOR_ID:-$$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; c=sorted((r,x["udid"]) for r,v in d.items() for x in v if x["name"]=="iPhone Duo"); print(c[-1][1] if c else "")')}"; \
 	  test -n "$$sim" || { echo "no iPhone Duo simulator; set SIMULATOR_ID" >&2; exit 1; }; \
-	  cd $(IOS) && xcodebuild -quiet -project Atlas.xcodeproj -scheme Atlas -destination "id=$$sim" -derivedDataPath $(IOS_DD) test
+	  cd $(IOS) && xcodebuild -quiet -project Schoty.xcodeproj -scheme Schoty -destination "id=$$sim" -derivedDataPath $(IOS_DD) test
 
 build:
-	cd $(SERVER) && go build -trimpath -o ../../bin/atlas ./cmd/server
+	cd $(SERVER) && go build -trimpath -o ../../bin/schoty ./cmd/server
 	pnpm -r --if-present build
 
 compose-smoke:
@@ -133,7 +133,7 @@ scan:
 test-oidc:
 	./deploy/oidc-test.sh
 
-# Previous version (ATLAS_UPGRADE_FROM, default: before the newest migration) -> this tree.
+# Previous version (SCHOTY_UPGRADE_FROM, default: before the newest migration) -> this tree.
 test-upgrade:
 	./deploy/upgrade-test.sh
 

@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"atlas/internal/db/dbtest"
-	"atlas/internal/identity"
+	"schoty/internal/db/dbtest"
+	"schoty/internal/identity"
 
 	"github.com/go-jose/go-jose/v4"
 )
@@ -61,7 +61,7 @@ func newIdP(t *testing.T) *fakeIdP {
 			_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
 			return
 		}
-		iss, aud, nonce := f.srv.URL, "atlas-test", g.nonce
+		iss, aud, nonce := f.srv.URL, "schoty-test", g.nonce
 		if f.issuer != "" {
 			iss = f.issuer
 		}
@@ -90,7 +90,7 @@ func (f *fakeIdP) approve(t *testing.T, authURL, sub string) (code, state string
 		t.Fatal(err)
 	}
 	q := u.Query()
-	if q.Get("code_challenge_method") != "S256" || q.Get("redirect_uri") != "https://atlas.test/api/v1/auth/oidc/callback" {
+	if q.Get("code_challenge_method") != "S256" || q.Get("redirect_uri") != "https://schoty.test/api/v1/auth/oidc/callback" {
 		t.Fatalf("authorize request: %v", q)
 	}
 	code = "code-" + sub + "-" + q.Get("state")[:8]
@@ -101,8 +101,8 @@ func (f *fakeIdP) approve(t *testing.T, authURL, sub string) (code, state string
 }
 
 func oidcService(t *testing.T, d *dbtest.DB, idp *fakeIdP) *identity.Service {
-	return identity.New(d.App, identity.WithOIDC(identity.OIDCConfig{Issuer: idp.srv.URL, ClientID: "atlas-test", ClientSecret: "s",
-		RedirectURL: "https://atlas.test/api/v1/auth/oidc/callback", HTTPClient: idp.srv.Client()}))
+	return identity.New(d.App, identity.WithOIDC(identity.OIDCConfig{Issuer: idp.srv.URL, ClientID: "schoty-test", ClientSecret: "s",
+		RedirectURL: "https://schoty.test/api/v1/auth/oidc/callback", HTTPClient: idp.srv.Client()}))
 }
 
 func TestOIDCExplicitLinkingAndLogin(t *testing.T) {

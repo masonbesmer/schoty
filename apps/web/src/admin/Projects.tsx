@@ -1,4 +1,4 @@
-import type { components } from "@atlas/sdk";
+import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, check, data, message, pages, versionTag } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
@@ -25,7 +25,7 @@ function useAdminProjects() {
 function useEverythingRefresh() {
   const client = useQueryClient();
   const { user, org } = useScope();
-  return () => client.invalidateQueries({ queryKey: ["atlas", user, org] });
+  return () => client.invalidateQueries({ queryKey: ["schoty", user, org] });
 }
 
 function ProjectSettings({ project }: { project: Project }) {

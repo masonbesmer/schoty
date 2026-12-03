@@ -1,10 +1,10 @@
-import AtlasAPI
+import SchotyAPI
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
 import Testing
 import XCTest
-@testable import Atlas
+@testable import Schoty
 
 private actor FixtureAPI: AccountAPI {
     let a: URL
@@ -110,7 +110,7 @@ private func servers() throws -> (URL, URL) {
 @Test @MainActor func switchingServersClearsOldContentAndRejectsDelayedResponses() async throws {
     let (a, b) = try servers()
     let api = FixtureAPI(a, b)
-    let store = KeychainAccountStore(service: "atlas.tests.\(UUID())")
+    let store = KeychainAccountStore(service: "schoty.tests.\(UUID())")
     let accounts = Accounts(api: api, store: store)
     let first = try await accounts.completeSignIn(server: a, instanceID: "instance-a", code: "primary", verifier: "fixture")
     let second = try await accounts.completeSignIn(server: b, instanceID: "instance-b", code: "primary", verifier: "fixture")
@@ -148,7 +148,7 @@ private func servers() throws -> (URL, URL) {
 @Test @MainActor func revokedSessionClearsContentAndOnlyThatAccount() async throws {
     let (a, b) = try servers()
     let api = FixtureAPI(a, b)
-    let store = KeychainAccountStore(service: "atlas.tests.\(UUID())")
+    let store = KeychainAccountStore(service: "schoty.tests.\(UUID())")
     let accounts = Accounts(api: api, store: store)
     let onA = try await accounts.completeSignIn(server: a, instanceID: "instance-a", code: "alternate", verifier: "fixture")
     let onB = try await accounts.completeSignIn(server: b, instanceID: "instance-b", code: "primary", verifier: "fixture")
@@ -173,7 +173,7 @@ private func servers() throws -> (URL, URL) {
 @Test func refreshRotatesOnceAndReplacementServerReceivesNoCredential() async throws {
     let (a, b) = try servers()
     let api = FixtureAPI(a, b)
-    let store = KeychainAccountStore(service: "atlas.tests.\(UUID())")
+    let store = KeychainAccountStore(service: "schoty.tests.\(UUID())")
     let initial = Accounts(api: api, store: store)
     let profile = try await initial.completeSignIn(server: b, instanceID: "instance-b", code: "primary", verifier: "fixture")
     defer { try? store.remove(profile.id) }
@@ -193,16 +193,16 @@ private func servers() throws -> (URL, URL) {
     #expect(after == before)
 }
 
-/// Live tests against disposable Atlas servers started by `make test-ios-product`.
+/// Live tests against disposable Schoty servers started by `make test-ios-product`.
 final class ProductSessionTests: XCTestCase {
     private func configured(_ name: String) throws -> URL {
         let address = ProcessInfo.processInfo.environment[name] ?? "unconfigured"
-        try XCTSkipIf(address == "unconfigured", "Run make test-ios-product to start disposable Atlas instances.")
+        try XCTSkipIf(address == "unconfigured", "Run make test-ios-product to start disposable Schoty instances.")
         return try normalizeServerURL(address)
     }
 
     func testRealProductPKCEExchangeRefreshAndRevoke() async throws {
-        let server = try configured("ATLAS_PRODUCT_URL")
+        let server = try configured("SCHOTY_PRODUCT_URL")
         let browser = try await Browser(server)
         defer { browser.close() }
         // Other live tests may hold native sessions for the same account.
@@ -210,7 +210,7 @@ final class ProductSessionTests: XCTestCase {
         let (pkce, code) = try await browser.authorize()
 
         let api = ProductAPI()
-        let store = KeychainAccountStore(service: "atlas.tests.\(UUID())")
+        let store = KeychainAccountStore(service: "schoty.tests.\(UUID())")
         let accounts = Accounts(api: api, store: store)
         let instance = try await accounts.instance(at: server)
         let profile = try await accounts.completeSignIn(server: server, instanceID: instance, code: code, verifier: pkce.verifier)
@@ -235,10 +235,10 @@ final class ProductSessionTests: XCTestCase {
     /// Same person on two independent instances: separate Keychain entries and tokens,
     /// and revoking the session on one server from the web ends only that account.
     func testTwoServersStayIsolatedAndWebRevocationEndsOnlyThatSession() async throws {
-        let serverA = try configured("ATLAS_PRODUCT_URL")
-        let serverB = try configured("ATLAS_PRODUCT_URL_B")
+        let serverA = try configured("SCHOTY_PRODUCT_URL")
+        let serverB = try configured("SCHOTY_PRODUCT_URL_B")
         XCTAssertNotEqual(serverA, serverB)
-        let store = KeychainAccountStore(service: "atlas.tests.\(UUID())")
+        let store = KeychainAccountStore(service: "schoty.tests.\(UUID())")
         let accounts = Accounts(api: ProductAPI(), store: store)
         var profiles: [ServerAccount] = []
         var browsers: [Browser] = []
@@ -313,7 +313,7 @@ private struct Browser {
     func authorize() async throws -> (PKCE, String) {
         let pkce = PKCE.random()
         let answer = try await post("auth/authorize", [
-            "clientId": "atlas-ios", "redirectUri": "atlas://auth/callback", "codeChallenge": pkce.challenge,
+            "clientId": "schoty-ios", "redirectUri": "schoty://auth/callback", "codeChallenge": pkce.challenge,
             "codeChallengeMethod": "S256", "state": pkce.state,
         ])
         XCTAssertEqual(answer.statusCode, 200)

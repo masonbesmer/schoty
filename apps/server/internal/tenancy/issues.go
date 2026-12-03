@@ -7,9 +7,9 @@ import (
 	"regexp"
 	"strconv"
 
-	"atlas/internal/access"
-	"atlas/internal/api"
-	"atlas/internal/db/sqlcdb"
+	"schoty/internal/access"
+	"schoty/internal/api"
+	"schoty/internal/db/sqlcdb"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"

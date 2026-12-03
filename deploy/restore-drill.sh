@@ -5,15 +5,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 work="$PWD/.build/restore-drill"
-port_a=${ATLAS_DRILL_PORT_A:-18090} port_b=${ATLAS_DRILL_PORT_B:-18091}
+port_a=${SCHOTY_DRILL_PORT_A:-18090} port_b=${SCHOTY_DRILL_PORT_B:-18091}
 dc() { docker compose -p "$1" "${@:2}"; }
-as_a() { COMPOSE_PROJECT_NAME=atlas-drill-a ATLAS_PORT=$port_a ATLAS_BASE_URL="http://localhost:$port_a" ATLAS_SECRETS_DIR="$work/secrets-a" "$@"; }
-as_b() { COMPOSE_PROJECT_NAME=atlas-drill-b ATLAS_PORT=$port_b ATLAS_BASE_URL="http://localhost:$port_b" ATLAS_SECRETS_DIR="$work/secrets-b" "$@"; }
+as_a() { COMPOSE_PROJECT_NAME=schoty-drill-a SCHOTY_PORT=$port_a SCHOTY_BASE_URL="http://localhost:$port_a" SCHOTY_SECRETS_DIR="$work/secrets-a" "$@"; }
+as_b() { COMPOSE_PROJECT_NAME=schoty-drill-b SCHOTY_PORT=$port_b SCHOTY_BASE_URL="http://localhost:$port_b" SCHOTY_SECRETS_DIR="$work/secrets-b" "$@"; }
 cleanup() {
   status=$?
-  if [ $status -ne 0 ]; then as_a dc atlas-drill-a logs --no-color --tail 40 app || true; as_b dc atlas-drill-b logs --no-color --tail 40 app || true; fi
-  as_a dc atlas-drill-a down -v --remove-orphans >/dev/null 2>&1 || true
-  as_b dc atlas-drill-b down -v --remove-orphans >/dev/null 2>&1 || true
+  if [ $status -ne 0 ]; then as_a dc schoty-drill-a logs --no-color --tail 40 app || true; as_b dc schoty-drill-b logs --no-color --tail 40 app || true; fi
+  as_a dc schoty-drill-a down -v --remove-orphans >/dev/null 2>&1 || true
+  as_b dc schoty-drill-b down -v --remove-orphans >/dev/null 2>&1 || true
   [ $status -ne 0 ] && cat "$work/refused.log" 2>/dev/null; rm -rf "$work"
   exit $status
 }
@@ -30,9 +30,9 @@ recipient="$(sed -n 's/^Public key: //p' "$work/recipient.txt")"
 test -n "$recipient"
 
 step "install A: build, start, set up"
-as_a env ATLAS_BACKUP_AGE_RECIPIENTS="$recipient" docker compose -p atlas-drill-a up -d --build --wait --wait-timeout 180
+as_a env SCHOTY_BACKUP_AGE_RECIPIENTS="$recipient" docker compose -p schoty-drill-a up -d --build --wait --wait-timeout 180
 a="http://127.0.0.1:$port_a" origin_a="http://localhost:$port_a"
-token="$(as_a dc atlas-drill-a exec -T app /usr/local/bin/atlas admin setup-token | sed -n '2p')"
+token="$(as_a dc schoty-drill-a exec -T app /usr/local/bin/schoty admin setup-token | sed -n '2p')"
 password="$(openssl rand -hex 24)"
 jar_a="$work/cookie-a"
 printf '{"setupToken":"%s","email":"drill@example.test","displayName":"Drill Operator","password":"%s"}' "$token" "$password" |
@@ -50,19 +50,19 @@ curl -fsS -o /dev/null -b "$jar_a" -X PUT -H "Origin: $origin_a" -H 'If-Match: "
 post -o /dev/null -X POST -H 'If-Match: "2"' -H 'Idempotency-Key: drill-done' "$a/api/v1/orgs/$org/issues/$issue/attachments/$asset/complete"
 
 step "online backup of A to its backup volume"
-as_a dc atlas-drill-a exec -T app /usr/local/bin/atlas admin backup create | tee "$work/create.json"
+as_a dc schoty-drill-a exec -T app /usr/local/bin/schoty admin backup create | tee "$work/create.json"
 archive="$(json 'd["archive"]' < "$work/create.json")"
 test "$(json 'd["encrypted"] and d["attachments"]' < "$work/create.json")" = 1
 curl -fsS -b "$jar_a" "$a/api/v1/orgs/$org/issues/$issue" >/dev/null # A kept serving
-as_a dc atlas-drill-a cp "app:/var/lib/atlas-backups/$archive" "$work/restore/$archive"
+as_a dc schoty-drill-a cp "app:/var/lib/schoty-backups/$archive" "$work/restore/$archive"
 chmod 0644 "$work/restore/"*
-as_a dc atlas-drill-a exec -T app /usr/local/bin/atlas admin backup list | grep -q "$archive"
+as_a dc schoty-drill-a exec -T app /usr/local/bin/schoty admin backup list | grep -q "$archive"
 
 step "install B: fresh volumes and database passwords, A's master key"
 cp "$work/secrets-a/master_key" "$work/secrets-b/master_key"
-as_b docker compose -p atlas-drill-b build -q
-as_b dc atlas-drill-b up -d --wait db
-run_b() { as_b dc atlas-drill-b run --rm --no-deps -T -v "$work/restore:/restore:ro" app "$@"; }
+as_b docker compose -p schoty-drill-b build -q
+as_b dc schoty-drill-b up -d --wait db
+run_b() { as_b dc schoty-drill-b run --rm --no-deps -T -v "$work/restore:/restore:ro" app "$@"; }
 
 step "verify refuses without the identity, then passes with it"
 ! run_b admin backup verify --input "/restore/$archive" 2>"$work/refused.log"
@@ -76,7 +76,7 @@ echo "restore seconds: $(( $(date +%s) - started ))"
 test "$(json 'd["sessions_revoked"]' < "$work/restore.json")" = True
 
 step "B serves A's data; old sessions are gone"
-as_b dc atlas-drill-b up -d --wait --wait-timeout 120
+as_b dc schoty-drill-b up -d --wait --wait-timeout 120
 b="http://127.0.0.1:$port_b" origin_b="http://localhost:$port_b"
 test "$(curl -s -o /dev/null -w '%{http_code}' -b "$jar_a" "$b/api/v1/orgs")" = 401
 jar_b="$work/cookie-b"
@@ -88,8 +88,8 @@ test "$(shasum -a 256 "$work/restored.bin" | cut -d' ' -f1)" = "$sum"
 
 step "B refuses a second restore while running and into used data"
 ! run_b admin backup restore --input "/restore/$archive" --identity /restore/identity.txt 2>"$work/refused.log"
-grep -q "Atlas server is connected" "$work/refused.log"
-as_b dc atlas-drill-b stop app
+grep -q "Schoty server is connected" "$work/refused.log"
+as_b dc schoty-drill-b stop app
 ! run_b admin backup restore --input "/restore/$archive" --identity /restore/identity.txt 2>"$work/refused.log"
 grep -q "restore target is not empty" "$work/refused.log"
 step "test-restore: PASS"

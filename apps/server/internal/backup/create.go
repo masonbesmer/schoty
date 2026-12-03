@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"atlas/internal/db"
+	"schoty/internal/db"
 
 	"filippo.io/age"
 	"github.com/google/uuid"
@@ -167,7 +167,7 @@ func Create(ctx context.Context, src Source, out io.Writer) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	spool, err := os.CreateTemp(src.TempDir, "atlas-backup-*.copy")
+	spool, err := os.CreateTemp(src.TempDir, "schoty-backup-*.copy")
 	if err != nil {
 		return nil, err
 	}

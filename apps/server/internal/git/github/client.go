@@ -53,7 +53,7 @@ func ParseBaseURL(raw string) (*url.URL, error) {
 
 // HTTPClient returns a client that refuses loopback, private, link-local, and other
 // non-public addresses unless the host is in allowPrivate (instance configuration,
-// ATLAS_GIT_PRIVATE_HOSTS), and never follows a redirect to another host. TLS
+// SCHOTY_GIT_PRIVATE_HOSTS), and never follows a redirect to another host. TLS
 // verification uses system trust and is never disabled.
 func HTTPClient(allowPrivate []string) *http.Client {
 	allowed := map[string]bool{}
@@ -219,7 +219,7 @@ func (c *Client) do(ctx context.Context, method, path, token, etag string, out a
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-	req.Header.Set("User-Agent", "atlas-self-hosted")
+	req.Header.Set("User-Agent", "schoty-self-hosted")
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
@@ -294,7 +294,7 @@ func (c *Client) RateLimitCheck(ctx context.Context) error {
 	return err
 }
 
-// Repo is the repository identity Atlas stores.
+// Repo is the repository identity Schoty stores.
 type Repo struct {
 	ID       int64  `json:"id"`
 	FullName string `json:"full_name"`

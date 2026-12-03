@@ -1,7 +1,7 @@
 import Foundation
 import Synchronization
 import Testing
-@testable import Atlas
+@testable import Schoty
 
 /// A scripted connection: tests push server messages or an end, and read what the
 /// client sent.

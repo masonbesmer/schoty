@@ -22,11 +22,11 @@ ALTER TABLE outbox_events FORCE ROW LEVEL SECURITY;
 
 ALTER TABLE outbox_dispatches ENABLE ROW LEVEL SECURITY;
 ALTER TABLE outbox_dispatches FORCE ROW LEVEL SECURITY;
-CREATE POLICY tenant_isolation ON outbox_dispatches TO atlas_app
-  USING (org_id = NULLIF(current_setting('atlas.org_id', true), '')::uuid)
-  WITH CHECK (org_id = NULLIF(current_setting('atlas.org_id', true), '')::uuid);
-GRANT SELECT, INSERT ON outbox_dispatches TO atlas_app;
-GRANT USAGE ON SEQUENCE outbox_dispatches_position_seq TO atlas_app;
+CREATE POLICY tenant_isolation ON outbox_dispatches TO schoty_app
+  USING (org_id = NULLIF(current_setting('schoty.org_id', true), '')::uuid)
+  WITH CHECK (org_id = NULLIF(current_setting('schoty.org_id', true), '')::uuid);
+GRANT SELECT, INSERT ON outbox_dispatches TO schoty_app;
+GRANT USAGE ON SEQUENCE outbox_dispatches_position_seq TO schoty_app;
 
 -- +goose Down
 DROP TABLE outbox_dispatches;

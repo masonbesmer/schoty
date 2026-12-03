@@ -9,24 +9,24 @@ import (
 	"strings"
 	"testing"
 
-	"atlas/internal/git/github"
-	"atlas/internal/httpserver"
-	"atlas/internal/tenancy"
+	"schoty/internal/git/github"
+	"schoty/internal/httpserver"
+	"schoty/internal/tenancy"
 )
 
 // TestGitHubLive runs against real GitHub (make test-github-live). The fixture repository
 // has pull request #1 titled "START-1 ..." with a successful "fixture-ci" commit status.
-// It needs ATLAS_LIVE_GITHUB_REPO (owner/name) and either ATLAS_LIVE_GITHUB_TOKEN_FILE (a
-// fine-grained read-only token for that repository only) or ATLAS_LIVE_GITHUB_APP_DIR (a
+// It needs SCHOTY_LIVE_GITHUB_REPO (owner/name) and either SCHOTY_LIVE_GITHUB_TOKEN_FILE (a
+// fine-grained read-only token for that repository only) or SCHOTY_LIVE_GITHUB_APP_DIR (a
 // registered GitHub App installed on that repository only: app.json with appId and
 // installationId, and key.pem).
 func TestGitHubLive(t *testing.T) {
-	repoName := os.Getenv("ATLAS_LIVE_GITHUB_REPO")
+	repoName := os.Getenv("SCHOTY_LIVE_GITHUB_REPO")
 	if repoName == "" {
-		t.Fatal("set ATLAS_LIVE_GITHUB_REPO")
+		t.Fatal("set SCHOTY_LIVE_GITHUB_REPO")
 	}
 	var credential, rejected fieldObject
-	if dir := os.Getenv("ATLAS_LIVE_GITHUB_APP_DIR"); dir != "" {
+	if dir := os.Getenv("SCHOTY_LIVE_GITHUB_APP_DIR"); dir != "" {
 		var app struct{ AppID, InstallationID int64 }
 		raw, err := os.ReadFile(filepath.Join(dir, "app.json"))
 		if err == nil {
@@ -40,9 +40,9 @@ func TestGitHubLive(t *testing.T) {
 		// GitHub refuses a token for an installation this App does not have.
 		rejected = fieldObject{"name": "GitHub App", "kind": "app", "appId": app.AppID, "installationId": 1, "privateKey": string(key)}
 	} else {
-		raw, err := os.ReadFile(os.Getenv("ATLAS_LIVE_GITHUB_TOKEN_FILE"))
+		raw, err := os.ReadFile(os.Getenv("SCHOTY_LIVE_GITHUB_TOKEN_FILE"))
 		if err != nil {
-			t.Fatal("set ATLAS_LIVE_GITHUB_TOKEN_FILE or ATLAS_LIVE_GITHUB_APP_DIR")
+			t.Fatal("set SCHOTY_LIVE_GITHUB_TOKEN_FILE or SCHOTY_LIVE_GITHUB_APP_DIR")
 		}
 		credential = fieldObject{"name": "GitHub", "kind": "pat", "token": strings.TrimSpace(string(raw))}
 		rejected = fieldObject{"name": "GitHub", "kind": "pat", "token": "github_pat_invalid"}

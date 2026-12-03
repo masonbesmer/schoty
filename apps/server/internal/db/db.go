@@ -22,13 +22,13 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-// Migrate applies Atlas and River schema migrations using an owner connection
+// Migrate applies Schoty and River schema migrations using an owner connection
 // (never the runtime app role) and grants the app role access to River tables.
 func Migrate(ctx context.Context, owner *pgxpool.Pool) error { return MigrateTo(ctx, owner, 0, 0) }
 
-// MigrateTo applies migrations up to the given Atlas and River versions (0 means latest).
+// MigrateTo applies migrations up to the given Schoty and River versions (0 means latest).
 // Restore uses it to recreate the exact schema an archive was taken from.
-func MigrateTo(ctx context.Context, owner *pgxpool.Pool, atlasVersion int64, riverVersion int) error {
+func MigrateTo(ctx context.Context, owner *pgxpool.Pool, schotyVersion int64, riverVersion int) error {
 	sqlDB := stdlib.OpenDBFromPool(owner)
 	defer sqlDB.Close()
 	locker, err := lock.NewPostgresSessionLocker() // one migrator at a time across replicas
@@ -46,13 +46,13 @@ func MigrateTo(ctx context.Context, owner *pgxpool.Pool, atlasVersion int64, riv
 	if latest := LatestVersion(); current > latest {
 		return fmt.Errorf("database schema %d is newer than this binary (%d): run the release that migrated it, or restore a backup taken before the upgrade", current, latest)
 	}
-	if atlasVersion == 0 {
+	if schotyVersion == 0 {
 		_, err = provider.Up(ctx)
 	} else {
-		_, err = provider.UpTo(ctx, atlasVersion)
+		_, err = provider.UpTo(ctx, schotyVersion)
 	}
 	if err != nil {
-		return fmt.Errorf("atlas migrations: %w", err)
+		return fmt.Errorf("schoty migrations: %w", err)
 	}
 	migrator, err := rivermigrate.New(riverpgxv5.New(owner), nil)
 	if err != nil {
@@ -69,11 +69,11 @@ func grantRiver(ctx context.Context, db *sql.DB) error {
 DECLARE t text;
 BEGIN
   FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename LIKE 'river\_%' LOOP
-    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO atlas_app', t);
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO schoty_app', t);
   END LOOP;
-  GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO atlas_app;
-  GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO atlas_app;
-  GRANT SELECT ON goose_db_version TO atlas_app; -- readiness check
+  GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO schoty_app;
+  GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO schoty_app;
+  GRANT SELECT ON goose_db_version TO schoty_app; -- readiness check
 END $$`)
 	return err
 }
@@ -113,7 +113,7 @@ func TryHoldBackupBarrier(ctx context.Context, tx pgx.Tx) (bool, error) {
 	return held, err
 }
 
-// SchemaVersion reads the applied Atlas schema version (app role has SELECT only).
+// SchemaVersion reads the applied Schoty schema version (app role has SELECT only).
 func SchemaVersion(ctx context.Context, pool *pgxpool.Pool) (int64, error) {
 	var v int64
 	err := pool.QueryRow(ctx, `SELECT COALESCE(max(version_id), 0) FROM goose_db_version WHERE is_applied`).Scan(&v)
@@ -139,7 +139,7 @@ func Connect(ctx context.Context, host, port, name, sslmode, user, password stri
 	}
 	cfg.ConnConfig.User = user
 	cfg.ConnConfig.Password = password
-	cfg.ConnConfig.RuntimeParams["application_name"] = "atlas"
+	cfg.ConnConfig.RuntimeParams["application_name"] = "schoty"
 	if maxConns > 0 {
 		cfg.MaxConns = maxConns
 	}
@@ -169,6 +169,6 @@ func ScopeOrg(ctx context.Context, tx pgx.Tx, org uuid.UUID) error {
 	if org == uuid.Nil {
 		return ErrNoOrg
 	}
-	_, err := tx.Exec(ctx, `SELECT set_config('atlas.org_id', $1, true)`, org.String())
+	_, err := tx.Exec(ctx, `SELECT set_config('schoty.org_id', $1, true)`, org.String())
 	return err
 }

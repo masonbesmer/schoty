@@ -25,7 +25,7 @@ SELECT issue_id FROM issue_aliases WHERE org_id = $1 AND prefix = $2 AND number 
 SELECT i.* FROM issues i
 WHERE i.org_id = sqlc.arg(org_id) AND i.project_id = ANY(sqlc.arg(project_ids)::uuid[])
   AND (i.deleted_at IS NOT NULL) = sqlc.arg(trashed)::boolean AND i.id > sqlc.arg(after_id)
-  AND (sqlc.narg(filter_field)::uuid IS NULL OR atlas_issue_matches_custom(i.org_id,i.id,i.project_id,i.type_key,
+  AND (sqlc.narg(filter_field)::uuid IS NULL OR schoty_issue_matches_custom(i.org_id,i.id,i.project_id,i.type_key,
     sqlc.narg(filter_field)::uuid,sqlc.arg(filter_operator)::text,sqlc.arg(filter_value)::jsonb))
 ORDER BY i.id LIMIT sqlc.arg(page_size);
 

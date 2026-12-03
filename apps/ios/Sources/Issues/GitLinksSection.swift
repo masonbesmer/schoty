@@ -1,4 +1,4 @@
-import AtlasAPI
+import SchotyAPI
 import SwiftUI
 
 typealias GitLink = Components.Schemas.GitLink

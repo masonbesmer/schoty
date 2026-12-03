@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"atlas/internal/identity"
-	"atlas/internal/outbox"
-	"atlas/internal/tenancy"
+	"schoty/internal/identity"
+	"schoty/internal/outbox"
+	"schoty/internal/tenancy"
 
 	"github.com/coder/websocket"
 	"github.com/google/uuid"

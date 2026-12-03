@@ -5,8 +5,8 @@ import (
 	"errors"
 	"regexp"
 
-	"atlas/internal/access"
-	"atlas/internal/db/sqlcdb"
+	"schoty/internal/access"
+	"schoty/internal/db/sqlcdb"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"

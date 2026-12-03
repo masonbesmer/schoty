@@ -11,11 +11,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"atlas/internal/access"
-	"atlas/internal/attachment"
-	"atlas/internal/db"
-	"atlas/internal/db/sqlcdb"
-	"atlas/internal/outbox"
+	"schoty/internal/access"
+	"schoty/internal/attachment"
+	"schoty/internal/db"
+	"schoty/internal/db/sqlcdb"
+	"schoty/internal/outbox"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -87,7 +87,7 @@ func (s *Service) ListOrganizations(ctx context.Context, user uuid.UUID, cursor 
 	}
 	page := OrganizationPage{Items: make([]Organization, 0)}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT set_config('atlas.user_id', $1, true)`, user.String()); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT set_config('schoty.user_id', $1, true)`, user.String()); err != nil {
 			return err
 		}
 		rows, err := s.tenantTx(tx).ListMyOrganizations(ctx, sqlcdb.ListMyOrganizationsParams{UserID: user, AfterID: after, PageSize: limit + 1})

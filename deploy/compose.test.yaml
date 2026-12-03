@@ -4,21 +4,21 @@ services:
   postgres:
     image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
     environment:
-      POSTGRES_USER: atlas_test
-      POSTGRES_PASSWORD: atlas-test-only
-      POSTGRES_DB: atlas_test
+      POSTGRES_USER: schoty_test
+      POSTGRES_PASSWORD: schoty-test-only
+      POSTGRES_DB: schoty_test
     ports: ["127.0.0.1:55432:5432"]
     tmpfs: [/var/lib/postgresql]
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "atlas_test"]
+      test: ["CMD", "pg_isready", "-U", "schoty_test"]
       interval: 1s
       retries: 30
   # S3-compatible gateway (Apache-2.0) for backup target tests; data lives in tmpfs.
   s3:
     image: versity/versitygw:v1.0.16@sha256:605de57c0cdc297fc5bc905ece592965d542d8df70d6eedf755734c80f2eb797
     environment:
-      ROOT_ACCESS_KEY_ID: atlas-test
-      ROOT_SECRET_ACCESS_KEY: atlas-test-only-secret
+      ROOT_ACCESS_KEY_ID: schoty-test
+      ROOT_SECRET_ACCESS_KEY: schoty-test-only-secret
     command: ["posix", "/data"]
     ports: ["127.0.0.1:57070:7070"]
     tmpfs: [/data]

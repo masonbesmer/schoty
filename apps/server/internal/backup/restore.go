@@ -12,7 +12,7 @@ import (
 	"strings"
 	"syscall"
 
-	"atlas/internal/db"
+	"schoty/internal/db"
 
 	"filippo.io/age"
 	"github.com/google/uuid"

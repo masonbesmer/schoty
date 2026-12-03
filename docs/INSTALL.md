@@ -1,56 +1,56 @@
-# Installing Atlas (pre-release)
+# Installing Schoty (pre-release)
 
-Atlas is not released yet; this installs the current development build. Requirements: Docker with Compose v2 on Linux or macOS (AMD64 or ARM64), `openssl`, 1 GB RAM minimum and 2 GB recommended (see "Resource use" in docs/STATUS.md for measured numbers).
+Schoty is not released yet; this installs the current development build. Requirements: Docker with Compose v2 on Linux or macOS (AMD64 or ARM64), `openssl`, 1 GB RAM minimum and 2 GB recommended (see "Resource use" in docs/STATUS.md for measured numbers).
 
 ```sh
-git clone <your fork> atlas && cd atlas
+git clone <your fork> schoty && cd schoty
 ./deploy/init-secrets.sh            # creates ./secrets (0700); never commit it
-cp .env.example .env                # set ATLAS_BASE_URL
+cp .env.example .env                # set SCHOTY_BASE_URL
 docker compose up -d --build --wait
 curl -fsS http://localhost:8080/api/v1/ready
 ```
 
 - Two services: `app` (port 8080 published) and `db` (not published). PostgreSQL data lives in `db-data` and attachment files live in `attachment-data`. Both volumes are needed for a consistent backup.
-- The app migrates the schema on start as the owner role, then serves as `atlas_app`, which cannot bypass row-level security.
+- The app migrates the schema on start as the owner role, then serves as `schoty_app`, which cannot bypass row-level security.
 - **Back up `secrets/master_key` separately** from database backups. A restore needs this key and refuses any other. See "Backups" below.
 - Metrics: `GET /metrics` with `Authorization: Bearer $(cat secrets/metrics_token)`.
 - Production use needs HTTPS: a publicly trusted certificate, or a private CA installed on every client device (passkeys and the iOS app require it). Raw IP + plain HTTP is supported only for `localhost` development.
-- Run `docker compose exec -T app /usr/local/bin/atlas admin setup-token` to generate a one-time token. Open `/setup` on the configured instance and enter the token and administrator details. Setup creates Workspace, the General team, and a private Starter project.
+- Run `docker compose exec -T app /usr/local/bin/schoty admin setup-token` to generate a one-time token. Open `/setup` on the configured instance and enter the token and administrator details. Setup creates Workspace, the General team, and a private Starter project.
 - An organization owner or admin can issue an invitation with `POST /api/v1/orgs/{org}/invites`. Share the organization ID and token out of band. The recipient opens `/invite` and enters them there. Existing accounts accept after signing in with the invited email. A password recovery token is entered at `/reset`.
-- In Atlas for iOS, enter the address of your HTTPS Atlas server, then choose **Sign in with browser**. After sign-in, confirm the account on the consent page. The account picker can switch between saved accounts on different servers. The device must trust the server certificate.
+- In Schoty for iOS, enter the address of your HTTPS Schoty server, then choose **Sign in with browser**. After sign-in, confirm the account on the consent page. The account picker can switch between saved accounts on different servers. The device must trust the server certificate.
 - An instance upgraded from an already-configured version prior to migration 00004 can create its first organization with `POST /api/v1/orgs` as a recently authenticated instance administrator.
 
-Attachments default to 25 MiB per file and 2 GiB per organization. Set `ATLAS_ATTACHMENT_MAX_BYTES` and `ATLAS_ATTACHMENT_QUOTA_BYTES` in bytes to change them. Uploads beyond the quota are refused, also under concurrent uploads. Organization owners and admins see usage under **Settings › Data**; files being deleted count until cleanup removes them. A native server uses `ATLAS_ATTACHMENT_ROOT` for its private file directory, with `./atlas-data/attachments` as the default.
+Attachments default to 25 MiB per file and 2 GiB per organization. Set `SCHOTY_ATTACHMENT_MAX_BYTES` and `SCHOTY_ATTACHMENT_QUOTA_BYTES` in bytes to change them. Uploads beyond the quota are refused, also under concurrent uploads. Organization owners and admins see usage under **Settings › Data**; files being deleted count until cleanup removes them. A native server uses `SCHOTY_ATTACHMENT_ROOT` for its private file directory, with `./schoty-data/attachments` as the default.
 
 ## HTTPS and reverse proxies
 
-Atlas can terminate TLS itself (`ATLAS_TLS_CERT_FILE`, `ATLAS_TLS_KEY_FILE`) or run behind a proxy. Behind a proxy, set `ATLAS_BASE_URL` to the public `https://` address (its host is the passkey RP ID) and `ATLAS_TRUSTED_PROXIES` to the proxy's address or CIDR, so client IPs for rate limits and audit come from `X-Forwarded-For`. A minimal Caddy configuration, with Caddy's internal CA for a LAN name (install its root certificate on every client):
+Schoty can terminate TLS itself (`SCHOTY_TLS_CERT_FILE`, `SCHOTY_TLS_KEY_FILE`) or run behind a proxy. Behind a proxy, set `SCHOTY_BASE_URL` to the public `https://` address (its host is the passkey RP ID) and `SCHOTY_TRUSTED_PROXIES` to the proxy's address or CIDR, so client IPs for rate limits and audit come from `X-Forwarded-For`. A minimal Caddy configuration, with Caddy's internal CA for a LAN name (install its root certificate on every client):
 
 ```caddyfile
-atlas.home.arpa {
+schoty.home.arpa {
     tls internal
     reverse_proxy 127.0.0.1:8080
 }
 ```
 
-The event stream uses WebSockets on `/api/v1/events`; Caddy forwards them by default. Other proxies must allow the `Upgrade` header and long-lived connections. Keep port 8080 reachable only from the proxy (for example `ATLAS_PORT=127.0.0.1:8080`).
+The event stream uses WebSockets on `/api/v1/events`; Caddy forwards them by default. Other proxies must allow the `Upgrade` header and long-lived connections. Keep port 8080 reachable only from the proxy (for example `SCHOTY_PORT=127.0.0.1:8080`).
 
 ## Images, architectures, and offline installs
 
 `deploy/Dockerfile` builds for `linux/amd64` and `linux/arm64`. To build both and load one into Docker:
 
 ```sh
-docker buildx build --platform linux/amd64,linux/arm64 -f deploy/Dockerfile -t atlas:local .   # build check
-docker buildx build --platform linux/arm64 -f deploy/Dockerfile -t atlas:local --load .        # for this host
+docker buildx build --platform linux/amd64,linux/arm64 -f deploy/Dockerfile -t schoty:local .   # build check
+docker buildx build --platform linux/arm64 -f deploy/Dockerfile -t schoty:local --load .        # for this host
 ```
 
-The image has no shell, makes no outbound requests, and needs no CDN or license server. For a host without internet access, build or pull on another machine, then copy both images: `docker save atlas:local postgres:18-alpine | gzip > atlas-images.tar.gz`, and on the target `docker load < atlas-images.tar.gz` followed by `docker compose up -d --wait` (Compose then uses the loaded `atlas:local`).
+The image has no shell, makes no outbound requests, and needs no CDN or license server. For a host without internet access, build or pull on another machine, then copy both images: `docker save schoty:local postgres:18-alpine | gzip > schoty-images.tar.gz`, and on the target `docker load < schoty-images.tar.gz` followed by `docker compose up -d --wait` (Compose then uses the loaded `schoty:local`).
 
 ## Upgrades
 
-Atlas never updates itself. To upgrade:
+Schoty never updates itself. To upgrade:
 
-1. Take a backup and copy it off the host (**Settings › Backups › Back up now**, or `atlas admin backup create`), and confirm it with `admin backup verify`.
+1. Take a backup and copy it off the host (**Settings › Backups › Back up now**, or `schoty admin backup create`), and confirm it with `admin backup verify`.
 2. Update the checkout (or load the new image), then run `docker compose up -d --build --wait`. The new app migrates the schema under a database lock before it serves; readiness stays failing until migrations succeed.
 3. Sign in and check recent issues and attachments.
 
@@ -60,14 +60,14 @@ Migrations only move forward. An older image refuses a database a newer release 
 
 The app writes a daily archive at 02:00 UTC to the `backup-data` volume. It keeps the newest archive of each of the last 7 days and 4 ISO weeks. An archive holds a consistent database snapshot, every attachment it references, and a checksummed manifest. Users keep working while it runs. ADRs 0029 and 0030 have the details.
 
-Instance administrators manage backups under **Settings › Backups**: the last successful backup, the next scheduled one, recent runs with errors, **Back up now** (starts within a minute), and the daily time and retention. Once saved there, those settings replace `ATLAS_BACKUP_SCHEDULE`, `_KEEP_DAILY`, and `_KEEP_WEEKLY`. The target, S3 credentials, and encryption keys stay in configuration. Monitor `atlas_backup_last_success_timestamp_seconds` and `atlas_backup_last_run_failed` on `/metrics`. Restore is CLI-only.
+Instance administrators manage backups under **Settings › Backups**: the last successful backup, the next scheduled one, recent runs with errors, **Back up now** (starts within a minute), and the daily time and retention. Once saved there, those settings replace `SCHOTY_BACKUP_SCHEDULE`, `_KEEP_DAILY`, and `_KEEP_WEEKLY`. The target, S3 credentials, and encryption keys stay in configuration. Monitor `schoty_backup_last_success_timestamp_seconds` and `schoty_backup_last_run_failed` on `/metrics`. Restore is CLI-only.
 
-- **Run, list, and copy out:** `docker compose exec app /usr/local/bin/atlas admin backup create`, then `... admin backup list`, then `docker compose cp app:/var/lib/atlas-backups/<name> .`. Keep copies off this host.
-- **Encrypt (recommended):** generate a key pair on another machine with `age-keygen -o atlas-backup.key` (from the [age](https://age-encryption.org) tools). Set `ATLAS_BACKUP_AGE_RECIPIENTS=age1...` (the printed public key) in `.env`, then run `docker compose up -d`. Keep the `.key` file and `secrets/master_key` offline and apart from the archives. Without both you cannot restore.
-- **S3-compatible target:** set `ATLAS_BACKUP_TARGET=s3://bucket/prefix`, `ATLAS_BACKUP_S3_ENDPOINT=https://...`, and `ATLAS_BACKUP_S3_ACCESS_KEY_ID`. Put the secret key in a file and mount it as `/run/secrets/backup_s3_secret_key` with `ATLAS_BACKUP_S3_SECRET_KEY_FILE` pointing there (a `compose.override.yaml` with a `secrets:` entry). Plain-HTTP endpoints are accepted only on loopback.
-- **Defaults:** `ATLAS_BACKUP_SCHEDULE` (`daily@HH:MM` UTC or `off`), `ATLAS_BACKUP_KEEP_DAILY`, and `ATLAS_BACKUP_KEEP_WEEKLY` apply until an administrator saves settings in the web app. Backups need the owner role (`ATLAS_DB_OWNER_USER`, set by Compose). Archives made with `atlas admin backup create` are not shown in the run history.
+- **Run, list, and copy out:** `docker compose exec app /usr/local/bin/schoty admin backup create`, then `... admin backup list`, then `docker compose cp app:/var/lib/schoty-backups/<name> .`. Keep copies off this host.
+- **Encrypt (recommended):** generate a key pair on another machine with `age-keygen -o schoty-backup.key` (from the [age](https://age-encryption.org) tools). Set `SCHOTY_BACKUP_AGE_RECIPIENTS=age1...` (the printed public key) in `.env`, then run `docker compose up -d`. Keep the `.key` file and `secrets/master_key` offline and apart from the archives. Without both you cannot restore.
+- **S3-compatible target:** set `SCHOTY_BACKUP_TARGET=s3://bucket/prefix`, `SCHOTY_BACKUP_S3_ENDPOINT=https://...`, and `SCHOTY_BACKUP_S3_ACCESS_KEY_ID`. Put the secret key in a file and mount it as `/run/secrets/backup_s3_secret_key` with `SCHOTY_BACKUP_S3_SECRET_KEY_FILE` pointing there (a `compose.override.yaml` with a `secrets:` entry). Plain-HTTP endpoints are accepted only on loopback.
+- **Defaults:** `SCHOTY_BACKUP_SCHEDULE` (`daily@HH:MM` UTC or `off`), `SCHOTY_BACKUP_KEEP_DAILY`, and `SCHOTY_BACKUP_KEEP_WEEKLY` apply until an administrator saves settings in the web app. Backups need the owner role (`SCHOTY_DB_OWNER_USER`, set by Compose). Archives made with `schoty admin backup create` are not shown in the run history.
 - **Space:** the target needs room for the archives you keep, plus temporary space for the largest table while a backup runs. Each backup is read back once before old archives are pruned.
-- **Check an archive:** `docker compose run --rm --no-deps -v "$PWD/restore:/restore:ro" app admin backup verify --input /restore/<name> [--identity /restore/atlas-backup.key]`.
+- **Check an archive:** `docker compose run --rm --no-deps -v "$PWD/restore:/restore:ro" app admin backup verify --input /restore/<name> [--identity /restore/schoty-backup.key]`.
 
 ### Restore onto a clean installation
 
@@ -76,32 +76,32 @@ Restore is offline and only fills an installation that was never set up. It neve
 1. On the new host, run `./deploy/init-secrets.sh`, then replace `secrets/master_key` with the original instance's key. Set `.env` as before.
 2. Start only the database: `docker compose up -d --wait db`.
 3. Put the archive (and the age key, if encrypted) in `./restore`, readable by the container (`chmod 644`).
-4. Run `docker compose run --rm --no-deps -v "$PWD/restore:/restore:ro" app admin backup restore --input /restore/<name> --identity /restore/atlas-backup.key`.
+4. Run `docker compose run --rm --no-deps -v "$PWD/restore:/restore:ro" app admin backup restore --input /restore/<name> --identity /restore/schoty-backup.key`.
 5. Run `docker compose up -d --wait`, sign in, and check recent issues and attachments. Then delete the copied key from `./restore`.
 
 Restore verifies every checksum, the master key, and the manifest's authentication (an HMAC under the master key) before changing anything. Archives made before 2026-12-02 have no manifest authentication; restore one only if you know it is genuine, by adding `--allow-unauthenticated-archive`. It loads the database and attachments in one step that rolls back on any error, then applies newer migrations if this version is newer. Everyone must sign in again (`--keep-sessions` keeps sessions). Restore refuses to run while the app is connected to the database, when the database has accounts, or when the attachment volume is not empty. `make test-restore` runs this whole procedure on two disposable installations.
 
 ## Single sign-on (OIDC)
 
-Atlas can use one OpenID Connect provider, such as Authentik, alongside passwords and passkeys. It never creates accounts or matches them by email: each person signs in to Atlas first and links the provider under **Account › Single sign-on** (this needs their password again). After that, **Continue with <provider>** on the sign-in page works.
+Schoty can use one OpenID Connect provider, such as Authentik, alongside passwords and passkeys. It never creates accounts or matches them by email: each person signs in to Schoty first and links the provider under **Account › Single sign-on** (this needs their password again). After that, **Continue with <provider>** on the sign-in page works.
 
-1. In the provider, create a confidential OAuth2/OpenID client using the authorization code grant (Authentik 2026.8 and later: allow the `authorization_code` grant type), RS256-signed ID tokens, the scopes `openid`, `profile`, and `email`, and the redirect URI `<ATLAS_BASE_URL>/api/v1/auth/oidc/callback` with exact matching.
-2. Put the client secret in a file and mount it (for example a `compose.override.yaml` `secrets:` entry), then set `ATLAS_OIDC_ISSUER` (the provider's https issuer URL, e.g. `https://auth.example.lan/application/o/atlas/`), `ATLAS_OIDC_CLIENT_ID`, `ATLAS_OIDC_CLIENT_SECRET_FILE`, and optionally `ATLAS_OIDC_DISPLAY_NAME`.
-3. The Atlas container must trust the provider's certificate. For a private CA, mount a bundle containing the public roots plus your CA and set `SSL_CERT_FILE` to it (the variable replaces the image's bundle, and GitHub still needs the public roots).
+1. In the provider, create a confidential OAuth2/OpenID client using the authorization code grant (Authentik 2026.8 and later: allow the `authorization_code` grant type), RS256-signed ID tokens, the scopes `openid`, `profile`, and `email`, and the redirect URI `<SCHOTY_BASE_URL>/api/v1/auth/oidc/callback` with exact matching.
+2. Put the client secret in a file and mount it (for example a `compose.override.yaml` `secrets:` entry), then set `SCHOTY_OIDC_ISSUER` (the provider's https issuer URL, e.g. `https://auth.example.lan/application/o/schoty/`), `SCHOTY_OIDC_CLIENT_ID`, `SCHOTY_OIDC_CLIENT_SECRET_FILE`, and optionally `SCHOTY_OIDC_DISPLAY_NAME`.
+3. The Schoty container must trust the provider's certificate. For a private CA, mount a bundle containing the public roots plus your CA and set `SSL_CERT_FILE` to it (the variable replaces the image's bundle, and GitHub still needs the public roots).
 
 `make test-oidc` runs this whole setup against a disposable Authentik (deploy/oidc/).
 
 ## GitHub
 
-Organization owners and admins connect GitHub under **Settings › GitHub**. Atlas only reads from GitHub.
+Organization owners and admins connect GitHub under **Settings › GitHub**. Schoty only reads from GitHub.
 
 1. Create a fine-grained personal access token limited to the repositories you want, with read-only **Contents**, **Pull requests**, and **Commit statuses** (Metadata is added automatically). A GitHub App installation with the same read permissions also works.
-2. Under **GitHub connections**, paste the token and choose **Add connection**. For GitHub Enterprise Server, also enter its API URL (`https://ghe.example.lan/api/v3`), and list that host in `ATLAS_GIT_PRIVATE_HOSTS` if it resolves to a private address. The webhook URL and secret are shown once.
+2. Under **GitHub connections**, paste the token and choose **Add connection**. For GitHub Enterprise Server, also enter its API URL (`https://ghe.example.lan/api/v3`), and list that host in `SCHOTY_GIT_PRIVATE_HOSTS` if it resolves to a private address. The webhook URL and secret are shown once.
 3. Under **Repositories**, add `owner/repo`, then tick the projects whose issues it should link to.
 
 The same steps are available over the API (`/api/v1/orgs/{org}/git/…`, see the OpenAPI contract).
 
-Each issue then shows a **GitHub** section on the web and in the iOS app, with linked pull requests and commits, their state, CI result, and when Atlas last checked; **Refresh** re-reads them now. On the web, contributors can also link a pull request number or commit SHA by hand or unlink it (GitHub is not changed). Atlas polls every 5 minutes, which works on a LAN with no inbound access. Pull requests and commits whose branch, title, body, or message contain an issue key of a mapped project (for example `ENG-12`) link to that issue, with their state and CI status. If GitHub can reach Atlas over HTTPS, add a repository webhook to `https://<your Atlas>` plus the connection's `webhookPath`, content type `application/json`, the saved secret, and the events pull requests, pushes, statuses, and check suites. After a restore, connections are paused until an administrator chooses **Resume** under Settings › GitHub.
+Each issue then shows a **GitHub** section on the web and in the iOS app, with linked pull requests and commits, their state, CI result, and when Schoty last checked; **Refresh** re-reads them now. On the web, contributors can also link a pull request number or commit SHA by hand or unlink it (GitHub is not changed). Schoty polls every 5 minutes, which works on a LAN with no inbound access. Pull requests and commits whose branch, title, body, or message contain an issue key of a mapped project (for example `ENG-12`) link to that issue, with their state and CI status. If GitHub can reach Schoty over HTTPS, add a repository webhook to `https://<your Schoty>` plus the connection's `webhookPath`, content type `application/json`, the saved secret, and the events pull requests, pushes, statuses, and check suites. After a restore, connections are paused until an administrator chooses **Resume** under Settings › GitHub.
 
 ## Exporting an organization
 
@@ -111,4 +111,4 @@ Organization owners and admins can download the organization's data under **Sett
 
 Verify an install end to end with `make compose-smoke`. It uses Python 3 to check the API response and keeps its containers and secrets in a disposable project.
 
-Client auth checks use disposable Compose instances. Install the pinned Playwright browser with `pnpm --filter @atlas/web exec playwright install chromium`, then run `make test-e2e`. On Mac, `make test-ios-product` runs the iOS test suite against a separate disposable product instance. The default port is 18081. Set `ATLAS_AUTH_PORT` when running both targets concurrently.
+Client auth checks use disposable Compose instances. Install the pinned Playwright browser with `pnpm --filter @schoty/web exec playwright install chromium`, then run `make test-e2e`. On Mac, `make test-ios-product` runs the iOS test suite against a separate disposable product instance. The default port is 18081. Set `SCHOTY_AUTH_PORT` when running both targets concurrently.

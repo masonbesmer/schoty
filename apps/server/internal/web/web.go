@@ -1,4 +1,4 @@
-// Package web embeds the built web app (apps/web → internal/web/dist via `pnpm --filter @atlas/web build`).
+// Package web embeds the built web app (apps/web → internal/web/dist via `pnpm --filter @schoty/web build`).
 package web
 
 import (

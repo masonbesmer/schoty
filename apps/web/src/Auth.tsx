@@ -1,4 +1,4 @@
-import type { components } from "@atlas/sdk";
+import type { components } from "@schoty/sdk";
 import { useState, type ReactNode } from "react";
 import { api, check, data, safeNext } from "./api.ts";
 import { Alert, Field, Form, useAction, val } from "./forms.tsx";
@@ -7,7 +7,7 @@ import { passkeyLogin, supportsPasskeys } from "./passkeys.ts";
 export type Instance = components["schemas"]["Instance"];
 export type Me = components["schemas"]["Me"];
 const query = new URLSearchParams(location.search);
-const ssoNext = "atlas.sso.next";
+const ssoNext = "schoty.sso.next";
 
 function loginPath(next: string, mfa = false) {
   return "/login?" + new URLSearchParams({ next, ...(mfa && { mfa: "1" }) }).toString();
@@ -20,7 +20,7 @@ function finish(next: string) {
 
 export function AuthFrame({ title, children }: { title: string; children: ReactNode }) {
   return <main className="auth-layout" id="main-content">
-    <div className="auth-band"><a className="brand" href="/"><span aria-hidden="true" className="mark">A</span>Atlas</a></div>
+    <div className="auth-band"><a className="brand" href="/"><span aria-hidden="true" className="mark">A</span>Schoty</a></div>
     <section className="auth-card">
       <h1>{title}</h1>
       {children}
@@ -32,11 +32,11 @@ const ssoErrors: Record<string, string> = {
   sso_cancelled: "Single sign-on was cancelled.",
   sso_unavailable: "Single sign-on is currently unavailable.",
   sso_failed: "Single sign-on could not be verified.",
-  sso_not_linked: "Sign in to Atlas first, then link your single sign-on account in Account settings.",
+  sso_not_linked: "Sign in to Schoty first, then link your single sign-on account in Account settings.",
   sso_linked_elsewhere: "This single sign-on account is already linked.",
   sso_account_has_link: "Your account already has a single sign-on link. Unlink it in Account settings first.",
   recent_auth_required: "Confirm your password before linking single sign-on.",
-  sign_in_required: "Sign in to Atlas to continue.",
+  sign_in_required: "Sign in to Schoty to continue.",
 };
 
 export function Login({ instance, mfaPending, user }: { instance: Instance; mfaPending: boolean; user?: Me | undefined }) {
@@ -94,9 +94,9 @@ export function Login({ instance, mfaPending, user }: { instance: Instance; mfaP
 
 export function Setup() {
   const action = useAction();
-  return <AuthFrame title="Set up Atlas">
-    <p>Create the first administrator. Atlas will create your workspace and starter project.</p>
-    <p className="instruction">Generate the setup token with <code>atlas admin setup-token</code>.</p>
+  return <AuthFrame title="Set up Schoty">
+    <p>Create the first administrator. Schoty will create your workspace and starter project.</p>
+    <p className="instruction">Generate the setup token with <code>schoty admin setup-token</code>.</p>
     <Alert>{action.error}</Alert>
     <Form busy={action.busy} submit={(fields) => void action.run(async () => {
       check(await api.POST("/setup", { body: {
@@ -175,24 +175,24 @@ export function Consent({ user }: { user: Me }) {
   const [needPassword, setNeedPassword] = useState(false);
   const state = query.get("state") ?? "";
   const challenge = query.get("code_challenge") ?? "";
-  const valid = query.get("client_id") === "atlas-ios" && query.get("redirect_uri") === "atlas://auth/callback" &&
+  const valid = query.get("client_id") === "schoty-ios" && query.get("redirect_uri") === "schoty://auth/callback" &&
     query.get("code_challenge_method") === "S256" && /^[A-Za-z0-9_-]{43}$/u.test(challenge) &&
     /^[A-Za-z0-9_-]{16,128}$/u.test(state);
   async function approve() {
     const res = await api.POST("/auth/authorize", { body: {
-      clientId: "atlas-ios", redirectUri: "atlas://auth/callback", codeChallenge: challenge, codeChallengeMethod: "S256", state,
+      clientId: "schoty-ios", redirectUri: "schoty://auth/callback", codeChallenge: challenge, codeChallengeMethod: "S256", state,
     } });
     if (res.error?.code === "recent_auth_required") { setNeedPassword(true); return; }
     const result = data(res);
     const target = new URL(result.redirectTo);
-    if (target.protocol !== "atlas:" || target.host !== "auth" || target.pathname !== "/callback" ||
+    if (target.protocol !== "schoty:" || target.host !== "auth" || target.pathname !== "/callback" ||
         target.searchParams.get("state") !== state || !target.searchParams.get("code")) throw new Error("Invalid callback.");
     location.replace(target.href);
   }
-  return <AuthFrame title="Connect Atlas for iOS">
+  return <AuthFrame title="Connect Schoty for iOS">
     {valid ? <>
-      <p>Allow Atlas for iOS on this device to sign in as <strong>{user.displayName}</strong> ({user.email})?</p>
-      <p className="muted">Only allow this if you just started signing in from Atlas for iOS. If you followed a link to get here, choose Cancel: another app could be asking for your account.</p>
+      <p>Allow Schoty for iOS on this device to sign in as <strong>{user.displayName}</strong> ({user.email})?</p>
+      <p className="muted">Only allow this if you just started signing in from Schoty for iOS. If you followed a link to get here, choose Cancel: another app could be asking for your account.</p>
       <Alert>{action.error}</Alert>
       {needPassword ? <form onSubmit={(event) => {
         event.preventDefault();
@@ -209,7 +209,7 @@ export function Consent({ user }: { user: Me }) {
       </form> : <div className="actions">
         <button disabled={action.busy} onClick={() => void action.run(approve)}>Allow sign-in</button>
         <button className="secondary" disabled={action.busy}
-          onClick={() => { location.replace("atlas://auth/callback?" + new URLSearchParams({ error: "access_denied", state }).toString()); }}>Cancel</button>
+          onClick={() => { location.replace("schoty://auth/callback?" + new URLSearchParams({ error: "access_denied", state }).toString()); }}>Cancel</button>
       </div>}
       <button className="quiet" disabled={action.busy} onClick={() => void action.run(async () => {
         check(await api.POST("/auth/logout"));

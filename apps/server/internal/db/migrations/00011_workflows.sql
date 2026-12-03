@@ -43,15 +43,15 @@ BEGIN
   FOREACH t IN ARRAY ARRAY['workflows','workflow_versions','workflow_mutation_receipts'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
-    EXECUTE format($p$CREATE POLICY tenant_isolation ON %I TO atlas_app
-      USING (org_id = NULLIF(current_setting('atlas.org_id', true), '')::uuid)
-      WITH CHECK (org_id = NULLIF(current_setting('atlas.org_id', true), '')::uuid)$p$, t);
+    EXECUTE format($p$CREATE POLICY tenant_isolation ON %I TO schoty_app
+      USING (org_id = NULLIF(current_setting('schoty.org_id', true), '')::uuid)
+      WITH CHECK (org_id = NULLIF(current_setting('schoty.org_id', true), '')::uuid)$p$, t);
   END LOOP;
 END $$;
 -- +goose StatementEnd
-GRANT SELECT, INSERT, UPDATE ON workflows TO atlas_app;
-GRANT SELECT, INSERT ON workflow_versions, workflow_mutation_receipts TO atlas_app;
-GRANT UPDATE (workflow_id, workflow_version) ON project_type_configs TO atlas_app;
+GRANT SELECT, INSERT, UPDATE ON workflows TO schoty_app;
+GRANT SELECT, INSERT ON workflow_versions, workflow_mutation_receipts TO schoty_app;
+GRANT UPDATE (workflow_id, workflow_version) ON project_type_configs TO schoty_app;
 
 -- +goose Down
 ALTER TABLE issues DROP CONSTRAINT issues_status_key,

@@ -27,11 +27,11 @@ type Store interface {
 
 const nameLayout = "20060102T150405Z"
 
-var archiveName = regexp.MustCompile(`^atlas-backup-(\d{8}T\d{6}Z)\.tar\.gz(\.age)?$`)
+var archiveName = regexp.MustCompile(`^schoty-backup-(\d{8}T\d{6}Z)\.tar\.gz(\.age)?$`)
 
 // ArchiveName is the published name for an archive taken at t.
 func ArchiveName(t time.Time, encrypted bool) string {
-	n := "atlas-backup-" + t.UTC().Format(nameLayout) + ".tar.gz"
+	n := "schoty-backup-" + t.UTC().Format(nameLayout) + ".tar.gz"
 	if encrypted {
 		n += ".age"
 	}

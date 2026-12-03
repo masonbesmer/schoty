@@ -16,10 +16,10 @@ import (
 	"testing"
 	"time"
 
-	"atlas/internal/attachment"
-	"atlas/internal/backup"
-	"atlas/internal/db/dbtest"
-	"atlas/internal/httpserver"
+	"schoty/internal/attachment"
+	"schoty/internal/backup"
+	"schoty/internal/db/dbtest"
+	"schoty/internal/httpserver"
 )
 
 func backupAdminRequest(t *testing.T, c *client, want int, method, path, body string) map[string]any {
@@ -136,7 +136,7 @@ func TestBackupAdministration(t *testing.T) {
 
 	// Metrics report backup, job, and storage state.
 	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO river_job (args, kind, max_attempts, queue, state, scheduled_at)
-		VALUES ('{}', 'atlas_metrics_probe', 1, 'unserved', 'available', now() - interval '5 seconds')`); err != nil {
+		VALUES ('{}', 'schoty_metrics_probe', 1, 'unserved', 'available', now() - interval '5 seconds')`); err != nil {
 		t.Fatal(err)
 	}
 	req, _ := http.NewRequest("GET", owner.srv.URL+"/metrics", nil)
@@ -147,16 +147,16 @@ func TestBackupAdministration(t *testing.T) {
 	}
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	for _, want := range []string{"atlas_backup_last_success_timestamp_seconds ", "atlas_backup_last_run_failed 1", "atlas_attachment_bytes 0",
-		"atlas_attachment_quota_bytes 8.388608e+06", "atlas_realtime_clients 0",
-		`atlas_jobs{kind="atlas_metrics_probe",state="available"} 1`, `atlas_jobs_oldest_wait_seconds{kind="atlas_metrics_probe"} `} {
+	for _, want := range []string{"schoty_backup_last_success_timestamp_seconds ", "schoty_backup_last_run_failed 1", "schoty_attachment_bytes 0",
+		"schoty_attachment_quota_bytes 8.388608e+06", "schoty_realtime_clients 0",
+		`schoty_jobs{kind="schoty_metrics_probe",state="available"} 1`, `schoty_jobs_oldest_wait_seconds{kind="schoty_metrics_probe"} `} {
 		if !strings.Contains(string(body), want) {
 			t.Errorf("metrics missing %q", want)
 		}
 	}
 
 	// Without a backup engine, enabling the schedule and manual runs are refused.
-	adm.Job, adm.Reason = nil, "No backup target is configured (ATLAS_BACKUP_TARGET)."
+	adm.Job, adm.Reason = nil, "No backup target is configured (SCHOTY_BACKUP_TARGET)."
 	st = backupAdminRequest(t, owner, 200, "GET", "", "")
 	if st["available"] != false || st["unavailableReason"] == nil {
 		t.Fatalf("unavailable status: %v", st)
@@ -181,7 +181,7 @@ func TestRestoreClosesActiveBackupRuns(t *testing.T) {
 	}
 	archive, _ := createArchive(t, f.source())
 	target := dbtest.Empty(t)
-	if _, err := backup.Restore(t.Context(), opener(archive), backup.Target{Owner: target, AppRole: "atlas_app",
+	if _, err := backup.Restore(t.Context(), opener(archive), backup.Target{Owner: target, AppRole: "schoty_app",
 		AttachmentRoot: filepath.Join(t.TempDir(), "attachments"), MasterKey: f.masterKey}); err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +235,7 @@ func TestRestoreChecksManifestAuthentication(t *testing.T) {
 	f := seedBackupFixture(t)
 	archive, _ := createArchive(t, f.source())
 	restore := func(b []byte, allow bool) error {
-		_, err := backup.Restore(t.Context(), opener(b), backup.Target{Owner: dbtest.Empty(t), AppRole: "atlas_app",
+		_, err := backup.Restore(t.Context(), opener(b), backup.Target{Owner: dbtest.Empty(t), AppRole: "schoty_app",
 			AttachmentRoot: filepath.Join(t.TempDir(), "attachments"), MasterKey: f.masterKey, AllowUnauthenticated: allow})
 		return err
 	}

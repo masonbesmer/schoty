@@ -1,4 +1,4 @@
-import AtlasAPI
+import SchotyAPI
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
@@ -19,7 +19,7 @@ final class APISession: Sendable {
         self.account = account
         self.accounts = accounts
         self.closed = closed
-        client = Client.atlas(serverURL: account.server, transport: transport,
+        client = Client.schoty(serverURL: account.server, transport: transport,
                               middlewares: [SessionBearer(account: account, accounts: accounts, closed: closed)])
     }
 

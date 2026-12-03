@@ -23,4 +23,4 @@ apps/server/internal/web/dist/*
 secrets/
 .env
 
-/atlas-data/
+/schoty-data/

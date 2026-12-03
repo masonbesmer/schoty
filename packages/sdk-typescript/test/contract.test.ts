@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { createAtlasClient, type Issue, type IssuePatch } from "../src/index.ts";
+import { createSchotyClient, type Issue, type IssuePatch } from "../src/index.ts";
 
 const fixture = (name: string): unknown =>
   JSON.parse(readFileSync(new URL(`../../api-contract/fixtures/${name}`, import.meta.url), "utf8"));
@@ -8,7 +8,7 @@ const fixture = (name: string): unknown =>
 describe("contract fixtures", () => {
   it("round-trips issue through the generated client unchanged", async () => {
     const body = fixture("issue.json");
-    const client = createAtlasClient({
+    const client = createSchotyClient({
       baseUrl: "http://test/api/v1",
       fetch: async (req: Request) => {
         expect(new URL(req.url).pathname).toBe(
@@ -29,7 +29,7 @@ describe("contract fixtures", () => {
   it("sends If-Match and null-wrapper patch exactly", async () => {
     const patch: IssuePatch = { title: "Board drag keeps rank", dueDate: { value: null }, parentId: { value: null } };
     expect(patch).toEqual(fixture("issue-patch.json"));
-    const client = createAtlasClient({
+    const client = createSchotyClient({
       baseUrl: "http://test/api/v1",
       fetch: async (req: Request) => {
         expect(req.method).toBe("PATCH");
@@ -47,7 +47,7 @@ describe("contract fixtures", () => {
 
   it("moves an issue with version and retry headers and preserves an empty label replacement", async () => {
     const projectId = "d2c6092c-b7f4-4634-b431-bc8214c4aa1b";
-    const client = createAtlasClient({
+    const client = createSchotyClient({
       baseUrl: "http://test/api/v1",
       fetch: async (req: Request) => {
         expect(new URL(req.url).pathname).toBe("/api/v1/orgs/o/issues/i/move");
@@ -68,7 +68,7 @@ describe("contract fixtures", () => {
   it("renames an organization with a strong ETag and returns the caller's role", async () => {
     const id = "7c1d2b40-0000-4000-8000-000000000001";
     const org = { id, slug: "workspace", name: "Renamed", role: "owner", version: 17 };
-    const client = createAtlasClient({
+    const client = createSchotyClient({
       baseUrl: "http://test/api/v1",
       fetch: async (req: Request) => {
         expect(new URL(req.url).pathname).toBe(`/api/v1/orgs/${id}`);
@@ -88,7 +88,7 @@ describe("contract fixtures", () => {
   it("accepts a scoped invitation with a token-only body and an existing session", async () => {
     const organizationId = "7c1d2b40-0000-4000-8000-000000000001";
     const token = "a".repeat(43);
-    const client = createAtlasClient({
+    const client = createSchotyClient({
       baseUrl: "http://test/api/v1",
       fetch: async (req: Request) => {
         expect(new URL(req.url).pathname).toBe(`/api/v1/orgs/${organizationId}/invites/redeem`);
@@ -109,7 +109,7 @@ describe("contract fixtures", () => {
     const project = "7c1d2b40-0000-4000-8000-000000000002";
     const teamId = "7c1d2b40-0000-4000-8000-000000000003";
     const grant = { id: "7c1d2b40-0000-4000-8000-000000000004", teamId, role: "viewer" };
-    const client = createAtlasClient({
+    const client = createSchotyClient({
       baseUrl: "http://test/api/v1",
       fetch: async (req: Request) => {
         expect(new URL(req.url).pathname).toBe(`/api/v1/orgs/${org}/projects/${project}/grants`);
@@ -129,7 +129,7 @@ describe("contract fixtures", () => {
 
 it("reads a recursive workflow validator through the generated client", async () => {
   const flow = fixture("workflow.json");
-  const client = createAtlasClient({
+  const client = createSchotyClient({
     baseUrl: "http://test/api/v1",
     fetch: async (req: Request) => {
       expect(new URL(req.url).pathname).toBe("/api/v1/orgs/o/workflows/flow");
@@ -146,7 +146,7 @@ it("reads a recursive workflow validator through the generated client", async ()
 
 it("preserves rich comment content through the generated client", async () => {
   const comment = fixture("comment.json");
-  const client = createAtlasClient({
+  const client = createSchotyClient({
     baseUrl: "http://test/api/v1",
     fetch: async () => Response.json({ items: [comment] }),
   });
@@ -158,7 +158,7 @@ it("preserves rich comment content through the generated client", async () => {
 
 it("reads saved view permissions and a recursive query through the generated client", async () => {
   const view = fixture("saved-view.json");
-  const client = createAtlasClient({
+  const client = createSchotyClient({
     baseUrl: "http://test/api/v1",
     fetch: async (req: Request) => {
       expect(new URL(req.url).pathname).toBe("/api/v1/orgs/o/views/v");
@@ -175,7 +175,7 @@ it("reads saved view permissions and a recursive query through the generated cli
 
 it("reads board columns and mappings through the generated client", async () => {
   const board = fixture("board-columns.json");
-  const client = createAtlasClient({
+  const client = createSchotyClient({
     baseUrl: "http://test/api/v1",
     fetch: async (req: Request) => {
       expect(new URL(req.url).pathname).toBe("/api/v1/orgs/o/views/v/columns");

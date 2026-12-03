@@ -5,7 +5,7 @@
 
 ## Data and routing
 
-The web client uses TanStack Query 5.107.2 for server data, as docs/06 requires. Query keys start with `atlas`, the user ID, and the organization ID. A mutation refetches that organization's queries rather than editing cached cards, so the board always shows server results. Sign-out clears the cache. P3-4 will replace broad invalidation with event-driven updates.
+The web client uses TanStack Query 5.107.2 for server data, as docs/06 requires. Query keys start with `schoty`, the user ID, and the organization ID. A mutation refetches that organization's queries rather than editing cached cards, so the board always shows server results. Sign-out clears the cache. P3-4 will replace broad invalidation with event-driven updates.
 
 Workspace locations live in the query string of `/`: `org`, `project`, `view`, `issue` (key or ID), `q`, and `trash`. Sign-in redirects already preserve `/` with its query through `SafeNext`, so deep links to issues by key or canonical ID survive login without widening the redirect allowlist. Navigation uses `history.pushState`. No router dependency was added.
 

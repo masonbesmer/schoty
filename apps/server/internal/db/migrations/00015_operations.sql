@@ -2,7 +2,7 @@
 -- Operations administration (P5-4). Instance-level, not tenant-scoped.
 
 -- Backup schedule and retention set in the admin UI. All NULL means the configured
--- defaults (ATLAS_BACKUP_SCHEDULE / _KEEP_DAILY / _KEEP_WEEKLY) apply.
+-- defaults (SCHOTY_BACKUP_SCHEDULE / _KEEP_DAILY / _KEEP_WEEKLY) apply.
 ALTER TABLE instance_settings
   ADD COLUMN backup_enabled boolean,
   ADD COLUMN backup_time text CHECK (backup_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'),
@@ -30,7 +30,7 @@ CREATE TABLE backup_runs (
 -- At most one queued or running backup at a time.
 CREATE UNIQUE INDEX backup_runs_one_active ON backup_runs ((true)) WHERE state IN ('queued', 'running');
 CREATE INDEX backup_runs_recent ON backup_runs (created_at DESC);
-GRANT SELECT, INSERT, UPDATE ON backup_runs TO atlas_app;
+GRANT SELECT, INSERT, UPDATE ON backup_runs TO schoty_app;
 
 -- Attachment bytes counted against each organization's quota, for instance
 -- administration and metrics. The app role cannot sum across organizations itself.
@@ -43,7 +43,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp SET row_s
 $$;
 -- +goose StatementEnd
 REVOKE ALL ON FUNCTION attachment_usage_by_org() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION attachment_usage_by_org() TO atlas_app;
+GRANT EXECUTE ON FUNCTION attachment_usage_by_org() TO schoty_app;
 
 -- +goose Down
 DROP FUNCTION attachment_usage_by_org();

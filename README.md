@@ -1,6 +1,6 @@
-# Project Atlas — product and architecture baseline
+# Project Schoty — product and architecture baseline
 
-**Atlas is a temporary internal codename, not a cleared public brand.** Specification revision 1.0, 2026-11-28. This package is a development specification, not a working implementation. Start in an empty Git repository by copying these files into its root. No existing repository or signing account has been accessed.
+**Schoty is a temporary internal codename, not a cleared public brand.** Specification revision 1.0, 2026-11-28. This package is a development specification, not a working implementation. Start in an empty Git repository by copying these files into its root. No existing repository or signing account has been accessed.
 
 ## How to use this package
 1. Read `AGENTS.md`, then `docs/00-product.md` and `docs/01-architecture.md`.

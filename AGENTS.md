@@ -11,7 +11,7 @@ You are implementing an open-source self-hosted project management platform from
 - Preserve invariants transactionally; never bypass workflow validation from Git, automation, bulk edit or agents. Persist audit/outbox records in the same transaction as writes.
 - Never put secrets in Git, logs, fixtures, client bundles or URLs. Do not disable TLS verification, weaken sandboxing, or use broad credentials to make tests pass. Git branches, workflows and plugins are untrusted inputs.
 - Run unit, integration and relevant E2E tests before committing. Commands in the implementation plan are the target interface: implement them, then run them. Use real PostgreSQL for integration tests. Use redacted test logs.
-- Create the actual `apps/ios/Atlas.xcodeproj` using the checked-in XcodeGen spec. Verify regeneration and compilation on Mac; run device tests only when hardware/signing are available. No claims of App Store release without actual approval.
+- Create the actual `apps/ios/Schoty.xcodeproj` using the checked-in XcodeGen spec. Verify regeneration and compilation on Mac; run device tests only when hardware/signing are available. No claims of App Store release without actual approval.
 - Do not create paid cloud services, publish packages, push to a remote, distribute builds, change account credentials or merge PRs unless the operator has authorized the action and the necessary credentials are available. Build and commit locally otherwise.
 - If blocked, document exact command, error, affected acceptance gate and a safe next action; continue independent work. Do not fake tests, silently defer MVP features or overwrite unrelated files.
 

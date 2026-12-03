@@ -9,8 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"atlas/internal/db/dbtest"
-	"atlas/internal/identity"
+	"schoty/internal/db/dbtest"
+	"schoty/internal/identity"
 )
 
 func TestInviteLifecycle(t *testing.T) {

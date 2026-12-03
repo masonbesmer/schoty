@@ -18,7 +18,7 @@ One OpenAPI document must generate Go (oapi-codegen v2.9.0, strict chi server + 
 - Stay on OpenAPI 3.1.0; no 3.0.3 fallback needed.
 - **Absent vs null in PATCH**: Swift synthesized Codable omits `nil`, so a bare nullable property cannot express "set null". Nullable PATCH fields use a wrapper object (`NullableDateUpdate {value?}`): wrapper present = set; missing or null `value` = clear. Go/TS/Swift tests assert this.
 - Response nullable fields stay `required` + nullable. Swift re-encoding drops explicit nulls; contract equivalence treats `null` ≡ absent for Swift re-encoding only. Servers never accept Swift-encoded responses.
-- Swift clients must be built with `Client.atlas(...)`, which installs `EntityTagHeaderMiddleware` to restore literal `If-Match`/`If-None-Match` values. Generated code is not edited.
+- Swift clients must be built with `Client.schoty(...)`, which installs `EntityTagHeaderMiddleware` to restore literal `If-Match`/`If-None-Match` values. Generated code is not edited.
 - Rich-text documents travel as typed `RichTextDoc`/`RichTextNode` with open `attrs`, so unknown node types survive all three clients.
 
 ## Consequences

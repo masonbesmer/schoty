@@ -3,7 +3,7 @@ package httpserver
 import (
 	"context"
 
-	"atlas/internal/api"
+	"schoty/internal/api"
 )
 
 func (h *handlers) ListIssueChildren(ctx context.Context, req api.ListIssueChildrenRequestObject) (api.ListIssueChildrenResponseObject, error) {

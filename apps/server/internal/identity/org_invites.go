@@ -6,8 +6,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"atlas/internal/db/sqlcdb"
-	"atlas/internal/tenancy"
+	"schoty/internal/db/sqlcdb"
+	"schoty/internal/tenancy"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"

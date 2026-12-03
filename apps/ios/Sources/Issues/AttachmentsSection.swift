@@ -1,4 +1,4 @@
-import AtlasAPI
+import SchotyAPI
 import PhotosUI
 import QuickLook
 import SwiftUI

@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"atlas/internal/db"
-	"atlas/internal/db/dbtest"
-	"atlas/internal/rank"
+	"schoty/internal/db"
+	"schoty/internal/db/dbtest"
+	"schoty/internal/rank"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"

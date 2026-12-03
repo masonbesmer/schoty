@@ -7,8 +7,8 @@ import (
 	"io"
 	"time"
 
-	"atlas/internal/db"
-	"atlas/internal/db/sqlcdb"
+	"schoty/internal/db"
+	"schoty/internal/db/sqlcdb"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -17,7 +17,7 @@ import (
 // ExportFormat identifies the organization export. Bump ExportVersion on any
 // incompatible change to the line shapes or table contents.
 const (
-	ExportFormat  = "atlas-org-export"
+	ExportFormat  = "schoty-org-export"
 	ExportVersion = 1
 )
 

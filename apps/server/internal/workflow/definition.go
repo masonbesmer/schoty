@@ -6,8 +6,8 @@ import (
 	"errors"
 	"regexp"
 
-	"atlas/internal/api"
-	"atlas/internal/customfield"
+	"schoty/internal/api"
+	"schoty/internal/customfield"
 
 	"github.com/google/uuid"
 )

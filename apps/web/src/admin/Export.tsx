@@ -43,7 +43,7 @@ export function Export() {
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = url;
-        link.download = `atlas-export-${new Date().toISOString().slice(0, 10)}.ndjson`;
+        link.download = `schoty-export-${new Date().toISOString().slice(0, 10)}.ndjson`;
         link.click();
         URL.revokeObjectURL(url);
       });

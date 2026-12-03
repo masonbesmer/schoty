@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"atlas/internal/db/sqlcdb"
+	"schoty/internal/db/sqlcdb"
 
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
@@ -38,7 +38,7 @@ func WithWebAuthn(base *url.URL) Option {
 			return // WebAuthn requires a secure context (docs/03)
 		}
 		wa, err := webauthn.New(&webauthn.Config{
-			RPID: host, RPDisplayName: "Atlas",
+			RPID: host, RPDisplayName: "Schoty",
 			RPOrigins: []string{base.Scheme + "://" + strings.ToLower(base.Host)},
 		})
 		if err == nil {

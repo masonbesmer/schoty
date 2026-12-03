@@ -1,4 +1,4 @@
-import AtlasAPI
+import SchotyAPI
 import SwiftUI
 
 /// Organization search over everything the account can read, grouped by kind.

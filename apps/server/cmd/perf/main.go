@@ -1,5 +1,5 @@
 // Command perf seeds the docs/01 reference fixture (10 users, 10 projects, 10k issues)
-// into a fresh Atlas instance through the public API, then drives it with concurrent
+// into a fresh Schoty instance through the public API, then drives it with concurrent
 // users and reports p50/p95/p99 per operation and LAN event delivery latency as JSON.
 // It is a test tool: it is not built into the image.
 //
@@ -29,7 +29,7 @@ import (
 )
 
 var (
-	baseURL  = flag.String("url", "", "instance base URL (must equal ATLAS_BASE_URL)")
+	baseURL  = flag.String("url", "", "instance base URL (must equal SCHOTY_BASE_URL)")
 	setup    = flag.String("setup-token", "", "one-time setup token of a fresh instance")
 	users    = flag.Int("users", 10, "concurrent users (the first is the administrator)")
 	projects = flag.Int("projects", 10, "projects")
@@ -52,8 +52,8 @@ func drain() time.Duration {
 		res.Body.Close()
 		waiting := false
 		for _, line := range strings.Split(string(body), "\n") {
-			if strings.HasPrefix(line, `atlas_jobs{kind="atlas_outbox_dispatch",state="available"}`) ||
-				strings.HasPrefix(line, `atlas_jobs{kind="atlas_outbox_dispatch",state="retryable"}`) {
+			if strings.HasPrefix(line, `schoty_jobs{kind="schoty_outbox_dispatch",state="available"}`) ||
+				strings.HasPrefix(line, `schoty_jobs{kind="schoty_outbox_dispatch",state="retryable"}`) {
 				waiting = waiting || !strings.HasSuffix(line, " 0")
 			}
 		}

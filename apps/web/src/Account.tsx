@@ -1,4 +1,4 @@
-import type { components } from "@atlas/sdk";
+import type { components } from "@schoty/sdk";
 import { useEffect, useState } from "react";
 import type { Instance, Me } from "./Auth.tsx";
 import { api, check, data, message } from "./api.ts";
@@ -145,7 +145,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
         <h2>Sessions</h2>
         <ul className="records">
           {security.sessions.map((session) => <li key={session.id}>
-            <div><strong>{session.kind === "native" ? (session.clientLabel || "Atlas for iOS") : "Browser"}</strong>
+            <div><strong>{session.kind === "native" ? (session.clientLabel || "Schoty for iOS") : "Browser"}</strong>
               <p>{session.current ? "Current session" : `Last active ${new Date(session.lastSeenAt).toLocaleString()}`}</p></div>
             {!session.current && <button className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
               check(await api.DELETE("/me/sessions/{session}", { params: { path: { session: session.id } } }));

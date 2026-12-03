@@ -93,15 +93,15 @@ BEGIN
   FOREACH t IN ARRAY ARRAY['issue_comments','comment_revisions','document_mentions','issue_activity','issue_attachments','collaboration_receipts'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
-    EXECUTE format($p$CREATE POLICY tenant_isolation ON %I TO atlas_app
-      USING (org_id = NULLIF(current_setting('atlas.org_id', true), '')::uuid)
-      WITH CHECK (org_id = NULLIF(current_setting('atlas.org_id', true), '')::uuid)$p$, t);
+    EXECUTE format($p$CREATE POLICY tenant_isolation ON %I TO schoty_app
+      USING (org_id = NULLIF(current_setting('schoty.org_id', true), '')::uuid)
+      WITH CHECK (org_id = NULLIF(current_setting('schoty.org_id', true), '')::uuid)$p$, t);
   END LOOP;
 END $$;
 -- +goose StatementEnd
-GRANT SELECT, INSERT ON comment_revisions, issue_activity, collaboration_receipts TO atlas_app;
-GRANT SELECT, INSERT, UPDATE ON issue_comments, issue_attachments TO atlas_app;
-GRANT SELECT, INSERT, DELETE ON document_mentions TO atlas_app;
+GRANT SELECT, INSERT ON comment_revisions, issue_activity, collaboration_receipts TO schoty_app;
+GRANT SELECT, INSERT, UPDATE ON issue_comments, issue_attachments TO schoty_app;
+GRANT SELECT, INSERT, DELETE ON document_mentions TO schoty_app;
 
 -- +goose Down
 DROP TABLE collaboration_receipts, issue_attachments, issue_activity, document_mentions, comment_revisions, issue_comments;

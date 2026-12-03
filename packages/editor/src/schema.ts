@@ -8,7 +8,7 @@ import StarterKit from "@tiptap/starter-kit";
 /** Canonical rich-text schema version stored with every document (RichTextDoc.schemaVersion). */
 export const SCHEMA_VERSION = 1;
 
-const ATTACHMENT = /^atlas-attachment:[0-9a-f-]{36}$/;
+const ATTACHMENT = /^schoty-attachment:[0-9a-f-]{36}$/;
 
 /** Links: http(s) and mailto only. Everything else (javascript:, data:, file:, relative) is dropped. */
 export function isSafeHref(href: unknown): href is string {
@@ -21,7 +21,7 @@ export function isSafeHref(href: unknown): href is string {
   }
 }
 
-/** Images: only Atlas attachments (served by the native/web shell with auth) or https. */
+/** Images: only Schoty attachments (served by the native/web shell with auth) or https. */
 export function isSafeImageSrc(src: unknown): src is string {
   if (typeof src !== "string" || src.length > 2048) return false;
   if (ATTACHMENT.test(src)) return true;
@@ -47,28 +47,28 @@ const IssueRef = Node.create({
 /** Read-only placeholders that carry unknown content verbatim so it is never silently removed. */
 const rawAttr = { raw: { default: null, rendered: false } };
 const UnknownBlock = Node.create({
-  name: "atlasUnknown",
+  name: "schotyUnknown",
   group: "block",
   atom: true,
   addAttributes: () => rawAttr,
-  renderHTML: () => ["div", { class: "atlas-unknown", contenteditable: "false" }, "Unsupported content (preserved)"],
+  renderHTML: () => ["div", { class: "schoty-unknown", contenteditable: "false" }, "Unsupported content (preserved)"],
 });
 const UnknownInline = Node.create({
-  name: "atlasUnknownInline",
+  name: "schotyUnknownInline",
   group: "inline",
   inline: true,
   atom: true,
   addAttributes: () => rawAttr,
-  renderHTML: () => ["span", { class: "atlas-unknown", contenteditable: "false" }, "◆"],
+  renderHTML: () => ["span", { class: "schoty-unknown", contenteditable: "false" }, "◆"],
 });
 const UnknownMark = Mark.create({
-  name: "atlasUnknownMark",
+  name: "schotyUnknownMark",
   excludes: "",
   addAttributes: () => rawAttr,
-  renderHTML: () => ["span", { class: "atlas-unknown-mark" }, 0],
+  renderHTML: () => ["span", { class: "schoty-unknown-mark" }, 0],
 });
 
-export function atlasExtensions(): Extensions {
+export function schotyExtensions(): Extensions {
   return [
     StarterKit.configure({
       link: {

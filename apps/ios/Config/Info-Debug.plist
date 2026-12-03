@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key><string>$(DEVELOPMENT_LANGUAGE)</string>
-	<key>CFBundleDisplayName</key><string>Atlas</string>
+	<key>CFBundleDisplayName</key><string>Schoty</string>
 	<key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
@@ -16,7 +16,7 @@
 	<key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
 	<key>UISupportedInterfaceOrientations</key>
 	<array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
-	<key>NSLocalNetworkUsageDescription</key><string>Atlas connects to your self-hosted server on the local network.</string>
+	<key>NSLocalNetworkUsageDescription</key><string>Schoty connects to your self-hosted server on the local network.</string>
 	<!-- Debug only: allow plain HTTP to loopback/LAN dev servers. Release builds require TLS. -->
 	<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict>

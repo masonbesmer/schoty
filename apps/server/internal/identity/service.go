@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"atlas/internal/db/sqlcdb"
-	"atlas/internal/tenancy"
+	"schoty/internal/db/sqlcdb"
+	"schoty/internal/tenancy"
 
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/google/uuid"
@@ -141,7 +141,7 @@ func (s *Service) SetupRequired(ctx context.Context) (bool, error) {
 	return !done, err
 }
 
-// CreateSetupToken is called by the operator CLI (`atlas admin setup-token`). It is never
+// CreateSetupToken is called by the operator CLI (`schoty admin setup-token`). It is never
 // exposed over HTTP; possession of database access is the bootstrap trust anchor.
 func (s *Service) CreateSetupToken(ctx context.Context) (string, error) {
 	required, err := s.SetupRequired(ctx)

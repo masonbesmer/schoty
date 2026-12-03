@@ -159,9 +159,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
   setup_tokens, users, password_credentials, sessions, native_access_tokens, native_refresh_tokens,
   auth_codes, totp_factors, recovery_codes, passkey_credentials, auth_ceremonies, oidc_identities,
   invites, password_resets
-  TO atlas_app;
-GRANT SELECT, UPDATE ON instance_settings TO atlas_app;
-GRANT SELECT, INSERT ON audit_events TO atlas_app;
+  TO schoty_app;
+GRANT SELECT, UPDATE ON instance_settings TO schoty_app;
+GRANT SELECT, INSERT ON audit_events TO schoty_app;
 
 -- +goose Down
 DROP TABLE audit_events, password_resets, invites, oidc_identities, auth_ceremonies, passkey_credentials,

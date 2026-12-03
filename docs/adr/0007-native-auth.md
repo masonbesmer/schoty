@@ -15,5 +15,5 @@ Status: proven on hardware except OIDC (2026-11-29). Evidence: `go test -race ./
 ## Originally blocked (status above)
 - **Passkeys across arbitrary self-hosted hostnames**: WebAuthn requires a secure context and an RP ID matching a trusted HTTPS hostname. Plan: LAN DNS name + certificate from an administrator-trusted private CA (e.g. mkcert), installed on the Mac and the device. Installing a CA changes system trust settings and needs explicit operator approval. Raw LAN IP + plain HTTP is not a supported passkey deployment.
 - **OIDC test IdP** (Authentik-compatible) on a trusted hostname: same TLS prerequisite.
-- **ASWebAuthenticationSession** end-to-end on simulator/device with the callback scheme `atlas://auth/callback` (or universal link once a domain exists).
+- **ASWebAuthenticationSession** end-to-end on simulator/device with the callback scheme `schoty://auth/callback` (or universal link once a domain exists).
 These remain open for G0/M02. The localhost secure-context exception may be used for automated browser passkey tests (Playwright virtual authenticator) in P1-2, but that does not prove LAN deployment.

@@ -5,13 +5,13 @@ import { useEffect, useState } from "react";
  * app works when storage is unavailable (private windows, blocked site data).
  */
 export function readPreference(key: string): string | undefined {
-  try { return localStorage.getItem(`atlas:${key}`) ?? undefined; } catch { return undefined; }
+  try { return localStorage.getItem(`schoty:${key}`) ?? undefined; } catch { return undefined; }
 }
 
 function writePreference(key: string, value: string | undefined) {
   try {
-    if (value === undefined) localStorage.removeItem(`atlas:${key}`);
-    else localStorage.setItem(`atlas:${key}`, value);
+    if (value === undefined) localStorage.removeItem(`schoty:${key}`);
+    else localStorage.setItem(`schoty:${key}`, value);
   } catch { /* Preferences are optional. */ }
 }
 

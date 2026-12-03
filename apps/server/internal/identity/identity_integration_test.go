@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"atlas/internal/db/dbtest"
-	"atlas/internal/identity"
+	"schoty/internal/db/dbtest"
+	"schoty/internal/identity"
 
 	"github.com/google/uuid"
 )

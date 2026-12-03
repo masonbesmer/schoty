@@ -46,7 +46,7 @@ func TestOrganizationExport(t *testing.T) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "application/x-ndjson" ||
-		!strings.HasPrefix(resp.Header.Get("Content-Disposition"), `attachment; filename="atlas-export-`) {
+		!strings.HasPrefix(resp.Header.Get("Content-Disposition"), `attachment; filename="schoty-export-`) {
 		t.Fatalf("export response: %d %v", resp.StatusCode, resp.Header)
 	}
 	var lines []map[string]any
@@ -66,7 +66,7 @@ func TestOrganizationExport(t *testing.T) {
 		t.Fatal(err)
 	}
 	header, footer := lines[0], lines[len(lines)-1]
-	if header["kind"] != "header" || header["format"] != "atlas-org-export" || header["version"] != 1.0 || footer["kind"] != "footer" {
+	if header["kind"] != "header" || header["format"] != "schoty-org-export" || header["version"] != 1.0 || footer["kind"] != "footer" {
 		t.Fatalf("framing: %v ... %v", header, footer)
 	}
 	rows := map[string][]map[string]any{}

@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"atlas/internal/api"
-	"atlas/internal/customfield"
-	"atlas/internal/tenancy"
+	"schoty/internal/api"
+	"schoty/internal/customfield"
+	"schoty/internal/tenancy"
 )
 
 func (h *handlers) fieldProblem(ctx context.Context, err error) (int, api.Problem) {

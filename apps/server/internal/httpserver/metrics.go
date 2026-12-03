@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"time"
 
-	"atlas/internal/realtime"
+	"schoty/internal/realtime"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
@@ -21,15 +21,15 @@ type opsCollector struct {
 }
 
 var (
-	backupLastSuccess = prometheus.NewDesc("atlas_backup_last_success_timestamp_seconds", "Finish time of the newest successful backup.", nil, nil)
-	backupLastBytes   = prometheus.NewDesc("atlas_backup_last_success_bytes", "Size of the newest successful backup archive.", nil, nil)
-	backupLastFailed  = prometheus.NewDesc("atlas_backup_last_run_failed", "1 when the most recently finished backup failed or was interrupted.", nil, nil)
-	jobsByState       = prometheus.NewDesc("atlas_jobs", "Background jobs by kind and state (completed jobs excluded).", []string{"kind", "state"}, nil)
-	jobsOldestWait    = prometheus.NewDesc("atlas_jobs_oldest_wait_seconds", "Age of the oldest runnable job by kind; outbox dispatch lag is kind atlas_outbox_dispatch.", []string{"kind"}, nil)
-	realtimeClients   = prometheus.NewDesc("atlas_realtime_clients", "Connected event streams on this process.", nil, nil)
-	attachmentBytes   = prometheus.NewDesc("atlas_attachment_bytes", "Attachment bytes counted against organization quotas, all organizations.", nil, nil)
-	quotaBytes        = prometheus.NewDesc("atlas_attachment_quota_bytes", "Attachment quota per organization.", nil, nil)
-	quotaMaxRatio     = prometheus.NewDesc("atlas_attachment_quota_max_used_ratio", "Highest fraction of the quota used by any organization.", nil, nil)
+	backupLastSuccess = prometheus.NewDesc("schoty_backup_last_success_timestamp_seconds", "Finish time of the newest successful backup.", nil, nil)
+	backupLastBytes   = prometheus.NewDesc("schoty_backup_last_success_bytes", "Size of the newest successful backup archive.", nil, nil)
+	backupLastFailed  = prometheus.NewDesc("schoty_backup_last_run_failed", "1 when the most recently finished backup failed or was interrupted.", nil, nil)
+	jobsByState       = prometheus.NewDesc("schoty_jobs", "Background jobs by kind and state (completed jobs excluded).", []string{"kind", "state"}, nil)
+	jobsOldestWait    = prometheus.NewDesc("schoty_jobs_oldest_wait_seconds", "Age of the oldest runnable job by kind; outbox dispatch lag is kind schoty_outbox_dispatch.", []string{"kind"}, nil)
+	realtimeClients   = prometheus.NewDesc("schoty_realtime_clients", "Connected event streams on this process.", nil, nil)
+	attachmentBytes   = prometheus.NewDesc("schoty_attachment_bytes", "Attachment bytes counted against organization quotas, all organizations.", nil, nil)
+	quotaBytes        = prometheus.NewDesc("schoty_attachment_quota_bytes", "Attachment quota per organization.", nil, nil)
+	quotaMaxRatio     = prometheus.NewDesc("schoty_attachment_quota_max_used_ratio", "Highest fraction of the quota used by any organization.", nil, nil)
 )
 
 func (opsCollector) Describe(ch chan<- *prometheus.Desc) {

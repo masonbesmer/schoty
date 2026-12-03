@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"atlas/internal/api"
+	"schoty/internal/api"
 )
 
 func TestSharedRichTextFixtureAndUnsafeLinks(t *testing.T) {

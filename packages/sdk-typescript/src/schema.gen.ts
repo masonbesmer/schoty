@@ -61,7 +61,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Creates the first instance administrator, organization, team, and private project with a one-time token from `atlas admin setup-token`. */
+        /** @description Creates the first instance administrator, organization, team, and private project with a one-time token from `schoty admin setup-token`. */
         post: operations["completeSetup"];
         delete?: never;
         options?: never;
@@ -572,7 +572,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Streams the organization dataset as newline-delimited JSON for an organization owner or admin with recent authentication. Line 1 is a header (`kind: header`, `format: atlas-org-export`, `version`, `schemaVersion`, `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts. A stream without the footer is incomplete. Attachments are a manifest; credentials are never included. */
+        /** @description Streams the organization dataset as newline-delimited JSON for an organization owner or admin with recent authentication. Line 1 is a header (`kind: header`, `format: schoty-org-export`, `version`, `schemaVersion`, `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts. A stream without the footer is incomplete. Attachments are a manifest; credentials are never included. */
         get: operations["exportOrganization"];
         put?: never;
         post?: never;
@@ -779,7 +779,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description Removes the link in Atlas only; the pull request or commit is not changed. An issue key still present on GitHub links it again on the next update. */
+        /** @description Removes the link in Schoty only; the pull request or commit is not changed. An issue key still present on GitHub links it again on the next update. */
         delete: operations["deleteIssueGitLink"];
         options?: never;
         head?: never;
@@ -2311,7 +2311,7 @@ export interface components {
             remoteUpdatedAt?: string;
             /**
              * Format: date-time
-             * @description When Atlas last read this from GitHub.
+             * @description When Schoty last read this from GitHub.
              */
             refreshedAt: string;
         };

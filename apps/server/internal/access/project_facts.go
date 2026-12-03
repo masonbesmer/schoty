@@ -1,6 +1,6 @@
 package access
 
-import "atlas/internal/db/sqlcdb"
+import "schoty/internal/db/sqlcdb"
 
 // ProjectFromRow loads the same project policy for API access and event delivery.
 func ProjectFromRow(row sqlcdb.ListProjectAccessRow, org Organization) Project {

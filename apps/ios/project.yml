@@ -1,6 +1,6 @@
-name: Atlas
+name: Schoty
 options:
-  bundleIdPrefix: $(ATLAS_BUNDLE_ID_PREFIX)
+  bundleIdPrefix: $(SCHOTY_BUNDLE_ID_PREFIX)
   deploymentTarget:
     iOS: "26.0"
   xcodeVersion: "27.2"
@@ -10,7 +10,7 @@ configFiles:
   Debug: Config/Debug.xcconfig
   Release: Config/Release.xcconfig
 packages:
-  AtlasAPI:
+  SchotyAPI:
     path: ../../packages/sdk-swift
 settings:
   base:
@@ -18,7 +18,7 @@ settings:
     SWIFT_STRICT_CONCURRENCY: complete
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 targets:
-  Atlas:
+  Schoty:
     type: application
     platform: iOS
     sources:
@@ -28,11 +28,11 @@ targets:
         type: folder
         buildPhase: resources
     dependencies:
-      - package: AtlasAPI
+      - package: SchotyAPI
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(ATLAS_BUNDLE_ID_PREFIX).atlas
-        PRODUCT_NAME: Atlas
+        PRODUCT_BUNDLE_IDENTIFIER: $(SCHOTY_BUNDLE_ID_PREFIX).schoty
+        PRODUCT_NAME: Schoty
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -43,7 +43,7 @@ targets:
           INFOPLIST_FILE: Config/Info-Debug.plist
         Release:
           INFOPLIST_FILE: Config/Info.plist
-  AtlasTests:
+  SchotyTests:
     type: bundle.unit-test
     platform: iOS
     sources:
@@ -52,29 +52,29 @@ targets:
         type: folder
         buildPhase: resources
     dependencies:
-      - target: Atlas
+      - target: Schoty
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
-        PRODUCT_BUNDLE_IDENTIFIER: $(ATLAS_BUNDLE_ID_PREFIX).atlas.tests
-  AtlasUITests:
+        PRODUCT_BUNDLE_IDENTIFIER: $(SCHOTY_BUNDLE_ID_PREFIX).schoty.tests
+  SchotyUITests:
     type: bundle.ui-testing
     platform: iOS
     sources: [UITests]
     dependencies:
-      - target: Atlas
+      - target: Schoty
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
-        PRODUCT_BUNDLE_IDENTIFIER: $(ATLAS_BUNDLE_ID_PREFIX).atlas.uitests
-        TEST_TARGET_NAME: Atlas
+        PRODUCT_BUNDLE_IDENTIFIER: $(SCHOTY_BUNDLE_ID_PREFIX).schoty.uitests
+        TEST_TARGET_NAME: Schoty
 schemes:
-  Atlas:
+  Schoty:
     build:
       targets:
-        Atlas: all
-        AtlasTests: [test]
-        AtlasUITests: [test]
+        Schoty: all
+        SchotyTests: [test]
+        SchotyUITests: [test]
     test:
-      targets: [AtlasTests, AtlasUITests]
+      targets: [SchotyTests, SchotyUITests]
       gatherCoverageData: false

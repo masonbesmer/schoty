@@ -1,0 +1,15 @@
+# Schoty overrides for the OIDC release check: the issuer is the disposable Authentik on
+# the host, and the app trusts only the test CA for outbound TLS (SSL_CERT_FILE).
+services:
+  app:
+    environment:
+      SCHOTY_OIDC_ISSUER: https://authentik.localhost:${SCHOTY_OIDC_IDP_PORT:-9443}/application/o/schoty/
+      SCHOTY_OIDC_CLIENT_ID: schoty-release-check
+      SCHOTY_OIDC_CLIENT_SECRET_FILE: /run/secrets/oidc_client_secret
+      SCHOTY_OIDC_DISPLAY_NAME: Authentik
+      SSL_CERT_FILE: /run/secrets/oidc_ca
+    extra_hosts: ["authentik.localhost:host-gateway"]
+    secrets: [db_owner_password, db_app_password, master_key, metrics_token, oidc_client_secret, oidc_ca]
+secrets:
+  oidc_client_secret: { file: "${SCHOTY_OIDC_WORK}/oidc_client_secret" }
+  oidc_ca: { file: "${SCHOTY_OIDC_WORK}/ca.pem" }

@@ -26,7 +26,7 @@ G5 requires an independent review. Four reviewers, each given only the code, the
 | Tenancy | Read-only users could trigger GitHub calls via Refresh without limit (medium) | 10 refreshes per minute per user (429 beyond) |
 | Tenancy | Guests without grants listed org labels (low) | Same rule as search; org `label.created` events are not sent to guests |
 | Backup | `master_key_check` did not authenticate archive contents; a writer to the backup store could forge an archive (low) | `manifest_mac`: HMAC-SHA256 of the manifest (which carries every entry's SHA-256) under the master key, verified on restore. Older archives restore only with `--allow-unauthenticated-archive` |
-| Clients | iOS sign-in code could be captured by another app registering `atlas://` (medium) | Native approval needs a recent sign-in (the app's ephemeral session always has one, so a link opened in Safari asks for the password); the consent page warns against approving from a link; the app no longer registers the scheme in Info.plist |
+| Clients | iOS sign-in code could be captured by another app registering `schoty://` (medium) | Native approval needs a recent sign-in (the app's ephemeral session always has one, so a link opened in Safari asks for the password); the consent page warns against approving from a link; the app no longer registers the scheme in Info.plist |
 | Clients | Remote `https:` images in the iOS editor let authors track viewers (low) | Removed from the editor CSP, matching the web CSP (supersedes that part of ADR 0005) |
 
 Also added before the reports arrived: a webhook rate limit (docs/09).

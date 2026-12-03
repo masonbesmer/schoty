@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"atlas/internal/db/sqlcdb"
+	"schoty/internal/db/sqlcdb"
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/google/uuid"
@@ -60,7 +60,7 @@ func (o *oidcState) ctx(ctx context.Context) context.Context {
 	return oidc.ClientContext(ctx, o.cfg.HTTPClient)
 }
 
-// get discovers the provider lazily (an unreachable IdP must not stop Atlas from starting).
+// get discovers the provider lazily (an unreachable IdP must not stop Schoty from starting).
 func (o *oidcState) get(ctx context.Context) (*oidc.Provider, *oauth2.Config, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()

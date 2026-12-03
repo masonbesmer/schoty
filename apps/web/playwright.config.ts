@@ -8,7 +8,7 @@ export default defineConfig({
   timeout: 30_000,
   reporter: "list",
   use: {
-    baseURL: process.env.ATLAS_E2E_URL,
+    baseURL: process.env.SCHOTY_E2E_URL,
     trace: "off",
     video: "off",
     screenshot: "off",
@@ -23,7 +23,7 @@ export default defineConfig({
     // Screenshot baselines (docs/06): macOS Chromium, refresh with PLAYWRIGHT_ARGS=--update-snapshots make test-e2e.
     { name: "visual", testMatch: "visual.spec.ts", dependencies: ["backups"] },
     // Real GitHub only when a fixture token is provided (make test-e2e-github).
-    ...(process.env.ATLAS_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["visual"] }] : []),
-    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.ATLAS_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["visual"] },
+    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["visual"] }] : []),
+    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["visual"] },
   ],
 });

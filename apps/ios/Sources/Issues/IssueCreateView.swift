@@ -1,4 +1,4 @@
-import AtlasAPI
+import SchotyAPI
 import SwiftUI
 
 /// Full issue creation. With `parent`, the new issue becomes its child.

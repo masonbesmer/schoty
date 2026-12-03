@@ -13,7 +13,7 @@ async function starterOrg(page: Page) {
 }
 
 const column = (page: Page, name: string) => page.getByRole("region", { name: new RegExp(`^${name} \\d+ cards$`, "u") });
-requiredEnv("ATLAS_E2E_URL");
+requiredEnv("SCHOTY_E2E_URL");
 
 test("admin configuration changes the board and is denied to members", async ({ page, browser }) => {
   await page.goto("/login");

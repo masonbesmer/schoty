@@ -1,18 +1,18 @@
 import XCTest
 
 /// LAN HTTPS evidence on hardware. Opt-in via
-/// `TEST_RUNNER_ATLAS_LAN_URL=https://host.local:8443` and
-/// `TEST_RUNNER_ATLAS_LAN_EXPECT=ok|untrusted`. "untrusted" proves the system rejects a
+/// `TEST_RUNNER_SCHOTY_LAN_URL=https://host.local:8443` and
+/// `TEST_RUNNER_SCHOTY_LAN_EXPECT=ok|untrusted`. "untrusted" proves the system rejects a
 /// certificate from a CA the device does not trust; "ok" proves the same server works once
 /// the operator trusts the CA. The app never bypasses TLS evaluation.
 final class LANTLSUITests: XCTestCase {
     @MainActor
     func testHealthCheckOverLANHTTPS() throws {
         let env = ProcessInfo.processInfo.environment
-        guard let url = env["ATLAS_LAN_URL"] else {
-            throw XCTSkip("Set TEST_RUNNER_ATLAS_LAN_URL to run the manual LAN HTTPS test.")
+        guard let url = env["SCHOTY_LAN_URL"] else {
+            throw XCTSkip("Set TEST_RUNNER_SCHOTY_LAN_URL to run the manual LAN HTTPS test.")
         }
-        let expect = env["ATLAS_LAN_EXPECT"] ?? "ok"
+        let expect = env["SCHOTY_LAN_EXPECT"] ?? "ok"
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let app = XCUIApplication()
         app.launch()

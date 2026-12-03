@@ -2,8 +2,8 @@ import type { RichTextDoc } from "./document.ts";
 
 /**
  * Versioned native <-> editor bridge (protocol 1). Native calls
- * `window.atlasEditor.receive(json)` with a request string and gets a response string;
- * the editor reports events through `webkit.messageHandlers.atlasEditor.postMessage(json)`.
+ * `window.schotyEditor.receive(json)` with a request string and gets a response string;
+ * the editor reports events through `webkit.messageHandlers.schotyEditor.postMessage(json)`.
  * Messages are JSON strings, never evaluated code. No credentials cross the bridge.
  */
 export const BRIDGE_VERSION = 1;

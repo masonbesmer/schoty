@@ -13,11 +13,11 @@ import (
 	"sync"
 	"testing"
 
-	"atlas/internal/attachment"
-	"atlas/internal/db/dbtest"
-	"atlas/internal/httpserver"
-	"atlas/internal/identity"
-	"atlas/internal/outbox"
+	"schoty/internal/attachment"
+	"schoty/internal/db/dbtest"
+	"schoty/internal/httpserver"
+	"schoty/internal/identity"
+	"schoty/internal/outbox"
 )
 
 const orgFixturePassword = "correct horse battery staple"

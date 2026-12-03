@@ -1,5 +1,5 @@
 {
-  "name": "atlas-monorepo",
+  "name": "schoty-monorepo",
   "private": true,
   "packageManager": "pnpm@11.10.0",
   "engines": { "node": ">=24" },

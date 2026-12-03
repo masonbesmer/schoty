@@ -15,8 +15,8 @@ import (
 	"path"
 	"time"
 
-	"atlas/internal/db"
-	"atlas/internal/db/sqlcdb"
+	"schoty/internal/db"
+	"schoty/internal/db/sqlcdb"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -156,7 +156,7 @@ type cleanupArgs struct {
 	AttachmentID uuid.UUID `json:"attachment_id"`
 }
 
-func (cleanupArgs) Kind() string { return "atlas_attachment_cleanup" }
+func (cleanupArgs) Kind() string { return "schoty_attachment_cleanup" }
 
 func (s *Store) Schedule(ctx context.Context, tx pgx.Tx, org, id uuid.UUID, at time.Time) error {
 	_, err := s.client.InsertTx(ctx, tx, cleanupArgs{OrgID: org, AttachmentID: id}, &river.InsertOpts{

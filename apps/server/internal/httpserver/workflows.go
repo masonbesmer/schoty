@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"atlas/internal/api"
-	"atlas/internal/tenancy"
-	"atlas/internal/workflow"
+	"schoty/internal/api"
+	"schoty/internal/tenancy"
+	"schoty/internal/workflow"
 )
 
 func (h *handlers) workflowProblem(ctx context.Context, err error) (int, api.Problem) {

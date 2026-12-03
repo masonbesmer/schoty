@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"atlas/internal/access"
-	"atlas/internal/db"
-	"atlas/internal/db/sqlcdb"
+	"schoty/internal/access"
+	"schoty/internal/db"
+	"schoty/internal/db/sqlcdb"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"

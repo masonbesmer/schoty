@@ -5,7 +5,7 @@ import (
 	"io"
 	"time"
 
-	"atlas/internal/api"
+	"schoty/internal/api"
 )
 
 func (h *handlers) ExportOrganization(ctx context.Context, req api.ExportOrganizationRequestObject) (api.ExportOrganizationResponseObject, error) {
@@ -33,7 +33,7 @@ func (h *handlers) ExportOrganization(ctx context.Context, req api.ExportOrganiz
 		}
 		_ = w.CloseWithError(err)
 	}()
-	name := "attachment; filename=\"atlas-export-" + time.Now().UTC().Format("20060102T150405Z") + ".ndjson\""
+	name := "attachment; filename=\"schoty-export-" + time.Now().UTC().Format("20060102T150405Z") + ".ndjson\""
 	return api.ExportOrganization200ApplicationxNdjsonResponse{Body: r, Headers: api.ExportOrganization200ResponseHeaders{ContentDisposition: &name}}, nil
 }
 

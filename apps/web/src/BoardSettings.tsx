@@ -1,4 +1,4 @@
-import type { components } from "@atlas/sdk";
+import type { components } from "@schoty/sdk";
 import { useQueries } from "@tanstack/react-query";
 import { useState } from "react";
 import { Dialog } from "./Dialog.tsx";

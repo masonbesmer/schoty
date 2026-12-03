@@ -2,7 +2,7 @@ import Foundation
 import HTTPTypes
 import OpenAPIRuntime
 import Testing
-@testable import AtlasAPI
+@testable import SchotyAPI
 
 /// Shared contract fixtures, read from the source tree (a symlinked resource is not
 /// copied the same way by every SwiftPM version).
@@ -36,7 +36,7 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
 
 @Test func issueFixtureDecodesThroughGeneratedClient() async throws {
     let transport = FixtureTransport(try fixture("issue"))
-    let client = Client.atlas(serverURL: URL(string: "https://atlas.test/api/v1")!, transport: transport)
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
     let response = try await client.getIssue(path: .init(org: "7c1d2b40-0000-4000-8000-000000000001", issue: "0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11"))
     let ok = try response.ok
     #expect(ok.headers.eTag == "\"17\"")
@@ -59,7 +59,7 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
 
 @Test func patchSendsIfMatchAndNullWrapper() async throws {
     let transport = FixtureTransport(try fixture("issue"))
-    let client = Client.atlas(serverURL: URL(string: "https://atlas.test/api/v1")!, transport: transport)
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
     _ = try await client.updateIssue(
         path: .init(org: "o", issue: "i"),
         headers: .init(ifMatch: "\"17\""),
@@ -81,7 +81,7 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     {"id":"\(orgID)","slug":"workspace","name":"Renamed","role":"owner","version":17}
     """
     let transport = FixtureTransport(Data(payload.utf8))
-    let client = Client.atlas(serverURL: URL(string: "https://atlas.test/api/v1")!, transport: transport)
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
     let response = try await client.updateOrganization(
         path: .init(org: orgID),
         headers: .init(ifMatch: "\"16\""),
@@ -103,7 +103,7 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     {"organizationId":"\(orgID)","role":"guest"}
     """
     let transport = FixtureTransport(Data(payload.utf8), status: .created)
-    let client = Client.atlas(serverURL: URL(string: "https://atlas.test/api/v1")!, transport: transport)
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
     let response = try await client.redeemOrganizationInvite(path: .init(org: orgID), body: .json(.init(token: token)))
     let (request, body) = try #require(transport.sent)
     #expect(request.method == .post)
@@ -124,7 +124,7 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     {"id":"7c1d2b40-0000-4000-8000-000000000004","teamId":"\(teamID)","role":"viewer"}
     """
     let transport = FixtureTransport(Data(payload.utf8), status: .created)
-    let client = Client.atlas(serverURL: URL(string: "https://atlas.test/api/v1")!, transport: transport)
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
     let response = try await client.createProjectGrant(
         path: .init(org: orgID, project: projectID),
         headers: .init(ifMatch: "\"16\""),
@@ -144,7 +144,7 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
 @Test func issueMoveSendsVersionRetryAndEmptyLabels() async throws {
     let project = "d2c6092c-b7f4-4634-b431-bc8214c4aa1b"
     let transport = FixtureTransport(try fixture("issue"))
-    let client = Client.atlas(serverURL: URL(string: "https://atlas.test/api/v1")!, transport: transport)
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
     let response = try await client.moveIssue(
         path: .init(org: "o", issue: "i"),
         headers: .init(ifMatch: "\"16\"", idempotencyKey: "move-issue-1"),
@@ -167,7 +167,7 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
 
 @Test func workflowFixtureDecodesRecursiveValidator() async throws {
     let transport = FixtureTransport(try fixture("workflow"))
-    let client = Client.atlas(serverURL: URL(string: "https://atlas.test/api/v1")!, transport: transport)
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
     let response = try await client.getWorkflow(path: .init(org: "o", workflow: "flow"))
     let value = try response.ok.body.json
     let validator = try #require(value.draft?.transitions.first?.validator)
@@ -178,7 +178,7 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
 @Test func commentRoundTripPreservesRichBody() async throws {
     let source = try json(fixture("comment"))
     let transport = FixtureTransport(try JSONSerialization.data(withJSONObject: ["items": [source]]))
-    let client = Client.atlas(serverURL: URL(string: "https://atlas.test/api/v1")!, transport: transport)
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
     let response = try await client.listIssueComments(path: .init(org: "o", issue: "i"))
     let value = try #require(try response.ok.body.json.items.first)
     let encoder = JSONEncoder()
@@ -188,7 +188,7 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
 
 @Test func savedViewFixtureDecodesRecursiveQuery() async throws {
     let transport = FixtureTransport(try fixture("saved-view"))
-    let client = Client.atlas(serverURL: URL(string: "https://atlas.test/api/v1")!, transport: transport)
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
     let response = try await client.getSavedView(path: .init(org: "o", view: "v"))
     let value = try response.ok.body.json
     #expect(value.canEdit == false)
@@ -198,7 +198,7 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
 
 @Test func boardColumnsFixtureRoundTrips() async throws {
     let transport = FixtureTransport(try fixture("board-columns"))
-    let client = Client.atlas(serverURL: URL(string: "https://atlas.test/api/v1")!, transport: transport)
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
     let response = try await client.getBoardColumns(path: .init(org: "o", view: "v"))
     let value = try response.ok.body.json
     #expect(value.columns.first?.mappings.first?._default == true)
@@ -211,9 +211,9 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     let issue = try json(fixture("issue")).mutableCopy() as! NSMutableDictionary
     issue["createdAt"] = "2026-12-01T17:14:44.565344Z"
     let transport = FixtureTransport(try JSONSerialization.data(withJSONObject: issue))
-    let client = Client.atlas(serverURL: URL(string: "https://atlas.test/api/v1")!, transport: transport)
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
     let decoded = try await client.getIssue(path: .init(org: "o", issue: "i")).ok.body.json
     #expect(abs(decoded.createdAt.timeIntervalSince1970 - 1_796_145_284.565344) < 0.001)
     #expect(decoded.updatedAt == ISO8601DateFormatter().date(from: "2026-11-29T14:03:07Z"))
-    #expect(try AtlasDateTranscoder().decode(AtlasDateTranscoder().encode(decoded.createdAt)).timeIntervalSince(decoded.createdAt) < 0.001)
+    #expect(try SchotyDateTranscoder().decode(SchotyDateTranscoder().encode(decoded.createdAt)).timeIntervalSince(decoded.createdAt) < 0.001)
 }

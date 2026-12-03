@@ -3,9 +3,9 @@ package httpserver
 import (
 	"context"
 
-	"atlas/internal/access"
-	"atlas/internal/api"
-	"atlas/internal/tenancy"
+	"schoty/internal/access"
+	"schoty/internal/api"
+	"schoty/internal/tenancy"
 )
 
 func memberValue(m tenancy.Member) api.OrgMember {

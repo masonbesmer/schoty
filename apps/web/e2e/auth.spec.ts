@@ -10,7 +10,7 @@ test.describe.configure({ mode: "serial" });
 test("guarded setup, organization switch, and password sign-in", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/setup$/);
-  await page.getByLabel("Setup token").fill(requiredEnv("ATLAS_E2E_SETUP_TOKEN"));
+  await page.getByLabel("Setup token").fill(requiredEnv("SCHOTY_E2E_SETUP_TOKEN"));
   await page.getByLabel("Display name").fill("Workspace Owner");
   await page.getByLabel("Email").fill(ownerEmail);
   await page.getByLabel("Password", { exact: true }).fill(ownerPassword);
@@ -90,12 +90,12 @@ test("native consent issues a product PKCE grant only after approval", async ({ 
   const verifier = randomBytes(32).toString("base64url");
   const state = randomBytes(16).toString("base64url");
   const params = new URLSearchParams({
-    client_id: "atlas-ios", redirect_uri: "atlas://auth/callback", code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+    client_id: "schoty-ios", redirect_uri: "schoty://auth/callback", code_challenge: createHash("sha256").update(verifier).digest("base64url"),
     code_challenge_method: "S256", state,
   });
   await page.goto("/api/v1/auth/authorize?" + params.toString());
   await login(page);
-  await expect(page.getByRole("heading", { name: "Connect Atlas for iOS" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Connect Schoty for iOS" })).toBeVisible();
   await expect(page.getByText(ownerEmail, { exact: false })).toBeVisible();
   const response = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/v1/auth/authorize"));
   await page.getByRole("button", { name: "Allow sign-in" }).click();
@@ -104,17 +104,17 @@ test("native consent issues a product PKCE grant only after approval", async ({ 
   expect(callback.searchParams.get("state") === state).toBe(true);
   const tokens = await (await post(page, "/auth/token", {
     grantType: "authorization_code", code: callback.searchParams.get("code"), codeVerifier: verifier,
-    clientId: "atlas-ios", redirectUri: "atlas://auth/callback",
+    clientId: "schoty-ios", redirectUri: "schoty://auth/callback",
   }, 200)).json() as { accessToken: string };
   const me = await page.request.get("/api/v1/me", { headers: { Authorization: `Bearer ${tokens.accessToken}` } });
   expect(me.status()).toBe(200);
   await post(page, "/auth/token", {
     grantType: "authorization_code", code: callback.searchParams.get("code"), codeVerifier: verifier,
-    clientId: "atlas-ios", redirectUri: "atlas://auth/callback",
+    clientId: "schoty-ios", redirectUri: "schoty://auth/callback",
   }, 400);
 
   await page.goto("/account");
-  const native = page.getByRole("listitem").filter({ hasText: "Atlas for iOS" });
+  const native = page.getByRole("listitem").filter({ hasText: "Schoty for iOS" });
   await native.getByRole("button", { name: "Revoke session" }).click();
   await expect(page.getByRole("status")).toContainText("Session revoked");
   const revoked = await page.request.get("/api/v1/me", { headers: { Authorization: `Bearer ${tokens.accessToken}` } });

@@ -3,7 +3,7 @@ package tenancy
 import (
 	"context"
 
-	"atlas/internal/db/sqlcdb"
+	"schoty/internal/db/sqlcdb"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"

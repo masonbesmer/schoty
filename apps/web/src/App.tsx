@@ -31,9 +31,9 @@ export function App() {
     return () => { window.removeEventListener("pageshow", refreshOnRestore); };
   }, []);
   let view;
-  if (error) view = <AuthFrame title="Atlas unavailable"><Alert>{error}</Alert>
+  if (error) view = <AuthFrame title="Schoty unavailable"><Alert>{error}</Alert>
     <button onClick={() => { setError(""); setRetry(retry + 1); }}>Retry</button></AuthFrame>;
-  else if (!context || redirect) view = <AuthFrame title="Atlas"><p role="status">Connecting…</p></AuthFrame>;
+  else if (!context || redirect) view = <AuthFrame title="Schoty"><p role="status">Connecting…</p></AuthFrame>;
   else {
     const { instance, user, mfaPending } = context;
     switch (path) {
@@ -44,7 +44,7 @@ export function App() {
       case "/authorize": view = user && <Consent user={user} />; break;
       case "/account": view = user && <Account instance={instance} user={user} />; break;
       case "/": view = user && <Workspace user={user} />; break;
-      default: view = <AuthFrame title="Page not found"><a href="/">Back to Atlas</a></AuthFrame>;
+      default: view = <AuthFrame title="Page not found"><a href="/">Back to Schoty</a></AuthFrame>;
     }
   }
   return <><a className="skip" href="#main-content">Skip to content</a>{view}</>;

@@ -1,14 +1,14 @@
 package tenancy
 
 import (
-	"atlas/internal/access"
+	"schoty/internal/access"
 
 	"context"
 	"errors"
 	"strings"
 	"unicode/utf8"
 
-	"atlas/internal/db/sqlcdb"
+	"schoty/internal/db/sqlcdb"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"

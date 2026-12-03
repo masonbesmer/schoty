@@ -102,73 +102,73 @@ func Load(env Getenv) (*Config, error) {
 		return v
 	}
 
-	c := &Config{Listen: get("ATLAS_LISTEN", ":8080")}
+	c := &Config{Listen: get("SCHOTY_LISTEN", ":8080")}
 
-	if raw := get("ATLAS_BASE_URL", ""); raw == "" {
-		bad("ATLAS_BASE_URL", "required (external URL users and the app use, e.g. https://atlas.example.lan)")
+	if raw := get("SCHOTY_BASE_URL", ""); raw == "" {
+		bad("SCHOTY_BASE_URL", "required (external URL users and the app use, e.g. https://schoty.example.lan)")
 	} else if u, err := url.Parse(raw); err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		bad("ATLAS_BASE_URL", "must be an absolute URL without credentials, query or fragment")
+		bad("SCHOTY_BASE_URL", "must be an absolute URL without credentials, query or fragment")
 	} else if u.Scheme != "https" && !(u.Scheme == "http" && isLoopback(u.Hostname())) {
-		bad("ATLAS_BASE_URL", "must be https (plain http only for loopback development)")
+		bad("SCHOTY_BASE_URL", "must be https (plain http only for loopback development)")
 	} else {
 		u.Path = strings.TrimSuffix(u.Path, "/")
 		c.BaseURL = u
 	}
 	if _, _, err := net.SplitHostPort(c.Listen); err != nil {
-		bad("ATLAS_LISTEN", "must be host:port")
+		bad("SCHOTY_LISTEN", "must be host:port")
 	}
 
-	c.TLSCertFile, c.TLSKeyFile = get("ATLAS_TLS_CERT_FILE", ""), get("ATLAS_TLS_KEY_FILE", "")
+	c.TLSCertFile, c.TLSKeyFile = get("SCHOTY_TLS_CERT_FILE", ""), get("SCHOTY_TLS_KEY_FILE", "")
 	if (c.TLSCertFile == "") != (c.TLSKeyFile == "") {
-		bad("ATLAS_TLS_CERT_FILE/ATLAS_TLS_KEY_FILE", "set both or neither")
+		bad("SCHOTY_TLS_CERT_FILE/SCHOTY_TLS_KEY_FILE", "set both or neither")
 	}
 
-	for _, p := range strings.Split(get("ATLAS_TRUSTED_PROXIES", ""), ",") {
+	for _, p := range strings.Split(get("SCHOTY_TRUSTED_PROXIES", ""), ",") {
 		if p = strings.TrimSpace(p); p == "" {
 			continue
 		}
 		prefix, err := netip.ParsePrefix(p)
 		if err != nil {
-			bad("ATLAS_TRUSTED_PROXIES", "invalid CIDR "+strconv.Quote(p))
+			bad("SCHOTY_TRUSTED_PROXIES", "invalid CIDR "+strconv.Quote(p))
 			continue
 		}
 		c.TrustedProxies = append(c.TrustedProxies, prefix)
 	}
 
-	if err := c.LogLevel.UnmarshalText([]byte(get("ATLAS_LOG_LEVEL", "info"))); err != nil {
-		bad("ATLAS_LOG_LEVEL", "debug|info|warn|error")
+	if err := c.LogLevel.UnmarshalText([]byte(get("SCHOTY_LOG_LEVEL", "info"))); err != nil {
+		bad("SCHOTY_LOG_LEVEL", "debug|info|warn|error")
 	}
 
 	c.DB = DB{
-		Host: get("ATLAS_DB_HOST", "db"), Port: get("ATLAS_DB_PORT", "5432"), Name: get("ATLAS_DB_NAME", "atlas"),
-		SSLMode: get("ATLAS_DB_SSLMODE", "disable"), AppUser: get("ATLAS_DB_APP_USER", "atlas_app"),
-		AppPassword: secret("ATLAS_DB_APP_PASSWORD_FILE", true),
-		OwnerUser:   get("ATLAS_DB_OWNER_USER", ""),
+		Host: get("SCHOTY_DB_HOST", "db"), Port: get("SCHOTY_DB_PORT", "5432"), Name: get("SCHOTY_DB_NAME", "schoty"),
+		SSLMode: get("SCHOTY_DB_SSLMODE", "disable"), AppUser: get("SCHOTY_DB_APP_USER", "schoty_app"),
+		AppPassword: secret("SCHOTY_DB_APP_PASSWORD_FILE", true),
+		OwnerUser:   get("SCHOTY_DB_OWNER_USER", ""),
 	}
 	if c.DB.OwnerUser != "" {
-		c.DB.OwnerPassword = secret("ATLAS_DB_OWNER_PASSWORD_FILE", true)
+		c.DB.OwnerPassword = secret("SCHOTY_DB_OWNER_PASSWORD_FILE", true)
 	}
 	switch c.DB.SSLMode {
 	case "disable", "require", "verify-ca", "verify-full":
 	default:
-		bad("ATLAS_DB_SSLMODE", "disable|require|verify-ca|verify-full")
+		bad("SCHOTY_DB_SSLMODE", "disable|require|verify-ca|verify-full")
 	}
 
-	if k := secret("ATLAS_MASTER_KEY_FILE", true); k != "" {
+	if k := secret("SCHOTY_MASTER_KEY_FILE", true); k != "" {
 		key, err := base64.StdEncoding.DecodeString(k)
 		if err != nil || len(key) != 32 {
-			bad("ATLAS_MASTER_KEY_FILE", "must contain 32 random bytes, base64-encoded (deploy/init-secrets.sh generates it)")
+			bad("SCHOTY_MASTER_KEY_FILE", "must contain 32 random bytes, base64-encoded (deploy/init-secrets.sh generates it)")
 		}
 		c.MasterKey = key
 	}
-	c.AttachmentRoot = get("ATLAS_ATTACHMENT_ROOT", "./atlas-data/attachments")
+	c.AttachmentRoot = get("SCHOTY_ATTACHMENT_ROOT", "./schoty-data/attachments")
 	for _, limit := range []struct {
 		name, fallback string
 		max            int64
 		value          *int64
 	}{
-		{"ATLAS_ATTACHMENT_MAX_BYTES", "26214400", 250 << 20, &c.AttachmentMaxBytes},
-		{"ATLAS_ATTACHMENT_QUOTA_BYTES", "2147483648", 1 << 50, &c.AttachmentQuotaBytes},
+		{"SCHOTY_ATTACHMENT_MAX_BYTES", "26214400", 250 << 20, &c.AttachmentMaxBytes},
+		{"SCHOTY_ATTACHMENT_QUOTA_BYTES", "2147483648", 1 << 50, &c.AttachmentQuotaBytes},
 	} {
 		value, err := strconv.ParseInt(get(limit.name, limit.fallback), 10, 64)
 		if err != nil || value < 1 || value > limit.max {
@@ -178,55 +178,55 @@ func Load(env Getenv) (*Config, error) {
 		}
 	}
 	if c.AttachmentQuotaBytes < c.AttachmentMaxBytes {
-		bad("ATLAS_ATTACHMENT_QUOTA_BYTES", "must be at least the per-file limit")
+		bad("SCHOTY_ATTACHMENT_QUOTA_BYTES", "must be at least the per-file limit")
 	}
 
-	c.MetricsToken = secret("ATLAS_METRICS_TOKEN_FILE", false)
-	if iss := get("ATLAS_OIDC_ISSUER", ""); iss != "" {
+	c.MetricsToken = secret("SCHOTY_METRICS_TOKEN_FILE", false)
+	if iss := get("SCHOTY_OIDC_ISSUER", ""); iss != "" {
 		u, err := url.Parse(iss)
 		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
-			bad("ATLAS_OIDC_ISSUER", "must be an https URL")
+			bad("SCHOTY_OIDC_ISSUER", "must be an https URL")
 		}
-		c.OIDC = OIDC{Issuer: iss, ClientID: get("ATLAS_OIDC_CLIENT_ID", ""), ClientSecret: secret("ATLAS_OIDC_CLIENT_SECRET_FILE", true),
-			DisplayName: get("ATLAS_OIDC_DISPLAY_NAME", "Single sign-on")}
+		c.OIDC = OIDC{Issuer: iss, ClientID: get("SCHOTY_OIDC_CLIENT_ID", ""), ClientSecret: secret("SCHOTY_OIDC_CLIENT_SECRET_FILE", true),
+			DisplayName: get("SCHOTY_OIDC_DISPLAY_NAME", "Single sign-on")}
 		if c.OIDC.ClientID == "" {
-			bad("ATLAS_OIDC_CLIENT_ID", "required when ATLAS_OIDC_ISSUER is set")
+			bad("SCHOTY_OIDC_CLIENT_ID", "required when SCHOTY_OIDC_ISSUER is set")
 		}
 	}
-	for _, h := range strings.Split(get("ATLAS_GIT_PRIVATE_HOSTS", ""), ",") {
+	for _, h := range strings.Split(get("SCHOTY_GIT_PRIVATE_HOSTS", ""), ",") {
 		if h = strings.TrimSpace(h); h != "" {
 			c.GitPrivateHosts = append(c.GitPrivateHosts, h)
 		}
 	}
-	c.Backup = Backup{Target: get("ATLAS_BACKUP_TARGET", ""), S3Endpoint: get("ATLAS_BACKUP_S3_ENDPOINT", ""),
-		S3Region: get("ATLAS_BACKUP_S3_REGION", ""), S3AccessKeyID: get("ATLAS_BACKUP_S3_ACCESS_KEY_ID", "")}
-	switch sched := get("ATLAS_BACKUP_SCHEDULE", "daily@02:00"); {
+	c.Backup = Backup{Target: get("SCHOTY_BACKUP_TARGET", ""), S3Endpoint: get("SCHOTY_BACKUP_S3_ENDPOINT", ""),
+		S3Region: get("SCHOTY_BACKUP_S3_REGION", ""), S3AccessKeyID: get("SCHOTY_BACKUP_S3_ACCESS_KEY_ID", "")}
+	switch sched := get("SCHOTY_BACKUP_SCHEDULE", "daily@02:00"); {
 	case sched == "off":
 	case len(sched) == len("daily@00:00") && strings.HasPrefix(sched, "daily@"):
 		h, herr := strconv.Atoi(sched[6:8])
 		m, merr := strconv.Atoi(sched[9:11])
 		if herr != nil || merr != nil || sched[8] != ':' || h > 23 || m > 59 || h < 0 || m < 0 {
-			bad("ATLAS_BACKUP_SCHEDULE", "off or daily@HH:MM (UTC)")
+			bad("SCHOTY_BACKUP_SCHEDULE", "off or daily@HH:MM (UTC)")
 		}
 		c.Backup.Daily, c.Backup.Hour, c.Backup.Minute = c.Backup.Target != "", h, m
 	default:
-		bad("ATLAS_BACKUP_SCHEDULE", "off or daily@HH:MM (UTC)")
+		bad("SCHOTY_BACKUP_SCHEDULE", "off or daily@HH:MM (UTC)")
 	}
 	for _, keep := range []struct {
 		name, fallback string
 		value          *int
-	}{{"ATLAS_BACKUP_KEEP_DAILY", "7", &c.Backup.KeepDaily}, {"ATLAS_BACKUP_KEEP_WEEKLY", "4", &c.Backup.KeepWeekly}} {
+	}{{"SCHOTY_BACKUP_KEEP_DAILY", "7", &c.Backup.KeepDaily}, {"SCHOTY_BACKUP_KEEP_WEEKLY", "4", &c.Backup.KeepWeekly}} {
 		if n, err := strconv.Atoi(get(keep.name, keep.fallback)); err != nil || n < 1 || n > 1000 {
 			bad(keep.name, "must be 1 to 1000")
 		} else {
 			*keep.value = n
 		}
 	}
-	if r := get("ATLAS_BACKUP_AGE_RECIPIENTS", ""); r != "" {
+	if r := get("SCHOTY_BACKUP_AGE_RECIPIENTS", ""); r != "" {
 		for _, key := range strings.Split(r, ",") {
 			recipient, err := age.ParseX25519Recipient(strings.TrimSpace(key))
 			if err != nil {
-				bad("ATLAS_BACKUP_AGE_RECIPIENTS", "comma-separated age public keys (age1...)")
+				bad("SCHOTY_BACKUP_AGE_RECIPIENTS", "comma-separated age public keys (age1...)")
 				break
 			}
 			c.Backup.Recipients = append(c.Backup.Recipients, recipient)
@@ -235,22 +235,22 @@ func Load(env Getenv) (*Config, error) {
 	if strings.HasPrefix(c.Backup.Target, "s3://") {
 		u, err := url.Parse(c.Backup.S3Endpoint)
 		if err != nil || u.Host == "" || u.Path != "" || u.User != nil || (u.Scheme != "https" && !(u.Scheme == "http" && isLoopback(u.Hostname()))) {
-			bad("ATLAS_BACKUP_S3_ENDPOINT", "required for s3:// targets; https URL (http only for loopback)")
+			bad("SCHOTY_BACKUP_S3_ENDPOINT", "required for s3:// targets; https URL (http only for loopback)")
 		}
 		if bucket, _, _ := strings.Cut(strings.TrimPrefix(c.Backup.Target, "s3://"), "/"); bucket == "" {
-			bad("ATLAS_BACKUP_TARGET", "s3://bucket[/prefix]")
+			bad("SCHOTY_BACKUP_TARGET", "s3://bucket[/prefix]")
 		}
 		if c.Backup.S3AccessKeyID == "" {
-			bad("ATLAS_BACKUP_S3_ACCESS_KEY_ID", "required for s3:// targets")
+			bad("SCHOTY_BACKUP_S3_ACCESS_KEY_ID", "required for s3:// targets")
 		}
-		c.Backup.S3Secret = secret("ATLAS_BACKUP_S3_SECRET_KEY_FILE", true)
+		c.Backup.S3Secret = secret("SCHOTY_BACKUP_S3_SECRET_KEY_FILE", true)
 	}
 	if c.Backup.Daily && c.DB.OwnerUser == "" {
-		bad("ATLAS_BACKUP_TARGET", "scheduled backups need ATLAS_DB_OWNER_USER (a role that bypasses row-level security); set ATLAS_BACKUP_SCHEDULE=off to disable")
+		bad("SCHOTY_BACKUP_TARGET", "scheduled backups need SCHOTY_DB_OWNER_USER (a role that bypasses row-level security); set SCHOTY_BACKUP_SCHEDULE=off to disable")
 	}
 
 	if c.MetricsToken != "" && len(c.MetricsToken) < 24 {
-		bad("ATLAS_METRICS_TOKEN_FILE", "token must be at least 24 characters")
+		bad("SCHOTY_METRICS_TOKEN_FILE", "token must be at least 24 characters")
 	}
 
 	if len(errs) > 0 {
@@ -267,7 +267,7 @@ func isLoopback(host string) bool {
 	return err == nil && ip.IsLoopback()
 }
 
-// Redacted returns a display-safe view for `atlas config check` and logs.
+// Redacted returns a display-safe view for `schoty config check` and logs.
 func (c *Config) Redacted() map[string]string {
 	set := func(s string) string {
 		if s == "" {

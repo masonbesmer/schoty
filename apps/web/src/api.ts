@@ -1,6 +1,6 @@
-import { createAtlasClient, type Problem } from "@atlas/sdk";
+import { createSchotyClient, type Problem } from "@schoty/sdk";
 
-export const api = createAtlasClient({ cache: "no-store" });
+export const api = createSchotyClient({ cache: "no-store" });
 
 export class APIError extends Error {
   readonly code: string | undefined;

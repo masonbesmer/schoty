@@ -5,8 +5,8 @@ import { login, requiredEnv } from "./helpers.ts";
 
 // Opt-in (make test-e2e-github): real GitHub, fine-grained read-only token for the
 // fixture repository, whose pull request #1 has a successful commit status.
-const tokenFile = requiredEnv("ATLAS_E2E_GITHUB_TOKEN_FILE");
-const repo = requiredEnv("ATLAS_E2E_GITHUB_REPO");
+const tokenFile = requiredEnv("SCHOTY_E2E_GITHUB_TOKEN_FILE");
+const repo = requiredEnv("SCHOTY_E2E_GITHUB_REPO");
 
 test("admin connects GitHub and an issue shows and refreshes a linked pull request", async ({ page }) => {
   test.setTimeout(120_000);

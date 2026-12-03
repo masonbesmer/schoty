@@ -78,36 +78,36 @@ BEGIN
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format($p$CREATE POLICY tenant_isolation ON %I
-      USING (org_id = NULLIF(current_setting('atlas.org_id', true), '')::uuid)
-      WITH CHECK (org_id = NULLIF(current_setting('atlas.org_id', true), '')::uuid)$p$, t);
-    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO atlas_app', t);
+      USING (org_id = NULLIF(current_setting('schoty.org_id', true), '')::uuid)
+      WITH CHECK (org_id = NULLIF(current_setting('schoty.org_id', true), '')::uuid)$p$, t);
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO schoty_app', t);
   END LOOP;
 END $$;
 -- +goose StatementEnd
 
 -- Pre-scope discovery permits only a principal's own memberships, for SELECT only.
 -- An organization scope, when present, always takes precedence.
-CREATE POLICY own_memberships ON org_memberships FOR SELECT TO atlas_app USING (
-  NULLIF(current_setting('atlas.org_id', true), '') IS NULL
-  AND user_id = NULLIF(current_setting('atlas.user_id', true), '')::uuid
+CREATE POLICY own_memberships ON org_memberships FOR SELECT TO schoty_app USING (
+  NULLIF(current_setting('schoty.org_id', true), '') IS NULL
+  AND user_id = NULLIF(current_setting('schoty.user_id', true), '')::uuid
 );
-CREATE POLICY member_discovery ON organizations FOR SELECT TO atlas_app USING (
-  NULLIF(current_setting('atlas.org_id', true), '') IS NULL
+CREATE POLICY member_discovery ON organizations FOR SELECT TO schoty_app USING (
+  NULLIF(current_setting('schoty.org_id', true), '') IS NULL
   AND EXISTS (SELECT FROM org_memberships m WHERE m.org_id = organizations.id)
 );
-GRANT INSERT (id, slug, name), UPDATE (name, version) ON organizations TO atlas_app;
+GRANT INSERT (id, slug, name), UPDATE (name, version) ON organizations TO schoty_app;
 
 ALTER TABLE audit_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE audit_events FORCE ROW LEVEL SECURITY;
-CREATE POLICY audit_scope ON audit_events TO atlas_app
-  USING (org_id IS NOT DISTINCT FROM NULLIF(current_setting('atlas.org_id', true), '')::uuid)
-  WITH CHECK (org_id IS NOT DISTINCT FROM NULLIF(current_setting('atlas.org_id', true), '')::uuid);
+CREATE POLICY audit_scope ON audit_events TO schoty_app
+  USING (org_id IS NOT DISTINCT FROM NULLIF(current_setting('schoty.org_id', true), '')::uuid)
+  WITH CHECK (org_id IS NOT DISTINCT FROM NULLIF(current_setting('schoty.org_id', true), '')::uuid);
 
 -- +goose Down
 DROP POLICY audit_scope ON audit_events;
 ALTER TABLE audit_events NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE audit_events DISABLE ROW LEVEL SECURITY;
-REVOKE INSERT (id, slug, name), UPDATE (name, version) ON organizations FROM atlas_app;
+REVOKE INSERT (id, slug, name), UPDATE (name, version) ON organizations FROM schoty_app;
 DROP POLICY member_discovery ON organizations;
 DROP TABLE project_grants, team_memberships, org_memberships;
 DROP INDEX projects_owning_team_idx;

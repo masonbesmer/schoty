@@ -1,6 +1,6 @@
 # Agent handoff — P4-4 native real-time stream (2026-12-01)
 
-You are picking up the Atlas build as lead implementation agent. This file tells you where things stand, how to verify it, how the code is organised, and exactly what to do next. It does not replace the spec: `AGENTS.md` and `docs/00`–`12` are authoritative, `docs/STATUS.md` is the evidence ledger, `docs/adr/` records every decision taken so far.
+You are picking up the Schoty build as lead implementation agent. This file tells you where things stand, how to verify it, how the code is organised, and exactly what to do next. It does not replace the spec: `AGENTS.md` and `docs/00`–`12` are authoritative, `docs/STATUS.md` is the evidence ledger, `docs/adr/` records every decision taken so far.
 
 ## 1. Read first (in this order, ~20 min)
 1. `AGENTS.md` — operating rules (no fabricated results, no push/sign/publish without operator authorization, ADR for security/schema/contract changes).
@@ -11,7 +11,7 @@ You are picking up the Atlas build as lead implementation agent. This file tells
 6. For Phase 4, read `docs/07-ios.md`, ADRs 0003, 0005, 0007, 0013, and 0023, and acceptance M14 and M15.
 
 ## 2. Where things stand
-- `main` holds all completed work through P4-4. Each task gets its own branch from `main` (for example `p3-4-realtime`) and is merged back into `main` locally when its gates pass. The private GitHub repository is `masonbesmer/atlas`.
+- `main` holds all completed work through P4-4. Each task gets its own branch from `main` (for example `p3-4-realtime`) and is merged back into `main` locally when its gates pass. The private GitHub repository is `masonbesmer/schoty`.
 - Phases done: Phase 0 proofs (with blockers below), **Phase 1** infrastructure and identity, **Phase 2** issue domain, and **Phase 3** web MVP (G3 passed locally).
 - G0 is blocked on a real OIDC provider and live GitHub integration evidence. G1 passed with product password and passkey sign-in on the physical Duo over trusted LAN HTTPS. G2 passed the local PostgreSQL issue and authorization tests. See `docs/STATUS.md` and `docs/evidence/g1/README.md`.
 
@@ -34,7 +34,7 @@ You are picking up the Atlas build as lead implementation agent. This file tells
 | Web UX and accessibility | Themes, resizable panes, mobile menu, command palette, axe WCAG AA checks, keyboard and 200% text tests | ADR 0024, STATUS P3-5 |
 | Real-time events and presence | WebSocket `/api/v1/events`, sealed resume cursors, access-change resync, revocation, issue presence, web and iOS stream clients | ADRs 0023 and 0028, STATUS P3-4/P4-4 |
 | Board columns, ranks, and moves | Status columns per view, multi-project mappings with defaults, per-column ranks, atomic transition and rank moves, publication remapping | ADR 0020, STATUS P3-1 |
-| Backup and restore | Daily River job and `atlas admin backup create/list/verify/restore`, local or S3 target, optional age encryption, retention, offline clean-installation restore | ADR 0029, STATUS P5-3, `make test-restore` |
+| Backup and restore | Daily River job and `schoty admin backup create/list/verify/restore`, local or S3 target, optional age encryption, retention, offline clean-installation restore | ADR 0029, STATUS P5-3, `make test-restore` |
 
 ## 3. Verify the checkpoint (run before changing anything)
 Prereqs are in `docs/STATUS.md` P0-1 (Go 1.27.4, Node 26 + pnpm 11.10.0, Docker Desktop running, Xcode 27.2, XcodeGen). Start Docker Desktop first if `docker info` fails.
@@ -43,7 +43,7 @@ Prereqs are in `docs/STATUS.md` P0-1 (Go 1.27.4, Node 26 + pnpm 11.10.0, Docker 
 make bootstrap                 # pnpm install --frozen-lockfile, go mod download
 make check-generated           # regenerates Go/sqlc/TS/Swift/editor bundle; must leave no diff
 make lint test-unit test-contract
-make test-integration          # real PostgreSQL 18 in disposable compose project "atlas-test"
+make test-integration          # real PostgreSQL 18 in disposable compose project "schoty-test"
 make compose-smoke             # fresh install of the 2 services, ~2–4 min
 make test-ios                  # optional, macOS: regen-diff + device/sim build + tests on "iPhone Duo" simulator
 ```
@@ -53,13 +53,13 @@ See the STATUS G1 review for the latest results. `make test-e2e` runs browser au
 ```
 packages/api-contract/openapi.yaml   ← single source of truth for the HTTP API
 apps/server/
-  cmd/server/main.go                 atlas serve|migrate|config check|healthcheck|admin setup-token
+  cmd/server/main.go                 schoty serve|migrate|config check|healthcheck|admin setup-token
   internal/api/api.gen.go            GENERATED (oapi-codegen strict chi server)
   internal/config/                   env config; secrets only via *_FILE
   internal/db/migrations/            goose SQL, embedded (deviation from docs/01 layout, ADR 0004)
   internal/db/queries/*.sql          sqlc input → internal/db/sqlcdb (GENERATED)
   internal/db/db.go                  Migrate, Connect, InOrgTx (RLS scope), SetAppRolePassword
-  internal/db/dbtest/                per-test fresh DB (needs ATLAS_TEST_DATABASE_URL; make target sets it)
+  internal/db/dbtest/                per-test fresh DB (needs SCHOTY_TEST_DATABASE_URL; make target sets it)
   internal/httpserver/               router, middleware (request id, log, recover, CSRF/Origin, auth), handlers
   internal/identity/                 all account/session/MFA/passkey/native/OIDC logic + audit
   internal/access/                   pure organization and project permission decisions
@@ -74,7 +74,7 @@ apps/server/
   internal/git/github/               webhook verify + normalize (fixtures only so far)
   internal/web/                      embeds apps/web build output (dist is git-ignored except .gitkeep)
 apps/web/                            React auth, account security, and organization/project shell
-apps/ios/                            project.yml → committed Atlas.xcodeproj; Sources/{App,Accounts,Issues,Layout,Editor,Health}
+apps/ios/                            project.yml → committed Schoty.xcodeproj; Sources/{App,Accounts,Issues,Layout,Editor,Health}
 packages/sdk-typescript|sdk-swift    GENERATED clients (+ hand-written Middleware.swift / index.ts wrappers)
 packages/editor/                     shared Tiptap schema, bridge, mobile bundle → apps/ios/Resources/Editor
 deploy/                              Dockerfile, compose.test.yaml, init-secrets.sh, compose-smoke.sh
@@ -82,7 +82,7 @@ deploy/                              Dockerfile, compose.test.yaml, init-secrets
 
 ## 5. How to add a feature here (conventions that tests and reviews rely on)
 1. **Contract first**: edit `openapi.yaml` (follow ADR 0002: nullable PATCH fields use wrapper objects; header values with quotes need the Swift middleware), then `make generate`. Never hand-edit generated files.
-2. **Schema**: add a *new* migration `0000N_name.sql` (goose `-- +goose Up/Down`). **Never edit a committed migration** (00003 exists because of this rule). Tenant tables: `org_id` + composite `(org_id, id)` FKs + `ENABLE/FORCE ROW LEVEL SECURITY` + `tenant_isolation` policy + grants to `atlas_app` — copy the DO-block pattern from 00001.
+2. **Schema**: add a *new* migration `0000N_name.sql` (goose `-- +goose Up/Down`). **Never edit a committed migration** (00003 exists because of this rule). Tenant tables: `org_id` + composite `(org_id, id)` FKs + `ENABLE/FORCE ROW LEVEL SECURITY` + `tenant_isolation` policy + grants to `schoty_app` — copy the DO-block pattern from 00001.
 3. **Queries**: write SQL in `internal/db/queries/*.sql`, run `go tool sqlc generate` (or `make generate-sqlc`). Tenant reads/writes go through `db.InOrgTx(ctx, pool, orgID, fn)`; never query tenant tables outside it.
 4. **Service**: domain logic in a service package with explicit transactions (`s.tx`), audit in the same transaction, safe sentinel errors (`ErrNotFound`, `ErrForbidden`, ...).
 5. **Handler**: implement the generated strict method in `internal/httpserver`; use `h.signedIn(ctx)` (refuses MFA-pending), map errors to problem+json via a `*Problem` helper (`identityProblem`, `mfaProblem`, `passkeyProblem` show the pattern). Return 404 for inaccessible objects, 403 only for known-scope denials (docs/03).
@@ -144,7 +144,7 @@ Open web gaps (track them, do not drop): manual screen-reader pass (VoiceOver/NV
 `AccountScreenModel.session` is the open `APISession` for the active account. Feature models must take it from there and call the generated client through `session.run { … }`. Never build another client or hold a session past a switch. Closing a session makes late responses throw `CancellationError`. `make test-ios-product` starts two disposable instances. See [ADR 0025](adr/0025-native-api-sessions.md).
 
 ### P4-2 checkpoint
-`AtlasRoot` shows `WorkspaceView` (projects, boards, search → list/board/search → issue detail) keyed by session and organization. `WorkspaceStore` holds `IssueAPI` and the type cache; call `changed()` after a mutation to reload screens. The description is read-only plain text until the P4-3 editor. `IssueWorkflowUITests` is the real-API E2E; the Debug-only `ATLAS_UITEST_*` launch hook signs it in. See [ADR 0026](adr/0026-native-issue-screens.md).
+`SchotyRoot` shows `WorkspaceView` (projects, boards, search → list/board/search → issue detail) keyed by session and organization. `WorkspaceStore` holds `IssueAPI` and the type cache; call `changed()` after a mutation to reload screens. The description is read-only plain text until the P4-3 editor. `IssueWorkflowUITests` is the real-API E2E; the Debug-only `SCHOTY_UITEST_*` launch hook signs it in. See [ADR 0026](adr/0026-native-issue-screens.md).
 
 ### P4-3 checkpoint
 `IssueDetailView` owns two `EditorController`s per opened issue (description, comment composer), created in `load()`. The description edit lives in `IssueDraft.description` and saves with the issue. `EditorToolbar` sits above the keyboard for the focused editor (bridge `focus` event). `CommentsSection` and `AttachmentsSection` use `CollaborationAPI.swift`. Attachment images are served by `AttachmentSchemeHandler` through the session. `CollaborationUITests` plus `packages/editor/test/roundtrip.test.ts` (run by `make test-ios-product`) prove the web↔iOS round trip. See [ADR 0027](adr/0027-native-editor-comments-attachments.md).
@@ -158,7 +158,7 @@ Continue with P4-5 (Duo layouts, rotation, partial fold, physical device check; 
 `internal/backup` writes one tar.gz (optionally age-encrypted) stream: COPY text per table in foreign-key order, attachment objects, and a trailing checksummed manifest. `Create` reads a repeatable-read snapshot while holding `db.BackupBarrier`. Any code that deletes an object a committed row may reference must first call `db.TryHoldBackupBarrier` in its transaction (the attachment cleanup job does). New tables are picked up automatically. A new FK cycle between tables makes backup fail, so keep FKs acyclic or extend the ordering. Migration seed rows are fine (restore truncates them first), and user triggers are off during the load because their effects are already in the archived rows. River queue hooks now take `*river.Config` so packages can add periodic jobs. When P5-1 adds GitHub polling, restore must leave it paused until the operator confirms (ADR 0029). P5-4 adds the admin UI, status, and metrics on top of `backup.Job`.
 
 ### P5-4 checkpoint
-Backups are run by `backup.Scheduler.Tick` (River periodic `atlas_backup_tick`, every minute): it closes stale `running` rows (heartbeat older than 3 minutes), claims a queued manual run or the due daily slot, and records the result in `backup_runs`. Schedule and retention live in `instance_settings.backup_*` once an admin saves them; NULL means the `ATLAS_BACKUP_*` defaults. `backup.Admin` (nil `Job` = unavailable, with `Reason`) serves `/admin/backups*` for instance admins. Restore marks restored active runs `interrupted`, only when the archive has the table. Org export is `tenancy.BeginExport` (NDJSON, explicit table allowlist in `exportTables`; add new org tables there deliberately). `/metrics` gains a scrape-time `opsCollector`; keep its labels to fixed kinds/states. `make test-upgrade` builds the commit before the newest migration and checks in-place upgrade, downgrade refusal, and old-archive restore; `make test-perf` runs the M20 fixture under 2 vCPU/1 GB. See ADRs 0030 and 0031.
+Backups are run by `backup.Scheduler.Tick` (River periodic `schoty_backup_tick`, every minute): it closes stale `running` rows (heartbeat older than 3 minutes), claims a queued manual run or the due daily slot, and records the result in `backup_runs`. Schedule and retention live in `instance_settings.backup_*` once an admin saves them; NULL means the `SCHOTY_BACKUP_*` defaults. `backup.Admin` (nil `Job` = unavailable, with `Reason`) serves `/admin/backups*` for instance admins. Restore marks restored active runs `interrupted`, only when the archive has the table. Org export is `tenancy.BeginExport` (NDJSON, explicit table allowlist in `exportTables`; add new org tables there deliberately). `/metrics` gains a scrape-time `opsCollector`; keep its labels to fixed kinds/states. `make test-upgrade` builds the commit before the newest migration and checks in-place upgrade, downgrade refusal, and old-archive restore; `make test-perf` runs the M20 fixture under 2 vCPU/1 GB. See ADRs 0030 and 0031.
 
 ### P5-1 checkpoint
 GitHub lives in `internal/git/github` (REST client with the SSRF-guarded `HTTPClient`, PAT and App token sources, webhook verify/normalize) and `internal/tenancy/git.go`/`git_sync.go` (connections, repositories, mappings, links, webhook processing, poller). `tenancy.Service.EnableGit` turns it on; serve enables it whenever a master key is configured. Links are written only through `applyLink`/`upsertLink` (freshness rule, key resolution limited to mapped projects). The webhook route is a plain chi route registered next to `/api/v1/events` and is matched by `isGitWebhook` for the CSRF exemption. P5-2 builds the web/iOS screens on these endpoints and on `issue.git_links_changed` events. See ADR 0032.
@@ -169,30 +169,30 @@ Web: `apps/web/src/admin/GitHub.tsx` (Settings › GitHub) and `apps/web/src/Git
 ## 7. Open blockers and operator decisions
 | Item | Blocks | What is needed |
 |---|---|---|
-| ~~Registered GitHub App; public HTTPS endpoint for real webhooks~~ Done 2026-12-02 | M13 passes; App credentials in `~/.atlas-dev-github-app/` (0600), `make test-github-app-live` | Fixture repo `masonbesmer/atlas-github-fixture` (private, PR #1 "START-1 …", `fixture-ci` success status) and a fine-grained read-only token for it only in `~/.atlas-dev-github-token` (0600, expires 2027-01-01) exist; `make test-github-live` uses them |
+| ~~Registered GitHub App; public HTTPS endpoint for real webhooks~~ Done 2026-12-02 | M13 passes; App credentials in `~/.schoty-dev-github-app/` (0600), `make test-github-app-live` | Fixture repo `masonbesmer/schoty-github-fixture` (private, PR #1 "START-1 …", `fixture-ci` success status) and a fine-grained read-only token for it only in `~/.schoty-dev-github-token` (0600, expires 2027-01-01) exist; `make test-github-live` uses them |
 | GitHub Actions never runs on the private repo | CI evidence, AMD64 evidence (M17) | Operator checks Actions settings/billing on github.com |
 | iOS 26 simulator runtime not installed | M14 "iOS 26 fallback" (compile-only today) | Operator installs runtime in Xcode › Settings › Components |
 | AMD64 image never run on AMD64 hardware | M17 | AMD64 host or CI run |
 | No remote / CI never executed | CI evidence | Operator authorizes a remote and push |
-| Name/brand "Atlas", Go module path `atlas`, bundle prefix `dev.atlas.local` | Public release | Operator decision before any publication |
+| Name/brand "Schoty", Go module path `schoty`, bundle prefix `dev.schoty.local` | Public release | Operator decision before any publication |
 
 Operator has already authorized (this session only — re-confirm before reuse in a new context): signing/installing dev builds on their connected iPhone Duo; trusting a mkcert dev CA **on the Duo only** (Mac keychain untouched); using the Mac's Bonjour name for the LAN TLS proof.
 
 ## 8. Environment notes (non-secret)
 - Device signing uses the git-ignored `apps/ios/Config/Signing.local.xcconfig` (already present locally). Device id: discover with `xcrun devicectl list devices` filtering `iPhone19,4`; never write ids into the repo.
-- Dev TLS material lives outside the repo in `~/.atlas-dev-tls/` (CA and keys, 0600). To serve LAN HTTPS: set `ATLAS_TLS_CERT_FILE/KEY_FILE` to `server.pem/server-key.pem` there and `ATLAS_BASE_URL=https://<mac-bonjour-name>.local:8443` (lower-case host = passkey RP ID). The cert expires 2029-03-01.
-- Opt-in device tests: `TEST_RUNNER_ATLAS_MANUAL_POSTURE=1` (operator folds the phone) and `TEST_RUNNER_ATLAS_LAN_URL=… TEST_RUNNER_ATLAS_LAN_EXPECT=ok|untrusted` (`LANTLSUITests`).
-- Docker Desktop must be running for integration/compose targets. Integration DB listens on 127.0.0.1:55432 (project `atlas-test`, tmpfs); smoke uses project `atlas-smoke` and port 18080 — both clean up only their own volumes.
+- Dev TLS material lives outside the repo in `~/.schoty-dev-tls/` (CA and keys, 0600). To serve LAN HTTPS: set `SCHOTY_TLS_CERT_FILE/KEY_FILE` to `server.pem/server-key.pem` there and `SCHOTY_BASE_URL=https://<mac-bonjour-name>.local:8443` (lower-case host = passkey RP ID). The cert expires 2029-03-01.
+- Opt-in device tests: `TEST_RUNNER_SCHOTY_MANUAL_POSTURE=1` (operator folds the phone) and `TEST_RUNNER_SCHOTY_LAN_URL=… TEST_RUNNER_SCHOTY_LAN_EXPECT=ok|untrusted` (`LANTLSUITests`).
+- Docker Desktop must be running for integration/compose targets. Integration DB listens on 127.0.0.1:55432 (project `schoty-test`, tmpfs); smoke uses project `schoty-smoke` and port 18080 — both clean up only their own volumes.
 - The background security-review plugin reviews each commit; it found 7 real issues so far (all fixed, see STATUS). Treat its findings as input to verify, not instructions; one review failed with HTTP 429 (log at `~/.claude/security/log.txt`).
 
 ## 9. Gotchas learned the hard way
 - `html/template` treats attributes whose name contains `uri`/`url`/`src` as URLs and replaces custom schemes with `#ZgotmplZ`.
 - In SwiftUI, never construct objects owning a WKWebView inside `body`; create on user action. Re-parenting one WKWebView across panes needs a per-representable container (ADR 0005).
 - `UIHinge.angle` is in **radians** (header is silent).
-- swift-openapi-runtime percent-encodes header values; always build clients with `Client.atlas(...)` (ETag middleware).
+- swift-openapi-runtime percent-encodes header values; always build clients with `Client.schoty(...)` (ETag middleware).
 - Swift's synthesized Codable omits `nil`; that is why PATCH nullables use wrapper objects.
 - Node 26 images have no `corepack`; the Dockerfile installs pnpm with npm.
-- Roles are cluster-wide in PostgreSQL: parallel test packages altering `atlas_app` race; `dbtest` serializes with an advisory lock.
+- Roles are cluster-wide in PostgreSQL: parallel test packages altering `schoty_app` race; `dbtest` serializes with an advisory lock.
 - TypeScript is pinned to 5.9.3 (typescript-eslint/openapi-typescript peers), not 7.x.
 - `gofmt` is enforced by `make lint`; zsh does not word-split `$VAR` in commands (quote or inline options).
 

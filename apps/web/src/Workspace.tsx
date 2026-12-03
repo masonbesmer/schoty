@@ -1,4 +1,4 @@
-import type { components } from "@atlas/sdk";
+import type { components } from "@schoty/sdk";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import type { Me } from "./Auth.tsx";
@@ -98,7 +98,7 @@ type Layout = {
 function WorkspaceContents({ user, org, layout }: { user: Me; org: Org; layout: Layout }) {
   // A query, so access changes reported by the event stream refetch the project list.
   const projects = useQuery({
-    queryKey: ["atlas", user.id, org.id, "projects"],
+    queryKey: ["schoty", user.id, org.id, "projects"],
     queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/projects", {
       params: { path: { org: org.id }, query: cursor ? { cursor } : {} }, signal,
     }))),
@@ -162,7 +162,7 @@ export function Workspace({ user }: { user: Me }) {
     <header className="toolbar">
       {org && <button className="quiet menu-toggle" aria-expanded={navOpen} aria-controls="workspace-nav"
         onClick={() => { setNavOpenAt(navOpen ? undefined : here); }}>Menu</button>}
-      <a className="brand" href="/"><span className="mark" aria-hidden="true">A</span>Atlas</a>
+      <a className="brand" href="/"><span className="mark" aria-hidden="true">A</span>Schoty</a>
       {orgs && orgs.length > 0 && <label className="switcher"><span>Organization</span>
         <select value={org?.id ?? ""} onChange={(event) => { navigate({ org: event.target.value }); }}>
           {!org && <option value="" disabled>Choose an organization</option>}

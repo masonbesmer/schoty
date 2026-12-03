@@ -5,8 +5,8 @@ import (
 	"errors"
 	"net/url"
 
-	"atlas/internal/api"
-	"atlas/internal/identity"
+	"schoty/internal/api"
+	"schoty/internal/identity"
 )
 
 func loginError(code string) *string {

@@ -1,4 +1,4 @@
-import AtlasAPI
+import SchotyAPI
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
@@ -34,7 +34,7 @@ struct ProductAPI: AccountAPI {
         transport = URLSessionTransport(configuration: .init(session: session))
     }
 
-    private func client(_ server: URL) -> Client { Client.atlas(serverURL: server, transport: transport) }
+    private func client(_ server: URL) -> Client { Client.schoty(serverURL: server, transport: transport) }
 
     func instance(at server: URL) async throws -> String {
         let instance = try await client(server).getInstance().ok.body.json
@@ -44,7 +44,7 @@ struct ProductAPI: AccountAPI {
 
     func exchange(server: URL, code: String, verifier: String) async throws -> ProductTokens {
         try await tokens(server, .init(grantType: .authorizationCode, code: code, codeVerifier: verifier,
-                                       clientId: "atlas-ios", redirectUri: "atlas://auth/callback", deviceName: "Atlas for iOS"))
+                                       clientId: "schoty-ios", redirectUri: "schoty://auth/callback", deviceName: "Schoty for iOS"))
     }
 
     func refresh(server: URL, token: String) async throws -> ProductTokens {

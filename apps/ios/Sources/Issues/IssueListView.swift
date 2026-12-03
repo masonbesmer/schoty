@@ -1,4 +1,4 @@
-import AtlasAPI
+import SchotyAPI
 import SwiftUI
 
 enum IssueOrder: String, CaseIterable, Identifiable {

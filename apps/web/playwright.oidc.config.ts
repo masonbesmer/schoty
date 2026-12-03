@@ -10,9 +10,9 @@ export default defineConfig({
   timeout: 90_000,
   reporter: "list",
   use: {
-    baseURL: process.env.ATLAS_E2E_URL,
+    baseURL: process.env.SCHOTY_E2E_URL,
     trace: "off",
     screenshot: "only-on-failure",
-    launchOptions: { args: [`--ignore-certificate-errors-spki-list=${process.env.ATLAS_OIDC_SPKI ?? ""}`] },
+    launchOptions: { args: [`--ignore-certificate-errors-spki-list=${process.env.SCHOTY_OIDC_SPKI ?? ""}`] },
   },
 });

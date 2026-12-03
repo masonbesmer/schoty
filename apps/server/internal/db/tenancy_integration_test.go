@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"atlas/internal/db"
-	"atlas/internal/db/dbtest"
-	"atlas/internal/identity"
+	"schoty/internal/db"
+	"schoty/internal/db/dbtest"
+	"schoty/internal/identity"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -467,7 +467,7 @@ func TestSearchMigrationBackfillsAuthoredTextAndPreservesLegacyViews(t *testing.
 	// Probe index eligibility separately from runtime RLS. PostgreSQL may leave
 	// non-leakproof search predicates as filters when security quals apply.
 	plan, err := d.Owner.Query(ctx, `EXPLAIN SELECT id FROM issues WHERE org_id=$1 AND project_id=$2 AND deleted_at IS NULL AND (
-		atlas_issue_search(title,search_text) @@ websearch_to_tsquery('simple','Authored')
+		schoty_issue_search(title,search_text) @@ websearch_to_tsquery('simple','Authored')
 		OR lower(title) % 'exsting' OR lower(title) LIKE '%isting%' ESCAPE '!')`, f.orgA, f.projA)
 	if err != nil {
 		t.Fatal(err)

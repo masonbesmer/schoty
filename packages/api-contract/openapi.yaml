@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Atlas API
+  title: Schoty API
   version: 0.0.1
   license:
     name: Apache-2.0
@@ -54,7 +54,7 @@ paths:
       operationId: completeSetup
       tags: [setup]
       security: []
-      description: Creates the first instance administrator, organization, team, and private project with a one-time token from `atlas admin setup-token`.
+      description: Creates the first instance administrator, organization, team, and private project with a one-time token from `schoty admin setup-token`.
       requestBody:
         required: true
         content:
@@ -610,7 +610,7 @@ paths:
       tags: [organizations]
       description: >-
         Streams the organization dataset as newline-delimited JSON for an organization owner or admin with recent
-        authentication. Line 1 is a header (`kind: header`, `format: atlas-org-export`, `version`, `schemaVersion`,
+        authentication. Line 1 is a header (`kind: header`, `format: schoty-org-export`, `version`, `schemaVersion`,
         `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts.
         A stream without the footer is incomplete. Attachments are a manifest; credentials are never included.
       responses:
@@ -826,7 +826,7 @@ paths:
     delete:
       operationId: deleteIssueGitLink
       tags: [git]
-      description: Removes the link in Atlas only; the pull request or commit is not changed. An issue key still present on GitHub links it again on the next update.
+      description: Removes the link in Schoty only; the pull request or commit is not changed. An issue key still present on GitHub links it again on the next update.
       responses:
         "204": { description: Removed. }
         default: { $ref: "#/components/responses/Problem" }
@@ -2387,8 +2387,8 @@ components:
     sessionCookie:
       type: apiKey
       in: cookie
-      name: atlas_session
-      description: Browser session (named `__Host-atlas_session` when served over HTTPS).
+      name: schoty_session
+      description: Browser session (named `__Host-schoty_session` when served over HTTPS).
     bearer:
       type: http
       scheme: bearer
@@ -3017,7 +3017,7 @@ components:
         ciStatus: { type: string, enum: [success, failure, pending] }
         source: { type: string, enum: [explicit, key] }
         remoteUpdatedAt: { type: string, format: date-time }
-        refreshedAt: { type: string, format: date-time, description: When Atlas last read this from GitHub. }
+        refreshedAt: { type: string, format: date-time, description: When Schoty last read this from GitHub. }
     GitLinkList:
       type: object
       required: [items]

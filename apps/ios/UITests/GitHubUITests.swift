@@ -9,8 +9,8 @@ final class GitHubUITests: XCTestCase {
     override func setUp() async throws {
         continueAfterFailure = false
         let env = ProcessInfo.processInfo.environment
-        let address = env["ATLAS_PRODUCT_URL"] ?? "unconfigured"
-        try XCTSkipIf(address == "unconfigured" || env["ATLAS_GITHUB_TOKEN_FILE"] == nil || env["ATLAS_GITHUB_REPO"] == nil,
+        let address = env["SCHOTY_PRODUCT_URL"] ?? "unconfigured"
+        try XCTSkipIf(address == "unconfigured" || env["SCHOTY_GITHUB_TOKEN_FILE"] == nil || env["SCHOTY_GITHUB_REPO"] == nil,
                       "Run make test-ios-github with a fixture token.")
         server = try await Server(address)
     }
@@ -21,9 +21,9 @@ final class GitHubUITests: XCTestCase {
     func testIssueShowsAndRefreshesLinkedPullRequest() async throws {
         let server = try XCTUnwrap(self.server)
         let env = ProcessInfo.processInfo.environment
-        let token = try String(contentsOfFile: try XCTUnwrap(env["ATLAS_GITHUB_TOKEN_FILE"]), encoding: .utf8)
+        let token = try String(contentsOfFile: try XCTUnwrap(env["SCHOTY_GITHUB_TOKEN_FILE"]), encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let repoName = try XCTUnwrap(env["ATLAS_GITHUB_REPO"])
+        let repoName = try XCTUnwrap(env["SCHOTY_GITHUB_REPO"])
         let org = try await server.organization()
         let project = try await server.project(org, key: "START")
 
@@ -50,8 +50,8 @@ final class GitHubUITests: XCTestCase {
         let (code, verifier) = try await server.authorizationCode()
         let app = XCUIApplication()
         app.launchEnvironment = [
-            "ATLAS_UITEST_SERVER": server.address, "ATLAS_UITEST_CODE": code, "ATLAS_UITEST_VERIFIER": verifier,
-            "ATLAS_UITEST_KEYCHAIN": "atlas.uitest.\(UUID())",
+            "SCHOTY_UITEST_SERVER": server.address, "SCHOTY_UITEST_CODE": code, "SCHOTY_UITEST_VERIFIER": verifier,
+            "SCHOTY_UITEST_KEYCHAIN": "schoty.uitest.\(UUID())",
         ]
         app.launch()
         let projectRow = app.buttons["project-START"]

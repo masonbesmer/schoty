@@ -1,4 +1,4 @@
-import type { components } from "@atlas/sdk";
+import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, data, message, requestKey, versionTag } from "../api.ts";
@@ -235,7 +235,7 @@ function Publication({ workflow, statuses }: { workflow: Workflow; statuses: Sta
             body: { ...body(), previewToken: preview.previewToken },
           }));
           setPreview(undefined);
-          await client.invalidateQueries({ queryKey: ["atlas", user, org] });
+          await client.invalidateQueries({ queryKey: ["schoty", user, org] });
         });
       }}>Publish version {workflow.latestVersion + 1}</button>
     </div>}

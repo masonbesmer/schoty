@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"atlas/internal/api"
-	"atlas/internal/identity"
+	"schoty/internal/api"
+	"schoty/internal/identity"
 
 	"github.com/google/uuid"
 )
@@ -28,16 +28,16 @@ type Security struct {
 
 func (s Security) cookieName() string {
 	if s.BaseURL != nil && s.BaseURL.Scheme == "https" {
-		return "__Host-atlas_session" // Secure, host-only, Path=/ enforced by browsers
+		return "__Host-schoty_session" // Secure, host-only, Path=/ enforced by browsers
 	}
-	return "atlas_session"
+	return "schoty_session"
 }
 
 func (s Security) oidcCookieName() string {
 	if s.BaseURL != nil && s.BaseURL.Scheme == "https" {
-		return "__Host-atlas_oidc"
+		return "__Host-schoty_oidc"
 	}
-	return "atlas_oidc"
+	return "schoty_oidc"
 }
 
 // oidcBindingCookie ties an OIDC flow to this browser. SameSite=Lax still sends it on the

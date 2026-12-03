@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"atlas/internal/db"
-	"atlas/internal/db/dbtest"
+	"schoty/internal/db"
+	"schoty/internal/db/dbtest"
 )
 
 // An older binary must not run against a schema a newer release migrated (docs/09).

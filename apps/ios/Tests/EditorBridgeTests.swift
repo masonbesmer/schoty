@@ -1,7 +1,7 @@
 import Foundation
 import UIKit
 import Testing
-@testable import Atlas
+@testable import Schoty
 
 private func fixture(_ name: String) throws -> Data {
     let url = try #require(Bundle(for: BundleToken.self).url(forResource: name, withExtension: "json", subdirectory: "fixtures"))
@@ -21,7 +21,7 @@ struct EditorBridgeValidationTests {
         #"{"v":1,"type":"eval","code":"x"}"#,
         #"{"v":1,"type":"openLink","href":"javascript:alert(1)"}"#,
         #"{"v":1,"type":"openLink","href":"file:///etc/passwd"}"#,
-        #"{"v":1,"type":"openLink","href":"atlas-attachment:6b2f0a2e-1c1d-4e4f-8a9b-0c1d2e3f4a5b"}"#,
+        #"{"v":1,"type":"openLink","href":"schoty-attachment:6b2f0a2e-1c1d-4e4f-8a9b-0c1d2e3f4a5b"}"#,
         #"{"v":1,"type":"openLink","href":"https://"}"#,
         #"{"v":1,"type":"height","px":-1}"#,
         #"{"v":1,"type":"change","doc":{"type":"script"}}"#,
@@ -90,7 +90,7 @@ struct EditorAttachmentTests {
         try await editor.setDocument(Data(#"{"type":"doc","schemaVersion":1,"content":[{"type":"paragraph"}]}"#.utf8))
         try await editor.insertImage(attachmentID: id, alt: "Preview")
         let doc = String(decoding: try await editor.document(), as: UTF8.self)
-        #expect(doc.contains("\"src\":\"atlas-attachment:\(id)\""))
+        #expect(doc.contains("\"src\":\"schoty-attachment:\(id)\""))
         var loaded = false
         for _ in 0..<50 where !loaded {
             try await Task.sleep(for: .milliseconds(100))
@@ -110,7 +110,7 @@ struct EditorAttachmentTests {
         #expect(cookie == "")
     }
 
-    @Test(arguments: ["atlas-attachment:not-a-uuid", "atlas-attachment://dcdf9d58-e271-4490-917a-1c7540a45c35", "https://x.test/a.png", "atlas-attachment:../etc"])
+    @Test(arguments: ["schoty-attachment:not-a-uuid", "schoty-attachment://dcdf9d58-e271-4490-917a-1c7540a45c35", "https://x.test/a.png", "schoty-attachment:../etc"])
     func schemeHandlerRejectsOtherReferences(_ raw: String) {
         #expect(AttachmentSchemeHandler.attachmentID(URL(string: raw)) == nil)
     }

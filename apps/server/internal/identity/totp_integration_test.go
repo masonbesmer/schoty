@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"atlas/internal/db/dbtest"
-	"atlas/internal/identity"
+	"schoty/internal/db/dbtest"
+	"schoty/internal/identity"
 )
 
 func code(t *testing.T, secretB32 string, at time.Time) string {
@@ -39,12 +39,12 @@ func TestTOTPLifecycle(t *testing.T) {
 	clock := func() time.Time { return time.Now().Add(offset) }
 	s := identity.New(d.App, identity.WithMasterKey(make([]byte, 32)), identity.WithClock(clock))
 
-	if _, err := identity.New(d.App).BeginTOTP(ctx, meta("10.0.0.1"), identity.Principal{RecentAuth: time.Now()}, "Atlas"); err == nil {
+	if _, err := identity.New(d.App).BeginTOTP(ctx, meta("10.0.0.1"), identity.Principal{RecentAuth: time.Now()}, "Schoty"); err == nil {
 		t.Fatal("TOTP without master key must fail closed")
 	}
 	admin := setupAdmin(t, s)
 	p, _ := s.Authenticate(ctx, admin.Secret)
-	enr, err := s.BeginTOTP(ctx, meta("10.0.0.1"), p, "Atlas")
+	enr, err := s.BeginTOTP(ctx, meta("10.0.0.1"), p, "Schoty")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestTOTPLifecycle(t *testing.T) {
 	if err != nil || len(recovery) != 10 {
 		t.Fatalf("confirm: %v %d", err, len(recovery))
 	}
-	if _, err := s.BeginTOTP(ctx, meta("10.0.0.1"), p, "Atlas"); !errors.Is(err, identity.ErrTOTPState) {
+	if _, err := s.BeginTOTP(ctx, meta("10.0.0.1"), p, "Schoty"); !errors.Is(err, identity.ErrTOTPState) {
 		t.Fatal("re-enrolling over an active factor must be refused")
 	}
 	var plain int

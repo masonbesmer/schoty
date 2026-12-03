@@ -7,7 +7,7 @@ WITH request AS (
 ), issue_ids AS (
   SELECT i.id
   FROM request r JOIN issues i ON i.org_id=r.org AND i.project_id=ANY(r.projects) AND i.deleted_at IS NULL
-  WHERE r.kind IN ('','issue') AND (atlas_issue_search(i.title,i.search_text) @@ r.terms OR
+  WHERE r.kind IN ('','issue') AND (schoty_issue_search(i.title,i.search_text) @@ r.terms OR
     (strpos(r.text,' ')=0 AND lower(i.title) % r.text) OR lower(i.title) LIKE r.pattern ESCAPE '!')
   UNION
   SELECT i.id
@@ -19,7 +19,7 @@ WITH request AS (
   SELECT i.id,'issue'::text AS kind,i.title AS name,i.project_id,p.key||'-'||i.number AS issue_key,
     left(i.search_text,240) AS snippet,
     (CASE WHEN lower(p.key||'-'||i.number)=r.text THEN 100000 ELSE 0 END +
-      (ts_rank_cd(atlas_issue_search(i.title,i.search_text),r.terms)*1000)::int +
+      (ts_rank_cd(schoty_issue_search(i.title,i.search_text),r.terms)*1000)::int +
       (similarity(lower(i.title),r.text)*1000)::int)::int AS score
   FROM request r JOIN issues i ON i.org_id=r.org
   JOIN issue_ids found ON found.id=i.id

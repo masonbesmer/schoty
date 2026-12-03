@@ -1,4 +1,4 @@
-import AtlasAPI
+import SchotyAPI
 import SwiftUI
 
 /// Threaded comments with the shared editor as the composer. Root comments are listed;

@@ -1,4 +1,4 @@
-import AtlasAPI
+import SchotyAPI
 import Foundation
 
 typealias Issue = Components.Schemas.Issue

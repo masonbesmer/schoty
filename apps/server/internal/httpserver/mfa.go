@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 
-	"atlas/internal/api"
-	"atlas/internal/identity"
+	"schoty/internal/api"
+	"schoty/internal/identity"
 )
 
-const totpIssuer = "Atlas"
+const totpIssuer = "Schoty"
 
 func (h *handlers) mfaProblem(ctx context.Context, err error) (int, api.Problem) {
 	switch {

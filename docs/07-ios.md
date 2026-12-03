@@ -1,18 +1,18 @@
 # Native iOS application
 
 ## Project must actually exist
-Build with Xcode 27.1 or newer compatible installed SDK for Duo-specific arrangements, deployment target iOS 26.0. Phase 0 inspect `xcodebuild -version`, `xcodebuild -showsdks`, `xcrun simctl list devices`, `xcrun devicectl list devices`; validate availability in local SDK headers and compile proof. Do not guess Apple symbol names. Create `apps/ios/project.yml` and run `xcodegen generate --spec project.yml` within apps/ios to produce `Atlas.xcodeproj`. Commit spec, actual generated project, shared schemes, source, tests and SPM lockfile. Verify regeneration reproducible (normalize known generator churn by ADR). Temporary Atlas name/bundle identifiers configurable; never hardcode user's signing team. App target Atlas, unit target AtlasTests, UI target AtlasUITests. Widget extension target added when implemented; no fake placeholder extension required in MVP. Shared signing xcconfig example ignored real team/signing overrides.
+Build with Xcode 27.1 or newer compatible installed SDK for Duo-specific arrangements, deployment target iOS 26.0. Phase 0 inspect `xcodebuild -version`, `xcodebuild -showsdks`, `xcrun simctl list devices`, `xcrun devicectl list devices`; validate availability in local SDK headers and compile proof. Do not guess Apple symbol names. Create `apps/ios/project.yml` and run `xcodegen generate --spec project.yml` within apps/ios to produce `Schoty.xcodeproj`. Commit spec, actual generated project, shared schemes, source, tests and SPM lockfile. Verify regeneration reproducible (normalize known generator churn by ADR). Temporary Schoty name/bundle identifiers configurable; never hardcode user's signing team. App target Schoty, unit target SchotyTests, UI target SchotyUITests. Widget extension target added when implemented; no fake placeholder extension required in MVP. Shared signing xcconfig example ignored real team/signing overrides.
 
 Target commands (scheme/path adapt after naming ADR):
 ```sh
 cd apps/ios
 xcodegen generate --spec project.yml
-xcodebuild -list -project Atlas.xcodeproj
-xcodebuild -project Atlas.xcodeproj -scheme Atlas -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+xcodebuild -list -project Schoty.xcodeproj
+xcodebuild -project Schoty.xcodeproj -scheme Schoty -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 # Select actually available simulator ID; don't assume a named device exists.
-xcodebuild -project Atlas.xcodeproj -scheme Atlas -destination "id=$SIMULATOR_ID" test
+xcodebuild -project Schoty.xcodeproj -scheme Schoty -destination "id=$SIMULATOR_ID" test
 # Device build requires operator's valid signing team/profile and connected device.
-xcodebuild -project Atlas.xcodeproj -scheme Atlas -destination "id=$DEVICE_ID" -allowProvisioningUpdates build
+xcodebuild -project Schoty.xcodeproj -scheme Schoty -destination "id=$DEVICE_ID" -allowProvisioningUpdates build
 ```
 Use Xcode UI or supported devicectl installation for connected device, only with authorization; record actual command/output, hardware/OS/SDK. Device installation, signing, trust/Developer Mode may require user interaction. No App Store claim without approval. Mac CI can compile without credentials; signing separate protected workflow. Physical Duo validation is an explicit gate before claiming Duo support.
 

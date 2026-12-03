@@ -1,4 +1,4 @@
-import AtlasAPI
+import SchotyAPI
 import Foundation
 import Observation
 import OpenAPIRuntime
@@ -48,7 +48,7 @@ final class ServerHealthModel {
             return
         }
         state = .checking
-        let client = Client.atlas(serverURL: url, transport: URLSessionTransport())
+        let client = Client.schoty(serverURL: url, transport: URLSessionTransport())
         do {
             let health = try await client.getHealth().ok.body.json
             state = .ok(version: health.version)

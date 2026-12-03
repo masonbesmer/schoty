@@ -231,7 +231,7 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// Creates the first instance administrator, organization, team, and private project with a one-time token from `atlas admin setup-token`.
+    /// Creates the first instance administrator, organization, team, and private project with a one-time token from `schoty admin setup-token`.
     ///
     /// - Remark: HTTP `POST /setup`.
     /// - Remark: Generated from `#/paths//setup/post(completeSetup)`.
@@ -3251,7 +3251,7 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// Streams the organization dataset as newline-delimited JSON for an organization owner or admin with recent authentication. Line 1 is a header (`kind: header`, `format: atlas-org-export`, `version`, `schemaVersion`, `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts. A stream without the footer is incomplete. Attachments are a manifest; credentials are never included.
+    /// Streams the organization dataset as newline-delimited JSON for an organization owner or admin with recent authentication. Line 1 is a header (`kind: header`, `format: schoty-org-export`, `version`, `schemaVersion`, `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts. A stream without the footer is incomplete. Attachments are a manifest; credentials are never included.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/export`.
     /// - Remark: Generated from `#/paths//orgs/{org}/export/get(exportOrganization)`.
@@ -4411,7 +4411,7 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// Removes the link in Atlas only; the pull request or commit is not changed. An issue key still present on GitHub links it again on the next update.
+    /// Removes the link in Schoty only; the pull request or commit is not changed. An issue key still present on GitHub links it again on the next update.
     ///
     /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/git-links/{link}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/git-links/{link}/delete(deleteIssueGitLink)`.

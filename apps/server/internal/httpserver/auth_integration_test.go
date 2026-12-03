@@ -16,14 +16,14 @@ import (
 	"strings"
 	"testing"
 
-	"atlas/internal/db/dbtest"
-	"atlas/internal/httpserver"
-	"atlas/internal/identity"
+	"schoty/internal/db/dbtest"
+	"schoty/internal/httpserver"
+	"schoty/internal/identity"
 
 	"github.com/descope/virtualwebauthn"
 )
 
-const origin = "https://atlas.test"
+const origin = "https://schoty.test"
 
 type client struct {
 	t      *testing.T
@@ -86,7 +86,7 @@ func TestBrowserAuthFlow(t *testing.T) {
 		t.Fatalf("setup: %d %v", code, body)
 	}
 	sc := resp.Header.Get("Set-Cookie")
-	for _, want := range []string{"__Host-atlas_session=", "Path=/", "HttpOnly", "Secure", "SameSite=Lax"} {
+	for _, want := range []string{"__Host-schoty_session=", "Path=/", "HttpOnly", "Secure", "SameSite=Lax"} {
 		if !strings.Contains(sc, want) {
 			t.Fatalf("cookie %q missing %q", sc, want)
 		}
@@ -147,7 +147,7 @@ func TestMFAPendingSessionIsConfined(t *testing.T) {
 	tok, _ := ids.CreateSetupToken(ctx)
 	admin, _ := ids.Setup(ctx, identity.Meta{}, tok, "admin@example.com", "Admin", "correct horse battery staple")
 	p, _ := ids.Authenticate(ctx, admin.Secret)
-	_, _ = ids.BeginTOTP(ctx, identity.Meta{}, p, "Atlas")
+	_, _ = ids.BeginTOTP(ctx, identity.Meta{}, p, "Schoty")
 	_, _ = d.Owner.Exec(ctx, `UPDATE totp_factors SET confirmed_at = now()`)
 
 	c := &client{t: t, srv: srv}
@@ -178,8 +178,8 @@ func TestPasskeyOverHTTP(t *testing.T) {
 	ctx := context.Background()
 	tok, _ := ids.CreateSetupToken(ctx)
 	admin, _ := ids.Setup(ctx, identity.Meta{}, tok, "admin@example.com", "Admin", "correct horse battery staple")
-	c := &client{t: t, srv: srv, cookie: "__Host-atlas_session=" + admin.Secret}
-	rp := virtualwebauthn.RelyingParty{ID: "atlas.test", Name: "Atlas", Origin: origin}
+	c := &client{t: t, srv: srv, cookie: "__Host-schoty_session=" + admin.Secret}
+	rp := virtualwebauthn.RelyingParty{ID: "schoty.test", Name: "Schoty", Origin: origin}
 	dev := virtualwebauthn.NewAuthenticatorWithOptions(virtualwebauthn.AuthenticatorOptions{UserHandle: admin.User.WebauthnHandle})
 	cred := virtualwebauthn.NewCredential(virtualwebauthn.KeyTypeEC2)
 
@@ -210,7 +210,7 @@ func TestPasskeyOverHTTP(t *testing.T) {
 	}
 	login := `{"ceremony":"` + body["ceremony"].(string) + `","credential":` + virtualwebauthn.CreateAssertionResponse(rp, dev, cred, *ass) + `}`
 	code, body, resp := anon.do("POST", "/api/v1/auth/passkey", login, sameOrigin)
-	if code != 200 || body["email"] != "admin@example.com" || !strings.Contains(resp.Header.Get("Set-Cookie"), "__Host-atlas_session=") {
+	if code != 200 || body["email"] != "admin@example.com" || !strings.Contains(resp.Header.Get("Set-Cookie"), "__Host-schoty_session=") {
 		t.Fatalf("passkey login: %d %v", code, body)
 	}
 	if code, body, _ := anon.do("POST", "/api/v1/auth/passkey", login, sameOrigin); code != 400 || body["code"] != "ceremony_expired" {
@@ -231,11 +231,11 @@ func TestNativeCodeFlow(t *testing.T) {
 	ctx := context.Background()
 	tok, _ := ids.CreateSetupToken(ctx)
 	admin, _ := ids.Setup(ctx, identity.Meta{}, tok, "admin@example.com", "Admin", "correct horse battery staple")
-	browser := &client{t: t, srv: srv, cookie: "__Host-atlas_session=" + admin.Secret}
+	browser := &client{t: t, srv: srv, cookie: "__Host-schoty_session=" + admin.Secret}
 
 	verifier := strings.Repeat("v", 64)
 	sum := sha256.Sum256([]byte(verifier))
-	q := url.Values{"client_id": {"atlas-ios"}, "redirect_uri": {"atlas://auth/callback"}, "code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])},
+	q := url.Values{"client_id": {"schoty-ios"}, "redirect_uri": {"schoty://auth/callback"}, "code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])},
 		"code_challenge_method": {"S256"}, "state": {"state-0123456789abcdef"}}
 	authorize := "/api/v1/auth/authorize?" + q.Encode()
 
@@ -256,7 +256,7 @@ func TestNativeCodeFlow(t *testing.T) {
 	if code != 302 || !strings.HasPrefix(resp.Header.Get("Location"), "/authorize?") || strings.Contains(resp.Header.Get("Location"), "code=") {
 		t.Fatalf("authorize GET: %d %q", code, resp.Header.Get("Location"))
 	}
-	approval := `{"clientId":"atlas-ios","redirectUri":"atlas://auth/callback","codeChallenge":"` + q.Get("code_challenge") + `","codeChallengeMethod":"S256","state":"state-0123456789abcdef"}`
+	approval := `{"clientId":"schoty-ios","redirectUri":"schoty://auth/callback","codeChallenge":"` + q.Get("code_challenge") + `","codeChallengeMethod":"S256","state":"state-0123456789abcdef"}`
 	if code, _, _ := browser.do("POST", "/api/v1/auth/authorize", approval, map[string]string{"Origin": "https://evil.test"}); code != 403 {
 		t.Fatalf("cross-site approval: %d", code)
 	}
@@ -264,7 +264,7 @@ func TestNativeCodeFlow(t *testing.T) {
 		t.Helper()
 		code, body, _ := browser.do("POST", "/api/v1/auth/authorize", approval, sameOrigin)
 		loc, _ := url.Parse(fmt.Sprint(body["redirectTo"]))
-		if code != 200 || loc.Scheme != "atlas" || loc.Query().Get("state") != "state-0123456789abcdef" || loc.Query().Get("code") == "" {
+		if code != 200 || loc.Scheme != "schoty" || loc.Query().Get("state") != "state-0123456789abcdef" || loc.Query().Get("code") == "" {
 			t.Fatalf("approve: %d %v", code, body)
 		}
 		return loc.Query().Get("code")
@@ -273,7 +273,7 @@ func TestNativeCodeFlow(t *testing.T) {
 
 	app := &client{t: t, srv: srv}
 	exchange := func(c, v string) (int, map[string]any) {
-		code, body, _ := app.do("POST", "/api/v1/auth/token", `{"grantType":"authorization_code","code":"`+c+`","codeVerifier":"`+v+`","clientId":"atlas-ios","redirectUri":"atlas://auth/callback","deviceName":"iPhone"}`, nil)
+		code, body, _ := app.do("POST", "/api/v1/auth/token", `{"grantType":"authorization_code","code":"`+c+`","codeVerifier":"`+v+`","clientId":"schoty-ios","redirectUri":"schoty://auth/callback","deviceName":"iPhone"}`, nil)
 		return code, body
 	}
 	code, tokens := exchange(authCode, verifier)

@@ -1,4 +1,4 @@
-import type { components, Issue, RichTextDoc } from "@atlas/sdk";
+import type { components, Issue, RichTextDoc } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext } from "react";
 import { api, data, pages } from "./api.ts";
@@ -24,14 +24,14 @@ export const isOrgAdmin = (role: OrgRole) => role === "owner" || role === "admin
 
 export function useKey() {
   const { user, org } = useScope();
-  return (...parts: unknown[]) => ["atlas", user, org, ...parts];
+  return (...parts: unknown[]) => ["schoty", user, org, ...parts];
 }
 
 /** Refetches every query for issues, boards, views and search in this organization. */
 export function useRefresh() {
   const client = useQueryClient();
   const { user, org } = useScope();
-  return () => client.invalidateQueries({ queryKey: ["atlas", user, org] });
+  return () => client.invalidateQueries({ queryKey: ["schoty", user, org] });
 }
 
 export function useProjectTypes(project: string | undefined) {

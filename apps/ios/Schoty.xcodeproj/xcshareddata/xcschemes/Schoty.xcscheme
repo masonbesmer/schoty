@@ -16,10 +16,10 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "BEE0910772920D84B133CC47"
-               BuildableName = "Atlas.app"
-               BlueprintName = "Atlas"
-               ReferencedContainer = "container:Atlas.xcodeproj">
+               BlueprintIdentifier = "364674D8BD6155DC1686F3AE"
+               BuildableName = "Schoty.app"
+               BlueprintName = "Schoty"
+               ReferencedContainer = "container:Schoty.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
          <BuildActionEntry
@@ -30,10 +30,10 @@
             buildForAnalyzing = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "925E1D0E76AD47B0070839D8"
-               BuildableName = "AtlasTests.xctest"
-               BlueprintName = "AtlasTests"
-               ReferencedContainer = "container:Atlas.xcodeproj">
+               BlueprintIdentifier = "74C312C9F27D8EA3BB195C26"
+               BuildableName = "SchotyTests.xctest"
+               BlueprintName = "SchotyTests"
+               ReferencedContainer = "container:Schoty.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
          <BuildActionEntry
@@ -44,10 +44,10 @@
             buildForAnalyzing = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "DF91EF7465771BFBBB2DA9AE"
-               BuildableName = "AtlasUITests.xctest"
-               BlueprintName = "AtlasUITests"
-               ReferencedContainer = "container:Atlas.xcodeproj">
+               BlueprintIdentifier = "FC557FAD63ED0F10602ED813"
+               BuildableName = "SchotyUITests.xctest"
+               BlueprintName = "SchotyUITests"
+               ReferencedContainer = "container:Schoty.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -61,10 +61,10 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "BEE0910772920D84B133CC47"
-            BuildableName = "Atlas.app"
-            BlueprintName = "Atlas"
-            ReferencedContainer = "container:Atlas.xcodeproj">
+            BlueprintIdentifier = "364674D8BD6155DC1686F3AE"
+            BuildableName = "Schoty.app"
+            BlueprintName = "Schoty"
+            ReferencedContainer = "container:Schoty.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
       <Testables>
@@ -73,10 +73,10 @@
             parallelizable = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "925E1D0E76AD47B0070839D8"
-               BuildableName = "AtlasTests.xctest"
-               BlueprintName = "AtlasTests"
-               ReferencedContainer = "container:Atlas.xcodeproj">
+               BlueprintIdentifier = "74C312C9F27D8EA3BB195C26"
+               BuildableName = "SchotyTests.xctest"
+               BlueprintName = "SchotyTests"
+               ReferencedContainer = "container:Schoty.xcodeproj">
             </BuildableReference>
          </TestableReference>
          <TestableReference
@@ -84,10 +84,10 @@
             parallelizable = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "DF91EF7465771BFBBB2DA9AE"
-               BuildableName = "AtlasUITests.xctest"
-               BlueprintName = "AtlasUITests"
-               ReferencedContainer = "container:Atlas.xcodeproj">
+               BlueprintIdentifier = "FC557FAD63ED0F10602ED813"
+               BuildableName = "SchotyUITests.xctest"
+               BlueprintName = "SchotyUITests"
+               ReferencedContainer = "container:Schoty.xcodeproj">
             </BuildableReference>
          </TestableReference>
       </Testables>
@@ -108,10 +108,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "BEE0910772920D84B133CC47"
-            BuildableName = "Atlas.app"
-            BlueprintName = "Atlas"
-            ReferencedContainer = "container:Atlas.xcodeproj">
+            BlueprintIdentifier = "364674D8BD6155DC1686F3AE"
+            BuildableName = "Schoty.app"
+            BlueprintName = "Schoty"
+            ReferencedContainer = "container:Schoty.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -125,10 +125,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "BEE0910772920D84B133CC47"
-            BuildableName = "Atlas.app"
-            BlueprintName = "Atlas"
-            ReferencedContainer = "container:Atlas.xcodeproj">
+            BlueprintIdentifier = "364674D8BD6155DC1686F3AE"
+            BuildableName = "Schoty.app"
+            BlueprintName = "Schoty"
+            ReferencedContainer = "container:Schoty.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

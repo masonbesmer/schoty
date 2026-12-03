@@ -1,6 +1,6 @@
 // Temporary codename identifiers. Override in Signing.local.xcconfig (git-ignored):
-//   ATLAS_BUNDLE_ID_PREFIX = com.example
+//   SCHOTY_BUNDLE_ID_PREFIX = com.example
 //   DEVELOPMENT_TEAM = <your team id>
-ATLAS_BUNDLE_ID_PREFIX = dev.atlas.local
+SCHOTY_BUNDLE_ID_PREFIX = dev.schoty.local
 CODE_SIGN_STYLE = Automatic
 #include? "Signing.local.xcconfig"

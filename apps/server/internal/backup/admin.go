@@ -356,7 +356,7 @@ func (s *Scheduler) finish(ctx context.Context, run Run, name string, res *Resul
 
 type tickArgs struct{}
 
-func (tickArgs) Kind() string { return "atlas_backup_tick" }
+func (tickArgs) Kind() string { return "schoty_backup_tick" }
 
 type tickWorker struct {
 	river.WorkerDefaults[tickArgs]

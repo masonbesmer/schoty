@@ -1,4 +1,4 @@
-import AtlasAPI
+import SchotyAPI
 import SwiftUI
 
 /// The shared rich-text editor, blocked behind a loading state until the page is ready

@@ -2,11 +2,11 @@ import { expect, type Page } from "@playwright/test";
 
 export function requiredEnv(name: string) {
   const value = process.env[name];
-  if (!value) throw new Error("Use make test-e2e to start the Atlas browser test instance.");
+  if (!value) throw new Error("Use make test-e2e to start the Schoty browser test instance.");
   return value;
 }
 
-export const base = requiredEnv("ATLAS_E2E_URL");
+export const base = requiredEnv("SCHOTY_E2E_URL");
 export const ownerEmail = "owner@example.test";
 export const ownerPassword = "owner keyboard fixture only";
 

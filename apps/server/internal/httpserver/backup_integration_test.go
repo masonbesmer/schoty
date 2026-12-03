@@ -16,12 +16,12 @@ import (
 	"strings"
 	"testing"
 
-	"atlas/internal/attachment"
-	"atlas/internal/backup"
-	"atlas/internal/db"
-	"atlas/internal/db/dbtest"
-	"atlas/internal/httpserver"
-	"atlas/internal/identity"
+	"schoty/internal/attachment"
+	"schoty/internal/backup"
+	"schoty/internal/db"
+	"schoty/internal/db/dbtest"
+	"schoty/internal/httpserver"
+	"schoty/internal/identity"
 
 	"filippo.io/age"
 	"github.com/jackc/pgx/v5"
@@ -123,7 +123,7 @@ func TestBackupRestoresCleanInstallation(t *testing.T) {
 
 	target := dbtest.Empty(t)
 	files := filepath.Join(t.TempDir(), "attachments")
-	m, err := backup.Restore(t.Context(), opener(archive), backup.Target{Owner: target, AppRole: "atlas_app", AttachmentRoot: files,
+	m, err := backup.Restore(t.Context(), opener(archive), backup.Target{Owner: target, AppRole: "schoty_app", AttachmentRoot: files,
 		MasterKey: f.masterKey, Identities: []age.Identity{id}, KeepSessions: true})
 	if err != nil {
 		t.Fatal(err)
@@ -169,7 +169,7 @@ func TestBackupRestoresCleanInstallation(t *testing.T) {
 	issueRequest(t, restored, 201, "POST", f.issuePath+"/comments", fieldObject{"body": document(paragraph(richText("After")))}, `"1"`, "after")
 
 	// A second restore into the now-used target is refused before touching anything.
-	_, err = backup.Restore(t.Context(), opener(archive), backup.Target{Owner: target, AppRole: "atlas_app",
+	_, err = backup.Restore(t.Context(), opener(archive), backup.Target{Owner: target, AppRole: "schoty_app",
 		AttachmentRoot: t.TempDir(), MasterKey: f.masterKey, Identities: []age.Identity{id}})
 	if !errors.Is(err, backup.ErrTargetRunning) {
 		t.Fatalf("restore with a connected server: %v", err)
@@ -196,7 +196,7 @@ func TestRestoreRevokesSessionsByDefault(t *testing.T) {
 	archive, _ := createArchive(t, f.source())
 	target := dbtest.Empty(t)
 	files := t.TempDir()
-	if _, err := backup.Restore(t.Context(), opener(archive), backup.Target{Owner: target, AppRole: "atlas_app",
+	if _, err := backup.Restore(t.Context(), opener(archive), backup.Target{Owner: target, AppRole: "schoty_app",
 		AttachmentRoot: files, MasterKey: f.masterKey}); err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +234,7 @@ func TestBackupAndRestoreFailSafely(t *testing.T) {
 
 	restore := func(archive backup.Opener, key []byte) (*pgxpool.Pool, string, error) {
 		target, files := dbtest.Empty(t), t.TempDir()
-		_, err := backup.Restore(t.Context(), archive, backup.Target{Owner: target, AppRole: "atlas_app",
+		_, err := backup.Restore(t.Context(), archive, backup.Target{Owner: target, AppRole: "schoty_app",
 			AttachmentRoot: files, MasterKey: key, Identities: []age.Identity{id}})
 		return target, files, err
 	}
@@ -285,7 +285,7 @@ func TestBackupAndRestoreFailSafely(t *testing.T) {
 		t.Fatalf("archive swapped mid-restore: %v", err)
 	}
 	untouched("swapped", target, files)
-	if _, err := backup.Restore(t.Context(), opener(newer), backup.Target{Owner: target, AppRole: "atlas_app",
+	if _, err := backup.Restore(t.Context(), opener(newer), backup.Target{Owner: target, AppRole: "schoty_app",
 		AttachmentRoot: files, MasterKey: f.masterKey}); err != nil {
 		t.Fatalf("retry after a failed restore: %v", err)
 	}

@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"atlas/internal/api"
-	"atlas/internal/tenancy"
+	"schoty/internal/api"
+	"schoty/internal/tenancy"
 )
 
 func (h *handlers) viewProblem(ctx context.Context, err error) (int, api.Problem) {

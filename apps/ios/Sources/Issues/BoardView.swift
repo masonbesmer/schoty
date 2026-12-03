@@ -1,4 +1,4 @@
-import AtlasAPI
+import SchotyAPI
 import SwiftUI
 
 /// One requested card move. Anchors name the neighbours in the target column.

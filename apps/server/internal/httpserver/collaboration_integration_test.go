@@ -19,8 +19,8 @@ import (
 	"testing"
 	"time"
 
-	"atlas/internal/attachment"
-	"atlas/internal/outbox"
+	"schoty/internal/attachment"
+	"schoty/internal/outbox"
 
 	"github.com/riverqueue/river"
 )
@@ -276,7 +276,7 @@ func TestAttachmentQuotaConcurrentAndAuthorizedRetrieval(t *testing.T) {
 	if header.Get("Content-Type") != "image/png" || !strings.HasPrefix(header.Get("Content-Disposition"), "inline") || !bytes.Equal(actual, imageBytes.Bytes()) {
 		t.Fatal("verified raster was not available inline")
 	}
-	imageDoc := document(fieldObject{"type": "image", "attrs": fieldObject{"src": "atlas-attachment:" + imageRow["id"].(string), "alt": "preview"}})
+	imageDoc := document(fieldObject{"type": "image", "attrs": fieldObject{"src": "schoty-attachment:" + imageRow["id"].(string), "alt": "preview"}})
 	issueRequest(t, owner, 422, "PATCH", other, fieldObject{"description": imageDoc}, `"1"`, "")
 	issueRequest(t, owner, 200, "PATCH", path, fieldObject{"description": imageDoc}, `"1"`, "")
 	issueRequest(t, owner, 204, "DELETE", imageAsset, nil, `"3"`, "")

@@ -8,7 +8,7 @@ enum Posture: String, Sendable, Equatable {
     case unavailable, unknown, closed, partiallyOpen, fullyOpen
 }
 
-/// Pure mapping from layout inputs to the Atlas pane layout, unit-tested without a device.
+/// Pure mapping from layout inputs to the Schoty pane layout, unit-tested without a device.
 enum PaneLayout: String, Sendable, Equatable {
     /// Single navigation stack (outer display, compact width).
     case single

@@ -1,11 +1,11 @@
-// Command atlas is the Atlas server and admin CLI.
+// Command schoty is the Schoty server and admin CLI.
 //
-//	atlas [serve]        run migrations (when an owner role is configured) and serve HTTP
-//	atlas migrate        apply migrations and exit
-//	atlas config check   validate configuration and print a redacted view
-//	atlas admin setup-token  print a one-time token (1 h) for creating the first administrator
-//	atlas admin backup ...   create, list, verify, or restore archives (see backup.go)
-//	atlas healthcheck    probe the local readiness endpoint (container HEALTHCHECK)
+//	schoty [serve]        run migrations (when an owner role is configured) and serve HTTP
+//	schoty migrate        apply migrations and exit
+//	schoty config check   validate configuration and print a redacted view
+//	schoty admin setup-token  print a one-time token (1 h) for creating the first administrator
+//	schoty admin backup ...   create, list, verify, or restore archives (see backup.go)
+//	schoty healthcheck    probe the local readiness endpoint (container HEALTHCHECK)
 package main
 
 import (
@@ -23,18 +23,18 @@ import (
 	"syscall"
 	"time"
 
-	"atlas/internal/attachment"
-	"atlas/internal/backup"
-	"atlas/internal/config"
-	"atlas/internal/db"
-	"atlas/internal/git/github"
-	"atlas/internal/httpserver"
-	"atlas/internal/identity"
-	"atlas/internal/outbox"
-	"atlas/internal/realtime"
-	"atlas/internal/tenancy"
-	"atlas/internal/web"
 	"github.com/riverqueue/river"
+	"schoty/internal/attachment"
+	"schoty/internal/backup"
+	"schoty/internal/config"
+	"schoty/internal/db"
+	"schoty/internal/git/github"
+	"schoty/internal/httpserver"
+	"schoty/internal/identity"
+	"schoty/internal/outbox"
+	"schoty/internal/realtime"
+	"schoty/internal/tenancy"
+	"schoty/internal/web"
 )
 
 var version = "dev"
@@ -86,7 +86,7 @@ func main() {
 
 func migrate(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	if cfg.DB.OwnerUser == "" {
-		return errors.New("ATLAS_DB_OWNER_USER is not set; migrations need the owner role")
+		return errors.New("SCHOTY_DB_OWNER_USER is not set; migrations need the owner role")
 	}
 	owner, err := db.Connect(ctx, cfg.DB.Host, cfg.DB.Port, cfg.DB.Name, cfg.DB.SSLMode, cfg.DB.OwnerUser, cfg.DB.OwnerPassword, 2)
 	if err != nil {
@@ -137,7 +137,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		return fmt.Errorf("database unreachable as %s: %w", cfg.DB.AppUser, err)
 	}
 	if v, err := db.SchemaVersion(ctx, pool); err != nil || v != db.LatestVersion() {
-		return fmt.Errorf("schema version %d, binary expects %d: run `atlas migrate` (err: %v)", v, db.LatestVersion(), err)
+		return fmt.Errorf("schema version %d, binary expects %d: run `schoty migrate` (err: %v)", v, db.LatestVersion(), err)
 	}
 	storage, err := attachment.Open(cfg.AttachmentRoot, cfg.AttachmentMaxBytes, cfg.AttachmentQuotaBytes)
 	if err != nil {
@@ -234,17 +234,17 @@ func waitFor(ctx context.Context, check func(context.Context) error) error {
 
 // healthcheck probes readiness on loopback; used by the distroless image (no curl).
 func healthcheck() int {
-	_, port, _ := splitHostPort(os.Getenv("ATLAS_LISTEN"))
+	_, port, _ := splitHostPort(os.Getenv("SCHOTY_LISTEN"))
 	if port == "" {
 		port = "8080"
 	}
 	scheme := "http"
 	client := &http.Client{Timeout: 3 * time.Second}
-	if certFile := os.Getenv("ATLAS_TLS_CERT_FILE"); certFile != "" {
+	if certFile := os.Getenv("SCHOTY_TLS_CERT_FILE"); certFile != "" {
 		// Loopback probe of our own listener: trust exactly our certificate and verify it
 		// against the public hostname (full verification, no skip).
 		pem, err := os.ReadFile(certFile)
-		base, perr := url.Parse(os.Getenv("ATLAS_BASE_URL"))
+		base, perr := url.Parse(os.Getenv("SCHOTY_BASE_URL"))
 		roots := x509.NewCertPool()
 		if err != nil || perr != nil || !roots.AppendCertsFromPEM(pem) {
 			fmt.Fprintln(os.Stderr, "healthcheck: cannot load certificate or base URL")

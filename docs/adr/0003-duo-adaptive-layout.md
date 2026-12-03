@@ -32,7 +32,7 @@ SwiftUI in this SDK exposes no arrangement/hinge API.
 ## Unverified / blocked
 - Physical iPhone Duo: closed/partial/open verified with `ManualPostureTourUITests` (operator folding); radians confirmed (3.14 flat). Stacked (horizontal-hinge) layout, rotation and accessibility checks on hardware are still open for M15/P4-5.
 - iOS 26.0 simulator runtime not installed. iOS 27.0 (below the 27.1 gate) stands in for the fallback path; iOS 26 itself is unverified.
-- Xcode does not write a project-level `Package.resolved` because all remote packages arrive via the local `AtlasAPI` package; versions are pinned `exact` in `packages/sdk-swift/Package.swift` and its committed `Package.resolved` (same 4 packages Xcode resolved).
+- Xcode does not write a project-level `Package.resolved` because all remote packages arrive via the local `SchotyAPI` package; versions are pinned `exact` in `packages/sdk-swift/Package.swift` and its committed `Package.resolved` (same 4 packages Xcode resolved).
 
 ## P4-5 — product workspace (2026-12-01)
 - The workspace keeps `NavigationSplitView` on the outer display, unfolded, partially open with a vertical hinge, and on iOS 26 or without a hinge (size class only). Partially open with a horizontal division region it shows the content column (list, board or search) above the region and the issue below, with a toolbar button for the sidebar in a sheet. Nothing is drawn across the region.

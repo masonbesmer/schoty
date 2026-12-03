@@ -3,9 +3,9 @@ package httpserver
 import (
 	"context"
 
-	"atlas/internal/api"
-	"atlas/internal/db/sqlcdb"
-	"atlas/internal/tenancy"
+	"schoty/internal/api"
+	"schoty/internal/db/sqlcdb"
+	"schoty/internal/tenancy"
 )
 
 func projectValue(p tenancy.Project) api.Project {

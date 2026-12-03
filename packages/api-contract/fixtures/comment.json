@@ -23,7 +23,7 @@
           { "type": "taskItem", "attrs": { "checked": true }, "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Done" }] }] }
         ]
       },
-      { "type": "image", "attrs": { "src": "atlas-attachment:dcdf9d58-e271-4490-917a-1c7540a45c35", "alt": "Preview" } }
+      { "type": "image", "attrs": { "src": "schoty-attachment:dcdf9d58-e271-4490-917a-1c7540a45c35", "alt": "Preview" } }
     ]
   }
 }

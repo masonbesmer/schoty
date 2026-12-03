@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"atlas/internal/backup"
-	"atlas/internal/db/dbtest"
+	"schoty/internal/backup"
+	"schoty/internal/db/dbtest"
 
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
@@ -22,16 +22,16 @@ import (
 
 // s3Config uses the disposable S3 gateway from deploy/compose.test.yaml.
 func s3Config(t *testing.T) backup.StoreConfig {
-	endpoint := os.Getenv("ATLAS_TEST_S3_ENDPOINT")
+	endpoint := os.Getenv("SCHOTY_TEST_S3_ENDPOINT")
 	if endpoint == "" {
-		t.Skip("ATLAS_TEST_S3_ENDPOINT not set")
+		t.Skip("SCHOTY_TEST_S3_ENDPOINT not set")
 	}
 	u, _ := url.Parse(endpoint)
-	client, err := minio.New(u.Host, &minio.Options{Creds: credentials.NewStaticV4("atlas-test", "atlas-test-only-secret", "")})
+	client, err := minio.New(u.Host, &minio.Options{Creds: credentials.NewStaticV4("schoty-test", "schoty-test-only-secret", "")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	bucket := "atlas-" + time.Now().UTC().Format("20060102150405")
+	bucket := "schoty-" + time.Now().UTC().Format("20060102150405")
 	deadline := time.Now().Add(20 * time.Second)
 	for {
 		err := client.MakeBucket(t.Context(), bucket, minio.MakeBucketOptions{})
@@ -44,7 +44,7 @@ func s3Config(t *testing.T) backup.StoreConfig {
 		time.Sleep(500 * time.Millisecond)
 	}
 	return backup.StoreConfig{Target: "s3://" + bucket + "/instance-a", S3Endpoint: endpoint,
-		S3AccessKeyID: "atlas-test", S3SecretKey: "atlas-test-only-secret"}
+		S3AccessKeyID: "schoty-test", S3SecretKey: "schoty-test-only-secret"}
 }
 
 func runRetention(t *testing.T, store backup.Store) {
@@ -63,7 +63,7 @@ func runRetention(t *testing.T, store backup.Store) {
 		t.Fatal(err)
 	}
 	slices.Sort(names)
-	want := []string{"atlas-backup-20261122T020000Z.tar.gz", "atlas-backup-20261123T020000Z.tar.gz"}
+	want := []string{"schoty-backup-20261122T020000Z.tar.gz", "schoty-backup-20261123T020000Z.tar.gz"}
 	if !slices.Equal(names, want) {
 		t.Fatalf("retention kept %v, want %v", names, want)
 	}

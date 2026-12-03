@@ -1,7 +1,7 @@
 package identity
 
 import (
-	"atlas/internal/ratelimit"
+	"schoty/internal/ratelimit"
 
 	"crypto/rand"
 	"crypto/sha256"

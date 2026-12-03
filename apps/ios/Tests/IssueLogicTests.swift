@@ -1,10 +1,10 @@
-import AtlasAPI
+import SchotyAPI
 import Foundation
 import Testing
-@testable import Atlas
+@testable import Schoty
 
-private func issue(_ id: String, title: String = "Title", due: String? = nil) -> Atlas.Issue {
-    Atlas.Issue(id: id, projectId: "p", key: "K-\(id)", number: 1, title: title, _type: "task", status: "todo", priority: .none,
+private func issue(_ id: String, title: String = "Title", due: String? = nil) -> Schoty.Issue {
+    Schoty.Issue(id: id, projectId: "p", key: "K-\(id)", number: 1, title: title, _type: "task", status: "todo", priority: .none,
           dueDate: due, createdAt: .now, updatedAt: .now, version: 3,
           description: .init(_type: .doc, schemaVersion: 1, content: []), assigneeIds: [], labelIds: [])
 }

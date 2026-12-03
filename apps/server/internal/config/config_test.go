@@ -21,9 +21,9 @@ func write(t *testing.T, name, content string) string {
 
 func validEnv(t *testing.T) map[string]string {
 	return map[string]string{
-		"ATLAS_BASE_URL":             "https://atlas.example.lan/",
-		"ATLAS_DB_APP_PASSWORD_FILE": write(t, "app", "app-secret-value"),
-		"ATLAS_MASTER_KEY_FILE":      write(t, "mk", base64.StdEncoding.EncodeToString(make([]byte, 32))),
+		"SCHOTY_BASE_URL":             "https://schoty.example.lan/",
+		"SCHOTY_DB_APP_PASSWORD_FILE": write(t, "app", "app-secret-value"),
+		"SCHOTY_MASTER_KEY_FILE":      write(t, "mk", base64.StdEncoding.EncodeToString(make([]byte, 32))),
 	}
 }
 
@@ -36,7 +36,7 @@ func TestValidConfigAndRedaction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.BaseURL.String() != "https://atlas.example.lan" || c.Listen != ":8080" || c.DB.AppPassword != "app-secret-value" {
+	if c.BaseURL.String() != "https://schoty.example.lan" || c.Listen != ":8080" || c.DB.AppPassword != "app-secret-value" {
 		t.Fatalf("unexpected %+v", c)
 	}
 	for k, v := range c.Redacted() {
@@ -48,19 +48,19 @@ func TestValidConfigAndRedaction(t *testing.T) {
 
 func TestInvalidConfigReportsEveryProblem(t *testing.T) {
 	env := map[string]string{
-		"ATLAS_BASE_URL":        "http://atlas.example.lan",
-		"ATLAS_DB_APP_PASSWORD": "inline-secret",
-		"ATLAS_LISTEN":          "8080",
-		"ATLAS_TLS_CERT_FILE":   "/x.pem",
-		"ATLAS_TRUSTED_PROXIES": "10.0.0.0/8, nope",
-		"ATLAS_MASTER_KEY_FILE": write(t, "mk", "short"),
-		"ATLAS_DB_SSLMODE":      "allow",
+		"SCHOTY_BASE_URL":        "http://schoty.example.lan",
+		"SCHOTY_DB_APP_PASSWORD": "inline-secret",
+		"SCHOTY_LISTEN":          "8080",
+		"SCHOTY_TLS_CERT_FILE":   "/x.pem",
+		"SCHOTY_TRUSTED_PROXIES": "10.0.0.0/8, nope",
+		"SCHOTY_MASTER_KEY_FILE": write(t, "mk", "short"),
+		"SCHOTY_DB_SSLMODE":      "allow",
 	}
 	_, err := load(env)
 	if err == nil {
 		t.Fatal("expected errors")
 	}
-	for _, want := range []string{"ATLAS_BASE_URL", "ATLAS_DB_APP_PASSWORD: secrets are only accepted", "ATLAS_DB_APP_PASSWORD_FILE: required", "ATLAS_LISTEN", "set both or neither", `"nope"`, "32 random bytes", "ATLAS_DB_SSLMODE"} {
+	for _, want := range []string{"SCHOTY_BASE_URL", "SCHOTY_DB_APP_PASSWORD: secrets are only accepted", "SCHOTY_DB_APP_PASSWORD_FILE: required", "SCHOTY_LISTEN", "set both or neither", `"nope"`, "32 random bytes", "SCHOTY_DB_SSLMODE"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("missing %q in:\n%v", want, err)
 		}
@@ -72,7 +72,7 @@ func TestInvalidConfigReportsEveryProblem(t *testing.T) {
 
 func TestLoopbackHTTPAllowed(t *testing.T) {
 	env := validEnv(t)
-	env["ATLAS_BASE_URL"] = "http://127.0.0.1:8080"
+	env["SCHOTY_BASE_URL"] = "http://127.0.0.1:8080"
 	if _, err := load(env); err != nil {
 		t.Fatal(err)
 	}
@@ -83,27 +83,27 @@ func TestBackupConfig(t *testing.T) {
 	if c, err := load(env); err != nil || c.Backup.Daily || c.Backup.KeepDaily != 7 || c.Backup.KeepWeekly != 4 {
 		t.Fatalf("no target must mean no schedule: %v %v", c, err)
 	}
-	env["ATLAS_BACKUP_TARGET"] = "/var/lib/atlas-backups"
-	if _, err := load(env); err == nil || !strings.Contains(err.Error(), "ATLAS_DB_OWNER_USER") {
+	env["SCHOTY_BACKUP_TARGET"] = "/var/lib/schoty-backups"
+	if _, err := load(env); err == nil || !strings.Contains(err.Error(), "SCHOTY_DB_OWNER_USER") {
 		t.Fatalf("scheduled backups without an owner role must fail: %v", err)
 	}
-	env["ATLAS_DB_OWNER_USER"] = "atlas_owner"
-	env["ATLAS_DB_OWNER_PASSWORD_FILE"] = write(t, "owner", "owner-secret")
-	env["ATLAS_BACKUP_SCHEDULE"] = "daily@23:05"
+	env["SCHOTY_DB_OWNER_USER"] = "schoty_owner"
+	env["SCHOTY_DB_OWNER_PASSWORD_FILE"] = write(t, "owner", "owner-secret")
+	env["SCHOTY_BACKUP_SCHEDULE"] = "daily@23:05"
 	a, _ := age.GenerateX25519Identity()
 	b, _ := age.GenerateX25519Identity()
-	env["ATLAS_BACKUP_AGE_RECIPIENTS"] = a.Recipient().String() + ", " + b.Recipient().String()
+	env["SCHOTY_BACKUP_AGE_RECIPIENTS"] = a.Recipient().String() + ", " + b.Recipient().String()
 	c, err := load(env)
 	if err != nil || !c.Backup.Daily || c.Backup.Hour != 23 || c.Backup.Minute != 5 || len(c.Backup.Recipients) != 2 {
 		t.Fatalf("unexpected %v %v", c, err)
 	}
-	env["ATLAS_BACKUP_TARGET"] = "s3://atlas-backups/instance-a"
-	env["ATLAS_BACKUP_S3_ENDPOINT"] = "http://nas.example.lan:9000"
-	env["ATLAS_BACKUP_SCHEDULE"] = "daily@24:00"
-	env["ATLAS_BACKUP_AGE_RECIPIENTS"] = "not-a-key"
-	env["ATLAS_BACKUP_S3_SECRET_KEY"] = "inline"
+	env["SCHOTY_BACKUP_TARGET"] = "s3://schoty-backups/instance-a"
+	env["SCHOTY_BACKUP_S3_ENDPOINT"] = "http://nas.example.lan:9000"
+	env["SCHOTY_BACKUP_SCHEDULE"] = "daily@24:00"
+	env["SCHOTY_BACKUP_AGE_RECIPIENTS"] = "not-a-key"
+	env["SCHOTY_BACKUP_S3_SECRET_KEY"] = "inline"
 	_, err = load(env)
-	for _, want := range []string{"ATLAS_BACKUP_SCHEDULE", "ATLAS_BACKUP_AGE_RECIPIENTS", "ATLAS_BACKUP_S3_ENDPOINT", "ATLAS_BACKUP_S3_ACCESS_KEY_ID", "ATLAS_BACKUP_S3_SECRET_KEY: secrets are only accepted"} {
+	for _, want := range []string{"SCHOTY_BACKUP_SCHEDULE", "SCHOTY_BACKUP_AGE_RECIPIENTS", "SCHOTY_BACKUP_S3_ENDPOINT", "SCHOTY_BACKUP_S3_ACCESS_KEY_ID", "SCHOTY_BACKUP_S3_SECRET_KEY: secrets are only accepted"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("missing %q in:\n%v", want, err)
 		}

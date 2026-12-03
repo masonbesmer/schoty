@@ -1,7 +1,7 @@
 import CryptoKit
 import XCTest
 
-/// Daily issue work in the real app against a disposable Atlas server
+/// Daily issue work in the real app against a disposable Schoty server
 /// (`make test-ios-product`). The runner signs in through the product consent API
 /// and hands the app a one-time code; the app performs the real PKCE exchange.
 final class IssueWorkflowUITests: XCTestCase {
@@ -9,8 +9,8 @@ final class IssueWorkflowUITests: XCTestCase {
 
     override func setUp() async throws {
         continueAfterFailure = false
-        let address = ProcessInfo.processInfo.environment["ATLAS_PRODUCT_URL"] ?? "unconfigured"
-        try XCTSkipIf(address == "unconfigured", "Run make test-ios-product to start a disposable Atlas instance.")
+        let address = ProcessInfo.processInfo.environment["SCHOTY_PRODUCT_URL"] ?? "unconfigured"
+        try XCTSkipIf(address == "unconfigured", "Run make test-ios-product to start a disposable Schoty instance.")
         server = try await Server(address)
     }
 
@@ -28,8 +28,8 @@ final class IssueWorkflowUITests: XCTestCase {
 
         let app = XCUIApplication()
         app.launchEnvironment = [
-            "ATLAS_UITEST_SERVER": server.address, "ATLAS_UITEST_CODE": code, "ATLAS_UITEST_VERIFIER": verifier,
-            "ATLAS_UITEST_KEYCHAIN": "atlas.uitest.\(UUID())",
+            "SCHOTY_UITEST_SERVER": server.address, "SCHOTY_UITEST_CODE": code, "SCHOTY_UITEST_VERIFIER": verifier,
+            "SCHOTY_UITEST_KEYCHAIN": "schoty.uitest.\(UUID())",
         ]
         app.launch()
 
@@ -220,7 +220,7 @@ struct Server {
         let challenge = Self.base64URL(Data(SHA256.hash(data: Data(verifier.utf8))))
         let state = UUID().uuidString
         let (body, status) = try await send("POST", "auth/authorize", [
-            "clientId": "atlas-ios", "redirectUri": "atlas://auth/callback", "codeChallenge": challenge,
+            "clientId": "schoty-ios", "redirectUri": "schoty://auth/callback", "codeChallenge": challenge,
             "codeChallengeMethod": "S256", "state": state,
         ])
         XCTAssertEqual(status, 200)

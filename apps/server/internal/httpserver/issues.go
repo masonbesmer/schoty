@@ -6,9 +6,9 @@ import (
 	"errors"
 	"net/http"
 
-	"atlas/internal/api"
-	"atlas/internal/db/sqlcdb"
-	"atlas/internal/tenancy"
+	"schoty/internal/api"
+	"schoty/internal/db/sqlcdb"
+	"schoty/internal/tenancy"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/oapi-codegen/nullable"

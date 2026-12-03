@@ -3,7 +3,7 @@ package workflow
 import (
 	"testing"
 
-	"atlas/internal/api"
+	"schoty/internal/api"
 )
 
 func TestWorkflowRuleShapeAndDepth(t *testing.T) {

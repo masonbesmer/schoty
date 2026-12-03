@@ -6,7 +6,7 @@
 
 ## Structure
 
-`AtlasRoot` shows the workspace when the account screen has an open `APISession` and organization; otherwise it shows account and server selection. The workspace is keyed by session identity and organization, so a switch discards every screen's state. `WorkspaceStore` holds the organization's `IssueAPI`, its readable projects, and an in-memory cache of project issue types. After every mutation it bumps a revision, and the lists, boards, and detail reload. Nothing is written to disk (docs/07).
+`SchotyRoot` shows the workspace when the account screen has an open `APISession` and organization; otherwise it shows account and server selection. The workspace is keyed by session identity and organization, so a switch discards every screen's state. `WorkspaceStore` holds the organization's `IssueAPI`, its readable projects, and an in-memory cache of project issue types. After every mutation it bumps a revision, and the lists, boards, and detail reload. Nothing is written to disk (docs/07).
 
 The workspace is a three-column `NavigationSplitView` (sidebar: projects, boards, search; content: list, board, or search; detail: issue). On a compact width only `List` selection pushes a column by itself, so the workspace sets `preferredCompactColumn` to the detail when a search result, board card, or child link selects an issue. Duo posture layouts remain P4-5.
 
@@ -20,8 +20,8 @@ The workspace is a three-column `NavigationSplitView` (sidebar: projects, boards
 
 ## Dates
 
-Go writes RFC 3339 with fractional seconds only when they are non-zero. The runtime's default transcoder rejected them, so the first issue created by the app failed to decode. `Client.atlas` now installs `AtlasDateTranscoder`, which accepts both forms. A contract test covers it.
+Go writes RFC 3339 with fractional seconds only when they are non-zero. The runtime's default transcoder rejected them, so the first issue created by the app failed to decode. `Client.schoty` now installs `SchotyDateTranscoder`, which accepts both forms. A contract test covers it.
 
 ## UI-test sign-in (Debug only)
 
-XCUITest cannot reliably drive the ephemeral system browser sheet. In Debug builds only, `ATLAS_UITEST_SERVER`, `ATLAS_UITEST_CODE`, and `ATLAS_UITEST_VERIFIER` launch variables complete the normal sign-in: the instance check, PKCE exchange, and Keychain save. The test runner gets the one-time code from the real consent API. `ATLAS_UITEST_KEYCHAIN` selects a separate Keychain service and empties it at launch. Release builds do not compile this code. No token or password is passed to the app.
+XCUITest cannot reliably drive the ephemeral system browser sheet. In Debug builds only, `SCHOTY_UITEST_SERVER`, `SCHOTY_UITEST_CODE`, and `SCHOTY_UITEST_VERIFIER` launch variables complete the normal sign-in: the instance check, PKCE exchange, and Keychain save. The test runner gets the one-time code from the real consent API. `SCHOTY_UITEST_KEYCHAIN` selects a separate Keychain service and empties it at launch. Release builds do not compile this code. No token or password is passed to the app.

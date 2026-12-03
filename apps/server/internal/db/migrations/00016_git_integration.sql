@@ -98,13 +98,13 @@ BEGIN
   FOREACH t IN ARRAY ARRAY['git_connections','git_repositories','project_repositories','git_links','git_deliveries'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
-    EXECUTE format($p$CREATE POLICY tenant_isolation ON %I TO atlas_app
-      USING (org_id = NULLIF(current_setting('atlas.org_id', true), '')::uuid)
-      WITH CHECK (org_id = NULLIF(current_setting('atlas.org_id', true), '')::uuid)$p$, t);
+    EXECUTE format($p$CREATE POLICY tenant_isolation ON %I TO schoty_app
+      USING (org_id = NULLIF(current_setting('schoty.org_id', true), '')::uuid)
+      WITH CHECK (org_id = NULLIF(current_setting('schoty.org_id', true), '')::uuid)$p$, t);
   END LOOP;
 END $$;
 -- +goose StatementEnd
-GRANT SELECT, INSERT, UPDATE, DELETE ON git_connections, git_repositories, project_repositories, git_links, git_deliveries TO atlas_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON git_connections, git_repositories, project_repositories, git_links, git_deliveries TO schoty_app;
 
 -- The poller finds due repositories across organizations, then works inside each
 -- organization's scope. Only identifiers leave this function.
@@ -118,7 +118,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp SET row_s
 $$;
 -- +goose StatementEnd
 REVOKE ALL ON FUNCTION due_git_repositories(integer) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION due_git_repositories(integer) TO atlas_app;
+GRANT EXECUTE ON FUNCTION due_git_repositories(integer) TO schoty_app;
 
 -- +goose Down
 DROP FUNCTION due_git_repositories(integer);

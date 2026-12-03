@@ -1270,7 +1270,7 @@ type GitLink struct {
 	IssueId  openapi_types.UUID `json:"issueId"`
 	Kind     GitLinkKind        `json:"kind"`
 
-	// RefreshedAt When Atlas last read this from GitHub.
+	// RefreshedAt When Schoty last read this from GitHub.
 	RefreshedAt time.Time `json:"refreshedAt"`
 
 	// RemoteId Pull request number or full commit SHA.

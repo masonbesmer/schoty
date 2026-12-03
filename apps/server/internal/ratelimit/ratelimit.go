@@ -8,7 +8,7 @@ import (
 )
 
 // Limiter is a fixed-window counter per key (login per IP and per account). In-process:
-// Atlas runs as one app instance per database; a multi-replica deployment needs a shared store.
+// Schoty runs as one app instance per database; a multi-replica deployment needs a shared store.
 type Limiter struct {
 	mu     sync.Mutex
 	max    int

@@ -10,7 +10,7 @@ type Message = {
   issueId?: string; viewers?: Viewer[];
 };
 
-// Query key segments (after ["atlas", user, org]) that an issue event can affect.
+// Query key segments (after ["schoty", user, org]) that an issue event can affect.
 const issueKeys = new Set(["issues", "board", "search", "trash", "issue"]);
 const viewKeys = new Set(["views", "view", "board"]);
 
@@ -81,7 +81,7 @@ class Stream {
     if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(message));
   }
 
-  private key(...parts: unknown[]): QueryKey { return ["atlas", this.user, this.org, ...parts]; }
+  private key(...parts: unknown[]): QueryKey { return ["schoty", this.user, this.org, ...parts]; }
 
   private invalidate(segments?: Set<string>) {
     void this.client.invalidateQueries({

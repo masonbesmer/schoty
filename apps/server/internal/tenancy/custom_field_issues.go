@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 
-	"atlas/internal/api"
-	"atlas/internal/customfield"
-	"atlas/internal/db/sqlcdb"
+	"schoty/internal/api"
+	"schoty/internal/customfield"
+	"schoty/internal/db/sqlcdb"
 
 	"github.com/google/uuid"
 )

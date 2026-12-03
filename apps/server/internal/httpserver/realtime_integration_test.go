@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"atlas/internal/httpserver"
-	"atlas/internal/realtime"
+	"schoty/internal/httpserver"
+	"schoty/internal/realtime"
 
 	"github.com/coder/websocket"
 )

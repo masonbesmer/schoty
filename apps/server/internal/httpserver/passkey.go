@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 
-	"atlas/internal/api"
-	"atlas/internal/identity"
+	"schoty/internal/api"
+	"schoty/internal/identity"
 )
 
 func (h *handlers) passkeyProblem(ctx context.Context, err error) (int, api.Problem) {

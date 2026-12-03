@@ -10,6 +10,6 @@ export default defineConfig({
     target: "safari18",
     minify: true,
     sourcemap: false,
-    lib: { entry: resolve(import.meta.dirname, "mobile/main.ts"), formats: ["iife"], name: "AtlasEditorBundle", fileName: () => "editor.js" },
+    lib: { entry: resolve(import.meta.dirname, "mobile/main.ts"), formats: ["iife"], name: "SchotyEditorBundle", fileName: () => "editor.js" },
   },
 });

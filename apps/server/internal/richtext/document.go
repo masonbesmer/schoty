@@ -1,4 +1,4 @@
-// Package richtext validates the version 1 Atlas editor document format.
+// Package richtext validates the version 1 Schoty editor document format.
 package richtext
 
 import (
@@ -10,12 +10,12 @@ import (
 	"strings"
 	"unicode"
 
-	"atlas/internal/api"
+	"schoty/internal/api"
 
 	"github.com/google/uuid"
 )
 
-const attachmentPrefix = "atlas-attachment:"
+const attachmentPrefix = "schoty-attachment:"
 
 var ErrDocument = errors.New("invalid rich-text document")
 

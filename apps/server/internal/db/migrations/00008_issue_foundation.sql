@@ -4,7 +4,7 @@ CREATE TABLE issue_types (
   name text NOT NULL
 );
 INSERT INTO issue_types VALUES ('task', 'Task'), ('bug', 'Bug'), ('story', 'Story'), ('epic', 'Epic');
-GRANT SELECT ON issue_types TO atlas_app;
+GRANT SELECT ON issue_types TO schoty_app;
 
 CREATE TABLE project_type_configs (
   org_id uuid NOT NULL,
@@ -120,14 +120,14 @@ BEGIN
   FOREACH t IN ARRAY ARRAY['project_type_configs','issue_aliases','issue_assignees','labels','issue_labels','issue_mutation_receipts'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
-    EXECUTE format($p$CREATE POLICY tenant_isolation ON %I TO atlas_app
-      USING (org_id = NULLIF(current_setting('atlas.org_id', true), '')::uuid)
-      WITH CHECK (org_id = NULLIF(current_setting('atlas.org_id', true), '')::uuid)$p$, t);
+    EXECUTE format($p$CREATE POLICY tenant_isolation ON %I TO schoty_app
+      USING (org_id = NULLIF(current_setting('schoty.org_id', true), '')::uuid)
+      WITH CHECK (org_id = NULLIF(current_setting('schoty.org_id', true), '')::uuid)$p$, t);
   END LOOP;
 END $$;
 -- +goose StatementEnd
-GRANT SELECT, INSERT ON project_type_configs, issue_aliases, labels, issue_mutation_receipts TO atlas_app;
-GRANT SELECT, INSERT, DELETE ON issue_assignees, issue_labels TO atlas_app;
+GRANT SELECT, INSERT ON project_type_configs, issue_aliases, labels, issue_mutation_receipts TO schoty_app;
+GRANT SELECT, INSERT, DELETE ON issue_assignees, issue_labels TO schoty_app;
 
 -- +goose Down
 DROP INDEX issues_org_page, issues_project_page;

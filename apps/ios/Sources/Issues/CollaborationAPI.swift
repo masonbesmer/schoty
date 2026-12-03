@@ -1,4 +1,4 @@
-import AtlasAPI
+import SchotyAPI
 import CryptoKit
 import Foundation
 import OpenAPIRuntime

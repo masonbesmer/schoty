@@ -1843,7 +1843,7 @@ extension Components {
             public var source: Components.Schemas.GitLink.SourcePayload
             /// - Remark: Generated from `#/components/schemas/GitLink/remoteUpdatedAt`.
             public var remoteUpdatedAt: Foundation.Date?
-            /// When Atlas last read this from GitHub.
+            /// When Schoty last read this from GitHub.
             ///
             /// - Remark: Generated from `#/components/schemas/GitLink/refreshedAt`.
             public var refreshedAt: Foundation.Date
@@ -1863,7 +1863,7 @@ extension Components {
             ///   - ciStatus:
             ///   - source:
             ///   - remoteUpdatedAt:
-            ///   - refreshedAt: When Atlas last read this from GitHub.
+            ///   - refreshedAt: When Schoty last read this from GitHub.
             public init(
                 id: Swift.String,
                 issueId: Swift.String,

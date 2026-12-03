@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import Atlas
+@testable import Schoty
 
 struct PaneLayoutTests {
     @Test(arguments: [
@@ -19,8 +19,8 @@ struct PaneLayoutTests {
 
 struct ServerURLTests {
     @Test func normalizes() throws {
-        #expect(try normalizeServerURL("Atlas.Example.lan/").absoluteString == "https://atlas.example.lan/api/v1")
-        #expect(try normalizeServerURL("https://x.test/atlas/api/v1/").absoluteString == "https://x.test/atlas/api/v1")
+        #expect(try normalizeServerURL("Schoty.Example.lan/").absoluteString == "https://schoty.example.lan/api/v1")
+        #expect(try normalizeServerURL("https://x.test/schoty/api/v1/").absoluteString == "https://x.test/schoty/api/v1")
         #expect(try normalizeServerURL("http://127.0.0.1:8080").absoluteString == "http://127.0.0.1:8080/api/v1")
     }
 
@@ -42,10 +42,10 @@ struct NativeSignInTests {
     }
 
     @Test func callbackParsing() throws {
-        #expect(try parseCallback(URL(string: "atlas://auth/callback?code=abc&state=s1")!, expectedState: "s1") == "abc")
-        #expect(throws: SignInError.stateMismatch) { try parseCallback(URL(string: "atlas://auth/callback?code=abc&state=evil")!, expectedState: "s1") }
-        #expect(throws: SignInError.badCallback) { try parseCallback(URL(string: "atlas://evil/callback?code=abc&state=s1")!, expectedState: "s1") }
+        #expect(try parseCallback(URL(string: "schoty://auth/callback?code=abc&state=s1")!, expectedState: "s1") == "abc")
+        #expect(throws: SignInError.stateMismatch) { try parseCallback(URL(string: "schoty://auth/callback?code=abc&state=evil")!, expectedState: "s1") }
+        #expect(throws: SignInError.badCallback) { try parseCallback(URL(string: "schoty://evil/callback?code=abc&state=s1")!, expectedState: "s1") }
         #expect(throws: SignInError.badCallback) { try parseCallback(URL(string: "https://auth/callback?code=abc&state=s1")!, expectedState: "s1") }
-        #expect(throws: SignInError.badCallback) { try parseCallback(URL(string: "atlas://auth/callback?state=s1")!, expectedState: "s1") }
+        #expect(throws: SignInError.badCallback) { try parseCallback(URL(string: "schoty://auth/callback?state=s1")!, expectedState: "s1") }
     }
 }

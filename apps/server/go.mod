@@ -1,4 +1,4 @@
-module atlas
+module schoty
 
 go 1.27.4
 

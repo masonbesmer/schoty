@@ -24,7 +24,7 @@ public struct EntityTagHeaderMiddleware: ClientMiddleware {
 /// The server writes RFC 3339 timestamps with fractional seconds only when they are
 /// non-zero (Go `time.RFC3339Nano`). The runtime's default transcoder rejects any
 /// fraction, so decoding accepts both forms. Encoding always includes milliseconds.
-public struct AtlasDateTranscoder: DateTranscoder {
+public struct SchotyDateTranscoder: DateTranscoder {
     public init() {}
     public func encode(_ date: Date) throws -> String {
         date.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
@@ -37,9 +37,9 @@ public struct AtlasDateTranscoder: DateTranscoder {
 }
 
 extension Client {
-    /// Client with the middleware and date handling every Atlas caller needs.
-    public static func atlas(serverURL: URL, transport: any ClientTransport, middlewares: [any ClientMiddleware] = []) -> Client {
-        Client(serverURL: serverURL, configuration: .init(dateTranscoder: AtlasDateTranscoder()), transport: transport,
+    /// Client with the middleware and date handling every Schoty caller needs.
+    public static func schoty(serverURL: URL, transport: any ClientTransport, middlewares: [any ClientMiddleware] = []) -> Client {
+        Client(serverURL: serverURL, configuration: .init(dateTranscoder: SchotyDateTranscoder()), transport: transport,
                middlewares: [EntityTagHeaderMiddleware()] + middlewares)
     }
 }

@@ -1,5 +1,5 @@
-import { createAtlasEditor, type RichTextDoc as EditorDoc } from "@atlas/editor";
-import type { RichTextDoc } from "@atlas/sdk";
+import { createSchotyEditor, type RichTextDoc as EditorDoc } from "@schoty/editor";
+import type { RichTextDoc } from "@schoty/sdk";
 import { useEffect, useRef } from "react";
 
 /** Mounts the shared Tiptap schema. Content is built from JSON nodes; no HTML is rendered. */
@@ -9,7 +9,7 @@ export default function DescriptionEditor({ doc, onChange }: { doc: RichTextDoc;
   useEffect(() => { change.current = onChange; }, [onChange]);
   useEffect(() => {
     if (!element.current) return;
-    const editor = createAtlasEditor({ element: element.current, doc: doc as unknown as EditorDoc, onChange: (next) => { change.current(next as unknown as RichTextDoc); } });
+    const editor = createSchotyEditor({ element: element.current, doc: doc as unknown as EditorDoc, onChange: (next) => { change.current(next as unknown as RichTextDoc); } });
     editor.view.dom.setAttribute("aria-label", "Description");
     editor.view.dom.setAttribute("role", "textbox");
     editor.view.dom.setAttribute("aria-multiline", "true");

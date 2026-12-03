@@ -26,7 +26,7 @@ protocol AccountStore: Sendable {
 }
 
 struct KeychainAccountStore: AccountStore {
-    var service = "dev.atlas.accounts.v1"
+    var service = "dev.schoty.accounts.v1"
 
     private func query(_ key: AccountKey? = nil) -> [String: Any] {
         var result: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]

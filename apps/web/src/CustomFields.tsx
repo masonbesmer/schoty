@@ -1,4 +1,4 @@
-import type { components } from "@atlas/sdk";
+import type { components } from "@schoty/sdk";
 import type { ProjectIssueType } from "./issues.ts";
 
 type FieldValue = components["schemas"]["FieldValue"];

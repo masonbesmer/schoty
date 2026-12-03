@@ -22,7 +22,7 @@ Pin supported stable versions and image digests/lockfiles after Phase 0, using t
   go.work (if multiple Go modules are justified)
   apps/server/             # go.mod, cmd/server, cmd/admin, internal modules
   apps/web/                # Vite, TS, package.json, tests
-  apps/ios/                # project.yml, Atlas.xcodeproj, Sources, Tests, UITests
+  apps/ios/                # project.yml, Schoty.xcodeproj, Sources, Tests, UITests
   apps/cli/                # optional separate Go binary only if justified; admin CLI initially server cmd
   packages/api-contract/   # openapi.yaml, fixtures, generator config
   packages/sdk-typescript/ # generated client

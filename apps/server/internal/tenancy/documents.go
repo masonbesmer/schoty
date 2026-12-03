@@ -6,10 +6,10 @@ import (
 	"errors"
 	"strconv"
 
-	"atlas/internal/access"
-	"atlas/internal/api"
-	"atlas/internal/db/sqlcdb"
-	"atlas/internal/richtext"
+	"schoty/internal/access"
+	"schoty/internal/api"
+	"schoty/internal/db/sqlcdb"
+	"schoty/internal/richtext"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"

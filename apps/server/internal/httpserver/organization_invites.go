@@ -4,9 +4,9 @@ import (
 	"context"
 	"net/http"
 
-	"atlas/internal/api"
-	"atlas/internal/identity"
-	"atlas/internal/tenancy"
+	"schoty/internal/api"
+	"schoty/internal/identity"
+	"schoty/internal/tenancy"
 )
 
 func orgInviteValue(invite tenancy.Invite) api.OrgInvite {

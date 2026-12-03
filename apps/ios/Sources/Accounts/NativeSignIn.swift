@@ -29,7 +29,7 @@ private func randomURLSafe(_ bytes: Int) -> String {
 enum SignInError: Error, Equatable { case cancelled, badCallback, stateMismatch, noWindow }
 
 func parseCallback(_ url: URL, expectedState: String) throws -> String {
-    guard url.scheme == "atlas", url.host == "auth", url.path == "/callback",
+    guard url.scheme == "schoty", url.host == "auth", url.path == "/callback",
           url.user == nil, url.password == nil, url.port == nil, url.fragment == nil,
           let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
     else { throw SignInError.badCallback }
@@ -45,8 +45,8 @@ func parseCallback(_ url: URL, expectedState: String) throws -> String {
 
 @MainActor
 final class NativeBrowser: NSObject, ASWebAuthenticationPresentationContextProviding {
-    static let clientID = "atlas-ios"
-    static let redirect = "atlas://auth/callback"
+    static let clientID = "schoty-ios"
+    static let redirect = "schoty://auth/callback"
 
     private var session: ASWebAuthenticationSession?
     private var continuation: CheckedContinuation<URL, any Error>?
@@ -81,7 +81,7 @@ final class NativeBrowser: NSObject, ASWebAuthenticationPresentationContextProvi
             try Task.checkCancellation()
             return try await withCheckedThrowingContinuation { continuation in
                 self.continuation = continuation
-                let attempt = ASWebAuthenticationSession(url: url, callback: .customScheme("atlas")) { [weak self] callback, error in
+                let attempt = ASWebAuthenticationSession(url: url, callback: .customScheme("schoty")) { [weak self] callback, error in
                     Task { @MainActor in
                         if let callback { self?.complete(.success(callback), id: id) }
                         else if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin {

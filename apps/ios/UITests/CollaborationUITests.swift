@@ -5,15 +5,15 @@ import XCTest
 /// P4-3 against a real disposable server (`make test-ios-product`): a description written
 /// in the web editor's canonical form is edited in the app's embedded editor, a rich
 /// comment is posted, and the attachment image is served natively. When
-/// `ATLAS_ROUNDTRIP_DIR` is set, the documents are written there so the make target can
+/// `SCHOTY_ROUNDTRIP_DIR` is set, the documents are written there so the make target can
 /// load them back into the web editor (packages/editor/test/roundtrip.test.ts).
 final class CollaborationUITests: XCTestCase {
     private var server: Server!
 
     override func setUp() async throws {
         continueAfterFailure = false
-        let address = ProcessInfo.processInfo.environment["ATLAS_PRODUCT_URL"] ?? "unconfigured"
-        try XCTSkipIf(address == "unconfigured", "Run make test-ios-product to start a disposable Atlas instance.")
+        let address = ProcessInfo.processInfo.environment["SCHOTY_PRODUCT_URL"] ?? "unconfigured"
+        try XCTSkipIf(address == "unconfigured", "Run make test-ios-product to start a disposable Schoty instance.")
         server = try await Server(address)
     }
 
@@ -54,7 +54,7 @@ final class CollaborationUITests: XCTestCase {
             ["type": "taskList", "content": [["type": "taskItem", "attrs": ["checked": true],
                                               "content": [["type": "paragraph", "content": [["type": "text", "text": "done"]]]]]]],
             ["type": "codeBlock", "content": [["type": "text", "text": "make verify"]]],
-            ["type": "image", "attrs": ["src": "atlas-attachment:\(image)", "alt": "Diagram"]],
+            ["type": "image", "attrs": ["src": "schoty-attachment:\(image)", "alt": "Diagram"]],
             ["type": "paragraph", "content": [["type": "text", "text": "End."]]],
         ]]
         let (patched, status) = try await server.send("PATCH", "orgs/\(org)/issues/\(id)", ["description": seed],
@@ -67,8 +67,8 @@ final class CollaborationUITests: XCTestCase {
         let (code, verifier) = try await server.authorizationCode()
         let app = XCUIApplication()
         app.launchEnvironment = [
-            "ATLAS_UITEST_SERVER": server.address, "ATLAS_UITEST_CODE": code, "ATLAS_UITEST_VERIFIER": verifier,
-            "ATLAS_UITEST_KEYCHAIN": "atlas.uitest.\(UUID())",
+            "SCHOTY_UITEST_SERVER": server.address, "SCHOTY_UITEST_CODE": code, "SCHOTY_UITEST_VERIFIER": verifier,
+            "SCHOTY_UITEST_KEYCHAIN": "schoty.uitest.\(UUID())",
         ]
         app.launch()
         let projectRow = app.buttons["project-START"]
@@ -151,7 +151,7 @@ final class CollaborationUITests: XCTestCase {
         XCTAssertTrue(shown.waitForExistence(timeout: 10), "posted comment not shown")
         XCTAssertTrue(shown.label.contains("@Simulator"), "comment rendered without its mention: \(shown.label)")
 
-        if let dir = ProcessInfo.processInfo.environment["ATLAS_ROUNDTRIP_DIR"] {
+        if let dir = ProcessInfo.processInfo.environment["SCHOTY_ROUNDTRIP_DIR"] {
             let folder = URL(fileURLWithPath: dir)
             for (name, doc) in [("seed", seed), ("description", saved), ("comment", posted)] {
                 try JSONSerialization.data(withJSONObject: doc, options: [.sortedKeys]).write(to: folder.appending(path: "\(name).json"))

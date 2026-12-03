@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"atlas/internal/api"
-	"atlas/internal/db"
-	"atlas/internal/db/sqlcdb"
-	"atlas/internal/git/github"
+	"schoty/internal/api"
+	"schoty/internal/db"
+	"schoty/internal/db/sqlcdb"
+	"schoty/internal/git/github"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -437,7 +437,7 @@ func (s *Service) RefreshIssueGitLinks(ctx context.Context, actor, org, issue uu
 	return out, err
 }
 
-// DeleteIssueGitLink removes a link in Atlas; GitHub is not changed.
+// DeleteIssueGitLink removes a link in Schoty; GitHub is not changed.
 func (s *Service) DeleteIssueGitLink(ctx context.Context, actor, org, issue, link uuid.UUID, meta AuditMeta) error {
 	return s.inCollaboration(ctx, actor, org, issue, true, func(m issueMutation, _ sqlcdb.Issue, project Project) error {
 		if !project.Policy.CanMutateIssues() {
@@ -461,7 +461,7 @@ func (s *Service) DeleteIssueGitLink(ctx context.Context, actor, org, issue, lin
 
 type gitPollArgs struct{}
 
-func (gitPollArgs) Kind() string { return "atlas_git_poll" }
+func (gitPollArgs) Kind() string { return "schoty_git_poll" }
 
 type gitPollWorker struct {
 	river.WorkerDefaults[gitPollArgs]

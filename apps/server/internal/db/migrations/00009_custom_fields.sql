@@ -109,18 +109,18 @@ BEGIN
   FOREACH t IN ARRAY ARRAY['org_issue_types','custom_field_defs','field_bindings','issue_field_values','custom_field_options','issue_field_option_values','issue_field_user_values'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
-    EXECUTE format($p$CREATE POLICY tenant_isolation ON %I TO atlas_app
-      USING (org_id = NULLIF(current_setting('atlas.org_id', true), '')::uuid)
-      WITH CHECK (org_id = NULLIF(current_setting('atlas.org_id', true), '')::uuid)$p$, t);
+    EXECUTE format($p$CREATE POLICY tenant_isolation ON %I TO schoty_app
+      USING (org_id = NULLIF(current_setting('schoty.org_id', true), '')::uuid)
+      WITH CHECK (org_id = NULLIF(current_setting('schoty.org_id', true), '')::uuid)$p$, t);
   END LOOP;
 END $$;
 -- +goose StatementEnd
-GRANT SELECT, INSERT, UPDATE ON org_issue_types, custom_field_defs TO atlas_app;
-GRANT UPDATE (active) ON project_type_configs TO atlas_app;
-GRANT SELECT, INSERT, DELETE, UPDATE (default_value) ON field_bindings TO atlas_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON issue_field_values TO atlas_app;
-GRANT SELECT, INSERT ON custom_field_options TO atlas_app;
-GRANT SELECT, INSERT, DELETE ON issue_field_option_values, issue_field_user_values TO atlas_app;
+GRANT SELECT, INSERT, UPDATE ON org_issue_types, custom_field_defs TO schoty_app;
+GRANT UPDATE (active) ON project_type_configs TO schoty_app;
+GRANT SELECT, INSERT, DELETE, UPDATE (default_value) ON field_bindings TO schoty_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON issue_field_values TO schoty_app;
+GRANT SELECT, INSERT ON custom_field_options TO schoty_app;
+GRANT SELECT, INSERT, DELETE ON issue_field_option_values, issue_field_user_values TO schoty_app;
 
 -- +goose Down
 DROP TABLE issue_field_user_values, issue_field_option_values, custom_field_options,

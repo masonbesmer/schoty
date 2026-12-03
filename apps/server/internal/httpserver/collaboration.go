@@ -8,9 +8,9 @@ import (
 	"net/http"
 	"strconv"
 
-	"atlas/internal/api"
-	"atlas/internal/attachment"
-	"atlas/internal/tenancy"
+	"schoty/internal/api"
+	"schoty/internal/attachment"
+	"schoty/internal/tenancy"
 )
 
 func (h *handlers) collaborationProblem(ctx context.Context, err error) (int, api.Problem) {

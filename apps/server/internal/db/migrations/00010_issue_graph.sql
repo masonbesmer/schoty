@@ -27,10 +27,10 @@ CREATE INDEX issue_relations_live_to ON issue_relations (org_id, to_issue_id, id
 
 ALTER TABLE issue_relations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE issue_relations FORCE ROW LEVEL SECURITY;
-CREATE POLICY tenant_isolation ON issue_relations TO atlas_app
-  USING (org_id = NULLIF(current_setting('atlas.org_id', true), '')::uuid)
-  WITH CHECK (org_id = NULLIF(current_setting('atlas.org_id', true), '')::uuid);
-GRANT SELECT, INSERT, UPDATE (removed_at) ON issue_relations TO atlas_app;
+CREATE POLICY tenant_isolation ON issue_relations TO schoty_app
+  USING (org_id = NULLIF(current_setting('schoty.org_id', true), '')::uuid)
+  WITH CHECK (org_id = NULLIF(current_setting('schoty.org_id', true), '')::uuid);
+GRANT SELECT, INSERT, UPDATE (removed_at) ON issue_relations TO schoty_app;
 
 ALTER TABLE issue_mutation_receipts ADD COLUMN relation_id uuid,
   ADD FOREIGN KEY (org_id, relation_id) REFERENCES issue_relations (org_id, id),

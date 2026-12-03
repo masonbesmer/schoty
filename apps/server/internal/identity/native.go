@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"time"
 
-	"atlas/internal/db/sqlcdb"
+	"schoty/internal/db/sqlcdb"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -34,7 +34,7 @@ type NativeClient struct {
 // NativeClients lists the clients allowed to use the code flow. The official iOS app
 // uses a private-use scheme; universal links can be added once a domain exists.
 var NativeClients = map[string]NativeClient{
-	"atlas-ios": {ID: "atlas-ios", RedirectURIs: []string{"atlas://auth/callback"}},
+	"schoty-ios": {ID: "schoty-ios", RedirectURIs: []string{"schoty://auth/callback"}},
 }
 
 var (

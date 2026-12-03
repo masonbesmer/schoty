@@ -1,12 +1,12 @@
 import Foundation
 import WebKit
 
-/// Serves `atlas-attachment:<uuid>` image references for the editor page. The bytes are
+/// Serves `schoty-attachment:<uuid>` image references for the editor page. The bytes are
 /// fetched natively with the account session; the page never gets a URL that carries
 /// credentials, and only verified raster images are returned.
 @MainActor
 final class AttachmentSchemeHandler: NSObject, WKURLSchemeHandler {
-    nonisolated static let scheme = "atlas-attachment"
+    nonisolated static let scheme = "schoty-attachment"
     nonisolated static let rasterTypes: Set<String> = ["image/png", "image/jpeg", "image/gif"]
 
     var load: (@Sendable (String) async throws -> (Data, String))?

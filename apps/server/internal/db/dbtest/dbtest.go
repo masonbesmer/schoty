@@ -1,5 +1,5 @@
 // Package dbtest provisions a fresh, migrated PostgreSQL database per test.
-// It needs ATLAS_TEST_DATABASE_URL pointing at a disposable superuser connection
+// It needs SCHOTY_TEST_DATABASE_URL pointing at a disposable superuser connection
 // (see `make test-integration`); tests skip when it is unset.
 package dbtest
 
@@ -10,18 +10,18 @@ import (
 	"os"
 	"testing"
 
-	"atlas/internal/db"
+	"schoty/internal/db"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // appPassword is only valid inside the throwaway test container.
-const appPassword = "atlas-test-app-only"
+const appPassword = "schoty-test-app-only"
 
 type DB struct {
 	Owner *pgxpool.Pool // superuser: setup and assertions that must bypass RLS
-	App   *pgxpool.Pool // atlas_app: what production code uses
+	App   *pgxpool.Pool // schoty_app: what production code uses
 }
 
 func New(t *testing.T) *DB {
@@ -32,7 +32,7 @@ func New(t *testing.T) *DB {
 	if err := db.Migrate(ctx, owner); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := owner.Exec(ctx, "ALTER ROLE atlas_app LOGIN PASSWORD '"+appPassword+"'"); err != nil {
+	if _, err := owner.Exec(ctx, "ALTER ROLE schoty_app LOGIN PASSWORD '"+appPassword+"'"); err != nil {
 		t.Fatal(err)
 	}
 	return &DB{Owner: owner, App: AppPool(t, owner)}
@@ -47,11 +47,11 @@ func Empty(t *testing.T) *pgxpool.Pool {
 	return owner
 }
 
-// AppPool connects as atlas_app to the database owner points at.
+// AppPool connects as schoty_app to the database owner points at.
 func AppPool(t *testing.T, owner *pgxpool.Pool) *pgxpool.Pool {
 	t.Helper()
 	appCfg := owner.Config().Copy()
-	appCfg.ConnConfig.User = "atlas_app"
+	appCfg.ConnConfig.User = "schoty_app"
 	appCfg.ConnConfig.Password = appPassword
 	app, err := pgxpool.NewWithConfig(context.Background(), appCfg)
 	if err != nil {
@@ -65,14 +65,14 @@ func AppPool(t *testing.T, owner *pgxpool.Pool) *pgxpool.Pool {
 // cluster-wide migration lock, which the caller holds until release.
 func create(t *testing.T) (*pgxpool.Pool, func()) {
 	t.Helper()
-	admin := os.Getenv("ATLAS_TEST_DATABASE_URL")
+	admin := os.Getenv("SCHOTY_TEST_DATABASE_URL")
 	if admin == "" {
-		t.Skip("ATLAS_TEST_DATABASE_URL not set")
+		t.Skip("SCHOTY_TEST_DATABASE_URL not set")
 	}
 	ctx := context.Background()
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)
-	name := "atlas_test_" + hex.EncodeToString(b)
+	name := "schoty_test_" + hex.EncodeToString(b)
 
 	conn, err := pgx.Connect(ctx, admin)
 	if err != nil {

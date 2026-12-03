@@ -73,7 +73,7 @@ func (m *memStore) RotateRefresh(_ context.Context, old, next [32]byte, idle tim
 	return t.user, nil
 }
 
-const redirect = "atlas://auth/callback"
+const redirect = "schoty://auth/callback"
 
 func challengeFor(v string) string {
 	s := sha256.Sum256([]byte(v))
@@ -83,7 +83,7 @@ func challengeFor(v string) string {
 var verifier = strings.Repeat("v", 50)
 
 func newService(now *time.Time) *Service {
-	return &Service{Store: newStore(), Clients: map[string]Client{"atlas-ios": {ID: "atlas-ios", RedirectURIs: []string{redirect}}}, Now: func() time.Time { return *now }}
+	return &Service{Store: newStore(), Clients: map[string]Client{"schoty-ios": {ID: "schoty-ios", RedirectURIs: []string{redirect}}}, Now: func() time.Time { return *now }}
 }
 
 func TestHappyPathAndReplay(t *testing.T) {
@@ -91,15 +91,15 @@ func TestHappyPathAndReplay(t *testing.T) {
 	s := newService(&now)
 	ctx := context.Background()
 	user := uuid.New()
-	code, err := s.IssueCode(ctx, user, "atlas-ios", redirect, challengeFor(verifier), "S256")
+	code, err := s.IssueCode(ctx, user, "schoty-ios", redirect, challengeFor(verifier), "S256")
 	if err != nil {
 		t.Fatal(err)
 	}
-	tok, err := s.Exchange(ctx, code, verifier, "atlas-ios", redirect)
+	tok, err := s.Exchange(ctx, code, verifier, "schoty-ios", redirect)
 	if err != nil || tok.UserID != user || tok.RefreshToken == "" {
 		t.Fatalf("exchange: %v %+v", err, tok)
 	}
-	if _, err := s.Exchange(ctx, code, verifier, "atlas-ios", redirect); !errors.Is(err, ErrInvalidGrant) {
+	if _, err := s.Exchange(ctx, code, verifier, "schoty-ios", redirect); !errors.Is(err, ErrInvalidGrant) {
 		t.Fatalf("replayed code accepted: %v", err)
 	}
 }
@@ -111,19 +111,19 @@ func TestIssueRejects(t *testing.T) {
 	u := uuid.New()
 	for name, f := range map[string]func() error{
 		"plain method": func() error {
-			_, e := s.IssueCode(ctx, u, "atlas-ios", redirect, challengeFor(verifier), "plain")
+			_, e := s.IssueCode(ctx, u, "schoty-ios", redirect, challengeFor(verifier), "plain")
 			return e
 		},
 		"unknown client": func() error { _, e := s.IssueCode(ctx, u, "evil", redirect, challengeFor(verifier), "S256"); return e },
 		"redirect prefix": func() error {
-			_, e := s.IssueCode(ctx, u, "atlas-ios", redirect+"/x", challengeFor(verifier), "S256")
+			_, e := s.IssueCode(ctx, u, "schoty-ios", redirect+"/x", challengeFor(verifier), "S256")
 			return e
 		},
 		"open redirect": func() error {
-			_, e := s.IssueCode(ctx, u, "atlas-ios", "https://evil.test/cb", challengeFor(verifier), "S256")
+			_, e := s.IssueCode(ctx, u, "schoty-ios", "https://evil.test/cb", challengeFor(verifier), "S256")
 			return e
 		},
-		"malformed challenge": func() error { _, e := s.IssueCode(ctx, u, "atlas-ios", redirect, "short", "S256"); return e },
+		"malformed challenge": func() error { _, e := s.IssueCode(ctx, u, "schoty-ios", redirect, "short", "S256"); return e },
 	} {
 		if !errors.Is(f(), ErrInvalidRequest) {
 			t.Errorf("%s accepted", name)
@@ -136,30 +136,30 @@ func TestExchangeMismatchesConsumeCode(t *testing.T) {
 	ctx := context.Background()
 	cases := map[string]func(s *Service, code string) error{
 		"wrong verifier": func(s *Service, c string) error {
-			_, e := s.Exchange(ctx, c, strings.Repeat("w", 50), "atlas-ios", redirect)
+			_, e := s.Exchange(ctx, c, strings.Repeat("w", 50), "schoty-ios", redirect)
 			return e
 		},
 		"wrong redirect": func(s *Service, c string) error {
-			_, e := s.Exchange(ctx, c, verifier, "atlas-ios", "atlas://other")
+			_, e := s.Exchange(ctx, c, verifier, "schoty-ios", "schoty://other")
 			return e
 		},
 		"wrong client": func(s *Service, c string) error {
-			_, e := s.Exchange(ctx, c, verifier, "atlas-web", redirect)
+			_, e := s.Exchange(ctx, c, verifier, "schoty-web", redirect)
 			return e
 		},
 		"expired": func(s *Service, c string) error {
 			now = now.Add(61 * time.Second)
-			_, e := s.Exchange(ctx, c, verifier, "atlas-ios", redirect)
+			_, e := s.Exchange(ctx, c, verifier, "schoty-ios", redirect)
 			return e
 		},
 	}
 	for name, attempt := range cases {
 		s := newService(&now)
-		code, _ := s.IssueCode(ctx, uuid.New(), "atlas-ios", redirect, challengeFor(verifier), "S256")
+		code, _ := s.IssueCode(ctx, uuid.New(), "schoty-ios", redirect, challengeFor(verifier), "S256")
 		if err := attempt(s, code); !errors.Is(err, ErrInvalidGrant) {
 			t.Errorf("%s: %v", name, err)
 		}
-		if _, err := s.Exchange(ctx, code, verifier, "atlas-ios", redirect); !errors.Is(err, ErrInvalidGrant) {
+		if _, err := s.Exchange(ctx, code, verifier, "schoty-ios", redirect); !errors.Is(err, ErrInvalidGrant) {
 			t.Errorf("%s: code still usable after failed attempt", name)
 		}
 	}
@@ -169,12 +169,12 @@ func TestConcurrentCodeRedemptionSingleWinner(t *testing.T) {
 	now := time.Now()
 	s := newService(&now)
 	ctx := context.Background()
-	code, _ := s.IssueCode(ctx, uuid.New(), "atlas-ios", redirect, challengeFor(verifier), "S256")
+	code, _ := s.IssueCode(ctx, uuid.New(), "schoty-ios", redirect, challengeFor(verifier), "S256")
 	var wins atomic.Int32
 	var wg sync.WaitGroup
 	for range 32 {
 		wg.Go(func() {
-			if _, err := s.Exchange(ctx, code, verifier, "atlas-ios", redirect); err == nil {
+			if _, err := s.Exchange(ctx, code, verifier, "schoty-ios", redirect); err == nil {
 				wins.Add(1)
 			}
 		})
@@ -189,8 +189,8 @@ func TestRefreshRotationAndReuseRevokesFamily(t *testing.T) {
 	now := time.Now()
 	s := newService(&now)
 	ctx := context.Background()
-	code, _ := s.IssueCode(ctx, uuid.New(), "atlas-ios", redirect, challengeFor(verifier), "S256")
-	t0, _ := s.Exchange(ctx, code, verifier, "atlas-ios", redirect)
+	code, _ := s.IssueCode(ctx, uuid.New(), "schoty-ios", redirect, challengeFor(verifier), "S256")
+	t0, _ := s.Exchange(ctx, code, verifier, "schoty-ios", redirect)
 	t1, err := s.Refresh(ctx, t0.RefreshToken)
 	if err != nil {
 		t.Fatal(err)
@@ -208,8 +208,8 @@ func TestRefreshCannotOutliveAbsoluteLimit(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	s := newService(&now)
 	ctx := context.Background()
-	code, _ := s.IssueCode(ctx, uuid.New(), "atlas-ios", redirect, challengeFor(verifier), "S256")
-	tok, err := s.Exchange(ctx, code, verifier, "atlas-ios", redirect)
+	code, _ := s.IssueCode(ctx, uuid.New(), "schoty-ios", redirect, challengeFor(verifier), "S256")
+	tok, err := s.Exchange(ctx, code, verifier, "schoty-ios", redirect)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,8 +229,8 @@ func TestRefreshIdleExpiry(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	s := newService(&now)
 	ctx := context.Background()
-	code, _ := s.IssueCode(ctx, uuid.New(), "atlas-ios", redirect, challengeFor(verifier), "S256")
-	tok, _ := s.Exchange(ctx, code, verifier, "atlas-ios", redirect)
+	code, _ := s.IssueCode(ctx, uuid.New(), "schoty-ios", redirect, challengeFor(verifier), "S256")
+	tok, _ := s.Exchange(ctx, code, verifier, "schoty-ios", redirect)
 	now = now.Add(7*24*time.Hour + time.Second)
 	if _, err := s.Refresh(ctx, tok.RefreshToken); !errors.Is(err, ErrInvalidGrant) {
 		t.Fatalf("idle-expired token accepted: %v", err)

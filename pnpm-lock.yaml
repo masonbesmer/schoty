@@ -10,10 +10,10 @@ importers:
 
   apps/web:
     dependencies:
-      '@atlas/editor':
+      '@schoty/editor':
         specifier: workspace:*
         version: link:../../packages/editor
-      '@atlas/sdk':
+      '@schoty/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk-typescript
       '@tanstack/react-query':

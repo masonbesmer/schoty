@@ -9,11 +9,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"atlas/internal/access"
-	"atlas/internal/api"
-	"atlas/internal/db/sqlcdb"
-	"atlas/internal/rank"
-	flow "atlas/internal/workflow"
+	"schoty/internal/access"
+	"schoty/internal/api"
+	"schoty/internal/db/sqlcdb"
+	"schoty/internal/rank"
+	flow "schoty/internal/workflow"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"

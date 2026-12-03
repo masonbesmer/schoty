@@ -1,10 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { requiredEnv } from "./helpers.ts";
 
-const email = requiredEnv("ATLAS_OIDC_ATLAS_EMAIL");
-const password = requiredEnv("ATLAS_OIDC_ATLAS_PASSWORD");
-const idpUser = requiredEnv("ATLAS_OIDC_USERNAME");
-const idpPassword = requiredEnv("ATLAS_OIDC_PASSWORD");
+const email = requiredEnv("SCHOTY_OIDC_SCHOTY_EMAIL");
+const password = requiredEnv("SCHOTY_OIDC_SCHOTY_PASSWORD");
+const idpUser = requiredEnv("SCHOTY_OIDC_USERNAME");
+const idpPassword = requiredEnv("SCHOTY_OIDC_PASSWORD");
 
 /** Completes Authentik's default authentication flow: username, then password. */
 async function authentik(page: Page) {
@@ -35,7 +35,7 @@ test("Authentik sign-in requires an explicit link, then signs in", async ({ page
   await page.waitForURL(/\/account\?sso=linked/u);
   await expect(page.getByRole("status")).toContainText("Authentik is linked");
 
-  // 3. Sign out of Atlas and sign in with Authentik only.
+  // 3. Sign out of Schoty and sign in with Authentik only.
   await page.goto("/");
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.waitForURL(/\/login/u);

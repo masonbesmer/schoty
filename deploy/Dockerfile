@@ -12,11 +12,11 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY apps/web/package.json apps/web/
 COPY packages/sdk-typescript/package.json packages/sdk-typescript/
 COPY packages/editor/package.json packages/editor/
-RUN pnpm install --frozen-lockfile --filter @atlas/web...
+RUN pnpm install --frozen-lockfile --filter @schoty/web...
 COPY apps/web apps/web
 COPY packages/sdk-typescript packages/sdk-typescript
 COPY packages/editor packages/editor
-RUN mkdir -p apps/server/internal/web/dist && pnpm --filter @atlas/web build
+RUN mkdir -p apps/server/internal/web/dist && pnpm --filter @schoty/web build
 
 FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS server
 ARG TARGETOS TARGETARCH VERSION=dev
@@ -26,15 +26,15 @@ RUN go mod download
 COPY apps/server ./
 COPY --from=web /src/apps/server/internal/web/dist ./internal/web/dist
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/atlas ./cmd/server
+    go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/schoty ./cmd/server
 
-RUN mkdir -m 0700 /out/atlas-attachments /out/atlas-backups
+RUN mkdir -m 0700 /out/schoty-attachments /out/schoty-backups
 
 FROM ${RUNTIME_IMAGE}
-COPY --from=server --chown=65532:65532 /out/atlas-attachments /var/lib/atlas-attachments
-COPY --from=server --chown=65532:65532 /out/atlas-backups /var/lib/atlas-backups
-COPY --from=server /out/atlas /usr/local/bin/atlas
+COPY --from=server --chown=65532:65532 /out/schoty-attachments /var/lib/schoty-attachments
+COPY --from=server --chown=65532:65532 /out/schoty-backups /var/lib/schoty-backups
+COPY --from=server /out/schoty /usr/local/bin/schoty
 USER nonroot:nonroot
 EXPOSE 8080
-ENTRYPOINT ["/usr/local/bin/atlas"]
+ENTRYPOINT ["/usr/local/bin/schoty"]
 CMD ["serve"]

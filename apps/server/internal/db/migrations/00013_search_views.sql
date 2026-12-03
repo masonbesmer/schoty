@@ -4,7 +4,7 @@ CREATE EXTENSION IF NOT EXISTS pg_trgm;
 -- Only authored text nodes are indexed. Labels on mentions, issue references,
 -- images, and links never enter the index or snippets.
 -- +goose StatementBegin
-CREATE FUNCTION atlas_document_text(doc jsonb) RETURNS text
+CREATE FUNCTION schoty_document_text(doc jsonb) RETURNS text
 LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path = pg_catalog AS $$
   WITH RECURSIVE nodes(node, position) AS (
     SELECT doc, ARRAY[]::bigint[]
@@ -19,21 +19,21 @@ LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path = pg_catalog AS $$
 $$;
 -- +goose StatementEnd
 
-ALTER TABLE issues ADD COLUMN search_text text GENERATED ALWAYS AS (atlas_document_text(description)) STORED;
+ALTER TABLE issues ADD COLUMN search_text text GENERATED ALWAYS AS (schoty_document_text(description)) STORED;
 -- +goose StatementBegin
-CREATE FUNCTION atlas_issue_search(title text, body text) RETURNS tsvector
+CREATE FUNCTION schoty_issue_search(title text, body text) RETURNS tsvector
 LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path = pg_catalog AS $$
   SELECT setweight(to_tsvector('simple', title), 'A') || setweight(to_tsvector('simple', body), 'B');
 $$;
 -- +goose StatementEnd
-CREATE INDEX issues_search_vector ON issues USING gin (atlas_issue_search(title,search_text)) WHERE deleted_at IS NULL;
+CREATE INDEX issues_search_vector ON issues USING gin (schoty_issue_search(title,search_text)) WHERE deleted_at IS NULL;
 CREATE INDEX issues_title_trgm ON issues USING gin (lower(title) gin_trgm_ops) WHERE deleted_at IS NULL;
 CREATE INDEX projects_name_trgm ON projects USING gin (lower(name) gin_trgm_ops);
 CREATE INDEX labels_name_trgm ON labels USING gin (lower(name) gin_trgm_ops);
 CREATE INDEX users_display_name_trgm ON users USING gin (lower(display_name) gin_trgm_ops) WHERE status='active';
 
 -- +goose StatementBegin
-CREATE FUNCTION atlas_issue_matches_custom(scope_org uuid, scope_issue uuid, scope_project uuid, scope_type text,
+CREATE FUNCTION schoty_issue_matches_custom(scope_org uuid, scope_issue uuid, scope_project uuid, scope_type text,
   target_field uuid, operation text, operand jsonb) RETURNS boolean
 LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
   SELECT CASE WHEN EXISTS (
@@ -112,18 +112,18 @@ CREATE TABLE view_creation_receipts (
 );
 ALTER TABLE view_creation_receipts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE view_creation_receipts FORCE ROW LEVEL SECURITY;
-CREATE POLICY tenant_isolation ON view_creation_receipts TO atlas_app
-  USING (org_id=NULLIF(current_setting('atlas.org_id',true),'')::uuid)
-  WITH CHECK (org_id=NULLIF(current_setting('atlas.org_id',true),'')::uuid);
-GRANT SELECT, INSERT ON view_creation_receipts TO atlas_app;
+CREATE POLICY tenant_isolation ON view_creation_receipts TO schoty_app
+  USING (org_id=NULLIF(current_setting('schoty.org_id',true),'')::uuid)
+  WITH CHECK (org_id=NULLIF(current_setting('schoty.org_id',true),'')::uuid);
+GRANT SELECT, INSERT ON view_creation_receipts TO schoty_app;
 
 -- +goose Down
 DROP TABLE view_creation_receipts;
 DROP INDEX saved_views_active_page;
 ALTER TABLE saved_views DROP COLUMN owner_id, DROP COLUMN scope, DROP COLUMN team_id,
   DROP COLUMN project_id, DROP COLUMN query, DROP COLUMN deleted_at;
-DROP FUNCTION atlas_issue_matches_custom(uuid,uuid,uuid,text,uuid,text,jsonb);
+DROP FUNCTION schoty_issue_matches_custom(uuid,uuid,uuid,text,uuid,text,jsonb);
 DROP INDEX users_display_name_trgm, labels_name_trgm, projects_name_trgm, issues_title_trgm, issues_search_vector;
 ALTER TABLE issues DROP COLUMN search_text;
-DROP FUNCTION atlas_issue_search(text,text);
-DROP FUNCTION atlas_document_text(jsonb);
+DROP FUNCTION schoty_issue_search(text,text);
+DROP FUNCTION schoty_document_text(jsonb);

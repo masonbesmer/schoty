@@ -8,10 +8,10 @@ import (
 	"errors"
 	"regexp"
 
-	"atlas/internal/access"
-	"atlas/internal/api"
-	"atlas/internal/db/sqlcdb"
-	flow "atlas/internal/workflow"
+	"schoty/internal/access"
+	"schoty/internal/api"
+	"schoty/internal/db/sqlcdb"
+	flow "schoty/internal/workflow"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"

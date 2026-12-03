@@ -1,7 +1,7 @@
 import XCTest
 
 /// Duo posture evidence for the product workspace (M15, P4-5). Opt-in: runs only with
-/// `TEST_RUNNER_ATLAS_MANUAL_POSTURE=1` and `TEST_RUNNER_ATLAS_PRODUCT_URL` while a person
+/// `TEST_RUNNER_SCHOTY_MANUAL_POSTURE=1` and `TEST_RUNNER_SCHOTY_PRODUCT_URL` while a person
 /// (or the simulator's posture control) goes through closed, fully open, partially open and
 /// partially open rotated. Each new posture/layout is recorded with a screenshot; the
 /// unsaved title and description must survive the whole tour.
@@ -12,14 +12,14 @@ final class WorkspacePostureTourUITests: XCTestCase {
     @MainActor
     func testWorkspacePostureTour() async throws {
         let env = ProcessInfo.processInfo.environment
-        try XCTSkipUnless(env["ATLAS_MANUAL_POSTURE"] == "1", "manual posture test")
-        let address = try XCTUnwrap(env["ATLAS_PRODUCT_URL"], "set TEST_RUNNER_ATLAS_PRODUCT_URL")
+        try XCTSkipUnless(env["SCHOTY_MANUAL_POSTURE"] == "1", "manual posture test")
+        let address = try XCTUnwrap(env["SCHOTY_PRODUCT_URL"], "set TEST_RUNNER_SCHOTY_PRODUCT_URL")
         let code: String, verifier: String, key: String, title: String
-        if let prepared = env["ATLAS_TOUR_CODE"] {
+        if let prepared = env["SCHOTY_TOUR_CODE"] {
             code = prepared
-            verifier = try XCTUnwrap(env["ATLAS_TOUR_VERIFIER"])
-            key = try XCTUnwrap(env["ATLAS_TOUR_ISSUE"])
-            title = try XCTUnwrap(env["ATLAS_TOUR_TITLE"])
+            verifier = try XCTUnwrap(env["SCHOTY_TOUR_VERIFIER"])
+            key = try XCTUnwrap(env["SCHOTY_TOUR_ISSUE"])
+            title = try XCTUnwrap(env["SCHOTY_TOUR_TITLE"])
         } else {
             let server = try await Server(address)
             defer { server.close() }
@@ -36,8 +36,8 @@ final class WorkspacePostureTourUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-posture-badge"]
         app.launchEnvironment = [
-            "ATLAS_UITEST_SERVER": address, "ATLAS_UITEST_CODE": code, "ATLAS_UITEST_VERIFIER": verifier,
-            "ATLAS_UITEST_KEYCHAIN": "atlas.uitest.\(UUID())",
+            "SCHOTY_UITEST_SERVER": address, "SCHOTY_UITEST_CODE": code, "SCHOTY_UITEST_VERIFIER": verifier,
+            "SCHOTY_UITEST_KEYCHAIN": "schoty.uitest.\(UUID())",
         ]
         app.launch()
 
