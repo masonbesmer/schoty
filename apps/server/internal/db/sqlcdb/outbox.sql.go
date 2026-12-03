@@ -40,7 +40,7 @@ func (q *Queries) AppendTenantEvent(ctx context.Context, arg AppendTenantEventPa
 }
 
 const listStagedOutboxEvents = `-- name: ListStagedOutboxEvents :many
-SELECT d.position, e.event_id, e.type, e.resource_type, e.resource_id, e.version, e.occurred_at
+SELECT d.position, e.event_id, e.type, e.resource_type, e.resource_id, e.version, e.occurred_at, e.project_id
 FROM outbox_dispatches d
 JOIN outbox_events e ON e.org_id = d.org_id AND e.seq = d.event_seq
 WHERE d.org_id = $1 AND d.position > $2
@@ -61,6 +61,7 @@ type ListStagedOutboxEventsRow struct {
 	ResourceID   uuid.UUID
 	Version      *int64
 	OccurredAt   time.Time
+	ProjectID    *uuid.UUID
 }
 
 func (q *Queries) ListStagedOutboxEvents(ctx context.Context, arg ListStagedOutboxEventsParams) ([]ListStagedOutboxEventsRow, error) {
@@ -80,6 +81,7 @@ func (q *Queries) ListStagedOutboxEvents(ctx context.Context, arg ListStagedOutb
 			&i.ResourceID,
 			&i.Version,
 			&i.OccurredAt,
+			&i.ProjectID,
 		); err != nil {
 			return nil, err
 		}

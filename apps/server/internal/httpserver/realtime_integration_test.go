@@ -219,7 +219,7 @@ func TestEventStreamPresence(t *testing.T) {
 	putTeamFixture(t, owner, org, team, memberID, "member")
 	project := createProjectFixture(t, owner, org, team, "visible", "VIS", "Visible")
 	secret := createProjectFixture(t, owner, org, privateTeam, "secret", "SEC", "Secret")
-	issue, _ := createGraphIssue(t, owner, org, project, "Shared", nil)
+	issue, issuePath := createGraphIssue(t, owner, org, project, "Shared", nil)
 	hidden, _ := createGraphIssue(t, owner, org, secret, "Hidden", nil)
 
 	a := openStream(t, owner, org)
@@ -265,5 +265,23 @@ func TestEventStreamPresence(t *testing.T) {
 		if got := viewers(a.next("presence")); slices.Equal(got, []string{"Owner"}) {
 			break
 		}
+	}
+
+	// Moving the issue to a project the member cannot read drops the member's presence
+	// at once (the move wakes the stream), not after the TTL.
+	b.send(map[string]any{"type": "presence", "issueId": issue["id"]})
+	if got := viewers(a.next("presence")); len(got) != 2 {
+		t.Fatalf("viewer did not rejoin: %v", got)
+	}
+	moved := time.Now()
+	issueRequest(t, owner, 200, "POST", issuePath+"/move", fieldObject{"projectId": leafID(secret)}, `"1"`, "move-hidden")
+	if denied := b.next("error"); denied["code"] != "presence_denied" || denied["issueId"] != issue["id"] {
+		t.Fatalf("moved issue kept presence: %v", denied)
+	}
+	if got := viewers(a.next("presence")); !slices.Equal(got, []string{"Owner"}) {
+		t.Fatalf("hidden viewer still listed: %v", got)
+	}
+	if time.Since(moved) > 900*time.Millisecond {
+		t.Fatalf("presence dropped only after %v", time.Since(moved))
 	}
 }

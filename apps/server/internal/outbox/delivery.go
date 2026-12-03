@@ -216,10 +216,19 @@ func canDeliver(ctx context.Context, q *sqlcdb.Queries, org, user uuid.UUID, cur
 			return false, err
 		}
 		policy, err := deliveryProject(ctx, q, org, user, issue.ProjectID, current)
-		if issue.DeletedAt != nil || event.Type == "issue.trashed" {
-			return policy.CanMutateIssues(), err
+		if err != nil {
+			return false, err
 		}
-		return policy.CanRead(), err
+		allowed := policy.CanRead()
+		if issue.DeletedAt != nil || event.Type == "issue.trashed" {
+			allowed = policy.CanMutateIssues()
+		}
+		// An event from before a move also needs read access to the project it happened in.
+		if allowed && event.ProjectID != nil && *event.ProjectID != issue.ProjectID {
+			then, err := deliveryProject(ctx, q, org, user, *event.ProjectID, current)
+			return then.CanRead(), err
+		}
+		return allowed, nil
 	case "issue_relation.created", "issue_relation.removed":
 		if event.ResourceType != "issue_relation" {
 			return false, nil

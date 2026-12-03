@@ -526,7 +526,7 @@ New evidence in this review:
 | M16 Backups | Pass | P5-3 drill, P5-4 admin and upgrade restore |
 | M17 Hosting | Pass (waiver) | arm64 run, multi-arch build, trusted LAN HTTPS, upgrade test pass; AMD64 image built natively and run (`make compose-smoke`, `make test-restore`) on GitHub's ubuntu-24.04 x86_64 runner (CI run 46953956657). Pi-class hardware run waived by the operator (2026-12-02) |
 | M18 UX | Pass (waiver) | axe on all main screens both themes, keyboard, 200% text. Manual VoiceOver/NVDA pass waived by the operator (2026-12-02). Visual regression baselines for login, board, and issue panel in both themes (ADR 0024) |
-| M19 Security | Partial | Scan, credentials, CSRF/XSS/SSRF/replay/traversal tests, TLS refusal, independent review (ADR 0033: 0 critical/high; all medium findings fixed), webhook rate limit. `cross-spawn` updated to 7.1.2, so `make scan` (full `pnpm audit`) is clean. **Open:** deferred low findings (presence after move, existence oracles) |
+| M19 Security | Pass | Scan, credentials, CSRF/XSS/SSRF/replay/traversal tests, TLS refusal, independent review (ADR 0033: 0 critical/high; all medium findings fixed), webhook rate limit. `cross-spawn` updated to 7.1.2, so `make scan` (full `pnpm audit`) is clean. Deferred low findings closed 2026-12-02: presence after a move and replay after a move fixed; the remaining existence oracles accepted by design (ADR 0033) |
 | M20 Performance | Pass (recorded host) | P5-4: Apple M4 under 2 vCPU/1 GB, all p95 targets met, 221 MiB peak. Pi-class not measured |
 
 Next, in order of what unblocks most: (1) operator checks why Actions does not run (an Ubuntu runner also gives the AMD64 evidence); (2) an independent security review of auth, tenancy, GitHub webhook/SSRF, backup/restore, and export; (3) webhook rate limit; (4) operator sessions for VoiceOver on web, iPhone Mirroring, and the iOS 26 runtime download; (5) a public HTTPS endpoint (or tunnel) to receive a real GitHub webhook.
@@ -573,6 +573,13 @@ Next, in order of what unblocks most: (1) operator checks why Actions does not r
 
 - `pnpm update -r --depth Infinity cross-spawn`: 7.0.6 → 7.1.2 (eslint's range; fixes GHSA-ghv9-86vm-4v8m). Only `pnpm-lock.yaml` changed. The operator dropped the self-imposed two-week wait for new releases.
 - `make scan`: govulncheck no vulnerabilities; `pnpm audit` (all dependencies) no known vulnerabilities. The scan now fails on any advisory, dev-only included (the fallback is removed). `eslint .` passes.
+
+### Deferred security findings — M19 (2026-12-02, Claude Code)
+
+- Presence after a move: each event stream re-checks the issue it is present on at every sync and leaves presence with `presence_denied` once it cannot read it (`internal/realtime/conn.go`). `TestEventStreamPresence` moves a viewed issue into a project the member cannot read; the member is dropped within 0.9 s (60 s TTL before). Fails without the fix.
+- Replay after a move: migration 00018 records each issue event's project (`outbox_events.project_id`, set by a trigger); delivery also requires read access to it. `TestIssueOutboxDeliveryRechecksMoveTrashAndGrant` now expects the destination-only viewer to get `issue.moved` but not `issue.created` from the source project; it fails without the fix.
+- Remaining existence oracles (cycle refusals, blocker gates, column removal with hidden mappings, key/slug uniqueness) accepted by design; reasons in ADR 0033.
+- `make test-integration` (15 packages), `go test ./...`, `go vet`, `gofmt`: pass.
 ### Visual regression baselines — M18 (2026-12-02, Claude Code)
 
 - `apps/web/e2e/visual.spec.ts`: six baselines (login, board, issue panel × light, dark), macOS Chromium, 1280×900, own VIS fixture project, times masked. Runs in `make test-e2e` after the backups spec.

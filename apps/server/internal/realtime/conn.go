@@ -89,6 +89,7 @@ type client struct {
 	recipient     outbox.Recipient
 	name          string
 	org           uuid.UUID
+	viewing       uuid.UUID // the issue this client is present on, if any
 	position      int64
 	fingerprint   string
 	wake          chan struct{}
@@ -224,11 +225,12 @@ func (h *Handler) handle(ctx context.Context, c *client, m clientMessage, write 
 		if m.Org == uuid.Nil {
 			return write(serverMessage{Type: "error", Code: "invalid_message"})
 		}
-		h.Hub.leave(c)
+		h.leave(c)
 		head, err := h.Delivery.Head(ctx, m.Org, c.recipient)
 		if errors.Is(err, outbox.ErrDeliveryDenied) {
 			// Unknown and inaccessible organizations look the same.
 			h.Hub.remove(c)
+			c.viewing = uuid.Nil
 			c.org = uuid.Nil
 			return write(serverMessage{Type: "permission_revoked", Org: &m.Org})
 		} else if err != nil {
@@ -262,17 +264,18 @@ func (h *Handler) handle(ctx context.Context, c *client, m clientMessage, write 
 			return write(serverMessage{Type: "error", Code: "not_subscribed"})
 		}
 		if m.IssueID == nil {
-			h.Hub.leave(c)
+			h.leave(c)
 			return nil
 		}
 		if _, err := h.Tenancy.GetIssue(ctx, c.user, c.org, *m.IssueID); err != nil {
-			h.Hub.leave(c)
+			h.leave(c)
 			if errors.Is(err, tenancy.ErrNotFound) || errors.Is(err, tenancy.ErrForbidden) {
 				return write(serverMessage{Type: "error", Code: "presence_denied"})
 			}
 			return err
 		}
 		h.Hub.join(c, presenceKey{org: c.org, issue: *m.IssueID}, c.name)
+		c.viewing = *m.IssueID
 		return nil
 	default:
 		return write(serverMessage{Type: "error", Code: "invalid_message"})
@@ -291,8 +294,21 @@ func (h *Handler) sync(ctx context.Context, c *client, write func(serverMessage)
 	}
 	if fingerprint != c.fingerprint {
 		c.fingerprint = fingerprint
-		h.Hub.leave(c)
+		h.leave(c)
 		if err := write(serverMessage{Type: "resync_required", Org: &c.org, Reason: "access_changed", Cursor: h.cursors.seal(c.user, c.session, c.org, c.position)}); err != nil {
+			return err
+		}
+	}
+	// A move, trash, or grant change can hide the issue this client is present on;
+	// drop it before it sees (or is seen by) the issue's other viewers.
+	if c.viewing != uuid.Nil {
+		if _, err := h.Tenancy.GetIssue(ctx, c.user, c.org, c.viewing); errors.Is(err, tenancy.ErrNotFound) || errors.Is(err, tenancy.ErrForbidden) {
+			issue := c.viewing
+			h.leave(c)
+			if err := write(serverMessage{Type: "error", Code: "presence_denied", IssueID: &issue}); err != nil {
+				return err
+			}
+		} else if err != nil {
 			return err
 		}
 	}
@@ -312,6 +328,12 @@ func (h *Handler) sync(ctx context.Context, c *client, write func(serverMessage)
 	}
 }
 
+// leave removes c from presence.
+func (h *Handler) leave(c *client) {
+	h.Hub.leave(c)
+	c.viewing = uuid.Nil
+}
+
 func (h *Handler) revokedOr(_ context.Context, c *client, err error, write func(serverMessage) error) error {
 	if errors.Is(err, tenancy.ErrNotFound) || errors.Is(err, tenancy.ErrForbidden) {
 		return h.revoked(c, write)
@@ -321,6 +343,7 @@ func (h *Handler) revokedOr(_ context.Context, c *client, err error, write func(
 
 func (h *Handler) revoked(c *client, write func(serverMessage) error) error {
 	h.Hub.remove(c)
+	c.viewing = uuid.Nil
 	org := c.org
 	c.org = uuid.Nil
 	if err := write(serverMessage{Type: "permission_revoked", Org: &org}); err != nil {

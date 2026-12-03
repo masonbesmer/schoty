@@ -430,6 +430,7 @@ type OutboxEvent struct {
 	Version      *int64
 	OccurredAt   time.Time
 	Payload      []byte
+	ProjectID    *uuid.UUID
 }
 
 type PasskeyCredential struct {

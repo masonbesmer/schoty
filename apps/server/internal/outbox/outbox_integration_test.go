@@ -432,7 +432,8 @@ func TestIssueOutboxDeliveryRechecksMoveTrashAndGrant(t *testing.T) {
 	check(t, err)
 	waitForIssueEvents(2)
 	assertIssueEvents(originViewer)
-	assertIssueEvents(targetViewer, "issue.created", "issue.moved")
+	// The creation happened in a project the target viewer cannot read (ADR 0033).
+	assertIssueEvents(targetViewer, "issue.moved")
 
 	second := `"2"`
 	_, err = service.SetIssueTrashed(ctx, owner, org, row.ID, meta, &second, "trash", true, false)
@@ -445,7 +446,7 @@ func TestIssueOutboxDeliveryRechecksMoveTrashAndGrant(t *testing.T) {
 	_, err = service.SetIssueTrashed(ctx, owner, org, row.ID, meta, &third, "restore", false, false)
 	check(t, err)
 	waitForIssueEvents(4)
-	assertIssueEvents(targetViewer, "issue.created", "issue.moved", "issue.restored")
+	assertIssueEvents(targetViewer, "issue.moved", "issue.restored")
 	_, err = service.RevokeProjectGrant(ctx, owner, org, target.ID, grant.ID, meta, &second)
 	check(t, err)
 	assertIssueEvents(targetViewer)

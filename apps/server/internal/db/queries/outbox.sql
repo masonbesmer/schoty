@@ -9,7 +9,7 @@ SELECT e.org_id, e.seq FROM outbox_events e WHERE e.org_id = $1 AND e.seq = $2
 ON CONFLICT ON CONSTRAINT outbox_dispatches_pkey DO NOTHING;
 
 -- name: ListStagedOutboxEvents :many
-SELECT d.position, e.event_id, e.type, e.resource_type, e.resource_id, e.version, e.occurred_at
+SELECT d.position, e.event_id, e.type, e.resource_type, e.resource_id, e.version, e.occurred_at, e.project_id
 FROM outbox_dispatches d
 JOIN outbox_events e ON e.org_id = d.org_id AND e.seq = d.event_seq
 WHERE d.org_id = sqlc.arg(org_id) AND d.position > sqlc.arg(after_position)
