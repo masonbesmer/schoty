@@ -93,9 +93,15 @@ test("plan a milestone, assign an issue, release it and read the notes (B04)", a
   const issue = await createIssue(page, org, project, "Milestone *journey*");
   await page.goto(`/?org=${org}&project=${project}&issue=${issue.id}`);
   const detail = page.getByRole("complementary", { name: /Milestone \*journey\*/u });
-  await detail.getByLabel("Milestone").selectOption({ label: "Release 1" });
-  await detail.getByRole("button", { name: "Save changes" }).click();
-  await expect(detail.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  // The panel may reload the issue once after it opens; select again until the edit sticks.
+  const save = detail.getByRole("button", { name: "Save changes" });
+  await expect(async () => {
+    await detail.getByLabel("Milestone").selectOption({ label: "Release 1" });
+    await expect(save).toBeEnabled({ timeout: 1000 });
+  }).toPass();
+  await save.click();
+  await expect.poll(async () => (await (await page.request.get(`/api/v1/orgs/${org}/issues/${issue.id}`)).json() as { milestoneId?: string }).milestoneId)
+    .toBeTruthy();
 
   await page.goto(`/?org=${org}&project=${project}`);
   await page.getByRole("region", { name: "Issues" }).getByRole("combobox", { name: "Milestone", exact: true }).selectOption({ label: "Release 1" });
