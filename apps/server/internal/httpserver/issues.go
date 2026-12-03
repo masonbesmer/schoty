@@ -126,7 +126,7 @@ func (h *handlers) CreateIssue(ctx context.Context, req api.CreateIssueRequestOb
 		return api.CreateIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
 	body := req.Body
-	input := tenancy.IssueCreate{ProjectID: body.ProjectId, ParentID: body.ParentId, TypeKey: (*string)(body.Type), Changes: tenancy.IssueChanges{Title: &body.Title,
+	input := tenancy.IssueCreate{ProjectID: body.ProjectId, ParentID: body.ParentId, TemplateID: body.TemplateId, TypeKey: (*string)(body.Type), Changes: tenancy.IssueChanges{Title: body.Title,
 		Priority: (*string)(body.Priority), Description: body.Description, CustomFields: body.CustomFields, StartDate: dateValue(body.StartDate), DueDate: dateValue(body.DueDate),
 		IssueReferences: tenancy.IssueReferences{AssigneeIDs: body.AssigneeIds, LabelIDs: body.LabelIds}}}
 	row, err := h.tenancy.CreateIssue(ctx, p.UserID, req.Org, tenancyMeta(ctx), req.Params.IdempotencyKey, input)

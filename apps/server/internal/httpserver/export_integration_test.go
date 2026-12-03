@@ -66,7 +66,7 @@ func TestOrganizationExport(t *testing.T) {
 		t.Fatal(err)
 	}
 	header, footer := lines[0], lines[len(lines)-1]
-	if header["kind"] != "header" || header["format"] != "schoty-org-export" || header["version"] != 1.0 || footer["kind"] != "footer" {
+	if header["kind"] != "header" || header["format"] != "schoty-org-export" || header["version"] != 2.0 || footer["kind"] != "footer" {
 		t.Fatalf("framing: %v ... %v", header, footer)
 	}
 	rows := map[string][]map[string]any{}

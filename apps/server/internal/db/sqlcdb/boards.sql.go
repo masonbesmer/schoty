@@ -28,7 +28,7 @@ func (q *Queries) BumpBoardVersion(ctx context.Context, arg BumpBoardVersionPara
 }
 
 const bumpViewVersion = `-- name: BumpViewVersion :one
-UPDATE saved_views SET version=version+1 WHERE org_id=$1 AND id=$2 RETURNING org_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version
+UPDATE saved_views SET version=version+1 WHERE org_id=$1 AND id=$2 RETURNING org_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version, display
 `
 
 type BumpViewVersionParams struct {
@@ -51,6 +51,7 @@ func (q *Queries) BumpViewVersion(ctx context.Context, arg BumpViewVersionParams
 		&i.Query,
 		&i.DeletedAt,
 		&i.BoardVersion,
+		&i.Display,
 	)
 	return i, err
 }
@@ -409,7 +410,7 @@ func (q *Queries) ListWorkflowBoardMappings(ctx context.Context, arg ListWorkflo
 }
 
 const lockView = `-- name: LockView :one
-SELECT org_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version FROM saved_views WHERE org_id=$1 AND id=$2 FOR UPDATE
+SELECT org_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version, display FROM saved_views WHERE org_id=$1 AND id=$2 FOR UPDATE
 `
 
 type LockViewParams struct {
@@ -432,6 +433,7 @@ func (q *Queries) LockView(ctx context.Context, arg LockViewParams) (SavedView, 
 		&i.Query,
 		&i.DeletedAt,
 		&i.BoardVersion,
+		&i.Display,
 	)
 	return i, err
 }

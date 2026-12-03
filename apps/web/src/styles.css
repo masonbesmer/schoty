@@ -202,3 +202,12 @@ kbd { font: .75rem ui-monospace, SFMono-Regular, Consolas, monospace; border: 1p
 .palette [role="option"][aria-selected="true"] { background: var(--rail); outline: 2px solid var(--focus); outline-offset: -2px; }
 .panel legend { font-weight: 600; margin-block-end: .5rem; }
 .check-row { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; }
+.bulk-bar { position: sticky; top: 0; z-index: 2; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: .75rem 1rem; margin-block: .75rem; }
+.bulk-bar fieldset { flex-wrap: wrap; align-items: end; }
+.bulk-bar p { margin-block: 0 .5rem; }
+.choices { display: flex; flex-wrap: wrap; gap: .5rem 1rem; border: 0; padding: 0; }
+.badge { margin-inline-start: auto; min-width: 1.4rem; padding: 0 .4rem; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: .8rem; text-align: center; }
+.inbox li.unread { border-inline-start: 3px solid var(--accent); padding-inline-start: .6rem; }
+.inbox li.read a { color: var(--muted); }
+button.link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; }
+.view-group h3 { margin-block: 1.2rem .4rem; }

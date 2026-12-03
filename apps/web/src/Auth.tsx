@@ -20,7 +20,7 @@ function finish(next: string) {
 
 export function AuthFrame({ title, children }: { title: string; children: ReactNode }) {
   return <main className="auth-layout" id="main-content">
-    <div className="auth-band"><a className="brand" href="/"><span aria-hidden="true" className="mark">A</span>Schoty</a></div>
+    <div className="auth-band"><a className="brand" href="/"><span aria-hidden="true" className="mark">S</span>Schoty</a></div>
     <section className="auth-card">
       <h1>{title}</h1>
       {children}

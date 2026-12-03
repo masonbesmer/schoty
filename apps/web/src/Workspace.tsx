@@ -5,6 +5,8 @@ import type { Me } from "./Auth.tsx";
 import { Board, NewBoard } from "./Board.tsx";
 import { IssueDetail } from "./IssueDetail.tsx";
 import { ProjectIssues } from "./IssueList.tsx";
+import { Home, Inbox, useUnread } from "./Personal.tsx";
+import { ViewList } from "./ViewList.tsx";
 import { SearchBox, SearchResults } from "./Search.tsx";
 import { Settings } from "./admin/Settings.tsx";
 import { RealtimeProvider, StreamIndicator, useStreamStatus } from "./realtime.tsx";
@@ -28,7 +30,14 @@ function Sidebar({ open }: { open: boolean }) {
   const route = useRoute();
   const [creating, setCreating] = useState(false);
   const views = useViews();
+  const unread = useUnread().data ?? 0;
   return <aside className="project-index" id="workspace-nav" aria-label="Workspace navigation" data-open={open}>
+    <nav aria-label="Personal">
+      <Link to={{ org, page: "home" }} current={route.page === "home"}>My work</Link>
+      <Link to={{ org, page: "inbox" }} current={route.page === "inbox"}>
+        <span>Inbox</span>{unread > 0 && <span className="badge" aria-label={`${String(unread)} unread`}>{unread}</span>}
+      </Link>
+    </nav>
     <nav aria-labelledby="nav-projects">
       <h2 id="nav-projects">Projects</h2>
       {projects.length === 0 && <p className="muted">No projects are available to this account.</p>}
@@ -58,7 +67,7 @@ function ViewPage({ id }: { id: string }) {
   });
   if (view.error) return <Alert>{view.error instanceof APIError && view.error.status === 404 ? "This view is not available." : message(view.error)}</Alert>;
   if (!view.data) return <p role="status">Loading view…</p>;
-  return <Board key={view.data.id} view={view.data} />;
+  return view.data.display.layout === "list" ? <ViewList key={view.data.id} view={view.data} /> : <Board key={view.data.id} view={view.data} />;
 }
 
 function Main({ org }: { org: Org }) {
@@ -68,6 +77,8 @@ function Main({ org }: { org: Org }) {
   const project = projects.find((item) => item.id === route.project);
   let content;
   if (route.settings) content = <Settings section={route.settings} />;
+  else if (route.page === "home") content = <Home />;
+  else if (route.page === "inbox") content = <Inbox />;
   else if (route.q) content = <SearchResults q={route.q} />;
   else if (route.view) content = <ViewPage id={route.view} />;
   else if (project) content = <ProjectIssues key={project.id} project={project} trash={Boolean(route.trash)} />;
@@ -80,7 +91,7 @@ function Main({ org }: { org: Org }) {
   </>;
   return <div className={route.issue ? "content split" : "content"} style={{ "--detail": `${detail}px` } as CSSProperties}>
     <article className="workspace-main" id="main-content">
-      <h1>{route.settings ? "Settings" : project?.name ?? org.name}</h1>
+      <h1>{route.settings ? "Settings" : route.page === "home" ? "My work" : route.page === "inbox" ? "Inbox" : project?.name ?? org.name}</h1>
       {content}
     </article>
     {route.issue && <>
@@ -162,7 +173,7 @@ export function Workspace({ user }: { user: Me }) {
     <header className="toolbar">
       {org && <button className="quiet menu-toggle" aria-expanded={navOpen} aria-controls="workspace-nav"
         onClick={() => { setNavOpenAt(navOpen ? undefined : here); }}>Menu</button>}
-      <a className="brand" href="/"><span className="mark" aria-hidden="true">A</span>Schoty</a>
+      <a className="brand" href="/"><span className="mark" aria-hidden="true">S</span>Schoty</a>
       {orgs && orgs.length > 0 && <label className="switcher"><span>Organization</span>
         <select value={org?.id ?? ""} onChange={(event) => { navigate({ org: event.target.value }); }}>
           {!org && <option value="" disabled>Choose an organization</option>}

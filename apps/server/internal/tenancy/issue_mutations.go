@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"time"
 
 	"schoty/internal/access"
 	"schoty/internal/api"
@@ -57,10 +58,13 @@ type IssueChanges struct {
 type ParentChange struct{ ID *uuid.UUID }
 
 type IssueCreate struct {
-	ProjectID uuid.UUID
-	ParentID  *uuid.UUID `json:"ParentID,omitempty"`
-	TypeKey   *string
-	Changes   IssueChanges
+	ProjectID  uuid.UUID
+	ParentID   *uuid.UUID `json:"ParentID,omitempty"`
+	TemplateID *uuid.UUID `json:"TemplateID,omitempty"`
+	TypeKey    *string
+	Changes    IssueChanges
+	// BaseDate anchors template date offsets; zero means today in UTC.
+	BaseDate time.Time `json:"BaseDate,omitzero"`
 }
 
 type IssueMove struct {
@@ -138,10 +142,18 @@ func (m issueMutation) alias(ctx context.Context, p Project, number int64, issue
 }
 
 func (s *Service) CreateIssue(ctx context.Context, actor, org uuid.UUID, meta AuditMeta, key string, input IssueCreate) (Issue, error) {
-	return s.runIssueMutation(ctx, actor, org, meta, "issue.created", key, input, func(m issueMutation) (sqlcdb.Issue, Project, uuid.UUID, error) {
+	return s.runIssueMutation(ctx, actor, org, meta, "issue.created", key, input, createIssueChange(ctx, input))
+}
+
+// createIssueChange creates an issue inside a mutation; recurrence runs it in its own transaction.
+func createIssueChange(ctx context.Context, input IssueCreate) func(issueMutation) (sqlcdb.Issue, Project, uuid.UUID, error) {
+	return func(m issueMutation) (sqlcdb.Issue, Project, uuid.UUID, error) {
 		var row sqlcdb.Issue
 		p, err := m.project(ctx, input.ProjectID, false)
 		if err != nil {
+			return row, p, p.ID, err
+		}
+		if err := m.applyTemplate(ctx, &input); err != nil {
 			return row, p, p.ID, err
 		}
 		parent, err := m.parent(ctx, p.ID, input.ParentID)
@@ -171,13 +183,13 @@ func (s *Service) CreateIssue(ctx context.Context, actor, org uuid.UUID, meta Au
 				return row, p, p.ID, err
 			}
 		}
-		number, err := m.q.AllocateIssueNumber(ctx, sqlcdb.AllocateIssueNumberParams{OrgID: org, ProjectID: p.ID})
+		number, err := m.q.AllocateIssueNumber(ctx, sqlcdb.AllocateIssueNumberParams{OrgID: m.org, ProjectID: p.ID})
 		if err != nil {
 			return row, p, p.ID, err
 		}
-		row, err = m.q.CreateIssue(ctx, sqlcdb.CreateIssueParams{OrgID: org, ProjectID: p.ID, Number: number, Title: fields.Title,
+		row, err = m.q.CreateIssue(ctx, sqlcdb.CreateIssueParams{OrgID: m.org, ProjectID: p.ID, Number: number, Title: fields.Title,
 			TypeKey: typeKey, Status: definition.InitialStatus, Priority: fields.Priority, Description: fields.Description,
-			StartDate: fields.StartDate, DueDate: fields.DueDate, CreatorID: &actor, ParentID: input.ParentID})
+			StartDate: fields.StartDate, DueDate: fields.DueDate, CreatorID: &m.actor, ParentID: input.ParentID})
 		if err != nil {
 			return row, p, p.ID, err
 		}
@@ -193,7 +205,7 @@ func (s *Service) CreateIssue(ctx context.Context, actor, org uuid.UUID, meta Au
 			return row, p, p.ID, err
 		}
 		return row, p, p.ID, m.replaceReferences(ctx, row.ID, p.ID, input.Changes.IssueReferences)
-	})
+	}
 }
 
 func (s *Service) UpdateIssue(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, changes IssueChanges) (Issue, error) {
@@ -345,34 +357,44 @@ func (s *Service) runIssueMutation(ctx context.Context, actor, org uuid.UUID, me
 
 	var result Issue
 	err := s.inOrganization(ctx, actor, org, true, getOrganization, func(q *tenantTx, current Organization) error {
+		var err error
+		result, err = issueMutationIn(ctx, q, current, actor, org, meta, action, key, request != nil, digest, change)
+		return err
+	})
+	return result, err
+}
+
+// issueMutationIn runs one issue mutation in an open organization transaction: receipt
+// replay, the change, the receipt, and the audit and outbox records.
+func issueMutationIn(ctx context.Context, q *tenantTx, current Organization, actor, org uuid.UUID, meta AuditMeta, action, key string,
+	keyed bool, digest [32]byte, change func(issueMutation) (sqlcdb.Issue, Project, uuid.UUID, error),
+) (result Issue, err error) {
+	{
 		m := issueMutation{q: q, actor: actor, org: org, policy: current.policy()}
-		if request != nil {
+		if keyed {
 			receipt, err := q.FindIssueMutationReceipt(ctx, sqlcdb.FindIssueMutationReceiptParams{OrgID: org, ActorID: actor, Operation: action, RequestKey: key})
 			switch {
 			case err == nil:
-				result, err = m.replay(ctx, receipt, digest)
-				return err
+				return m.replay(ctx, receipt, digest)
 			case !errors.Is(err, pgx.ErrNoRows):
-				return err
+				return result, err
 			}
 		}
 		row, project, source, err := change(m)
 		if err != nil {
-			return err
+			return result, err
 		}
-		if request != nil {
+		if keyed {
 			if err := q.SaveIssueMutationReceipt(ctx, sqlcdb.SaveIssueMutationReceiptParams{OrgID: org, ActorID: actor,
 				Operation: action, RequestKey: key, RequestDigest: digest[:], SourceProjectID: source, IssueID: row.ID, Version: row.Version}); err != nil {
-				return err
+				return result, err
 			}
 		}
 		if err := record(ctx, q, actor, meta, org, action, "issue", row.ID, row.Version); err != nil {
-			return err
+			return result, err
 		}
-		result, err = m.loadIssue(ctx, row, project.Key)
-		return err
-	})
-	return result, err
+		return m.loadIssue(ctx, row, project.Key)
+	}
 }
 
 func (m issueMutation) replay(ctx context.Context, receipt sqlcdb.IssueMutationReceipt, digest [32]byte) (Issue, error) {

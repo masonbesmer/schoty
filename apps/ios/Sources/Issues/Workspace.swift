@@ -120,6 +120,8 @@ enum WorkspaceSection: Hashable {
     case project(String)
     case board(SavedView)
     case search
+    case inbox
+    case myWork
 }
 
 /// Human-readable message for any error a workspace screen shows.
@@ -152,6 +154,7 @@ struct WorkspaceView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var posture = PostureModel()
     @State private var choosingSection = false
+    @State private var unread: Int64 = 0
 
     var body: some View {
         Group {
@@ -267,6 +270,13 @@ struct WorkspaceView: View {
 
     private var sidebar: some View {
         List(selection: $section) {
+            Section {
+                NavigationLink(value: WorkspaceSection.myWork) { Label("My work", systemImage: "person.crop.circle.badge.checkmark") }
+                    .accessibilityIdentifier("myWorkSection")
+                NavigationLink(value: WorkspaceSection.inbox) { Label("Inbox", systemImage: "tray") }
+                    .badge(Int(unread))
+                    .accessibilityIdentifier("inboxSection")
+            }
             Section("Projects") {
                 ForEach(store.projects, id: \.id) { project in
                     NavigationLink(value: WorkspaceSection.project(project.id)) {
@@ -294,14 +304,23 @@ struct WorkspaceView: View {
         .task(id: store.revision) {
             do { views = try await store.api.views(); viewsError = nil }
             catch { if !Task.isCancelled { viewsError = describe(error) } }
+            // The badge is advisory; the inbox itself reports errors.
+            if let page = try? await store.api.notifications(unread: true, limit: 1) { unread = page.unreadCount }
         }
     }
 
     @ViewBuilder private var content: some View {
         switch section {
         case .project(let id): if let project = store.project(id) { IssueListView(store: store, project: project, selection: $issue).id(id) }
-        case .board(let view): BoardView(store: store, view: view, selection: $issue).id(view.id)
+        case .board(let view):
+            if view.display.layout == .list {
+                ViewListView(store: store, view: view, selection: $issue).id(view.id)
+            } else {
+                BoardView(store: store, view: view, selection: $issue).id(view.id)
+            }
         case .search: SearchView(store: store, selection: $issue)
+        case .inbox: InboxView(store: store, selection: $issue)
+        case .myWork: MyWorkView(store: store, selection: $issue)
         case nil: ContentUnavailableView("Choose a project or board", systemImage: "sidebar.left")
         }
     }

@@ -3397,6 +3397,8 @@ extension Components {
                 case startDate = "start-date"
                 case dueDate = "due-date"
                 case customField = "custom-field"
+                case assignedToMe = "assigned-to-me"
+                case unassigned = "unassigned"
             }
             /// - Remark: Generated from `#/components/schemas/IssueFilter/kind`.
             public var kind: Components.Schemas.IssueFilter.KindPayload
@@ -3452,6 +3454,7 @@ extension Components {
             @frozen public enum FieldPayload: String, Codable, Hashable, Sendable, CaseIterable {
                 case id = "id"
                 case title = "title"
+                case createdAt = "created-at"
                 case updatedAt = "updated-at"
                 case dueDate = "due-date"
                 case priority = "priority"
@@ -3560,6 +3563,8 @@ extension Components {
             public var scopeId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/SavedViewInput/query`.
             public var query: Components.Schemas.IssueQuery
+            /// - Remark: Generated from `#/components/schemas/SavedViewInput/display`.
+            public var display: Components.Schemas.ViewDisplay?
             /// Creates a new `SavedViewInput`.
             ///
             /// - Parameters:
@@ -3567,22 +3572,90 @@ extension Components {
             ///   - scope:
             ///   - scopeId: Required for team and project scope.
             ///   - query:
+            ///   - display:
             public init(
                 name: Swift.String,
                 scope: Components.Schemas.SavedViewScope,
                 scopeId: Swift.String? = nil,
-                query: Components.Schemas.IssueQuery
+                query: Components.Schemas.IssueQuery,
+                display: Components.Schemas.ViewDisplay? = nil
             ) {
                 self.name = name
                 self.scope = scope
                 self.scopeId = scopeId
                 self.query = query
+                self.display = display
             }
             public enum CodingKeys: String, CodingKey {
                 case name
                 case scope
                 case scopeId
                 case query
+                case display
+            }
+        }
+        /// How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees or labels appears under each, and under "none" when it has none.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ViewDisplay`.
+        public struct ViewDisplay: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ViewDisplay/layout`.
+            @frozen public enum LayoutPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case board = "board"
+                case list = "list"
+            }
+            /// - Remark: Generated from `#/components/schemas/ViewDisplay/layout`.
+            public var layout: Components.Schemas.ViewDisplay.LayoutPayload
+            /// - Remark: Generated from `#/components/schemas/ViewDisplay/grouping`.
+            @frozen public enum GroupingPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case none = "none"
+                case status = "status"
+                case assignee = "assignee"
+                case priority = "priority"
+                case project = "project"
+                case label = "label"
+            }
+            /// - Remark: Generated from `#/components/schemas/ViewDisplay/grouping`.
+            public var grouping: Components.Schemas.ViewDisplay.GroupingPayload
+            /// - Remark: Generated from `#/components/schemas/ViewDisplay/ColumnsPayload`.
+            @frozen public enum ColumnsPayloadPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case key = "key"
+                case title = "title"
+                case _type = "type"
+                case status = "status"
+                case priority = "priority"
+                case assignees = "assignees"
+                case labels = "labels"
+                case startDate = "start-date"
+                case dueDate = "due-date"
+                case updatedAt = "updated-at"
+            }
+            /// List columns in order. Empty means the default set.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ViewDisplay/columns`.
+            public typealias ColumnsPayload = [Components.Schemas.ViewDisplay.ColumnsPayloadPayload]
+            /// List columns in order. Empty means the default set.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ViewDisplay/columns`.
+            public var columns: Components.Schemas.ViewDisplay.ColumnsPayload
+            /// Creates a new `ViewDisplay`.
+            ///
+            /// - Parameters:
+            ///   - layout:
+            ///   - grouping:
+            ///   - columns: List columns in order. Empty means the default set.
+            public init(
+                layout: Components.Schemas.ViewDisplay.LayoutPayload,
+                grouping: Components.Schemas.ViewDisplay.GroupingPayload,
+                columns: Components.Schemas.ViewDisplay.ColumnsPayload
+            ) {
+                self.layout = layout
+                self.grouping = grouping
+                self.columns = columns
+            }
+            public enum CodingKeys: String, CodingKey {
+                case layout
+                case grouping
+                case columns
             }
         }
         /// - Remark: Generated from `#/components/schemas/SavedView`.
@@ -3601,6 +3674,8 @@ extension Components {
             public var version: Swift.Int64
             /// - Remark: Generated from `#/components/schemas/SavedView/canEdit`.
             public var canEdit: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/SavedView/display`.
+            public var display: Components.Schemas.ViewDisplay
             /// Omitted when the caller cannot inspect every saved filter reference.
             ///
             /// - Remark: Generated from `#/components/schemas/SavedView/query`.
@@ -3615,6 +3690,7 @@ extension Components {
             ///   - scopeId:
             ///   - version:
             ///   - canEdit:
+            ///   - display:
             ///   - query: Omitted when the caller cannot inspect every saved filter reference.
             public init(
                 id: Swift.String,
@@ -3624,6 +3700,7 @@ extension Components {
                 scopeId: Swift.String? = nil,
                 version: Swift.Int64,
                 canEdit: Swift.Bool,
+                display: Components.Schemas.ViewDisplay,
                 query: Components.Schemas.IssueQuery? = nil
             ) {
                 self.id = id
@@ -3633,6 +3710,7 @@ extension Components {
                 self.scopeId = scopeId
                 self.version = version
                 self.canEdit = canEdit
+                self.display = display
                 self.query = query
             }
             public enum CodingKeys: String, CodingKey {
@@ -3643,6 +3721,7 @@ extension Components {
                 case scopeId
                 case version
                 case canEdit
+                case display
                 case query
             }
         }
@@ -4998,12 +5077,16 @@ extension Components {
         public struct IssueCreate: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/IssueCreate/parentId`.
             public var parentId: Swift.String?
+            /// Start from this project template. Values sent in the request replace the template's values. A title is required unless the template has one.
+            ///
+            /// - Remark: Generated from `#/components/schemas/IssueCreate/templateId`.
+            public var templateId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/IssueCreate/customFields`.
             public var customFields: Components.Schemas.IssueFieldValues?
             /// - Remark: Generated from `#/components/schemas/IssueCreate/projectId`.
             public var projectId: Swift.String
             /// - Remark: Generated from `#/components/schemas/IssueCreate/title`.
-            public var title: Swift.String
+            public var title: Swift.String?
             /// - Remark: Generated from `#/components/schemas/IssueCreate/type`.
             public var _type: Components.Schemas.IssueType?
             /// - Remark: Generated from `#/components/schemas/IssueCreate/priority`.
@@ -5022,6 +5105,7 @@ extension Components {
             ///
             /// - Parameters:
             ///   - parentId:
+            ///   - templateId: Start from this project template. Values sent in the request replace the template's values. A title is required unless the template has one.
             ///   - customFields:
             ///   - projectId:
             ///   - title:
@@ -5034,9 +5118,10 @@ extension Components {
             ///   - labelIds:
             public init(
                 parentId: Swift.String? = nil,
+                templateId: Swift.String? = nil,
                 customFields: Components.Schemas.IssueFieldValues? = nil,
                 projectId: Swift.String,
-                title: Swift.String,
+                title: Swift.String? = nil,
                 _type: Components.Schemas.IssueType? = nil,
                 priority: Components.Schemas.Priority? = nil,
                 startDate: Swift.String? = nil,
@@ -5046,6 +5131,7 @@ extension Components {
                 labelIds: Components.Schemas.IssueReferenceIDs? = nil
             ) {
                 self.parentId = parentId
+                self.templateId = templateId
                 self.customFields = customFields
                 self.projectId = projectId
                 self.title = title
@@ -5059,6 +5145,7 @@ extension Components {
             }
             public enum CodingKeys: String, CodingKey {
                 case parentId
+                case templateId
                 case customFields
                 case projectId
                 case title
@@ -5112,6 +5199,1029 @@ extension Components {
                 case projectId
                 case assigneeIds
                 case labelIds
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueTemplateInput`.
+        public struct IssueTemplateInput: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueTemplateInput/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueTemplateInput/type`.
+            public var _type: Components.Schemas.IssueType
+            /// - Remark: Generated from `#/components/schemas/IssueTemplateInput/title`.
+            public var title: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/IssueTemplateInput/description`.
+            public var description: Components.Schemas.RichTextDoc?
+            /// - Remark: Generated from `#/components/schemas/IssueTemplateInput/priority`.
+            public var priority: Components.Schemas.Priority?
+            /// - Remark: Generated from `#/components/schemas/IssueTemplateInput/assigneeIds`.
+            public var assigneeIds: Components.Schemas.IssueReferenceIDs?
+            /// - Remark: Generated from `#/components/schemas/IssueTemplateInput/labelIds`.
+            public var labelIds: Components.Schemas.IssueReferenceIDs?
+            /// - Remark: Generated from `#/components/schemas/IssueTemplateInput/customFields`.
+            public var customFields: Components.Schemas.IssueFieldValues?
+            /// Start date is the creation date plus this many days.
+            ///
+            /// - Remark: Generated from `#/components/schemas/IssueTemplateInput/startOffsetDays`.
+            public var startOffsetDays: Swift.Int32?
+            /// Due date is the creation date plus this many days.
+            ///
+            /// - Remark: Generated from `#/components/schemas/IssueTemplateInput/dueOffsetDays`.
+            public var dueOffsetDays: Swift.Int32?
+            /// Creates a new `IssueTemplateInput`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - _type:
+            ///   - title:
+            ///   - description:
+            ///   - priority:
+            ///   - assigneeIds:
+            ///   - labelIds:
+            ///   - customFields:
+            ///   - startOffsetDays: Start date is the creation date plus this many days.
+            ///   - dueOffsetDays: Due date is the creation date plus this many days.
+            public init(
+                name: Swift.String,
+                _type: Components.Schemas.IssueType,
+                title: Swift.String? = nil,
+                description: Components.Schemas.RichTextDoc? = nil,
+                priority: Components.Schemas.Priority? = nil,
+                assigneeIds: Components.Schemas.IssueReferenceIDs? = nil,
+                labelIds: Components.Schemas.IssueReferenceIDs? = nil,
+                customFields: Components.Schemas.IssueFieldValues? = nil,
+                startOffsetDays: Swift.Int32? = nil,
+                dueOffsetDays: Swift.Int32? = nil
+            ) {
+                self.name = name
+                self._type = _type
+                self.title = title
+                self.description = description
+                self.priority = priority
+                self.assigneeIds = assigneeIds
+                self.labelIds = labelIds
+                self.customFields = customFields
+                self.startOffsetDays = startOffsetDays
+                self.dueOffsetDays = dueOffsetDays
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case _type = "type"
+                case title
+                case description
+                case priority
+                case assigneeIds
+                case labelIds
+                case customFields
+                case startOffsetDays
+                case dueOffsetDays
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueTemplate`.
+        public struct IssueTemplate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/projectId`.
+            public var projectId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/type`.
+            public var _type: Components.Schemas.IssueType
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/title`.
+            public var title: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/description`.
+            public var description: Components.Schemas.RichTextDoc
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/priority`.
+            public var priority: Components.Schemas.Priority
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/assigneeIds`.
+            public var assigneeIds: [Swift.String]
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/labelIds`.
+            public var labelIds: [Swift.String]
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/customFields`.
+            public var customFields: Components.Schemas.IssueFieldValues
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/startOffsetDays`.
+            public var startOffsetDays: Swift.Int32?
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/dueOffsetDays`.
+            public var dueOffsetDays: Swift.Int32?
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/version`.
+            public var version: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/createdAt`.
+            public var createdAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/IssueTemplate/updatedAt`.
+            public var updatedAt: Foundation.Date
+            /// Creates a new `IssueTemplate`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - projectId:
+            ///   - name:
+            ///   - _type:
+            ///   - title:
+            ///   - description:
+            ///   - priority:
+            ///   - assigneeIds:
+            ///   - labelIds:
+            ///   - customFields:
+            ///   - startOffsetDays:
+            ///   - dueOffsetDays:
+            ///   - version:
+            ///   - createdAt:
+            ///   - updatedAt:
+            public init(
+                id: Swift.String,
+                projectId: Swift.String,
+                name: Swift.String,
+                _type: Components.Schemas.IssueType,
+                title: Swift.String,
+                description: Components.Schemas.RichTextDoc,
+                priority: Components.Schemas.Priority,
+                assigneeIds: [Swift.String],
+                labelIds: [Swift.String],
+                customFields: Components.Schemas.IssueFieldValues,
+                startOffsetDays: Swift.Int32? = nil,
+                dueOffsetDays: Swift.Int32? = nil,
+                version: Swift.Int64,
+                createdAt: Foundation.Date,
+                updatedAt: Foundation.Date
+            ) {
+                self.id = id
+                self.projectId = projectId
+                self.name = name
+                self._type = _type
+                self.title = title
+                self.description = description
+                self.priority = priority
+                self.assigneeIds = assigneeIds
+                self.labelIds = labelIds
+                self.customFields = customFields
+                self.startOffsetDays = startOffsetDays
+                self.dueOffsetDays = dueOffsetDays
+                self.version = version
+                self.createdAt = createdAt
+                self.updatedAt = updatedAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case projectId
+                case name
+                case _type = "type"
+                case title
+                case description
+                case priority
+                case assigneeIds
+                case labelIds
+                case customFields
+                case startOffsetDays
+                case dueOffsetDays
+                case version
+                case createdAt
+                case updatedAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueTemplatePage`.
+        public struct IssueTemplatePage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueTemplatePage/items`.
+            public var items: [Components.Schemas.IssueTemplate]
+            /// - Remark: Generated from `#/components/schemas/IssueTemplatePage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `IssueTemplatePage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.IssueTemplate],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/Weekday`.
+        @frozen public enum Weekday: String, Codable, Hashable, Sendable, CaseIterable {
+            case mo = "MO"
+            case tu = "TU"
+            case we = "WE"
+            case th = "TH"
+            case fr = "FR"
+            case sa = "SA"
+            case su = "SU"
+        }
+        /// - Remark: Generated from `#/components/schemas/RecurrenceState`.
+        @frozen public enum RecurrenceState: String, Codable, Hashable, Sendable, CaseIterable {
+            case active = "active"
+            case paused = "paused"
+        }
+        /// - Remark: Generated from `#/components/schemas/RecurrenceInput`.
+        public struct RecurrenceInput: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RecurrenceInput/templateId`.
+            public var templateId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/RecurrenceInput/frequency`.
+            @frozen public enum FrequencyPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case daily = "daily"
+                case weekly = "weekly"
+                case monthly = "monthly"
+            }
+            /// - Remark: Generated from `#/components/schemas/RecurrenceInput/frequency`.
+            public var frequency: Components.Schemas.RecurrenceInput.FrequencyPayload
+            /// - Remark: Generated from `#/components/schemas/RecurrenceInput/interval`.
+            public var interval: Swift.Int32?
+            /// Weekly rules only. Defaults to the start date's weekday.
+            ///
+            /// - Remark: Generated from `#/components/schemas/RecurrenceInput/byDay`.
+            public var byDay: [Components.Schemas.Weekday]?
+            /// Monthly rules only; -1 is the last day. Months without a requested day are skipped. Defaults to the start date's day.
+            ///
+            /// - Remark: Generated from `#/components/schemas/RecurrenceInput/byMonthDay`.
+            public var byMonthDay: [Swift.Int32]?
+            /// - Remark: Generated from `#/components/schemas/RecurrenceInput/startDate`.
+            public var startDate: Swift.String
+            /// Local time of day
+            ///
+            /// - Remark: Generated from `#/components/schemas/RecurrenceInput/time`.
+            public var time: Swift.String
+            /// IANA time zone
+            ///
+            /// - Remark: Generated from `#/components/schemas/RecurrenceInput/timeZone`.
+            public var timeZone: Swift.String
+            /// Creates a new `RecurrenceInput`.
+            ///
+            /// - Parameters:
+            ///   - templateId:
+            ///   - frequency:
+            ///   - interval:
+            ///   - byDay: Weekly rules only. Defaults to the start date's weekday.
+            ///   - byMonthDay: Monthly rules only; -1 is the last day. Months without a requested day are skipped. Defaults to the start date's day.
+            ///   - startDate:
+            ///   - time: Local time of day
+            ///   - timeZone: IANA time zone
+            public init(
+                templateId: Swift.String,
+                frequency: Components.Schemas.RecurrenceInput.FrequencyPayload,
+                interval: Swift.Int32? = nil,
+                byDay: [Components.Schemas.Weekday]? = nil,
+                byMonthDay: [Swift.Int32]? = nil,
+                startDate: Swift.String,
+                time: Swift.String,
+                timeZone: Swift.String
+            ) {
+                self.templateId = templateId
+                self.frequency = frequency
+                self.interval = interval
+                self.byDay = byDay
+                self.byMonthDay = byMonthDay
+                self.startDate = startDate
+                self.time = time
+                self.timeZone = timeZone
+            }
+            public enum CodingKeys: String, CodingKey {
+                case templateId
+                case frequency
+                case interval
+                case byDay
+                case byMonthDay
+                case startDate
+                case time
+                case timeZone
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/Recurrence`.
+        public struct Recurrence: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Recurrence/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Recurrence/projectId`.
+            public var projectId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Recurrence/templateId`.
+            public var templateId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Recurrence/frequency`.
+            @frozen public enum FrequencyPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case daily = "daily"
+                case weekly = "weekly"
+                case monthly = "monthly"
+            }
+            /// - Remark: Generated from `#/components/schemas/Recurrence/frequency`.
+            public var frequency: Components.Schemas.Recurrence.FrequencyPayload
+            /// - Remark: Generated from `#/components/schemas/Recurrence/interval`.
+            public var interval: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/Recurrence/byDay`.
+            public var byDay: [Components.Schemas.Weekday]
+            /// - Remark: Generated from `#/components/schemas/Recurrence/byMonthDay`.
+            public var byMonthDay: [Swift.Int32]
+            /// - Remark: Generated from `#/components/schemas/Recurrence/startDate`.
+            public var startDate: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Recurrence/time`.
+            public var time: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Recurrence/timeZone`.
+            public var timeZone: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Recurrence/state`.
+            public var state: Components.Schemas.RecurrenceState
+            /// - Remark: Generated from `#/components/schemas/Recurrence/pauseReason`.
+            @frozen public enum PauseReasonPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case manual = "manual"
+                case ownerLostAccess = "owner_lost_access"
+                case templateInvalid = "template_invalid"
+            }
+            /// - Remark: Generated from `#/components/schemas/Recurrence/pauseReason`.
+            public var pauseReason: Components.Schemas.Recurrence.PauseReasonPayload?
+            /// - Remark: Generated from `#/components/schemas/Recurrence/ownerId`.
+            public var ownerId: Swift.String
+            /// Absent while paused.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Recurrence/nextOccurrenceAt`.
+            public var nextOccurrenceAt: Foundation.Date?
+            /// - Remark: Generated from `#/components/schemas/Recurrence/lastOccurrenceDate`.
+            public var lastOccurrenceDate: Swift.String?
+            /// Skipped occurrences that catch-up can still create.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Recurrence/skippedCount`.
+            public var skippedCount: Swift.Int32?
+            /// - Remark: Generated from `#/components/schemas/Recurrence/version`.
+            public var version: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/Recurrence/createdAt`.
+            public var createdAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/Recurrence/updatedAt`.
+            public var updatedAt: Foundation.Date
+            /// Creates a new `Recurrence`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - projectId:
+            ///   - templateId:
+            ///   - frequency:
+            ///   - interval:
+            ///   - byDay:
+            ///   - byMonthDay:
+            ///   - startDate:
+            ///   - time:
+            ///   - timeZone:
+            ///   - state:
+            ///   - pauseReason:
+            ///   - ownerId:
+            ///   - nextOccurrenceAt: Absent while paused.
+            ///   - lastOccurrenceDate:
+            ///   - skippedCount: Skipped occurrences that catch-up can still create.
+            ///   - version:
+            ///   - createdAt:
+            ///   - updatedAt:
+            public init(
+                id: Swift.String,
+                projectId: Swift.String,
+                templateId: Swift.String,
+                frequency: Components.Schemas.Recurrence.FrequencyPayload,
+                interval: Swift.Int32,
+                byDay: [Components.Schemas.Weekday],
+                byMonthDay: [Swift.Int32],
+                startDate: Swift.String,
+                time: Swift.String,
+                timeZone: Swift.String,
+                state: Components.Schemas.RecurrenceState,
+                pauseReason: Components.Schemas.Recurrence.PauseReasonPayload? = nil,
+                ownerId: Swift.String,
+                nextOccurrenceAt: Foundation.Date? = nil,
+                lastOccurrenceDate: Swift.String? = nil,
+                skippedCount: Swift.Int32? = nil,
+                version: Swift.Int64,
+                createdAt: Foundation.Date,
+                updatedAt: Foundation.Date
+            ) {
+                self.id = id
+                self.projectId = projectId
+                self.templateId = templateId
+                self.frequency = frequency
+                self.interval = interval
+                self.byDay = byDay
+                self.byMonthDay = byMonthDay
+                self.startDate = startDate
+                self.time = time
+                self.timeZone = timeZone
+                self.state = state
+                self.pauseReason = pauseReason
+                self.ownerId = ownerId
+                self.nextOccurrenceAt = nextOccurrenceAt
+                self.lastOccurrenceDate = lastOccurrenceDate
+                self.skippedCount = skippedCount
+                self.version = version
+                self.createdAt = createdAt
+                self.updatedAt = updatedAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case projectId
+                case templateId
+                case frequency
+                case interval
+                case byDay
+                case byMonthDay
+                case startDate
+                case time
+                case timeZone
+                case state
+                case pauseReason
+                case ownerId
+                case nextOccurrenceAt
+                case lastOccurrenceDate
+                case skippedCount
+                case version
+                case createdAt
+                case updatedAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/RecurrencePage`.
+        public struct RecurrencePage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RecurrencePage/items`.
+            public var items: [Components.Schemas.Recurrence]
+            /// - Remark: Generated from `#/components/schemas/RecurrencePage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `RecurrencePage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.Recurrence],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/RecurrenceOccurrence`.
+        public struct RecurrenceOccurrence: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RecurrenceOccurrence/date`.
+            public var date: Swift.String
+            /// - Remark: Generated from `#/components/schemas/RecurrenceOccurrence/occursAt`.
+            public var occursAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/RecurrenceOccurrence/state`.
+            @frozen public enum StatePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case created = "created"
+                case skipped = "skipped"
+            }
+            /// - Remark: Generated from `#/components/schemas/RecurrenceOccurrence/state`.
+            public var state: Components.Schemas.RecurrenceOccurrence.StatePayload
+            /// - Remark: Generated from `#/components/schemas/RecurrenceOccurrence/issueId`.
+            public var issueId: Swift.String?
+            /// Creates a new `RecurrenceOccurrence`.
+            ///
+            /// - Parameters:
+            ///   - date:
+            ///   - occursAt:
+            ///   - state:
+            ///   - issueId:
+            public init(
+                date: Swift.String,
+                occursAt: Foundation.Date,
+                state: Components.Schemas.RecurrenceOccurrence.StatePayload,
+                issueId: Swift.String? = nil
+            ) {
+                self.date = date
+                self.occursAt = occursAt
+                self.state = state
+                self.issueId = issueId
+            }
+            public enum CodingKeys: String, CodingKey {
+                case date
+                case occursAt
+                case state
+                case issueId
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/RecurrenceOccurrencePage`.
+        public struct RecurrenceOccurrencePage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RecurrenceOccurrencePage/items`.
+            public var items: [Components.Schemas.RecurrenceOccurrence]
+            /// - Remark: Generated from `#/components/schemas/RecurrenceOccurrencePage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `RecurrenceOccurrencePage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.RecurrenceOccurrence],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueBulkEdit`.
+        public struct IssueBulkEdit: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueBulkEdit/ItemsPayload`.
+            public struct ItemsPayloadPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/IssueBulkEdit/ItemsPayload/id`.
+                public var id: Swift.String
+                /// The version the caller saw; a changed issue fails with 412.
+                ///
+                /// - Remark: Generated from `#/components/schemas/IssueBulkEdit/ItemsPayload/version`.
+                public var version: Swift.Int64
+                /// Creates a new `ItemsPayloadPayload`.
+                ///
+                /// - Parameters:
+                ///   - id:
+                ///   - version: The version the caller saw; a changed issue fails with 412.
+                public init(
+                    id: Swift.String,
+                    version: Swift.Int64
+                ) {
+                    self.id = id
+                    self.version = version
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case id
+                    case version
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/IssueBulkEdit/items`.
+            public typealias ItemsPayload = [Components.Schemas.IssueBulkEdit.ItemsPayloadPayload]
+            /// - Remark: Generated from `#/components/schemas/IssueBulkEdit/items`.
+            public var items: Components.Schemas.IssueBulkEdit.ItemsPayload
+            /// - Remark: Generated from `#/components/schemas/IssueBulkEdit/atomic`.
+            public var atomic: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/IssueBulkEdit/changes`.
+            public var changes: Components.Schemas.IssueBulkChanges
+            /// Creates a new `IssueBulkEdit`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - atomic:
+            ///   - changes:
+            public init(
+                items: Components.Schemas.IssueBulkEdit.ItemsPayload,
+                atomic: Swift.Bool? = nil,
+                changes: Components.Schemas.IssueBulkChanges
+            ) {
+                self.items = items
+                self.atomic = atomic
+                self.changes = changes
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case atomic
+                case changes
+            }
+        }
+        /// At least one change. `status` is resolved per issue to the single available workflow transition into that status, as a board move does. `trash` cannot be combined with other changes.
+        ///
+        /// - Remark: Generated from `#/components/schemas/IssueBulkChanges`.
+        public struct IssueBulkChanges: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/priority`.
+            public var priority: Components.Schemas.Priority?
+            /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/addLabelIds`.
+            public var addLabelIds: Components.Schemas.IssueReferenceIDs?
+            /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/removeLabelIds`.
+            public var removeLabelIds: Components.Schemas.IssueReferenceIDs?
+            /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/addAssigneeIds`.
+            public var addAssigneeIds: Components.Schemas.IssueReferenceIDs?
+            /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/removeAssigneeIds`.
+            public var removeAssigneeIds: Components.Schemas.IssueReferenceIDs?
+            /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/startDate`.
+            public var startDate: Components.Schemas.NullableDateUpdate?
+            /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/dueDate`.
+            public var dueDate: Components.Schemas.NullableDateUpdate?
+            /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/status`.
+            public var status: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/AcknowledgedWarningsPayload`.
+            @frozen public enum AcknowledgedWarningsPayloadPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case blocked = "blocked"
+            }
+            /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/acknowledgedWarnings`.
+            public typealias AcknowledgedWarningsPayload = [Components.Schemas.IssueBulkChanges.AcknowledgedWarningsPayloadPayload]
+            /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/acknowledgedWarnings`.
+            public var acknowledgedWarnings: Components.Schemas.IssueBulkChanges.AcknowledgedWarningsPayload?
+            /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/trash`.
+            public var trash: Swift.Bool?
+            /// Creates a new `IssueBulkChanges`.
+            ///
+            /// - Parameters:
+            ///   - priority:
+            ///   - addLabelIds:
+            ///   - removeLabelIds:
+            ///   - addAssigneeIds:
+            ///   - removeAssigneeIds:
+            ///   - startDate:
+            ///   - dueDate:
+            ///   - status:
+            ///   - acknowledgedWarnings:
+            ///   - trash:
+            public init(
+                priority: Components.Schemas.Priority? = nil,
+                addLabelIds: Components.Schemas.IssueReferenceIDs? = nil,
+                removeLabelIds: Components.Schemas.IssueReferenceIDs? = nil,
+                addAssigneeIds: Components.Schemas.IssueReferenceIDs? = nil,
+                removeAssigneeIds: Components.Schemas.IssueReferenceIDs? = nil,
+                startDate: Components.Schemas.NullableDateUpdate? = nil,
+                dueDate: Components.Schemas.NullableDateUpdate? = nil,
+                status: Swift.String? = nil,
+                acknowledgedWarnings: Components.Schemas.IssueBulkChanges.AcknowledgedWarningsPayload? = nil,
+                trash: Swift.Bool? = nil
+            ) {
+                self.priority = priority
+                self.addLabelIds = addLabelIds
+                self.removeLabelIds = removeLabelIds
+                self.addAssigneeIds = addAssigneeIds
+                self.removeAssigneeIds = removeAssigneeIds
+                self.startDate = startDate
+                self.dueDate = dueDate
+                self.status = status
+                self.acknowledgedWarnings = acknowledgedWarnings
+                self.trash = trash
+            }
+            public enum CodingKeys: String, CodingKey {
+                case priority
+                case addLabelIds
+                case removeLabelIds
+                case addAssigneeIds
+                case removeAssigneeIds
+                case startDate
+                case dueDate
+                case status
+                case acknowledgedWarnings
+                case trash
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueBulkItemResult`.
+        public struct IssueBulkItemResult: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueBulkItemResult/id`.
+            public var id: Swift.String
+            /// `not_applied`: valid but rolled back because another item failed in atomic mode.
+            ///
+            /// - Remark: Generated from `#/components/schemas/IssueBulkItemResult/outcome`.
+            @frozen public enum OutcomePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case updated = "updated"
+                case failed = "failed"
+                case notApplied = "not_applied"
+            }
+            /// `not_applied`: valid but rolled back because another item failed in atomic mode.
+            ///
+            /// - Remark: Generated from `#/components/schemas/IssueBulkItemResult/outcome`.
+            public var outcome: Components.Schemas.IssueBulkItemResult.OutcomePayload
+            /// - Remark: Generated from `#/components/schemas/IssueBulkItemResult/issue`.
+            public var issue: Components.Schemas.Issue?
+            /// - Remark: Generated from `#/components/schemas/IssueBulkItemResult/problem`.
+            public var problem: Components.Schemas.Problem?
+            /// Creates a new `IssueBulkItemResult`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - outcome: `not_applied`: valid but rolled back because another item failed in atomic mode.
+            ///   - issue:
+            ///   - problem:
+            public init(
+                id: Swift.String,
+                outcome: Components.Schemas.IssueBulkItemResult.OutcomePayload,
+                issue: Components.Schemas.Issue? = nil,
+                problem: Components.Schemas.Problem? = nil
+            ) {
+                self.id = id
+                self.outcome = outcome
+                self.issue = issue
+                self.problem = problem
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case outcome
+                case issue
+                case problem
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueBulkResult`.
+        public struct IssueBulkResult: Codable, Hashable, Sendable {
+            /// False when atomic mode rolled everything back.
+            ///
+            /// - Remark: Generated from `#/components/schemas/IssueBulkResult/committed`.
+            public var committed: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/IssueBulkResult/results`.
+            public var results: [Components.Schemas.IssueBulkItemResult]
+            /// Creates a new `IssueBulkResult`.
+            ///
+            /// - Parameters:
+            ///   - committed: False when atomic mode rolled everything back.
+            ///   - results:
+            public init(
+                committed: Swift.Bool,
+                results: [Components.Schemas.IssueBulkItemResult]
+            ) {
+                self.committed = committed
+                self.results = results
+            }
+            public enum CodingKeys: String, CodingKey {
+                case committed
+                case results
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/NotificationKind`.
+        @frozen public enum NotificationKind: String, Codable, Hashable, Sendable, CaseIterable {
+            case assigned = "assigned"
+            case mentioned = "mentioned"
+            case commented = "commented"
+            case statusChanged = "status_changed"
+        }
+        /// - Remark: Generated from `#/components/schemas/Notification`.
+        public struct Notification: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Notification/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Notification/kind`.
+            public var kind: Components.Schemas.NotificationKind
+            /// - Remark: Generated from `#/components/schemas/Notification/issueId`.
+            public var issueId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Notification/issueKey`.
+            public var issueKey: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Notification/issueTitle`.
+            public var issueTitle: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Notification/commentId`.
+            public var commentId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/Notification/actorId`.
+            public var actorId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Notification/actorName`.
+            public var actorName: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Notification/createdAt`.
+            public var createdAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/Notification/readAt`.
+            public var readAt: Foundation.Date?
+            /// Creates a new `Notification`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - kind:
+            ///   - issueId:
+            ///   - issueKey:
+            ///   - issueTitle:
+            ///   - commentId:
+            ///   - actorId:
+            ///   - actorName:
+            ///   - createdAt:
+            ///   - readAt:
+            public init(
+                id: Swift.String,
+                kind: Components.Schemas.NotificationKind,
+                issueId: Swift.String,
+                issueKey: Swift.String,
+                issueTitle: Swift.String,
+                commentId: Swift.String? = nil,
+                actorId: Swift.String,
+                actorName: Swift.String,
+                createdAt: Foundation.Date,
+                readAt: Foundation.Date? = nil
+            ) {
+                self.id = id
+                self.kind = kind
+                self.issueId = issueId
+                self.issueKey = issueKey
+                self.issueTitle = issueTitle
+                self.commentId = commentId
+                self.actorId = actorId
+                self.actorName = actorName
+                self.createdAt = createdAt
+                self.readAt = readAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case kind
+                case issueId
+                case issueKey
+                case issueTitle
+                case commentId
+                case actorId
+                case actorName
+                case createdAt
+                case readAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/NotificationPage`.
+        public struct NotificationPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/NotificationPage/items`.
+            public var items: [Components.Schemas.Notification]
+            /// - Remark: Generated from `#/components/schemas/NotificationPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/NotificationPage/unreadCount`.
+            public var unreadCount: Swift.Int64
+            /// Creates a new `NotificationPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            ///   - unreadCount:
+            public init(
+                items: [Components.Schemas.Notification],
+                nextCursor: Swift.String? = nil,
+                unreadCount: Swift.Int64
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+                self.unreadCount = unreadCount
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+                case unreadCount
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/NotificationPreference`.
+        public struct NotificationPreference: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/NotificationPreference/kind`.
+            public var kind: Components.Schemas.NotificationKind
+            /// - Remark: Generated from `#/components/schemas/NotificationPreference/inApp`.
+            public var inApp: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/NotificationPreference/email`.
+            public var email: Swift.Bool
+            /// Creates a new `NotificationPreference`.
+            ///
+            /// - Parameters:
+            ///   - kind:
+            ///   - inApp:
+            ///   - email:
+            public init(
+                kind: Components.Schemas.NotificationKind,
+                inApp: Swift.Bool,
+                email: Swift.Bool
+            ) {
+                self.kind = kind
+                self.inApp = inApp
+                self.email = email
+            }
+            public enum CodingKeys: String, CodingKey {
+                case kind
+                case inApp
+                case email
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/NotificationPreferences`.
+        public struct NotificationPreferences: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/NotificationPreferences/items`.
+            public var items: [Components.Schemas.NotificationPreference]
+            /// False when the server has no SMTP configuration; email settings are kept but nothing is sent.
+            ///
+            /// - Remark: Generated from `#/components/schemas/NotificationPreferences/emailAvailable`.
+            public var emailAvailable: Swift.Bool
+            /// Creates a new `NotificationPreferences`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - emailAvailable: False when the server has no SMTP configuration; email settings are kept but nothing is sent.
+            public init(
+                items: [Components.Schemas.NotificationPreference],
+                emailAvailable: Swift.Bool
+            ) {
+                self.items = items
+                self.emailAvailable = emailAvailable
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case emailAvailable
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PersonalDashboard`.
+        public struct PersonalDashboard: Codable, Hashable, Sendable {
+            /// Today in the requested time zone.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PersonalDashboard/today`.
+            public var today: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PersonalDashboard/overdue`.
+            public var overdue: [Components.Schemas.Issue]
+            /// - Remark: Generated from `#/components/schemas/PersonalDashboard/dueToday`.
+            public var dueToday: [Components.Schemas.Issue]
+            /// Due in the next seven days.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PersonalDashboard/upcoming`.
+            public var upcoming: [Components.Schemas.Issue]
+            /// Due later or without a due date.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PersonalDashboard/later`.
+            public var later: [Components.Schemas.Issue]
+            /// - Remark: Generated from `#/components/schemas/PersonalDashboard/createdByMe`.
+            public var createdByMe: [Components.Schemas.Issue]
+            /// - Remark: Generated from `#/components/schemas/PersonalDashboard/unreadNotifications`.
+            public var unreadNotifications: Swift.Int64
+            /// Creates a new `PersonalDashboard`.
+            ///
+            /// - Parameters:
+            ///   - today: Today in the requested time zone.
+            ///   - overdue:
+            ///   - dueToday:
+            ///   - upcoming: Due in the next seven days.
+            ///   - later: Due later or without a due date.
+            ///   - createdByMe:
+            ///   - unreadNotifications:
+            public init(
+                today: Swift.String,
+                overdue: [Components.Schemas.Issue],
+                dueToday: [Components.Schemas.Issue],
+                upcoming: [Components.Schemas.Issue],
+                later: [Components.Schemas.Issue],
+                createdByMe: [Components.Schemas.Issue],
+                unreadNotifications: Swift.Int64
+            ) {
+                self.today = today
+                self.overdue = overdue
+                self.dueToday = dueToday
+                self.upcoming = upcoming
+                self.later = later
+                self.createdByMe = createdByMe
+                self.unreadNotifications = unreadNotifications
+            }
+            public enum CodingKeys: String, CodingKey {
+                case today
+                case overdue
+                case dueToday
+                case upcoming
+                case later
+                case createdByMe
+                case unreadNotifications
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/OrganizationImport`.
+        public struct OrganizationImport: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/OrganizationImport/organization`.
+            public var organization: Components.Schemas.Organization
+            /// - Remark: Generated from `#/components/schemas/OrganizationImport/rows`.
+            public struct RowsPayload: Codable, Hashable, Sendable {
+                /// A container of undocumented properties.
+                public var additionalProperties: [String: Swift.Int]
+                /// Creates a new `RowsPayload`.
+                ///
+                /// - Parameters:
+                ///   - additionalProperties: A container of undocumented properties.
+                public init(additionalProperties: [String: Swift.Int] = .init()) {
+                    self.additionalProperties = additionalProperties
+                }
+                public init(from decoder: any Swift.Decoder) throws {
+                    additionalProperties = try decoder.decodeAdditionalProperties(knownKeys: [])
+                }
+                public func encode(to encoder: any Swift.Encoder) throws {
+                    try encoder.encodeAdditionalProperties(additionalProperties)
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/OrganizationImport/rows`.
+            public var rows: Components.Schemas.OrganizationImport.RowsPayload
+            /// Members matched to existing accounts by email.
+            ///
+            /// - Remark: Generated from `#/components/schemas/OrganizationImport/matchedMembers`.
+            public var matchedMembers: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/OrganizationImport/CreatedAccountsPayload`.
+            public struct CreatedAccountsPayloadPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/OrganizationImport/CreatedAccountsPayload/email`.
+                public var email: Swift.String
+                /// - Remark: Generated from `#/components/schemas/OrganizationImport/CreatedAccountsPayload/displayName`.
+                public var displayName: Swift.String
+                /// Creates a new `CreatedAccountsPayloadPayload`.
+                ///
+                /// - Parameters:
+                ///   - email:
+                ///   - displayName:
+                public init(
+                    email: Swift.String,
+                    displayName: Swift.String
+                ) {
+                    self.email = email
+                    self.displayName = displayName
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case email
+                    case displayName
+                }
+            }
+            /// Disabled accounts created for members without one; invite or reset them to give access.
+            ///
+            /// - Remark: Generated from `#/components/schemas/OrganizationImport/createdAccounts`.
+            public typealias CreatedAccountsPayload = [Components.Schemas.OrganizationImport.CreatedAccountsPayloadPayload]
+            /// Disabled accounts created for members without one; invite or reset them to give access.
+            ///
+            /// - Remark: Generated from `#/components/schemas/OrganizationImport/createdAccounts`.
+            public var createdAccounts: Components.Schemas.OrganizationImport.CreatedAccountsPayload
+            /// Creates a new `OrganizationImport`.
+            ///
+            /// - Parameters:
+            ///   - organization:
+            ///   - rows:
+            ///   - matchedMembers: Members matched to existing accounts by email.
+            ///   - createdAccounts: Disabled accounts created for members without one; invite or reset them to give access.
+            public init(
+                organization: Components.Schemas.Organization,
+                rows: Components.Schemas.OrganizationImport.RowsPayload,
+                matchedMembers: Swift.Int,
+                createdAccounts: Components.Schemas.OrganizationImport.CreatedAccountsPayload
+            ) {
+                self.organization = organization
+                self.rows = rows
+                self.matchedMembers = matchedMembers
+                self.createdAccounts = createdAccounts
+            }
+            public enum CodingKeys: String, CodingKey {
+                case organization
+                case rows
+                case matchedMembers
+                case createdAccounts
             }
         }
         /// - Remark: Generated from `#/components/schemas/IssueLabelCreate`.

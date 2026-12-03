@@ -613,6 +613,11 @@ paths:
         authentication. Line 1 is a header (`kind: header`, `format: schoty-org-export`, `version`, `schemaVersion`,
         `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts.
         A stream without the footer is incomplete. Attachments are a manifest; credentials are never included.
+        With `format=archive` the response is a ZIP holding `export.ndjson` and `attachments/<id>` files (ADR 0038).
+      parameters:
+        - name: format
+          in: query
+          schema: { type: string, enum: [ndjson, archive], default: ndjson }
       responses:
         "200":
           description: Export stream.
@@ -621,6 +626,8 @@ paths:
               schema: { type: string }
           content:
             application/x-ndjson:
+              schema: { type: string, format: binary }
+            application/zip:
               schema: { type: string, format: binary }
         default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/usage:
@@ -1297,6 +1304,31 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Issue" }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/bulk:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    post:
+      operationId: bulkEditIssues
+      tags: [issues]
+      description: >-
+        Applies the same changes to up to 100 issues. Each issue is authorized and
+        validated on its own and reports its own result. With `atomic`, the first
+        failure rolls every change back. Retrying with the same Idempotency-Key and
+        body returns the recorded results.
+      parameters:
+        - { $ref: "#/components/parameters/IssueIdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IssueBulkEdit" }
+      responses:
+        "200":
+          description: Per-issue results.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueBulkResult" }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/issues/{issue}:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -1480,6 +1512,446 @@ paths:
           description: Relation removed.
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/templates:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+    get:
+      operationId: listIssueTemplates
+      tags: [issue-configuration]
+      description: Lists the project's issue templates. Requires permission to create issues in the project.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueTemplatePage" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createIssueTemplate
+      tags: [issue-configuration]
+      description: Project administrators create templates. Values are validated again whenever the template is used.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IssueTemplateInput" }
+      responses:
+        "201":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueTemplate" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/templates/{template}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/TemplateID" }
+    get:
+      operationId: getIssueTemplate
+      tags: [issue-configuration]
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueTemplate" }
+        default: { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: updateIssueTemplate
+      tags: [issue-configuration]
+      description: Replaces every template value.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IssueTemplateInput" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueTemplate" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteIssueTemplate
+      tags: [issue-configuration]
+      description: Deletes the template. Fails with 409 while a recurrence rule uses it.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      responses:
+        "204":
+          description: Operation completed.
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/recurrences:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+    get:
+      operationId: listRecurrences
+      tags: [issue-configuration]
+      description: Lists recurring issue rules. Requires permission to create issues in the project.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecurrencePage" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createRecurrence
+      tags: [issue-configuration]
+      description: Project administrators create rules. The caller becomes the rule owner; issues are created as the owner.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RecurrenceInput" }
+      responses:
+        "201":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Recurrence" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/recurrences/{recurrence}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/RecurrenceID" }
+    get:
+      operationId: getRecurrence
+      tags: [issue-configuration]
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Recurrence" }
+        default: { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: updateRecurrence
+      tags: [issue-configuration]
+      description: Replaces the rule. The caller becomes the owner and the next occurrence is recomputed from now.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RecurrenceInput" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Recurrence" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteRecurrence
+      tags: [issue-configuration]
+      description: Deletes the rule and its occurrence history. Issues it created are kept.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      responses:
+        "204":
+          description: Operation completed.
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/recurrences/{recurrence}/state:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/RecurrenceID" }
+    put:
+      operationId: setRecurrenceState
+      tags: [issue-configuration]
+      description: Pauses or resumes the rule. Resuming makes the caller the owner and starts from the next occurrence after now.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [state]
+              properties:
+                state: { $ref: "#/components/schemas/RecurrenceState" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Recurrence" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/recurrences/{recurrence}/catch-up:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/RecurrenceID" }
+    post:
+      operationId: catchUpRecurrence
+      tags: [issue-configuration]
+      description: Creates issues for up to `limit` skipped occurrences, oldest first. Each skipped occurrence gets at most one issue.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [limit]
+              properties:
+                limit: { type: integer, format: int32, minimum: 1, maximum: 20 }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Recurrence" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/recurrences/{recurrence}/occurrences:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/RecurrenceID" }
+    get:
+      operationId: listRecurrenceOccurrences
+      tags: [issue-configuration]
+      description: Most recent occurrences first.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecurrenceOccurrencePage" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/notifications:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      operationId: listNotifications
+      tags: [notifications]
+      description: >-
+        The caller's in-app notifications, newest first. Notifications about issues the
+        caller can no longer read are left out of the list and the unread count.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+        - name: unread
+          in: query
+          schema: { type: boolean, default: false }
+        - name: kind
+          in: query
+          schema: { $ref: "#/components/schemas/NotificationKind" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationPage" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/notifications/read-all:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    post:
+      operationId: markAllNotificationsRead
+      tags: [notifications]
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [updated]
+                properties:
+                  updated: { type: integer, format: int64 }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/notifications/{notification}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - name: notification
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: markNotification
+      tags: [notifications]
+      description: Marks one notification read or unread.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [read]
+              properties:
+                read: { type: boolean }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Notification" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/notification-preferences:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      operationId: getNotificationPreferences
+      tags: [notifications]
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationPreferences" }
+        default: { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: setNotificationPreferences
+      tags: [notifications]
+      description: Sets the listed kinds; kinds not listed keep their current setting.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  maxItems: 4
+                  items: { $ref: "#/components/schemas/NotificationPreference" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationPreferences" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/me/dashboard:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      operationId: getPersonalDashboard
+      tags: [notifications]
+      description: >-
+        Open issues assigned to the caller in readable projects, grouped by due date in the
+        caller's time zone (at most 100), open issues they created recently, and their unread
+        notification count.
+      parameters:
+        - name: timeZone
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PersonalDashboard" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/views/{view}/duplicate:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ViewID" }
+    post:
+      operationId: duplicateSavedView
+      tags: [views]
+      description: >-
+        Copies a view the caller can read into a new personal view owned by the caller,
+        with the same query and display. Board columns are not copied. Fails with 409 when
+        the caller cannot inspect every reference in the view's filter.
+      parameters:
+        - { $ref: "#/components/parameters/IssueIdempotencyKey" }
+      responses:
+        "201":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SavedView" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/import:
+    post:
+      operationId: importOrganization
+      tags: [organizations]
+      description: >-
+        Creates a new organization from an archive made by `exportOrganization` with
+        `format=archive` on a server with the same schema version. Every ID is replaced; members
+        are matched to accounts by email, others become disabled accounts. Instance
+        administrators only, with recent authentication. Nothing is created if any check fails.
+      parameters:
+        - name: slug
+          in: query
+          required: true
+          schema: { type: string, minLength: 2, maxLength: 63 }
+        - name: name
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 200 }
+      requestBody:
+        required: true
+        content:
+          application/zip:
+            schema: { type: string, format: binary }
+      responses:
+        "201":
+          description: Organization created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrganizationImport" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/markdown:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+    get:
+      operationId: exportIssueMarkdown
+      tags: [issues]
+      description: The issue's title, details, description and comments as CommonMark. Lossy for formatting Markdown cannot express.
+      responses:
+        "200":
+          description: Markdown document.
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+          content:
+            text/markdown:
+              schema: { type: string }
         default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/labels:
     parameters:
@@ -2411,6 +2883,16 @@ components:
       schema: { type: string, format: uuid }
     ProjectID:
       name: project
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    RecurrenceID:
+      name: recurrence
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    TemplateID:
+      name: template
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -3432,7 +3914,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [and, or, not, project, type, status, priority, assignee, label, start-date, due-date, custom-field]
+          enum: [and, or, not, project, type, status, priority, assignee, label, start-date, due-date, custom-field, assigned-to-me, unassigned]
         children:
           type: array
           items: { $ref: "#/components/schemas/IssueFilter" }
@@ -3447,7 +3929,7 @@ components:
       properties:
         field:
           type: string
-          enum: [id, title, updated-at, due-date, priority, custom-field]
+          enum: [id, title, created-at, updated-at, due-date, priority, custom-field]
         direction:
           type: string
           enum: [asc, desc]
@@ -3480,9 +3962,25 @@ components:
           format: uuid
           description: Required for team and project scope.
         query: { $ref: "#/components/schemas/IssueQuery" }
+        display: { $ref: "#/components/schemas/ViewDisplay" }
+    ViewDisplay:
+      description: >-
+        How clients show the view. Grouping applies to the view's sorted results; an issue
+        with several assignees or labels appears under each, and under "none" when it has none.
+      type: object
+      required: [layout, grouping, columns]
+      properties:
+        layout: { type: string, enum: [board, list] }
+        grouping: { type: string, enum: [none, status, assignee, priority, project, label] }
+        columns:
+          type: array
+          maxItems: 10
+          uniqueItems: true
+          description: List columns in order. Empty means the default set.
+          items: { type: string, enum: [key, title, type, status, priority, assignees, labels, start-date, due-date, updated-at] }
     SavedView:
       type: object
-      required: [id, name, ownerId, scope, version, canEdit]
+      required: [id, name, ownerId, scope, version, canEdit, display]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -3491,6 +3989,7 @@ components:
         scopeId: { type: string, format: uuid }
         version: { type: integer, format: int64 }
         canEdit: { type: boolean }
+        display: { $ref: "#/components/schemas/ViewDisplay" }
         query:
           $ref: "#/components/schemas/IssueQuery"
           description: Omitted when the caller cannot inspect every saved filter reference.
@@ -3870,9 +4369,13 @@ components:
     IssueCreate:
       description: Quick create defaults to Task, Backlog, and no priority. The description accepts paragraphs, text, and hard breaks.
       type: object
-      required: [projectId, title]
+      required: [projectId]
       properties:
         parentId: { type: string, format: uuid }
+        templateId:
+          type: string
+          format: uuid
+          description: Start from this project template. Values sent in the request replace the template's values. A title is required unless the template has one.
         customFields: { $ref: "#/components/schemas/IssueFieldValues" }
         projectId: { type: string, format: uuid }
         title: { type: string, minLength: 1, maxLength: 500 }
@@ -3894,6 +4397,259 @@ components:
         projectId: { type: string, format: uuid }
         assigneeIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
         labelIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
+    IssueTemplateInput:
+      type: object
+      required: [name, type]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        type: { $ref: "#/components/schemas/IssueType" }
+        title: { type: string, maxLength: 500 }
+        description: { $ref: "#/components/schemas/RichTextDoc" }
+        priority: { $ref: "#/components/schemas/Priority" }
+        assigneeIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
+        labelIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
+        customFields: { $ref: "#/components/schemas/IssueFieldValues" }
+        startOffsetDays:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 3650
+          description: Start date is the creation date plus this many days.
+        dueOffsetDays:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 3650
+          description: Due date is the creation date plus this many days.
+    IssueTemplate:
+      type: object
+      required: [id, projectId, name, type, title, description, priority, assigneeIds, labelIds, customFields, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        name: { type: string }
+        type: { $ref: "#/components/schemas/IssueType" }
+        title: { type: string }
+        description: { $ref: "#/components/schemas/RichTextDoc" }
+        priority: { $ref: "#/components/schemas/Priority" }
+        assigneeIds: { type: array, items: { type: string, format: uuid } }
+        labelIds: { type: array, items: { type: string, format: uuid } }
+        customFields: { $ref: "#/components/schemas/IssueFieldValues" }
+        startOffsetDays: { type: integer, format: int32 }
+        dueOffsetDays: { type: integer, format: int32 }
+        version: { type: integer, format: int64 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    IssueTemplatePage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/IssueTemplate" }
+        nextCursor: { type: string }
+    Weekday:
+      type: string
+      enum: [MO, TU, WE, TH, FR, SA, SU]
+    RecurrenceState:
+      type: string
+      enum: [active, paused]
+    RecurrenceInput:
+      type: object
+      required: [templateId, frequency, startDate, time, timeZone]
+      properties:
+        templateId: { type: string, format: uuid }
+        frequency: { type: string, enum: [daily, weekly, monthly] }
+        interval: { type: integer, format: int32, minimum: 1, maximum: 365, default: 1 }
+        byDay:
+          type: array
+          maxItems: 7
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/Weekday" }
+          description: Weekly rules only. Defaults to the start date's weekday.
+        byMonthDay:
+          type: array
+          maxItems: 31
+          uniqueItems: true
+          items: { type: integer, format: int32, minimum: -1, maximum: 31 }
+          description: Monthly rules only; -1 is the last day. Months without a requested day are skipped. Defaults to the start date's day.
+        startDate: { type: string, format: date }
+        time: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$', description: Local time of day, HH:MM. }
+        timeZone: { type: string, minLength: 1, maxLength: 64, description: IANA time zone, e.g. Europe/Berlin. }
+    Recurrence:
+      type: object
+      required: [id, projectId, templateId, frequency, interval, byDay, byMonthDay, startDate, time, timeZone, state, ownerId, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        templateId: { type: string, format: uuid }
+        frequency: { type: string, enum: [daily, weekly, monthly] }
+        interval: { type: integer, format: int32 }
+        byDay: { type: array, items: { $ref: "#/components/schemas/Weekday" } }
+        byMonthDay: { type: array, items: { type: integer, format: int32 } }
+        startDate: { type: string, format: date }
+        time: { type: string }
+        timeZone: { type: string }
+        state: { $ref: "#/components/schemas/RecurrenceState" }
+        pauseReason:
+          type: string
+          enum: [manual, owner_lost_access, template_invalid]
+        ownerId: { type: string, format: uuid }
+        nextOccurrenceAt: { type: string, format: date-time, description: Absent while paused. }
+        lastOccurrenceDate: { type: string, format: date }
+        skippedCount: { type: integer, format: int32, description: Skipped occurrences that catch-up can still create. }
+        version: { type: integer, format: int64 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    RecurrencePage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Recurrence" }
+        nextCursor: { type: string }
+    RecurrenceOccurrence:
+      type: object
+      required: [date, occursAt, state]
+      properties:
+        date: { type: string, format: date }
+        occursAt: { type: string, format: date-time }
+        state: { type: string, enum: [created, skipped] }
+        issueId: { type: string, format: uuid }
+    RecurrenceOccurrencePage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/RecurrenceOccurrence" }
+        nextCursor: { type: string }
+    IssueBulkEdit:
+      type: object
+      required: [items, changes]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: object
+            required: [id, version]
+            properties:
+              id: { type: string, format: uuid }
+              version: { type: integer, format: int64, description: The version the caller saw; a changed issue fails with 412. }
+        atomic: { type: boolean, default: false }
+        changes: { $ref: "#/components/schemas/IssueBulkChanges" }
+    IssueBulkChanges:
+      description: >-
+        At least one change. `status` is resolved per issue to the single available
+        workflow transition into that status, as a board move does. `trash` cannot be
+        combined with other changes.
+      type: object
+      properties:
+        priority: { $ref: "#/components/schemas/Priority" }
+        addLabelIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
+        removeLabelIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
+        addAssigneeIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
+        removeAssigneeIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
+        startDate: { $ref: "#/components/schemas/NullableDateUpdate" }
+        dueDate: { $ref: "#/components/schemas/NullableDateUpdate" }
+        status: { type: string, minLength: 1, maxLength: 64 }
+        acknowledgedWarnings:
+          type: array
+          maxItems: 1
+          items: { type: string, enum: [blocked] }
+        trash: { type: boolean, enum: [true] }
+    IssueBulkItemResult:
+      type: object
+      required: [id, outcome]
+      properties:
+        id: { type: string, format: uuid }
+        outcome:
+          type: string
+          enum: [updated, failed, not_applied]
+          description: "`not_applied`: valid but rolled back because another item failed in atomic mode."
+        issue: { $ref: "#/components/schemas/Issue" }
+        problem: { $ref: "#/components/schemas/Problem" }
+    IssueBulkResult:
+      type: object
+      required: [committed, results]
+      properties:
+        committed: { type: boolean, description: False when atomic mode rolled everything back. }
+        results:
+          type: array
+          items: { $ref: "#/components/schemas/IssueBulkItemResult" }
+    NotificationKind:
+      type: string
+      enum: [assigned, mentioned, commented, status_changed]
+    Notification:
+      type: object
+      required: [id, kind, issueId, issueKey, issueTitle, actorId, actorName, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/NotificationKind" }
+        issueId: { type: string, format: uuid }
+        issueKey: { type: string }
+        issueTitle: { type: string }
+        commentId: { type: string, format: uuid }
+        actorId: { type: string, format: uuid }
+        actorName: { type: string }
+        createdAt: { type: string, format: date-time }
+        readAt: { type: string, format: date-time }
+    NotificationPage:
+      type: object
+      required: [items, unreadCount]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Notification" }
+        nextCursor: { type: string }
+        unreadCount: { type: integer, format: int64 }
+    NotificationPreference:
+      type: object
+      required: [kind, inApp, email]
+      properties:
+        kind: { $ref: "#/components/schemas/NotificationKind" }
+        inApp: { type: boolean }
+        email: { type: boolean }
+    NotificationPreferences:
+      type: object
+      required: [items, emailAvailable]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/NotificationPreference" }
+        emailAvailable: { type: boolean, description: False when the server has no SMTP configuration; email settings are kept but nothing is sent. }
+    PersonalDashboard:
+      type: object
+      required: [today, overdue, dueToday, upcoming, later, createdByMe, unreadNotifications]
+      properties:
+        today: { type: string, format: date, description: Today in the requested time zone. }
+        overdue: { type: array, items: { $ref: "#/components/schemas/Issue" } }
+        dueToday: { type: array, items: { $ref: "#/components/schemas/Issue" } }
+        upcoming: { type: array, items: { $ref: "#/components/schemas/Issue" }, description: Due in the next seven days. }
+        later: { type: array, items: { $ref: "#/components/schemas/Issue" }, description: Due later or without a due date. }
+        createdByMe: { type: array, items: { $ref: "#/components/schemas/Issue" } }
+        unreadNotifications: { type: integer, format: int64 }
+    OrganizationImport:
+      type: object
+      required: [organization, rows, matchedMembers, createdAccounts]
+      properties:
+        organization: { $ref: "#/components/schemas/Organization" }
+        rows:
+          type: object
+          additionalProperties: { type: integer }
+        matchedMembers: { type: integer, description: Members matched to existing accounts by email. }
+        createdAccounts:
+          type: array
+          description: Disabled accounts created for members without one; invite or reset them to give access.
+          items:
+            type: object
+            required: [email, displayName]
+            properties:
+              email: { type: string }
+              displayName: { type: string }
     IssueLabelCreate:
       type: object
       required: [name]

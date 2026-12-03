@@ -20,25 +20,25 @@ import (
 
 // Defines values for BackupRunState.
 const (
-	Failed      BackupRunState = "failed"
-	Interrupted BackupRunState = "interrupted"
-	Queued      BackupRunState = "queued"
-	Running     BackupRunState = "running"
-	Succeeded   BackupRunState = "succeeded"
+	BackupRunStateFailed      BackupRunState = "failed"
+	BackupRunStateInterrupted BackupRunState = "interrupted"
+	BackupRunStateQueued      BackupRunState = "queued"
+	BackupRunStateRunning     BackupRunState = "running"
+	BackupRunStateSucceeded   BackupRunState = "succeeded"
 )
 
 // Valid indicates whether the value is a known member of the BackupRunState enum.
 func (e BackupRunState) Valid() bool {
 	switch e {
-	case Failed:
+	case BackupRunStateFailed:
 		return true
-	case Interrupted:
+	case BackupRunStateInterrupted:
 		return true
-	case Queued:
+	case BackupRunStateQueued:
 		return true
-	case Running:
+	case BackupRunStateRunning:
 		return true
-	case Succeeded:
+	case BackupRunStateSucceeded:
 		return true
 	default:
 		return false
@@ -47,16 +47,16 @@ func (e BackupRunState) Valid() bool {
 
 // Defines values for BackupRunTrigger.
 const (
-	Manual    BackupRunTrigger = "manual"
-	Scheduled BackupRunTrigger = "scheduled"
+	BackupRunTriggerManual    BackupRunTrigger = "manual"
+	BackupRunTriggerScheduled BackupRunTrigger = "scheduled"
 )
 
 // Valid indicates whether the value is a known member of the BackupRunTrigger enum.
 func (e BackupRunTrigger) Valid() bool {
 	switch e {
-	case Manual:
+	case BackupRunTriggerManual:
 		return true
-	case Scheduled:
+	case BackupRunTriggerScheduled:
 		return true
 	default:
 		return false
@@ -206,16 +206,16 @@ func (e GitLinkKind) Valid() bool {
 
 // Defines values for GitLinkSource.
 const (
-	Explicit GitLinkSource = "explicit"
-	Key      GitLinkSource = "key"
+	GitLinkSourceExplicit GitLinkSource = "explicit"
+	GitLinkSourceKey      GitLinkSource = "key"
 )
 
 // Valid indicates whether the value is a known member of the GitLinkSource enum.
 func (e GitLinkSource) Valid() bool {
 	switch e {
-	case Explicit:
+	case GitLinkSourceExplicit:
 		return true
-	case Key:
+	case GitLinkSourceKey:
 		return true
 	default:
 		return false
@@ -282,26 +282,81 @@ func (e IssueAttachmentState) Valid() bool {
 	}
 }
 
+// Defines values for IssueBulkChangesAcknowledgedWarnings.
+const (
+	Blocked IssueBulkChangesAcknowledgedWarnings = "blocked"
+)
+
+// Valid indicates whether the value is a known member of the IssueBulkChangesAcknowledgedWarnings enum.
+func (e IssueBulkChangesAcknowledgedWarnings) Valid() bool {
+	switch e {
+	case Blocked:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IssueBulkChangesTrash.
+const (
+	True IssueBulkChangesTrash = true
+)
+
+// Valid indicates whether the value is a known member of the IssueBulkChangesTrash enum.
+func (e IssueBulkChangesTrash) Valid() bool {
+	switch e {
+	case True:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IssueBulkItemResultOutcome.
+const (
+	IssueBulkItemResultOutcomeFailed     IssueBulkItemResultOutcome = "failed"
+	IssueBulkItemResultOutcomeNotApplied IssueBulkItemResultOutcome = "not_applied"
+	IssueBulkItemResultOutcomeUpdated    IssueBulkItemResultOutcome = "updated"
+)
+
+// Valid indicates whether the value is a known member of the IssueBulkItemResultOutcome enum.
+func (e IssueBulkItemResultOutcome) Valid() bool {
+	switch e {
+	case IssueBulkItemResultOutcomeFailed:
+		return true
+	case IssueBulkItemResultOutcomeNotApplied:
+		return true
+	case IssueBulkItemResultOutcomeUpdated:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IssueFilterKind.
 const (
-	IssueFilterKindAnd         IssueFilterKind = "and"
-	IssueFilterKindAssignee    IssueFilterKind = "assignee"
-	IssueFilterKindCustomField IssueFilterKind = "custom-field"
-	IssueFilterKindDueDate     IssueFilterKind = "due-date"
-	IssueFilterKindLabel       IssueFilterKind = "label"
-	IssueFilterKindNot         IssueFilterKind = "not"
-	IssueFilterKindOr          IssueFilterKind = "or"
-	IssueFilterKindPriority    IssueFilterKind = "priority"
-	IssueFilterKindProject     IssueFilterKind = "project"
-	IssueFilterKindStartDate   IssueFilterKind = "start-date"
-	IssueFilterKindStatus      IssueFilterKind = "status"
-	IssueFilterKindType        IssueFilterKind = "type"
+	IssueFilterKindAnd          IssueFilterKind = "and"
+	IssueFilterKindAssignedToMe IssueFilterKind = "assigned-to-me"
+	IssueFilterKindAssignee     IssueFilterKind = "assignee"
+	IssueFilterKindCustomField  IssueFilterKind = "custom-field"
+	IssueFilterKindDueDate      IssueFilterKind = "due-date"
+	IssueFilterKindLabel        IssueFilterKind = "label"
+	IssueFilterKindNot          IssueFilterKind = "not"
+	IssueFilterKindOr           IssueFilterKind = "or"
+	IssueFilterKindPriority     IssueFilterKind = "priority"
+	IssueFilterKindProject      IssueFilterKind = "project"
+	IssueFilterKindStartDate    IssueFilterKind = "start-date"
+	IssueFilterKindStatus       IssueFilterKind = "status"
+	IssueFilterKindType         IssueFilterKind = "type"
+	IssueFilterKindUnassigned   IssueFilterKind = "unassigned"
 )
 
 // Valid indicates whether the value is a known member of the IssueFilterKind enum.
 func (e IssueFilterKind) Valid() bool {
 	switch e {
 	case IssueFilterKindAnd:
+		return true
+	case IssueFilterKindAssignedToMe:
 		return true
 	case IssueFilterKindAssignee:
 		return true
@@ -324,6 +379,8 @@ func (e IssueFilterKind) Valid() bool {
 	case IssueFilterKindStatus:
 		return true
 	case IssueFilterKindType:
+		return true
+	case IssueFilterKindUnassigned:
 		return true
 	default:
 		return false
@@ -407,6 +464,7 @@ func (e IssueSortDirection) Valid() bool {
 
 // Defines values for IssueSortField.
 const (
+	IssueSortFieldCreatedAt   IssueSortField = "created-at"
 	IssueSortFieldCustomField IssueSortField = "custom-field"
 	IssueSortFieldDueDate     IssueSortField = "due-date"
 	IssueSortFieldId          IssueSortField = "id"
@@ -418,6 +476,8 @@ const (
 // Valid indicates whether the value is a known member of the IssueSortField enum.
 func (e IssueSortField) Valid() bool {
 	switch e {
+	case IssueSortFieldCreatedAt:
+		return true
 	case IssueSortFieldCustomField:
 		return true
 	case IssueSortFieldDueDate:
@@ -444,6 +504,30 @@ const (
 func (e NativeApprovalCodeChallengeMethod) Valid() bool {
 	switch e {
 	case NativeApprovalCodeChallengeMethodS256:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NotificationKind.
+const (
+	Assigned      NotificationKind = "assigned"
+	Commented     NotificationKind = "commented"
+	Mentioned     NotificationKind = "mentioned"
+	StatusChanged NotificationKind = "status_changed"
+)
+
+// Valid indicates whether the value is a known member of the NotificationKind enum.
+func (e NotificationKind) Valid() bool {
+	switch e {
+	case Assigned:
+		return true
+	case Commented:
+		return true
+	case Mentioned:
+		return true
+	case StatusChanged:
 		return true
 	default:
 		return false
@@ -497,25 +581,25 @@ func (e OrgRole) Valid() bool {
 
 // Defines values for Priority.
 const (
-	High   Priority = "high"
-	Low    Priority = "low"
-	Medium Priority = "medium"
-	None   Priority = "none"
-	Urgent Priority = "urgent"
+	PriorityHigh   Priority = "high"
+	PriorityLow    Priority = "low"
+	PriorityMedium Priority = "medium"
+	PriorityNone   Priority = "none"
+	PriorityUrgent Priority = "urgent"
 )
 
 // Valid indicates whether the value is a known member of the Priority enum.
 func (e Priority) Valid() bool {
 	switch e {
-	case High:
+	case PriorityHigh:
 		return true
-	case Low:
+	case PriorityLow:
 		return true
-	case Medium:
+	case PriorityMedium:
 		return true
-	case None:
+	case PriorityNone:
 		return true
-	case Urgent:
+	case PriorityUrgent:
 		return true
 	default:
 		return false
@@ -594,6 +678,105 @@ func (e ReadinessCheckName) Valid() bool {
 	case Database:
 		return true
 	case Migrations:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RecurrenceFrequency.
+const (
+	RecurrenceFrequencyDaily   RecurrenceFrequency = "daily"
+	RecurrenceFrequencyMonthly RecurrenceFrequency = "monthly"
+	RecurrenceFrequencyWeekly  RecurrenceFrequency = "weekly"
+)
+
+// Valid indicates whether the value is a known member of the RecurrenceFrequency enum.
+func (e RecurrenceFrequency) Valid() bool {
+	switch e {
+	case RecurrenceFrequencyDaily:
+		return true
+	case RecurrenceFrequencyMonthly:
+		return true
+	case RecurrenceFrequencyWeekly:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RecurrencePauseReason.
+const (
+	RecurrencePauseReasonManual          RecurrencePauseReason = "manual"
+	RecurrencePauseReasonOwnerLostAccess RecurrencePauseReason = "owner_lost_access"
+	RecurrencePauseReasonTemplateInvalid RecurrencePauseReason = "template_invalid"
+)
+
+// Valid indicates whether the value is a known member of the RecurrencePauseReason enum.
+func (e RecurrencePauseReason) Valid() bool {
+	switch e {
+	case RecurrencePauseReasonManual:
+		return true
+	case RecurrencePauseReasonOwnerLostAccess:
+		return true
+	case RecurrencePauseReasonTemplateInvalid:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RecurrenceInputFrequency.
+const (
+	RecurrenceInputFrequencyDaily   RecurrenceInputFrequency = "daily"
+	RecurrenceInputFrequencyMonthly RecurrenceInputFrequency = "monthly"
+	RecurrenceInputFrequencyWeekly  RecurrenceInputFrequency = "weekly"
+)
+
+// Valid indicates whether the value is a known member of the RecurrenceInputFrequency enum.
+func (e RecurrenceInputFrequency) Valid() bool {
+	switch e {
+	case RecurrenceInputFrequencyDaily:
+		return true
+	case RecurrenceInputFrequencyMonthly:
+		return true
+	case RecurrenceInputFrequencyWeekly:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RecurrenceOccurrenceState.
+const (
+	Created RecurrenceOccurrenceState = "created"
+	Skipped RecurrenceOccurrenceState = "skipped"
+)
+
+// Valid indicates whether the value is a known member of the RecurrenceOccurrenceState enum.
+func (e RecurrenceOccurrenceState) Valid() bool {
+	switch e {
+	case Created:
+		return true
+	case Skipped:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RecurrenceState.
+const (
+	RecurrenceStateActive RecurrenceState = "active"
+	RecurrenceStatePaused RecurrenceState = "paused"
+)
+
+// Valid indicates whether the value is a known member of the RecurrenceState enum.
+func (e RecurrenceState) Valid() bool {
+	switch e {
+	case RecurrenceStateActive:
+		return true
+	case RecurrenceStatePaused:
 		return true
 	default:
 		return false
@@ -683,25 +866,25 @@ func (e SessionInfoKind) Valid() bool {
 
 // Defines values for StatusCategory.
 const (
-	Active   StatusCategory = "active"
-	Backlog  StatusCategory = "backlog"
-	Canceled StatusCategory = "canceled"
-	Done     StatusCategory = "done"
-	Todo     StatusCategory = "todo"
+	StatusCategoryActive   StatusCategory = "active"
+	StatusCategoryBacklog  StatusCategory = "backlog"
+	StatusCategoryCanceled StatusCategory = "canceled"
+	StatusCategoryDone     StatusCategory = "done"
+	StatusCategoryTodo     StatusCategory = "todo"
 )
 
 // Valid indicates whether the value is a known member of the StatusCategory enum.
 func (e StatusCategory) Valid() bool {
 	switch e {
-	case Active:
+	case StatusCategoryActive:
 		return true
-	case Backlog:
+	case StatusCategoryBacklog:
 		return true
-	case Canceled:
+	case StatusCategoryCanceled:
 		return true
-	case Done:
+	case StatusCategoryDone:
 		return true
-	case Todo:
+	case StatusCategoryTodo:
 		return true
 	default:
 		return false
@@ -753,6 +936,129 @@ const (
 func (e TokenResponseTokenType) Valid() bool {
 	switch e {
 	case Bearer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ViewDisplayColumns.
+const (
+	ViewDisplayColumnsAssignees ViewDisplayColumns = "assignees"
+	ViewDisplayColumnsDueDate   ViewDisplayColumns = "due-date"
+	ViewDisplayColumnsKey       ViewDisplayColumns = "key"
+	ViewDisplayColumnsLabels    ViewDisplayColumns = "labels"
+	ViewDisplayColumnsPriority  ViewDisplayColumns = "priority"
+	ViewDisplayColumnsStartDate ViewDisplayColumns = "start-date"
+	ViewDisplayColumnsStatus    ViewDisplayColumns = "status"
+	ViewDisplayColumnsTitle     ViewDisplayColumns = "title"
+	ViewDisplayColumnsType      ViewDisplayColumns = "type"
+	ViewDisplayColumnsUpdatedAt ViewDisplayColumns = "updated-at"
+)
+
+// Valid indicates whether the value is a known member of the ViewDisplayColumns enum.
+func (e ViewDisplayColumns) Valid() bool {
+	switch e {
+	case ViewDisplayColumnsAssignees:
+		return true
+	case ViewDisplayColumnsDueDate:
+		return true
+	case ViewDisplayColumnsKey:
+		return true
+	case ViewDisplayColumnsLabels:
+		return true
+	case ViewDisplayColumnsPriority:
+		return true
+	case ViewDisplayColumnsStartDate:
+		return true
+	case ViewDisplayColumnsStatus:
+		return true
+	case ViewDisplayColumnsTitle:
+		return true
+	case ViewDisplayColumnsType:
+		return true
+	case ViewDisplayColumnsUpdatedAt:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ViewDisplayGrouping.
+const (
+	ViewDisplayGroupingAssignee ViewDisplayGrouping = "assignee"
+	ViewDisplayGroupingLabel    ViewDisplayGrouping = "label"
+	ViewDisplayGroupingNone     ViewDisplayGrouping = "none"
+	ViewDisplayGroupingPriority ViewDisplayGrouping = "priority"
+	ViewDisplayGroupingProject  ViewDisplayGrouping = "project"
+	ViewDisplayGroupingStatus   ViewDisplayGrouping = "status"
+)
+
+// Valid indicates whether the value is a known member of the ViewDisplayGrouping enum.
+func (e ViewDisplayGrouping) Valid() bool {
+	switch e {
+	case ViewDisplayGroupingAssignee:
+		return true
+	case ViewDisplayGroupingLabel:
+		return true
+	case ViewDisplayGroupingNone:
+		return true
+	case ViewDisplayGroupingPriority:
+		return true
+	case ViewDisplayGroupingProject:
+		return true
+	case ViewDisplayGroupingStatus:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ViewDisplayLayout.
+const (
+	Board ViewDisplayLayout = "board"
+	List  ViewDisplayLayout = "list"
+)
+
+// Valid indicates whether the value is a known member of the ViewDisplayLayout enum.
+func (e ViewDisplayLayout) Valid() bool {
+	switch e {
+	case Board:
+		return true
+	case List:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for Weekday.
+const (
+	FR Weekday = "FR"
+	MO Weekday = "MO"
+	SA Weekday = "SA"
+	SU Weekday = "SU"
+	TH Weekday = "TH"
+	TU Weekday = "TU"
+	WE Weekday = "WE"
+)
+
+// Valid indicates whether the value is a known member of the Weekday enum.
+func (e Weekday) Valid() bool {
+	switch e {
+	case FR:
+		return true
+	case MO:
+		return true
+	case SA:
+		return true
+	case SU:
+		return true
+	case TH:
+		return true
+	case TU:
+		return true
+	case WE:
 		return true
 	default:
 		return false
@@ -885,6 +1191,24 @@ func (e OidcStartParamsMode) Valid() bool {
 	case Link:
 		return true
 	case Login:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportOrganizationParamsFormat.
+const (
+	Archive ExportOrganizationParamsFormat = "archive"
+	Ndjson  ExportOrganizationParamsFormat = "ndjson"
+)
+
+// Valid indicates whether the value is a known member of the ExportOrganizationParamsFormat enum.
+func (e ExportOrganizationParamsFormat) Valid() bool {
+	switch e {
+	case Archive:
+		return true
+	case Ndjson:
 		return true
 	default:
 		return false
@@ -1423,6 +1747,64 @@ type IssueAttachment struct {
 // IssueAttachmentState defines model for IssueAttachment.State.
 type IssueAttachmentState string
 
+// IssueBulkChanges At least one change. `status` is resolved per issue to the single available workflow transition into that status, as a board move does. `trash` cannot be combined with other changes.
+type IssueBulkChanges struct {
+	AcknowledgedWarnings *[]IssueBulkChangesAcknowledgedWarnings `json:"acknowledgedWarnings,omitempty"`
+	AddAssigneeIds       *IssueReferenceIDs                      `json:"addAssigneeIds,omitempty"`
+	AddLabelIds          *IssueReferenceIDs                      `json:"addLabelIds,omitempty"`
+
+	// DueDate Presence of this wrapper means "set". A missing or null `value` clears the field (Swift's synthesized Codable omits nil, so both must mean null).
+	DueDate           *NullableDateUpdate `json:"dueDate,omitempty"`
+	Priority          *Priority           `json:"priority,omitempty"`
+	RemoveAssigneeIds *IssueReferenceIDs  `json:"removeAssigneeIds,omitempty"`
+	RemoveLabelIds    *IssueReferenceIDs  `json:"removeLabelIds,omitempty"`
+
+	// StartDate Presence of this wrapper means "set". A missing or null `value` clears the field (Swift's synthesized Codable omits nil, so both must mean null).
+	StartDate *NullableDateUpdate    `json:"startDate,omitempty"`
+	Status    *string                `json:"status,omitempty"`
+	Trash     *IssueBulkChangesTrash `json:"trash,omitempty"`
+}
+
+// IssueBulkChangesAcknowledgedWarnings defines model for IssueBulkChanges.AcknowledgedWarnings.
+type IssueBulkChangesAcknowledgedWarnings string
+
+// IssueBulkChangesTrash defines model for IssueBulkChanges.Trash.
+type IssueBulkChangesTrash bool
+
+// IssueBulkEdit defines model for IssueBulkEdit.
+type IssueBulkEdit struct {
+	Atomic *bool `json:"atomic,omitempty"`
+
+	// Changes At least one change. `status` is resolved per issue to the single available workflow transition into that status, as a board move does. `trash` cannot be combined with other changes.
+	Changes IssueBulkChanges `json:"changes"`
+	Items   []struct {
+		Id openapi_types.UUID `json:"id"`
+
+		// Version The version the caller saw; a changed issue fails with 412.
+		Version int64 `json:"version"`
+	} `json:"items"`
+}
+
+// IssueBulkItemResult defines model for IssueBulkItemResult.
+type IssueBulkItemResult struct {
+	Id    openapi_types.UUID `json:"id"`
+	Issue *Issue             `json:"issue,omitempty"`
+
+	// Outcome `not_applied`: valid but rolled back because another item failed in atomic mode.
+	Outcome IssueBulkItemResultOutcome `json:"outcome"`
+	Problem *Problem                   `json:"problem,omitempty"`
+}
+
+// IssueBulkItemResultOutcome `not_applied`: valid but rolled back because another item failed in atomic mode.
+type IssueBulkItemResultOutcome string
+
+// IssueBulkResult defines model for IssueBulkResult.
+type IssueBulkResult struct {
+	// Committed False when atomic mode rolled everything back.
+	Committed bool                  `json:"committed"`
+	Results   []IssueBulkItemResult `json:"results"`
+}
+
 // IssueComment defines model for IssueComment.
 type IssueComment struct {
 	AuthorId  *openapi_types.UUID `json:"authorId,omitempty"`
@@ -1446,8 +1828,11 @@ type IssueCreate struct {
 	Priority     *Priority           `json:"priority,omitempty"`
 	ProjectId    openapi_types.UUID  `json:"projectId"`
 	StartDate    *openapi_types.Date `json:"startDate,omitempty"`
-	Title        string              `json:"title"`
-	Type         *IssueType          `json:"type,omitempty"`
+
+	// TemplateId Start from this project template. Values sent in the request replace the template's values. A title is required unless the template has one.
+	TemplateId *openapi_types.UUID `json:"templateId,omitempty"`
+	Title      *string             `json:"title,omitempty"`
+	Type       *IssueType          `json:"type,omitempty"`
 }
 
 // IssueFieldValue Omit value to clear the field. Omitted fields remain unchanged on update and move.
@@ -1583,6 +1968,49 @@ type IssueSortDirection string
 // IssueSortField defines model for IssueSort.Field.
 type IssueSortField string
 
+// IssueTemplate defines model for IssueTemplate.
+type IssueTemplate struct {
+	AssigneeIds     []openapi_types.UUID `json:"assigneeIds"`
+	CreatedAt       time.Time            `json:"createdAt"`
+	CustomFields    IssueFieldValues     `json:"customFields"`
+	Description     RichTextDoc          `json:"description"`
+	DueOffsetDays   *int32               `json:"dueOffsetDays,omitempty"`
+	Id              openapi_types.UUID   `json:"id"`
+	LabelIds        []openapi_types.UUID `json:"labelIds"`
+	Name            string               `json:"name"`
+	Priority        Priority             `json:"priority"`
+	ProjectId       openapi_types.UUID   `json:"projectId"`
+	StartOffsetDays *int32               `json:"startOffsetDays,omitempty"`
+	Title           string               `json:"title"`
+	Type            IssueType            `json:"type"`
+	UpdatedAt       time.Time            `json:"updatedAt"`
+	Version         int64                `json:"version"`
+}
+
+// IssueTemplateInput defines model for IssueTemplateInput.
+type IssueTemplateInput struct {
+	AssigneeIds  *IssueReferenceIDs `json:"assigneeIds,omitempty"`
+	CustomFields *IssueFieldValues  `json:"customFields,omitempty"`
+	Description  *RichTextDoc       `json:"description,omitempty"`
+
+	// DueOffsetDays Due date is the creation date plus this many days.
+	DueOffsetDays *int32             `json:"dueOffsetDays,omitempty"`
+	LabelIds      *IssueReferenceIDs `json:"labelIds,omitempty"`
+	Name          string             `json:"name"`
+	Priority      *Priority          `json:"priority,omitempty"`
+
+	// StartOffsetDays Start date is the creation date plus this many days.
+	StartOffsetDays *int32    `json:"startOffsetDays,omitempty"`
+	Title           *string   `json:"title,omitempty"`
+	Type            IssueType `json:"type"`
+}
+
+// IssueTemplatePage defines model for IssueTemplatePage.
+type IssueTemplatePage struct {
+	Items      []IssueTemplate `json:"items"`
+	NextCursor *string         `json:"nextCursor,omitempty"`
+}
+
 // IssueTransition defines model for IssueTransition.
 type IssueTransition struct {
 	AcknowledgedWarnings *[]string          `json:"acknowledgedWarnings,omitempty"`
@@ -1649,6 +2077,44 @@ type NativeApproval struct {
 
 // NativeApprovalCodeChallengeMethod defines model for NativeApproval.CodeChallengeMethod.
 type NativeApprovalCodeChallengeMethod string
+
+// Notification defines model for Notification.
+type Notification struct {
+	ActorId    openapi_types.UUID  `json:"actorId"`
+	ActorName  string              `json:"actorName"`
+	CommentId  *openapi_types.UUID `json:"commentId,omitempty"`
+	CreatedAt  time.Time           `json:"createdAt"`
+	Id         openapi_types.UUID  `json:"id"`
+	IssueId    openapi_types.UUID  `json:"issueId"`
+	IssueKey   string              `json:"issueKey"`
+	IssueTitle string              `json:"issueTitle"`
+	Kind       NotificationKind    `json:"kind"`
+	ReadAt     *time.Time          `json:"readAt,omitempty"`
+}
+
+// NotificationKind defines model for NotificationKind.
+type NotificationKind string
+
+// NotificationPage defines model for NotificationPage.
+type NotificationPage struct {
+	Items       []Notification `json:"items"`
+	NextCursor  *string        `json:"nextCursor,omitempty"`
+	UnreadCount int64          `json:"unreadCount"`
+}
+
+// NotificationPreference defines model for NotificationPreference.
+type NotificationPreference struct {
+	Email bool             `json:"email"`
+	InApp bool             `json:"inApp"`
+	Kind  NotificationKind `json:"kind"`
+}
+
+// NotificationPreferences defines model for NotificationPreferences.
+type NotificationPreferences struct {
+	// EmailAvailable False when the server has no SMTP configuration; email settings are kept but nothing is sent.
+	EmailAvailable bool                     `json:"emailAvailable"`
+	Items          []NotificationPreference `json:"items"`
+}
 
 // NullableDateUpdate Presence of this wrapper means "set". A missing or null `value` clears the field (Swift's synthesized Codable omits nil, so both must mean null).
 type NullableDateUpdate struct {
@@ -1747,6 +2213,20 @@ type OrganizationCreate struct {
 	Slug string `json:"slug"`
 }
 
+// OrganizationImport defines model for OrganizationImport.
+type OrganizationImport struct {
+	// CreatedAccounts Disabled accounts created for members without one; invite or reset them to give access.
+	CreatedAccounts []struct {
+		DisplayName string `json:"displayName"`
+		Email       string `json:"email"`
+	} `json:"createdAccounts"`
+
+	// MatchedMembers Members matched to existing accounts by email.
+	MatchedMembers int            `json:"matchedMembers"`
+	Organization   Organization   `json:"organization"`
+	Rows           map[string]int `json:"rows"`
+}
+
 // OrganizationPage defines model for OrganizationPage.
 type OrganizationPage struct {
 	Items      []Organization `json:"items"`
@@ -1805,6 +2285,23 @@ type PasskeyRegistration struct {
 // PasswordConfirmation defines model for PasswordConfirmation.
 type PasswordConfirmation struct {
 	Password string `json:"password"`
+}
+
+// PersonalDashboard defines model for PersonalDashboard.
+type PersonalDashboard struct {
+	CreatedByMe []Issue `json:"createdByMe"`
+	DueToday    []Issue `json:"dueToday"`
+
+	// Later Due later or without a due date.
+	Later   []Issue `json:"later"`
+	Overdue []Issue `json:"overdue"`
+
+	// Today Today in the requested time zone.
+	Today               openapi_types.Date `json:"today"`
+	UnreadNotifications int64              `json:"unreadNotifications"`
+
+	// Upcoming Due in the next seven days.
+	Upcoming []Issue `json:"upcoming"`
 }
 
 // Priority defines model for Priority.
@@ -1951,6 +2448,87 @@ type RecoveryCodes struct {
 	RecoveryCodes []string `json:"recoveryCodes"`
 }
 
+// Recurrence defines model for Recurrence.
+type Recurrence struct {
+	ByDay              []Weekday           `json:"byDay"`
+	ByMonthDay         []int32             `json:"byMonthDay"`
+	CreatedAt          time.Time           `json:"createdAt"`
+	Frequency          RecurrenceFrequency `json:"frequency"`
+	Id                 openapi_types.UUID  `json:"id"`
+	Interval           int32               `json:"interval"`
+	LastOccurrenceDate *openapi_types.Date `json:"lastOccurrenceDate,omitempty"`
+
+	// NextOccurrenceAt Absent while paused.
+	NextOccurrenceAt *time.Time             `json:"nextOccurrenceAt,omitempty"`
+	OwnerId          openapi_types.UUID     `json:"ownerId"`
+	PauseReason      *RecurrencePauseReason `json:"pauseReason,omitempty"`
+	ProjectId        openapi_types.UUID     `json:"projectId"`
+
+	// SkippedCount Skipped occurrences that catch-up can still create.
+	SkippedCount *int32             `json:"skippedCount,omitempty"`
+	StartDate    openapi_types.Date `json:"startDate"`
+	State        RecurrenceState    `json:"state"`
+	TemplateId   openapi_types.UUID `json:"templateId"`
+	Time         string             `json:"time"`
+	TimeZone     string             `json:"timeZone"`
+	UpdatedAt    time.Time          `json:"updatedAt"`
+	Version      int64              `json:"version"`
+}
+
+// RecurrenceFrequency defines model for Recurrence.Frequency.
+type RecurrenceFrequency string
+
+// RecurrencePauseReason defines model for Recurrence.PauseReason.
+type RecurrencePauseReason string
+
+// RecurrenceInput defines model for RecurrenceInput.
+type RecurrenceInput struct {
+	// ByDay Weekly rules only. Defaults to the start date's weekday.
+	ByDay *[]Weekday `json:"byDay,omitempty"`
+
+	// ByMonthDay Monthly rules only; -1 is the last day. Months without a requested day are skipped. Defaults to the start date's day.
+	ByMonthDay *[]int32                 `json:"byMonthDay,omitempty"`
+	Frequency  RecurrenceInputFrequency `json:"frequency"`
+	Interval   *int32                   `json:"interval,omitempty"`
+	StartDate  openapi_types.Date       `json:"startDate"`
+	TemplateId openapi_types.UUID       `json:"templateId"`
+
+	// Time Local time of day
+	Time string `json:"time"`
+
+	// TimeZone IANA time zone
+	TimeZone string `json:"timeZone"`
+}
+
+// RecurrenceInputFrequency defines model for RecurrenceInput.Frequency.
+type RecurrenceInputFrequency string
+
+// RecurrenceOccurrence defines model for RecurrenceOccurrence.
+type RecurrenceOccurrence struct {
+	Date     openapi_types.Date        `json:"date"`
+	IssueId  *openapi_types.UUID       `json:"issueId,omitempty"`
+	OccursAt time.Time                 `json:"occursAt"`
+	State    RecurrenceOccurrenceState `json:"state"`
+}
+
+// RecurrenceOccurrenceState defines model for RecurrenceOccurrence.State.
+type RecurrenceOccurrenceState string
+
+// RecurrenceOccurrencePage defines model for RecurrenceOccurrencePage.
+type RecurrenceOccurrencePage struct {
+	Items      []RecurrenceOccurrence `json:"items"`
+	NextCursor *string                `json:"nextCursor,omitempty"`
+}
+
+// RecurrencePage defines model for RecurrencePage.
+type RecurrencePage struct {
+	Items      []Recurrence `json:"items"`
+	NextCursor *string      `json:"nextCursor,omitempty"`
+}
+
+// RecurrenceState defines model for RecurrenceState.
+type RecurrenceState string
+
 // RedeemInviteRequest defines model for RedeemInviteRequest.
 type RedeemInviteRequest struct {
 	DisplayName string `json:"displayName"`
@@ -2011,7 +2589,10 @@ type SSOLink struct {
 
 // SavedView defines model for SavedView.
 type SavedView struct {
-	CanEdit bool               `json:"canEdit"`
+	CanEdit bool `json:"canEdit"`
+
+	// Display How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees or labels appears under each, and under "none" when it has none.
+	Display ViewDisplay        `json:"display"`
 	Id      openapi_types.UUID `json:"id"`
 	Name    string             `json:"name"`
 	OwnerId openapi_types.UUID `json:"ownerId"`
@@ -2025,9 +2606,11 @@ type SavedView struct {
 
 // SavedViewInput defines model for SavedViewInput.
 type SavedViewInput struct {
-	Name  string         `json:"name"`
-	Query IssueQuery     `json:"query"`
-	Scope SavedViewScope `json:"scope"`
+	// Display How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees or labels appears under each, and under "none" when it has none.
+	Display *ViewDisplay   `json:"display,omitempty"`
+	Name    string         `json:"name"`
+	Query   IssueQuery     `json:"query"`
+	Scope   SavedViewScope `json:"scope"`
 
 	// ScopeId Required for team and project scope.
 	ScopeId *openapi_types.UUID `json:"scopeId,omitempty"`
@@ -2180,6 +2763,26 @@ type TotpEnrollment struct {
 type TotpStatus struct {
 	Enabled bool `json:"enabled"`
 }
+
+// ViewDisplay How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees or labels appears under each, and under "none" when it has none.
+type ViewDisplay struct {
+	// Columns List columns in order. Empty means the default set.
+	Columns  []ViewDisplayColumns `json:"columns"`
+	Grouping ViewDisplayGrouping  `json:"grouping"`
+	Layout   ViewDisplayLayout    `json:"layout"`
+}
+
+// ViewDisplayColumns defines model for ViewDisplay.Columns.
+type ViewDisplayColumns string
+
+// ViewDisplayGrouping defines model for ViewDisplay.Grouping.
+type ViewDisplayGrouping string
+
+// ViewDisplayLayout defines model for ViewDisplay.Layout.
+type ViewDisplayLayout string
+
+// Weekday defines model for Weekday.
+type Weekday string
 
 // Workflow defines model for Workflow.
 type Workflow struct {
@@ -2390,6 +2993,9 @@ type Org = openapi_types.UUID
 // ProjectID defines model for ProjectID.
 type ProjectID = openapi_types.UUID
 
+// RecurrenceID defines model for RecurrenceID.
+type RecurrenceID = openapi_types.UUID
+
 // SearchKind defines model for SearchKind.
 type SearchKind = SearchResultKind
 
@@ -2401,6 +3007,9 @@ type TeamID = openapi_types.UUID
 
 // TeamUserID defines model for TeamUserID.
 type TeamUserID = openapi_types.UUID
+
+// TemplateID defines model for TemplateID.
+type TemplateID = openapi_types.UUID
 
 // TrashedIssues defines model for TrashedIssues.
 type TrashedIssues = bool
@@ -2451,11 +3060,25 @@ type ListOrganizationsParams struct {
 	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ImportOrganizationParams defines parameters for ImportOrganization.
+type ImportOrganizationParams struct {
+	Slug string `form:"slug" json:"slug"`
+	Name string `form:"name" json:"name"`
+}
+
 // UpdateOrganizationParams defines parameters for UpdateOrganization.
 type UpdateOrganizationParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
+
+// ExportOrganizationParams defines parameters for ExportOrganization.
+type ExportOrganizationParams struct {
+	Format *ExportOrganizationParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportOrganizationParamsFormat defines parameters for ExportOrganization.
+type ExportOrganizationParamsFormat string
 
 // ListFieldDefinitionsParams defines parameters for ListFieldDefinitions.
 type ListFieldDefinitionsParams struct {
@@ -2513,6 +3136,12 @@ type ListIssuesParamsFieldOperator string
 
 // CreateIssueParams defines parameters for CreateIssue.
 type CreateIssueParams struct {
+	// IdempotencyKey Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
+	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
+}
+
+// BulkEditIssuesParams defines parameters for BulkEditIssues.
+type BulkEditIssuesParams struct {
 	// IdempotencyKey Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
 	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
 }
@@ -2683,6 +3312,11 @@ type ListIssueLabelsParams struct {
 	ProjectId *IssueProjectFilter `form:"projectId,omitempty" json:"projectId,omitempty"`
 }
 
+// GetPersonalDashboardParams defines parameters for GetPersonalDashboard.
+type GetPersonalDashboardParams struct {
+	TimeZone string `form:"timeZone" json:"timeZone"`
+}
+
 // ListOrganizationMembersParams defines parameters for ListOrganizationMembers.
 type ListOrganizationMembersParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -2699,6 +3333,24 @@ type RemoveOrganizationMemberParams struct {
 type UpdateOrganizationMemberParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// SetNotificationPreferencesJSONBody defines body for SetNotificationPreferences for application/json ContentType.
+type SetNotificationPreferencesJSONBody struct {
+	Items []NotificationPreference `json:"items"`
+}
+
+// ListNotificationsParams defines parameters for ListNotifications.
+type ListNotificationsParams struct {
+	Cursor *Cursor           `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit            `form:"limit,omitempty" json:"limit,omitempty"`
+	Unread *bool             `form:"unread,omitempty" json:"unread,omitempty"`
+	Kind   *NotificationKind `form:"kind,omitempty" json:"kind,omitempty"`
+}
+
+// MarkNotificationJSONBody defines body for MarkNotification for application/json ContentType.
+type MarkNotificationJSONBody struct {
+	Read bool `json:"read"`
 }
 
 // ListProjectsParams defines parameters for ListProjects.
@@ -2750,8 +3402,72 @@ type BindProjectWorkflowParams struct {
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
 
+// ListRecurrencesParams defines parameters for ListRecurrences.
+type ListRecurrencesParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// DeleteRecurrenceParams defines parameters for DeleteRecurrence.
+type DeleteRecurrenceParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// UpdateRecurrenceParams defines parameters for UpdateRecurrence.
+type UpdateRecurrenceParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// CatchUpRecurrenceJSONBody defines body for CatchUpRecurrence for application/json ContentType.
+type CatchUpRecurrenceJSONBody struct {
+	Limit int32 `json:"limit"`
+}
+
+// CatchUpRecurrenceParams defines parameters for CatchUpRecurrence.
+type CatchUpRecurrenceParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// ListRecurrenceOccurrencesParams defines parameters for ListRecurrenceOccurrences.
+type ListRecurrenceOccurrencesParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// SetRecurrenceStateJSONBody defines body for SetRecurrenceState for application/json ContentType.
+type SetRecurrenceStateJSONBody struct {
+	State RecurrenceState `json:"state"`
+}
+
+// SetRecurrenceStateParams defines parameters for SetRecurrenceState.
+type SetRecurrenceStateParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
 // RestoreProjectParams defines parameters for RestoreProject.
 type RestoreProjectParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// ListIssueTemplatesParams defines parameters for ListIssueTemplates.
+type ListIssueTemplatesParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// DeleteIssueTemplateParams defines parameters for DeleteIssueTemplate.
+type DeleteIssueTemplateParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// UpdateIssueTemplateParams defines parameters for UpdateIssueTemplate.
+type UpdateIssueTemplateParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
@@ -2830,6 +3546,12 @@ type ListBoardCardsParams struct {
 type ReplaceBoardColumnsParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// DuplicateSavedViewParams defines parameters for DuplicateSavedView.
+type DuplicateSavedViewParams struct {
+	// IdempotencyKey Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
+	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
 }
 
 // MoveBoardCardParams defines parameters for MoveBoardCard.
@@ -2982,6 +3704,9 @@ type UpdateIssueTypeJSONRequestBody = IssueTypeSettings
 // CreateIssueJSONRequestBody defines body for CreateIssue for application/json ContentType.
 type CreateIssueJSONRequestBody = IssueCreate
 
+// BulkEditIssuesJSONRequestBody defines body for BulkEditIssues for application/json ContentType.
+type BulkEditIssuesJSONRequestBody = IssueBulkEdit
+
 // QueryIssuesJSONRequestBody defines body for QueryIssues for application/json ContentType.
 type QueryIssuesJSONRequestBody = IssueQuery
 
@@ -3015,6 +3740,12 @@ type CreateIssueLabelJSONRequestBody = IssueLabelCreate
 // UpdateOrganizationMemberJSONRequestBody defines body for UpdateOrganizationMember for application/json ContentType.
 type UpdateOrganizationMemberJSONRequestBody = OrgMemberUpdate
 
+// SetNotificationPreferencesJSONRequestBody defines body for SetNotificationPreferences for application/json ContentType.
+type SetNotificationPreferencesJSONRequestBody SetNotificationPreferencesJSONBody
+
+// MarkNotificationJSONRequestBody defines body for MarkNotification for application/json ContentType.
+type MarkNotificationJSONRequestBody MarkNotificationJSONBody
+
 // CreateProjectJSONRequestBody defines body for CreateProject for application/json ContentType.
 type CreateProjectJSONRequestBody = ProjectCreate
 
@@ -3029,6 +3760,24 @@ type SetProjectIssueTypeJSONRequestBody = ProjectIssueTypeInput
 
 // BindProjectWorkflowJSONRequestBody defines body for BindProjectWorkflow for application/json ContentType.
 type BindProjectWorkflowJSONRequestBody = WorkflowBinding
+
+// CreateRecurrenceJSONRequestBody defines body for CreateRecurrence for application/json ContentType.
+type CreateRecurrenceJSONRequestBody = RecurrenceInput
+
+// UpdateRecurrenceJSONRequestBody defines body for UpdateRecurrence for application/json ContentType.
+type UpdateRecurrenceJSONRequestBody = RecurrenceInput
+
+// CatchUpRecurrenceJSONRequestBody defines body for CatchUpRecurrence for application/json ContentType.
+type CatchUpRecurrenceJSONRequestBody CatchUpRecurrenceJSONBody
+
+// SetRecurrenceStateJSONRequestBody defines body for SetRecurrenceState for application/json ContentType.
+type SetRecurrenceStateJSONRequestBody SetRecurrenceStateJSONBody
+
+// CreateIssueTemplateJSONRequestBody defines body for CreateIssueTemplate for application/json ContentType.
+type CreateIssueTemplateJSONRequestBody = IssueTemplateInput
+
+// UpdateIssueTemplateJSONRequestBody defines body for UpdateIssueTemplate for application/json ContentType.
+type UpdateIssueTemplateJSONRequestBody = IssueTemplateInput
 
 // CreateTeamJSONRequestBody defines body for CreateTeam for application/json ContentType.
 type CreateTeamJSONRequestBody = TeamCreate
@@ -3189,6 +3938,9 @@ type ServerInterface interface {
 	// (POST /orgs)
 	CreateOrganization(w http.ResponseWriter, r *http.Request)
 
+	// (POST /orgs/import)
+	ImportOrganization(w http.ResponseWriter, r *http.Request, params ImportOrganizationParams)
+
 	// (GET /orgs/{org})
 	GetOrganization(w http.ResponseWriter, r *http.Request, org Org)
 
@@ -3196,7 +3948,7 @@ type ServerInterface interface {
 	UpdateOrganization(w http.ResponseWriter, r *http.Request, org Org, params UpdateOrganizationParams)
 
 	// (GET /orgs/{org}/export)
-	ExportOrganization(w http.ResponseWriter, r *http.Request, org Org)
+	ExportOrganization(w http.ResponseWriter, r *http.Request, org Org, params ExportOrganizationParams)
 
 	// (GET /orgs/{org}/fields)
 	ListFieldDefinitions(w http.ResponseWriter, r *http.Request, org Org, params ListFieldDefinitionsParams)
@@ -3260,6 +4012,9 @@ type ServerInterface interface {
 
 	// (POST /orgs/{org}/issues)
 	CreateIssue(w http.ResponseWriter, r *http.Request, org Org, params CreateIssueParams)
+
+	// (POST /orgs/{org}/issues/bulk)
+	BulkEditIssues(w http.ResponseWriter, r *http.Request, org Org, params BulkEditIssuesParams)
 
 	// (GET /orgs/{org}/issues/by-key/{issueKey})
 	GetIssueByKey(w http.ResponseWriter, r *http.Request, org Org, issueKey IssueKey)
@@ -3327,6 +4082,9 @@ type ServerInterface interface {
 	// (DELETE /orgs/{org}/issues/{issue}/git-links/{link})
 	DeleteIssueGitLink(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, link GitLinkID)
 
+	// (GET /orgs/{org}/issues/{issue}/markdown)
+	ExportIssueMarkdown(w http.ResponseWriter, r *http.Request, org Org, issue IssueID)
+
 	// (POST /orgs/{org}/issues/{issue}/move)
 	MoveIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params MoveIssueParams)
 
@@ -3354,6 +4112,9 @@ type ServerInterface interface {
 	// (POST /orgs/{org}/labels)
 	CreateIssueLabel(w http.ResponseWriter, r *http.Request, org Org)
 
+	// (GET /orgs/{org}/me/dashboard)
+	GetPersonalDashboard(w http.ResponseWriter, r *http.Request, org Org, params GetPersonalDashboardParams)
+
 	// (GET /orgs/{org}/members)
 	ListOrganizationMembers(w http.ResponseWriter, r *http.Request, org Org, params ListOrganizationMembersParams)
 
@@ -3362,6 +4123,21 @@ type ServerInterface interface {
 
 	// (PATCH /orgs/{org}/members/{user})
 	UpdateOrganizationMember(w http.ResponseWriter, r *http.Request, org Org, user openapi_types.UUID, params UpdateOrganizationMemberParams)
+
+	// (GET /orgs/{org}/notification-preferences)
+	GetNotificationPreferences(w http.ResponseWriter, r *http.Request, org Org)
+
+	// (PUT /orgs/{org}/notification-preferences)
+	SetNotificationPreferences(w http.ResponseWriter, r *http.Request, org Org)
+
+	// (GET /orgs/{org}/notifications)
+	ListNotifications(w http.ResponseWriter, r *http.Request, org Org, params ListNotificationsParams)
+
+	// (POST /orgs/{org}/notifications/read-all)
+	MarkAllNotificationsRead(w http.ResponseWriter, r *http.Request, org Org)
+
+	// (PUT /orgs/{org}/notifications/{notification})
+	MarkNotification(w http.ResponseWriter, r *http.Request, org Org, notification openapi_types.UUID)
 
 	// (GET /orgs/{org}/projects)
 	ListProjects(w http.ResponseWriter, r *http.Request, org Org, params ListProjectsParams)
@@ -3396,6 +4172,30 @@ type ServerInterface interface {
 	// (PUT /orgs/{org}/projects/{project}/issue-types/{typeId}/workflow)
 	BindProjectWorkflow(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, typeId IssueTypeID, params BindProjectWorkflowParams)
 
+	// (GET /orgs/{org}/projects/{project}/recurrences)
+	ListRecurrences(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ListRecurrencesParams)
+
+	// (POST /orgs/{org}/projects/{project}/recurrences)
+	CreateRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID)
+
+	// (DELETE /orgs/{org}/projects/{project}/recurrences/{recurrence})
+	DeleteRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params DeleteRecurrenceParams)
+
+	// (GET /orgs/{org}/projects/{project}/recurrences/{recurrence})
+	GetRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID)
+
+	// (PUT /orgs/{org}/projects/{project}/recurrences/{recurrence})
+	UpdateRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params UpdateRecurrenceParams)
+
+	// (POST /orgs/{org}/projects/{project}/recurrences/{recurrence}/catch-up)
+	CatchUpRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params CatchUpRecurrenceParams)
+
+	// (GET /orgs/{org}/projects/{project}/recurrences/{recurrence}/occurrences)
+	ListRecurrenceOccurrences(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params ListRecurrenceOccurrencesParams)
+
+	// (PUT /orgs/{org}/projects/{project}/recurrences/{recurrence}/state)
+	SetRecurrenceState(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params SetRecurrenceStateParams)
+
 	// (GET /orgs/{org}/projects/{project}/repositories)
 	ListProjectRepositories(w http.ResponseWriter, r *http.Request, org Org, project ProjectID)
 
@@ -3407,6 +4207,21 @@ type ServerInterface interface {
 
 	// (POST /orgs/{org}/projects/{project}/restore)
 	RestoreProject(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params RestoreProjectParams)
+
+	// (GET /orgs/{org}/projects/{project}/templates)
+	ListIssueTemplates(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ListIssueTemplatesParams)
+
+	// (POST /orgs/{org}/projects/{project}/templates)
+	CreateIssueTemplate(w http.ResponseWriter, r *http.Request, org Org, project ProjectID)
+
+	// (DELETE /orgs/{org}/projects/{project}/templates/{template})
+	DeleteIssueTemplate(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, template TemplateID, params DeleteIssueTemplateParams)
+
+	// (GET /orgs/{org}/projects/{project}/templates/{template})
+	GetIssueTemplate(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, template TemplateID)
+
+	// (PUT /orgs/{org}/projects/{project}/templates/{template})
+	UpdateIssueTemplate(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, template TemplateID, params UpdateIssueTemplateParams)
 
 	// (GET /orgs/{org}/search)
 	SearchOrganization(w http.ResponseWriter, r *http.Request, org Org, params SearchOrganizationParams)
@@ -3458,6 +4273,9 @@ type ServerInterface interface {
 
 	// (PUT /orgs/{org}/views/{view}/columns)
 	ReplaceBoardColumns(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params ReplaceBoardColumnsParams)
+
+	// (POST /orgs/{org}/views/{view}/duplicate)
+	DuplicateSavedView(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params DuplicateSavedViewParams)
 
 	// (POST /orgs/{org}/views/{view}/move-card)
 	MoveBoardCard(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params MoveBoardCardParams)
@@ -3692,6 +4510,11 @@ func (_ Unimplemented) CreateOrganization(w http.ResponseWriter, r *http.Request
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (POST /orgs/import)
+func (_ Unimplemented) ImportOrganization(w http.ResponseWriter, r *http.Request, params ImportOrganizationParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /orgs/{org})
 func (_ Unimplemented) GetOrganization(w http.ResponseWriter, r *http.Request, org Org) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -3703,7 +4526,7 @@ func (_ Unimplemented) UpdateOrganization(w http.ResponseWriter, r *http.Request
 }
 
 // (GET /orgs/{org}/export)
-func (_ Unimplemented) ExportOrganization(w http.ResponseWriter, r *http.Request, org Org) {
+func (_ Unimplemented) ExportOrganization(w http.ResponseWriter, r *http.Request, org Org, params ExportOrganizationParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3809,6 +4632,11 @@ func (_ Unimplemented) ListIssues(w http.ResponseWriter, r *http.Request, org Or
 
 // (POST /orgs/{org}/issues)
 func (_ Unimplemented) CreateIssue(w http.ResponseWriter, r *http.Request, org Org, params CreateIssueParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/issues/bulk)
+func (_ Unimplemented) BulkEditIssues(w http.ResponseWriter, r *http.Request, org Org, params BulkEditIssuesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3922,6 +4750,11 @@ func (_ Unimplemented) DeleteIssueGitLink(w http.ResponseWriter, r *http.Request
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /orgs/{org}/issues/{issue}/markdown)
+func (_ Unimplemented) ExportIssueMarkdown(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (POST /orgs/{org}/issues/{issue}/move)
 func (_ Unimplemented) MoveIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params MoveIssueParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -3967,6 +4800,11 @@ func (_ Unimplemented) CreateIssueLabel(w http.ResponseWriter, r *http.Request, 
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /orgs/{org}/me/dashboard)
+func (_ Unimplemented) GetPersonalDashboard(w http.ResponseWriter, r *http.Request, org Org, params GetPersonalDashboardParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /orgs/{org}/members)
 func (_ Unimplemented) ListOrganizationMembers(w http.ResponseWriter, r *http.Request, org Org, params ListOrganizationMembersParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -3979,6 +4817,31 @@ func (_ Unimplemented) RemoveOrganizationMember(w http.ResponseWriter, r *http.R
 
 // (PATCH /orgs/{org}/members/{user})
 func (_ Unimplemented) UpdateOrganizationMember(w http.ResponseWriter, r *http.Request, org Org, user openapi_types.UUID, params UpdateOrganizationMemberParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/notification-preferences)
+func (_ Unimplemented) GetNotificationPreferences(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /orgs/{org}/notification-preferences)
+func (_ Unimplemented) SetNotificationPreferences(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/notifications)
+func (_ Unimplemented) ListNotifications(w http.ResponseWriter, r *http.Request, org Org, params ListNotificationsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/notifications/read-all)
+func (_ Unimplemented) MarkAllNotificationsRead(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /orgs/{org}/notifications/{notification})
+func (_ Unimplemented) MarkNotification(w http.ResponseWriter, r *http.Request, org Org, notification openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4037,6 +4900,46 @@ func (_ Unimplemented) BindProjectWorkflow(w http.ResponseWriter, r *http.Reques
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /orgs/{org}/projects/{project}/recurrences)
+func (_ Unimplemented) ListRecurrences(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ListRecurrencesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/projects/{project}/recurrences)
+func (_ Unimplemented) CreateRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /orgs/{org}/projects/{project}/recurrences/{recurrence})
+func (_ Unimplemented) DeleteRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params DeleteRecurrenceParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/projects/{project}/recurrences/{recurrence})
+func (_ Unimplemented) GetRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /orgs/{org}/projects/{project}/recurrences/{recurrence})
+func (_ Unimplemented) UpdateRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params UpdateRecurrenceParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/projects/{project}/recurrences/{recurrence}/catch-up)
+func (_ Unimplemented) CatchUpRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params CatchUpRecurrenceParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/projects/{project}/recurrences/{recurrence}/occurrences)
+func (_ Unimplemented) ListRecurrenceOccurrences(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params ListRecurrenceOccurrencesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /orgs/{org}/projects/{project}/recurrences/{recurrence}/state)
+func (_ Unimplemented) SetRecurrenceState(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params SetRecurrenceStateParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /orgs/{org}/projects/{project}/repositories)
 func (_ Unimplemented) ListProjectRepositories(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -4054,6 +4957,31 @@ func (_ Unimplemented) MapProjectRepository(w http.ResponseWriter, r *http.Reque
 
 // (POST /orgs/{org}/projects/{project}/restore)
 func (_ Unimplemented) RestoreProject(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params RestoreProjectParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/projects/{project}/templates)
+func (_ Unimplemented) ListIssueTemplates(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ListIssueTemplatesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/projects/{project}/templates)
+func (_ Unimplemented) CreateIssueTemplate(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /orgs/{org}/projects/{project}/templates/{template})
+func (_ Unimplemented) DeleteIssueTemplate(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, template TemplateID, params DeleteIssueTemplateParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/projects/{project}/templates/{template})
+func (_ Unimplemented) GetIssueTemplate(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, template TemplateID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /orgs/{org}/projects/{project}/templates/{template})
+func (_ Unimplemented) UpdateIssueTemplate(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, template TemplateID, params UpdateIssueTemplateParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4139,6 +5067,11 @@ func (_ Unimplemented) GetBoardColumns(w http.ResponseWriter, r *http.Request, o
 
 // (PUT /orgs/{org}/views/{view}/columns)
 func (_ Unimplemented) ReplaceBoardColumns(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params ReplaceBoardColumnsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/views/{view}/duplicate)
+func (_ Unimplemented) DuplicateSavedView(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params DuplicateSavedViewParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4976,6 +5909,52 @@ func (siw *ServerInterfaceWrapper) CreateOrganization(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ImportOrganization operation middleware
+func (siw *ServerInterfaceWrapper) ImportOrganization(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ImportOrganizationParams
+
+	// ------------- Required query parameter "slug" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "slug", r.URL.Query(), &params.Slug, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "slug"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "name" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "name", r.URL.Query(), &params.Name, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "name"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ImportOrganization(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetOrganization operation middleware
 func (siw *ServerInterfaceWrapper) GetOrganization(w http.ResponseWriter, r *http.Request) {
 
@@ -5067,8 +6046,24 @@ func (siw *ServerInterfaceWrapper) ExportOrganization(w http.ResponseWriter, r *
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportOrganizationParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ExportOrganization(w, r, org)
+		siw.Handler.ExportOrganization(w, r, org, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5968,6 +6963,60 @@ func (siw *ServerInterfaceWrapper) CreateIssue(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateIssue(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// BulkEditIssues operation middleware
+func (siw *ServerInterfaceWrapper) BulkEditIssues(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params BulkEditIssuesParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IssueIdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.BulkEditIssues(w, r, org, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7305,6 +8354,41 @@ func (siw *ServerInterfaceWrapper) DeleteIssueGitLink(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ExportIssueMarkdown operation middleware
+func (siw *ServerInterfaceWrapper) ExportIssueMarkdown(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportIssueMarkdown(w, r, org, issue)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // MoveIssue operation middleware
 func (siw *ServerInterfaceWrapper) MoveIssue(w http.ResponseWriter, r *http.Request) {
 
@@ -7917,6 +9001,48 @@ func (siw *ServerInterfaceWrapper) CreateIssueLabel(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// GetPersonalDashboard operation middleware
+func (siw *ServerInterfaceWrapper) GetPersonalDashboard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetPersonalDashboardParams
+
+	// ------------- Required query parameter "timeZone" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "timeZone", r.URL.Query(), &params.TimeZone, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "timeZone"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "timeZone", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPersonalDashboard(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListOrganizationMembers operation middleware
 func (siw *ServerInterfaceWrapper) ListOrganizationMembers(w http.ResponseWriter, r *http.Request) {
 
@@ -8081,6 +9207,200 @@ func (siw *ServerInterfaceWrapper) UpdateOrganizationMember(w http.ResponseWrite
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateOrganizationMember(w, r, org, user, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetNotificationPreferences operation middleware
+func (siw *ServerInterfaceWrapper) GetNotificationPreferences(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetNotificationPreferences(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetNotificationPreferences operation middleware
+func (siw *ServerInterfaceWrapper) SetNotificationPreferences(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetNotificationPreferences(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListNotifications operation middleware
+func (siw *ServerInterfaceWrapper) ListNotifications(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListNotificationsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "unread" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "unread", r.URL.Query(), &params.Unread, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "unread"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "unread", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "kind" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "kind", r.URL.Query(), &params.Kind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "kind"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListNotifications(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MarkAllNotificationsRead operation middleware
+func (siw *ServerInterfaceWrapper) MarkAllNotificationsRead(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MarkAllNotificationsRead(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MarkNotification operation middleware
+func (siw *ServerInterfaceWrapper) MarkNotification(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "notification" -------------
+	var notification openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "notification", chi.URLParam(r, "notification"), &notification, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "notification", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MarkNotification(w, r, org, notification)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8699,6 +10019,494 @@ func (siw *ServerInterfaceWrapper) BindProjectWorkflow(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// ListRecurrences operation middleware
+func (siw *ServerInterfaceWrapper) ListRecurrences(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRecurrencesParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRecurrences(w, r, org, project, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateRecurrence operation middleware
+func (siw *ServerInterfaceWrapper) CreateRecurrence(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateRecurrence(w, r, org, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteRecurrence operation middleware
+func (siw *ServerInterfaceWrapper) DeleteRecurrence(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "recurrence" -------------
+	var recurrence RecurrenceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "recurrence", chi.URLParam(r, "recurrence"), &recurrence, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "recurrence", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteRecurrenceParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteRecurrence(w, r, org, project, recurrence, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRecurrence operation middleware
+func (siw *ServerInterfaceWrapper) GetRecurrence(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "recurrence" -------------
+	var recurrence RecurrenceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "recurrence", chi.URLParam(r, "recurrence"), &recurrence, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "recurrence", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRecurrence(w, r, org, project, recurrence)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateRecurrence operation middleware
+func (siw *ServerInterfaceWrapper) UpdateRecurrence(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "recurrence" -------------
+	var recurrence RecurrenceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "recurrence", chi.URLParam(r, "recurrence"), &recurrence, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "recurrence", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateRecurrenceParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateRecurrence(w, r, org, project, recurrence, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CatchUpRecurrence operation middleware
+func (siw *ServerInterfaceWrapper) CatchUpRecurrence(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "recurrence" -------------
+	var recurrence RecurrenceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "recurrence", chi.URLParam(r, "recurrence"), &recurrence, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "recurrence", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CatchUpRecurrenceParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CatchUpRecurrence(w, r, org, project, recurrence, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRecurrenceOccurrences operation middleware
+func (siw *ServerInterfaceWrapper) ListRecurrenceOccurrences(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "recurrence" -------------
+	var recurrence RecurrenceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "recurrence", chi.URLParam(r, "recurrence"), &recurrence, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "recurrence", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRecurrenceOccurrencesParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRecurrenceOccurrences(w, r, org, project, recurrence, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetRecurrenceState operation middleware
+func (siw *ServerInterfaceWrapper) SetRecurrenceState(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "recurrence" -------------
+	var recurrence RecurrenceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "recurrence", chi.URLParam(r, "recurrence"), &recurrence, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "recurrence", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetRecurrenceStateParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetRecurrenceState(w, r, org, project, recurrence, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListProjectRepositories operation middleware
 func (siw *ServerInterfaceWrapper) ListProjectRepositories(w http.ResponseWriter, r *http.Request) {
 
@@ -8872,6 +10680,285 @@ func (siw *ServerInterfaceWrapper) RestoreProject(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RestoreProject(w, r, org, project, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListIssueTemplates operation middleware
+func (siw *ServerInterfaceWrapper) ListIssueTemplates(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListIssueTemplatesParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIssueTemplates(w, r, org, project, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateIssueTemplate operation middleware
+func (siw *ServerInterfaceWrapper) CreateIssueTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateIssueTemplate(w, r, org, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteIssueTemplate operation middleware
+func (siw *ServerInterfaceWrapper) DeleteIssueTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "template" -------------
+	var template TemplateID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "template", chi.URLParam(r, "template"), &template, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "template", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteIssueTemplateParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteIssueTemplate(w, r, org, project, template, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetIssueTemplate operation middleware
+func (siw *ServerInterfaceWrapper) GetIssueTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "template" -------------
+	var template TemplateID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "template", chi.URLParam(r, "template"), &template, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "template", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIssueTemplate(w, r, org, project, template)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateIssueTemplate operation middleware
+func (siw *ServerInterfaceWrapper) UpdateIssueTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "template" -------------
+	var template TemplateID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "template", chi.URLParam(r, "template"), &template, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "template", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateIssueTemplateParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateIssueTemplate(w, r, org, project, template, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9787,6 +11874,69 @@ func (siw *ServerInterfaceWrapper) ReplaceBoardColumns(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ReplaceBoardColumns(w, r, org, view, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DuplicateSavedView operation middleware
+func (siw *ServerInterfaceWrapper) DuplicateSavedView(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "view" -------------
+	var view ViewID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "view", chi.URLParam(r, "view"), &view, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DuplicateSavedViewParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IssueIdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DuplicateSavedView(w, r, org, view, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10906,6 +13056,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/orgs/{org}/issues", wrapper.CreateIssue)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/issues/bulk", wrapper.BulkEditIssues)
+	})
+	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/orgs/{org}/issues/{issue}", wrapper.TrashIssue)
 	})
 	r.Group(func(r chi.Router) {
@@ -10934,6 +13087,72 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/orgs/{org}/issues/{issue}/relations/{relation}", wrapper.DeleteIssueRelation)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/templates", wrapper.ListIssueTemplates)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/projects/{project}/templates", wrapper.CreateIssueTemplate)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/orgs/{org}/projects/{project}/templates/{template}", wrapper.DeleteIssueTemplate)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/templates/{template}", wrapper.GetIssueTemplate)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/orgs/{org}/projects/{project}/templates/{template}", wrapper.UpdateIssueTemplate)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/recurrences", wrapper.ListRecurrences)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/projects/{project}/recurrences", wrapper.CreateRecurrence)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/orgs/{org}/projects/{project}/recurrences/{recurrence}", wrapper.DeleteRecurrence)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/recurrences/{recurrence}", wrapper.GetRecurrence)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/orgs/{org}/projects/{project}/recurrences/{recurrence}", wrapper.UpdateRecurrence)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/orgs/{org}/projects/{project}/recurrences/{recurrence}/state", wrapper.SetRecurrenceState)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/projects/{project}/recurrences/{recurrence}/catch-up", wrapper.CatchUpRecurrence)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/recurrences/{recurrence}/occurrences", wrapper.ListRecurrenceOccurrences)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/notifications", wrapper.ListNotifications)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/notifications/read-all", wrapper.MarkAllNotificationsRead)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/orgs/{org}/notifications/{notification}", wrapper.MarkNotification)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/notification-preferences", wrapper.GetNotificationPreferences)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/orgs/{org}/notification-preferences", wrapper.SetNotificationPreferences)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/me/dashboard", wrapper.GetPersonalDashboard)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/views/{view}/duplicate", wrapper.DuplicateSavedView)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/import", wrapper.ImportOrganization)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/issues/{issue}/markdown", wrapper.ExportIssueMarkdown)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/labels", wrapper.ListIssueLabels)
@@ -12583,6 +14802,46 @@ func (response CreateOrganizationdefaultApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type ImportOrganizationRequestObject struct {
+	Params ImportOrganizationParams
+	Body   io.Reader
+}
+
+type ImportOrganizationResponseObject interface {
+	VisitImportOrganizationResponse(w http.ResponseWriter) error
+}
+
+type ImportOrganization201JSONResponse OrganizationImport
+
+func (response ImportOrganization201JSONResponse) VisitImportOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportOrganizationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ImportOrganizationdefaultApplicationProblemPlusJSONResponse) VisitImportOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetOrganizationRequestObject struct {
 	Org Org `json:"org"`
 }
@@ -12696,7 +14955,8 @@ func (response UpdateOrganizationdefaultApplicationProblemPlusJSONResponse) Visi
 }
 
 type ExportOrganizationRequestObject struct {
-	Org Org `json:"org"`
+	Org    Org `json:"org"`
+	Params ExportOrganizationParams
 }
 
 type ExportOrganizationResponseObject interface {
@@ -12758,6 +15018,36 @@ func (response ExportOrganization200ApplicationxNdjsonResponse) VisitExportOrgan
 			return err
 		}
 	}
+}
+
+type ExportOrganization200ApplicationzipResponse struct {
+	Body          io.Reader
+	Headers       ExportOrganization200ResponseHeaders
+	ContentLength int64
+}
+
+func (response ExportOrganization200ApplicationzipResponse) VisitExportOrganizationResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/zip")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
 }
 
 type ExportOrganizationdefaultApplicationProblemPlusJSONResponse struct {
@@ -13706,6 +15996,47 @@ type CreateIssuedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response CreateIssuedefaultApplicationProblemPlusJSONResponse) VisitCreateIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BulkEditIssuesRequestObject struct {
+	Org    Org `json:"org"`
+	Params BulkEditIssuesParams
+	Body   *BulkEditIssuesJSONRequestBody
+}
+
+type BulkEditIssuesResponseObject interface {
+	VisitBulkEditIssuesResponse(w http.ResponseWriter) error
+}
+
+type BulkEditIssues200JSONResponse IssueBulkResult
+
+func (response BulkEditIssues200JSONResponse) VisitBulkEditIssuesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BulkEditIssuesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response BulkEditIssuesdefaultApplicationProblemPlusJSONResponse) VisitBulkEditIssuesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -14854,6 +17185,66 @@ func (response DeleteIssueGitLinkdefaultApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type ExportIssueMarkdownRequestObject struct {
+	Org   Org     `json:"org"`
+	Issue IssueID `json:"issue"`
+}
+
+type ExportIssueMarkdownResponseObject interface {
+	VisitExportIssueMarkdownResponse(w http.ResponseWriter) error
+}
+
+type ExportIssueMarkdown200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type ExportIssueMarkdown200TextmarkdownResponse struct {
+	Body          io.Reader
+	Headers       ExportIssueMarkdown200ResponseHeaders
+	ContentLength int64
+}
+
+func (response ExportIssueMarkdown200TextmarkdownResponse) VisitExportIssueMarkdownResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/markdown")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportIssueMarkdowndefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ExportIssueMarkdowndefaultApplicationProblemPlusJSONResponse) VisitExportIssueMarkdownResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type MoveIssueRequestObject struct {
 	Org    Org     `json:"org"`
 	Issue  IssueID `json:"issue"`
@@ -15312,6 +17703,46 @@ func (response CreateIssueLabeldefaultApplicationProblemPlusJSONResponse) VisitC
 	return err
 }
 
+type GetPersonalDashboardRequestObject struct {
+	Org    Org `json:"org"`
+	Params GetPersonalDashboardParams
+}
+
+type GetPersonalDashboardResponseObject interface {
+	VisitGetPersonalDashboardResponse(w http.ResponseWriter) error
+}
+
+type GetPersonalDashboard200JSONResponse PersonalDashboard
+
+func (response GetPersonalDashboard200JSONResponse) VisitGetPersonalDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPersonalDashboarddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetPersonalDashboarddefaultApplicationProblemPlusJSONResponse) VisitGetPersonalDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListOrganizationMembersRequestObject struct {
 	Org    Org `json:"org"`
 	Params ListOrganizationMembersParams
@@ -15464,6 +17895,207 @@ type UpdateOrganizationMemberdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response UpdateOrganizationMemberdefaultApplicationProblemPlusJSONResponse) VisitUpdateOrganizationMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNotificationPreferencesRequestObject struct {
+	Org Org `json:"org"`
+}
+
+type GetNotificationPreferencesResponseObject interface {
+	VisitGetNotificationPreferencesResponse(w http.ResponseWriter) error
+}
+
+type GetNotificationPreferences200JSONResponse NotificationPreferences
+
+func (response GetNotificationPreferences200JSONResponse) VisitGetNotificationPreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNotificationPreferencesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetNotificationPreferencesdefaultApplicationProblemPlusJSONResponse) VisitGetNotificationPreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetNotificationPreferencesRequestObject struct {
+	Org  Org `json:"org"`
+	Body *SetNotificationPreferencesJSONRequestBody
+}
+
+type SetNotificationPreferencesResponseObject interface {
+	VisitSetNotificationPreferencesResponse(w http.ResponseWriter) error
+}
+
+type SetNotificationPreferences200JSONResponse NotificationPreferences
+
+func (response SetNotificationPreferences200JSONResponse) VisitSetNotificationPreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetNotificationPreferencesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetNotificationPreferencesdefaultApplicationProblemPlusJSONResponse) VisitSetNotificationPreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNotificationsRequestObject struct {
+	Org    Org `json:"org"`
+	Params ListNotificationsParams
+}
+
+type ListNotificationsResponseObject interface {
+	VisitListNotificationsResponse(w http.ResponseWriter) error
+}
+
+type ListNotifications200JSONResponse NotificationPage
+
+func (response ListNotifications200JSONResponse) VisitListNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNotificationsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListNotificationsdefaultApplicationProblemPlusJSONResponse) VisitListNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkAllNotificationsReadRequestObject struct {
+	Org Org `json:"org"`
+}
+
+type MarkAllNotificationsReadResponseObject interface {
+	VisitMarkAllNotificationsReadResponse(w http.ResponseWriter) error
+}
+
+type MarkAllNotificationsRead200JSONResponse struct {
+	Updated int64 `json:"updated"`
+}
+
+func (response MarkAllNotificationsRead200JSONResponse) VisitMarkAllNotificationsReadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkAllNotificationsReaddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response MarkAllNotificationsReaddefaultApplicationProblemPlusJSONResponse) VisitMarkAllNotificationsReadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkNotificationRequestObject struct {
+	Org          Org                `json:"org"`
+	Notification openapi_types.UUID `json:"notification"`
+	Body         *MarkNotificationJSONRequestBody
+}
+
+type MarkNotificationResponseObject interface {
+	VisitMarkNotificationResponse(w http.ResponseWriter) error
+}
+
+type MarkNotification200JSONResponse Notification
+
+func (response MarkNotification200JSONResponse) VisitMarkNotificationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkNotificationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response MarkNotificationdefaultApplicationProblemPlusJSONResponse) VisitMarkNotificationResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -16081,6 +18713,416 @@ func (response BindProjectWorkflowdefaultApplicationProblemPlusJSONResponse) Vis
 	return err
 }
 
+type ListRecurrencesRequestObject struct {
+	Org     Org       `json:"org"`
+	Project ProjectID `json:"project"`
+	Params  ListRecurrencesParams
+}
+
+type ListRecurrencesResponseObject interface {
+	VisitListRecurrencesResponse(w http.ResponseWriter) error
+}
+
+type ListRecurrences200JSONResponse RecurrencePage
+
+func (response ListRecurrences200JSONResponse) VisitListRecurrencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecurrencesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListRecurrencesdefaultApplicationProblemPlusJSONResponse) VisitListRecurrencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRecurrenceRequestObject struct {
+	Org     Org       `json:"org"`
+	Project ProjectID `json:"project"`
+	Body    *CreateRecurrenceJSONRequestBody
+}
+
+type CreateRecurrenceResponseObject interface {
+	VisitCreateRecurrenceResponse(w http.ResponseWriter) error
+}
+
+type CreateRecurrence201ResponseHeaders struct {
+	ETag *string
+}
+
+type CreateRecurrence201JSONResponse struct {
+	Body    Recurrence
+	Headers CreateRecurrence201ResponseHeaders
+}
+
+func (response CreateRecurrence201JSONResponse) VisitCreateRecurrenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRecurrencedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateRecurrencedefaultApplicationProblemPlusJSONResponse) VisitCreateRecurrenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRecurrenceRequestObject struct {
+	Org        Org          `json:"org"`
+	Project    ProjectID    `json:"project"`
+	Recurrence RecurrenceID `json:"recurrence"`
+	Params     DeleteRecurrenceParams
+}
+
+type DeleteRecurrenceResponseObject interface {
+	VisitDeleteRecurrenceResponse(w http.ResponseWriter) error
+}
+
+type DeleteRecurrence204Response struct {
+}
+
+func (response DeleteRecurrence204Response) VisitDeleteRecurrenceResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteRecurrencedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteRecurrencedefaultApplicationProblemPlusJSONResponse) VisitDeleteRecurrenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRecurrenceRequestObject struct {
+	Org        Org          `json:"org"`
+	Project    ProjectID    `json:"project"`
+	Recurrence RecurrenceID `json:"recurrence"`
+}
+
+type GetRecurrenceResponseObject interface {
+	VisitGetRecurrenceResponse(w http.ResponseWriter) error
+}
+
+type GetRecurrence200ResponseHeaders struct {
+	ETag *string
+}
+
+type GetRecurrence200JSONResponse struct {
+	Body    Recurrence
+	Headers GetRecurrence200ResponseHeaders
+}
+
+func (response GetRecurrence200JSONResponse) VisitGetRecurrenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRecurrencedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetRecurrencedefaultApplicationProblemPlusJSONResponse) VisitGetRecurrenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRecurrenceRequestObject struct {
+	Org        Org          `json:"org"`
+	Project    ProjectID    `json:"project"`
+	Recurrence RecurrenceID `json:"recurrence"`
+	Params     UpdateRecurrenceParams
+	Body       *UpdateRecurrenceJSONRequestBody
+}
+
+type UpdateRecurrenceResponseObject interface {
+	VisitUpdateRecurrenceResponse(w http.ResponseWriter) error
+}
+
+type UpdateRecurrence200ResponseHeaders struct {
+	ETag *string
+}
+
+type UpdateRecurrence200JSONResponse struct {
+	Body    Recurrence
+	Headers UpdateRecurrence200ResponseHeaders
+}
+
+func (response UpdateRecurrence200JSONResponse) VisitUpdateRecurrenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRecurrencedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateRecurrencedefaultApplicationProblemPlusJSONResponse) VisitUpdateRecurrenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CatchUpRecurrenceRequestObject struct {
+	Org        Org          `json:"org"`
+	Project    ProjectID    `json:"project"`
+	Recurrence RecurrenceID `json:"recurrence"`
+	Params     CatchUpRecurrenceParams
+	Body       *CatchUpRecurrenceJSONRequestBody
+}
+
+type CatchUpRecurrenceResponseObject interface {
+	VisitCatchUpRecurrenceResponse(w http.ResponseWriter) error
+}
+
+type CatchUpRecurrence200ResponseHeaders struct {
+	ETag *string
+}
+
+type CatchUpRecurrence200JSONResponse struct {
+	Body    Recurrence
+	Headers CatchUpRecurrence200ResponseHeaders
+}
+
+func (response CatchUpRecurrence200JSONResponse) VisitCatchUpRecurrenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CatchUpRecurrencedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CatchUpRecurrencedefaultApplicationProblemPlusJSONResponse) VisitCatchUpRecurrenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecurrenceOccurrencesRequestObject struct {
+	Org        Org          `json:"org"`
+	Project    ProjectID    `json:"project"`
+	Recurrence RecurrenceID `json:"recurrence"`
+	Params     ListRecurrenceOccurrencesParams
+}
+
+type ListRecurrenceOccurrencesResponseObject interface {
+	VisitListRecurrenceOccurrencesResponse(w http.ResponseWriter) error
+}
+
+type ListRecurrenceOccurrences200JSONResponse RecurrenceOccurrencePage
+
+func (response ListRecurrenceOccurrences200JSONResponse) VisitListRecurrenceOccurrencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecurrenceOccurrencesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListRecurrenceOccurrencesdefaultApplicationProblemPlusJSONResponse) VisitListRecurrenceOccurrencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRecurrenceStateRequestObject struct {
+	Org        Org          `json:"org"`
+	Project    ProjectID    `json:"project"`
+	Recurrence RecurrenceID `json:"recurrence"`
+	Params     SetRecurrenceStateParams
+	Body       *SetRecurrenceStateJSONRequestBody
+}
+
+type SetRecurrenceStateResponseObject interface {
+	VisitSetRecurrenceStateResponse(w http.ResponseWriter) error
+}
+
+type SetRecurrenceState200ResponseHeaders struct {
+	ETag *string
+}
+
+type SetRecurrenceState200JSONResponse struct {
+	Body    Recurrence
+	Headers SetRecurrenceState200ResponseHeaders
+}
+
+func (response SetRecurrenceState200JSONResponse) VisitSetRecurrenceStateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRecurrenceStatedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetRecurrenceStatedefaultApplicationProblemPlusJSONResponse) VisitSetRecurrenceStateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListProjectRepositoriesRequestObject struct {
 	Org     Org       `json:"org"`
 	Project ProjectID `json:"project"`
@@ -16237,6 +19279,256 @@ type RestoreProjectdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response RestoreProjectdefaultApplicationProblemPlusJSONResponse) VisitRestoreProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueTemplatesRequestObject struct {
+	Org     Org       `json:"org"`
+	Project ProjectID `json:"project"`
+	Params  ListIssueTemplatesParams
+}
+
+type ListIssueTemplatesResponseObject interface {
+	VisitListIssueTemplatesResponse(w http.ResponseWriter) error
+}
+
+type ListIssueTemplates200JSONResponse IssueTemplatePage
+
+func (response ListIssueTemplates200JSONResponse) VisitListIssueTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueTemplatesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListIssueTemplatesdefaultApplicationProblemPlusJSONResponse) VisitListIssueTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIssueTemplateRequestObject struct {
+	Org     Org       `json:"org"`
+	Project ProjectID `json:"project"`
+	Body    *CreateIssueTemplateJSONRequestBody
+}
+
+type CreateIssueTemplateResponseObject interface {
+	VisitCreateIssueTemplateResponse(w http.ResponseWriter) error
+}
+
+type CreateIssueTemplate201ResponseHeaders struct {
+	ETag *string
+}
+
+type CreateIssueTemplate201JSONResponse struct {
+	Body    IssueTemplate
+	Headers CreateIssueTemplate201ResponseHeaders
+}
+
+func (response CreateIssueTemplate201JSONResponse) VisitCreateIssueTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIssueTemplatedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateIssueTemplatedefaultApplicationProblemPlusJSONResponse) VisitCreateIssueTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIssueTemplateRequestObject struct {
+	Org      Org        `json:"org"`
+	Project  ProjectID  `json:"project"`
+	Template TemplateID `json:"template"`
+	Params   DeleteIssueTemplateParams
+}
+
+type DeleteIssueTemplateResponseObject interface {
+	VisitDeleteIssueTemplateResponse(w http.ResponseWriter) error
+}
+
+type DeleteIssueTemplate204Response struct {
+}
+
+func (response DeleteIssueTemplate204Response) VisitDeleteIssueTemplateResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteIssueTemplatedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteIssueTemplatedefaultApplicationProblemPlusJSONResponse) VisitDeleteIssueTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIssueTemplateRequestObject struct {
+	Org      Org        `json:"org"`
+	Project  ProjectID  `json:"project"`
+	Template TemplateID `json:"template"`
+}
+
+type GetIssueTemplateResponseObject interface {
+	VisitGetIssueTemplateResponse(w http.ResponseWriter) error
+}
+
+type GetIssueTemplate200ResponseHeaders struct {
+	ETag *string
+}
+
+type GetIssueTemplate200JSONResponse struct {
+	Body    IssueTemplate
+	Headers GetIssueTemplate200ResponseHeaders
+}
+
+func (response GetIssueTemplate200JSONResponse) VisitGetIssueTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIssueTemplatedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetIssueTemplatedefaultApplicationProblemPlusJSONResponse) VisitGetIssueTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIssueTemplateRequestObject struct {
+	Org      Org        `json:"org"`
+	Project  ProjectID  `json:"project"`
+	Template TemplateID `json:"template"`
+	Params   UpdateIssueTemplateParams
+	Body     *UpdateIssueTemplateJSONRequestBody
+}
+
+type UpdateIssueTemplateResponseObject interface {
+	VisitUpdateIssueTemplateResponse(w http.ResponseWriter) error
+}
+
+type UpdateIssueTemplate200ResponseHeaders struct {
+	ETag *string
+}
+
+type UpdateIssueTemplate200JSONResponse struct {
+	Body    IssueTemplate
+	Headers UpdateIssueTemplate200ResponseHeaders
+}
+
+func (response UpdateIssueTemplate200JSONResponse) VisitUpdateIssueTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIssueTemplatedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateIssueTemplatedefaultApplicationProblemPlusJSONResponse) VisitUpdateIssueTemplateResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -17118,6 +20410,63 @@ func (response ReplaceBoardColumnsdefaultApplicationProblemPlusJSONResponse) Vis
 	return err
 }
 
+type DuplicateSavedViewRequestObject struct {
+	Org    Org    `json:"org"`
+	View   ViewID `json:"view"`
+	Params DuplicateSavedViewParams
+}
+
+type DuplicateSavedViewResponseObject interface {
+	VisitDuplicateSavedViewResponse(w http.ResponseWriter) error
+}
+
+type DuplicateSavedView201ResponseHeaders struct {
+	ETag *string
+}
+
+type DuplicateSavedView201JSONResponse struct {
+	Body    SavedView
+	Headers DuplicateSavedView201ResponseHeaders
+}
+
+func (response DuplicateSavedView201JSONResponse) VisitDuplicateSavedViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DuplicateSavedViewdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DuplicateSavedViewdefaultApplicationProblemPlusJSONResponse) VisitDuplicateSavedViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type MoveBoardCardRequestObject struct {
 	Org    Org    `json:"org"`
 	View   ViewID `json:"view"`
@@ -17892,6 +21241,9 @@ type StrictServerInterface interface {
 	// (POST /orgs)
 	CreateOrganization(ctx context.Context, request CreateOrganizationRequestObject) (CreateOrganizationResponseObject, error)
 
+	// (POST /orgs/import)
+	ImportOrganization(ctx context.Context, request ImportOrganizationRequestObject) (ImportOrganizationResponseObject, error)
+
 	// (GET /orgs/{org})
 	GetOrganization(ctx context.Context, request GetOrganizationRequestObject) (GetOrganizationResponseObject, error)
 
@@ -17964,6 +21316,9 @@ type StrictServerInterface interface {
 	// (POST /orgs/{org}/issues)
 	CreateIssue(ctx context.Context, request CreateIssueRequestObject) (CreateIssueResponseObject, error)
 
+	// (POST /orgs/{org}/issues/bulk)
+	BulkEditIssues(ctx context.Context, request BulkEditIssuesRequestObject) (BulkEditIssuesResponseObject, error)
+
 	// (GET /orgs/{org}/issues/by-key/{issueKey})
 	GetIssueByKey(ctx context.Context, request GetIssueByKeyRequestObject) (GetIssueByKeyResponseObject, error)
 
@@ -18030,6 +21385,9 @@ type StrictServerInterface interface {
 	// (DELETE /orgs/{org}/issues/{issue}/git-links/{link})
 	DeleteIssueGitLink(ctx context.Context, request DeleteIssueGitLinkRequestObject) (DeleteIssueGitLinkResponseObject, error)
 
+	// (GET /orgs/{org}/issues/{issue}/markdown)
+	ExportIssueMarkdown(ctx context.Context, request ExportIssueMarkdownRequestObject) (ExportIssueMarkdownResponseObject, error)
+
 	// (POST /orgs/{org}/issues/{issue}/move)
 	MoveIssue(ctx context.Context, request MoveIssueRequestObject) (MoveIssueResponseObject, error)
 
@@ -18057,6 +21415,9 @@ type StrictServerInterface interface {
 	// (POST /orgs/{org}/labels)
 	CreateIssueLabel(ctx context.Context, request CreateIssueLabelRequestObject) (CreateIssueLabelResponseObject, error)
 
+	// (GET /orgs/{org}/me/dashboard)
+	GetPersonalDashboard(ctx context.Context, request GetPersonalDashboardRequestObject) (GetPersonalDashboardResponseObject, error)
+
 	// (GET /orgs/{org}/members)
 	ListOrganizationMembers(ctx context.Context, request ListOrganizationMembersRequestObject) (ListOrganizationMembersResponseObject, error)
 
@@ -18065,6 +21426,21 @@ type StrictServerInterface interface {
 
 	// (PATCH /orgs/{org}/members/{user})
 	UpdateOrganizationMember(ctx context.Context, request UpdateOrganizationMemberRequestObject) (UpdateOrganizationMemberResponseObject, error)
+
+	// (GET /orgs/{org}/notification-preferences)
+	GetNotificationPreferences(ctx context.Context, request GetNotificationPreferencesRequestObject) (GetNotificationPreferencesResponseObject, error)
+
+	// (PUT /orgs/{org}/notification-preferences)
+	SetNotificationPreferences(ctx context.Context, request SetNotificationPreferencesRequestObject) (SetNotificationPreferencesResponseObject, error)
+
+	// (GET /orgs/{org}/notifications)
+	ListNotifications(ctx context.Context, request ListNotificationsRequestObject) (ListNotificationsResponseObject, error)
+
+	// (POST /orgs/{org}/notifications/read-all)
+	MarkAllNotificationsRead(ctx context.Context, request MarkAllNotificationsReadRequestObject) (MarkAllNotificationsReadResponseObject, error)
+
+	// (PUT /orgs/{org}/notifications/{notification})
+	MarkNotification(ctx context.Context, request MarkNotificationRequestObject) (MarkNotificationResponseObject, error)
 
 	// (GET /orgs/{org}/projects)
 	ListProjects(ctx context.Context, request ListProjectsRequestObject) (ListProjectsResponseObject, error)
@@ -18099,6 +21475,30 @@ type StrictServerInterface interface {
 	// (PUT /orgs/{org}/projects/{project}/issue-types/{typeId}/workflow)
 	BindProjectWorkflow(ctx context.Context, request BindProjectWorkflowRequestObject) (BindProjectWorkflowResponseObject, error)
 
+	// (GET /orgs/{org}/projects/{project}/recurrences)
+	ListRecurrences(ctx context.Context, request ListRecurrencesRequestObject) (ListRecurrencesResponseObject, error)
+
+	// (POST /orgs/{org}/projects/{project}/recurrences)
+	CreateRecurrence(ctx context.Context, request CreateRecurrenceRequestObject) (CreateRecurrenceResponseObject, error)
+
+	// (DELETE /orgs/{org}/projects/{project}/recurrences/{recurrence})
+	DeleteRecurrence(ctx context.Context, request DeleteRecurrenceRequestObject) (DeleteRecurrenceResponseObject, error)
+
+	// (GET /orgs/{org}/projects/{project}/recurrences/{recurrence})
+	GetRecurrence(ctx context.Context, request GetRecurrenceRequestObject) (GetRecurrenceResponseObject, error)
+
+	// (PUT /orgs/{org}/projects/{project}/recurrences/{recurrence})
+	UpdateRecurrence(ctx context.Context, request UpdateRecurrenceRequestObject) (UpdateRecurrenceResponseObject, error)
+
+	// (POST /orgs/{org}/projects/{project}/recurrences/{recurrence}/catch-up)
+	CatchUpRecurrence(ctx context.Context, request CatchUpRecurrenceRequestObject) (CatchUpRecurrenceResponseObject, error)
+
+	// (GET /orgs/{org}/projects/{project}/recurrences/{recurrence}/occurrences)
+	ListRecurrenceOccurrences(ctx context.Context, request ListRecurrenceOccurrencesRequestObject) (ListRecurrenceOccurrencesResponseObject, error)
+
+	// (PUT /orgs/{org}/projects/{project}/recurrences/{recurrence}/state)
+	SetRecurrenceState(ctx context.Context, request SetRecurrenceStateRequestObject) (SetRecurrenceStateResponseObject, error)
+
 	// (GET /orgs/{org}/projects/{project}/repositories)
 	ListProjectRepositories(ctx context.Context, request ListProjectRepositoriesRequestObject) (ListProjectRepositoriesResponseObject, error)
 
@@ -18110,6 +21510,21 @@ type StrictServerInterface interface {
 
 	// (POST /orgs/{org}/projects/{project}/restore)
 	RestoreProject(ctx context.Context, request RestoreProjectRequestObject) (RestoreProjectResponseObject, error)
+
+	// (GET /orgs/{org}/projects/{project}/templates)
+	ListIssueTemplates(ctx context.Context, request ListIssueTemplatesRequestObject) (ListIssueTemplatesResponseObject, error)
+
+	// (POST /orgs/{org}/projects/{project}/templates)
+	CreateIssueTemplate(ctx context.Context, request CreateIssueTemplateRequestObject) (CreateIssueTemplateResponseObject, error)
+
+	// (DELETE /orgs/{org}/projects/{project}/templates/{template})
+	DeleteIssueTemplate(ctx context.Context, request DeleteIssueTemplateRequestObject) (DeleteIssueTemplateResponseObject, error)
+
+	// (GET /orgs/{org}/projects/{project}/templates/{template})
+	GetIssueTemplate(ctx context.Context, request GetIssueTemplateRequestObject) (GetIssueTemplateResponseObject, error)
+
+	// (PUT /orgs/{org}/projects/{project}/templates/{template})
+	UpdateIssueTemplate(ctx context.Context, request UpdateIssueTemplateRequestObject) (UpdateIssueTemplateResponseObject, error)
 
 	// (GET /orgs/{org}/search)
 	SearchOrganization(ctx context.Context, request SearchOrganizationRequestObject) (SearchOrganizationResponseObject, error)
@@ -18161,6 +21576,9 @@ type StrictServerInterface interface {
 
 	// (PUT /orgs/{org}/views/{view}/columns)
 	ReplaceBoardColumns(ctx context.Context, request ReplaceBoardColumnsRequestObject) (ReplaceBoardColumnsResponseObject, error)
+
+	// (POST /orgs/{org}/views/{view}/duplicate)
+	DuplicateSavedView(ctx context.Context, request DuplicateSavedViewRequestObject) (DuplicateSavedViewResponseObject, error)
 
 	// (POST /orgs/{org}/views/{view}/move-card)
 	MoveBoardCard(ctx context.Context, request MoveBoardCardRequestObject) (MoveBoardCardResponseObject, error)
@@ -19270,6 +22688,34 @@ func (sh *strictHandler) CreateOrganization(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+// ImportOrganization operation middleware
+func (sh *strictHandler) ImportOrganization(w http.ResponseWriter, r *http.Request, params ImportOrganizationParams) {
+	var request ImportOrganizationRequestObject
+
+	request.Params = params
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ImportOrganization(ctx, request.(ImportOrganizationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ImportOrganization")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ImportOrganizationResponseObject); ok {
+		if err := validResponse.VisitImportOrganizationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetOrganization operation middleware
 func (sh *strictHandler) GetOrganization(w http.ResponseWriter, r *http.Request, org Org) {
 	var request GetOrganizationRequestObject
@@ -19331,10 +22777,11 @@ func (sh *strictHandler) UpdateOrganization(w http.ResponseWriter, r *http.Reque
 }
 
 // ExportOrganization operation middleware
-func (sh *strictHandler) ExportOrganization(w http.ResponseWriter, r *http.Request, org Org) {
+func (sh *strictHandler) ExportOrganization(w http.ResponseWriter, r *http.Request, org Org, params ExportOrganizationParams) {
 	var request ExportOrganizationRequestObject
 
 	request.Org = org
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.ExportOrganization(ctx, request.(ExportOrganizationRequestObject))
@@ -19988,6 +23435,40 @@ func (sh *strictHandler) CreateIssue(w http.ResponseWriter, r *http.Request, org
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateIssueResponseObject); ok {
 		if err := validResponse.VisitCreateIssueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// BulkEditIssues operation middleware
+func (sh *strictHandler) BulkEditIssues(w http.ResponseWriter, r *http.Request, org Org, params BulkEditIssuesParams) {
+	var request BulkEditIssuesRequestObject
+
+	request.Org = org
+	request.Params = params
+
+	var body BulkEditIssuesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.BulkEditIssues(ctx, request.(BulkEditIssuesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "BulkEditIssues")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(BulkEditIssuesResponseObject); ok {
+		if err := validResponse.VisitBulkEditIssuesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -20655,6 +24136,33 @@ func (sh *strictHandler) DeleteIssueGitLink(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+// ExportIssueMarkdown operation middleware
+func (sh *strictHandler) ExportIssueMarkdown(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	var request ExportIssueMarkdownRequestObject
+
+	request.Org = org
+	request.Issue = issue
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportIssueMarkdown(ctx, request.(ExportIssueMarkdownRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportIssueMarkdown")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportIssueMarkdownResponseObject); ok {
+		if err := validResponse.VisitExportIssueMarkdownResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // MoveIssue operation middleware
 func (sh *strictHandler) MoveIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params MoveIssueParams) {
 	var request MoveIssueRequestObject
@@ -20932,6 +24440,33 @@ func (sh *strictHandler) CreateIssueLabel(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// GetPersonalDashboard operation middleware
+func (sh *strictHandler) GetPersonalDashboard(w http.ResponseWriter, r *http.Request, org Org, params GetPersonalDashboardParams) {
+	var request GetPersonalDashboardRequestObject
+
+	request.Org = org
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetPersonalDashboard(ctx, request.(GetPersonalDashboardRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPersonalDashboard")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPersonalDashboardResponseObject); ok {
+		if err := validResponse.VisitGetPersonalDashboardResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListOrganizationMembers operation middleware
 func (sh *strictHandler) ListOrganizationMembers(w http.ResponseWriter, r *http.Request, org Org, params ListOrganizationMembersParams) {
 	var request ListOrganizationMembersRequestObject
@@ -21015,6 +24550,152 @@ func (sh *strictHandler) UpdateOrganizationMember(w http.ResponseWriter, r *http
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateOrganizationMemberResponseObject); ok {
 		if err := validResponse.VisitUpdateOrganizationMemberResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetNotificationPreferences operation middleware
+func (sh *strictHandler) GetNotificationPreferences(w http.ResponseWriter, r *http.Request, org Org) {
+	var request GetNotificationPreferencesRequestObject
+
+	request.Org = org
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetNotificationPreferences(ctx, request.(GetNotificationPreferencesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetNotificationPreferences")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetNotificationPreferencesResponseObject); ok {
+		if err := validResponse.VisitGetNotificationPreferencesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetNotificationPreferences operation middleware
+func (sh *strictHandler) SetNotificationPreferences(w http.ResponseWriter, r *http.Request, org Org) {
+	var request SetNotificationPreferencesRequestObject
+
+	request.Org = org
+
+	var body SetNotificationPreferencesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetNotificationPreferences(ctx, request.(SetNotificationPreferencesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetNotificationPreferences")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetNotificationPreferencesResponseObject); ok {
+		if err := validResponse.VisitSetNotificationPreferencesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListNotifications operation middleware
+func (sh *strictHandler) ListNotifications(w http.ResponseWriter, r *http.Request, org Org, params ListNotificationsParams) {
+	var request ListNotificationsRequestObject
+
+	request.Org = org
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListNotifications(ctx, request.(ListNotificationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListNotifications")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListNotificationsResponseObject); ok {
+		if err := validResponse.VisitListNotificationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// MarkAllNotificationsRead operation middleware
+func (sh *strictHandler) MarkAllNotificationsRead(w http.ResponseWriter, r *http.Request, org Org) {
+	var request MarkAllNotificationsReadRequestObject
+
+	request.Org = org
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.MarkAllNotificationsRead(ctx, request.(MarkAllNotificationsReadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MarkAllNotificationsRead")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MarkAllNotificationsReadResponseObject); ok {
+		if err := validResponse.VisitMarkAllNotificationsReadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// MarkNotification operation middleware
+func (sh *strictHandler) MarkNotification(w http.ResponseWriter, r *http.Request, org Org, notification openapi_types.UUID) {
+	var request MarkNotificationRequestObject
+
+	request.Org = org
+	request.Notification = notification
+
+	var body MarkNotificationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.MarkNotification(ctx, request.(MarkNotificationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MarkNotification")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MarkNotificationResponseObject); ok {
+		if err := validResponse.VisitMarkNotificationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -21363,6 +25044,262 @@ func (sh *strictHandler) BindProjectWorkflow(w http.ResponseWriter, r *http.Requ
 	}
 }
 
+// ListRecurrences operation middleware
+func (sh *strictHandler) ListRecurrences(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ListRecurrencesParams) {
+	var request ListRecurrencesRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRecurrences(ctx, request.(ListRecurrencesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRecurrences")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRecurrencesResponseObject); ok {
+		if err := validResponse.VisitListRecurrencesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateRecurrence operation middleware
+func (sh *strictHandler) CreateRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	var request CreateRecurrenceRequestObject
+
+	request.Org = org
+	request.Project = project
+
+	var body CreateRecurrenceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateRecurrence(ctx, request.(CreateRecurrenceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateRecurrence")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateRecurrenceResponseObject); ok {
+		if err := validResponse.VisitCreateRecurrenceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteRecurrence operation middleware
+func (sh *strictHandler) DeleteRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params DeleteRecurrenceParams) {
+	var request DeleteRecurrenceRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Recurrence = recurrence
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteRecurrence(ctx, request.(DeleteRecurrenceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteRecurrence")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteRecurrenceResponseObject); ok {
+		if err := validResponse.VisitDeleteRecurrenceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRecurrence operation middleware
+func (sh *strictHandler) GetRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID) {
+	var request GetRecurrenceRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Recurrence = recurrence
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetRecurrence(ctx, request.(GetRecurrenceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRecurrence")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRecurrenceResponseObject); ok {
+		if err := validResponse.VisitGetRecurrenceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateRecurrence operation middleware
+func (sh *strictHandler) UpdateRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params UpdateRecurrenceParams) {
+	var request UpdateRecurrenceRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Recurrence = recurrence
+	request.Params = params
+
+	var body UpdateRecurrenceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateRecurrence(ctx, request.(UpdateRecurrenceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateRecurrence")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateRecurrenceResponseObject); ok {
+		if err := validResponse.VisitUpdateRecurrenceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CatchUpRecurrence operation middleware
+func (sh *strictHandler) CatchUpRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params CatchUpRecurrenceParams) {
+	var request CatchUpRecurrenceRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Recurrence = recurrence
+	request.Params = params
+
+	var body CatchUpRecurrenceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CatchUpRecurrence(ctx, request.(CatchUpRecurrenceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CatchUpRecurrence")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CatchUpRecurrenceResponseObject); ok {
+		if err := validResponse.VisitCatchUpRecurrenceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRecurrenceOccurrences operation middleware
+func (sh *strictHandler) ListRecurrenceOccurrences(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params ListRecurrenceOccurrencesParams) {
+	var request ListRecurrenceOccurrencesRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Recurrence = recurrence
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRecurrenceOccurrences(ctx, request.(ListRecurrenceOccurrencesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRecurrenceOccurrences")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRecurrenceOccurrencesResponseObject); ok {
+		if err := validResponse.VisitListRecurrenceOccurrencesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetRecurrenceState operation middleware
+func (sh *strictHandler) SetRecurrenceState(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params SetRecurrenceStateParams) {
+	var request SetRecurrenceStateRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Recurrence = recurrence
+	request.Params = params
+
+	var body SetRecurrenceStateJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetRecurrenceState(ctx, request.(SetRecurrenceStateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetRecurrenceState")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetRecurrenceStateResponseObject); ok {
+		if err := validResponse.VisitSetRecurrenceStateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListProjectRepositories operation middleware
 func (sh *strictHandler) ListProjectRepositories(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
 	var request ListProjectRepositoriesRequestObject
@@ -21467,6 +25404,161 @@ func (sh *strictHandler) RestoreProject(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RestoreProjectResponseObject); ok {
 		if err := validResponse.VisitRestoreProjectResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListIssueTemplates operation middleware
+func (sh *strictHandler) ListIssueTemplates(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ListIssueTemplatesParams) {
+	var request ListIssueTemplatesRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListIssueTemplates(ctx, request.(ListIssueTemplatesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIssueTemplates")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIssueTemplatesResponseObject); ok {
+		if err := validResponse.VisitListIssueTemplatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateIssueTemplate operation middleware
+func (sh *strictHandler) CreateIssueTemplate(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	var request CreateIssueTemplateRequestObject
+
+	request.Org = org
+	request.Project = project
+
+	var body CreateIssueTemplateJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateIssueTemplate(ctx, request.(CreateIssueTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateIssueTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateIssueTemplateResponseObject); ok {
+		if err := validResponse.VisitCreateIssueTemplateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteIssueTemplate operation middleware
+func (sh *strictHandler) DeleteIssueTemplate(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, template TemplateID, params DeleteIssueTemplateParams) {
+	var request DeleteIssueTemplateRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Template = template
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteIssueTemplate(ctx, request.(DeleteIssueTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteIssueTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteIssueTemplateResponseObject); ok {
+		if err := validResponse.VisitDeleteIssueTemplateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetIssueTemplate operation middleware
+func (sh *strictHandler) GetIssueTemplate(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, template TemplateID) {
+	var request GetIssueTemplateRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Template = template
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetIssueTemplate(ctx, request.(GetIssueTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIssueTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetIssueTemplateResponseObject); ok {
+		if err := validResponse.VisitGetIssueTemplateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateIssueTemplate operation middleware
+func (sh *strictHandler) UpdateIssueTemplate(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, template TemplateID, params UpdateIssueTemplateParams) {
+	var request UpdateIssueTemplateRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Template = template
+	request.Params = params
+
+	var body UpdateIssueTemplateJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateIssueTemplate(ctx, request.(UpdateIssueTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateIssueTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateIssueTemplateResponseObject); ok {
+		if err := validResponse.VisitUpdateIssueTemplateResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -21976,6 +26068,34 @@ func (sh *strictHandler) ReplaceBoardColumns(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ReplaceBoardColumnsResponseObject); ok {
 		if err := validResponse.VisitReplaceBoardColumnsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DuplicateSavedView operation middleware
+func (sh *strictHandler) DuplicateSavedView(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params DuplicateSavedViewParams) {
+	var request DuplicateSavedViewRequestObject
+
+	request.Org = org
+	request.View = view
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DuplicateSavedView(ctx, request.(DuplicateSavedViewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DuplicateSavedView")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DuplicateSavedViewResponseObject); ok {
+		if err := validResponse.VisitDuplicateSavedViewResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -1,8 +1,10 @@
+import type { components } from "@schoty/sdk";
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { api, data, message } from "../api.ts";
-import { Alert } from "../forms.tsx";
+import { Alert, val } from "../forms.tsx";
 import { useKey, useScope } from "../issues.ts";
-import { useAdminAction } from "./common.tsx";
+import { slugify, useAdminAction } from "./common.tsx";
 
 const mib = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MiB`;
 
@@ -26,27 +28,83 @@ export function Storage() {
   </section>;
 }
 
-/** Downloads the organization dataset (newline-delimited JSON, ADR 0031). */
+function save(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+/** Downloads the organization dataset (ADR 0031) or the full archive with files (ADR 0038). */
 export function Export() {
   const { org } = useScope();
   const action = useAdminAction();
+  const day = () => new Date().toISOString().slice(0, 10);
   return <section className="panel" aria-labelledby="export-title">
     {action.dialog}
     <h2 id="export-title">Export</h2>
-    <p>Download every project, issue, comment, field, workflow, and shared view in this organization as newline-delimited JSON.
-      Attachments are listed with their checksums; download their files from each issue. Personal views, open invitations,
-      and all credentials are left out.</p>
+    <p>Download every project, issue, comment, field, workflow, template, recurring rule, and shared view in this organization.
+      The archive adds every attachment file and can be imported into another Schoty server; the data file lists attachments
+      with their checksums only. Personal views, notifications, open invitations, and all credentials are left out.</p>
     <Alert>{action.error}</Alert>
-    <button disabled={action.busy} onClick={() => {
+    <div className="actions">
+      <button disabled={action.busy} onClick={() => {
+        action.run(async () => {
+          save(data(await api.GET("/orgs/{org}/export", { params: { path: { org }, query: { format: "archive" } }, parseAs: "blob" })), `schoty-export-${day()}.zip`);
+        });
+      }}>{action.busy ? "Preparing export…" : "Download archive"}</button>
+      <button className="secondary" disabled={action.busy} onClick={() => {
+        action.run(async () => {
+          save(data(await api.GET("/orgs/{org}/export", { params: { path: { org } }, parseAs: "blob" })), `schoty-export-${day()}.ndjson`);
+        });
+      }}>Download data only</button>
+    </div>
+  </section>;
+}
+
+type ImportResult = components["schemas"]["OrganizationImport"];
+
+/** Creates a new organization from an archive. Instance administrators only (ADR 0038). */
+export function Import() {
+  const action = useAdminAction();
+  const [result, setResult] = useState<ImportResult>();
+  return <section className="panel" aria-labelledby="import-title">
+    {action.dialog}
+    <h2 id="import-title">Import an organization</h2>
+    <p>Upload an archive exported from a Schoty server with the same version. It becomes a new organization with new identities;
+      members are matched to existing accounts by email, and others get disabled accounts you can invite later. GitHub links are not imported,
+      and recurring issues arrive paused.</p>
+    <form onSubmit={(event) => {
+      event.preventDefault();
+      const fields = new FormData(event.currentTarget);
+      const file = fields.get("archive");
       action.run(async () => {
-        const blob = data(await api.GET("/orgs/{org}/export", { params: { path: { org } }, parseAs: "blob" }));
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `schoty-export-${new Date().toISOString().slice(0, 10)}.ndjson`;
-        link.click();
-        URL.revokeObjectURL(url);
+        if (!(file instanceof File) || file.size === 0) throw new Error("Choose an archive file.");
+        const name = val(fields, "name").trim();
+        setResult(data(await api.POST("/orgs/import", {
+          params: { query: { slug: slugify(name), name } },
+          body: file as unknown as string,
+          bodySerializer: (body: unknown) => body as Blob,
+          headers: { "Content-Type": "application/zip" },
+        })));
       });
-    }}>{action.busy ? "Preparing export…" : "Download export"}</button>
+    }}>
+      <fieldset disabled={action.busy}>
+        <label className="field"><span>Archive</span><input name="archive" type="file" accept=".zip,application/zip" required /></label>
+        <label className="field"><span>New organization name</span><input name="name" required maxLength={200} /></label>
+        <button type="submit">{action.busy ? "Importing…" : "Import"}</button>
+      </fieldset>
+    </form>
+    <Alert>{action.error}</Alert>
+    {result && <div role="status" className="notice">
+      <p>Imported <a href={`/?org=${result.organization.id}`}>{result.organization.name}</a>: {Object.values(result.rows).reduce((a, b) => a + b, 0)} records,
+        {" "}{result.matchedMembers} members matched to existing accounts.</p>
+      {result.createdAccounts.length > 0 && <>
+        <p>Disabled accounts were created for these people. Invite or reset them to give access:</p>
+        <ul>{result.createdAccounts.map((a) => <li key={a.email}>{a.displayName} ({a.email})</li>)}</ul>
+      </>}
+    </div>}
   </section>;
 }

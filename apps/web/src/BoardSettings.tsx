@@ -2,6 +2,7 @@ import type { components } from "@schoty/sdk";
 import { useQueries } from "@tanstack/react-query";
 import { useState } from "react";
 import { Dialog } from "./Dialog.tsx";
+import { columnLabel, defaultColumns } from "./ViewList.tsx";
 import { api, data, versionTag } from "./api.ts";
 import { useTeams } from "./admin/Access.tsx";
 import { Alert, useAction, val } from "./forms.tsx";
@@ -125,6 +126,8 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
   const action = useAction();
   const teams = useTeams();
   const [scope, setScope] = useState(view.scope);
+  const [layout, setLayout] = useState(view.display.layout);
+  const [columns, setColumns] = useState<string[]>(view.display.columns.length > 0 ? view.display.columns : defaultColumns);
   return <Dialog title="View settings" onClose={onClose}>
     <form onSubmit={(event) => {
       event.preventDefault();
@@ -135,6 +138,7 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
         data(await api.PUT("/orgs/{org}/views/{view}", {
           params: { path: { org, view: view.id }, header: { "If-Match": versionTag(view.version) } },
           body: { name: val(fields, "name").trim(), scope, query: view.query,
+            display: { layout, grouping: val(fields, "grouping") as SavedView["display"]["grouping"], columns: columns as SavedView["display"]["columns"] },
             ...((scope === "team" || scope === "project") && typeof scopeId === "string" && { scopeId }) },
         }));
         await refresh();
@@ -153,6 +157,19 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
         {scope === "project" && <label className="field"><span>Project</span><select name="scopeId" defaultValue={view.scope === "project" ? view.scopeId : undefined}>
           {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
         </select></label>}
+        <label className="field"><span>Show as</span><select value={layout} onChange={(event) => { setLayout(event.target.value as SavedView["display"]["layout"]); }}>
+          <option value="board">Board</option><option value="list">List</option>
+        </select></label>
+        {layout === "list" && <>
+          <label className="field"><span>Group by</span><select name="grouping" defaultValue={view.display.grouping}>
+            <option value="none">No grouping</option><option value="status">Status</option><option value="assignee">Assignee</option>
+            <option value="priority">Priority</option><option value="project">Project</option><option value="label">Label</option>
+          </select></label>
+          <fieldset className="choices"><legend>Columns</legend>{(Object.keys(columnLabel) as (keyof typeof columnLabel)[]).map((c) =>
+            <label key={c}><input type="checkbox" checked={columns.includes(c)} onChange={(event) => {
+              setColumns(event.target.checked ? [...columns, c] : columns.filter((x) => x !== c));
+            }} /> {columnLabel[c]}</label>)}</fieldset>
+        </>}
         <p className="instruction">Shared views show each reader only the issues they can access.</p>
         <Alert>{action.error}</Alert>
         <button type="submit">Save view</button>

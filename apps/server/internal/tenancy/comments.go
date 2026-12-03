@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"slices"
 
 	"schoty/internal/api"
 	"schoty/internal/db/sqlcdb"
@@ -162,6 +163,14 @@ func (s *Service) CreateIssueComment(ctx context.Context, actor, org, id uuid.UU
 			return err
 		}
 		if err := m.replaceMentions(ctx, id, &row.ID, mentions); err != nil {
+			return err
+		}
+		watchers, err := m.watchers(ctx, issue)
+		if err != nil {
+			return err
+		}
+		watchers = slices.DeleteFunc(watchers, func(u uuid.UUID) bool { return slices.Contains(mentions, u) })
+		if err := m.notify(ctx, "commented", id, project.ID, &row.ID, watchers); err != nil {
 			return err
 		}
 		if err := m.saveCollaborationReceipt(ctx, id, row.ID, row.Version, operation, key, digest); err != nil {

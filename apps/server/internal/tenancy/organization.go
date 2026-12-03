@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"net/netip"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -60,6 +61,9 @@ type Service struct {
 	writer      *outbox.Writer
 	attachments *attachment.Store
 	git         *gitState
+	mail        bool
+	mailer      Mailer
+	baseURL     *url.URL
 }
 
 func New(pool *pgxpool.Pool) *Service {
@@ -74,10 +78,11 @@ type tenantTx struct {
 	*sqlcdb.Queries
 	tx     pgx.Tx
 	writer *outbox.Writer
+	mail   bool // email notifications are delivered (V2-5)
 }
 
 func (s *Service) tenantTx(tx pgx.Tx) *tenantTx {
-	return &tenantTx{Queries: sqlcdb.New(tx), tx: tx, writer: s.writer}
+	return &tenantTx{Queries: sqlcdb.New(tx), tx: tx, writer: s.writer, mail: s.mail}
 }
 
 func (s *Service) ListOrganizations(ctx context.Context, user uuid.UUID, cursor *string, limit int32) (OrganizationPage, error) {
@@ -294,8 +299,14 @@ func checkVersion(tag *string, version int64) error {
 }
 
 func record(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMeta, org uuid.UUID, action, resource string, id uuid.UUID, version int64) error {
-	if resource == "issue" {
-		if err := appendIssueActivity(ctx, q, user, org, id, action, version); err != nil {
+	return recordEvent(ctx, q, user, meta, org, action, resource, id, &version)
+}
+
+// recordEvent with a nil version marks an event about something under the resource
+// (a project's templates or rules), so clients refetch instead of comparing versions.
+func recordEvent(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMeta, org uuid.UUID, action, resource string, id uuid.UUID, version *int64) error {
+	if resource == "issue" && version != nil {
+		if err := appendIssueActivity(ctx, q, user, org, id, action, *version); err != nil {
 			return err
 		}
 	}
@@ -310,5 +321,5 @@ func record(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMeta, or
 	if err := q.InsertAudit(ctx, row); err != nil {
 		return err
 	}
-	return q.writer.Append(ctx, q.tx, sqlcdb.AppendTenantEventParams{OrgID: org, Type: action, ResourceType: resource, ResourceID: id, Version: &version})
+	return q.writer.Append(ctx, q.tx, sqlcdb.AppendTenantEventParams{OrgID: org, Type: action, ResourceType: resource, ResourceID: id, Version: version})
 }

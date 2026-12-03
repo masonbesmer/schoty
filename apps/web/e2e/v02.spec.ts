@@ -1,0 +1,194 @@
+import { readFile } from "node:fs/promises";
+import { expect, test, type Page } from "@playwright/test";
+import { base, login, post } from "./helpers.ts";
+
+// v0.2 journeys (docs/14-v0.2.md). Runs after the visual baselines so its data does not change them.
+test.describe.configure({ mode: "serial" });
+
+async function starter(page: Page) {
+  const orgs = await (await page.request.get("/api/v1/orgs")).json() as { items: { id: string }[] };
+  for (const org of orgs.items) {
+    const projects = await (await page.request.get(`/api/v1/orgs/${org.id}/projects`)).json() as { items: { id: string; key: string }[] };
+    const project = projects.items.find((item) => item.key === "START");
+    if (project) return { org: org.id, project: project.id };
+  }
+  throw new Error("starter organization not found");
+}
+
+test("create an issue from a template (A01)", async ({ page }) => {
+  await page.goto("/login");
+  await login(page);
+  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  const { org, project } = await starter(page);
+  await page.goto(`/?org=${org}&settings=projects&item=${project}`);
+  const panel = page.getByRole("region", { name: "Issue templates" });
+  await panel.getByRole("button", { name: "New template" }).click();
+  const dialog = page.getByRole("dialog", { name: "New template" });
+  await dialog.getByLabel("Template name").fill("Bug report");
+  await dialog.getByLabel("Type").selectOption({ label: "Bug" });
+  await dialog.getByLabel("Priority").selectOption("high");
+  await dialog.getByLabel("Issue title").fill("Bug: ");
+  await dialog.getByLabel("Due date (days after creation)").fill("2");
+  await dialog.getByLabel("Description").fill("Steps to reproduce");
+  await dialog.getByRole("button", { name: "Create template" }).click();
+  await expect(panel.getByText("Bug report")).toBeVisible();
+
+  await page.goto(`/?org=${org}&project=${project}`);
+  await page.getByRole("button", { name: "New issue…" }).click();
+  const create = page.getByRole("dialog", { name: /New issue in/u });
+  await create.getByLabel("Template").selectOption({ label: "Bug report" });
+  await expect(create.getByLabel("Priority")).toHaveValue("high");
+  await create.getByLabel("Title").fill("Bug: login loops");
+  await create.getByRole("button", { name: "Create issue" }).click();
+  const detail = page.getByRole("complementary", { name: /login loops/u });
+  await expect(detail.getByText("Steps to reproduce")).toBeVisible();
+  await expect(detail.getByLabel("Priority")).toHaveValue("high");
+});
+
+test("schedule, pause and resume a recurring issue (A02)", async ({ page }) => {
+  await page.goto("/login");
+  await login(page);
+  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  const { org, project } = await starter(page);
+  await page.goto(`/?org=${org}&settings=projects&item=${project}`);
+  const panel = page.getByRole("region", { name: "Recurring issues" });
+  await panel.getByRole("button", { name: "New recurring issue" }).click();
+  const dialog = page.getByRole("dialog", { name: "New recurring issue" });
+  await dialog.getByLabel("Template").selectOption({ label: "Bug report" });
+  await dialog.getByLabel("Every").fill("2");
+  await dialog.getByRole("checkbox", { name: "Mon" }).check();
+  await dialog.getByRole("checkbox", { name: "Thu" }).check();
+  await dialog.getByLabel("Time", { exact: true }).fill("08:30");
+  await dialog.getByLabel("Time zone").fill("Europe/Berlin");
+  await dialog.getByRole("button", { name: "Create rule" }).click();
+  const rule = panel.getByRole("listitem", { name: "Bug report" });
+  await expect(rule).toContainText("Every 2 weeks on Mon, Thu at 08:30 (Europe/Berlin)");
+  await expect(rule).toContainText("Next:");
+  await rule.getByRole("button", { name: "Pause" }).click();
+  await expect(rule).toContainText("Paused");
+  await rule.getByRole("button", { name: "Resume" }).click();
+  await expect(rule).toContainText("Next:");
+});
+
+test("bulk edit selected issues (A03)", async ({ page }) => {
+  await page.goto("/login");
+  await login(page);
+  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  const { org, project } = await starter(page);
+  await page.goto(`/?org=${org}&project=${project}`);
+  for (const title of ["Bulk one", "Bulk two", "Bulk three"]) {
+    await page.getByLabel("Quick add to START").fill(title);
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(page.getByRole("row", { name: new RegExp(title, "u") })).toBeVisible();
+  }
+  const keys: string[] = [];
+  for (const title of ["Bulk one", "Bulk two", "Bulk three"]) {
+    keys.push((await page.getByRole("row", { name: new RegExp(title, "u") }).locator("code").innerText()).trim());
+  }
+  for (const key of keys) await page.getByLabel(`Select ${key}`, { exact: true }).check();
+  const bar = page.getByRole("region", { name: "Bulk edit" });
+  await expect(bar).toContainText("3 selected");
+  await bar.getByLabel("Set priority").selectOption("urgent");
+  await expect(page.getByRole("status").filter({ hasText: "Updated" })).toContainText("Updated 3 of 3.");
+  for (const title of ["Bulk one", "Bulk two", "Bulk three"]) {
+    await expect(page.getByRole("row", { name: new RegExp(title, "u") })).toContainText("Urgent");
+  }
+  // The selection stays cleared after success.
+  await expect(bar).toHaveCount(0);
+});
+
+test("inbox updates live, opens the issue and marks it read; My work lists it (A04, A06)", async ({ page, browser }) => {
+  await page.goto("/login");
+  await login(page);
+  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  const { org, project } = await starter(page);
+  const email = "inbox@example.test";
+  const invite = await (await post(page, `/orgs/${org}/invites`, { email, role: "member" })).json() as { token: string };
+  const context = await browser.newContext({ baseURL: base });
+  const member = await context.newPage();
+  try {
+    const redeemed = await member.request.post(`/api/v1/orgs/${org}/invites/redeem`, {
+      headers: { Origin: base }, data: { token: invite.token, displayName: "Inbox Person", password: "inbox fixture password only" },
+    });
+    expect(redeemed.status()).toBe(201);
+    const me = await (await member.request.get("/api/v1/me")).json() as { id: string };
+    const tag = (await page.request.get(`/api/v1/orgs/${org}/projects/${project}`)).headers().etag ?? "";
+    expect((await page.request.post(`/api/v1/orgs/${org}/projects/${project}/grants`, {
+      headers: { Origin: base, "If-Match": tag }, data: { userId: me.id, role: "contributor" },
+    })).status()).toBe(201);
+
+    await member.goto(`/?org=${org}&page=inbox`);
+    await expect(member.getByText("You’re all caught up.")).toBeVisible();
+    const response = await page.request.post(`/api/v1/orgs/${org}/issues`, {
+      headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() }, data: { projectId: project, title: "Inbox ping", assigneeIds: [me.id] },
+    });
+    expect(response.status()).toBe(201);
+    const created = await response.json() as { key: string };
+    const item = member.getByRole("link", { name: new RegExp(`Workspace Owner assigned you to ${created.key} Inbox ping`, "u") });
+    await expect(item).toBeVisible();
+    await expect(member.getByRole("link", { name: /Inbox/u }).getByLabel("1 unread")).toBeVisible();
+    await item.click();
+    await expect(member.getByRole("complementary", { name: new RegExp(created.key, "u") })).toBeVisible();
+    await expect(member.getByText("You’re all caught up.")).toBeVisible();
+
+    await member.getByRole("link", { name: "My work" }).click();
+    await expect(member.getByRole("region", { name: /Later or no due date/u })).toContainText("Inbox ping");
+  } finally {
+    await context.close();
+  }
+});
+
+test("show a saved view as a grouped list and change its columns (A07)", async ({ page }) => {
+  await page.goto("/login");
+  await login(page);
+  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  const { org, project } = await starter(page);
+  const created = await page.request.post(`/api/v1/orgs/${org}/views`, {
+    headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() },
+    data: { name: "Triage list", scope: "personal", query: { filter: { kind: "project", id: project }, sort: { field: "priority", direction: "desc" } },
+      display: { layout: "list", grouping: "priority", columns: ["key", "title", "priority"] } },
+  });
+  expect(created.status()).toBe(201);
+  const view = await created.json() as { id: string };
+  await page.goto(`/?org=${org}&view=${view.id}`);
+  await expect(page.getByRole("heading", { name: "Triage list" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Urgent" })).toContainText("Bulk one");
+  await expect(page.getByRole("region", { name: "Urgent" }).getByRole("columnheader")).toHaveText(["Key", "Title", "Priority"]);
+  await page.getByRole("button", { name: "View settings" }).click();
+  const dialog = page.getByRole("dialog", { name: "View settings" });
+  await dialog.getByLabel("Group by").selectOption("status");
+  await dialog.getByRole("checkbox", { name: "Due" }).check();
+  await dialog.getByRole("button", { name: "Save view" }).click();
+  await expect(page.getByRole("region", { name: "Backlog" }).getByRole("columnheader")).toHaveText(["Key", "Title", "Priority", "Due"]);
+  await page.getByRole("button", { name: "Duplicate" }).click();
+  await expect(page.getByRole("heading", { name: "Triage list (copy)" })).toBeVisible();
+});
+
+test("export an archive, import it as a new organization, and download an issue as Markdown (A08)", async ({ page }) => {
+  await page.goto("/login");
+  await login(page);
+  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  const { org, project } = await starter(page);
+  await page.goto(`/?org=${org}&settings=data`);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download archive" }).click();
+  const archive = await (await download).path();
+
+  await page.getByRole("link", { name: "Backups and import" }).click();
+  const panel = page.getByRole("region", { name: "Import an organization" });
+  await panel.getByLabel("Archive").setInputFiles(archive);
+  await panel.getByLabel("New organization name").fill("Imported workspace");
+  await panel.getByRole("button", { name: "Import" }).click();
+  const status = panel.getByRole("status");
+  await expect(status).toContainText("Imported Imported workspace");
+  await status.getByRole("link", { name: "Imported workspace" }).click();
+  await expect(page.getByRole("link", { name: "START Starter" })).toBeVisible();
+
+  // Markdown export of one issue in the original organization.
+  await page.goto(`/?org=${org}&project=${project}`);
+  await page.getByRole("row", { name: /Bulk one/u }).getByRole("link").click();
+  const md = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download as Markdown" }).click();
+  const text = await readFile(await (await md).path(), "utf8");
+  expect(text).toMatch(/^# START-\d+: Bulk one/u);
+});

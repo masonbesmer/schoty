@@ -48,6 +48,10 @@ type Deps struct {
 	Hub *realtime.Hub
 	// EventHeartbeat overrides the 20-second stream heartbeat (tests).
 	EventHeartbeat time.Duration
+	// Mail, when set, queues notification email for people who want it.
+	Mail tenancy.Mailer
+	// ImportMaxBytes bounds an uploaded organization archive; 0 means DefaultImportMaxBytes.
+	ImportMaxBytes int64
 }
 
 // New returns the root handler.
@@ -72,6 +76,9 @@ func New(d Deps) http.Handler {
 	r.Use(requestID, recoverer(d.Log), accessLog(d.Log, reqs), authenticate(d.Sec, d.Identity))
 
 	service := tenancy.NewWithAttachments(d.Pool, d.Attachments)
+	if d.Mail != nil {
+		service.EnableEmail(d.Mail, d.Sec.BaseURL)
+	}
 	if d.Git != nil {
 		service.EnableGit(*d.Git)
 	}
@@ -130,6 +137,15 @@ func limitJSONBody(next http.Handler) http.Handler {
 		if r.Method == http.MethodPut && chi.RouteContext(r.Context()).RoutePattern() == "/api/v1/orgs/{org}/issues/{issue}/attachments/{attachment}/content" {
 			if r.Header.Get("Content-Type") != "application/octet-stream" {
 				problem(w, r, http.StatusUnsupportedMediaType, "unsupported_media_type", "Use application/octet-stream.")
+				return
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
+		if r.Method == http.MethodPost && chi.RouteContext(r.Context()).RoutePattern() == "/api/v1/orgs/import" {
+			// The handler authorizes first and then applies SCHOTY_IMPORT_MAX_BYTES.
+			if r.Header.Get("Content-Type") != "application/zip" {
+				problem(w, r, http.StatusUnsupportedMediaType, "unsupported_media_type", "Use application/zip.")
 				return
 			}
 			next.ServeHTTP(w, r)

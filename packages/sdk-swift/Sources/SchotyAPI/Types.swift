@@ -161,7 +161,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `PATCH /orgs/{org}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/patch(updateOrganization)`.
     func updateOrganization(_ input: Operations.UpdateOrganization.Input) async throws -> Operations.UpdateOrganization.Output
-    /// Streams the organization dataset as newline-delimited JSON for an organization owner or admin with recent authentication. Line 1 is a header (`kind: header`, `format: schoty-org-export`, `version`, `schemaVersion`, `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts. A stream without the footer is incomplete. Attachments are a manifest; credentials are never included.
+    /// Streams the organization dataset as newline-delimited JSON for an organization owner or admin with recent authentication. Line 1 is a header (`kind: header`, `format: schoty-org-export`, `version`, `schemaVersion`, `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts. A stream without the footer is incomplete. Attachments are a manifest; credentials are never included. With `format=archive` the response is a ZIP holding `export.ndjson` and `attachments/<id>` files (ADR 0038).
     ///
     /// - Remark: HTTP `GET /orgs/{org}/export`.
     /// - Remark: Generated from `#/paths//orgs/{org}/export/get(exportOrganization)`.
@@ -362,6 +362,11 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /orgs/{org}/issues`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/post(createIssue)`.
     func createIssue(_ input: Operations.CreateIssue.Input) async throws -> Operations.CreateIssue.Output
+    /// Applies the same changes to up to 100 issues. Each issue is authorized and validated on its own and reports its own result. With `atomic`, the first failure rolls every change back. Retrying with the same Idempotency-Key and body returns the recorded results.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/issues/bulk`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/bulk/post(bulkEditIssues)`.
+    func bulkEditIssues(_ input: Operations.BulkEditIssues.Input) async throws -> Operations.BulkEditIssues.Output
     /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/get(getIssue)`.
     func getIssue(_ input: Operations.GetIssue.Input) async throws -> Operations.GetIssue.Output
@@ -404,6 +409,108 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/relations/{relation}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/relations/{relation}/delete(deleteIssueRelation)`.
     func deleteIssueRelation(_ input: Operations.DeleteIssueRelation.Input) async throws -> Operations.DeleteIssueRelation.Output
+    /// Lists the project's issue templates. Requires permission to create issues in the project.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/templates`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/templates/get(listIssueTemplates)`.
+    func listIssueTemplates(_ input: Operations.ListIssueTemplates.Input) async throws -> Operations.ListIssueTemplates.Output
+    /// Project administrators create templates. Values are validated again whenever the template is used.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/templates`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/templates/post(createIssueTemplate)`.
+    func createIssueTemplate(_ input: Operations.CreateIssueTemplate.Input) async throws -> Operations.CreateIssueTemplate.Output
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/templates/{template}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/templates/{template}/get(getIssueTemplate)`.
+    func getIssueTemplate(_ input: Operations.GetIssueTemplate.Input) async throws -> Operations.GetIssueTemplate.Output
+    /// Replaces every template value.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/templates/{template}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/templates/{template}/put(updateIssueTemplate)`.
+    func updateIssueTemplate(_ input: Operations.UpdateIssueTemplate.Input) async throws -> Operations.UpdateIssueTemplate.Output
+    /// Deletes the template. Fails with 409 while a recurrence rule uses it.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/projects/{project}/templates/{template}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/templates/{template}/delete(deleteIssueTemplate)`.
+    func deleteIssueTemplate(_ input: Operations.DeleteIssueTemplate.Input) async throws -> Operations.DeleteIssueTemplate.Output
+    /// Lists recurring issue rules. Requires permission to create issues in the project.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/recurrences`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/get(listRecurrences)`.
+    func listRecurrences(_ input: Operations.ListRecurrences.Input) async throws -> Operations.ListRecurrences.Output
+    /// Project administrators create rules. The caller becomes the rule owner; issues are created as the owner.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/recurrences`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/post(createRecurrence)`.
+    func createRecurrence(_ input: Operations.CreateRecurrence.Input) async throws -> Operations.CreateRecurrence.Output
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/recurrences/{recurrence}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/{recurrence}/get(getRecurrence)`.
+    func getRecurrence(_ input: Operations.GetRecurrence.Input) async throws -> Operations.GetRecurrence.Output
+    /// Replaces the rule. The caller becomes the owner and the next occurrence is recomputed from now.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/recurrences/{recurrence}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/{recurrence}/put(updateRecurrence)`.
+    func updateRecurrence(_ input: Operations.UpdateRecurrence.Input) async throws -> Operations.UpdateRecurrence.Output
+    /// Deletes the rule and its occurrence history. Issues it created are kept.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/projects/{project}/recurrences/{recurrence}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/{recurrence}/delete(deleteRecurrence)`.
+    func deleteRecurrence(_ input: Operations.DeleteRecurrence.Input) async throws -> Operations.DeleteRecurrence.Output
+    /// Pauses or resumes the rule. Resuming makes the caller the owner and starts from the next occurrence after now.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/recurrences/{recurrence}/state`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/{recurrence}/state/put(setRecurrenceState)`.
+    func setRecurrenceState(_ input: Operations.SetRecurrenceState.Input) async throws -> Operations.SetRecurrenceState.Output
+    /// Creates issues for up to `limit` skipped occurrences, oldest first. Each skipped occurrence gets at most one issue.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/recurrences/{recurrence}/catch-up`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/{recurrence}/catch-up/post(catchUpRecurrence)`.
+    func catchUpRecurrence(_ input: Operations.CatchUpRecurrence.Input) async throws -> Operations.CatchUpRecurrence.Output
+    /// Most recent occurrences first.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/recurrences/{recurrence}/occurrences`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/{recurrence}/occurrences/get(listRecurrenceOccurrences)`.
+    func listRecurrenceOccurrences(_ input: Operations.ListRecurrenceOccurrences.Input) async throws -> Operations.ListRecurrenceOccurrences.Output
+    /// The caller's in-app notifications, newest first. Notifications about issues the caller can no longer read are left out of the list and the unread count.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/notifications`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/notifications/get(listNotifications)`.
+    func listNotifications(_ input: Operations.ListNotifications.Input) async throws -> Operations.ListNotifications.Output
+    /// - Remark: HTTP `POST /orgs/{org}/notifications/read-all`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/notifications/read-all/post(markAllNotificationsRead)`.
+    func markAllNotificationsRead(_ input: Operations.MarkAllNotificationsRead.Input) async throws -> Operations.MarkAllNotificationsRead.Output
+    /// Marks one notification read or unread.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/notifications/{notification}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/notifications/{notification}/put(markNotification)`.
+    func markNotification(_ input: Operations.MarkNotification.Input) async throws -> Operations.MarkNotification.Output
+    /// - Remark: HTTP `GET /orgs/{org}/notification-preferences`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/notification-preferences/get(getNotificationPreferences)`.
+    func getNotificationPreferences(_ input: Operations.GetNotificationPreferences.Input) async throws -> Operations.GetNotificationPreferences.Output
+    /// Sets the listed kinds; kinds not listed keep their current setting.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/notification-preferences`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/notification-preferences/put(setNotificationPreferences)`.
+    func setNotificationPreferences(_ input: Operations.SetNotificationPreferences.Input) async throws -> Operations.SetNotificationPreferences.Output
+    /// Open issues assigned to the caller in readable projects, grouped by due date in the caller's time zone (at most 100), open issues they created recently, and their unread notification count.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/me/dashboard`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/dashboard/get(getPersonalDashboard)`.
+    func getPersonalDashboard(_ input: Operations.GetPersonalDashboard.Input) async throws -> Operations.GetPersonalDashboard.Output
+    /// Copies a view the caller can read into a new personal view owned by the caller, with the same query and display. Board columns are not copied. Fails with 409 when the caller cannot inspect every reference in the view's filter.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/views/{view}/duplicate`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/duplicate/post(duplicateSavedView)`.
+    func duplicateSavedView(_ input: Operations.DuplicateSavedView.Input) async throws -> Operations.DuplicateSavedView.Output
+    /// Creates a new organization from an archive made by `exportOrganization` with `format=archive` on a server with the same schema version. Every ID is replaced; members are matched to accounts by email, others become disabled accounts. Instance administrators only, with recent authentication. Nothing is created if any check fails.
+    ///
+    /// - Remark: HTTP `POST /orgs/import`.
+    /// - Remark: Generated from `#/paths//orgs/import/post(importOrganization)`.
+    func importOrganization(_ input: Operations.ImportOrganization.Input) async throws -> Operations.ImportOrganization.Output
+    /// The issue's title, details, description and comments as CommonMark. Lossy for formatting Markdown cannot express.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/markdown`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/markdown/get(exportIssueMarkdown)`.
+    func exportIssueMarkdown(_ input: Operations.ExportIssueMarkdown.Input) async throws -> Operations.ExportIssueMarkdown.Output
     /// Lists organization labels and, when a readable project is specified, its project labels.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/labels`.
@@ -930,16 +1037,18 @@ extension APIProtocol {
             body: body
         ))
     }
-    /// Streams the organization dataset as newline-delimited JSON for an organization owner or admin with recent authentication. Line 1 is a header (`kind: header`, `format: schoty-org-export`, `version`, `schemaVersion`, `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts. A stream without the footer is incomplete. Attachments are a manifest; credentials are never included.
+    /// Streams the organization dataset as newline-delimited JSON for an organization owner or admin with recent authentication. Line 1 is a header (`kind: header`, `format: schoty-org-export`, `version`, `schemaVersion`, `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts. A stream without the footer is incomplete. Attachments are a manifest; credentials are never included. With `format=archive` the response is a ZIP holding `export.ndjson` and `attachments/<id>` files (ADR 0038).
     ///
     /// - Remark: HTTP `GET /orgs/{org}/export`.
     /// - Remark: Generated from `#/paths//orgs/{org}/export/get(exportOrganization)`.
     public func exportOrganization(
         path: Operations.ExportOrganization.Input.Path,
+        query: Operations.ExportOrganization.Input.Query = .init(),
         headers: Operations.ExportOrganization.Input.Headers = .init()
     ) async throws -> Operations.ExportOrganization.Output {
         try await exportOrganization(Operations.ExportOrganization.Input(
             path: path,
+            query: query,
             headers: headers
         ))
     }
@@ -1501,6 +1610,21 @@ extension APIProtocol {
             body: body
         ))
     }
+    /// Applies the same changes to up to 100 issues. Each issue is authorized and validated on its own and reports its own result. With `atomic`, the first failure rolls every change back. Retrying with the same Idempotency-Key and body returns the recorded results.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/issues/bulk`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/bulk/post(bulkEditIssues)`.
+    public func bulkEditIssues(
+        path: Operations.BulkEditIssues.Input.Path,
+        headers: Operations.BulkEditIssues.Input.Headers,
+        body: Operations.BulkEditIssues.Input.Body
+    ) async throws -> Operations.BulkEditIssues.Output {
+        try await bulkEditIssues(Operations.BulkEditIssues.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
     /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/get(getIssue)`.
     public func getIssue(
@@ -1631,6 +1755,312 @@ extension APIProtocol {
         headers: Operations.DeleteIssueRelation.Input.Headers
     ) async throws -> Operations.DeleteIssueRelation.Output {
         try await deleteIssueRelation(Operations.DeleteIssueRelation.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Lists the project's issue templates. Requires permission to create issues in the project.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/templates`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/templates/get(listIssueTemplates)`.
+    public func listIssueTemplates(
+        path: Operations.ListIssueTemplates.Input.Path,
+        query: Operations.ListIssueTemplates.Input.Query = .init(),
+        headers: Operations.ListIssueTemplates.Input.Headers = .init()
+    ) async throws -> Operations.ListIssueTemplates.Output {
+        try await listIssueTemplates(Operations.ListIssueTemplates.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Project administrators create templates. Values are validated again whenever the template is used.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/templates`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/templates/post(createIssueTemplate)`.
+    public func createIssueTemplate(
+        path: Operations.CreateIssueTemplate.Input.Path,
+        headers: Operations.CreateIssueTemplate.Input.Headers = .init(),
+        body: Operations.CreateIssueTemplate.Input.Body
+    ) async throws -> Operations.CreateIssueTemplate.Output {
+        try await createIssueTemplate(Operations.CreateIssueTemplate.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/templates/{template}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/templates/{template}/get(getIssueTemplate)`.
+    public func getIssueTemplate(
+        path: Operations.GetIssueTemplate.Input.Path,
+        headers: Operations.GetIssueTemplate.Input.Headers = .init()
+    ) async throws -> Operations.GetIssueTemplate.Output {
+        try await getIssueTemplate(Operations.GetIssueTemplate.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Replaces every template value.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/templates/{template}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/templates/{template}/put(updateIssueTemplate)`.
+    public func updateIssueTemplate(
+        path: Operations.UpdateIssueTemplate.Input.Path,
+        headers: Operations.UpdateIssueTemplate.Input.Headers = .init(),
+        body: Operations.UpdateIssueTemplate.Input.Body
+    ) async throws -> Operations.UpdateIssueTemplate.Output {
+        try await updateIssueTemplate(Operations.UpdateIssueTemplate.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Deletes the template. Fails with 409 while a recurrence rule uses it.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/projects/{project}/templates/{template}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/templates/{template}/delete(deleteIssueTemplate)`.
+    public func deleteIssueTemplate(
+        path: Operations.DeleteIssueTemplate.Input.Path,
+        headers: Operations.DeleteIssueTemplate.Input.Headers = .init()
+    ) async throws -> Operations.DeleteIssueTemplate.Output {
+        try await deleteIssueTemplate(Operations.DeleteIssueTemplate.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Lists recurring issue rules. Requires permission to create issues in the project.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/recurrences`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/get(listRecurrences)`.
+    public func listRecurrences(
+        path: Operations.ListRecurrences.Input.Path,
+        query: Operations.ListRecurrences.Input.Query = .init(),
+        headers: Operations.ListRecurrences.Input.Headers = .init()
+    ) async throws -> Operations.ListRecurrences.Output {
+        try await listRecurrences(Operations.ListRecurrences.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Project administrators create rules. The caller becomes the rule owner; issues are created as the owner.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/recurrences`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/post(createRecurrence)`.
+    public func createRecurrence(
+        path: Operations.CreateRecurrence.Input.Path,
+        headers: Operations.CreateRecurrence.Input.Headers = .init(),
+        body: Operations.CreateRecurrence.Input.Body
+    ) async throws -> Operations.CreateRecurrence.Output {
+        try await createRecurrence(Operations.CreateRecurrence.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/recurrences/{recurrence}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/{recurrence}/get(getRecurrence)`.
+    public func getRecurrence(
+        path: Operations.GetRecurrence.Input.Path,
+        headers: Operations.GetRecurrence.Input.Headers = .init()
+    ) async throws -> Operations.GetRecurrence.Output {
+        try await getRecurrence(Operations.GetRecurrence.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Replaces the rule. The caller becomes the owner and the next occurrence is recomputed from now.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/recurrences/{recurrence}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/{recurrence}/put(updateRecurrence)`.
+    public func updateRecurrence(
+        path: Operations.UpdateRecurrence.Input.Path,
+        headers: Operations.UpdateRecurrence.Input.Headers = .init(),
+        body: Operations.UpdateRecurrence.Input.Body
+    ) async throws -> Operations.UpdateRecurrence.Output {
+        try await updateRecurrence(Operations.UpdateRecurrence.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Deletes the rule and its occurrence history. Issues it created are kept.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/projects/{project}/recurrences/{recurrence}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/{recurrence}/delete(deleteRecurrence)`.
+    public func deleteRecurrence(
+        path: Operations.DeleteRecurrence.Input.Path,
+        headers: Operations.DeleteRecurrence.Input.Headers = .init()
+    ) async throws -> Operations.DeleteRecurrence.Output {
+        try await deleteRecurrence(Operations.DeleteRecurrence.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Pauses or resumes the rule. Resuming makes the caller the owner and starts from the next occurrence after now.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/recurrences/{recurrence}/state`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/{recurrence}/state/put(setRecurrenceState)`.
+    public func setRecurrenceState(
+        path: Operations.SetRecurrenceState.Input.Path,
+        headers: Operations.SetRecurrenceState.Input.Headers = .init(),
+        body: Operations.SetRecurrenceState.Input.Body
+    ) async throws -> Operations.SetRecurrenceState.Output {
+        try await setRecurrenceState(Operations.SetRecurrenceState.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Creates issues for up to `limit` skipped occurrences, oldest first. Each skipped occurrence gets at most one issue.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/recurrences/{recurrence}/catch-up`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/{recurrence}/catch-up/post(catchUpRecurrence)`.
+    public func catchUpRecurrence(
+        path: Operations.CatchUpRecurrence.Input.Path,
+        headers: Operations.CatchUpRecurrence.Input.Headers = .init(),
+        body: Operations.CatchUpRecurrence.Input.Body
+    ) async throws -> Operations.CatchUpRecurrence.Output {
+        try await catchUpRecurrence(Operations.CatchUpRecurrence.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Most recent occurrences first.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/recurrences/{recurrence}/occurrences`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/{recurrence}/occurrences/get(listRecurrenceOccurrences)`.
+    public func listRecurrenceOccurrences(
+        path: Operations.ListRecurrenceOccurrences.Input.Path,
+        query: Operations.ListRecurrenceOccurrences.Input.Query = .init(),
+        headers: Operations.ListRecurrenceOccurrences.Input.Headers = .init()
+    ) async throws -> Operations.ListRecurrenceOccurrences.Output {
+        try await listRecurrenceOccurrences(Operations.ListRecurrenceOccurrences.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// The caller's in-app notifications, newest first. Notifications about issues the caller can no longer read are left out of the list and the unread count.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/notifications`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/notifications/get(listNotifications)`.
+    public func listNotifications(
+        path: Operations.ListNotifications.Input.Path,
+        query: Operations.ListNotifications.Input.Query = .init(),
+        headers: Operations.ListNotifications.Input.Headers = .init()
+    ) async throws -> Operations.ListNotifications.Output {
+        try await listNotifications(Operations.ListNotifications.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `POST /orgs/{org}/notifications/read-all`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/notifications/read-all/post(markAllNotificationsRead)`.
+    public func markAllNotificationsRead(
+        path: Operations.MarkAllNotificationsRead.Input.Path,
+        headers: Operations.MarkAllNotificationsRead.Input.Headers = .init()
+    ) async throws -> Operations.MarkAllNotificationsRead.Output {
+        try await markAllNotificationsRead(Operations.MarkAllNotificationsRead.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Marks one notification read or unread.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/notifications/{notification}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/notifications/{notification}/put(markNotification)`.
+    public func markNotification(
+        path: Operations.MarkNotification.Input.Path,
+        headers: Operations.MarkNotification.Input.Headers = .init(),
+        body: Operations.MarkNotification.Input.Body
+    ) async throws -> Operations.MarkNotification.Output {
+        try await markNotification(Operations.MarkNotification.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/notification-preferences`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/notification-preferences/get(getNotificationPreferences)`.
+    public func getNotificationPreferences(
+        path: Operations.GetNotificationPreferences.Input.Path,
+        headers: Operations.GetNotificationPreferences.Input.Headers = .init()
+    ) async throws -> Operations.GetNotificationPreferences.Output {
+        try await getNotificationPreferences(Operations.GetNotificationPreferences.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Sets the listed kinds; kinds not listed keep their current setting.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/notification-preferences`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/notification-preferences/put(setNotificationPreferences)`.
+    public func setNotificationPreferences(
+        path: Operations.SetNotificationPreferences.Input.Path,
+        headers: Operations.SetNotificationPreferences.Input.Headers = .init(),
+        body: Operations.SetNotificationPreferences.Input.Body
+    ) async throws -> Operations.SetNotificationPreferences.Output {
+        try await setNotificationPreferences(Operations.SetNotificationPreferences.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Open issues assigned to the caller in readable projects, grouped by due date in the caller's time zone (at most 100), open issues they created recently, and their unread notification count.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/me/dashboard`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/dashboard/get(getPersonalDashboard)`.
+    public func getPersonalDashboard(
+        path: Operations.GetPersonalDashboard.Input.Path,
+        query: Operations.GetPersonalDashboard.Input.Query,
+        headers: Operations.GetPersonalDashboard.Input.Headers = .init()
+    ) async throws -> Operations.GetPersonalDashboard.Output {
+        try await getPersonalDashboard(Operations.GetPersonalDashboard.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Copies a view the caller can read into a new personal view owned by the caller, with the same query and display. Board columns are not copied. Fails with 409 when the caller cannot inspect every reference in the view's filter.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/views/{view}/duplicate`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/duplicate/post(duplicateSavedView)`.
+    public func duplicateSavedView(
+        path: Operations.DuplicateSavedView.Input.Path,
+        headers: Operations.DuplicateSavedView.Input.Headers
+    ) async throws -> Operations.DuplicateSavedView.Output {
+        try await duplicateSavedView(Operations.DuplicateSavedView.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Creates a new organization from an archive made by `exportOrganization` with `format=archive` on a server with the same schema version. Every ID is replaced; members are matched to accounts by email, others become disabled accounts. Instance administrators only, with recent authentication. Nothing is created if any check fails.
+    ///
+    /// - Remark: HTTP `POST /orgs/import`.
+    /// - Remark: Generated from `#/paths//orgs/import/post(importOrganization)`.
+    public func importOrganization(
+        query: Operations.ImportOrganization.Input.Query,
+        headers: Operations.ImportOrganization.Input.Headers = .init(),
+        body: Operations.ImportOrganization.Input.Body
+    ) async throws -> Operations.ImportOrganization.Output {
+        try await importOrganization(Operations.ImportOrganization.Input(
+            query: query,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// The issue's title, details, description and comments as CommonMark. Lossy for formatting Markdown cannot express.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/markdown`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/markdown/get(exportIssueMarkdown)`.
+    public func exportIssueMarkdown(
+        path: Operations.ExportIssueMarkdown.Input.Path,
+        headers: Operations.ExportIssueMarkdown.Input.Headers = .init()
+    ) async throws -> Operations.ExportIssueMarkdown.Output {
+        try await exportIssueMarkdown(Operations.ExportIssueMarkdown.Input(
             path: path,
             headers: headers
         ))

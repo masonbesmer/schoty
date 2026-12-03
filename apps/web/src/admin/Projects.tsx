@@ -7,6 +7,8 @@ import { navigate, useRoute } from "../route.ts";
 import { useMembers, useTeams } from "./Access.tsx";
 import { grantRoles, roleLabel, slugify, useAdminAction } from "./common.tsx";
 import { useFields, useWorkflows } from "./Config.tsx";
+import { Recurrences } from "./Recurrences.tsx";
+import { Templates } from "./Templates.tsx";
 
 type ProjectType = components["schemas"]["ProjectIssueType"];
 
@@ -274,6 +276,8 @@ export function Projects() {
       <ProjectSettings project={selected} />
       <Grants project={selected} />
       <ProjectTypes project={selected} />
+      <Templates project={selected} />
+      <Recurrences project={selected} />
     </div>}
   </>;
 }

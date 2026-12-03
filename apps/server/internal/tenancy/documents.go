@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 
 	"schoty/internal/access"
@@ -116,11 +117,32 @@ func (m issueMutation) readDocument(ctx context.Context, issue sqlcdb.Issue, raw
 }
 
 func (m issueMutation) replaceMentions(ctx context.Context, issue uuid.UUID, comment *uuid.UUID, mentions []uuid.UUID) error {
+	rows, err := m.q.tx.Query(ctx, `SELECT user_id FROM document_mentions WHERE org_id = $1 AND issue_id = $2 AND comment_id IS NOT DISTINCT FROM $3`,
+		m.org, issue, comment)
+	if err != nil {
+		return err
+	}
+	before, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return err
+	}
 	if err := m.q.DeleteDocumentMentions(ctx, sqlcdb.DeleteDocumentMentionsParams{OrgID: m.org, IssueID: issue, CommentID: comment}); err != nil {
 		return err
 	}
 	if len(mentions) == 0 {
 		return nil
 	}
-	return m.q.InsertDocumentMentions(ctx, sqlcdb.InsertDocumentMentionsParams{OrgID: m.org, IssueID: issue, CommentID: comment, UserIds: mentions})
+	if err := m.q.InsertDocumentMentions(ctx, sqlcdb.InsertDocumentMentionsParams{OrgID: m.org, IssueID: issue, CommentID: comment, UserIds: mentions}); err != nil {
+		return err
+	}
+	// Only people newly mentioned in this document hear about it.
+	added := slices.DeleteFunc(slices.Clone(mentions), func(id uuid.UUID) bool { return slices.Contains(before, id) })
+	if len(added) == 0 {
+		return nil
+	}
+	var project uuid.UUID
+	if err := m.q.tx.QueryRow(ctx, `SELECT project_id FROM issues WHERE org_id = $1 AND id = $2`, m.org, issue).Scan(&project); err != nil {
+		return err
+	}
+	return m.notify(ctx, "mentioned", issue, project, comment, added)
 }

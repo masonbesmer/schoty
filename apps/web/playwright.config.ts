@@ -1,7 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
 // One disposable instance is shared, so the specs run in a fixed order:
-// auth performs setup, issues, admin, realtime, ux, backups and visual use the owner's password, totp then enables two-step verification.
+// auth performs setup, issues, admin, realtime, ux, backups, visual and v02 use the owner's password, totp then enables two-step verification.
 export default defineConfig({
   testDir: "./e2e",
   workers: 1,
@@ -23,7 +23,9 @@ export default defineConfig({
     // Screenshot baselines (docs/06): macOS Chromium, refresh with PLAYWRIGHT_ARGS=--update-snapshots make test-e2e.
     { name: "visual", testMatch: "visual.spec.ts", dependencies: ["backups"] },
     // Real GitHub only when a fixture token is provided (make test-e2e-github).
-    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["visual"] }] : []),
-    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["visual"] },
+    // v0.2 journeys run after the baselines so their data cannot change them.
+    { name: "v02", testMatch: "v02.spec.ts", dependencies: ["visual"] },
+    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["v02"] }] : []),
+    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["v02"] },
   ],
 });

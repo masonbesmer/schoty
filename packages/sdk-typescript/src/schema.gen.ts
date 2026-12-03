@@ -572,7 +572,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Streams the organization dataset as newline-delimited JSON for an organization owner or admin with recent authentication. Line 1 is a header (`kind: header`, `format: schoty-org-export`, `version`, `schemaVersion`, `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts. A stream without the footer is incomplete. Attachments are a manifest; credentials are never included. */
+        /** @description Streams the organization dataset as newline-delimited JSON for an organization owner or admin with recent authentication. Line 1 is a header (`kind: header`, `format: schoty-org-export`, `version`, `schemaVersion`, `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts. A stream without the footer is incomplete. Attachments are a manifest; credentials are never included. With `format=archive` the response is a ZIP holding `export.ndjson` and `attachments/<id>` files (ADR 0038). */
         get: operations["exportOrganization"];
         put?: never;
         post?: never;
@@ -1109,6 +1109,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/issues/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Applies the same changes to up to 100 issues. Each issue is authorized and validated on its own and reports its own result. With `atomic`, the first failure rolls every change back. Retrying with the same Idempotency-Key and body returns the recorded results. */
+        post: operations["bulkEditIssues"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/issues/{issue}": {
         parameters: {
             query?: never;
@@ -1244,6 +1263,307 @@ export interface paths {
         post?: never;
         /** @description Removes a relation from either writable endpoint. If-Match applies to the route issue. */
         delete: operations["deleteIssueRelation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        /** @description Lists the project's issue templates. Requires permission to create issues in the project. */
+        get: operations["listIssueTemplates"];
+        put?: never;
+        /** @description Project administrators create templates. Values are validated again whenever the template is used. */
+        post: operations["createIssueTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/templates/{template}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                template: components["parameters"]["TemplateID"];
+            };
+            cookie?: never;
+        };
+        get: operations["getIssueTemplate"];
+        /** @description Replaces every template value. */
+        put: operations["updateIssueTemplate"];
+        post?: never;
+        /** @description Deletes the template. Fails with 409 while a recurrence rule uses it. */
+        delete: operations["deleteIssueTemplate"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/recurrences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        /** @description Lists recurring issue rules. Requires permission to create issues in the project. */
+        get: operations["listRecurrences"];
+        put?: never;
+        /** @description Project administrators create rules. The caller becomes the rule owner; issues are created as the owner. */
+        post: operations["createRecurrence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/recurrences/{recurrence}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                recurrence: components["parameters"]["RecurrenceID"];
+            };
+            cookie?: never;
+        };
+        get: operations["getRecurrence"];
+        /** @description Replaces the rule. The caller becomes the owner and the next occurrence is recomputed from now. */
+        put: operations["updateRecurrence"];
+        post?: never;
+        /** @description Deletes the rule and its occurrence history. Issues it created are kept. */
+        delete: operations["deleteRecurrence"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/recurrences/{recurrence}/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                recurrence: components["parameters"]["RecurrenceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Pauses or resumes the rule. Resuming makes the caller the owner and starts from the next occurrence after now. */
+        put: operations["setRecurrenceState"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/recurrences/{recurrence}/catch-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                recurrence: components["parameters"]["RecurrenceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Creates issues for up to `limit` skipped occurrences, oldest first. Each skipped occurrence gets at most one issue. */
+        post: operations["catchUpRecurrence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/recurrences/{recurrence}/occurrences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                recurrence: components["parameters"]["RecurrenceID"];
+            };
+            cookie?: never;
+        };
+        /** @description Most recent occurrences first. */
+        get: operations["listRecurrenceOccurrences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        /** @description The caller's in-app notifications, newest first. Notifications about issues the caller can no longer read are left out of the list and the unread count. */
+        get: operations["listNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["markAllNotificationsRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/notifications/{notification}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                notification: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Marks one notification read or unread. */
+        put: operations["markNotification"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/notification-preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        get: operations["getNotificationPreferences"];
+        /** @description Sets the listed kinds; kinds not listed keep their current setting. */
+        put: operations["setNotificationPreferences"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/me/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        /** @description Open issues assigned to the caller in readable projects, grouped by due date in the caller's time zone (at most 100), open issues they created recently, and their unread notification count. */
+        get: operations["getPersonalDashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/views/{view}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Copies a view the caller can read into a new personal view owned by the caller, with the same query and display. Board columns are not copied. Fails with 409 when the caller cannot inspect every reference in the view's filter. */
+        post: operations["duplicateSavedView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Creates a new organization from an archive made by `exportOrganization` with `format=archive` on a server with the same schema version. Every ID is replaced; members are matched to accounts by email, others become disabled accounts. Instance administrators only, with recent authentication. Nothing is created if any check fails. */
+        post: operations["importOrganization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issues/{issue}/markdown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        /** @description The issue's title, details, description and comments as CommonMark. Lossy for formatting Markdown cannot express. */
+        get: operations["exportIssueMarkdown"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2606,7 +2926,7 @@ export interface components {
         /** @description A bounded, typed filter. Boolean nodes take children. Entity leaves take id. Scalar leaves take value. Custom fields take id, operator, and value. */
         IssueFilter: {
             /** @enum {string} */
-            kind: "and" | "or" | "not" | "project" | "type" | "status" | "priority" | "assignee" | "label" | "start-date" | "due-date" | "custom-field";
+            kind: "and" | "or" | "not" | "project" | "type" | "status" | "priority" | "assignee" | "label" | "start-date" | "due-date" | "custom-field" | "assigned-to-me" | "unassigned";
             children?: components["schemas"]["IssueFilter"][];
             /** Format: uuid */
             id?: string;
@@ -2616,7 +2936,7 @@ export interface components {
         };
         IssueSort: {
             /** @enum {string} */
-            field: "id" | "title" | "updated-at" | "due-date" | "priority" | "custom-field";
+            field: "id" | "title" | "created-at" | "updated-at" | "due-date" | "priority" | "custom-field";
             /** @enum {string} */
             direction: "asc" | "desc";
             /** Format: uuid */
@@ -2643,6 +2963,16 @@ export interface components {
              */
             scopeId?: string;
             query: components["schemas"]["IssueQuery"];
+            display?: components["schemas"]["ViewDisplay"];
+        };
+        /** @description How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees or labels appears under each, and under "none" when it has none. */
+        ViewDisplay: {
+            /** @enum {string} */
+            layout: "board" | "list";
+            /** @enum {string} */
+            grouping: "none" | "status" | "assignee" | "priority" | "project" | "label";
+            /** @description List columns in order. Empty means the default set. */
+            columns: ("key" | "title" | "type" | "status" | "priority" | "assignees" | "labels" | "start-date" | "due-date" | "updated-at")[];
         };
         SavedView: {
             /** Format: uuid */
@@ -2656,6 +2986,7 @@ export interface components {
             /** Format: int64 */
             version: number;
             canEdit: boolean;
+            display: components["schemas"]["ViewDisplay"];
             /** @description Omitted when the caller cannot inspect every saved filter reference. */
             query?: components["schemas"]["IssueQuery"];
         };
@@ -2963,10 +3294,15 @@ export interface components {
         IssueCreate: {
             /** Format: uuid */
             parentId?: string;
+            /**
+             * Format: uuid
+             * @description Start from this project template. Values sent in the request replace the template's values. A title is required unless the template has one.
+             */
+            templateId?: string;
             customFields?: components["schemas"]["IssueFieldValues"];
             /** Format: uuid */
             projectId: string;
-            title: string;
+            title?: string;
             type?: components["schemas"]["IssueType"];
             priority?: components["schemas"]["Priority"];
             /** Format: date */
@@ -2985,6 +3321,247 @@ export interface components {
             projectId: string;
             assigneeIds?: components["schemas"]["IssueReferenceIDs"];
             labelIds?: components["schemas"]["IssueReferenceIDs"];
+        };
+        IssueTemplateInput: {
+            name: string;
+            type: components["schemas"]["IssueType"];
+            title?: string;
+            description?: components["schemas"]["RichTextDoc"];
+            priority?: components["schemas"]["Priority"];
+            assigneeIds?: components["schemas"]["IssueReferenceIDs"];
+            labelIds?: components["schemas"]["IssueReferenceIDs"];
+            customFields?: components["schemas"]["IssueFieldValues"];
+            /**
+             * Format: int32
+             * @description Start date is the creation date plus this many days.
+             */
+            startOffsetDays?: number;
+            /**
+             * Format: int32
+             * @description Due date is the creation date plus this many days.
+             */
+            dueOffsetDays?: number;
+        };
+        IssueTemplate: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string;
+            name: string;
+            type: components["schemas"]["IssueType"];
+            title: string;
+            description: components["schemas"]["RichTextDoc"];
+            priority: components["schemas"]["Priority"];
+            assigneeIds: string[];
+            labelIds: string[];
+            customFields: components["schemas"]["IssueFieldValues"];
+            /** Format: int32 */
+            startOffsetDays?: number;
+            /** Format: int32 */
+            dueOffsetDays?: number;
+            /** Format: int64 */
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        IssueTemplatePage: {
+            items: components["schemas"]["IssueTemplate"][];
+            nextCursor?: string;
+        };
+        /** @enum {string} */
+        Weekday: "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU";
+        /** @enum {string} */
+        RecurrenceState: "active" | "paused";
+        RecurrenceInput: {
+            /** Format: uuid */
+            templateId: string;
+            /** @enum {string} */
+            frequency: "daily" | "weekly" | "monthly";
+            /**
+             * Format: int32
+             * @default 1
+             */
+            interval: number;
+            /** @description Weekly rules only. Defaults to the start date's weekday. */
+            byDay?: components["schemas"]["Weekday"][];
+            /** @description Monthly rules only; -1 is the last day. Months without a requested day are skipped. Defaults to the start date's day. */
+            byMonthDay?: number[];
+            /** Format: date */
+            startDate: string;
+            /** @description Local time of day */
+            time: string;
+            /** @description IANA time zone */
+            timeZone: string;
+        };
+        Recurrence: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string;
+            /** Format: uuid */
+            templateId: string;
+            /** @enum {string} */
+            frequency: "daily" | "weekly" | "monthly";
+            /** Format: int32 */
+            interval: number;
+            byDay: components["schemas"]["Weekday"][];
+            byMonthDay: number[];
+            /** Format: date */
+            startDate: string;
+            time: string;
+            timeZone: string;
+            state: components["schemas"]["RecurrenceState"];
+            /** @enum {string} */
+            pauseReason?: "manual" | "owner_lost_access" | "template_invalid";
+            /** Format: uuid */
+            ownerId: string;
+            /**
+             * Format: date-time
+             * @description Absent while paused.
+             */
+            nextOccurrenceAt?: string;
+            /** Format: date */
+            lastOccurrenceDate?: string;
+            /**
+             * Format: int32
+             * @description Skipped occurrences that catch-up can still create.
+             */
+            skippedCount?: number;
+            /** Format: int64 */
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        RecurrencePage: {
+            items: components["schemas"]["Recurrence"][];
+            nextCursor?: string;
+        };
+        RecurrenceOccurrence: {
+            /** Format: date */
+            date: string;
+            /** Format: date-time */
+            occursAt: string;
+            /** @enum {string} */
+            state: "created" | "skipped";
+            /** Format: uuid */
+            issueId?: string;
+        };
+        RecurrenceOccurrencePage: {
+            items: components["schemas"]["RecurrenceOccurrence"][];
+            nextCursor?: string;
+        };
+        IssueBulkEdit: {
+            items: {
+                /** Format: uuid */
+                id: string;
+                /**
+                 * Format: int64
+                 * @description The version the caller saw; a changed issue fails with 412.
+                 */
+                version: number;
+            }[];
+            /** @default false */
+            atomic: boolean;
+            changes: components["schemas"]["IssueBulkChanges"];
+        };
+        /** @description At least one change. `status` is resolved per issue to the single available workflow transition into that status, as a board move does. `trash` cannot be combined with other changes. */
+        IssueBulkChanges: {
+            priority?: components["schemas"]["Priority"];
+            addLabelIds?: components["schemas"]["IssueReferenceIDs"];
+            removeLabelIds?: components["schemas"]["IssueReferenceIDs"];
+            addAssigneeIds?: components["schemas"]["IssueReferenceIDs"];
+            removeAssigneeIds?: components["schemas"]["IssueReferenceIDs"];
+            startDate?: components["schemas"]["NullableDateUpdate"];
+            dueDate?: components["schemas"]["NullableDateUpdate"];
+            status?: string;
+            acknowledgedWarnings?: "blocked"[];
+            /** @enum {boolean} */
+            trash?: true;
+        };
+        IssueBulkItemResult: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description `not_applied`: valid but rolled back because another item failed in atomic mode.
+             * @enum {string}
+             */
+            outcome: "updated" | "failed" | "not_applied";
+            issue?: components["schemas"]["Issue"];
+            problem?: components["schemas"]["Problem"];
+        };
+        IssueBulkResult: {
+            /** @description False when atomic mode rolled everything back. */
+            committed: boolean;
+            results: components["schemas"]["IssueBulkItemResult"][];
+        };
+        /** @enum {string} */
+        NotificationKind: "assigned" | "mentioned" | "commented" | "status_changed";
+        Notification: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["NotificationKind"];
+            /** Format: uuid */
+            issueId: string;
+            issueKey: string;
+            issueTitle: string;
+            /** Format: uuid */
+            commentId?: string;
+            /** Format: uuid */
+            actorId: string;
+            actorName: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            readAt?: string;
+        };
+        NotificationPage: {
+            items: components["schemas"]["Notification"][];
+            nextCursor?: string;
+            /** Format: int64 */
+            unreadCount: number;
+        };
+        NotificationPreference: {
+            kind: components["schemas"]["NotificationKind"];
+            inApp: boolean;
+            email: boolean;
+        };
+        NotificationPreferences: {
+            items: components["schemas"]["NotificationPreference"][];
+            /** @description False when the server has no SMTP configuration; email settings are kept but nothing is sent. */
+            emailAvailable: boolean;
+        };
+        PersonalDashboard: {
+            /**
+             * Format: date
+             * @description Today in the requested time zone.
+             */
+            today: string;
+            overdue: components["schemas"]["Issue"][];
+            dueToday: components["schemas"]["Issue"][];
+            /** @description Due in the next seven days. */
+            upcoming: components["schemas"]["Issue"][];
+            /** @description Due later or without a due date. */
+            later: components["schemas"]["Issue"][];
+            createdByMe: components["schemas"]["Issue"][];
+            /** Format: int64 */
+            unreadNotifications: number;
+        };
+        OrganizationImport: {
+            organization: components["schemas"]["Organization"];
+            rows: {
+                [key: string]: number;
+            };
+            /** @description Members matched to existing accounts by email. */
+            matchedMembers: number;
+            /** @description Disabled accounts created for members without one; invite or reset them to give access. */
+            createdAccounts: {
+                email: string;
+                displayName: string;
+            }[];
         };
         IssueLabelCreate: {
             /** Format: uuid */
@@ -3093,6 +3670,8 @@ export interface components {
         TeamID: string;
         TeamUserID: string;
         ProjectID: string;
+        RecurrenceID: string;
+        TemplateID: string;
         GrantID: string;
         IncludeArchived: boolean;
         IssueID: string;
@@ -4118,7 +4697,9 @@ export interface operations {
     };
     exportOrganization: {
         parameters: {
-            query?: never;
+            query?: {
+                format?: "ndjson" | "archive";
+            };
             header?: never;
             path: {
                 org: components["parameters"]["Org"];
@@ -4135,6 +4716,7 @@ export interface operations {
                 };
                 content: {
                     "application/x-ndjson": string;
+                    "application/zip": string;
                 };
             };
             default: components["responses"]["Problem"];
@@ -5210,6 +5792,36 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    bulkEditIssues: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueBulkEdit"];
+            };
+        };
+        responses: {
+            /** @description Per-issue results. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueBulkResult"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     getIssue: {
         parameters: {
             query?: never;
@@ -5500,6 +6112,629 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listIssueTemplates: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueTemplatePage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createIssueTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueTemplateInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueTemplate"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getIssueTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                template: components["parameters"]["TemplateID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueTemplate"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateIssueTemplate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                template: components["parameters"]["TemplateID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueTemplateInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueTemplate"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteIssueTemplate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                template: components["parameters"]["TemplateID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listRecurrences: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurrencePage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createRecurrence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecurrenceInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recurrence"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getRecurrence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                recurrence: components["parameters"]["RecurrenceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recurrence"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateRecurrence: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                recurrence: components["parameters"]["RecurrenceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecurrenceInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recurrence"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteRecurrence: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                recurrence: components["parameters"]["RecurrenceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    setRecurrenceState: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                recurrence: components["parameters"]["RecurrenceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    state: components["schemas"]["RecurrenceState"];
+                };
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recurrence"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    catchUpRecurrence: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                recurrence: components["parameters"]["RecurrenceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: int32 */
+                    limit: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recurrence"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listRecurrenceOccurrences: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                recurrence: components["parameters"]["RecurrenceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurrenceOccurrencePage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listNotifications: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                unread?: boolean;
+                kind?: components["schemas"]["NotificationKind"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    markAllNotificationsRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: int64 */
+                        updated: number;
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    markNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                notification: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    read: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Notification"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getNotificationPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPreferences"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    setNotificationPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    items: components["schemas"]["NotificationPreference"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPreferences"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getPersonalDashboard: {
+        parameters: {
+            query: {
+                timeZone: string;
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalDashboard"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    duplicateSavedView: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedView"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    importOrganization: {
+        parameters: {
+            query: {
+                slug: string;
+                name: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/zip": string;
+            };
+        };
+        responses: {
+            /** @description Organization created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationImport"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    exportIssueMarkdown: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Markdown document. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/markdown": string;
+                };
             };
             default: components["responses"]["Problem"];
         };

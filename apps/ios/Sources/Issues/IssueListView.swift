@@ -49,9 +49,14 @@ struct IssueListView: View {
     @State private var quickTitle = ""
     @State private var adding = false
     @State private var creating = false
+    @State private var selecting = false
+    @State private var chosen: Set<String> = [] // issue keys
+    @State private var bulkMessage: String?
+    @State private var bulkBusy = false
 
     var body: some View {
-        List(selection: $selection) {
+        // Select mode is the system's multiple selection; otherwise a row opens its issue.
+        List(selection: selecting ? $chosen : Binding(get: { Set(selection.map { [$0] } ?? []) }, set: { selection = $0.first })) {
             Section {
                 HStack {
                     TextField("Quick add to \(project.key)", text: $quickTitle)
@@ -62,6 +67,9 @@ struct IssueListView: View {
                         .disabled(adding || quickTitle.trimmingCharacters(in: .whitespaces).isEmpty)
                         .accessibilityIdentifier("quickAddButton")
                 }
+            }
+            if let bulkMessage {
+                Section { Text(bulkMessage).accessibilityIdentifier("bulkResult") }
             }
             if let error {
                 Section {
@@ -84,15 +92,66 @@ struct IssueListView: View {
                 Text("No issues yet. Add one above.").foregroundStyle(.secondary)
             }
         }
+        .environment(\.editMode, .constant(selecting ? .active : .inactive))
         .navigationTitle(project.name)
         .toolbar {
             Picker("Sort", selection: $order) { ForEach(IssueOrder.allCases) { Text($0.rawValue).tag($0) } }
+            Button(selecting ? "Done" : "Select") { selecting.toggle(); chosen = [] }.accessibilityIdentifier("selectIssues")
             Button("New issue", systemImage: "plus") { creating = true }.accessibilityIdentifier("newIssue")
+        }
+        // The system bottom bar insets the list, so the last rows stay reachable.
+        .toolbar {
+            if selecting && !chosen.isEmpty {
+                ToolbarItemGroup(placement: .bottomBar) { bulkBar }
+            }
         }
         .refreshable { await load(more: false) }
         .task(id: "\(store.revision)-\(order.rawValue)") { await load(more: false) }
         .sheet(isPresented: $creating) {
             IssueCreateView(store: store, project: project, parent: nil) { created in creating = false; selection = created.key }
+        }
+    }
+
+    @ViewBuilder private var bulkBar: some View {
+        Text("\(chosen.count) selected").font(.callout).accessibilityIdentifier("bulkCount")
+        Spacer()
+        Menu("Priority") {
+            ForEach(Priority.allCases, id: \.self) { p in
+                Button(p.label) { apply(.init(priority: p)) }.accessibilityIdentifier("bulkPriority-\(p.rawValue)")
+            }
+        }
+        .disabled(bulkBusy)
+        .accessibilityIdentifier("bulkPriority")
+        Menu("Status") {
+            ForEach(statuses, id: \.id) { s in Button(s.name) { apply(.init(status: s.id)) } }
+        }
+        .disabled(bulkBusy)
+        .accessibilityIdentifier("bulkStatus")
+        Button("Trash", systemImage: "trash", role: .destructive) { apply(.init(trash: true)) }
+            .disabled(bulkBusy)
+            .accessibilityIdentifier("bulkTrash")
+    }
+
+    /// Statuses of the project's active types, once each.
+    private var statuses: [(id: String, name: String)] {
+        var seen = Set<String>()
+        return store.cachedTypes(project.id).filter(\.active).flatMap { $0.statuses ?? [] }
+            .filter { seen.insert($0.id).inserted }.map { ($0.id, $0.name) }
+    }
+
+    private func apply(_ changes: Components.Schemas.IssueBulkChanges) {
+        let picked = items.filter { chosen.contains($0.key) }
+        bulkBusy = true
+        Task {
+            defer { bulkBusy = false }
+            do {
+                let result = try await store.api.bulk(picked, changes)
+                let failed = result.results.filter { $0.outcome == .failed }
+                bulkMessage = "Updated \(result.results.count - failed.count) of \(result.results.count)."
+                    + failed.map { r in "\n\(picked.first { $0.id == r.id }?.key ?? r.id): \(r.problem?.title ?? "Not updated")" }.joined()
+                chosen = Set(picked.filter { p in failed.contains { $0.id == p.id } }.map(\.key))
+                store.changed()
+            } catch { self.error = describe(error) }
         }
     }
 

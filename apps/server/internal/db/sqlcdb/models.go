@@ -76,6 +76,15 @@ type BoardRank struct {
 	ColumnID *uuid.UUID
 }
 
+type BulkEditReceipt struct {
+	OrgID         uuid.UUID
+	ActorID       uuid.UUID
+	RequestKey    string
+	RequestDigest []byte
+	Result        []byte
+	CreatedAt     time.Time
+}
+
 type CollaborationReceipt struct {
 	OrgID      uuid.UUID
 	ActorID    uuid.UUID
@@ -344,6 +353,26 @@ type IssueRelation struct {
 	RemovedAt   *time.Time
 }
 
+type IssueTemplate struct {
+	OrgID           uuid.UUID
+	ID              uuid.UUID
+	ProjectID       uuid.UUID
+	Name            string
+	TypeKey         string
+	Title           string
+	Description     []byte
+	Priority        string
+	AssigneeIds     []uuid.UUID
+	LabelIds        []uuid.UUID
+	CustomFields    []byte
+	StartOffsetDays *int32
+	DueOffsetDays   *int32
+	Version         int64
+	CreatedBy       uuid.UUID
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
 type IssueType struct {
 	Key  string
 	Name string
@@ -367,6 +396,31 @@ type NativeRefreshToken struct {
 	SessionID uuid.UUID
 	ExpiresAt time.Time
 	UsedAt    *time.Time
+}
+
+type Notification struct {
+	OrgID         uuid.UUID
+	ID            uuid.UUID
+	RecipientID   uuid.UUID
+	Kind          string
+	IssueID       uuid.UUID
+	CommentID     *uuid.UUID
+	ActorID       uuid.UUID
+	Cause         string
+	InApp         bool
+	EmailState    string
+	EmailAttempts int16
+	CreatedAt     time.Time
+	ReadAt        *time.Time
+}
+
+type NotificationPreference struct {
+	OrgID     uuid.UUID
+	UserID    uuid.UUID
+	Kind      string
+	InApp     bool
+	Email     bool
+	UpdatedAt time.Time
 }
 
 type OidcIdentity struct {
@@ -508,6 +562,39 @@ type RecoveryCode struct {
 	UsedAt   *time.Time
 }
 
+type RecurrenceOccurrence struct {
+	OrgID          uuid.UUID
+	RuleID         uuid.UUID
+	OccurrenceDate pgtype.Date
+	OccursAt       time.Time
+	State          string
+	IssueID        *uuid.UUID
+	RecordedAt     time.Time
+}
+
+type RecurrenceRule struct {
+	OrgID         uuid.UUID
+	ID            uuid.UUID
+	ProjectID     uuid.UUID
+	TemplateID    uuid.UUID
+	OwnerID       uuid.UUID
+	Frequency     string
+	IntervalCount int32
+	ByDay         []int16
+	ByMonthDay    []int16
+	StartDate     pgtype.Date
+	LocalTime     pgtype.Time
+	TimeZone      string
+	State         string
+	PauseReason   *string
+	NextDate      pgtype.Date
+	NextAt        *time.Time
+	LastDate      pgtype.Date
+	Version       int64
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
 type SavedView struct {
 	OrgID        uuid.UUID
 	ID           uuid.UUID
@@ -520,6 +607,7 @@ type SavedView struct {
 	Query        []byte
 	DeletedAt    *time.Time
 	BoardVersion int64
+	Display      []byte
 }
 
 type Session struct {

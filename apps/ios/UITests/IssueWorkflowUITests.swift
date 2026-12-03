@@ -211,6 +211,16 @@ struct Server {
         XCTAssertEqual(login.1, 200)
     }
 
+    /// A second person: redeems an organization invitation and keeps that session.
+    init(_ address: String, signUp: (org: String, token: String)) async throws {
+        self.address = address
+        base = try XCTUnwrap(URL(string: address)).appending(path: "api/v1")
+        let (_, status) = try await send("POST", "orgs/\(signUp.org)/invites/redeem", [
+            "token": signUp.token, "displayName": "Second person", "password": "second fixture password only",
+        ])
+        XCTAssertEqual(status, 201)
+    }
+
     func close() { session.invalidateAndCancel() }
 
     func authorizationCode() async throws -> (String, String) {

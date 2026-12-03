@@ -2,12 +2,13 @@ name: ci
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, develop, "release/**"]
   workflow_dispatch:
 permissions:
   contents: read
 
 jobs:
+
   backend-web:
     runs-on: ubuntu-24.04
     steps:

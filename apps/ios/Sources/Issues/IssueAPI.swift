@@ -46,6 +46,27 @@ struct IssueAPI: Sendable {
         }
     }
 
+    /// The project's issue templates (first page of 100; projects keep few templates).
+    func templates(_ project: String) async throws -> [Components.Schemas.IssueTemplate] {
+        switch try await session.run({
+            try await $0.listIssueTemplates(path: .init(org: org, project: project), query: .init(limit: 100))
+        }) {
+        case .ok(let r): return try r.body.json.items
+        case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
+        }
+    }
+
+    /// Applies one change to several issues; each reports its own result.
+    func bulk(_ issues: [Issue], _ changes: Components.Schemas.IssueBulkChanges) async throws -> Components.Schemas.IssueBulkResult {
+        let body = Components.Schemas.IssueBulkEdit(items: issues.map { .init(id: $0.id, version: $0.version) }, atomic: false, changes: changes)
+        switch try await session.run({
+            try await $0.bulkEditIssues(path: .init(org: org), headers: .init(idempotencyKey: Self.key()), body: .json(body))
+        }) {
+        case .ok(let r): return try r.body.json
+        case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
+        }
+    }
+
     struct IssuePage: Sendable { let items: [Issue]; let total: Int64; let next: String? }
 
     func issues(project: String, sort: Components.Schemas.IssueSort?, cursor: String?) async throws -> IssuePage {

@@ -31,6 +31,7 @@ import (
 	"schoty/internal/git/github"
 	"schoty/internal/httpserver"
 	"schoty/internal/identity"
+	"schoty/internal/mail"
 	"schoty/internal/outbox"
 	"schoty/internal/realtime"
 	"schoty/internal/tenancy"
@@ -157,8 +158,22 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	if len(cfg.MasterKey) == 32 {
 		gitConfig = &tenancy.GitConfig{MasterKey: cfg.MasterKey, HTTP: github.HTTPClient(cfg.GitPrivateHosts)}
 	}
+	var mailer tenancy.Mailer
+	if cfg.SMTP.Enabled() {
+		sender, err := mail.New(cfg.SMTP.URL, cfg.SMTP.Password, cfg.SMTP.From)
+		if err != nil {
+			return err
+		}
+		mailer = sender
+	}
 	queue, err := outbox.NewNotifyingQueue(pool, log, hub.Notify, func(rc *river.Config) {
 		storage.Register(pool, rc)
+		jobs := tenancy.NewWithAttachments(pool, storage)
+		if mailer != nil {
+			jobs.EnableEmail(mailer, cfg.BaseURL)
+			jobs.RegisterNotificationEmail(rc)
+		}
+		jobs.RegisterRecurrences(rc)
 		if gitConfig != nil {
 			poller := tenancy.NewWithAttachments(pool, storage)
 			poller.EnableGit(*gitConfig)
@@ -188,7 +203,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 			Identity: identity.New(pool, identity.WithMasterKey(cfg.MasterKey), identity.WithWebAuthn(cfg.BaseURL),
 				identity.WithOIDC(identity.OIDCConfig{Issuer: cfg.OIDC.Issuer, ClientID: cfg.OIDC.ClientID, ClientSecret: cfg.OIDC.ClientSecret,
 					RedirectURL: cfg.BaseURL.String() + "/api/v1/auth/oidc/callback"})),
-			OIDCName: cfg.OIDC.DisplayName, Hub: hub, Sec: httpserver.Security{BaseURL: cfg.BaseURL, TrustedProxies: cfg.TrustedProxies}}),
+			OIDCName: cfg.OIDC.DisplayName, Hub: hub, Mail: mailer, ImportMaxBytes: cfg.ImportMaxBytes, Sec: httpserver.Security{BaseURL: cfg.BaseURL, TrustedProxies: cfg.TrustedProxies}}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		IdleTimeout:       120 * time.Second,

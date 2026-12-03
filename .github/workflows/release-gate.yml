@@ -1,0 +1,28 @@
+# Pull requests into main: only release/* branches whose commits are all in develop.
+# pull_request_target runs this file and the gate script as they are on main, so a pull
+# request cannot change its own check. It never runs code from the pull request: the head
+# is only fetched as git objects and compared.
+name: release-gate
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+permissions:
+  contents: read
+
+jobs:
+  release-gate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      # Read-only token (permissions above); nothing from the pull request is executed.
+      - run: git fetch --no-tags origin "+refs/heads/develop:refs/gate/develop" "+refs/pull/$PR/head:refs/gate/head"
+        env:
+          PR: ${{ github.event.pull_request.number }}
+      - run: sh .github/release-gate.sh "$HEAD_REF" "$HEAD_REPO" "$BASE_REPO" "$HEAD_SHA" refs/gate/develop
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}

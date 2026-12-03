@@ -1,10 +1,15 @@
 package tenancy
 
 import (
+	"archive/zip"
 	"bufio"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"schoty/internal/db"
@@ -18,7 +23,7 @@ import (
 // incompatible change to the line shapes or table contents.
 const (
 	ExportFormat  = "schoty-org-export"
-	ExportVersion = 1
+	ExportVersion = 2 // 2: templates, recurrence, people (ADR 0038)
 )
 
 // exportTables are exported in this order (parents before children). Anything not
@@ -33,13 +38,14 @@ var exportTables = []struct{ name, where string }{
 	{"project_grants", "org_id = $1"},
 	{"issue_types", "true"},
 	{"org_issue_types", "org_id = $1"},
+	// Workflows before the project type configurations that bind them.
+	{"workflows", "org_id = $1"},
+	{"workflow_versions", "org_id = $1"},
 	{"project_type_configs", "org_id = $1"},
 	{"labels", "org_id = $1"},
 	{"custom_field_defs", "org_id = $1"},
 	{"custom_field_options", "org_id = $1"},
 	{"field_bindings", "org_id = $1"},
-	{"workflows", "org_id = $1"},
-	{"workflow_versions", "org_id = $1"},
 	{"issues", "org_id = $1"},
 	{"issue_aliases", "org_id = $1"},
 	{"issue_assignees", "org_id = $1"},
@@ -51,6 +57,9 @@ var exportTables = []struct{ name, where string }{
 	{"issue_comments", "org_id = $1"},
 	{"comment_revisions", "org_id = $1"},
 	{"issue_activity", "org_id = $1"},
+	{"issue_templates", "org_id = $1"},
+	{"recurrence_rules", "org_id = $1"},
+	{"recurrence_occurrences", "org_id = $1"},
 	{"issue_attachments", "org_id = $1 AND state = 'ready'"},
 	{"saved_views", "org_id = $1 AND scope <> 'personal'"},
 	{"board_columns", "org_id = $1 AND view_id IN (SELECT id FROM saved_views WHERE org_id = $1 AND scope <> 'personal')"},
@@ -66,8 +75,10 @@ var ExportExcluded = []struct {
 	Name   string `json:"name"`
 	Reason string `json:"reason"`
 }{
-	{"users", "Only id, display name, email, and status of organization members are exported (table members); never credentials, sessions, or second factors."},
-	{"attachment contents", "issue_attachments is a manifest (name, size, SHA-256, media type). Download each file through the attachment API."},
+	{"users", "Only id, display name, email, and status of organization members are exported (table members), plus id and display name of former members whose work the export references (table people); never credentials, sessions, or second factors."},
+	{"notifications, notification_preferences", "Personal inbox state."},
+	{"bulk_edit_receipts", "Request idempotency records."},
+	{"attachment contents", "issue_attachments is a manifest (name, size, SHA-256, media type). The archive format (format=archive) includes the files."},
 	{"saved_views (personal)", "Personal views are private to their owners."},
 	{"org_invites", "Open invitations carry secret token hashes."},
 	{"git_connections, git_deliveries", "Connections hold sealed credentials and webhook secrets; deliveries are replay protection. Repositories, mappings, and links are exported."},
@@ -98,58 +109,158 @@ func (s *Service) BeginExport(ctx context.Context, actor, org uuid.UUID, meta Au
 		return nil, err
 	}
 	return func(ctx context.Context, out io.Writer) error {
-		tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+		return s.writeExport(ctx, actor, org, appVersion, out, nil)
+	}, nil
+}
+
+// exportFile is an attachment the archive must carry.
+type exportFile struct {
+	ID       uuid.UUID `json:"id"`
+	ByteSize int64     `json:"byte_size"`
+	Sha256   string    `json:"sha256"`
+}
+
+// BeginArchiveExport is BeginExport as a ZIP with the attachment files (ADR 0038).
+func (s *Service) BeginArchiveExport(ctx context.Context, actor, org uuid.UUID, meta AuditMeta, appVersion string) (func(context.Context, io.Writer) error, error) {
+	if s.attachments == nil {
+		return nil, ErrStorageUnavailable
+	}
+	if _, err := s.BeginExport(ctx, actor, org, meta, appVersion); err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, out io.Writer) error {
+		z := zip.NewWriter(out)
+		entry, err := z.CreateHeader(&zip.FileHeader{Name: "export.ndjson", Method: zip.Deflate, Modified: time.Now().UTC()})
 		if err != nil {
 			return err
 		}
-		defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-		if err := db.ScopeOrg(ctx, tx, org); err != nil {
+		var files []exportFile
+		if err := s.writeExport(ctx, actor, org, appVersion, entry, func(f exportFile) { files = append(files, f) }); err != nil {
 			return err
 		}
-		if _, err := managedOrganization(ctx, s.tenantTx(tx), actor, org); err != nil {
-			return err
-		}
-		w := bufio.NewWriterSize(out, 64<<10)
-		enc := json.NewEncoder(w)
-		if err := enc.Encode(map[string]any{"kind": "header", "format": ExportFormat, "version": ExportVersion,
-			"exportedAt": time.Now().UTC(), "appVersion": appVersion, "schemaVersion": db.LatestVersion(), "organizationId": org,
-			"excluded": ExportExcluded}); err != nil {
-			return err
-		}
-		counts := map[string]int{}
-		emit := func(table, query string) error {
-			rows, err := tx.Query(ctx, query, org)
+		for _, f := range files {
+			src, err := s.attachments.Read(org, f.ID, f.ByteSize)
+			if err != nil {
+				return fmt.Errorf("attachment %s: %w", f.ID, err)
+			}
+			w, err := z.CreateHeader(&zip.FileHeader{Name: "attachments/" + f.ID.String(), Method: zip.Store, Modified: time.Now().UTC()})
+			if err == nil {
+				hash := sha256.New()
+				_, err = io.Copy(io.MultiWriter(w, hash), io.LimitReader(src, f.ByteSize))
+				if err == nil && hex.EncodeToString(hash.Sum(nil)) != f.Sha256 {
+					err = fmt.Errorf("attachment %s does not match its checksum", f.ID)
+				}
+			}
+			src.Close()
 			if err != nil {
 				return err
 			}
-			defer rows.Close()
-			for rows.Next() {
-				var row json.RawMessage
-				if err := rows.Scan(&row); err != nil {
-					return err
-				}
-				if err := enc.Encode(map[string]any{"kind": "row", "table": table, "row": row}); err != nil {
-					return err
-				}
-				counts[table]++
-			}
-			return rows.Err()
 		}
-		if err := emit("members", `SELECT jsonb_build_object('id', u.id, 'displayName', u.display_name, 'email', u.email, 'status', u.status)
-			FROM org_memberships m JOIN users u ON u.id = m.user_id WHERE m.org_id = $1 ORDER BY u.id`); err != nil {
+		return z.Close()
+	}, nil
+}
+
+// writeExport streams NDJSON from one repeatable-read snapshot after re-checking access.
+// file, when set, receives every exported ready attachment.
+func (s *Service) writeExport(ctx context.Context, actor, org uuid.UUID, appVersion string, out io.Writer, file func(exportFile)) error {
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if err := db.ScopeOrg(ctx, tx, org); err != nil {
+		return err
+	}
+	if _, err := managedOrganization(ctx, s.tenantTx(tx), actor, org); err != nil {
+		return err
+	}
+	w := bufio.NewWriterSize(out, 64<<10)
+	enc := json.NewEncoder(w)
+	if err := enc.Encode(map[string]any{"kind": "header", "format": ExportFormat, "version": ExportVersion,
+		"exportedAt": time.Now().UTC(), "appVersion": appVersion, "schemaVersion": db.LatestVersion(), "organizationId": org,
+		"excluded": ExportExcluded}); err != nil {
+		return err
+	}
+	counts := map[string]int{}
+	emit := func(table, query string) error {
+		rows, err := tx.Query(ctx, query, org)
+		if err != nil {
 			return err
 		}
-		for _, t := range exportTables {
-			name := pgx.Identifier{t.name}.Sanitize()
-			if err := emit(t.name, `SELECT to_jsonb(t) FROM `+name+` t WHERE `+t.where+` AND $1::uuid IS NOT NULL`); err != nil {
+		defer rows.Close()
+		for rows.Next() {
+			var row json.RawMessage
+			if err := rows.Scan(&row); err != nil {
 				return err
 			}
+			if table == "issue_attachments" && file != nil {
+				var f exportFile
+				if err := json.Unmarshal(row, &f); err != nil {
+					return err
+				}
+				file(f)
+			}
+			if err := enc.Encode(map[string]any{"kind": "row", "table": table, "row": row}); err != nil {
+				return err
+			}
+			counts[table]++
 		}
-		if err := enc.Encode(map[string]any{"kind": "footer", "rows": counts}); err != nil {
+		return rows.Err()
+	}
+	if err := emit("members", `SELECT jsonb_build_object('id', u.id, 'displayName', u.display_name, 'email', u.email, 'status', u.status)
+		FROM org_memberships m JOIN users u ON u.id = m.user_id WHERE m.org_id = $1 ORDER BY u.id`); err != nil {
+		return err
+	}
+	people, err := peopleQuery(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if err := emit("people", people); err != nil {
+		return err
+	}
+	for _, t := range exportTables {
+		name := pgx.Identifier{t.name}.Sanitize()
+		if err := emit(t.name, `SELECT to_jsonb(t) FROM `+name+` t WHERE `+t.where+` AND $1::uuid IS NOT NULL`); err != nil {
 			return err
 		}
-		return w.Flush()
-	}, nil
+	}
+	if err := enc.Encode(map[string]any{"kind": "footer", "rows": counts}); err != nil {
+		return err
+	}
+	return w.Flush()
+}
+
+// peopleQuery selects users that exported rows reference through a foreign key to
+// users but who are no longer members, found from the catalog so new tables count too.
+func peopleQuery(ctx context.Context, tx pgx.Tx) (string, error) {
+	rows, err := tx.Query(ctx, `SELECT c.conrelid::regclass::text, a.attname FROM pg_constraint c
+		JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
+		WHERE c.contype = 'f' AND c.confrelid = 'users'::regclass AND cardinality(c.conkey) = 1 ORDER BY 1, 2`)
+	if err != nil {
+		return "", err
+	}
+	type ref struct{ table, column string }
+	refs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (ref, error) {
+		var x ref
+		return x, r.Scan(&x.table, &x.column)
+	})
+	if err != nil {
+		return "", err
+	}
+	var parts []string
+	for _, r := range refs {
+		for _, t := range exportTables {
+			if t.name == r.table && t.where != "true" {
+				parts = append(parts, `SELECT `+pgx.Identifier{r.column}.Sanitize()+` AS id FROM `+pgx.Identifier{t.name}.Sanitize()+
+					` t WHERE `+t.where)
+			}
+		}
+	}
+	if len(parts) == 0 {
+		return `SELECT NULL::jsonb WHERE false AND $1::uuid IS NOT NULL`, nil
+	}
+	return `SELECT jsonb_build_object('id', u.id, 'displayName', u.display_name) FROM users u WHERE u.id IN (` +
+		strings.Join(parts, " UNION ") + `) AND u.id NOT IN (SELECT user_id FROM org_memberships WHERE org_id = $1) ORDER BY u.id`, nil
 }
 
 // Usage is attachment storage counted against the organization quota.
