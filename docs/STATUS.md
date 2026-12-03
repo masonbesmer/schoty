@@ -1,5 +1,7 @@
 # Implementation status
 
+G5 (MVP release) passed on 2026-12-03; see `docs/evidence/g5/release-report.md`. Tagging `v0.1.0` awaits operator authorization. Next: detailed v0.2 tasks and acceptance (docs/10-implementation.md, "Later releases").
+
 Phase 4 is complete: G4 (native iOS) passed on the physical iPhone Duo (see "G4 device session"). iOS 26 itself and iPhone Mirroring/resizing remain unverified. P3-5 completes Phase 3. G3 (web MVP) passed locally. G1 passed on the product checkpoint, including physical Duo sign-in over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub integration evidence. See `docs/HANDOFF.md` for Phase 4.
 
 | Gate | State | Evidence |
@@ -9,7 +11,7 @@ Phase 4 is complete: G4 (native iOS) passed on the physical iPhone Duo (see "G4 
 | G2 issue domain | Passed locally | PostgreSQL integration covers the issue lifecycle, typed fields, hierarchy, workflows, collaboration, and authorized search, listing, and saved views across private projects. |
 | G3 web | Passed locally | Browser journeys on a real database cover create, move, edit, search, and restore; administration with a custom workflow configured without SQL reaching the board; two browsers converging in real time with revocation; and zero axe WCAG 2.2 AA violations on core screens in both themes. Open: manual screen-reader pass and visual regression baselines (ADR 0024). |
 | G4 native iOS | Passed | Mac build and simulator tests pass (iPhone Duo iOS 27.2: 36 passed, 0 failed). On the physical Duo (iOS 27.3) the operator created, edited, described, commented on, moved on a board, and searched an issue; the server records confirm each change. Fold tour, outer-display landscape, large Dynamic Type, and VoiceOver board moves passed on hardware. Open, not G4 blockers: an iOS 26 runtime run (iOS 27.0 stood in, M14) and iPhone Mirroring/resizing (M15). See "G4 device session". |
-| G5 MVP | Not passed (review 2026-12-02) | `make verify` passes; 12 of 20 release checks pass, 8 partial with named blockers. See "G5 review". |
+| G5 MVP | Passed (2026-12-03) | All 20 release checks pass; M15, M17, M18 under operator waivers. `make verify` and `make scan` exit 0 on 0879197; multi-arch images built. Release report: `docs/evidence/g5/release-report.md`. Tag `v0.1.0` awaits operator authorization. |
 
 For every task add: ID, date, agent, commit, commands + exit codes, tests, ADR changes, blockers, next task. Keep secrets and identifying device information out of this file.
 
@@ -497,7 +499,7 @@ Commands: `ATLAS_AUTH_PORT=18082 make test-ios-product` exited 0 after all three
 
 Gate G5: G1–G4 and all Phase 5 acceptance pass, negative security suite and independent review complete, `make verify` succeeds, clean-clone install documented, actual Duo evidence, no secret leakage. Missing signing, GitHub credentials, or ARM64 hardware are blockers, not passes.
 
-**Verdict: not passed.** Everything that can run on this Mac passes; what remains needs hardware, an external endpoint, an operator's hands, or an independent reviewer.
+**Verdict at review time: not passed.** Superseded 2026-12-03: every blocker below was closed or waived; see the release report (`docs/evidence/g5/release-report.md`).
 
 New evidence in this review:
 - **OIDC (M02, G0 item 2).** `make test-oidc` (`deploy/oidc-test.sh`, `deploy/oidc/`) → exit 0, twice. A disposable Authentik 2026.8.5 (digest-pinned; newer patches were under two weeks old) behind a pinned nginx 1.29.3 with a throwaway CA for `authentik.localhost`; Atlas trusts only that CA (`SSL_CERT_FILE`), Chromium accepts only that key (SPKI pin). Browser: SSO before linking is refused with `sso_not_linked` and no account is created; the owner links from Account after re-entering the password; after sign-out, "Continue with Authentik" signs in; a new browser signs in through Authentik's username and password steps. Server records: one `oidc_identities` row, `auth.oidc_linked` once, `auth.oidc_not_linked` audited, one user. Fixed: the account page now confirms a link (`?sso=linked`). Authentik 2026.8 needs `grant_types: [authorization_code]` on the provider (documented in INSTALL).
@@ -605,3 +607,9 @@ Next, in order of what unblocks most: (1) operator checks why Actions does not r
 - `make test-github-app-live` (new; `TestGitHubLive` with `ATLAS_LIVE_GITHUB_APP_DIR`) → PASS with the production network policy against api.github.com: unknown installation rejected (422), out-of-scope repo 404, polling linked PR #1 to START-1, refresh read CI `success`, explicit commit link `bb83bc3` with CI `success`. `make test-github-live` (PAT) still passes.
 - Bug found and fixed: an App connection whose installation id the App does not have returned 404 `git_remote_not_found` instead of 422 `git_credential_rejected` (GitHub answers 404 on the token mint). `AppInstallation.Token` now reports a 404 mint as a rejected credential; unit test added.
 
+### G5 release report (2026-12-03, Claude Code)
+
+- Commit under test: `0879197`. `make verify` → exit 0 (integration 136 passed, 0 skipped; browser 16 passed; iOS suite passed; build). `make scan` → exit 0.
+- `docker buildx build --platform linux/amd64,linux/arm64 … --output type=oci` → exit 0; index `sha256:4810ce06…`, digests in the report. Not pushed.
+- G5 marked passed. Report: `docs/evidence/g5/release-report.md`. No ADR changes. Blockers: none; `v0.1.0` tag needs operator authorization.
+- Next: v0.2 detailed tasks and acceptance.
