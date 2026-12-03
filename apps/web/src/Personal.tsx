@@ -11,8 +11,8 @@ type Notification = components["schemas"]["Notification"];
 type Kind = components["schemas"]["NotificationKind"];
 type Page = components["schemas"]["NotificationPage"];
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const kindLabel: Record<Kind, string> = { assigned: "Assigned", mentioned: "Mentioned", commented: "Comments", status_changed: "Status changes" };
-const verb: Record<Kind, string> = { assigned: "assigned you to", mentioned: "mentioned you on", commented: "commented on", status_changed: "changed the status of" };
+const kindLabel: Record<Kind, string> = { assigned: "Assigned", mentioned: "Mentioned", commented: "Comments", status_changed: "Status changes", automation: "Automations" };
+const verb: Record<Kind, string> = { assigned: "assigned you to", mentioned: "mentioned you on", commented: "commented on", status_changed: "changed the status of", automation: "sent an automated notice about" };
 
 export function useUnread() {
   const { org } = useScope();
@@ -130,6 +130,7 @@ export function Inbox() {
     <ul className="records inbox" aria-label="Notifications">{items.map((n) => <li key={n.id} className={n.readAt ? "read" : "unread"}>
       <p><a href={`/?org=${org}&page=inbox&issue=${n.issueKey}`} onClick={(event) => { event.preventDefault(); open(n); }}>
         <strong>{n.actorName}</strong> {verb[n.kind]} <code>{n.issueKey}</code> {n.issueTitle}</a></p>
+        {n.message && <p className="muted">{n.message}</p>}
       <p className="muted"><time dateTime={n.createdAt}>{new Date(n.createdAt).toLocaleString()}</time>{" · "}
         <button className="link" disabled={action.busy} onClick={() => void mark(n, !n.readAt)}>{n.readAt ? "Mark unread" : "Mark read"}</button></p>
     </li>)}</ul>

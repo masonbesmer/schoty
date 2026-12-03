@@ -211,3 +211,16 @@ kbd { font: .75rem ui-monospace, SFMono-Regular, Consolas, monospace; border: 1p
 .inbox li.read a { color: var(--muted); }
 button.link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; }
 .view-group h3 { margin-block: 1.2rem .4rem; }
+
+.release-notes { white-space: pre-wrap; max-height: 50vh; overflow: auto; padding: var(--space-2, .5rem); border: 1px solid var(--border, #ccc); border-radius: 6px; }
+details.checks ul { list-style: none; padding-left: 0; margin: .25rem 0; }
+
+.automation-editor { display: grid; gap: .75rem; margin-top: 1rem; }
+.automation-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr); gap: .75rem; }
+@media (max-width: 900px) { .automation-layout { grid-template-columns: 1fr; } }
+.automation-canvas { height: 28rem; border: 1px solid var(--border, #ccc); border-radius: 6px; }
+.automation-panel { display: grid; gap: .5rem; align-content: start; }
+.automation-test { align-items: end; }
+.flow-node { background: var(--surface, #fff); color: var(--text, #111); border: 1px solid var(--border, #999); border-radius: 6px; padding: .4rem .6rem; display: grid; min-width: 9rem; font-size: .85rem; }
+.flow-node-problem { border-color: var(--danger, #b91c1c); }
+.flow-branches { display: flex; justify-content: space-between; font-size: .7rem; color: var(--muted, #666); }

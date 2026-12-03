@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -113,13 +114,25 @@ func TestNormalizePushOnlyLinksCommitsWithKeys(t *testing.T) {
 	}
 }
 
-func TestNormalizeCheckSuite(t *testing.T) {
+func TestNormalizeChecks(t *testing.T) {
 	links, err := Normalize(Delivery{Event: "check_suite", Body: fixture(t, "check_suite.completed.json")})
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || len(links) != 0 {
+		t.Fatalf("check suites carry no individual check: %+v %v", links, err)
 	}
-	if len(links) != 1 || links[0].CIStatus != "failure" || !reflect.DeepEqual(links[0].PRNumbers, []int64{42}) {
-		t.Fatalf("got %+v", links)
+	run := `{"repository":{"id":7},"check_run":{"name":"test","head_sha":"` + strings.Repeat("a", 40) + `","status":"completed",
+		"conclusion":"failure","html_url":"https://github.com/o/r/runs/1","completed_at":"2026-12-03T10:00:00Z"}}`
+	links, err = Normalize(Delivery{Event: "check_run", Body: []byte(run)})
+	if err != nil || len(links) != 1 || links[0].Kind != "check" || len(links[0].Checks) != 1 || links[0].Checks[0].Status != "failure" ||
+		links[0].Checks[0].Name != "test" || links[0].UpdatedAt.IsZero() {
+		t.Fatalf("check run: %+v %v", links, err)
+	}
+	status := `{"repository":{"id":7},"sha":"` + strings.Repeat("b", 40) + `","context":"ci/lint","state":"pending","target_url":null,"updated_at":"2026-12-03T10:00:00Z"}`
+	links, err = Normalize(Delivery{Event: "status", Body: []byte(status)})
+	if err != nil || len(links) != 1 || links[0].Checks[0].Name != "ci/lint" || links[0].Checks[0].Status != "pending" {
+		t.Fatalf("status: %+v %v", links, err)
+	}
+	if _, err := Normalize(Delivery{Event: "status", Body: []byte(`{"repository":{"id":7},"sha":"x","state":"success","updated_at":"2026-12-03T10:00:00Z"}`)}); !errors.Is(err, ErrMalformed) {
+		t.Fatal("a status without context is malformed")
 	}
 }
 

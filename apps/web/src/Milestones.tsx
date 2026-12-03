@@ -1,0 +1,165 @@
+import type { components } from "@schoty/sdk";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { Dialog } from "./Dialog.tsx";
+import { api, check, data, versionTag } from "./api.ts";
+import { Alert, val } from "./forms.tsx";
+import { useKey, useRefresh, useScope, type Project } from "./issues.ts";
+import { useAdminAction } from "./admin/common.tsx";
+
+type Milestone = components["schemas"]["Milestone"];
+
+/** Milestones of a readable project (V3-4). */
+export function useMilestones(project: string) {
+  const { org } = useScope();
+  const key = useKey();
+  return useQuery({
+    queryKey: key("milestones", project),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/projects/{project}/milestones", { params: { path: { org, project } }, signal })).items,
+  });
+}
+
+function MilestoneForm({ project, milestone, onClose }: { project: Project; milestone?: Milestone | undefined; onClose: () => void }) {
+  const { org } = useScope();
+  const refresh = useRefresh();
+  const action = useAdminAction();
+  return <Dialog title={milestone ? `Edit ${milestone.name}` : "New milestone"} onClose={onClose}>
+    {action.dialog}
+    <form onSubmit={(event) => {
+      event.preventDefault();
+      const f = new FormData(event.currentTarget);
+      const body = {
+        name: val(f, "name").trim(), description: val(f, "description").trim(),
+        ...(val(f, "startDate") && { startDate: val(f, "startDate") }), ...(val(f, "targetDate") && { targetDate: val(f, "targetDate") }),
+        ...(milestone && { state: milestone.state }),
+      };
+      action.run(async () => {
+        const path = { org, project: project.id };
+        if (milestone) {
+          data(await api.PUT("/orgs/{org}/projects/{project}/milestones/{milestone}", {
+            params: { path: { ...path, milestone: milestone.id }, header: { "If-Match": versionTag(milestone.version) } }, body }));
+        } else {
+          data(await api.POST("/orgs/{org}/projects/{project}/milestones", { params: { path }, body }));
+        }
+        await refresh();
+        onClose();
+      });
+    }}>
+      <fieldset disabled={action.busy}>
+        <label className="field"><span>Milestone name</span><input name="name" required maxLength={100} defaultValue={milestone?.name} data-autofocus /></label>
+        <div className="row">
+          <label className="field"><span>Start date</span><input name="startDate" type="date" defaultValue={milestone?.startDate} /></label>
+          <label className="field"><span>Target date</span><input name="targetDate" type="date" defaultValue={milestone?.targetDate} /></label>
+        </div>
+        <label className="field"><span>Description</span><textarea name="description" rows={3} maxLength={5000} defaultValue={milestone?.description} /></label>
+        <Alert>{action.error}</Alert>
+        <button type="submit">{milestone ? "Save milestone" : "Create milestone"}</button>
+      </fieldset>
+    </form>
+  </Dialog>;
+}
+
+function ReleaseForm({ project, milestone, onClose }: { project: Project; milestone: Milestone; onClose: () => void }) {
+  const { org } = useScope();
+  const refresh = useRefresh();
+  const action = useAdminAction();
+  const open = milestone.progress.total - milestone.progress.done - milestone.progress.canceled;
+  return <Dialog title={`Release ${milestone.name}`} onClose={onClose}>
+    {action.dialog}
+    <form onSubmit={(event) => {
+      event.preventDefault();
+      const name = val(new FormData(event.currentTarget), "releaseName").trim();
+      action.run(async () => {
+        data(await api.POST("/orgs/{org}/projects/{project}/milestones/{milestone}/release", {
+          params: { path: { org, project: project.id, milestone: milestone.id }, header: { "If-Match": versionTag(milestone.version) } },
+          body: name ? { releaseName: name } : {} }));
+        await refresh();
+        onClose();
+      });
+    }}>
+      <fieldset disabled={action.busy}>
+        {open > 0 && <p className="notice">{open === 1 ? "1 issue is" : `${String(open)} issues are`} not done. They stay in the milestone and are listed as not included.</p>}
+        <label className="field"><span>Release name (optional, for example a version)</span><input name="releaseName" maxLength={100} data-autofocus /></label>
+        <Alert>{action.error}</Alert>
+        <button type="submit">Release</button>
+      </fieldset>
+    </form>
+  </Dialog>;
+}
+
+function Notes({ project, milestone, onClose }: { project: Project; milestone: Milestone; onClose: () => void }) {
+  const { org } = useScope();
+  const key = useKey();
+  const notes = useQuery({
+    queryKey: key("milestones", project.id, milestone.id, "notes", milestone.version),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/projects/{project}/milestones/{milestone}/release-notes", {
+      params: { path: { org, project: project.id, milestone: milestone.id } }, signal })).markdown,
+  });
+  return <Dialog title={`Release notes: ${milestone.name}`} onClose={onClose}>
+    {notes.data === undefined ? <p role="status">Loading…</p> : <>
+      <pre className="release-notes" tabIndex={0} aria-label="Release notes in Markdown">{notes.data}</pre>
+      <button onClick={() => {
+        const url = URL.createObjectURL(new Blob([notes.data], { type: "text/markdown" }));
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${milestone.releaseName ?? milestone.name}.md`;
+        a.click();
+        URL.revokeObjectURL(url);
+      }}>Download Markdown</button>
+    </>}
+  </Dialog>;
+}
+
+/** Project settings: milestones with progress, release, and release notes. */
+export function Milestones({ project }: { project: Project }) {
+  const { org } = useScope();
+  const refresh = useRefresh();
+  const action = useAdminAction();
+  const milestones = useMilestones(project.id);
+  const [editing, setEditing] = useState<Milestone | "new">();
+  const [releasing, setReleasing] = useState<Milestone>();
+  const [notes, setNotes] = useState<Milestone>();
+  const manage = project.capabilities.administer;
+  return <section className="panel" aria-labelledby="milestones-title">
+    {action.dialog}
+    <h3 id="milestones-title">Milestones</h3>
+    <Alert>{action.error}</Alert>
+    {milestones.data?.length === 0 && <p className="muted">No milestones yet.</p>}
+    <ul className="records">{milestones.data?.map((m) => {
+      const done = m.progress.done + m.progress.canceled;
+      return <li key={m.id} aria-label={m.name}>
+        <p><strong>{m.releaseName ?? m.name}</strong>{m.releaseName && <span className="muted"> ({m.name})</span>}
+          {" · "}{m.releasedAt ? `Released ${new Date(m.releasedAt).toLocaleDateString()}` : m.state === "closed" ? "Closed" : m.targetDate ? `Due ${m.targetDate}` : "Open"}</p>
+        <p className="muted">{String(m.progress.done)} of {String(m.progress.total)} done{m.progress.canceled > 0 && `, ${String(m.progress.canceled)} canceled`}</p>
+        <progress max={Math.max(1, m.progress.total)} value={done} aria-label={`${m.name} progress`} />
+        <div className="actions">
+          <button className="quiet" onClick={() => { setNotes(m); }}>Release notes</button>
+          {manage && <>
+            {m.state === "open" && <button className="quiet" onClick={() => { setReleasing(m); }}>Release…</button>}
+            {m.state === "closed" && <button className="quiet" disabled={action.busy} onClick={() => {
+              action.run(async () => {
+                data(await api.PUT("/orgs/{org}/projects/{project}/milestones/{milestone}", {
+                  params: { path: { org, project: project.id, milestone: m.id }, header: { "If-Match": versionTag(m.version) } },
+                  body: { name: m.name, description: m.description, state: "open", ...(m.startDate && { startDate: m.startDate }), ...(m.targetDate && { targetDate: m.targetDate }) } }));
+                await refresh();
+              });
+            }}>Reopen</button>}
+            <button className="quiet" onClick={() => { setEditing(m); }}>Edit</button>
+            <button className="quiet danger" disabled={action.busy} onClick={() => {
+              if (!confirm(`Delete ${m.name}? Its issues stay and lose the milestone.`)) return;
+              action.run(async () => {
+                check(await api.DELETE("/orgs/{org}/projects/{project}/milestones/{milestone}", {
+                  params: { path: { org, project: project.id, milestone: m.id }, header: { "If-Match": versionTag(m.version) } } }));
+                await refresh();
+              });
+            }}>Delete</button>
+          </>}
+        </div>
+      </li>;
+    })}</ul>
+    {manage && <button className="secondary" onClick={() => { setEditing("new"); }}>New milestone</button>}
+    {editing !== undefined && <MilestoneForm project={project} milestone={editing === "new" ? undefined : editing} onClose={() => { setEditing(undefined); }} />}
+    {releasing && <ReleaseForm project={project} milestone={releasing} onClose={() => { setReleasing(undefined); }} />}
+    {notes && <Notes project={project} milestone={notes} onClose={() => { setNotes(undefined); }} />}
+  </section>;
+}

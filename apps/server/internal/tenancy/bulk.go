@@ -24,6 +24,7 @@ type BulkChanges struct {
 	StartDate, DueDate            *pgtype.Date
 	AddLabels, RemoveLabels       []uuid.UUID
 	AddAssignees, RemoveAssignees []uuid.UUID
+	Milestone                     *MilestoneChange
 	Status                        *string
 	AcknowledgedWarnings          *[]string
 	Trash                         bool
@@ -56,7 +57,7 @@ type BulkResult struct {
 
 func (c BulkChanges) fields() bool {
 	return c.Priority != nil || c.StartDate != nil || c.DueDate != nil || c.AddLabels != nil || c.RemoveLabels != nil ||
-		c.AddAssignees != nil || c.RemoveAssignees != nil
+		c.AddAssignees != nil || c.RemoveAssignees != nil || c.Milestone != nil
 }
 
 func validateBulk(in BulkEdit) error {
@@ -153,11 +154,14 @@ func bulkChange(ctx context.Context, item BulkItem, c BulkChanges, meta AuditMet
 			if err := applyIssueChanges(&row, changes); err != nil {
 				return row, p, p.ID, err
 			}
+			if err := m.applyMilestone(ctx, &row, p.ID, c.Milestone); err != nil {
+				return row, p, p.ID, err
+			}
 			if err := m.replaceReferences(ctx, row.ID, p.ID, changes.IssueReferences); err != nil {
 				return row, p, p.ID, err
 			}
 			row, err = m.q.UpdateIssue(ctx, sqlcdb.UpdateIssueParams{OrgID: m.org, ID: row.ID, Title: row.Title, Priority: row.Priority,
-				Description: row.Description, StartDate: row.StartDate, DueDate: row.DueDate, ParentID: row.ParentID})
+				Description: row.Description, StartDate: row.StartDate, DueDate: row.DueDate, ParentID: row.ParentID, MilestoneID: row.MilestoneID})
 			if err != nil {
 				return row, p, p.ID, err
 			}

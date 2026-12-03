@@ -6,8 +6,8 @@ WHERE org_id = $1 AND project_id = $2 RETURNING (next_number - 1)::bigint AS iss
 SELECT initial_status, active, workflow_id, workflow_version FROM project_type_configs WHERE org_id = $1 AND project_id = $2 AND type_key = $3;
 
 -- name: CreateIssue :one
-INSERT INTO issues (org_id, project_id, number, title, type_key, status, priority, description, start_date, due_date, creator_id, parent_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *;
+INSERT INTO issues (org_id, project_id, number, title, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, milestone_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, sqlc.narg(milestone_id)) RETURNING *;
 
 -- name: GetIssue :one
 SELECT * FROM issues WHERE org_id = $1 AND id = $2;
@@ -31,11 +31,12 @@ ORDER BY i.id LIMIT sqlc.arg(page_size);
 
 -- name: UpdateIssue :one
 UPDATE issues SET title = $3, priority = $4, description = $5, start_date = sqlc.narg(start_date),
-  due_date = sqlc.narg(due_date), parent_id = sqlc.narg(parent_id), updated_at = statement_timestamp(), version = version + 1
+  due_date = sqlc.narg(due_date), parent_id = sqlc.narg(parent_id), milestone_id = sqlc.narg(milestone_id),
+  updated_at = statement_timestamp(), version = version + 1
 WHERE org_id = $1 AND id = $2 RETURNING *;
 
 -- name: MoveIssue :one
-UPDATE issues SET project_id = $3, number = $4, status = $5, parent_id = NULL,
+UPDATE issues SET project_id = $3, number = $4, status = $5, parent_id = NULL, milestone_id = NULL,
   updated_at = statement_timestamp(), version = version + 1
 WHERE org_id = $1 AND id = $2 RETURNING *;
 

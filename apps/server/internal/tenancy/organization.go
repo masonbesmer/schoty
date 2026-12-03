@@ -66,6 +66,9 @@ type Service struct {
 	baseURL     *url.URL
 }
 
+// SetBaseURL records the instance's public URL (links, and refusing self-webhooks).
+func (s *Service) SetBaseURL(u *url.URL) { s.baseURL = u }
+
 func New(pool *pgxpool.Pool) *Service {
 	return NewWithAttachments(pool, nil)
 }
@@ -321,5 +324,12 @@ func recordEvent(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMet
 	if err := q.InsertAudit(ctx, row); err != nil {
 		return err
 	}
-	return q.writer.Append(ctx, q.tx, sqlcdb.AppendTenantEventParams{OrgID: org, Type: action, ResourceType: resource, ResourceID: id, Version: version})
+	if err := q.writer.Append(ctx, q.tx, sqlcdb.AppendTenantEventParams{OrgID: org, Type: action, ResourceType: resource, ResourceID: id, Version: version}); err != nil {
+		return err
+	}
+	// Automation triggers are matched in the cause's transaction (ADR 0043).
+	if resource == "issue" && (action == "issue.created" || action == "issue.updated" || action == "issue.transitioned") {
+		return matchAutomations(ctx, q, org, action, id, "")
+	}
+	return nil
 }

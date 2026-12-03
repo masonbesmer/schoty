@@ -112,17 +112,29 @@ Backups copy a whole instance. To move one organization, an owner or admin choos
 
 Any issue can also be downloaded as Markdown from its detail panel.
 
-## GitHub
+## GitHub and GitLab
 
-Organization owners and admins connect GitHub under **Settings › GitHub**. Schoty only reads from GitHub.
+Organization owners and admins connect Git hosts under **Settings › Git**. Schoty reads from them; it writes only to create a branch when an administrator turns that on for a connection.
 
-1. Create a fine-grained personal access token limited to the repositories you want, with read-only **Contents**, **Pull requests**, and **Commit statuses** (Metadata is added automatically). A GitHub App installation with the same read permissions also works.
-2. Under **GitHub connections**, paste the token and choose **Add connection**. For GitHub Enterprise Server, also enter its API URL (`https://ghe.example.lan/api/v3`), and list that host in `SCHOTY_GIT_PRIVATE_HOSTS` if it resolves to a private address. The webhook URL and secret are shown once.
-3. Under **Repositories**, add `owner/repo`, then tick the projects whose issues it should link to.
+1. GitHub: create a fine-grained personal access token limited to the repositories you want, with read-only **Contents**, **Pull requests**, and **Commit statuses** (Metadata is added automatically). A GitHub App installation with the same read permissions also works. GitLab: create a personal, group, or project access token with the `read_api` scope (Reporter role or higher on the projects).
+2. Under **Git connections**, choose the provider, paste the token and choose **Add connection**. For GitHub Enterprise Server enter its API URL (`https://ghe.example.lan/api/v3`); for self-managed GitLab, `https://gitlab.example.lan/api/v4`. The webhook URL and secret are shown once.
+3. Under **Repositories**, add `owner/repo` (GitHub) or `group/subgroup/project` (GitLab), then tick the projects whose issues it should link to.
 
 The same steps are available over the API (`/api/v1/orgs/{org}/git/…`, see the OpenAPI contract).
 
-Each issue then shows a **GitHub** section on the web and in the iOS app, with linked pull requests and commits, their state, CI result, and when Schoty last checked; **Refresh** re-reads them now. On the web, contributors can also link a pull request number or commit SHA by hand or unlink it (GitHub is not changed). Schoty polls every 5 minutes, which works on a LAN with no inbound access. Pull requests and commits whose branch, title, body, or message contain an issue key of a mapped project (for example `ENG-12`) link to that issue, with their state and CI status. If GitHub can reach Schoty over HTTPS, add a repository webhook to `https://<your Schoty>` plus the connection's `webhookPath`, content type `application/json`, the saved secret, and the events pull requests, pushes, statuses, and check suites. After a restore, connections are paused until an administrator chooses **Resume** under Settings › GitHub.
+Each issue then shows a **Git** section on the web and in the iOS app, with linked pull requests (merge requests on GitLab) and commits, their state, CI result, and when Schoty last checked; **Refresh** re-reads them now. On the web, contributors can also link a pull request number or commit SHA by hand or unlink it (the host is not changed). Schoty polls every 5 minutes, which works on a LAN with no inbound access. Pull requests and commits whose branch, title, body, or message contain an issue key of a mapped project (for example `ENG-12`) link to that issue, with their state and CI status. If the host can reach Schoty over HTTPS, add a webhook to `https://<your Schoty>` plus the connection's `webhookPath`:
+- GitHub (repository or organization webhook): content type `application/json`, the saved secret, events pull requests, pushes, statuses, and check runs.
+- GitLab (project or group webhook): the saved secret as **Secret token**, triggers push events, merge request events, and job events.
+
+After a restore, connections are paused until an administrator chooses **Resume** under Settings › Git.
+
+**Private hosts.** A Git host that resolves to a private, loopback, or link-local address is refused unless the server operator lists its host name in `SCHOTY_GIT_PRIVATE_HOSTS` (comma-separated); organization admins cannot change this. If the host's certificate comes from a private certificate authority, mount the CA certificate (PEM, may contain several) and set `SCHOTY_GIT_CA_FILE` to its path; it is added to the system roots for Git hosts only, and certificate verification is never turned off. `schoty config check` reports an unreadable bundle.
+
+## Automation
+
+Project administrators build rules under **Settings › Projects › Automations**: a trigger (issue created, updated, status changed, assigned; pull request state; CI result; a schedule; an incoming webhook), conditions, actions (update, move, comment, create, notify, send a webhook), and delays. A rule runs as the person who last published or enabled it, only while they can administer the project, and every change goes through the same checks as a person's edit. Rules stop after 8 automation steps cause each other, and an organization starts at most 1,000 runs per hour. **Dry run** shows what a rule would do to an issue without changing anything. Rules can be exported and imported as JSON.
+
+Webhook actions and the incoming webhook trigger need the instance master key (it seals each rule's signing secret). Outgoing webhooks go to public https addresses only (never private addresses, even ones in `SCHOTY_GIT_PRIVATE_HOSTS`, and never this server). Each request carries `X-Schoty-Delivery`, `X-Schoty-Timestamp` (Unix seconds), and `X-Schoty-Signature: sha256=<hex HMAC-SHA256 with the rule's secret over "outbound." + timestamp + "." + delivery + "." + body>`; receivers should check the signature and drop repeated delivery ids. Incoming webhooks are signed the same way with the prefix `inbound.`, must send a timestamp within 5 minutes and a unique delivery id, and may send `{"issueKey": "ENG-12"}` to act on an issue of the rule's project.
 
 ## Exporting an organization
 

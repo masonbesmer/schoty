@@ -765,6 +765,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/issues/{issue}/git-branches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        /** @description The branch name the repository's connection template gives this issue, and whether the connection allows creating branches. Contributors of the issue's project only. */
+        get: operations["suggestIssueGitBranch"];
+        put?: never;
+        /** @description Creates a branch on the Git host from the repository's default branch (or base) and links it to the issue. Needs a connection with branchCreation on and a repository mapped to the issue's project; contributors only. An existing branch is 409 git_branch_exists and nothing changes. */
+        post: operations["createIssueGitBranch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/issues/{issue}/git-links/{link}": {
         parameters: {
             query?: never;
@@ -1283,6 +1304,364 @@ export interface paths {
         put?: never;
         /** @description Project administrators create templates. Values are validated again whenever the template is used. */
         post: operations["createIssueTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/milestones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        /** @description Milestones of a readable project, open first by target date, with progress counted over issues that are not in the trash. */
+        get: operations["listMilestones"];
+        put?: never;
+        /** @description Project administrators create milestones. Names are unique per project. */
+        post: operations["createMilestone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/milestones/{milestone}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                milestone: components["parameters"]["MilestoneID"];
+            };
+            cookie?: never;
+        };
+        get: operations["getMilestone"];
+        /** @description Replaces every value. Reopening a released milestone clears its release. */
+        put: operations["updateMilestone"];
+        post?: never;
+        /** @description Deletes the milestone; its issues keep everything else and lose the milestone. */
+        delete: operations["deleteMilestone"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/milestones/{milestone}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                milestone: components["parameters"]["MilestoneID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Closes the milestone and records when it was released, with an optional release name (for example a version). */
+        post: operations["releaseMilestone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/milestones/{milestone}/release-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                milestone: components["parameters"]["MilestoneID"];
+            };
+            cookie?: never;
+        };
+        /** @description CommonMark release notes. Done issues are grouped by type; open issues are listed as not included; canceled issues are left out. */
+        get: operations["getMilestoneReleaseNotes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/automations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        /** @description Automation rules of the project. Project administrators only. */
+        get: operations["listAutomations"];
+        put?: never;
+        /** @description Creates a disabled rule with a draft definition, which may still be incomplete. */
+        post: operations["createAutomation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/automations/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Creates a disabled rule from an export. References missing from this project are reported; the draft keeps them so they can be fixed before publishing. */
+        post: operations["importAutomation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/automations/{automation}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                automation: components["parameters"]["AutomationID"];
+            };
+            cookie?: never;
+        };
+        get: operations["getAutomation"];
+        /** @description Replaces the name and draft. The published version keeps running until the draft is published. */
+        put: operations["updateAutomation"];
+        post?: never;
+        /** @description Deletes the rule, its versions and runs. Waiting runs stop. */
+        delete: operations["deleteAutomation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/automations/{automation}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                automation: components["parameters"]["AutomationID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Validates the draft against the project and stores it as a new immutable version. The rule then runs as the person who published it, as long as they can administer the project. */
+        post: operations["publishAutomation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/automations/{automation}/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                automation: components["parameters"]["AutomationID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Enables or disables the published version. Enabling needs a published version and takes over the rule as the caller. */
+        post: operations["setAutomationState"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/automations/{automation}/webhook-secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                automation: components["parameters"]["AutomationID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Creates a new signing secret for the rule's inbound and outbound webhooks and shows it once; the old one stops working. */
+        post: operations["rotateAutomationSecret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/automations/{automation}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                automation: components["parameters"]["AutomationID"];
+            };
+            cookie?: never;
+        };
+        get: operations["listAutomationVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/automations/{automation}/dry-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                automation: components["parameters"]["AutomationID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Evaluates the draft (or the published version) against an issue the caller can read and reports what each step would do. Nothing is written and no request leaves the server. */
+        post: operations["dryRunAutomation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/automations/{automation}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                automation: components["parameters"]["AutomationID"];
+            };
+            cookie?: never;
+        };
+        /** @description The rule's draft as portable JSON. */
+        get: operations["exportAutomation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/automations/{automation}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                automation: components["parameters"]["AutomationID"];
+            };
+            cookie?: never;
+        };
+        get: operations["listAutomationRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/automations/{automation}/runs/{run}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                automation: components["parameters"]["AutomationID"];
+                run: string;
+            };
+            cookie?: never;
+        };
+        get: operations["getAutomationRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                automation: components["parameters"]["AutomationID"];
+                run: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Runs a failed run again from its failed steps; finished steps are not repeated. */
+        post: operations["retryAutomationRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                automation: components["parameters"]["AutomationID"];
+                run: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Stops a queued, running or waiting run before its next step. */
+        post: operations["cancelAutomationRun"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2519,9 +2898,10 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+            provider: components["schemas"]["GitProvider"];
             /** @enum {string} */
             kind: "pat" | "app";
-            /** @description GitHub REST API URL: https://api.github.com or https://host/api/v3. */
+            /** @description REST API URL: https://api.github.com, https://host/api/v3 (GitHub Enterprise Server), https://gitlab.com/api/v4, or https://host/api/v4 (GitLab self-managed). */
             baseUrl: string;
             /** Format: int64 */
             appId?: number;
@@ -2531,26 +2911,36 @@ export interface components {
             pollIntervalSeconds: number;
             /** @description Polling and webhook processing are suspended (also set by restore). */
             paused: boolean;
+            /** @description Contributors may create branches through this connection; the credential then needs write access (GitHub Contents write */
+            branchCreation: boolean;
+            /** @description Branch name template with {key} (required), {title}, and {type}. */
+            branchTemplate: string;
             /** Format: date-time */
             lastOkAt?: string;
             lastError?: string;
-            /** @description Path on this server for the GitHub webhook (content type application/json). */
+            /** @description Path on this server for webhooks (GitHub: content type application/json; GitLab: the secret is the webhook's secret token). */
             webhookPath: string;
             /** Format: date-time */
             createdAt: string;
             /** Format: int64 */
             version: number;
         };
+        /** @enum {string} */
+        GitProvider: "github" | "gitlab";
         GitConnectionList: {
             items: components["schemas"]["GitConnection"][];
         };
         GitConnectionCreate: {
             name: string;
-            /** @enum {string} */
+            provider?: components["schemas"]["GitProvider"];
+            /**
+             * @description GitLab connections are always pat (a personal
+             * @enum {string}
+             */
             kind: "pat" | "app";
-            /** @description Defaults to https://api.github.com. */
+            /** @description Defaults to the provider's public API (https://api.github.com or https://gitlab.com/api/v4). */
             baseUrl?: string;
-            /** @description Fine-grained personal access token (kind pat). */
+            /** @description GitHub fine-grained personal access token, or GitLab access token with read_api (api for branch creation) (kind pat). */
             token?: string;
             /** Format: int64 */
             appId?: number;
@@ -2563,7 +2953,7 @@ export interface components {
         };
         CreatedGitConnection: {
             connection: components["schemas"]["GitConnection"];
-            /** @description Shown once. Configure it as the webhook secret on GitHub. */
+            /** @description Shown once. Configure it as the webhook secret (GitHub) or secret token (GitLab). */
             webhookSecret: string;
         };
         GitConnectionUpdate: {
@@ -2571,6 +2961,9 @@ export interface components {
             paused?: boolean;
             /** Format: int32 */
             pollIntervalSeconds?: number;
+            /** @description Turning it on needs recent authentication. */
+            branchCreation?: boolean;
+            branchTemplate?: string;
             token?: string;
             privateKey?: string;
         };
@@ -2595,6 +2988,7 @@ export interface components {
         GitRepositoryCreate: {
             /** Format: uuid */
             connectionId: string;
+            /** @description owner/name on GitHub; group/[subgroup/…]project on GitLab. */
             fullName: string;
         };
         ProjectRepository: {
@@ -2615,8 +3009,8 @@ export interface components {
             repositoryId: string;
             repositoryName: string;
             /** @enum {string} */
-            kind: "pull_request" | "commit";
-            /** @description Pull request number or full commit SHA. */
+            kind: "pull_request" | "commit" | "branch";
+            /** @description Pull request number */
             remoteId: string;
             url: string;
             title: string;
@@ -2631,9 +3025,40 @@ export interface components {
             remoteUpdatedAt?: string;
             /**
              * Format: date-time
-             * @description When Schoty last read this from GitHub.
+             * @description When Schoty last read this from the Git host.
              */
             refreshedAt: string;
+            /**
+             * Format: date-time
+             * @description When CI for headSha was last read or received.
+             */
+            ciUpdatedAt?: string;
+            /** @description An open pull request whose CI was not refreshed for two poll intervals. */
+            ciStale: boolean;
+            /** @description Individual checks at headSha; ciStatus combines them. */
+            checks: components["schemas"]["GitCheck"][];
+        };
+        GitBranchSuggestion: {
+            name: string;
+            /** @description The repository's connection allows creating branches. */
+            enabled: boolean;
+        };
+        GitBranchCreate: {
+            /** Format: uuid */
+            repositoryId: string;
+            /** @description Defaults to the connection's template. Letters, digits, '.', '_', '-', '/'; git ref rules apply. */
+            name?: string;
+            /** @description Branch to start from; defaults to the repository's default branch. */
+            base?: string;
+        };
+        GitCheck: {
+            name: string;
+            /** @enum {string} */
+            status: "success" | "failure" | "pending";
+            /** @description https link to the CI job */
+            url?: string;
+            /** Format: date-time */
+            updatedAt: string;
         };
         GitLinkList: {
             items: components["schemas"]["GitLink"][];
@@ -2926,7 +3351,7 @@ export interface components {
         /** @description A bounded, typed filter. Boolean nodes take children. Entity leaves take id. Scalar leaves take value. Custom fields take id, operator, and value. */
         IssueFilter: {
             /** @enum {string} */
-            kind: "and" | "or" | "not" | "project" | "type" | "status" | "priority" | "assignee" | "label" | "start-date" | "due-date" | "custom-field" | "assigned-to-me" | "unassigned";
+            kind: "and" | "or" | "not" | "project" | "type" | "status" | "priority" | "assignee" | "label" | "milestone" | "start-date" | "due-date" | "custom-field" | "assigned-to-me" | "unassigned";
             children?: components["schemas"]["IssueFilter"][];
             /** Format: uuid */
             id?: string;
@@ -3255,6 +3680,8 @@ export interface components {
         IssueType: string;
         Issue: {
             /** Format: uuid */
+            milestoneId?: string;
+            /** Format: uuid */
             parentId?: string;
             customFields?: components["schemas"]["IssueFieldValues"];
             /** Format: uuid */
@@ -3292,6 +3719,11 @@ export interface components {
         IssueReferenceIDs: string[];
         /** @description Quick create defaults to Task, Backlog, and no priority. The description accepts paragraphs, text, and hard breaks. */
         IssueCreate: {
+            /**
+             * Format: uuid
+             * @description An open milestone of the project.
+             */
+            milestoneId?: string;
             /** Format: uuid */
             parentId?: string;
             /**
@@ -3341,6 +3773,301 @@ export interface components {
              * @description Due date is the creation date plus this many days.
              */
             dueOffsetDays?: number;
+        };
+        /** @description A trigger and a directed acyclic graph of steps (schemaVersion 1). Layout positions are for editors only. See ADR 0043. */
+        AutomationDefinition: {
+            /**
+             * Format: int32
+             * @enum {integer}
+             */
+            schemaVersion: 1;
+            trigger: components["schemas"]["AutomationTrigger"];
+            nodes: components["schemas"]["AutomationNode"][];
+            edges: components["schemas"]["AutomationEdge"][];
+            layout?: {
+                [key: string]: components["schemas"]["AutomationPoint"];
+            };
+        };
+        AutomationPoint: {
+            /** Format: double */
+            x: number;
+            /** Format: double */
+            y: number;
+        };
+        AutomationTrigger: {
+            /** @enum {string} */
+            type: "issue.created" | "issue.updated" | "issue.transitioned" | "issue.assigned" | "git.pull_request" | "git.ci" | "schedule" | "webhook";
+            states?: ("open" | "draft" | "closed" | "merged")[];
+            statuses?: ("success" | "failure" | "pending")[];
+            schedule?: components["schemas"]["AutomationSchedule"];
+        };
+        AutomationSchedule: {
+            /** @enum {string} */
+            frequency: "daily" | "weekly" | "monthly";
+            /** Format: int32 */
+            interval?: number;
+            byDay?: components["schemas"]["Weekday"][];
+            byMonthDay?: number[];
+            /** @description YYYY-MM-DD */
+            startDate: string;
+            /** @description HH:MM local time */
+            time: string;
+            timeZone: string;
+        };
+        AutomationNode: {
+            id: string;
+            /** @enum {string} */
+            type: "condition" | "action" | "delay";
+            label?: string;
+            condition?: components["schemas"]["AutomationCondition"];
+            action?: components["schemas"]["AutomationAction"];
+            /** Format: int32 */
+            delaySeconds?: number;
+        };
+        AutomationEdge: {
+            /** @description "trigger" or a node id. */
+            from: string;
+            to: string;
+            /**
+             * @description Only on connections leaving a condition.
+             * @enum {string}
+             */
+            when?: "true" | "false";
+        };
+        /** @description Exactly one of all, any, not, or a field test (field, op, values). Fields and operators: priority in; status in; statusCategory in; type in; labels hasAny|hasNone; assignees hasAny|hasNone|isEmpty|isNotEmpty; milestone in|isEmpty|isNotEmpty; title contains. */
+        AutomationCondition: {
+            all?: components["schemas"]["AutomationCondition"][];
+            any?: components["schemas"]["AutomationCondition"][];
+            not?: components["schemas"]["AutomationCondition"];
+            /** @enum {string} */
+            field?: "priority" | "status" | "statusCategory" | "type" | "labels" | "assignees" | "milestone" | "title";
+            /** @enum {string} */
+            op?: "in" | "hasAny" | "hasNone" | "isEmpty" | "isNotEmpty" | "contains";
+            values?: string[];
+        };
+        AutomationAction: {
+            /** @enum {string} */
+            type: "issue.update" | "issue.transition" | "issue.comment" | "issue.create" | "notify" | "webhook";
+            priority?: components["schemas"]["Priority"];
+            addLabelIds?: string[];
+            removeLabelIds?: string[];
+            addAssigneeIds?: string[];
+            removeAssigneeIds?: string[];
+            /** Format: uuid */
+            milestoneId?: string;
+            clearMilestone?: boolean;
+            /** Format: int32 */
+            dueInDays?: number;
+            toStatus?: string;
+            /** @description Comment text */
+            text?: string;
+            /** Format: uuid */
+            templateId?: string;
+            recipients?: ("assignees" | "creator")[];
+            userIds?: string[];
+            url?: string;
+        };
+        AutomationProblem: {
+            nodeId?: string;
+            message: string;
+        };
+        AutomationRule: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string;
+            name: string;
+            enabled: boolean;
+            /** @enum {string} */
+            disabledReason?: "manual" | "owner_lost_access" | "invalid";
+            draft: components["schemas"]["AutomationDefinition"];
+            /** @description Empty when the draft can be published. */
+            draftProblems: components["schemas"]["AutomationProblem"][];
+            /** Format: int32 */
+            publishedVersion?: number;
+            published?: components["schemas"]["AutomationDefinition"];
+            /**
+             * Format: uuid
+             * @description The rule runs as this person.
+             */
+            ownerId?: string;
+            /**
+             * Format: date-time
+             * @description Next scheduled run.
+             */
+            nextRunAt?: string;
+            hasWebhookSecret: boolean;
+            /** @description Path on this server for the inbound webhook trigger. */
+            webhookPath?: string;
+            /**
+             * Format: int64
+             * @description Triggers dropped by the run limit or the causation depth limit.
+             */
+            skippedRuns: number;
+            /** @enum {string} */
+            lastSkipReason?: "rate_limited" | "depth_limit";
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: int64 */
+            version: number;
+        };
+        AutomationRuleList: {
+            items: components["schemas"]["AutomationRule"][];
+        };
+        AutomationRuleInput: {
+            name: string;
+            draft: components["schemas"]["AutomationDefinition"];
+        };
+        AutomationStateInput: {
+            enabled: boolean;
+        };
+        AutomationSecret: {
+            /** @description Shown once. */
+            secret: string;
+        };
+        AutomationVersion: {
+            /** Format: int32 */
+            number: number;
+            definition: components["schemas"]["AutomationDefinition"];
+            /** Format: uuid */
+            publishedBy: string;
+            /** Format: date-time */
+            publishedAt: string;
+        };
+        AutomationVersionList: {
+            items: components["schemas"]["AutomationVersion"][];
+        };
+        AutomationDryRunInput: {
+            /**
+             * Format: uuid
+             * @description Required unless the trigger is a schedule or webhook.
+             */
+            issueId?: string;
+            /** @description Use the published version instead of the draft. */
+            published?: boolean;
+        };
+        AutomationDryRunStep: {
+            nodeId: string;
+            /** @enum {string} */
+            type: "condition" | "action" | "delay";
+            /** @enum {string} */
+            outcome: "true" | "false" | "would_run" | "would_wait" | "would_fail";
+            description: string;
+        };
+        AutomationDryRun: {
+            problems: components["schemas"]["AutomationProblem"][];
+            steps: components["schemas"]["AutomationDryRunStep"][];
+        };
+        AutomationExport: {
+            /** @enum {string} */
+            format: "schoty-automation/1";
+            name: string;
+            definition: components["schemas"]["AutomationDefinition"];
+        };
+        AutomationImportResult: {
+            rule: components["schemas"]["AutomationRule"];
+            /** @description References not found in this project, such as label:<id> or status:<id>. */
+            missing: string[];
+        };
+        AutomationStep: {
+            nodeId: string;
+            /** @enum {string} */
+            status: "succeeded" | "failed" | "waiting";
+            outcome?: string;
+            /** Format: int32 */
+            attempts: number;
+            error?: string;
+            /** Format: date-time */
+            scheduledAt?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+        };
+        AutomationRun: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            ruleId: string;
+            /** Format: int32 */
+            ruleVersion: number;
+            triggerType: string;
+            /** Format: uuid */
+            issueId?: string;
+            issueKey?: string;
+            /** @enum {string} */
+            status: "queued" | "running" | "waiting" | "succeeded" | "failed" | "canceled";
+            /** Format: int32 */
+            depth: number;
+            /** Format: uuid */
+            causationRunId?: string;
+            error?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            finishedAt?: string;
+            steps: components["schemas"]["AutomationStep"][];
+        };
+        AutomationRunPage: {
+            items: components["schemas"]["AutomationRun"][];
+            nextCursor?: string;
+        };
+        Milestone: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string;
+            name: string;
+            description: string;
+            /** Format: date */
+            startDate?: string;
+            /** Format: date */
+            targetDate?: string;
+            state: components["schemas"]["MilestoneState"];
+            /** Format: date-time */
+            releasedAt?: string;
+            releaseName?: string;
+            progress: components["schemas"]["MilestoneProgress"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: int64 */
+            version: number;
+        };
+        /** @enum {string} */
+        MilestoneState: "open" | "closed";
+        /** @description Issues in the milestone that are not in the trash; done and canceled by their workflow status category. */
+        MilestoneProgress: {
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            done: number;
+            /** Format: int64 */
+            canceled: number;
+        };
+        MilestoneList: {
+            items: components["schemas"]["Milestone"][];
+        };
+        MilestoneInput: {
+            name: string;
+            description?: string;
+            /** Format: date */
+            startDate?: string;
+            /** Format: date */
+            targetDate?: string;
+            state?: components["schemas"]["MilestoneState"];
+        };
+        MilestoneRelease: {
+            releaseName?: string;
+        };
+        ReleaseNotes: {
+            markdown: string;
+        };
+        /** @description A present wrapper sets the milestone (of the issue's project). Omit value or set it to null to clear it. */
+        NullableMilestoneUpdate: {
+            /** Format: uuid */
+            value?: string | null;
         };
         IssueTemplate: {
             /** Format: uuid */
@@ -3477,6 +4204,7 @@ export interface components {
             removeAssigneeIds?: components["schemas"]["IssueReferenceIDs"];
             startDate?: components["schemas"]["NullableDateUpdate"];
             dueDate?: components["schemas"]["NullableDateUpdate"];
+            milestoneId?: components["schemas"]["NullableMilestoneUpdate"];
             status?: string;
             acknowledgedWarnings?: "blocked"[];
             /** @enum {boolean} */
@@ -3499,7 +4227,7 @@ export interface components {
             results: components["schemas"]["IssueBulkItemResult"][];
         };
         /** @enum {string} */
-        NotificationKind: "assigned" | "mentioned" | "commented" | "status_changed";
+        NotificationKind: "assigned" | "mentioned" | "commented" | "status_changed" | "automation";
         Notification: {
             /** Format: uuid */
             id: string;
@@ -3513,6 +4241,8 @@ export interface components {
             /** Format: uuid */
             actorId: string;
             actorName: string;
+            /** @description Text from an automation rule (kind automation). */
+            message?: string;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -3616,6 +4346,7 @@ export interface components {
         /** @description Absent properties are unchanged. Nullable fields use a wrapper so that "set to null" is distinguishable from "absent" in every generated client. Status and type are controlled by the project binding. */
         IssuePatch: {
             parentId?: components["schemas"]["NullableParentUpdate"];
+            milestoneId?: components["schemas"]["NullableMilestoneUpdate"];
             customFields?: components["schemas"]["IssueFieldValues"];
             title?: string;
             priority?: components["schemas"]["Priority"];
@@ -3671,6 +4402,8 @@ export interface components {
         TeamUserID: string;
         ProjectID: string;
         RecurrenceID: string;
+        AutomationID: string;
+        MilestoneID: string;
         TemplateID: string;
         GrantID: string;
         IncludeArchived: boolean;
@@ -5063,6 +5796,60 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    suggestIssueGitBranch: {
+        parameters: {
+            query: {
+                repositoryId: string;
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Suggestion. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitBranchSuggestion"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createIssueGitBranch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitBranchCreate"];
+            };
+        };
+        responses: {
+            /** @description Created and linked. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitLink"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     deleteIssueGitLink: {
         parameters: {
             query?: never;
@@ -6167,6 +6954,640 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IssueTemplate"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listMilestones: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MilestoneList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createMilestone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MilestoneInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Milestone"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getMilestone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                milestone: components["parameters"]["MilestoneID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Milestone"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateMilestone: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                milestone: components["parameters"]["MilestoneID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MilestoneInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Milestone"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteMilestone: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                milestone: components["parameters"]["MilestoneID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    releaseMilestone: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                milestone: components["parameters"]["MilestoneID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MilestoneRelease"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Milestone"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getMilestoneReleaseNotes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                milestone: components["parameters"]["MilestoneID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseNotes"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listAutomations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRuleList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createAutomation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutomationRuleInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRule"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    importAutomation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutomationExport"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationImportResult"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getAutomation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                automation: components["parameters"]["AutomationID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRule"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateAutomation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                automation: components["parameters"]["AutomationID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutomationRuleInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRule"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteAutomation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                automation: components["parameters"]["AutomationID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    publishAutomation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                automation: components["parameters"]["AutomationID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRule"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    setAutomationState: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                automation: components["parameters"]["AutomationID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutomationStateInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRule"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    rotateAutomationSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                automation: components["parameters"]["AutomationID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationSecret"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listAutomationVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                automation: components["parameters"]["AutomationID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationVersionList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    dryRunAutomation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                automation: components["parameters"]["AutomationID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutomationDryRunInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationDryRun"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    exportAutomation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                automation: components["parameters"]["AutomationID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationExport"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listAutomationRuns: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                automation: components["parameters"]["AutomationID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRunPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getAutomationRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                automation: components["parameters"]["AutomationID"];
+                run: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRun"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    retryAutomationRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                automation: components["parameters"]["AutomationID"];
+                run: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRun"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    cancelAutomationRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                automation: components["parameters"]["AutomationID"];
+                run: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRun"];
                 };
             };
             default: components["responses"]["Problem"];

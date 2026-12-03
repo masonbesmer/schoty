@@ -1,0 +1,29 @@
+# Test-only overlay: a fake GitHub API on a private address behind its own CA, trusted by
+# the app through SCHOTY_GIT_PRIVATE_HOSTS and SCHOTY_GIT_CA_FILE (docs/15 B02). Used by
+# deploy/test-client-auth.sh; never for production.
+services:
+  fakegit:
+    image: ${GO_TEST_IMAGE:-golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280}
+    working_dir: /src
+    command: ["go", "run", "./cmd/fakegit"]
+    volumes:
+      - ./apps/server:/src:ro
+      - fakegit-ca:/shared
+      - fakegit-cache:/root/go
+    ports: ["127.0.0.1:${SCHOTY_FAKEGIT_PORT:-18090}:8080"]
+    healthcheck:
+      test: ["CMD", "test", "-s", "/shared/ca.pem"]
+      interval: 2s
+      timeout: 2s
+      retries: 90
+  app:
+    depends_on:
+      fakegit: { condition: service_healthy }
+    environment:
+      SCHOTY_GIT_PRIVATE_HOSTS: fakegit
+      SCHOTY_GIT_CA_FILE: /fakegit/ca.pem
+    volumes: [fakegit-ca:/fakegit:ro]
+
+volumes:
+  fakegit-ca:
+  fakegit-cache:

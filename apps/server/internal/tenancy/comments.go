@@ -139,44 +139,11 @@ func (s *Service) CreateIssueComment(ctx context.Context, actor, org, id uuid.UU
 		if err := collabVersion(tag, issue.Version); err != nil {
 			return err
 		}
-		if err := m.validateStatus(ctx, issue, project.ID); err != nil {
-			return err
-		}
-		if input.ParentId != nil {
-			parent, err := m.q.GetIssueComment(ctx, sqlcdb.GetIssueCommentParams{OrgID: org, IssueID: id, ID: *input.ParentId})
-			if err != nil {
-				return missingIssue(err)
-			}
-			if parent.DeletedAt != nil {
-				return ErrNotFound
-			}
-		}
-		if len(input.Body.Content) == 0 {
-			return IssueFieldError{Field: "body", Code: "empty_comment"}
-		}
-		doc, mentions, err := m.prepareDocument(ctx, issue, input.Body, "body")
+		row, err := m.addComment(ctx, meta, issue, project, input.ParentId, input.Body)
 		if err != nil {
-			return err
-		}
-		row, err := m.q.CreateIssueComment(ctx, sqlcdb.CreateIssueCommentParams{OrgID: org, IssueID: id, ParentID: input.ParentId, AuthorID: actor, Body: doc})
-		if err != nil {
-			return err
-		}
-		if err := m.replaceMentions(ctx, id, &row.ID, mentions); err != nil {
-			return err
-		}
-		watchers, err := m.watchers(ctx, issue)
-		if err != nil {
-			return err
-		}
-		watchers = slices.DeleteFunc(watchers, func(u uuid.UUID) bool { return slices.Contains(mentions, u) })
-		if err := m.notify(ctx, "commented", id, project.ID, &row.ID, watchers); err != nil {
 			return err
 		}
 		if err := m.saveCollaborationReceipt(ctx, id, row.ID, row.Version, operation, key, digest); err != nil {
-			return err
-		}
-		if err := m.recordCollaboration(ctx, meta, id, operation, "comment", row.ID, row.Version); err != nil {
 			return err
 		}
 		value, err = m.commentValue(ctx, issue, row)
@@ -259,4 +226,47 @@ func (s *Service) ListIssueActivity(ctx context.Context, actor, org, id uuid.UUI
 		return nil
 	})
 	return page, err
+}
+
+// addComment creates a comment in the current transaction with the same validation,
+// mentions, notifications, audit, and event as a person's comment. Automation uses it so
+// the comment commits with its step.
+func (m issueMutation) addComment(ctx context.Context, meta AuditMeta, issue sqlcdb.Issue, project Project, parentID *uuid.UUID, body api.RichTextDoc) (sqlcdb.IssueComment, error) {
+	var row sqlcdb.IssueComment
+	id, org, actor := issue.ID, m.org, m.actor
+	if err := m.validateStatus(ctx, issue, project.ID); err != nil {
+		return row, err
+	}
+	if parentID != nil {
+		parent, err := m.q.GetIssueComment(ctx, sqlcdb.GetIssueCommentParams{OrgID: org, IssueID: id, ID: *parentID})
+		if err != nil {
+			return row, missingIssue(err)
+		}
+		if parent.DeletedAt != nil {
+			return row, ErrNotFound
+		}
+	}
+	if len(body.Content) == 0 {
+		return row, IssueFieldError{Field: "body", Code: "empty_comment"}
+	}
+	doc, mentions, err := m.prepareDocument(ctx, issue, body, "body")
+	if err != nil {
+		return row, err
+	}
+	row, err = m.q.CreateIssueComment(ctx, sqlcdb.CreateIssueCommentParams{OrgID: org, IssueID: id, ParentID: parentID, AuthorID: actor, Body: doc})
+	if err != nil {
+		return row, err
+	}
+	if err := m.replaceMentions(ctx, id, &row.ID, mentions); err != nil {
+		return row, err
+	}
+	watchers, err := m.watchers(ctx, issue)
+	if err != nil {
+		return row, err
+	}
+	watchers = slices.DeleteFunc(watchers, func(u uuid.UUID) bool { return slices.Contains(mentions, u) })
+	if err := m.notify(ctx, "commented", id, project.ID, &row.ID, watchers); err != nil {
+		return row, err
+	}
+	return row, m.recordCollaboration(ctx, meta, id, "comment.created", "comment", row.ID, row.Version)
 }

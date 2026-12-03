@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"schoty/internal/api"
+	"schoty/internal/git"
 	"schoty/internal/git/github"
 	"schoty/internal/identity"
 	"schoty/internal/tenancy"
@@ -25,21 +26,31 @@ func (h *handlers) gitProblem(ctx context.Context, err error) (int, api.Problem,
 	var rl tenancy.GitRateLimited
 	switch {
 	case errors.As(err, &rl):
-		return 503, h.prob(ctx, 503, "git_rate_limited", "GitHub asked Schoty to wait. Try again after "+rl.Until.UTC().Format("15:04 UTC")+"."), true
+		return 503, h.prob(ctx, 503, "git_rate_limited", "The Git host asked Schoty to wait. Try again after "+rl.Until.UTC().Format("15:04 UTC")+"."), true
 	case errors.Is(err, tenancy.ErrGitUnavailable):
-		return 409, h.prob(ctx, 409, "git_unavailable", "The GitHub integration is not configured on this server."), true
-	case errors.Is(err, tenancy.ErrGitInvalid), errors.Is(err, github.ErrBadBaseURL):
-		return 422, h.prob(ctx, 422, "validation_failed", "Check the connection settings: a name, https API URL, and either a token or an app id, installation id, and RSA private key."), true
+		return 409, h.prob(ctx, 409, "git_unavailable", "The Git integration is not configured on this server."), true
+	case errors.Is(err, tenancy.ErrGitInvalid), errors.Is(err, git.ErrBadBaseURL):
+		return 422, h.prob(ctx, 422, "validation_failed", "Check the connection settings: a name, https API URL, and either a token or (GitHub only) an app id, installation id, and RSA private key."), true
 	case errors.Is(err, tenancy.ErrGitCredential):
-		return 422, h.prob(ctx, 422, "git_credential_rejected", "GitHub rejected the credential."), true
+		return 422, h.prob(ctx, 422, "git_credential_rejected", "The Git host rejected the credential."), true
+	case errors.Is(err, tenancy.ErrGitHostRefused):
+		return 422, h.prob(ctx, 422, "git_host_not_allowed", "The host resolves to a private address. The server operator can allow it with SCHOTY_GIT_PRIVATE_HOSTS."), true
+	case errors.Is(err, tenancy.ErrGitTLS):
+		return 422, h.prob(ctx, 422, "git_tls_untrusted", "The host's certificate is not trusted. The server operator can add its CA with SCHOTY_GIT_CA_FILE."), true
 	case errors.Is(err, tenancy.ErrGitRemote):
-		return 404, h.prob(ctx, 404, "git_remote_not_found", "Not found on GitHub, or this connection cannot read it."), true
+		return 404, h.prob(ctx, 404, "git_remote_not_found", "Not found on the Git host, or this connection cannot read it."), true
 	case errors.Is(err, tenancy.ErrGitUnmapped):
 		return 422, h.prob(ctx, 422, "git_repository_unmapped", "That repository is not mapped to this issue's project."), true
 	case errors.Is(err, tenancy.ErrGitExists):
 		return 409, h.prob(ctx, 409, "git_repository_exists", "That repository was already added."), true
 	case errors.Is(err, tenancy.ErrGitRefreshBusy):
 		return 429, h.prob(ctx, 429, "rate_limited", "Too many refreshes. Try again in a minute."), true
+	case errors.Is(err, tenancy.ErrGitBranchDisabled):
+		return 409, h.prob(ctx, 409, "git_branch_creation_disabled", "Branch creation is not turned on for this repository's connection."), true
+	case errors.Is(err, git.ErrExists):
+		return 409, h.prob(ctx, 409, "git_branch_exists", "A branch with that name already exists."), true
+	case errors.Is(err, git.ErrBranchName):
+		return 422, h.prob(ctx, 422, "git_branch_invalid", "Use letters, digits, '.', '_', '-', and '/' (no '..', no leading '-' or '/', no trailing '/', '.', or '.lock'), at most 100 characters."), true
 	case errors.Is(err, tenancy.ErrGitPaused):
 		return 409, h.prob(ctx, 409, "git_connection_paused", "The connection is paused. An administrator can resume it."), true
 	}
@@ -88,7 +99,8 @@ func (h *handlers) CreateGitConnection(ctx context.Context, req api.CreateGitCon
 }
 
 func (h *handlers) UpdateGitConnection(ctx context.Context, req api.UpdateGitConnectionRequestObject) (api.UpdateGitConnectionResponseObject, error) {
-	recent := req.Body.Token != nil || req.Body.PrivateKey != nil
+	// Credentials and turning on writes to the host need recent authentication.
+	recent := req.Body.Token != nil || req.Body.PrivateKey != nil || req.Body.BranchCreation != nil && *req.Body.BranchCreation
 	return gitCall(h, ctx, recent, func(p identity.Principal) (api.UpdateGitConnectionResponseObject, error) {
 		c, err := h.tenancy.UpdateGitConnection(ctx, p.UserID, req.Org, req.Connection, tenancyMeta(ctx), *req.Body)
 		return api.UpdateGitConnection200JSONResponse(c), err
@@ -191,6 +203,24 @@ func (h *handlers) DeleteIssueGitLink(ctx context.Context, req api.DeleteIssueGi
 	})
 }
 
+func (h *handlers) SuggestIssueGitBranch(ctx context.Context, req api.SuggestIssueGitBranchRequestObject) (api.SuggestIssueGitBranchResponseObject, error) {
+	return gitCall(h, ctx, false, func(p identity.Principal) (api.SuggestIssueGitBranchResponseObject, error) {
+		out, err := h.tenancy.SuggestIssueGitBranch(ctx, p.UserID, req.Org, req.Issue, req.Params.RepositoryId)
+		return api.SuggestIssueGitBranch200JSONResponse(out), err
+	}, func(c int, pb api.Problem) api.SuggestIssueGitBranchResponseObject {
+		return api.SuggestIssueGitBranchdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
+	})
+}
+
+func (h *handlers) CreateIssueGitBranch(ctx context.Context, req api.CreateIssueGitBranchRequestObject) (api.CreateIssueGitBranchResponseObject, error) {
+	return gitCall(h, ctx, false, func(p identity.Principal) (api.CreateIssueGitBranchResponseObject, error) {
+		l, err := h.tenancy.CreateIssueGitBranch(ctx, p.UserID, req.Org, req.Issue, tenancyMeta(ctx), *req.Body)
+		return api.CreateIssueGitBranch201JSONResponse(l), err
+	}, func(c int, pb api.Problem) api.CreateIssueGitBranchResponseObject {
+		return api.CreateIssueGitBranchdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
+	})
+}
+
 func nonNil[T any](s []T) []T {
 	if s == nil {
 		return []T{}
@@ -216,7 +246,7 @@ func limitKey(ip netip.Addr) string {
 	return ip.Unmap().String()
 }
 
-// gitWebhook receives GitHub deliveries. It is authenticated only by the HMAC
+// gitWebhook receives GitHub and GitLab deliveries. It is authenticated only by the HMAC
 // signature (never by session), so it is outside the generated client API.
 func gitWebhook(service *tenancy.Service, limits webhookLimits) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

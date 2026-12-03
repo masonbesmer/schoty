@@ -44,6 +44,64 @@ type AuthCode struct {
 	RecentAuthAt  time.Time
 }
 
+type AutomationRule struct {
+	OrgID            uuid.UUID
+	ID               uuid.UUID
+	ProjectID        uuid.UUID
+	Name             string
+	Draft            []byte
+	PublishedVersion *int32
+	TriggerType      *string
+	Enabled          bool
+	DisabledReason   *string
+	OwnerID          *uuid.UUID
+	NextRunAt        *time.Time
+	LastScheduledAt  *time.Time
+	WebhookSecret    []byte
+	SkippedRuns      int64
+	LastSkipReason   *string
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	Version          int64
+}
+
+type AutomationRuleVersion struct {
+	OrgID       uuid.UUID
+	RuleID      uuid.UUID
+	Number      int32
+	Definition  []byte
+	PublishedBy uuid.UUID
+	PublishedAt time.Time
+}
+
+type AutomationRun struct {
+	OrgID        uuid.UUID
+	ID           uuid.UUID
+	RuleID       uuid.UUID
+	RuleVersion  int32
+	TriggerKey   string
+	TriggerType  string
+	IssueID      *uuid.UUID
+	Status       string
+	Depth        int32
+	CausationRun *uuid.UUID
+	Error        *string
+	CreatedAt    time.Time
+	FinishedAt   *time.Time
+}
+
+type AutomationStep struct {
+	OrgID       uuid.UUID
+	RunID       uuid.UUID
+	NodeID      string
+	Status      string
+	Outcome     *string
+	Attempts    int32
+	Error       *string
+	ScheduledAt *time.Time
+	FinishedAt  *time.Time
+}
+
 type BackupRun struct {
 	ID          uuid.UUID
 	Trigger     string
@@ -146,6 +204,16 @@ type FieldBinding struct {
 	DefaultValue []byte
 }
 
+type GitCheck struct {
+	OrgID        uuid.UUID
+	RepositoryID uuid.UUID
+	HeadSha      string
+	Name         string
+	Status       string
+	Url          *string
+	UpdatedAt    time.Time
+}
+
 type GitConnection struct {
 	OrgID               uuid.UUID
 	ID                  uuid.UUID
@@ -163,6 +231,9 @@ type GitConnection struct {
 	CreatedBy           uuid.UUID
 	CreatedAt           time.Time
 	Version             int64
+	Provider            string
+	BranchCreation      bool
+	BranchTemplate      string
 }
 
 type GitDelivery struct {
@@ -251,6 +322,7 @@ type Issue struct {
 	CreatorID   *uuid.UUID
 	ParentID    *uuid.UUID
 	SearchText  *string
+	MilestoneID *uuid.UUID
 }
 
 type IssueActivity struct {
@@ -385,6 +457,23 @@ type Label struct {
 	Name      string
 }
 
+type Milestone struct {
+	OrgID       uuid.UUID
+	ID          uuid.UUID
+	ProjectID   uuid.UUID
+	Name        string
+	Description string
+	StartDate   pgtype.Date
+	TargetDate  pgtype.Date
+	State       string
+	ReleasedAt  *time.Time
+	ReleaseName *string
+	CreatedBy   *uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	Version     int64
+}
+
 type NativeAccessToken struct {
 	TokenHash []byte
 	SessionID uuid.UUID
@@ -412,6 +501,7 @@ type Notification struct {
 	EmailAttempts int16
 	CreatedAt     time.Time
 	ReadAt        *time.Time
+	Message       *string
 }
 
 type NotificationPreference struct {

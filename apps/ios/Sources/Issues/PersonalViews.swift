@@ -46,6 +46,7 @@ extension Components.Schemas.NotificationKind {
         case .mentioned: "mentioned you on"
         case .commented: "commented on"
         case .statusChanged: "changed the status of"
+        case .automation: "sent an automated notice about"
         }
     }
 }
@@ -74,6 +75,7 @@ struct InboxView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("\(n.actorName) \(n.kind.verb) \(n.issueKey)").font(.subheadline.weight(n.readAt == nil ? .semibold : .regular))
                             Text(n.issueTitle).lineLimit(2).foregroundStyle(n.readAt == nil ? .primary : .secondary)
+                            if let message = n.message { Text(message).font(.caption).foregroundStyle(.secondary) }
                             Text(n.createdAt, style: .relative).font(.caption).foregroundStyle(.secondary)
                         }
                     }

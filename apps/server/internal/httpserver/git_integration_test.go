@@ -34,6 +34,7 @@ type fakeGitHub struct {
 	rateLimited bool
 	sawETag     bool
 	web         string // the server's own https origin, like GitHub Enterprise Server
+	branches    map[string]string
 }
 
 func (f *fakeGitHub) pull(n int, title, ref, sha string, updated time.Time) map[string]any {
@@ -57,6 +58,33 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	write := func(v any) { _ = json.NewEncoder(w).Encode(v) }
 	switch p := r.URL.Path; {
+	case p == "/repositories/42":
+		write(map[string]any{"id": 42, "full_name": "acme/widgets", "html_url": f.web + "/acme/widgets", "default_branch": "main"})
+	case strings.HasPrefix(p, "/repositories/42/git/ref/heads/"):
+		name := strings.TrimPrefix(p, "/repositories/42/git/ref/heads/")
+		if name == "main" {
+			write(map[string]any{"object": map[string]any{"sha": headSHA}})
+			return
+		}
+		if sha, ok := f.branches[name]; ok {
+			write(map[string]any{"object": map[string]any{"sha": sha}})
+			return
+		}
+		w.WriteHeader(404)
+	case p == "/repositories/42/git/refs" && r.Method == "POST":
+		var in struct{ Ref, SHA string }
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		name := strings.TrimPrefix(in.Ref, "refs/heads/")
+		if _, ok := f.branches[name]; ok || in.SHA != headSHA {
+			w.WriteHeader(422)
+			return
+		}
+		if f.branches == nil {
+			f.branches = map[string]string{}
+		}
+		f.branches[name] = in.SHA
+		w.WriteHeader(201)
+		write(map[string]any{"ref": in.Ref, "object": map[string]any{"sha": in.SHA}})
 	case p == "/rate_limit":
 		write(map[string]any{})
 	case p == "/repos/acme/widgets":
@@ -88,7 +116,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			write(map[string]any{"state": "pending", "statuses": []any{}})
 			return
 		}
-		write(map[string]any{"state": state, "statuses": []any{map[string]any{"state": state}}})
+		write(map[string]any{"state": state, "statuses": []any{map[string]any{"state": state, "context": "ci", "updated_at": time.Now().UTC()}}})
 	case strings.HasSuffix(p, "/check-runs"):
 		w.WriteHeader(403) // fine-grained tokens cannot read checks
 	case strings.HasPrefix(p, "/repositories/42/commits/"):
@@ -182,6 +210,10 @@ func TestGitHubIntegration(t *testing.T) {
 		t.Fatalf("project repositories: %v", mapped)
 	}
 
+	// Automation on CI failures and merged pull requests (V3-5): runs start in the webhook's transaction.
+	ciRule, _ := issueRequest(t, owner, 201, "POST", eng+"/automations", fieldObject{"name": "CI", "draft": definition(map[string]any{"type": "git.ci", "statuses": []string{"failure"}},
+		[]map[string]any{{"id": "note", "type": "action", "action": map[string]any{"type": "issue.comment", "text": "CI failed"}}}, [3]string{"trigger", "note", ""})}, "", "")
+	publish(t, owner, eng+"/automations/"+ciRule["id"].(string), ciRule["version"])
 	// Webhook: bad signature and unknown connection are 401; ENG-1 links, SEC-1 (unmapped project) does not.
 	now := time.Now().UTC().Truncate(time.Second)
 	pr := map[string]any{"repository": map[string]any{"id": 42}, "pull_request": fake.pull(7, "ENG-1 Fix login, see SEC-1", "eng-1-login", headSHA, now)}
@@ -212,17 +244,52 @@ func TestGitHubIntegration(t *testing.T) {
 	if l := gitLinks(t, owner, eng1Path); l[0]["title"] != "ENG-1 Fix login, see SEC-1" {
 		t.Fatalf("replay or stale delivery changed the link: %v", l[0]["title"])
 	}
-	status := map[string]any{"repository": map[string]any{"id": 42}, "sha": headSHA, "state": "failure", "updated_at": now}
+	status := map[string]any{"repository": map[string]any{"id": 42}, "sha": headSHA, "context": "ci", "state": "failure", "updated_at": now}
 	signedDelivery(t, owner, hook, secret, "status", "aaaaaaaa-0005", status)
 	if l := gitLinks(t, owner, eng1Path); l[0]["ciStatus"] != "failure" {
 		t.Fatalf("status event: %v", l[0])
 	}
+	if n := count(t, d, `SELECT count(*) FROM automation_runs WHERE rule_id = $1 AND issue_id = $2`, ciRule["id"], eng1["id"]); n != 1 {
+		t.Fatalf("CI failure started %d automation runs, want 1", n)
+	}
 	// A replayed older status (new delivery id, old payload) does not turn CI green.
-	replayed := map[string]any{"repository": map[string]any{"id": 42}, "sha": headSHA, "state": "success", "updated_at": now.Add(-time.Hour)}
+	replayed := map[string]any{"repository": map[string]any{"id": 42}, "sha": headSHA, "context": "ci", "state": "success", "updated_at": now.Add(-time.Hour)}
 	signedDelivery(t, owner, hook, secret, "status", "aaaaaaaa-0015", replayed)
 	if l := gitLinks(t, owner, eng1Path); l[0]["ciStatus"] != "failure" {
 		t.Fatalf("stale status replaced newer CI: %v", l[0])
 	}
+	// Checks combine per context regardless of delivery order (V3-2): another context's
+	// success keeps the failure; the failing context turning green makes CI green.
+	check := func(id, context, state string, at time.Time) {
+		signedDelivery(t, owner, hook, secret, "status", id, map[string]any{"repository": map[string]any{"id": 42}, "sha": headSHA,
+			"context": context, "state": state, "updated_at": at, "target_url": "https://ci.example/" + context})
+	}
+	check("aaaaaaaa-0020", "lint", "success", now.Add(time.Minute))
+	if l := gitLinks(t, owner, eng1Path); l[0]["ciStatus"] != "failure" || len(l[0]["checks"].([]any)) != 2 {
+		t.Fatalf("lint success must not hide ci failure: %v", l[0])
+	}
+	check("aaaaaaaa-0021", "ci", "success", now.Add(2*time.Minute))
+	check("aaaaaaaa-0022", "ci", "failure", now.Add(-time.Hour))
+	l0 := gitLinks(t, owner, eng1Path)[0]
+	if l0["ciStatus"] != "success" || l0["ciUpdatedAt"] == nil || l0["ciStale"] != false {
+		t.Fatalf("fixed ci context: %v", l0)
+	}
+	if c := l0["checks"].([]any)[0].(map[string]any); c["name"] != "ci" || c["status"] != "success" || c["url"] != "https://ci.example/ci" {
+		t.Fatalf("check: %v", c)
+	}
+	for i := range 52 {
+		check(fmt.Sprintf("aaaaaaaa-1%03d", i), fmt.Sprintf("job-%02d", i), "success", now)
+	}
+	if n := len(gitLinks(t, owner, eng1Path)[0]["checks"].([]any)); n != 50 {
+		t.Fatalf("checks per commit are bounded: %d", n)
+	}
+	if _, err := d.Owner.Exec(t.Context(), `UPDATE git_links SET ci_updated_at = now() - interval '1 hour' WHERE head_sha = $1`, headSHA); err != nil {
+		t.Fatal(err)
+	}
+	if l := gitLinks(t, owner, eng1Path); l[0]["ciStale"] != true {
+		t.Fatalf("CI older than two poll intervals on an open PR is stale: %v", l[0])
+	}
+	check("aaaaaaaa-0023", "ci", "failure", now.Add(3*time.Minute))
 	// A delivery whose URL points off the GitHub host is not linked.
 	forged := map[string]any{"repository": map[string]any{"id": 42}, "pull_request": fake.pull(8, "ENG-2 Phish", "eng-2", otherSHA, now)}
 	forged["pull_request"].(map[string]any)["html_url"] = "https://evil.example/acme/widgets/pull/8"
@@ -308,7 +375,7 @@ func TestGitHubIntegration(t *testing.T) {
 
 	// Pausing stops webhooks and polling; restore relies on this.
 	issueRequest(t, owner, 200, "PATCH", conns+"/"+conn["id"].(string), fieldObject{"paused": true}, "", "")
-	paused := map[string]any{"repository": map[string]any{"id": 42}, "sha": headSHA, "state": "failure", "updated_at": time.Now().UTC()}
+	paused := map[string]any{"repository": map[string]any{"id": 42}, "sha": headSHA, "context": "ci", "state": "failure", "updated_at": time.Now().UTC()}
 	if code := signedDelivery(t, owner, hook, secret, "status", "aaaaaaaa-0007", paused); code != 202 {
 		t.Fatalf("paused delivery: %d", code)
 	}
@@ -332,6 +399,71 @@ func TestGitHubIntegration(t *testing.T) {
 	var sealed []byte
 	if err := d.Owner.QueryRow(t.Context(), `SELECT credential FROM git_connections`).Scan(&sealed); err != nil || strings.Contains(string(sealed), fakeToken) {
 		t.Fatal("credential stored in plain text")
+	}
+}
+
+// Branch creation is opt-in per connection, for contributors, from the default branch,
+// with templated names (V3-3, B03).
+func TestGitBranchCreation(t *testing.T) {
+	fake := &fakeGitHub{ci: map[string]string{}, calls: map[string]int{}}
+	gh := httptest.NewTLSServer(fake)
+	defer gh.Close()
+	fake.web = gh.URL
+	cfg := &tenancy.GitConfig{MasterKey: make([]byte, 32), HTTP: gh.Client()}
+	d, owner, org, _, _ := bootServer(t, httpserver.Deps{Git: cfg})
+	team := createTeamFixture(t, owner, org, "eng", "Engineering")
+	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
+	sec := createProjectFixture(t, owner, org, team, "sec", "SEC", "Security")
+	row, _ := issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": "Fix login: SSO (urgent)"}, "", "fix-login")
+	issuePath := org + "/issues/" + row["id"].(string)
+	_, secPath := createGraphIssue(t, owner, org, sec, "Other", nil)
+	viewer, viewerID := registerOrgMember(t, owner, org, "viewer@example.com", "member")
+	grantFixture(t, owner, eng, "userId", viewerID, "viewer")
+
+	created, _ := issueRequest(t, owner, 201, "POST", org+"/git/connections", fieldObject{"name": "GitHub", "kind": "pat", "token": fakeToken, "baseUrl": gh.URL}, "", "")
+	conn := created["connection"].(map[string]any)
+	connPath := org + "/git/connections/" + conn["id"].(string)
+	if conn["branchCreation"] != false || conn["branchTemplate"] != "{key}-{title}" {
+		t.Fatalf("defaults: %v", conn)
+	}
+	repo, _ := issueRequest(t, owner, 201, "POST", org+"/git/repositories", fieldObject{"connectionId": conn["id"], "fullName": "acme/widgets"}, "", "")
+	repoID := repo["id"].(string)
+	issueRequest(t, owner, 204, "PUT", eng+"/repositories/"+repoID, nil, "", "")
+	branches := issuePath + "/git-branches"
+
+	suggested, _ := issueRequest(t, owner, 200, "GET", branches+"?repositoryId="+repoID, nil, "", "")
+	if suggested["name"] != "ENG-1-fix-login-sso-urgent" || suggested["enabled"] != false {
+		t.Fatalf("suggestion: %v", suggested)
+	}
+	if out, _ := issueRequest(t, owner, 409, "POST", branches, fieldObject{"repositoryId": repoID}, "", ""); out["code"] != "git_branch_creation_disabled" {
+		t.Fatalf("disabled: %v", out)
+	}
+	for _, bad := range []string{"{title}", "{key}~", "../{key}", "{key}{x}"} {
+		issueRequest(t, owner, 422, "PATCH", connPath, fieldObject{"branchTemplate": bad}, "", "")
+	}
+	issueRequest(t, owner, 200, "PATCH", connPath, fieldObject{"branchCreation": true, "branchTemplate": "feature/{key}-{title}"}, "", "")
+	issueRequest(t, viewer, 403, "POST", branches, fieldObject{"repositoryId": repoID}, "", "")
+	issueRequest(t, owner, 422, "POST", secPath+"/git-branches", fieldObject{"repositoryId": repoID}, "", "")
+	issueRequest(t, owner, 422, "POST", branches, fieldObject{"repositoryId": repoID, "name": "bad..name"}, "", "")
+	issueRequest(t, owner, 404, "POST", branches, fieldObject{"repositoryId": repoID, "base": "missing"}, "", "")
+	link, _ := issueRequest(t, owner, 201, "POST", branches, fieldObject{"repositoryId": repoID}, "", "")
+	if link["kind"] != "branch" || link["remoteId"] != "feature/ENG-1-fix-login-sso-urgent" || link["headSha"] != headSHA ||
+		link["url"] != gh.URL+"/acme/widgets/tree/feature/ENG-1-fix-login-sso-urgent" || fake.branches["feature/ENG-1-fix-login-sso-urgent"] != headSHA {
+		t.Fatalf("branch link: %v", link)
+	}
+	if out, _ := issueRequest(t, owner, 409, "POST", branches, fieldObject{"repositoryId": repoID}, "", ""); out["code"] != "git_branch_exists" {
+		t.Fatalf("existing branch: %v", out)
+	}
+	if l := gitLinks(t, viewer, issuePath); len(l) != 1 || l[0]["kind"] != "branch" {
+		t.Fatalf("readers see the branch link: %v", l)
+	}
+	// Refresh leaves branch links alone (it would otherwise read a commit named like the branch).
+	if out, _ := issueRequest(t, owner, 200, "POST", issuePath+"/git-links/refresh", nil, "", ""); len(out["items"].([]any)) != 1 {
+		t.Fatalf("refresh: %v", out)
+	}
+	var audits int
+	if err := d.Owner.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'issue.git_branch_created'`).Scan(&audits); err != nil || audits != 1 {
+		t.Fatalf("audit: %d %v", audits, err)
 	}
 }
 

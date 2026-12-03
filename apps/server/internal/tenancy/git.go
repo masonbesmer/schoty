@@ -5,6 +5,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -17,8 +18,11 @@ import (
 	"time"
 
 	"schoty/internal/api"
+	"schoty/internal/automation"
 	"schoty/internal/db/sqlcdb"
+	"schoty/internal/git"
 	"schoty/internal/git/github"
+	"schoty/internal/git/gitlab"
 	"schoty/internal/ratelimit"
 
 	"github.com/google/uuid"
@@ -29,26 +33,32 @@ import (
 var (
 	ErrGitUnavailable = errors.New("git: integration needs the instance master key")
 	ErrGitInvalid     = errors.New("git: invalid connection settings")
-	ErrGitCredential  = errors.New("git: GitHub rejected the credential")
-	ErrGitRemote      = errors.New("git: not found on GitHub or not readable with this connection")
+	ErrGitCredential  = errors.New("git: the host rejected the credential")
+	ErrGitRemote      = errors.New("git: not found on the host or not readable with this connection")
 	ErrGitUnmapped    = errors.New("git: repository is not mapped to the issue's project")
 	ErrGitExists      = errors.New("git: already added")
 	ErrGitPaused      = errors.New("git: connection is paused")
 	ErrGitRefreshBusy = errors.New("git: too many refreshes; try again in a minute")
+	ErrGitHostRefused = errors.New("git: host resolves to a non-public address that is not allowed")
+	ErrGitTLS         = errors.New("git: host certificate is not trusted")
 )
 
 // GitRateLimited carries GitHub's retry time to the caller.
 type GitRateLimited struct{ Until time.Time }
 
 func (e GitRateLimited) Error() string {
-	return "git: GitHub rate limit until " + e.Until.UTC().Format(time.RFC3339)
+	return "git: host rate limit until " + e.Until.UTC().Format(time.RFC3339)
 }
 
-// GitConfig enables the GitHub integration. MasterKey seals credentials; HTTP is the
-// SSRF-guarded client from github.HTTPClient.
+// GitConfig enables the Git integration. MasterKey seals credentials; HTTP is the
+// SSRF-guarded client from git.HTTPClient.
 type GitConfig struct {
 	MasterKey []byte
 	HTTP      *http.Client
+	// WebhookHTTP sends automation webhooks. It must not use the Git private-host
+	// allowlist, which only organization admins can direct requests to; nil means a
+	// client that refuses every non-public address.
+	WebhookHTTP *http.Client
 }
 
 type gitState struct {
@@ -57,9 +67,16 @@ type gitState struct {
 	refresh *ratelimit.Limiter // manual refreshes per user: each spends the org's GitHub quota
 }
 
-// EnableGit turns on the GitHub integration.
+// EnableGit turns on the Git integration.
 func (s *Service) EnableGit(c GitConfig) {
 	s.git = &gitState{GitConfig: c, refresh: ratelimit.New(10, time.Minute)}
+}
+
+func (g *gitState) webhookClient() *http.Client {
+	if g.WebhookHTTP != nil {
+		return g.WebhookHTTP
+	}
+	return git.HTTPClient(nil)
 }
 
 func (g *gitState) seal(plain []byte, aad string) ([]byte, error) {
@@ -95,11 +112,13 @@ func webhookAAD(org, id uuid.UUID) string { return "git-webhook:" + org.String()
 
 type gitConnection struct {
 	OrgID, ID                 uuid.UUID
-	Name, Kind, BaseURL       string
+	Name, Provider, Kind      string
+	BaseURL                   string
 	Credential, WebhookSecret []byte
 	AppID, InstallationID     *int64
 	PollInterval              int32
-	Paused                    bool
+	Paused, BranchCreation    bool
+	BranchTemplate            string
 	LastOkAt                  *time.Time
 	LastError                 *string
 	CreatedAt                 time.Time
@@ -107,12 +126,12 @@ type gitConnection struct {
 }
 
 const connectionColumns = `org_id, id, name, kind, base_url, credential, webhook_secret, app_id, installation_id,
-	poll_interval_seconds, paused, last_ok_at, last_error, created_at, version`
+	poll_interval_seconds, paused, last_ok_at, last_error, created_at, version, provider, branch_creation, branch_template`
 
 func scanConnection(row pgx.Row) (gitConnection, error) {
 	var c gitConnection
 	err := row.Scan(&c.OrgID, &c.ID, &c.Name, &c.Kind, &c.BaseURL, &c.Credential, &c.WebhookSecret, &c.AppID, &c.InstallationID,
-		&c.PollInterval, &c.Paused, &c.LastOkAt, &c.LastError, &c.CreatedAt, &c.Version)
+		&c.PollInterval, &c.Paused, &c.LastOkAt, &c.LastError, &c.CreatedAt, &c.Version, &c.Provider, &c.BranchCreation, &c.BranchTemplate)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, ErrNotFound
 	}
@@ -120,13 +139,13 @@ func scanConnection(row pgx.Row) (gitConnection, error) {
 }
 
 func (c gitConnection) value() api.GitConnection {
-	return api.GitConnection{Id: c.ID, Name: c.Name, Kind: api.GitConnectionKind(c.Kind), BaseUrl: c.BaseURL, AppId: c.AppID,
-		InstallationId: c.InstallationID, PollIntervalSeconds: c.PollInterval, Paused: c.Paused, LastOkAt: c.LastOkAt, LastError: c.LastError,
+	return api.GitConnection{Id: c.ID, Name: c.Name, Provider: api.GitProvider(c.Provider), Kind: api.GitConnectionKind(c.Kind), BaseUrl: c.BaseURL, AppId: c.AppID,
+		InstallationId: c.InstallationID, PollIntervalSeconds: c.PollInterval, Paused: c.Paused, BranchCreation: c.BranchCreation, BranchTemplate: c.BranchTemplate, LastOkAt: c.LastOkAt, LastError: c.LastError,
 		WebhookPath: fmt.Sprintf("/api/v1/orgs/%s/git/connections/%s/webhook", c.OrgID, c.ID), CreatedAt: c.CreatedAt, Version: c.Version}
 }
 
 // webHost is where the connection's repositories live in a browser: github.com for the
-// public API, otherwise the Enterprise Server host itself.
+// public GitHub API, otherwise the API host itself (Enterprise Server, GitLab).
 func (c gitConnection) webHost() string {
 	u, err := url.Parse(c.BaseURL)
 	if err != nil {
@@ -145,15 +164,18 @@ func (c gitConnection) remoteURL(raw string) bool {
 	return err == nil && u.Scheme == "https" && u.User == nil && u.Host != "" && strings.EqualFold(u.Host, c.webHost())
 }
 
-// client builds a GitHub client for a stored connection.
-func (g *gitState) client(c gitConnection) (*github.Client, error) {
-	base, err := github.ParseBaseURL(c.BaseURL)
+// client builds the provider client for a stored connection.
+func (g *gitState) client(c gitConnection) (git.Provider, error) {
+	base, err := git.ParseBaseURL(c.BaseURL)
 	if err != nil {
 		return nil, err
 	}
 	secret, err := g.open(c.Credential, credentialAAD(c.OrgID, c.ID))
 	if err != nil {
 		return nil, err
+	}
+	if c.Provider == "gitlab" {
+		return &gitlab.Client{Base: base, HTTP: g.HTTP, Token: string(secret)}, nil
 	}
 	gc := &github.Client{Base: base, HTTP: g.HTTP}
 	if c.Kind == "pat" {
@@ -180,25 +202,29 @@ func (g *gitState) client(c gitConnection) (*github.Client, error) {
 }
 
 func gitRemoteError(err error) error {
-	var rl *github.RateLimitError
+	var rl *git.RateLimitError
 	switch {
 	case errors.As(err, &rl):
 		return GitRateLimited{Until: rl.Until}
-	case errors.Is(err, github.ErrUnauthorized):
+	case errors.Is(err, git.ErrUnauthorized):
 		return ErrGitCredential
-	case errors.Is(err, github.ErrNotFound):
+	case errors.Is(err, git.ErrNotFound):
 		return ErrGitRemote
+	case errors.Is(err, git.ErrNonPublic):
+		return ErrGitHostRefused
+	}
+	var unknown x509.UnknownAuthorityError
+	var invalid x509.CertificateInvalidError
+	var host x509.HostnameError
+	if errors.As(err, &unknown) || errors.As(err, &invalid) || errors.As(err, &host) {
+		return ErrGitTLS
 	}
 	return err
 }
 
-// checkCredential proves the credential works: an installation token can be minted,
-// or a token can read its own rate limit.
-func checkCredential(ctx context.Context, gc *github.Client) error {
-	if _, err := gc.RepoByName(ctx, "-/-"); err != nil && !errors.Is(err, github.ErrNotFound) {
-		return gitRemoteError(err)
-	}
-	return gitRemoteError(gc.RateLimitCheck(ctx))
+// checkCredential proves the credential works with the provider.
+func checkCredential(ctx context.Context, gc git.Provider) error {
+	return gitRemoteError(gc.CheckCredential(ctx))
 }
 
 // CreateGitConnection stores a checked connection and returns the one-time webhook secret.
@@ -209,7 +235,12 @@ func (s *Service) CreateGitConnection(ctx context.Context, actor, org uuid.UUID,
 	if err := s.inManagedOrganization(ctx, actor, org, false, func(*tenantTx, Organization) error { return nil }); err != nil {
 		return api.GitConnection{}, "", err
 	}
-	c := gitConnection{OrgID: org, ID: uuid.Must(uuid.NewV7()), Name: strings.TrimSpace(in.Name), Kind: string(in.Kind), BaseURL: github.DefaultAPI, PollInterval: 300}
+	c := gitConnection{OrgID: org, ID: uuid.Must(uuid.NewV7()), Name: strings.TrimSpace(in.Name), Provider: "github", Kind: string(in.Kind), BaseURL: github.DefaultAPI, PollInterval: 300}
+	if in.Provider != nil && *in.Provider == api.Gitlab {
+		c.Provider, c.BaseURL = "gitlab", gitlab.DefaultAPI
+	} else if in.Provider != nil && *in.Provider != api.Github {
+		return api.GitConnection{}, "", ErrGitInvalid
+	}
 	if in.BaseUrl != nil {
 		c.BaseURL = strings.TrimRight(*in.BaseUrl, "/")
 	}
@@ -222,7 +253,7 @@ func (s *Service) CreateGitConnection(ctx context.Context, actor, org uuid.UUID,
 		return api.GitConnection{}, "", ErrGitInvalid
 	case c.Kind == "pat" && in.Token != nil && in.AppId == nil && in.PrivateKey == nil:
 		secret = []byte(strings.TrimSpace(*in.Token))
-	case c.Kind == "app" && in.Token == nil && in.AppId != nil && in.InstallationId != nil && in.PrivateKey != nil && *in.AppId > 0 && *in.InstallationId > 0:
+	case c.Kind == "app" && c.Provider == "github" && in.Token == nil && in.AppId != nil && in.InstallationId != nil && in.PrivateKey != nil && *in.AppId > 0 && *in.InstallationId > 0:
 		if _, err := github.ParseAppKey([]byte(*in.PrivateKey)); err != nil {
 			return api.GitConnection{}, "", ErrGitInvalid
 		}
@@ -230,7 +261,7 @@ func (s *Service) CreateGitConnection(ctx context.Context, actor, org uuid.UUID,
 	default:
 		return api.GitConnection{}, "", ErrGitInvalid
 	}
-	if _, err := github.ParseBaseURL(c.BaseURL); err != nil {
+	if _, err := git.ParseBaseURL(c.BaseURL); err != nil {
 		return api.GitConnection{}, "", ErrGitInvalid
 	}
 	var err error
@@ -254,13 +285,13 @@ func (s *Service) CreateGitConnection(ctx context.Context, actor, org uuid.UUID,
 	c.LastOkAt = &now
 	err = s.inManagedOrganization(ctx, actor, org, true, func(q *tenantTx, _ Organization) error {
 		row := q.tx.QueryRow(ctx, `INSERT INTO git_connections (org_id, id, name, kind, base_url, credential, webhook_secret, app_id,
-			installation_id, poll_interval_seconds, last_ok_at, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING `+connectionColumns,
-			org, c.ID, c.Name, c.Kind, c.BaseURL, c.Credential, c.WebhookSecret, c.AppID, c.InstallationID, c.PollInterval, now, actor)
+			installation_id, poll_interval_seconds, last_ok_at, created_by, provider) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING `+connectionColumns,
+			org, c.ID, c.Name, c.Kind, c.BaseURL, c.Credential, c.WebhookSecret, c.AppID, c.InstallationID, c.PollInterval, now, actor, c.Provider)
 		var err error
 		if c, err = scanConnection(row); err != nil {
 			return err
 		}
-		return gitAudit(ctx, q, actor, meta, org, "git_connection.created", "git_connection", c.ID, map[string]any{"kind": c.Kind, "base_url": c.BaseURL})
+		return gitAudit(ctx, q, actor, meta, org, "git_connection.created", "git_connection", c.ID, map[string]any{"provider": c.Provider, "kind": c.Kind, "base_url": c.BaseURL})
 	})
 	return c.value(), hook, err
 }
@@ -344,7 +375,8 @@ func (s *Service) UpdateGitConnection(ctx context.Context, actor, org, id uuid.U
 		}
 	}
 	if in.Name != nil && (strings.TrimSpace(*in.Name) == "" || len(*in.Name) > 100) ||
-		in.PollIntervalSeconds != nil && (*in.PollIntervalSeconds < 60 || *in.PollIntervalSeconds > 86400) {
+		in.PollIntervalSeconds != nil && (*in.PollIntervalSeconds < 60 || *in.PollIntervalSeconds > 86400) ||
+		in.BranchTemplate != nil && git.ValidateBranchTemplate(*in.BranchTemplate) != nil {
 		return api.GitConnection{}, ErrGitInvalid
 	}
 	var out gitConnection
@@ -356,8 +388,9 @@ func (s *Service) UpdateGitConnection(ctx context.Context, actor, org, id uuid.U
 		}
 		row := q.tx.QueryRow(ctx, `UPDATE git_connections SET name = COALESCE($3, name), paused = COALESCE($4, paused),
 			poll_interval_seconds = COALESCE($5, poll_interval_seconds), credential = COALESCE($6, credential),
-			last_error = CASE WHEN $6::bytea IS NULL THEN last_error END, version = version + 1
-			WHERE org_id = $1 AND id = $2 RETURNING `+connectionColumns, org, id, name, in.Paused, in.PollIntervalSeconds, sealed)
+			last_error = CASE WHEN $6::bytea IS NULL THEN last_error END, branch_creation = COALESCE($7, branch_creation),
+			branch_template = COALESCE($8, branch_template), version = version + 1
+			WHERE org_id = $1 AND id = $2 RETURNING `+connectionColumns, org, id, name, in.Paused, in.PollIntervalSeconds, sealed, in.BranchCreation, in.BranchTemplate)
 		var err error
 		if out, err = scanConnection(row); err != nil {
 			return err
@@ -369,7 +402,7 @@ func (s *Service) UpdateGitConnection(ctx context.Context, actor, org, id uuid.U
 			}
 		}
 		return gitAudit(ctx, q, actor, meta, org, "git_connection.updated", "git_connection", id,
-			map[string]any{"credential_replaced": sealed != nil, "paused": in.Paused})
+			map[string]any{"credential_replaced": sealed != nil, "paused": in.Paused, "branch_creation": in.BranchCreation, "branch_template": in.BranchTemplate})
 	})
 	return out.value(), err
 }
@@ -399,7 +432,7 @@ func scanRepository(row pgx.Row) (api.GitRepository, error) {
 	return r, err
 }
 
-// AddGitRepository resolves owner/name with GitHub and stores the stable repository id.
+// AddGitRepository resolves the repository path with the host and stores its stable id.
 func (s *Service) AddGitRepository(ctx context.Context, actor, org uuid.UUID, meta AuditMeta, in api.GitRepositoryCreate) (api.GitRepository, error) {
 	if s.git == nil {
 		return api.GitRepository{}, ErrGitUnavailable
@@ -566,14 +599,15 @@ func linksChanged(ctx context.Context, q *tenantTx, org uuid.UUID, issues ...uui
 }
 
 const linkColumns = `l.id, l.issue_id, l.repository_id, r.full_name, l.kind, l.remote_id, l.url, l.title, l.state, l.head_sha, l.ci_status,
-	l.source, l.remote_updated_at, l.refreshed_at`
+	l.source, l.remote_updated_at, l.refreshed_at, l.ci_updated_at,
+	(l.state IN ('open', 'draft') AND l.ci_updated_at < now() - make_interval(secs => 2 * c.poll_interval_seconds)) IS TRUE`
 
 func scanLinks(rows pgx.Rows) ([]api.GitLink, error) {
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (api.GitLink, error) {
 		var l api.GitLink
 		var state, ci *string
 		err := r.Scan(&l.Id, &l.IssueId, &l.RepositoryId, &l.RepositoryName, &l.Kind, &l.RemoteId, &l.Url, &l.Title, &state, &l.HeadSha, &ci,
-			&l.Source, &l.RemoteUpdatedAt, &l.RefreshedAt)
+			&l.Source, &l.RemoteUpdatedAt, &l.RefreshedAt, &l.CiUpdatedAt, &l.CiStale)
 		if state != nil {
 			v := api.GitLinkState(*state)
 			l.State = &v
@@ -588,15 +622,19 @@ func scanLinks(rows pgx.Rows) ([]api.GitLink, error) {
 
 func issueLinks(ctx context.Context, q *tenantTx, org, issue uuid.UUID) ([]api.GitLink, error) {
 	rows, err := q.tx.Query(ctx, `SELECT `+linkColumns+` FROM git_links l JOIN git_repositories r ON (r.org_id, r.id) = (l.org_id, l.repository_id)
+		JOIN git_connections c ON (c.org_id, c.id) = (r.org_id, r.connection_id)
 		WHERE l.org_id = $1 AND l.issue_id = $2 ORDER BY l.kind DESC, l.created_at`, org, issue)
 	if err != nil {
 		return nil, err
 	}
 	links, err := scanLinks(rows)
+	if err != nil {
+		return nil, err
+	}
 	if links == nil {
 		links = []api.GitLink{}
 	}
-	return links, err
+	return links, linkChecks(ctx, q, org, links)
 }
 
 // ListIssueGitLinks returns links of a readable issue.
@@ -654,7 +692,7 @@ func (s *Service) CreateIssueGitLink(ctx context.Context, actor, org, issue uuid
 	if err != nil {
 		return api.GitLink{}, err
 	}
-	var remote github.Link
+	var remote git.Link
 	if in.PullRequest != nil {
 		remote, err = gc.PullRequest(ctx, providerID, *in.PullRequest)
 	} else {
@@ -666,11 +704,10 @@ func (s *Service) CreateIssueGitLink(ctx context.Context, actor, org, issue uuid
 	if !conn.remoteURL(remote.URL) {
 		return api.GitLink{}, ErrGitRemote
 	}
-	ci, err := gc.CIStatus(ctx, providerID, remote.HeadSHA)
-	if err != nil {
+	if remote.Checks, err = gc.Checks(ctx, providerID, remote.HeadSHA); err != nil {
 		return api.GitLink{}, gitRemoteError(err)
 	}
-	remote.CIStatus = ci
+	remote.CIStatus = git.CombineChecks(remote.Checks)
 	var out api.GitLink
 	err = s.inCollaboration(ctx, actor, org, issue, true, func(m issueMutation, _ sqlcdb.Issue, project Project) error {
 		if !project.Policy.CanMutateIssues() {
@@ -681,6 +718,9 @@ func (s *Service) CreateIssueGitLink(ctx context.Context, actor, org, issue uuid
 		}
 		id, err := upsertLink(ctx, m.q, org, issue, in.RepositoryId, remote, "explicit", &actor)
 		if err != nil {
+			return err
+		}
+		if _, err := storeChecks(ctx, m.q, org, in.RepositoryId, remote.HeadSHA, remote.Checks, true); err != nil {
 			return err
 		}
 		if err := linksChanged(ctx, m.q, org, issue); err != nil {
@@ -702,8 +742,9 @@ func (s *Service) CreateIssueGitLink(ctx context.Context, actor, org, issue uuid
 
 // upsertLink inserts or refreshes a link. Remote fields only move forward in time:
 // an older payload (redelivered webhook, stale poll) never overwrites newer state.
-func upsertLink(ctx context.Context, q *tenantTx, org, issue, repository uuid.UUID, l github.Link, source string, actor *uuid.UUID) (uuid.UUID, error) {
+func upsertLink(ctx context.Context, q *tenantTx, org, issue, repository uuid.UUID, l git.Link, source string, actor *uuid.UUID) (uuid.UUID, error) {
 	var id uuid.UUID
+	var oldState, newState *string
 	var updated *time.Time
 	if !l.UpdatedAt.IsZero() {
 		updated = &l.UpdatedAt
@@ -722,8 +763,15 @@ func upsertLink(ctx context.Context, q *tenantTx, org, issue, repository uuid.UU
 			source = CASE WHEN EXCLUDED.source = 'explicit' THEN 'explicit' ELSE git_links.source END,
 			remote_updated_at = GREATEST(EXCLUDED.remote_updated_at, git_links.remote_updated_at),
 			refreshed_at = now()
-		RETURNING id`,
-		org, issue, repository, l.Kind, l.RemoteID, l.URL, l.Title, l.State, l.HeadSHA, l.CIStatus, source, actor, updated).Scan(&id)
+		RETURNING id, old.state, new.state`,
+		org, issue, repository, l.Kind, l.RemoteID, l.URL, l.Title, l.State, l.HeadSHA, l.CIStatus, source, actor, updated).Scan(&id, &oldState, &newState)
+	if err != nil {
+		return id, err
+	}
+	// A pull request reaching a new state triggers automation (ADR 0043).
+	if l.Kind == "pull_request" && newState != nil && (oldState == nil || *oldState != *newState) {
+		err = matchAutomations(ctx, q, org, automation.GitPullRequest, issue, *newState)
+	}
 	return id, err
 }
 

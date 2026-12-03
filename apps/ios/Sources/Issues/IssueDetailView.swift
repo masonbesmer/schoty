@@ -7,6 +7,7 @@ struct IssueDraft: Equatable {
     var priority: Priority
     var startDate: String?
     var dueDate: String?
+    var milestone: String?
     var fields: FieldEdits = [:]
     /// Set once the person edits the description in the editor.
     var description: Components.Schemas.RichTextDoc?
@@ -16,6 +17,7 @@ struct IssueDraft: Equatable {
         priority = issue.priority
         startDate = issue.startDate
         dueDate = issue.dueDate
+        milestone = issue.milestoneId
     }
 
     func patch(from base: Issue) -> Components.Schemas.IssuePatch? {
@@ -25,6 +27,7 @@ struct IssueDraft: Equatable {
         if priority != base.priority { patch.priority = priority }
         if startDate != base.startDate { patch.startDate = .init(value: startDate) }
         if dueDate != base.dueDate { patch.dueDate = .init(value: dueDate) }
+        if milestone != base.milestoneId { patch.milestoneId = .init(value: milestone) }
         if !fields.isEmpty { patch.customFields = fieldChanges(fields) }
         if let description, description != base.description { patch.description = description }
         return patch == Components.Schemas.IssuePatch() ? nil : patch
@@ -38,6 +41,7 @@ struct IssueDetailView: View {
     @State private var types: [ProjectIssueType] = []
     @State private var transitions: Components.Schemas.WorkflowTransitionPage?
     @State private var acknowledgeBlocked = false
+    @State private var milestones: [Components.Schemas.Milestone] = []
     @State private var parent: Issue?
     @State private var children: [Issue] = []
     @FocusState private var editingTitle: Bool
@@ -152,6 +156,16 @@ struct IssueDetailView: View {
                 .accessibilityIdentifier("editPriority")
                 OptionalDate(name: "Start date", text: draftBinding(issue).startDate)
                 OptionalDate(name: "Due date", text: draftBinding(issue).dueDate)
+                let choices = milestones.filter { $0.state == .open || $0.id == issue.milestoneId }
+                if !choices.isEmpty || issue.milestoneId != nil {
+                    Picker("Milestone", selection: draftBinding(issue).milestone) {
+                        Text("None").tag(String?.none)
+                        ForEach(choices, id: \.id) { m in
+                            Text(m.state == .closed ? "\(m.name) (closed)" : m.name).tag(Optional(m.id))
+                        }
+                    }
+                    .accessibilityIdentifier("editMilestone")
+                }
             }
             FieldInputs(config: config, current: current, edits: draftBinding(issue).fields)
             Section("Description") {
@@ -245,6 +259,7 @@ struct IssueDetailView: View {
         do {
             let loaded = try await store.api.issue(reference)
             types = try await store.types(loaded.projectId)
+            milestones = (try? await store.api.milestones(loaded.projectId)) ?? []
             async let page = store.api.transitions(loaded.id)
             async let kids = store.api.children(loaded.id)
             async let up = parent(of: loaded)

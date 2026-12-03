@@ -12,9 +12,12 @@ mkdir -p .build
 export SCHOTY_SECRETS_DIR="$(mktemp -d "$PWD/.build/client-auth.XXXXXXXX")"
 secrets_root="$SCHOTY_SECRETS_DIR"
 projects=()
-dc() { docker compose -p "$COMPOSE_PROJECT_NAME" "$@"; }
+# The fake Git host overlay serves Git checks and branch creation to the client tests.
+export SCHOTY_FAKEGIT_PORT="${SCHOTY_FAKEGIT_PORT:-18090}"
+fakegit="http://127.0.0.1:$SCHOTY_FAKEGIT_PORT"
+dc() { docker compose -p "$COMPOSE_PROJECT_NAME" -f compose.yaml -f deploy/compose.fakegit.yaml "$@"; }
 cleanup() {
-    for p in ${projects[@]+"${projects[@]}"}; do docker compose -p "$p" down -v --remove-orphans >/dev/null 2>&1 || true; done
+    for p in ${projects[@]+"${projects[@]}"}; do docker compose -p "$p" -f compose.yaml -f deploy/compose.fakegit.yaml down -v --remove-orphans >/dev/null 2>&1 || true; done
     rm -rf "$secrets_root"
 }
 trap cleanup EXIT
@@ -36,7 +39,7 @@ projects+=("$COMPOSE_PROJECT_NAME")
 setup="$(start)"
 test -n "$setup"
 if [ "$mode" = browser ]; then
-    SCHOTY_E2E_URL="$SCHOTY_BASE_URL" SCHOTY_E2E_SETUP_TOKEN="$setup" pnpm --filter @schoty/web exec playwright test ${PLAYWRIGHT_ARGS:-}
+    SCHOTY_E2E_URL="$SCHOTY_BASE_URL" SCHOTY_E2E_SETUP_TOKEN="$setup" SCHOTY_E2E_FAKEGIT="$fakegit" pnpm --filter @schoty/web exec playwright test ${PLAYWRIGHT_ARGS:-}
 else
     setup_account "$SCHOTY_BASE_URL" "$setup"
     first="$SCHOTY_BASE_URL"
@@ -46,7 +49,7 @@ else
     mkdir -p "$second_secrets"
     ./deploy/init-secrets.sh "$second_secrets" >/dev/null
     export SCHOTY_SECRETS_DIR="$second_secrets" COMPOSE_PROJECT_NAME="schoty-auth-ios-b"
-    export SCHOTY_PORT="${SCHOTY_AUTH_PORT_B:-$((SCHOTY_PORT + 1))}"
+    export SCHOTY_PORT="${SCHOTY_AUTH_PORT_B:-$((SCHOTY_PORT + 1))}" SCHOTY_FAKEGIT_PORT="$((SCHOTY_FAKEGIT_PORT + 1))"
     export SCHOTY_BASE_URL="http://localhost:$SCHOTY_PORT"
     projects+=("$COMPOSE_PROJECT_NAME")
     setup="$(start)"
@@ -55,7 +58,7 @@ else
     unset setup
     roundtrip="$secrets_root/roundtrip"
     mkdir -p "$roundtrip"
-    TEST_RUNNER_SCHOTY_PRODUCT_URL="$first" TEST_RUNNER_SCHOTY_PRODUCT_URL_B="$SCHOTY_BASE_URL" \
+    TEST_RUNNER_SCHOTY_PRODUCT_URL="$first" TEST_RUNNER_SCHOTY_PRODUCT_URL_B="$SCHOTY_BASE_URL" TEST_RUNNER_SCHOTY_FAKEGIT_URL="$fakegit" \
         TEST_RUNNER_SCHOTY_ROUNDTRIP_DIR="$roundtrip" make test-ios
     # Documents the app saved must load unchanged into the web editor.
     for f in seed description comment; do test -s "$roundtrip/$f.json" || { echo "missing iOS round-trip output $f.json" >&2; exit 1; }; done
