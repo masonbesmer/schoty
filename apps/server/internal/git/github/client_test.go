@@ -125,6 +125,10 @@ func TestAppInstallationToken(t *testing.T) {
 	if mints != 1 {
 		t.Fatalf("token not cached: %d mints", mints)
 	}
+	other := &AppInstallation{Base: base, HTTP: srv.Client(), AppID: 12, InstallationID: 78, Key: parsed}
+	if _, err := other.Token(context.Background()); !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("unknown installation: %v", err)
+	}
 	if _, err := ParseAppKey([]byte("not a key")); err == nil {
 		t.Fatal("garbage key accepted")
 	}

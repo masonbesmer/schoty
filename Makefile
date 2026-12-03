@@ -11,7 +11,7 @@ SWIFT_SDK := packages/sdk-swift
 IOS := apps/ios
 
 .PHONY: bootstrap generate generate-go generate-sqlc generate-ts generate-swift generate-editor check-generated lint \
-        test-unit test-integration test-contract test-e2e test-ios test-ios-product build compose-smoke test-restore test-upgrade test-perf test-github-live test-e2e-github test-ios-github test-oidc scan verify
+        test-unit test-integration test-contract test-e2e test-ios test-ios-product build compose-smoke test-restore test-upgrade test-perf test-github-live test-github-app-live test-e2e-github test-ios-github test-oidc scan verify
 
 bootstrap:
 	command -v pnpm >/dev/null || npm install -g pnpm@11.10.0
@@ -71,6 +71,14 @@ test-github-live:
 	$(TEST_COMPOSE) up -d --wait
 	cd $(SERVER) && ATLAS_TEST_DATABASE_URL='postgres://atlas_test:atlas-test-only@127.0.0.1:55432/atlas_test?sslmode=disable' \
 	  ATLAS_LIVE_GITHUB_TOKEN_FILE=$(GITHUB_TOKEN_FILE) ATLAS_LIVE_GITHUB_REPO=$(GITHUB_FIXTURE_REPO) \
+	  go test -tags 'integration live' -count=1 -v -run TestGitHubLive ./internal/httpserver/; status=$$?; cd ../.. && $(TEST_COMPOSE) down; exit $$status
+
+# The same journey through a registered GitHub App installed on the fixture repository only.
+GITHUB_APP_DIR ?= $(HOME)/.atlas-dev-github-app
+test-github-app-live:
+	$(TEST_COMPOSE) up -d --wait
+	cd $(SERVER) && ATLAS_TEST_DATABASE_URL='postgres://atlas_test:atlas-test-only@127.0.0.1:55432/atlas_test?sslmode=disable' \
+	  ATLAS_LIVE_GITHUB_APP_DIR=$(GITHUB_APP_DIR) ATLAS_LIVE_GITHUB_REPO=$(GITHUB_FIXTURE_REPO) \
 	  go test -tags 'integration live' -count=1 -v -run TestGitHubLive ./internal/httpserver/; status=$$?; cd ../.. && $(TEST_COMPOSE) down; exit $$status
 
 test-e2e:

@@ -192,6 +192,9 @@ func (a *AppInstallation) Token(ctx context.Context) (string, error) {
 		ExpiresAt time.Time `json:"expires_at"`
 	}
 	if _, err := c.do(ctx, "POST", fmt.Sprintf("/app/installations/%d/access_tokens", a.InstallationID), jwt, "", &out); err != nil {
+		if errors.Is(err, ErrNotFound) { // GitHub answers 404 for an installation this App does not have
+			return "", ErrUnauthorized
+		}
 		return "", err
 	}
 	a.token, a.expires = out.Token, out.ExpiresAt

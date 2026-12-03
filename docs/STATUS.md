@@ -40,7 +40,7 @@ Missing (to be installed as pinned project tools, not system prerequisites): `ps
 Not yet available / blockers recorded:
 - iOS 26.0 simulator runtime **not installed** → iOS 26 fallback cannot be run on simulator; deployment target 26.0 can still be compiled. Affects M14 "iOS 26 fallback". Safe next action: operator installs iOS 26 runtime via Xcode > Settings > Components.
 - Physical Duo install/run requires operator authorization (instructions forbid signing/installing on personal hardware without explicit authorization). Affects M15 / P0-4 device evidence.
-- No GitHub App / test repository credentials provided. Affects P0-8 live test, M13.
+- ~~No GitHub App / test repository credentials provided.~~ Resolved 2026-12-02: fixture repo, token, and a registered App exist (M13).
 - No trusted LAN hostname/certificate configured. Affects P0-5, M02 passkeys on device.
 
 Next: P0-2 monorepo skeleton.
@@ -84,7 +84,7 @@ Next: P0-5 native auth/passkey POC, P0-8 GitHub fixtures, then G0 review.
 
 ### P0-8 — GitHub contract fixtures (2026-11-29, lead agent)
 - `internal/git/github`: HMAC-SHA256 signature check over raw body (SHA-1 refused), envelope validation, 5 MiB cap, normalization of `pull_request`/`push`/`check_suite` into links + issue-key candidates; unknown events dropped. `go test ./internal/git/...` → ok (synthetic fixtures). ADR 0006 records minimum read-only App permissions, dedup key, polling and private-host policy.
-- Blocked: live GitHub App/test repo/GHES (no credentials provided). M13 open.
+- ~~Blocked: live GitHub App/test repo/GHES.~~ Resolved 2026-12-02 except GHES (M13 passes).
 
 ### P0-5 — native auth (partial) (2026-11-29, lead agent)
 - `internal/identity/nativeauth`: code + PKCE S256 exchange, exact redirect match, single-use codes (32-way race → 1 winner), refresh rotation with family revocation on reuse. `go test -race ./internal/identity/...` → ok.
@@ -106,7 +106,7 @@ Next: P0-5 native auth/passkey POC, P0-8 GitHub fixtures, then G0 review.
 | 3 iOS 26 target + Xcode 27.2 SDK + Duo arrangements | **Pass on simulator and physical Duo** (closed/partial/open, draft kept; ADR 0003). Stacked layout not yet seen on hardware; iOS 26 runtime missing (compile-only) |
 | 4 Editor round trip + secure bridge + fold/keyboard | **Pass on simulator** (ADR 0005) |
 | 5 Tenant isolation, outbox, rank, jobs | **Pass** (ADR 0004) |
-| 6 GitHub contract | **Fixtures pass**; **live polling passes** against a real repository (2026-12-02, P5-1, `make test-github-live`). Real webhook delivery and a registered GitHub App not exercised |
+| 6 GitHub contract | **Fixtures pass**; **live polling passes** against a real repository (2026-12-02, P5-1, `make test-github-live`). Real webhook delivery and a registered GitHub App verified later (M13) |
 | 7 Backup consistency, resource target | Not started (P5-3/P5-4 scope; perf smoke only) |
 
 G0 is **not passed**: OIDC (item 2) and the live GitHub test (item 6) remain. Both need operator input (test IdP choice, GitHub test App/repo) or an operator-reviewed deferral. Per docs/10, backend/web work that does not depend on them may continue (P1-1, P1-3, P1-4).
@@ -520,7 +520,7 @@ New evidence in this review:
 | M10 List/search | Pass | P2-6, P3-2 |
 | M11 Collaboration | Pass | P2-5, P4-3 web↔iOS round trip |
 | M12 Live updates | Pass | P3-4, P4-4, perf event latency |
-| M13 GitHub | Partial | Live polling, links, refresh in both clients pass. Real github.com webhook deliveries (ping, push, status) verified through a tunnel; see "Real GitHub webhook". **Missing:** a registered GitHub App (needs the operator to create one on GitHub) |
+| M13 GitHub | Pass | Live polling, links, refresh in both clients pass. Real github.com webhook deliveries (ping, push, status) verified through a tunnel; a registered GitHub App connection passes the live journey (`make test-github-app-live`). See "Real GitHub webhook" and "Registered GitHub App". GHES not exercised (not an MVP gate) |
 | M14 Native project | Pass | Regeneration, builds, tests, multi-server pass. iOS 26 fallback: unit/UI suite and real-server product suite pass on an iPhone 17 Pro simulator running iOS 26.4 (23E244); see "iOS 26 runtime" |
 | M15 Duo | Partial | Fold tour, rotation, Dynamic Type, VoiceOver board moves on hardware (G4). **Missing:** iPhone Mirroring/resizing |
 | M16 Backups | Pass | P5-3 drill, P5-4 admin and upgrade restore |
@@ -582,5 +582,12 @@ Next, in order of what unblocks most: (1) operator checks why Actions does not r
   - push of commit `7526e59` ("START-1 webhook delivery check"): 202, delivery `6a957430-eea6-11f1-858a-805f9ba6dca8`. The commit link for START-1 was created at 23:16:35.364Z in the same transaction as the `git_deliveries` row; the last poll ran at 23:16:05Z, before the commit existed.
   - status `success` on that commit: 202, delivery `76bcb610-eea6-11f1-99bc-fd874831b85d`; the link's `ci_status` became `success`.
 - Torn down: webhook deleted (repository has 0 hooks), tunnel stopped, containers and volumes removed, secrets deleted. The fixture repository keeps the check commit under `webhook-checks/`.
-- Still open for M13: a registered GitHub App. The App connection path is covered only by tests against a fake GitHub.
+- The registered GitHub App was verified afterwards; see "Registered GitHub App".
+
+### Registered GitHub App — M13 (2026-12-02, Claude Code)
+
+- Operator signed in to GitHub in a headed Playwright Chromium; the rest was scripted. The App was created through GitHub's manifest flow: private App `atlas-dev-fixture-3cba80` (id 6035005), read-only permissions (metadata, contents, pull requests, commit statuses, checks), no webhook, no events. Installed on `masonbesmer` with "Only select repositories" = `atlas-github-fixture`; installation 188468296. Checked through the API with an installation token: `repository_selection=selected`, one repository, the five read permissions only.
+- App id, installation id, and private key are stored outside the repo in `~/.atlas-dev-github-app/` (directory 0700, files 0600). Client and webhook secrets from the manifest conversion were discarded.
+- `make test-github-app-live` (new; `TestGitHubLive` with `ATLAS_LIVE_GITHUB_APP_DIR`) → PASS with the production network policy against api.github.com: unknown installation rejected (422), out-of-scope repo 404, polling linked PR #1 to START-1, refresh read CI `success`, explicit commit link `bb83bc3` with CI `success`. `make test-github-live` (PAT) still passes.
+- Bug found and fixed: an App connection whose installation id the App does not have returned 404 `git_remote_not_found` instead of 422 `git_credential_rejected` (GitHub answers 404 on the token mint). `AppInstallation.Token` now reports a 404 mint as a rejected credential; unit test added.
 

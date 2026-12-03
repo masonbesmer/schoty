@@ -169,7 +169,7 @@ Web: `apps/web/src/admin/GitHub.tsx` (Settings › GitHub) and `apps/web/src/Git
 ## 7. Open blockers and operator decisions
 | Item | Blocks | What is needed |
 |---|---|---|
-| Registered GitHub App; public HTTPS endpoint for real webhooks | Remaining M13 evidence | Fixture repo `masonbesmer/atlas-github-fixture` (private, PR #1 "START-1 …", `fixture-ci` success status) and a fine-grained read-only token for it only in `~/.atlas-dev-github-token` (0600, expires 2027-01-01) exist; `make test-github-live` uses them |
+| ~~Registered GitHub App; public HTTPS endpoint for real webhooks~~ Done 2026-12-02 | M13 passes; App credentials in `~/.atlas-dev-github-app/` (0600), `make test-github-app-live` | Fixture repo `masonbesmer/atlas-github-fixture` (private, PR #1 "START-1 …", `fixture-ci` success status) and a fine-grained read-only token for it only in `~/.atlas-dev-github-token` (0600, expires 2027-01-01) exist; `make test-github-live` uses them |
 | GitHub Actions never runs on the private repo | CI evidence, AMD64 evidence (M17) | Operator checks Actions settings/billing on github.com |
 | iOS 26 simulator runtime not installed | M14 "iOS 26 fallback" (compile-only today) | Operator installs runtime in Xcode › Settings › Components |
 | AMD64 image never run on AMD64 hardware | M17 | AMD64 host or CI run |
