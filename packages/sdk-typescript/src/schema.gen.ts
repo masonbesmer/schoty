@@ -1310,6 +1310,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/projects/{project}/milestones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        /** @description Milestones of a readable project, open first by target date, with progress counted over issues that are not in the trash. */
+        get: operations["listMilestones"];
+        put?: never;
+        /** @description Project administrators create milestones. Names are unique per project. */
+        post: operations["createMilestone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/milestones/{milestone}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                milestone: components["parameters"]["MilestoneID"];
+            };
+            cookie?: never;
+        };
+        get: operations["getMilestone"];
+        /** @description Replaces every value. Reopening a released milestone clears its release. */
+        put: operations["updateMilestone"];
+        post?: never;
+        /** @description Deletes the milestone; its issues keep everything else and lose the milestone. */
+        delete: operations["deleteMilestone"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/milestones/{milestone}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                milestone: components["parameters"]["MilestoneID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Closes the milestone and records when it was released, with an optional release name (for example a version). */
+        post: operations["releaseMilestone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/milestones/{milestone}/release-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                milestone: components["parameters"]["MilestoneID"];
+            };
+            cookie?: never;
+        };
+        /** @description CommonMark release notes. Done issues are grouped by type; open issues are listed as not included; canceled issues are left out. */
+        get: operations["getMilestoneReleaseNotes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/projects/{project}/templates/{template}": {
         parameters: {
             query?: never;
@@ -2993,7 +3078,7 @@ export interface components {
         /** @description A bounded, typed filter. Boolean nodes take children. Entity leaves take id. Scalar leaves take value. Custom fields take id, operator, and value. */
         IssueFilter: {
             /** @enum {string} */
-            kind: "and" | "or" | "not" | "project" | "type" | "status" | "priority" | "assignee" | "label" | "start-date" | "due-date" | "custom-field" | "assigned-to-me" | "unassigned";
+            kind: "and" | "or" | "not" | "project" | "type" | "status" | "priority" | "assignee" | "label" | "milestone" | "start-date" | "due-date" | "custom-field" | "assigned-to-me" | "unassigned";
             children?: components["schemas"]["IssueFilter"][];
             /** Format: uuid */
             id?: string;
@@ -3322,6 +3407,8 @@ export interface components {
         IssueType: string;
         Issue: {
             /** Format: uuid */
+            milestoneId?: string;
+            /** Format: uuid */
             parentId?: string;
             customFields?: components["schemas"]["IssueFieldValues"];
             /** Format: uuid */
@@ -3359,6 +3446,11 @@ export interface components {
         IssueReferenceIDs: string[];
         /** @description Quick create defaults to Task, Backlog, and no priority. The description accepts paragraphs, text, and hard breaks. */
         IssueCreate: {
+            /**
+             * Format: uuid
+             * @description An open milestone of the project.
+             */
+            milestoneId?: string;
             /** Format: uuid */
             parentId?: string;
             /**
@@ -3408,6 +3500,63 @@ export interface components {
              * @description Due date is the creation date plus this many days.
              */
             dueOffsetDays?: number;
+        };
+        Milestone: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string;
+            name: string;
+            description: string;
+            /** Format: date */
+            startDate?: string;
+            /** Format: date */
+            targetDate?: string;
+            state: components["schemas"]["MilestoneState"];
+            /** Format: date-time */
+            releasedAt?: string;
+            releaseName?: string;
+            progress: components["schemas"]["MilestoneProgress"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: int64 */
+            version: number;
+        };
+        /** @enum {string} */
+        MilestoneState: "open" | "closed";
+        /** @description Issues in the milestone that are not in the trash; done and canceled by their workflow status category. */
+        MilestoneProgress: {
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            done: number;
+            /** Format: int64 */
+            canceled: number;
+        };
+        MilestoneList: {
+            items: components["schemas"]["Milestone"][];
+        };
+        MilestoneInput: {
+            name: string;
+            description?: string;
+            /** Format: date */
+            startDate?: string;
+            /** Format: date */
+            targetDate?: string;
+            state?: components["schemas"]["MilestoneState"];
+        };
+        MilestoneRelease: {
+            releaseName?: string;
+        };
+        ReleaseNotes: {
+            markdown: string;
+        };
+        /** @description A present wrapper sets the milestone (of the issue's project). Omit value or set it to null to clear it. */
+        NullableMilestoneUpdate: {
+            /** Format: uuid */
+            value?: string | null;
         };
         IssueTemplate: {
             /** Format: uuid */
@@ -3544,6 +3693,7 @@ export interface components {
             removeAssigneeIds?: components["schemas"]["IssueReferenceIDs"];
             startDate?: components["schemas"]["NullableDateUpdate"];
             dueDate?: components["schemas"]["NullableDateUpdate"];
+            milestoneId?: components["schemas"]["NullableMilestoneUpdate"];
             status?: string;
             acknowledgedWarnings?: "blocked"[];
             /** @enum {boolean} */
@@ -3683,6 +3833,7 @@ export interface components {
         /** @description Absent properties are unchanged. Nullable fields use a wrapper so that "set to null" is distinguishable from "absent" in every generated client. Status and type are controlled by the project binding. */
         IssuePatch: {
             parentId?: components["schemas"]["NullableParentUpdate"];
+            milestoneId?: components["schemas"]["NullableMilestoneUpdate"];
             customFields?: components["schemas"]["IssueFieldValues"];
             title?: string;
             priority?: components["schemas"]["Priority"];
@@ -3738,6 +3889,7 @@ export interface components {
         TeamUserID: string;
         ProjectID: string;
         RecurrenceID: string;
+        MilestoneID: string;
         TemplateID: string;
         GrantID: string;
         IncludeArchived: boolean;
@@ -6288,6 +6440,202 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IssueTemplate"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listMilestones: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MilestoneList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createMilestone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MilestoneInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Milestone"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getMilestone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                milestone: components["parameters"]["MilestoneID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Milestone"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateMilestone: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                milestone: components["parameters"]["MilestoneID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MilestoneInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Milestone"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteMilestone: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                milestone: components["parameters"]["MilestoneID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    releaseMilestone: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                milestone: components["parameters"]["MilestoneID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MilestoneRelease"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Milestone"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getMilestoneReleaseNotes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                milestone: components["parameters"]["MilestoneID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseNotes"];
                 };
             };
             default: components["responses"]["Problem"];

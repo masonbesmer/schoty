@@ -264,6 +264,7 @@ type Issue struct {
 	CreatorID   *uuid.UUID
 	ParentID    *uuid.UUID
 	SearchText  *string
+	MilestoneID *uuid.UUID
 }
 
 type IssueActivity struct {
@@ -396,6 +397,23 @@ type Label struct {
 	ID        uuid.UUID
 	ProjectID *uuid.UUID
 	Name      string
+}
+
+type Milestone struct {
+	OrgID       uuid.UUID
+	ID          uuid.UUID
+	ProjectID   uuid.UUID
+	Name        string
+	Description string
+	StartDate   pgtype.Date
+	TargetDate  pgtype.Date
+	State       string
+	ReleasedAt  *time.Time
+	ReleaseName *string
+	CreatedBy   *uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	Version     int64
 }
 
 type NativeAccessToken struct {

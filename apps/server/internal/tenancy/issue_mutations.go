@@ -52,6 +52,7 @@ type IssueChanges struct {
 	DueDate      *pgtype.Date
 	CustomFields *api.IssueFieldValues `json:"CustomFields,omitempty"`
 	ParentChange *ParentChange         `json:"-"`
+	Milestone    *MilestoneChange      `json:"Milestone,omitempty"`
 	IssueReferences
 }
 
@@ -183,13 +184,16 @@ func createIssueChange(ctx context.Context, input IssueCreate) func(issueMutatio
 				return row, p, p.ID, err
 			}
 		}
+		if err := m.applyMilestone(ctx, &fields, p.ID, input.Changes.Milestone); err != nil {
+			return row, p, p.ID, err
+		}
 		number, err := m.q.AllocateIssueNumber(ctx, sqlcdb.AllocateIssueNumberParams{OrgID: m.org, ProjectID: p.ID})
 		if err != nil {
 			return row, p, p.ID, err
 		}
 		row, err = m.q.CreateIssue(ctx, sqlcdb.CreateIssueParams{OrgID: m.org, ProjectID: p.ID, Number: number, Title: fields.Title,
 			TypeKey: typeKey, Status: definition.InitialStatus, Priority: fields.Priority, Description: fields.Description,
-			StartDate: fields.StartDate, DueDate: fields.DueDate, CreatorID: &m.actor, ParentID: input.ParentID})
+			StartDate: fields.StartDate, DueDate: fields.DueDate, CreatorID: &m.actor, ParentID: input.ParentID, MilestoneID: fields.MilestoneID})
 		if err != nil {
 			return row, p, p.ID, err
 		}
@@ -218,10 +222,13 @@ func (s *Service) UpdateIssue(ctx context.Context, actor, org, id uuid.UUID, met
 			return row, p, p.ID, err
 		}
 		if changes.Title == nil && changes.Priority == nil && changes.Description == nil && changes.StartDate == nil &&
-			changes.DueDate == nil && changes.AssigneeIDs == nil && changes.LabelIDs == nil && changes.CustomFields == nil && changes.ParentChange == nil {
+			changes.DueDate == nil && changes.AssigneeIDs == nil && changes.LabelIDs == nil && changes.CustomFields == nil && changes.ParentChange == nil && changes.Milestone == nil {
 			return row, p, p.ID, IssueFieldError{Field: "body", Code: "empty_patch"}
 		}
 		if err := applyIssueChanges(&row, changes); err != nil {
+			return row, p, p.ID, err
+		}
+		if err := m.applyMilestone(ctx, &row, p.ID, changes.Milestone); err != nil {
 			return row, p, p.ID, err
 		}
 		if err := m.replaceReferences(ctx, id, p.ID, changes.IssueReferences); err != nil {
@@ -247,7 +254,7 @@ func (s *Service) UpdateIssue(ctx context.Context, actor, org, id uuid.UUID, met
 			}
 		}
 		row, err = m.q.UpdateIssue(ctx, sqlcdb.UpdateIssueParams{OrgID: org, ID: id, Title: row.Title, Priority: row.Priority,
-			Description: row.Description, StartDate: row.StartDate, DueDate: row.DueDate, ParentID: row.ParentID})
+			Description: row.Description, StartDate: row.StartDate, DueDate: row.DueDate, ParentID: row.ParentID, MilestoneID: row.MilestoneID})
 		return row, p, p.ID, err
 	})
 }

@@ -24,7 +24,7 @@ func (h *handlers) BulkEditIssues(ctx context.Context, req api.BulkEditIssuesReq
 	body := req.Body
 	c := body.Changes
 	in := tenancy.BulkEdit{Atomic: body.Atomic != nil && *body.Atomic, Changes: tenancy.BulkChanges{
-		Priority: (*string)(c.Priority), StartDate: dateUpdate(c.StartDate), DueDate: dateUpdate(c.DueDate), Status: c.Status,
+		Priority: (*string)(c.Priority), StartDate: dateUpdate(c.StartDate), DueDate: dateUpdate(c.DueDate), Status: c.Status, Milestone: milestoneUpdate(c.MilestoneId),
 		AddLabels: idList(c.AddLabelIds), RemoveLabels: idList(c.RemoveLabelIds),
 		AddAssignees: idList(c.AddAssigneeIds), RemoveAssignees: idList(c.RemoveAssigneeIds),
 		Trash: c.Trash != nil && bool(*c.Trash),

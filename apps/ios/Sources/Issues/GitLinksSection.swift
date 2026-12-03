@@ -49,7 +49,6 @@ struct GitLinksSection: View {
     let issue: Issue
     @State private var links: [GitLink] = []
     @State private var repositories: [Components.Schemas.ProjectRepository] = []
-    @State private var branchRepository: Components.Schemas.ProjectRepository?
     private var hasRepositories: Bool { !repositories.isEmpty }
     private var canEdit: Bool { store.projects.first { $0.id == issue.projectId }?.capabilities.mutateIssues ?? false }
     @State private var refreshing = false
@@ -65,12 +64,12 @@ struct GitLinksSection: View {
             }
             ForEach(links) { link in row(link) }
             if hasRepositories && canEdit {
-                Menu("Create branch") {
-                    ForEach(repositories, id: \.id) { repo in
-                        Button(repo.fullName) { branchRepository = repo }
+                ForEach(repositories, id: \.id) { repo in
+                    NavigationLink(repositories.count == 1 ? "Create branch" : "Create branch in \(repo.fullName)") {
+                        BranchSheet(store: store, issue: issue, repository: repo) { link in links.append(link) }
                     }
+                    .accessibilityIdentifier(repositories.count == 1 ? "createBranch" : "createBranch-\(repo.fullName)")
                 }
-                .accessibilityIdentifier("createBranch")
             }
             if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).accessibilityIdentifier("gitError") }
         } header: {
@@ -84,11 +83,6 @@ struct GitLinksSection: View {
             }
         }
         .task(id: store.revision) { await load() }
-        .sheet(item: $branchRepository) { repo in
-            BranchSheet(store: store, issue: issue, repository: repo) { link in
-                links.append(link)
-            }
-        }
     }
 
     @ViewBuilder private func row(_ link: GitLink) -> some View {
@@ -118,19 +112,14 @@ struct GitLinksSection: View {
         }
         .disabled(safe == nil)
         .accessibilityIdentifier("gitLink-\(number)")
-        if !link.checks.isEmpty {
-            DisclosureGroup(link.checks.count == 1 ? "1 check" : "\(link.checks.count) checks") {
-                ForEach(link.checks, id: \.name) { check in
-                    HStack {
-                        checkIcon(check.status)
-                        Text(check.name).font(.caption)
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("gitCheck-\(check.name)")
-                }
+        ForEach(link.checks, id: \.name) { check in
+            HStack {
+                checkIcon(check.status)
+                Text(check.name).font(.caption)
             }
-            .font(.caption)
-            .accessibilityIdentifier("gitChecks-\(number)")
+            .padding(.leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("gitCheck-\(check.name)")
         }
     }
 
@@ -170,7 +159,6 @@ struct GitLinksSection: View {
     }
 }
 
-extension Components.Schemas.ProjectRepository: @retroactive Identifiable {}
 
 /// Creates a branch from the connection's template; the name can be edited first.
 private struct BranchSheet: View {
@@ -185,8 +173,7 @@ private struct BranchSheet: View {
     @State private var error: String?
 
     var body: some View {
-        NavigationStack {
-            Form {
+        Form {
                 Section(repository.fullName) {
                     switch enabled {
                     case nil: ProgressView()
@@ -203,7 +190,6 @@ private struct BranchSheet: View {
             .navigationTitle("Create branch")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Create") { create() }
                         .disabled(busy || enabled != true || name.isEmpty)
@@ -217,7 +203,6 @@ private struct BranchSheet: View {
                     enabled = s.enabled
                 } catch { self.error = describe(error); enabled = false }
             }
-        }
     }
 
     private func create() {

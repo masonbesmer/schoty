@@ -111,6 +111,21 @@ func (b *issueQueryBuilder) filter(ctx context.Context, node *api.IssueFilter, d
 			return "(NOT " + active + "))", nil
 		}
 		return active + " AND a.user_id=" + b.arg(b.actor, "uuid") + ")", nil
+	case "milestone":
+		if node.Id == nil || *node.Id == uuid.Nil || node.Value != nil || node.Operator != nil {
+			return "", ErrInvalidFilter
+		}
+		var project uuid.UUID
+		err := b.q.tx.QueryRow(ctx, `SELECT project_id FROM milestones WHERE org_id = $1 AND id = $2`, b.org, *node.Id).Scan(&project)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return b.unavailable(ErrInvalidFilter)
+		} else if err != nil {
+			return "", err
+		}
+		if _, ok := b.prefixes[project]; !ok {
+			return b.unavailable(ErrInvalidFilter)
+		}
+		return "i.milestone_id=" + b.arg(*node.Id, "uuid"), nil
 	case "project", "assignee", "label":
 		if node.Id == nil || *node.Id == uuid.Nil || node.Value != nil || node.Operator != nil {
 			return "", ErrInvalidFilter

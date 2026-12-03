@@ -75,3 +75,41 @@ test("connect a private Git host, see checks, and create a branch (B02, B03, B05
   const branches = await (await page.request.get(`${fakegit}/branches`)).json() as Record<string, string>;
   expect(branches[expected]).toBe("a".repeat(40));
 });
+
+test("plan a milestone, assign an issue, release it and read the notes (B04)", async ({ page }) => {
+  const { org, project } = await signIn(page);
+  await page.goto(`/?org=${org}&settings=projects&item=${project}`);
+  const panel = page.getByRole("region", { name: "Milestones" });
+  await panel.getByRole("button", { name: "New milestone" }).click();
+  const dialog = page.getByRole("dialog", { name: "New milestone" });
+  await dialog.getByLabel("Milestone name").fill("Release 1");
+  await dialog.getByLabel("Target date").fill("2027-03-31");
+  await dialog.getByRole("button", { name: "Create milestone" }).click();
+  const item = panel.getByRole("listitem", { name: "Release 1" });
+  await expect(item).toContainText("Due 2027-03-31");
+
+  const issue = await createIssue(page, org, project, "Milestone *journey*");
+  await page.goto(`/?org=${org}&project=${project}&issue=${issue.id}`);
+  const detail = page.getByRole("complementary", { name: /Milestone \*journey\*/u });
+  await detail.getByLabel("Milestone").selectOption({ label: "Release 1" });
+  await detail.getByRole("button", { name: "Save changes" }).click();
+  await expect(detail.getByRole("button", { name: "Save changes" })).toBeDisabled();
+
+  await page.goto(`/?org=${org}&project=${project}`);
+  await page.getByRole("region", { name: "Issues" }).getByRole("combobox", { name: "Milestone", exact: true }).selectOption({ label: "Release 1" });
+  await expect(page.getByText("1 issues")).toBeVisible();
+
+  await page.goto(`/?org=${org}&settings=projects&item=${project}`);
+  await expect(item).toContainText("0 of 1 done");
+  await item.getByRole("button", { name: "Release…" }).click();
+  const release = page.getByRole("dialog", { name: "Release Release 1" });
+  await expect(release).toContainText("1 issue is not done");
+  await release.getByLabel("Release name (optional, for example a version)").fill("v1.0.0");
+  await release.getByRole("button", { name: "Release" }).click();
+  const released = panel.getByRole("listitem", { name: "Release 1" });
+  await expect(released).toContainText("Released");
+  await released.getByRole("button", { name: "Release notes" }).click();
+  const notes = page.getByRole("dialog", { name: "Release notes: Release 1" });
+  await expect(notes.getByLabel("Release notes in Markdown")).toContainText("# v1.0.0 (Release 1)");
+  await expect(notes.getByLabel("Release notes in Markdown")).toContainText(`- ${issue.key} Milestone \\*journey\\*`);
+});

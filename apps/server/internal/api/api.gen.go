@@ -248,22 +248,22 @@ func (e GitLinkSource) Valid() bool {
 
 // Defines values for GitLinkState.
 const (
-	Closed GitLinkState = "closed"
-	Draft  GitLinkState = "draft"
-	Merged GitLinkState = "merged"
-	Open   GitLinkState = "open"
+	GitLinkStateClosed GitLinkState = "closed"
+	GitLinkStateDraft  GitLinkState = "draft"
+	GitLinkStateMerged GitLinkState = "merged"
+	GitLinkStateOpen   GitLinkState = "open"
 )
 
 // Valid indicates whether the value is a known member of the GitLinkState enum.
 func (e GitLinkState) Valid() bool {
 	switch e {
-	case Closed:
+	case GitLinkStateClosed:
 		return true
-	case Draft:
+	case GitLinkStateDraft:
 		return true
-	case Merged:
+	case GitLinkStateMerged:
 		return true
-	case Open:
+	case GitLinkStateOpen:
 		return true
 	default:
 		return false
@@ -383,6 +383,7 @@ const (
 	IssueFilterKindCustomField  IssueFilterKind = "custom-field"
 	IssueFilterKindDueDate      IssueFilterKind = "due-date"
 	IssueFilterKindLabel        IssueFilterKind = "label"
+	IssueFilterKindMilestone    IssueFilterKind = "milestone"
 	IssueFilterKindNot          IssueFilterKind = "not"
 	IssueFilterKindOr           IssueFilterKind = "or"
 	IssueFilterKindPriority     IssueFilterKind = "priority"
@@ -407,6 +408,8 @@ func (e IssueFilterKind) Valid() bool {
 	case IssueFilterKindDueDate:
 		return true
 	case IssueFilterKindLabel:
+		return true
+	case IssueFilterKindMilestone:
 		return true
 	case IssueFilterKindNot:
 		return true
@@ -531,6 +534,24 @@ func (e IssueSortField) Valid() bool {
 	case IssueSortFieldTitle:
 		return true
 	case IssueSortFieldUpdatedAt:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MilestoneState.
+const (
+	MilestoneStateClosed MilestoneState = "closed"
+	MilestoneStateOpen   MilestoneState = "open"
+)
+
+// Valid indicates whether the value is a known member of the MilestoneState enum.
+func (e MilestoneState) Valid() bool {
+	switch e {
+	case MilestoneStateClosed:
+		return true
+	case MilestoneStateOpen:
 		return true
 	default:
 		return false
@@ -1799,13 +1820,14 @@ type Issue struct {
 	Id      openapi_types.UUID                    `json:"id"`
 
 	// Key Examples: ENG-12
-	Key       string              `json:"key"`
-	LabelIds  IssueReferenceIDs   `json:"labelIds"`
-	Number    int64               `json:"number"`
-	ParentId  *openapi_types.UUID `json:"parentId,omitempty"`
-	Priority  Priority            `json:"priority"`
-	ProjectId openapi_types.UUID  `json:"projectId"`
-	StartDate *openapi_types.Date `json:"startDate,omitempty"`
+	Key         string              `json:"key"`
+	LabelIds    IssueReferenceIDs   `json:"labelIds"`
+	MilestoneId *openapi_types.UUID `json:"milestoneId,omitempty"`
+	Number      int64               `json:"number"`
+	ParentId    *openapi_types.UUID `json:"parentId,omitempty"`
+	Priority    Priority            `json:"priority"`
+	ProjectId   openapi_types.UUID  `json:"projectId"`
+	StartDate   *openapi_types.Date `json:"startDate,omitempty"`
 
 	// Status Examples: backlog
 	Status    string    `json:"status"`
@@ -1852,10 +1874,13 @@ type IssueBulkChanges struct {
 	AddLabelIds          *IssueReferenceIDs                      `json:"addLabelIds,omitempty"`
 
 	// DueDate Presence of this wrapper means "set". A missing or null `value` clears the field (Swift's synthesized Codable omits nil, so both must mean null).
-	DueDate           *NullableDateUpdate `json:"dueDate,omitempty"`
-	Priority          *Priority           `json:"priority,omitempty"`
-	RemoveAssigneeIds *IssueReferenceIDs  `json:"removeAssigneeIds,omitempty"`
-	RemoveLabelIds    *IssueReferenceIDs  `json:"removeLabelIds,omitempty"`
+	DueDate *NullableDateUpdate `json:"dueDate,omitempty"`
+
+	// MilestoneId A present wrapper sets the milestone (of the issue's project). Omit value or set it to null to clear it.
+	MilestoneId       *NullableMilestoneUpdate `json:"milestoneId,omitempty"`
+	Priority          *Priority                `json:"priority,omitempty"`
+	RemoveAssigneeIds *IssueReferenceIDs       `json:"removeAssigneeIds,omitempty"`
+	RemoveLabelIds    *IssueReferenceIDs       `json:"removeLabelIds,omitempty"`
 
 	// StartDate Presence of this wrapper means "set". A missing or null `value` clears the field (Swift's synthesized Codable omits nil, so both must mean null).
 	StartDate *NullableDateUpdate    `json:"startDate,omitempty"`
@@ -1922,10 +1947,13 @@ type IssueCreate struct {
 	Description  *RichTextDoc        `json:"description,omitempty"`
 	DueDate      *openapi_types.Date `json:"dueDate,omitempty"`
 	LabelIds     *IssueReferenceIDs  `json:"labelIds,omitempty"`
-	ParentId     *openapi_types.UUID `json:"parentId,omitempty"`
-	Priority     *Priority           `json:"priority,omitempty"`
-	ProjectId    openapi_types.UUID  `json:"projectId"`
-	StartDate    *openapi_types.Date `json:"startDate,omitempty"`
+
+	// MilestoneId An open milestone of the project.
+	MilestoneId *openapi_types.UUID `json:"milestoneId,omitempty"`
+	ParentId    *openapi_types.UUID `json:"parentId,omitempty"`
+	Priority    *Priority           `json:"priority,omitempty"`
+	ProjectId   openapi_types.UUID  `json:"projectId"`
+	StartDate   *openapi_types.Date `json:"startDate,omitempty"`
 
 	// TemplateId Start from this project template. Values sent in the request replace the template's values. A title is required unless the template has one.
 	TemplateId *openapi_types.UUID `json:"templateId,omitempty"`
@@ -2004,6 +2032,9 @@ type IssuePatch struct {
 	// DueDate Presence of this wrapper means "set". A missing or null `value` clears the field (Swift's synthesized Codable omits nil, so both must mean null).
 	DueDate  *NullableDateUpdate `json:"dueDate,omitempty"`
 	LabelIds *IssueReferenceIDs  `json:"labelIds,omitempty"`
+
+	// MilestoneId A present wrapper sets the milestone (of the issue's project). Omit value or set it to null to clear it.
+	MilestoneId *NullableMilestoneUpdate `json:"milestoneId,omitempty"`
 
 	// ParentId A present wrapper sets the parent. Omit value or set it to null to make the issue a root.
 	ParentId *NullableParentUpdate `json:"parentId,omitempty"`
@@ -2164,6 +2195,54 @@ type Me struct {
 	IsInstanceAdmin bool               `json:"isInstanceAdmin"`
 }
 
+// Milestone defines model for Milestone.
+type Milestone struct {
+	CreatedAt   time.Time          `json:"createdAt"`
+	Description string             `json:"description"`
+	Id          openapi_types.UUID `json:"id"`
+	Name        string             `json:"name"`
+
+	// Progress Issues in the milestone that are not in the trash; done and canceled by their workflow status category.
+	Progress    MilestoneProgress   `json:"progress"`
+	ProjectId   openapi_types.UUID  `json:"projectId"`
+	ReleaseName *string             `json:"releaseName,omitempty"`
+	ReleasedAt  *time.Time          `json:"releasedAt,omitempty"`
+	StartDate   *openapi_types.Date `json:"startDate,omitempty"`
+	State       MilestoneState      `json:"state"`
+	TargetDate  *openapi_types.Date `json:"targetDate,omitempty"`
+	UpdatedAt   time.Time           `json:"updatedAt"`
+	Version     int64               `json:"version"`
+}
+
+// MilestoneInput defines model for MilestoneInput.
+type MilestoneInput struct {
+	Description *string             `json:"description,omitempty"`
+	Name        string              `json:"name"`
+	StartDate   *openapi_types.Date `json:"startDate,omitempty"`
+	State       *MilestoneState     `json:"state,omitempty"`
+	TargetDate  *openapi_types.Date `json:"targetDate,omitempty"`
+}
+
+// MilestoneList defines model for MilestoneList.
+type MilestoneList struct {
+	Items []Milestone `json:"items"`
+}
+
+// MilestoneProgress Issues in the milestone that are not in the trash; done and canceled by their workflow status category.
+type MilestoneProgress struct {
+	Canceled int64 `json:"canceled"`
+	Done     int64 `json:"done"`
+	Total    int64 `json:"total"`
+}
+
+// MilestoneRelease defines model for MilestoneRelease.
+type MilestoneRelease struct {
+	ReleaseName *string `json:"releaseName,omitempty"`
+}
+
+// MilestoneState defines model for MilestoneState.
+type MilestoneState string
+
 // NativeApproval defines model for NativeApproval.
 type NativeApproval struct {
 	ClientId            string                            `json:"clientId"`
@@ -2217,6 +2296,11 @@ type NotificationPreferences struct {
 // NullableDateUpdate Presence of this wrapper means "set". A missing or null `value` clears the field (Swift's synthesized Codable omits nil, so both must mean null).
 type NullableDateUpdate struct {
 	Value nullable.Nullable[openapi_types.Date] `json:"value,omitempty"`
+}
+
+// NullableMilestoneUpdate A present wrapper sets the milestone (of the issue's project). Omit value or set it to null to clear it.
+type NullableMilestoneUpdate struct {
+	Value nullable.Nullable[openapi_types.UUID] `json:"value,omitempty"`
 }
 
 // NullableParentUpdate A present wrapper sets the parent. Omit value or set it to null to make the issue a root.
@@ -2645,6 +2729,11 @@ type RelatedIssue struct {
 	Key       string             `json:"key"`
 	ProjectId openapi_types.UUID `json:"projectId"`
 	Title     string             `json:"title"`
+}
+
+// ReleaseNotes defines model for ReleaseNotes.
+type ReleaseNotes struct {
+	Markdown string `json:"markdown"`
 }
 
 // ResetPasswordRequest defines model for ResetPasswordRequest.
@@ -3085,6 +3174,9 @@ type IssueTypeID = IssueType
 // Limit defines model for Limit.
 type Limit = int32
 
+// MilestoneID defines model for MilestoneID.
+type MilestoneID = openapi_types.UUID
+
 // Org defines model for Org.
 type Org = openapi_types.UUID
 
@@ -3505,6 +3597,24 @@ type BindProjectWorkflowParams struct {
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
 
+// DeleteMilestoneParams defines parameters for DeleteMilestone.
+type DeleteMilestoneParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// UpdateMilestoneParams defines parameters for UpdateMilestone.
+type UpdateMilestoneParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// ReleaseMilestoneParams defines parameters for ReleaseMilestone.
+type ReleaseMilestoneParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
 // ListRecurrencesParams defines parameters for ListRecurrences.
 type ListRecurrencesParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -3866,6 +3976,15 @@ type SetProjectIssueTypeJSONRequestBody = ProjectIssueTypeInput
 
 // BindProjectWorkflowJSONRequestBody defines body for BindProjectWorkflow for application/json ContentType.
 type BindProjectWorkflowJSONRequestBody = WorkflowBinding
+
+// CreateMilestoneJSONRequestBody defines body for CreateMilestone for application/json ContentType.
+type CreateMilestoneJSONRequestBody = MilestoneInput
+
+// UpdateMilestoneJSONRequestBody defines body for UpdateMilestone for application/json ContentType.
+type UpdateMilestoneJSONRequestBody = MilestoneInput
+
+// ReleaseMilestoneJSONRequestBody defines body for ReleaseMilestone for application/json ContentType.
+type ReleaseMilestoneJSONRequestBody = MilestoneRelease
 
 // CreateRecurrenceJSONRequestBody defines body for CreateRecurrence for application/json ContentType.
 type CreateRecurrenceJSONRequestBody = RecurrenceInput
@@ -4283,6 +4402,27 @@ type ServerInterface interface {
 
 	// (PUT /orgs/{org}/projects/{project}/issue-types/{typeId}/workflow)
 	BindProjectWorkflow(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, typeId IssueTypeID, params BindProjectWorkflowParams)
+
+	// (GET /orgs/{org}/projects/{project}/milestones)
+	ListMilestones(w http.ResponseWriter, r *http.Request, org Org, project ProjectID)
+
+	// (POST /orgs/{org}/projects/{project}/milestones)
+	CreateMilestone(w http.ResponseWriter, r *http.Request, org Org, project ProjectID)
+
+	// (DELETE /orgs/{org}/projects/{project}/milestones/{milestone})
+	DeleteMilestone(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, milestone MilestoneID, params DeleteMilestoneParams)
+
+	// (GET /orgs/{org}/projects/{project}/milestones/{milestone})
+	GetMilestone(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, milestone MilestoneID)
+
+	// (PUT /orgs/{org}/projects/{project}/milestones/{milestone})
+	UpdateMilestone(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, milestone MilestoneID, params UpdateMilestoneParams)
+
+	// (POST /orgs/{org}/projects/{project}/milestones/{milestone}/release)
+	ReleaseMilestone(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, milestone MilestoneID, params ReleaseMilestoneParams)
+
+	// (GET /orgs/{org}/projects/{project}/milestones/{milestone}/release-notes)
+	GetMilestoneReleaseNotes(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, milestone MilestoneID)
 
 	// (GET /orgs/{org}/projects/{project}/recurrences)
 	ListRecurrences(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ListRecurrencesParams)
@@ -5019,6 +5159,41 @@ func (_ Unimplemented) SetProjectIssueType(w http.ResponseWriter, r *http.Reques
 
 // (PUT /orgs/{org}/projects/{project}/issue-types/{typeId}/workflow)
 func (_ Unimplemented) BindProjectWorkflow(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, typeId IssueTypeID, params BindProjectWorkflowParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/projects/{project}/milestones)
+func (_ Unimplemented) ListMilestones(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/projects/{project}/milestones)
+func (_ Unimplemented) CreateMilestone(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /orgs/{org}/projects/{project}/milestones/{milestone})
+func (_ Unimplemented) DeleteMilestone(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, milestone MilestoneID, params DeleteMilestoneParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/projects/{project}/milestones/{milestone})
+func (_ Unimplemented) GetMilestone(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, milestone MilestoneID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /orgs/{org}/projects/{project}/milestones/{milestone})
+func (_ Unimplemented) UpdateMilestone(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, milestone MilestoneID, params UpdateMilestoneParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/projects/{project}/milestones/{milestone}/release)
+func (_ Unimplemented) ReleaseMilestone(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, milestone MilestoneID, params ReleaseMilestoneParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/projects/{project}/milestones/{milestone}/release-notes)
+func (_ Unimplemented) GetMilestoneReleaseNotes(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, milestone MilestoneID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -10227,6 +10402,368 @@ func (siw *ServerInterfaceWrapper) BindProjectWorkflow(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// ListMilestones operation middleware
+func (siw *ServerInterfaceWrapper) ListMilestones(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMilestones(w, r, org, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateMilestone operation middleware
+func (siw *ServerInterfaceWrapper) CreateMilestone(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateMilestone(w, r, org, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteMilestone operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMilestone(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "milestone" -------------
+	var milestone MilestoneID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "milestone", chi.URLParam(r, "milestone"), &milestone, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "milestone", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteMilestoneParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMilestone(w, r, org, project, milestone, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMilestone operation middleware
+func (siw *ServerInterfaceWrapper) GetMilestone(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "milestone" -------------
+	var milestone MilestoneID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "milestone", chi.URLParam(r, "milestone"), &milestone, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "milestone", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMilestone(w, r, org, project, milestone)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateMilestone operation middleware
+func (siw *ServerInterfaceWrapper) UpdateMilestone(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "milestone" -------------
+	var milestone MilestoneID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "milestone", chi.URLParam(r, "milestone"), &milestone, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "milestone", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateMilestoneParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateMilestone(w, r, org, project, milestone, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReleaseMilestone operation middleware
+func (siw *ServerInterfaceWrapper) ReleaseMilestone(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "milestone" -------------
+	var milestone MilestoneID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "milestone", chi.URLParam(r, "milestone"), &milestone, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "milestone", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReleaseMilestoneParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReleaseMilestone(w, r, org, project, milestone, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMilestoneReleaseNotes operation middleware
+func (siw *ServerInterfaceWrapper) GetMilestoneReleaseNotes(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "milestone" -------------
+	var milestone MilestoneID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "milestone", chi.URLParam(r, "milestone"), &milestone, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "milestone", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMilestoneReleaseNotes(w, r, org, project, milestone)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListRecurrences operation middleware
 func (siw *ServerInterfaceWrapper) ListRecurrences(w http.ResponseWriter, r *http.Request) {
 
@@ -13307,6 +13844,27 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/orgs/{org}/projects/{project}/templates", wrapper.CreateIssueTemplate)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/milestones", wrapper.ListMilestones)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/projects/{project}/milestones", wrapper.CreateMilestone)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/orgs/{org}/projects/{project}/milestones/{milestone}", wrapper.DeleteMilestone)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/milestones/{milestone}", wrapper.GetMilestone)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/orgs/{org}/projects/{project}/milestones/{milestone}", wrapper.UpdateMilestone)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/projects/{project}/milestones/{milestone}/release", wrapper.ReleaseMilestone)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/milestones/{milestone}/release-notes", wrapper.GetMilestoneReleaseNotes)
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/orgs/{org}/projects/{project}/templates/{template}", wrapper.DeleteIssueTemplate)
@@ -19009,6 +19567,355 @@ func (response BindProjectWorkflowdefaultApplicationProblemPlusJSONResponse) Vis
 	return err
 }
 
+type ListMilestonesRequestObject struct {
+	Org     Org       `json:"org"`
+	Project ProjectID `json:"project"`
+}
+
+type ListMilestonesResponseObject interface {
+	VisitListMilestonesResponse(w http.ResponseWriter) error
+}
+
+type ListMilestones200JSONResponse MilestoneList
+
+func (response ListMilestones200JSONResponse) VisitListMilestonesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMilestonesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListMilestonesdefaultApplicationProblemPlusJSONResponse) VisitListMilestonesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMilestoneRequestObject struct {
+	Org     Org       `json:"org"`
+	Project ProjectID `json:"project"`
+	Body    *CreateMilestoneJSONRequestBody
+}
+
+type CreateMilestoneResponseObject interface {
+	VisitCreateMilestoneResponse(w http.ResponseWriter) error
+}
+
+type CreateMilestone201ResponseHeaders struct {
+	ETag *string
+}
+
+type CreateMilestone201JSONResponse struct {
+	Body    Milestone
+	Headers CreateMilestone201ResponseHeaders
+}
+
+func (response CreateMilestone201JSONResponse) VisitCreateMilestoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMilestonedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateMilestonedefaultApplicationProblemPlusJSONResponse) VisitCreateMilestoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMilestoneRequestObject struct {
+	Org       Org         `json:"org"`
+	Project   ProjectID   `json:"project"`
+	Milestone MilestoneID `json:"milestone"`
+	Params    DeleteMilestoneParams
+}
+
+type DeleteMilestoneResponseObject interface {
+	VisitDeleteMilestoneResponse(w http.ResponseWriter) error
+}
+
+type DeleteMilestone204Response struct {
+}
+
+func (response DeleteMilestone204Response) VisitDeleteMilestoneResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteMilestonedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteMilestonedefaultApplicationProblemPlusJSONResponse) VisitDeleteMilestoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMilestoneRequestObject struct {
+	Org       Org         `json:"org"`
+	Project   ProjectID   `json:"project"`
+	Milestone MilestoneID `json:"milestone"`
+}
+
+type GetMilestoneResponseObject interface {
+	VisitGetMilestoneResponse(w http.ResponseWriter) error
+}
+
+type GetMilestone200ResponseHeaders struct {
+	ETag *string
+}
+
+type GetMilestone200JSONResponse struct {
+	Body    Milestone
+	Headers GetMilestone200ResponseHeaders
+}
+
+func (response GetMilestone200JSONResponse) VisitGetMilestoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMilestonedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetMilestonedefaultApplicationProblemPlusJSONResponse) VisitGetMilestoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMilestoneRequestObject struct {
+	Org       Org         `json:"org"`
+	Project   ProjectID   `json:"project"`
+	Milestone MilestoneID `json:"milestone"`
+	Params    UpdateMilestoneParams
+	Body      *UpdateMilestoneJSONRequestBody
+}
+
+type UpdateMilestoneResponseObject interface {
+	VisitUpdateMilestoneResponse(w http.ResponseWriter) error
+}
+
+type UpdateMilestone200ResponseHeaders struct {
+	ETag *string
+}
+
+type UpdateMilestone200JSONResponse struct {
+	Body    Milestone
+	Headers UpdateMilestone200ResponseHeaders
+}
+
+func (response UpdateMilestone200JSONResponse) VisitUpdateMilestoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMilestonedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateMilestonedefaultApplicationProblemPlusJSONResponse) VisitUpdateMilestoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReleaseMilestoneRequestObject struct {
+	Org       Org         `json:"org"`
+	Project   ProjectID   `json:"project"`
+	Milestone MilestoneID `json:"milestone"`
+	Params    ReleaseMilestoneParams
+	Body      *ReleaseMilestoneJSONRequestBody
+}
+
+type ReleaseMilestoneResponseObject interface {
+	VisitReleaseMilestoneResponse(w http.ResponseWriter) error
+}
+
+type ReleaseMilestone200ResponseHeaders struct {
+	ETag *string
+}
+
+type ReleaseMilestone200JSONResponse struct {
+	Body    Milestone
+	Headers ReleaseMilestone200ResponseHeaders
+}
+
+func (response ReleaseMilestone200JSONResponse) VisitReleaseMilestoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReleaseMilestonedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReleaseMilestonedefaultApplicationProblemPlusJSONResponse) VisitReleaseMilestoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMilestoneReleaseNotesRequestObject struct {
+	Org       Org         `json:"org"`
+	Project   ProjectID   `json:"project"`
+	Milestone MilestoneID `json:"milestone"`
+}
+
+type GetMilestoneReleaseNotesResponseObject interface {
+	VisitGetMilestoneReleaseNotesResponse(w http.ResponseWriter) error
+}
+
+type GetMilestoneReleaseNotes200JSONResponse ReleaseNotes
+
+func (response GetMilestoneReleaseNotes200JSONResponse) VisitGetMilestoneReleaseNotesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMilestoneReleaseNotesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetMilestoneReleaseNotesdefaultApplicationProblemPlusJSONResponse) VisitGetMilestoneReleaseNotesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListRecurrencesRequestObject struct {
 	Org     Org       `json:"org"`
 	Project ProjectID `json:"project"`
@@ -21776,6 +22683,27 @@ type StrictServerInterface interface {
 
 	// (PUT /orgs/{org}/projects/{project}/issue-types/{typeId}/workflow)
 	BindProjectWorkflow(ctx context.Context, request BindProjectWorkflowRequestObject) (BindProjectWorkflowResponseObject, error)
+
+	// (GET /orgs/{org}/projects/{project}/milestones)
+	ListMilestones(ctx context.Context, request ListMilestonesRequestObject) (ListMilestonesResponseObject, error)
+
+	// (POST /orgs/{org}/projects/{project}/milestones)
+	CreateMilestone(ctx context.Context, request CreateMilestoneRequestObject) (CreateMilestoneResponseObject, error)
+
+	// (DELETE /orgs/{org}/projects/{project}/milestones/{milestone})
+	DeleteMilestone(ctx context.Context, request DeleteMilestoneRequestObject) (DeleteMilestoneResponseObject, error)
+
+	// (GET /orgs/{org}/projects/{project}/milestones/{milestone})
+	GetMilestone(ctx context.Context, request GetMilestoneRequestObject) (GetMilestoneResponseObject, error)
+
+	// (PUT /orgs/{org}/projects/{project}/milestones/{milestone})
+	UpdateMilestone(ctx context.Context, request UpdateMilestoneRequestObject) (UpdateMilestoneResponseObject, error)
+
+	// (POST /orgs/{org}/projects/{project}/milestones/{milestone}/release)
+	ReleaseMilestone(ctx context.Context, request ReleaseMilestoneRequestObject) (ReleaseMilestoneResponseObject, error)
+
+	// (GET /orgs/{org}/projects/{project}/milestones/{milestone}/release-notes)
+	GetMilestoneReleaseNotes(ctx context.Context, request GetMilestoneReleaseNotesRequestObject) (GetMilestoneReleaseNotesResponseObject, error)
 
 	// (GET /orgs/{org}/projects/{project}/recurrences)
 	ListRecurrences(ctx context.Context, request ListRecurrencesRequestObject) (ListRecurrencesResponseObject, error)
@@ -25401,6 +26329,224 @@ func (sh *strictHandler) BindProjectWorkflow(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(BindProjectWorkflowResponseObject); ok {
 		if err := validResponse.VisitBindProjectWorkflowResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMilestones operation middleware
+func (sh *strictHandler) ListMilestones(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	var request ListMilestonesRequestObject
+
+	request.Org = org
+	request.Project = project
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListMilestones(ctx, request.(ListMilestonesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMilestones")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMilestonesResponseObject); ok {
+		if err := validResponse.VisitListMilestonesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateMilestone operation middleware
+func (sh *strictHandler) CreateMilestone(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	var request CreateMilestoneRequestObject
+
+	request.Org = org
+	request.Project = project
+
+	var body CreateMilestoneJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateMilestone(ctx, request.(CreateMilestoneRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateMilestone")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateMilestoneResponseObject); ok {
+		if err := validResponse.VisitCreateMilestoneResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteMilestone operation middleware
+func (sh *strictHandler) DeleteMilestone(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, milestone MilestoneID, params DeleteMilestoneParams) {
+	var request DeleteMilestoneRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Milestone = milestone
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteMilestone(ctx, request.(DeleteMilestoneRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteMilestone")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteMilestoneResponseObject); ok {
+		if err := validResponse.VisitDeleteMilestoneResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMilestone operation middleware
+func (sh *strictHandler) GetMilestone(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, milestone MilestoneID) {
+	var request GetMilestoneRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Milestone = milestone
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMilestone(ctx, request.(GetMilestoneRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMilestone")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMilestoneResponseObject); ok {
+		if err := validResponse.VisitGetMilestoneResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateMilestone operation middleware
+func (sh *strictHandler) UpdateMilestone(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, milestone MilestoneID, params UpdateMilestoneParams) {
+	var request UpdateMilestoneRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Milestone = milestone
+	request.Params = params
+
+	var body UpdateMilestoneJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateMilestone(ctx, request.(UpdateMilestoneRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateMilestone")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateMilestoneResponseObject); ok {
+		if err := validResponse.VisitUpdateMilestoneResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReleaseMilestone operation middleware
+func (sh *strictHandler) ReleaseMilestone(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, milestone MilestoneID, params ReleaseMilestoneParams) {
+	var request ReleaseMilestoneRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Milestone = milestone
+	request.Params = params
+
+	var body ReleaseMilestoneJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReleaseMilestone(ctx, request.(ReleaseMilestoneRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReleaseMilestone")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReleaseMilestoneResponseObject); ok {
+		if err := validResponse.VisitReleaseMilestoneResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMilestoneReleaseNotes operation middleware
+func (sh *strictHandler) GetMilestoneReleaseNotes(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, milestone MilestoneID) {
+	var request GetMilestoneReleaseNotesRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Milestone = milestone
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMilestoneReleaseNotes(ctx, request.(GetMilestoneReleaseNotesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMilestoneReleaseNotes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMilestoneReleaseNotesResponseObject); ok {
+		if err := validResponse.VisitGetMilestoneReleaseNotesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

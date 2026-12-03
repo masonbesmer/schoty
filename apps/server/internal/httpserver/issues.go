@@ -18,7 +18,7 @@ import (
 func issueValue(row tenancy.Issue) (api.Issue, error) {
 	value := api.Issue{Id: row.ID, ProjectId: row.ProjectID, Key: row.Key, Number: row.Number, Title: row.Title,
 		Type: api.IssueType(row.TypeKey), Status: row.Status, Priority: api.Priority(row.Priority), Version: row.Version,
-		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, DeletedAt: row.DeletedAt, ParentId: row.ParentID,
+		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, DeletedAt: row.DeletedAt, ParentId: row.ParentID, MilestoneId: row.MilestoneID,
 		AssigneeIds: row.AssigneeIDs, LabelIds: row.LabelIDs, CustomFields: &row.CustomFields}
 	if row.StartDate.Valid {
 		value.StartDate = &openapi.Date{Time: row.StartDate.Time}
@@ -129,6 +129,9 @@ func (h *handlers) CreateIssue(ctx context.Context, req api.CreateIssueRequestOb
 	input := tenancy.IssueCreate{ProjectID: body.ProjectId, ParentID: body.ParentId, TemplateID: body.TemplateId, TypeKey: (*string)(body.Type), Changes: tenancy.IssueChanges{Title: body.Title,
 		Priority: (*string)(body.Priority), Description: body.Description, CustomFields: body.CustomFields, StartDate: dateValue(body.StartDate), DueDate: dateValue(body.DueDate),
 		IssueReferences: tenancy.IssueReferences{AssigneeIDs: body.AssigneeIds, LabelIDs: body.LabelIds}}}
+	if body.MilestoneId != nil {
+		input.Changes.Milestone = &tenancy.MilestoneChange{ID: body.MilestoneId}
+	}
 	row, err := h.tenancy.CreateIssue(ctx, p.UserID, req.Org, tenancyMeta(ctx), req.Params.IdempotencyKey, input)
 	if code, problem := h.fieldProblem(ctx, err); code != 0 {
 		return api.CreateIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
@@ -184,6 +187,7 @@ func (h *handlers) UpdateIssue(ctx context.Context, req api.UpdateIssueRequestOb
 			changes.ParentChange.ID = &id
 		}
 	}
+	changes.Milestone = milestoneUpdate(body.MilestoneId)
 	row, err := h.tenancy.UpdateIssue(ctx, p.UserID, req.Org, req.Issue, tenancyMeta(ctx), req.Params.IfMatch, changes)
 	if code, problem := h.fieldProblem(ctx, err); code != 0 {
 		return api.UpdateIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil

@@ -100,6 +100,13 @@ struct IssueAPI: Sendable {
     }
 
     /// Saves against `version`; a 412 surfaces as `APIProblem` with `currentVersion`.
+    func milestones(_ project: String) async throws -> [Components.Schemas.Milestone] {
+        switch try await session.run({ try await $0.listMilestones(path: .init(org: org, project: project)) }) {
+        case .ok(let r): return try r.body.json.items
+        case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
+        }
+    }
+
     func update(_ id: String, version: Int64, _ body: Components.Schemas.IssuePatch) async throws -> Issue {
         switch try await session.run({
             try await $0.updateIssue(path: .init(org: org, issue: id), headers: .init(ifMatch: Self.tag(version)), body: .json(body))
