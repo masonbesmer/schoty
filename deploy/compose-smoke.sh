@@ -2,6 +2,8 @@
 # Fresh-install smoke test (M01): builds the image, starts the two services in a
 # disposable compose project, checks health/readiness/metrics/web/DB isolation, completes
 # setup, then verifies the same session and workspace after restart.
+# curl output is piped to grep without -q: grep -q exits at the first match and curl then
+# fails with error 23 under pipefail.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export COMPOSE_PROJECT_NAME=atlas-smoke ATLAS_PORT=${ATLAS_SMOKE_PORT:-18080}
@@ -18,8 +20,8 @@ step "health";   curl -fsS "$base/api/v1/health"; echo
 step "ready";    curl -fsS "$base/api/v1/ready"; echo
 step "metrics requires token"
 test "$(curl -s -o /dev/null -w '%{http_code}' "$base/metrics")" = 401
-curl -fsS -H "Authorization: Bearer $(cat "$ATLAS_SECRETS_DIR/metrics_token")" "$base/metrics" | grep -q atlas_http_request_duration_seconds
-step "web app embedded"; curl -fsS "$base/" | grep -q '<div id="root">'
+curl -fsS -H "Authorization: Bearer $(cat "$ATLAS_SECRETS_DIR/metrics_token")" "$base/metrics" | grep atlas_http_request_duration_seconds >/dev/null
+step "web app embedded"; curl -fsS "$base/" | grep '<div id="root">' >/dev/null
 step "database not published"; ! dc port db 5432 >/dev/null 2>&1
 step "app runs as non-root and the app role cannot bypass RLS"
 test "$(docker inspect -f '{{.Config.User}}' "$(dc ps -q app)")" = "nonroot:nonroot"
@@ -32,7 +34,7 @@ printf '{"setupToken":"%s","email":"operator@example.test","displayName":"Smoke 
   curl -fsS -o /dev/null -c "$cookie_jar" -H "Origin: $ATLAS_BASE_URL" -H 'Content-Type: application/json' --data-binary @- "$base/api/v1/setup"
 unset setup_token setup_password
 dc down; dc up -d --wait --wait-timeout 120
-curl -fsS "$base/api/v1/ready" | grep -q '"ready"'
+curl -fsS "$base/api/v1/ready" | grep '"ready"' >/dev/null
 curl -fsS -b "$cookie_jar" "$base/api/v1/orgs" | python3 -c '
 import json, sys
 items = json.load(sys.stdin)["items"]

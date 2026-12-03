@@ -34,6 +34,10 @@ jobs:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: sudo xcode-select -s /Applications/Xcode_27.2.app
+      # Newest Xcode on the runner image; the package needs Swift 6.2 tools and the macOS 26 SDK.
+      - run: |
+          ls -d /Applications/Xcode*.app
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          xcodebuild -version
       - run: make generate-swift && git diff --exit-code -- packages/sdk-swift/Sources
       - run: cd packages/sdk-swift && swift test

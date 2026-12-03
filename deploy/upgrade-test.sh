@@ -70,7 +70,7 @@ as_a env ATLAS_IMAGE="$new_image" docker compose -p atlas-upgrade-a up -d --wait
 new_schema="$(schema)"
 echo "schema $old_schema -> $new_schema"
 test "$new_schema" -gt "$old_schema"
-curl -fsS "$a/api/v1/ready" | grep -q '"ready"'
+curl -fsS "$a/api/v1/ready" | grep '"ready"' >/dev/null
 test "$(curl -fsS -b "$jar" "$a/api/v1/orgs/$org/issues/$issue" | json 'd["title"]')" = "Written by $from"
 curl -fsS -b "$jar" -o "$work/after.bin" "$a/api/v1/orgs/$org/issues/$issue/attachments/$asset/content"
 test "$(shasum -a 256 "$work/after.bin" | cut -d' ' -f1)" = "$sum"

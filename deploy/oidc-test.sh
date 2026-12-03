@@ -76,7 +76,7 @@ token="$(app exec -T app /usr/local/bin/atlas admin setup-token | sed -n '2p')"
 atlas_password="atlas-$(openssl rand -hex 12)"
 printf '{"setupToken":"%s","email":"owner@example.test","displayName":"OIDC Owner","password":"%s"}' "$token" "$atlas_password" |
   curl -fsS -o /dev/null -H "Origin: $ATLAS_BASE_URL" -H 'Content-Type: application/json' --data-binary @- "http://127.0.0.1:$port/api/v1/setup"
-curl -fsS "http://127.0.0.1:$port/api/v1/instance" | grep -q '"oidcProvider":"Authentik"'
+curl -fsS "http://127.0.0.1:$port/api/v1/instance" | grep '"oidcProvider":"Authentik"' >/dev/null
 
 [ -n "${ATLAS_OIDC_KEEP:-}" ] && printf 'export ATLAS_E2E_URL=%q ATLAS_OIDC_SPKI=%q ATLAS_OIDC_ATLAS_EMAIL=owner@example.test ATLAS_OIDC_ATLAS_PASSWORD=%q ATLAS_OIDC_USERNAME=atlas-oidc-tester ATLAS_OIDC_PASSWORD=%q\n' \
   "$ATLAS_BASE_URL" "$spki" "$atlas_password" "$ATLAS_OIDC_TEST_PASSWORD" > "$work/rerun.env"
