@@ -825,6 +825,39 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/GitLinkList" }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/git-branches:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+    get:
+      operationId: suggestIssueGitBranch
+      tags: [git]
+      description: The branch name the repository's connection template gives this issue, and whether the connection allows creating branches. Contributors of the issue's project only.
+      parameters:
+        - { name: repositoryId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Suggestion.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GitBranchSuggestion" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createIssueGitBranch
+      tags: [git]
+      description: Creates a branch on the Git host from the repository's default branch (or base) and links it to the issue. Needs a connection with branchCreation on and a repository mapped to the issue's project; contributors only. An existing branch is 409 git_branch_exists and nothing changes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GitBranchCreate" }
+      responses:
+        "201":
+          description: Created and linked.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GitLink" }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/issues/{issue}/git-links/{link}:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -3401,7 +3434,7 @@ components:
         attachmentMaxFileBytes: { type: integer, format: int64 }
     GitConnection:
       type: object
-      required: [id, name, provider, kind, baseUrl, pollIntervalSeconds, paused, webhookPath, createdAt, version]
+      required: [id, name, provider, kind, baseUrl, pollIntervalSeconds, paused, branchCreation, branchTemplate, webhookPath, createdAt, version]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -3412,6 +3445,8 @@ components:
         installationId: { type: integer, format: int64 }
         pollIntervalSeconds: { type: integer, format: int32 }
         paused: { type: boolean, description: Polling and webhook processing are suspended (also set by restore). }
+        branchCreation: { type: boolean, description: Contributors may create branches through this connection; the credential then needs write access (GitHub Contents write, GitLab api scope). }
+        branchTemplate: { type: string, description: "Branch name template with {key} (required), {title}, and {type}." }
         lastOkAt: { type: string, format: date-time }
         lastError: { type: string }
         webhookPath: { type: string, description: "Path on this server for webhooks (GitHub: content type application/json; GitLab: the secret is the webhook's secret token)." }
@@ -3450,6 +3485,8 @@ components:
         name: { type: string, minLength: 1, maxLength: 100 }
         paused: { type: boolean }
         pollIntervalSeconds: { type: integer, format: int32, minimum: 60, maximum: 86400 }
+        branchCreation: { type: boolean, description: Turning it on needs recent authentication. }
+        branchTemplate: { type: string, minLength: 1, maxLength: 100 }
         token: { type: string, minLength: 1, maxLength: 512 }
         privateKey: { type: string, maxLength: 16384 }
     GitRepository:
@@ -3495,8 +3532,8 @@ components:
         issueId: { type: string, format: uuid }
         repositoryId: { type: string, format: uuid }
         repositoryName: { type: string }
-        kind: { type: string, enum: [pull_request, commit] }
-        remoteId: { type: string, description: Pull request number or full commit SHA. }
+        kind: { type: string, enum: [pull_request, commit, branch] }
+        remoteId: { type: string, description: Pull request number, full commit SHA, or branch name. }
         url: { type: string }
         title: { type: string }
         state: { type: string, enum: [open, draft, closed, merged] }
@@ -3508,6 +3545,19 @@ components:
         ciUpdatedAt: { type: string, format: date-time, description: When CI for headSha was last read or received. }
         ciStale: { type: boolean, description: "An open pull request whose CI was not refreshed for two poll intervals." }
         checks: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/GitCheck" }, description: Individual checks at headSha; ciStatus combines them. }
+    GitBranchSuggestion:
+      type: object
+      required: [name, enabled]
+      properties:
+        name: { type: string }
+        enabled: { type: boolean, description: The repository's connection allows creating branches. }
+    GitBranchCreate:
+      type: object
+      required: [repositoryId]
+      properties:
+        repositoryId: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 100, description: "Defaults to the connection's template. Letters, digits, '.', '_', '-', '/'; git ref rules apply." }
+        base: { type: string, minLength: 1, maxLength: 100, description: Branch to start from; defaults to the repository's default branch. }
     GitCheck:
       type: object
       required: [name, status, updatedAt]

@@ -715,3 +715,11 @@ Plan: `docs/15-v0.3.md` (tasks V3-1…V3-7, gates B01–B09).
 - Web: each link lists its checks (collapsible) and marks stale CI. iOS: a disclosure group of checks per link and a stale label; the section is titled "Git".
 - `TestGitHubIntegration` (real PostgreSQL) → PASS with new assertions: another context's success keeps a failure; the failing context's later success makes CI green; an older failure for the same context does not undo it; check URL and name returned; 52 contexts bounded to 50; CI older than two poll intervals on an open PR is stale. `TestGitLabIntegration` → PASS (job hook sets a failing check).
 - Web and iOS check lists have no browser or simulator test yet: they need a Git host reachable from the disposable server (added with V3-3).
+
+### V3-3 — branch creation (2026-12-03, Claude Code)
+
+- ADR 0041. Migration `00026_git_branches.sql`. `internal/git` branch template validation and name rendering; GitHub refs and GitLab branches APIs; `GET/POST /orgs/{org}/issues/{issue}/git-branches`. Web: "Create branch" with an editable preview on the issue's Git section; Settings › Git "Allow branches…" sets the template. iOS: "Create branch" menu per mapped repository with an editable name.
+- Test harness: `cmd/fakegit` (test-only fake GitHub with its own CA) and `deploy/compose.fakegit.yaml`, used by `deploy/test-client-auth.sh` for both browser and iOS runs.
+- `go test ./internal/git` → ok (rendering: unicode and punctuation, `{type}/` prefixes, empty placeholders, 100-byte limit; template and ref-name rules). `TestGitBranchCreation`, `TestGitLabIntegration` (real PostgreSQL) → PASS: defaults off, suggestion, disabled 409, bad templates 422, viewer 403, unmapped project 422, invalid name 422, missing base 404, created from the default branch's head with URL and link, existing 409, readers see it, refresh leaves it, audit; GitLab branch created and existing 409.
+- `make test-e2e` → 23 passed, including "connect a private Git host, see checks, and create a branch (B02, B03, B05)": connection over the Compose network to `https://fakegit:8443` trusted only through the CA bundle, PR linked, CI failure combined from two statuses, check list with links, templated branch created on the host.
+- iOS app builds (`xcodebuild … build` exit 0); the iOS simulator test for checks and branches is added with V3-4.

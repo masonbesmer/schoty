@@ -105,7 +105,8 @@ type gitConnection struct {
 	Credential, WebhookSecret []byte
 	AppID, InstallationID     *int64
 	PollInterval              int32
-	Paused                    bool
+	Paused, BranchCreation    bool
+	BranchTemplate            string
 	LastOkAt                  *time.Time
 	LastError                 *string
 	CreatedAt                 time.Time
@@ -113,12 +114,12 @@ type gitConnection struct {
 }
 
 const connectionColumns = `org_id, id, name, kind, base_url, credential, webhook_secret, app_id, installation_id,
-	poll_interval_seconds, paused, last_ok_at, last_error, created_at, version, provider`
+	poll_interval_seconds, paused, last_ok_at, last_error, created_at, version, provider, branch_creation, branch_template`
 
 func scanConnection(row pgx.Row) (gitConnection, error) {
 	var c gitConnection
 	err := row.Scan(&c.OrgID, &c.ID, &c.Name, &c.Kind, &c.BaseURL, &c.Credential, &c.WebhookSecret, &c.AppID, &c.InstallationID,
-		&c.PollInterval, &c.Paused, &c.LastOkAt, &c.LastError, &c.CreatedAt, &c.Version, &c.Provider)
+		&c.PollInterval, &c.Paused, &c.LastOkAt, &c.LastError, &c.CreatedAt, &c.Version, &c.Provider, &c.BranchCreation, &c.BranchTemplate)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, ErrNotFound
 	}
@@ -127,7 +128,7 @@ func scanConnection(row pgx.Row) (gitConnection, error) {
 
 func (c gitConnection) value() api.GitConnection {
 	return api.GitConnection{Id: c.ID, Name: c.Name, Provider: api.GitProvider(c.Provider), Kind: api.GitConnectionKind(c.Kind), BaseUrl: c.BaseURL, AppId: c.AppID,
-		InstallationId: c.InstallationID, PollIntervalSeconds: c.PollInterval, Paused: c.Paused, LastOkAt: c.LastOkAt, LastError: c.LastError,
+		InstallationId: c.InstallationID, PollIntervalSeconds: c.PollInterval, Paused: c.Paused, BranchCreation: c.BranchCreation, BranchTemplate: c.BranchTemplate, LastOkAt: c.LastOkAt, LastError: c.LastError,
 		WebhookPath: fmt.Sprintf("/api/v1/orgs/%s/git/connections/%s/webhook", c.OrgID, c.ID), CreatedAt: c.CreatedAt, Version: c.Version}
 }
 
@@ -362,7 +363,8 @@ func (s *Service) UpdateGitConnection(ctx context.Context, actor, org, id uuid.U
 		}
 	}
 	if in.Name != nil && (strings.TrimSpace(*in.Name) == "" || len(*in.Name) > 100) ||
-		in.PollIntervalSeconds != nil && (*in.PollIntervalSeconds < 60 || *in.PollIntervalSeconds > 86400) {
+		in.PollIntervalSeconds != nil && (*in.PollIntervalSeconds < 60 || *in.PollIntervalSeconds > 86400) ||
+		in.BranchTemplate != nil && git.ValidateBranchTemplate(*in.BranchTemplate) != nil {
 		return api.GitConnection{}, ErrGitInvalid
 	}
 	var out gitConnection
@@ -374,8 +376,9 @@ func (s *Service) UpdateGitConnection(ctx context.Context, actor, org, id uuid.U
 		}
 		row := q.tx.QueryRow(ctx, `UPDATE git_connections SET name = COALESCE($3, name), paused = COALESCE($4, paused),
 			poll_interval_seconds = COALESCE($5, poll_interval_seconds), credential = COALESCE($6, credential),
-			last_error = CASE WHEN $6::bytea IS NULL THEN last_error END, version = version + 1
-			WHERE org_id = $1 AND id = $2 RETURNING `+connectionColumns, org, id, name, in.Paused, in.PollIntervalSeconds, sealed)
+			last_error = CASE WHEN $6::bytea IS NULL THEN last_error END, branch_creation = COALESCE($7, branch_creation),
+			branch_template = COALESCE($8, branch_template), version = version + 1
+			WHERE org_id = $1 AND id = $2 RETURNING `+connectionColumns, org, id, name, in.Paused, in.PollIntervalSeconds, sealed, in.BranchCreation, in.BranchTemplate)
 		var err error
 		if out, err = scanConnection(row); err != nil {
 			return err
@@ -387,7 +390,7 @@ func (s *Service) UpdateGitConnection(ctx context.Context, actor, org, id uuid.U
 			}
 		}
 		return gitAudit(ctx, q, actor, meta, org, "git_connection.updated", "git_connection", id,
-			map[string]any{"credential_replaced": sealed != nil, "paused": in.Paused})
+			map[string]any{"credential_replaced": sealed != nil, "paused": in.Paused, "branch_creation": in.BranchCreation, "branch_template": in.BranchTemplate})
 	})
 	return out.value(), err
 }

@@ -27,6 +27,7 @@ export function GitLinks({ issue }: { issue: Issue }) {
   const client = useQueryClient();
   const action = useAction();
   const [adding, setAdding] = useState(false);
+  const [branching, setBranching] = useState<string>();
   const canEdit = projects.find((p) => p.id === issue.projectId)?.capabilities.mutateIssues ?? false;
   const linksKey = key("issue", issue.id, "git-links");
   const links = useQuery({
@@ -55,7 +56,7 @@ export function GitLinks({ issue }: { issue: Issue }) {
     <ul className="records" aria-label="Linked pull requests and commits">{(links.data ?? []).map((link) => <li key={link.id}>
       <p>
         <a href={link.url} target="_blank" rel="noopener noreferrer">
-          {link.kind === "pull_request" ? `#${link.remoteId}` : link.remoteId.slice(0, 7)} {link.title}
+          {link.kind === "pull_request" ? `#${link.remoteId} ${link.title}` : link.kind === "branch" ? `Branch ${link.remoteId}` : `${link.remoteId.slice(0, 7)} ${link.title}`}
         </a>
       </p>
       <p className="muted">
@@ -73,7 +74,7 @@ export function GitLinks({ issue }: { issue: Issue }) {
           {c.url ? <a href={c.url} target="_blank" rel="noopener noreferrer">{c.name}</a> : c.name}
         </li>)}</ul>
       </details>}
-      {canEdit && <button className="quiet danger" disabled={action.busy} aria-label={`Unlink ${link.kind === "pull_request" ? "pull request #" + link.remoteId : "commit " + link.remoteId.slice(0, 7)}`}
+      {canEdit && <button className="quiet danger" disabled={action.busy} aria-label={`Unlink ${link.kind === "pull_request" ? "pull request #" + link.remoteId : link.kind === "branch" ? "branch " + link.remoteId : "commit " + link.remoteId.slice(0, 7)}`}
         onClick={() => {
           void action.run(async () => {
             const res = await api.DELETE("/orgs/{org}/issues/{issue}/git-links/{link}", { params: { path: { ...path, link: link.id } } });
@@ -103,5 +104,51 @@ export function GitLinks({ issue }: { issue: Issue }) {
         <button type="submit">Link</button> <button type="button" className="secondary" onClick={() => { setAdding(false); }}>Cancel</button>
       </fieldset>
     </form> : <button className="secondary" onClick={() => { setAdding(true); }}>Link pull request or commit</button>)}
+    {canEdit && (repos.data?.length ?? 0) > 0 && (branching === undefined
+      ? <button className="secondary" onClick={() => { setBranching(repos.data?.[0]?.id ?? ""); }}>Create branch</button>
+      : <BranchForm issue={issue} repositories={repos.data ?? []} repository={branching} onRepository={setBranching}
+        onDone={async (created) => { setBranching(undefined); if (created) await links.refetch(); }} />)}
   </section>;
+}
+
+/** Creates a branch on the Git host from the connection's template, with a preview. */
+function BranchForm({ issue, repositories, repository, onRepository, onDone }: {
+  issue: Issue; repositories: components["schemas"]["ProjectRepository"][]; repository: string;
+  onRepository: (id: string) => void; onDone: (created: boolean) => Promise<void>;
+}) {
+  const { org } = useScope();
+  const key = useKey();
+  const action = useAction();
+  const suggestion = useQuery({
+    queryKey: key("issue", issue.id, "branch", repository),
+    enabled: repository !== "",
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}/git-branches", {
+      params: { path: { org, issue: issue.id }, query: { repositoryId: repository } }, signal })),
+  });
+  const enabled = suggestion.data?.enabled ?? false;
+  return <form onSubmit={(event) => {
+    event.preventDefault();
+    const name = val(new FormData(event.currentTarget), "branch").trim();
+    void action.run(async () => {
+      const res = await api.POST("/orgs/{org}/issues/{issue}/git-branches", { params: { path: { org, issue: issue.id } },
+        body: { repositoryId: repository, ...(name && name !== suggestion.data?.name && { name }) } });
+      if (res.error?.code === "git_branch_exists") throw new Error("A branch with that name already exists.");
+      data(res);
+      await onDone(true);
+    });
+  }}>
+    <fieldset disabled={action.busy}>
+      <legend>Create branch</legend>
+      <label className="field"><span>Repository</span><select value={repository} onChange={(e) => { onRepository(e.target.value); }}>
+        {repositories.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}</select></label>
+      {suggestion.error && <Alert>{message(suggestion.error)}</Alert>}
+      {suggestion.data && !enabled && <p className="muted">An administrator has not turned on branch creation for this repository's connection.</p>}
+      {suggestion.data && enabled && <label className="field"><span>Branch name</span>
+        <input name="branch" key={suggestion.data.name} defaultValue={suggestion.data.name} required maxLength={100}
+          pattern="[A-Za-z0-9._/\-]+" autoComplete="off" spellCheck={false} data-autofocus /></label>}
+      <Alert>{action.error}</Alert>
+      {enabled && <button type="submit">Create</button>}{" "}
+      <button type="button" className="secondary" onClick={() => { void onDone(false); }}>Cancel</button>
+    </fieldset>
+  </form>;
 }

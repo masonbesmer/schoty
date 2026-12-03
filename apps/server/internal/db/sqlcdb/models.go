@@ -174,6 +174,8 @@ type GitConnection struct {
 	CreatedAt           time.Time
 	Version             int64
 	Provider            string
+	BranchCreation      bool
+	BranchTemplate      string
 }
 
 type GitDelivery struct {

@@ -1427,6 +1427,14 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/GitConnection/paused`.
             public var paused: Swift.Bool
+            /// Contributors may create branches through this connection; the credential then needs write access (GitHub Contents write
+            ///
+            /// - Remark: Generated from `#/components/schemas/GitConnection/branchCreation`.
+            public var branchCreation: Swift.Bool
+            /// Branch name template with {key} (required), {title}, and {type}.
+            ///
+            /// - Remark: Generated from `#/components/schemas/GitConnection/branchTemplate`.
+            public var branchTemplate: Swift.String
             /// - Remark: Generated from `#/components/schemas/GitConnection/lastOkAt`.
             public var lastOkAt: Foundation.Date?
             /// - Remark: Generated from `#/components/schemas/GitConnection/lastError`.
@@ -1451,6 +1459,8 @@ extension Components {
             ///   - installationId:
             ///   - pollIntervalSeconds:
             ///   - paused: Polling and webhook processing are suspended (also set by restore).
+            ///   - branchCreation: Contributors may create branches through this connection; the credential then needs write access (GitHub Contents write
+            ///   - branchTemplate: Branch name template with {key} (required), {title}, and {type}.
             ///   - lastOkAt:
             ///   - lastError:
             ///   - webhookPath: Path on this server for webhooks (GitHub: content type application/json; GitLab: the secret is the webhook's secret token).
@@ -1466,6 +1476,8 @@ extension Components {
                 installationId: Swift.Int64? = nil,
                 pollIntervalSeconds: Swift.Int32,
                 paused: Swift.Bool,
+                branchCreation: Swift.Bool,
+                branchTemplate: Swift.String,
                 lastOkAt: Foundation.Date? = nil,
                 lastError: Swift.String? = nil,
                 webhookPath: Swift.String,
@@ -1481,6 +1493,8 @@ extension Components {
                 self.installationId = installationId
                 self.pollIntervalSeconds = pollIntervalSeconds
                 self.paused = paused
+                self.branchCreation = branchCreation
+                self.branchTemplate = branchTemplate
                 self.lastOkAt = lastOkAt
                 self.lastError = lastError
                 self.webhookPath = webhookPath
@@ -1497,6 +1511,8 @@ extension Components {
                 case installationId
                 case pollIntervalSeconds
                 case paused
+                case branchCreation
+                case branchTemplate
                 case lastOkAt
                 case lastError
                 case webhookPath
@@ -1637,6 +1653,12 @@ extension Components {
             public var paused: Swift.Bool?
             /// - Remark: Generated from `#/components/schemas/GitConnectionUpdate/pollIntervalSeconds`.
             public var pollIntervalSeconds: Swift.Int32?
+            /// Turning it on needs recent authentication.
+            ///
+            /// - Remark: Generated from `#/components/schemas/GitConnectionUpdate/branchCreation`.
+            public var branchCreation: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/GitConnectionUpdate/branchTemplate`.
+            public var branchTemplate: Swift.String?
             /// - Remark: Generated from `#/components/schemas/GitConnectionUpdate/token`.
             public var token: Swift.String?
             /// - Remark: Generated from `#/components/schemas/GitConnectionUpdate/privateKey`.
@@ -1647,18 +1669,24 @@ extension Components {
             ///   - name:
             ///   - paused:
             ///   - pollIntervalSeconds:
+            ///   - branchCreation: Turning it on needs recent authentication.
+            ///   - branchTemplate:
             ///   - token:
             ///   - privateKey:
             public init(
                 name: Swift.String? = nil,
                 paused: Swift.Bool? = nil,
                 pollIntervalSeconds: Swift.Int32? = nil,
+                branchCreation: Swift.Bool? = nil,
+                branchTemplate: Swift.String? = nil,
                 token: Swift.String? = nil,
                 privateKey: Swift.String? = nil
             ) {
                 self.name = name
                 self.paused = paused
                 self.pollIntervalSeconds = pollIntervalSeconds
+                self.branchCreation = branchCreation
+                self.branchTemplate = branchTemplate
                 self.token = token
                 self.privateKey = privateKey
             }
@@ -1666,6 +1694,8 @@ extension Components {
                 case name
                 case paused
                 case pollIntervalSeconds
+                case branchCreation
+                case branchTemplate
                 case token
                 case privateKey
             }
@@ -1827,10 +1857,11 @@ extension Components {
             @frozen public enum KindPayload: String, Codable, Hashable, Sendable, CaseIterable {
                 case pullRequest = "pull_request"
                 case commit = "commit"
+                case branch = "branch"
             }
             /// - Remark: Generated from `#/components/schemas/GitLink/kind`.
             public var kind: Components.Schemas.GitLink.KindPayload
-            /// Pull request number or full commit SHA.
+            /// Pull request number
             ///
             /// - Remark: Generated from `#/components/schemas/GitLink/remoteId`.
             public var remoteId: Swift.String
@@ -1890,7 +1921,7 @@ extension Components {
             ///   - repositoryId:
             ///   - repositoryName:
             ///   - kind:
-            ///   - remoteId: Pull request number or full commit SHA.
+            ///   - remoteId: Pull request number
             ///   - url:
             ///   - title:
             ///   - state:
@@ -1957,6 +1988,64 @@ extension Components {
                 case ciUpdatedAt
                 case ciStale
                 case checks
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/GitBranchSuggestion`.
+        public struct GitBranchSuggestion: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/GitBranchSuggestion/name`.
+            public var name: Swift.String
+            /// The repository's connection allows creating branches.
+            ///
+            /// - Remark: Generated from `#/components/schemas/GitBranchSuggestion/enabled`.
+            public var enabled: Swift.Bool
+            /// Creates a new `GitBranchSuggestion`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - enabled: The repository's connection allows creating branches.
+            public init(
+                name: Swift.String,
+                enabled: Swift.Bool
+            ) {
+                self.name = name
+                self.enabled = enabled
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case enabled
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/GitBranchCreate`.
+        public struct GitBranchCreate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/GitBranchCreate/repositoryId`.
+            public var repositoryId: Swift.String
+            /// Defaults to the connection's template. Letters, digits, '.', '_', '-', '/'; git ref rules apply.
+            ///
+            /// - Remark: Generated from `#/components/schemas/GitBranchCreate/name`.
+            public var name: Swift.String?
+            /// Branch to start from; defaults to the repository's default branch.
+            ///
+            /// - Remark: Generated from `#/components/schemas/GitBranchCreate/base`.
+            public var base: Swift.String?
+            /// Creates a new `GitBranchCreate`.
+            ///
+            /// - Parameters:
+            ///   - repositoryId:
+            ///   - name: Defaults to the connection's template. Letters, digits, '.', '_', '-', '/'; git ref rules apply.
+            ///   - base: Branch to start from; defaults to the repository's default branch.
+            public init(
+                repositoryId: Swift.String,
+                name: Swift.String? = nil,
+                base: Swift.String? = nil
+            ) {
+                self.repositoryId = repositoryId
+                self.name = name
+                self.base = base
+            }
+            public enum CodingKeys: String, CodingKey {
+                case repositoryId
+                case name
+                case base
             }
         }
         /// - Remark: Generated from `#/components/schemas/GitCheck`.
