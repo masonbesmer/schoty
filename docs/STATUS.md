@@ -753,3 +753,9 @@ Plan: `docs/15-v0.3.md` (tasks V3-1…V3-7, gates B01–B09).
   - Low: run listings showed the key of an issue that moved to a project the viewer cannot read. The key is shown only while the issue is in the rule's project.
   - Low: outbound automation webhooks used the Git private-host allowlist, which only organization admins could direct before. They now use a client that refuses every non-public address; `TestAutomation` refuses a loopback receiver even when the Git client allows it.
 - Clean areas recorded by the reviewer: RLS and grants on all new tables, the `SECURITY DEFINER` scheduler function, rule visibility, per-step owner recheck, notification access checks, trigger scoping and dedup, constant-time comparisons, webhook body limits and issue-key scope, outbound payload minimality, secret sealing, dry run without side effects, import validation, Git dial-time address checks and redirects, GitLab token compare, branch name validation and authorization, milestone authorization and escaping, export exclusions, and `cmd/fakegit` absent from the product image.
+
+### V3-7 — v0.3 release checks (2026-12-03, Claude Code)
+
+- On `release/0.3.0`: `make verify` → exit 0 (integration 212 passed, 0 failed, 0 skipped; browser E2E 25 passed). `make test-ios-product` → exit 0 (42 passed, 4 skipped). `SCHOTY_UPGRADE_FROM=852bc16 make test-upgrade` → PASS (schema 23 → 28). `make compose-smoke`, `make test-restore`, `make scan` → exit 0.
+- Found by `make verify` and fixed (`e3fadad`): the milestone browser journey could click Save after the panel reloaded the issue, so nothing was saved; it now waits for the edit to register and checks the saved issue through the API.
+- Release report: `docs/evidence/v0.3/release-report.md`. ADRs in v0.3: 0039–0043. Not pushed; no tag created.
