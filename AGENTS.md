@@ -15,5 +15,10 @@ You are implementing an open-source self-hosted project management platform from
 - Do not create paid cloud services, publish packages, push to a remote, distribute builds, change account credentials or merge PRs unless the operator has authorized the action and the necessary credentials are available. Build and commit locally otherwise.
 - If blocked, document exact command, error, affected acceptance gate and a safe next action; continue independent work. Do not fake tests, silently defer MVP features or overwrite unrelated files.
 
+## Branches
+- `develop` is the default branch. Branch each task off `develop` and merge it back into `develop`.
+- A release branches off `develop` as `release/X.Y.Z`. Fixes made on it are merged back into `develop` before the release goes to `main`.
+- `main` holds only released code and is what production deploys. Pull requests into `main` come only from a `release/*` branch whose commits are all in `develop`; the CI `release-gate` job checks this. Merge them with a merge commit, not squash or rebase.
+
 ## Definition of done
 Acceptance criteria satisfied; tests pass; migrations tested; authorization negative cases tested; API generation clean; docs and status updated; no TODO placeholders in shipped feature path; accessible UI and error states; reviewer can reproduce from a clean clone. All phase gates must have evidence.
