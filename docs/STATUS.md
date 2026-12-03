@@ -522,7 +522,7 @@ New evidence in this review:
 | M12 Live updates | Pass | P3-4, P4-4, perf event latency |
 | M13 GitHub | Pass | Live polling, links, refresh in both clients pass. Real github.com webhook deliveries (ping, push, status) verified through a tunnel; a registered GitHub App connection passes the live journey (`make test-github-app-live`). See "Real GitHub webhook" and "Registered GitHub App". GHES not exercised (not an MVP gate) |
 | M14 Native project | Pass | Regeneration, builds, tests, multi-server pass. iOS 26 fallback: unit/UI suite and real-server product suite pass on an iPhone 17 Pro simulator running iOS 26.4 (23E244); see "iOS 26 runtime" |
-| M15 Duo | Partial | Fold tour, rotation, Dynamic Type, VoiceOver board moves on hardware (G4). **Missing:** iPhone Mirroring/resizing |
+| M15 Duo | Pass (waiver) | Fold tour, rotation, Dynamic Type, VoiceOver board moves on hardware (G4). iPhone Mirroring/resizing waived by the operator (see "Operator waivers") |
 | M16 Backups | Pass | P5-3 drill, P5-4 admin and upgrade restore |
 | M17 Hosting | Pass (waiver) | arm64 run, multi-arch build, trusted LAN HTTPS, upgrade test pass; AMD64 image built natively and run (`make compose-smoke`, `make test-restore`) on GitHub's ubuntu-24.04 x86_64 runner (CI run 46953956657). Pi-class hardware run waived by the operator (2026-12-02) |
 | M18 UX | Pass (waiver) | axe on all main screens both themes, keyboard, 200% text. Manual VoiceOver/NVDA pass waived by the operator (2026-12-02). Visual regression baselines for login, board, and issue panel in both themes (ADR 0024) |
@@ -565,6 +565,7 @@ Next, in order of what unblocks most: (1) operator checks why Actions does not r
 
 - M17: the Pi-class hardware run is waived. AMD64 (CI) and arm64 (Apple Silicon) runs stand; M20 performance remains measured on the recorded host only.
 - M18: the manual screen-reader pass on the web is waived. Automated axe checks on all main screens in both themes still pass. Visual regression baselines remain open.
+- M15: the iPhone Mirroring/resizing check is waived (operator, 2026-12-02). Fold tour, rotation, Dynamic Type, and VoiceOver on the physical Duo stand; window resizing remains covered only by the simulator layout tests.
 
 ### Visual regression baselines — M18 (2026-12-02, Claude Code)
 
