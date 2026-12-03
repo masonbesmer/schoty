@@ -501,7 +501,7 @@ Gate G5: G1–G4 and all Phase 5 acceptance pass, negative security suite and in
 
 New evidence in this review:
 - **OIDC (M02, G0 item 2).** `make test-oidc` (`deploy/oidc-test.sh`, `deploy/oidc/`) → exit 0, twice. A disposable Authentik 2026.8.5 (digest-pinned; newer patches were under two weeks old) behind a pinned nginx 1.29.3 with a throwaway CA for `authentik.localhost`; Atlas trusts only that CA (`SSL_CERT_FILE`), Chromium accepts only that key (SPKI pin). Browser: SSO before linking is refused with `sso_not_linked` and no account is created; the owner links from Account after re-entering the password; after sign-out, "Continue with Authentik" signs in; a new browser signs in through Authentik's username and password steps. Server records: one `oidc_identities` row, `auth.oidc_linked` once, `auth.oidc_not_linked` audited, one user. Fixed: the account page now confirms a link (`?sso=linked`). Authentik 2026.8 needs `grant_types: [authorization_code]` on the provider (documented in INSTALL).
-- **Dependency scan (M19).** New `make scan`: `go tool govulncheck ./...` (pinned v1.9.0) → no vulnerabilities; `pnpm audit --prod` → none. Full `pnpm audit` → 1 critical in build tooling only: `cross-spawn` 7.0.x under eslint (GHSA-ghv9-86vm-4v8m, Windows batch-file injection). The fix (7.1.0) was released 2026-11-28, under the two-week pinning rule; take it after 2026-12-12. Not shipped in the image or app.
+- **Dependency scan (M19).** New `make scan`: `go tool govulncheck ./...` (pinned v1.9.0) → no vulnerabilities; `pnpm audit --prod` → none. Full `pnpm audit` → 1 critical in build tooling only: `cross-spawn` 7.0.x under eslint (GHSA-ghv9-86vm-4v8m, Windows batch-file injection). Not shipped in the image or app. Fixed 2026-12-02: lockfile updated to `cross-spawn` 7.1.2.
 - **Credentials.** `git log -p --all` and the working tree searched for GitHub tokens, private keys, AWS keys, Slack and API keys → none. The fixture token lives outside the repository.
 - **`make verify`** → exit 0 on this tree: check-generated, lint, unit, contract, integration (15 packages, 129 passed, 0 skipped), browser E2E (14 passed), iOS simulator suite, build.
 - **CI.** Never ran: `masonbesmer/atlas` (private) has an active workflow and Actions enabled, yet 0 runs after four pushes to `main`. Operator check needed on github.com (Actions billing or private-repo policy).
@@ -526,7 +526,7 @@ New evidence in this review:
 | M16 Backups | Pass | P5-3 drill, P5-4 admin and upgrade restore |
 | M17 Hosting | Pass (waiver) | arm64 run, multi-arch build, trusted LAN HTTPS, upgrade test pass; AMD64 image built natively and run (`make compose-smoke`, `make test-restore`) on GitHub's ubuntu-24.04 x86_64 runner (CI run 46953956657). Pi-class hardware run waived by the operator (2026-12-02) |
 | M18 UX | Pass (waiver) | axe on all main screens both themes, keyboard, 200% text. Manual VoiceOver/NVDA pass waived by the operator (2026-12-02). Visual regression baselines for login, board, and issue panel in both themes (ADR 0024) |
-| M19 Security | Partial | Scan, credentials, CSRF/XSS/SSRF/replay/traversal tests, TLS refusal, independent review (ADR 0033: 0 critical/high; all medium findings fixed), webhook rate limit. **Missing:** dev-only cross-spawn fix after 2026-12-12; deferred low findings (presence after move, existence oracles) |
+| M19 Security | Partial | Scan, credentials, CSRF/XSS/SSRF/replay/traversal tests, TLS refusal, independent review (ADR 0033: 0 critical/high; all medium findings fixed), webhook rate limit. `cross-spawn` updated to 7.1.2, so `make scan` (full `pnpm audit`) is clean. **Open:** deferred low findings (presence after move, existence oracles) |
 | M20 Performance | Pass (recorded host) | P5-4: Apple M4 under 2 vCPU/1 GB, all p95 targets met, 221 MiB peak. Pi-class not measured |
 
 Next, in order of what unblocks most: (1) operator checks why Actions does not run (an Ubuntu runner also gives the AMD64 evidence); (2) an independent security review of auth, tenancy, GitHub webhook/SSRF, backup/restore, and export; (3) webhook rate limit; (4) operator sessions for VoiceOver on web, iPhone Mirroring, and the iOS 26 runtime download; (5) a public HTTPS endpoint (or tunnel) to receive a real GitHub webhook.
@@ -567,6 +567,11 @@ Next, in order of what unblocks most: (1) operator checks why Actions does not r
 - M18: the manual screen-reader pass on the web is waived. Automated axe checks on all main screens in both themes still pass. Visual regression baselines remain open.
 - M15: the iPhone Mirroring/resizing check is waived (operator, 2026-12-02). Fold tour, rotation, Dynamic Type, and VoiceOver on the physical Duo stand; window resizing remains covered only by the simulator layout tests.
 
+
+### cross-spawn update — M19 (2026-12-02, Claude Code)
+
+- `pnpm update -r --depth Infinity cross-spawn`: 7.0.6 → 7.1.2 (eslint's range; fixes GHSA-ghv9-86vm-4v8m). Only `pnpm-lock.yaml` changed. The operator dropped the self-imposed two-week wait for new releases.
+- `make scan`: govulncheck no vulnerabilities; `pnpm audit` (all dependencies) no known vulnerabilities. The scan now fails on any advisory, dev-only included (the fallback is removed). `eslint .` passes.
 ### Visual regression baselines — M18 (2026-12-02, Claude Code)
 
 - `apps/web/e2e/visual.spec.ts`: six baselines (login, board, issue panel × light, dark), macOS Chromium, 1280×900, own VIS fixture project, times masked. Runs in `make test-e2e` after the backups spec.

@@ -127,8 +127,7 @@ test-perf:
 # npm dependencies including build tooling.
 scan:
 	cd $(SERVER) && go tool govulncheck ./...
-	pnpm audit --prod
-	pnpm audit || echo "dev-only advisories above: see docs/STATUS.md (G5 review)"
+	pnpm audit
 
 # OIDC sign-in against a disposable, pinned Authentik (M02; G0 item 2).
 test-oidc:
