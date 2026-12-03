@@ -205,6 +205,17 @@ func (s *Service) BulkEditIssues(ctx context.Context, actor, org uuid.UUID, meta
 	if err != nil {
 		return BulkResult{}, err
 	}
+	// Identical requests arriving together run one after the other: the second waits on this
+	// lock and then finds the first one's receipt.
+	guard, err := s.pool.Begin(ctx)
+	if err != nil {
+		return BulkResult{}, err
+	}
+	defer func() { _ = guard.Rollback(context.WithoutCancel(ctx)) }()
+	if _, err := guard.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
+		"bulk:"+org.String()+":"+actor.String()+":"+key); err != nil {
+		return BulkResult{}, err
+	}
 	if result, found, err := s.bulkReplay(ctx, actor, org, key, digest); found || err != nil {
 		return result, err
 	}

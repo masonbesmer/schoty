@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"strings"
 
@@ -61,6 +62,26 @@ type exportLine struct {
 type archive struct {
 	export      *zip.File
 	attachments map[uuid.UUID]*zip.File
+	maxExport   int64 // decompressed bytes of export.ndjson read at most
+}
+
+// limitedReader fails once more than n bytes were read, so a small ZIP cannot expand
+// into unbounded work.
+type limitedReader struct {
+	r io.Reader
+	n int64
+}
+
+func (l *limitedReader) Read(p []byte) (int, error) {
+	if l.n <= 0 {
+		return 0, archiveError("export.ndjson is larger than this server accepts")
+	}
+	if int64(len(p)) > l.n {
+		p = p[:l.n]
+	}
+	n, err := l.r.Read(p)
+	l.n -= int64(n)
+	return n, err
 }
 
 // openArchive accepts exactly export.ndjson and attachments/<uuid> entries.
@@ -89,12 +110,19 @@ func openArchive(r *zip.Reader) (archive, error) {
 // lines reads the export, calling fn for each line after validating the header and,
 // at the end, that a footer with matching counts was present.
 func (a archive) lines(fn func(exportLine) error) error {
+	if a.maxExport > 0 && a.export.UncompressedSize64 > uint64(a.maxExport) {
+		return archiveError("export.ndjson is larger than this server accepts")
+	}
 	rc, err := a.export.Open()
 	if err != nil {
 		return archiveError("cannot read export.ndjson")
 	}
 	defer rc.Close()
-	scan := bufio.NewScanner(rc)
+	var src io.Reader = rc
+	if a.maxExport > 0 {
+		src = &limitedReader{r: rc, n: a.maxExport}
+	}
+	scan := bufio.NewScanner(src)
 	scan.Buffer(make([]byte, 64<<10), maxExportLine)
 	counts := map[string]int{}
 	n, footer := 0, false
@@ -131,7 +159,9 @@ func (a archive) lines(fn func(exportLine) error) error {
 		}
 		n++
 	}
-	if err := scan.Err(); err != nil {
+	if err := scan.Err(); errors.Is(err, ErrImportArchive) {
+		return err
+	} else if err != nil {
 		return archiveError("export.ndjson is unreadable or has an oversized line")
 	}
 	if !footer {
@@ -160,7 +190,17 @@ func randomHandle() []byte {
 
 // ImportOrganization creates a new organization from an archive (ADR 0038). The actor
 // must be an instance administrator and becomes an owner. Every ID is replaced.
-func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta AuditMeta, r *zip.Reader, slug, name string) (ImportResult, error) {
+// IsInstanceAdmin reports whether the user is an active instance administrator.
+func (s *Service) IsInstanceAdmin(ctx context.Context, user uuid.UUID) (bool, error) {
+	var ok bool
+	err := s.pool.QueryRow(ctx, `SELECT is_instance_admin AND status = 'active' FROM users WHERE id = $1`, user).Scan(&ok)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return ok, err
+}
+
+func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta AuditMeta, r *zip.Reader, slug, name string, maxBytes int64) (ImportResult, error) {
 	result := ImportResult{Rows: map[string]int{}}
 	if !slugPattern.MatchString(slug) {
 		return result, ErrInvalidSlug
@@ -173,6 +213,7 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 	if err != nil {
 		return result, err
 	}
+	a.maxExport = maxBytes
 	// Pass 1: every exported row ID gets a new one; collect people and attachments.
 	ids := map[string]string{}
 	type person struct {
@@ -267,15 +308,15 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 			if _, done := ids[p.ID.String()]; done {
 				continue
 			}
-			display := strings.TrimSpace(p.DisplayName)
-			if display == "" || len(display) > 200 {
-				display = "Former member"
+			label := strings.TrimSpace(p.DisplayName)
+			if label == "" || len(label) > 200 {
+				label = "Former member"
 			}
 			email := p.Email
 			if email == "" {
 				email = "former-" + p.ID.String() + "@import.invalid"
 			}
-			_, normalized, err := emailaddr.Normalize(email)
+			display, normalized, err := emailaddr.Normalize(email)
 			if err != nil {
 				return archiveError("a member has an invalid email address")
 			}
@@ -286,7 +327,7 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 				ids[p.ID.String()] = existing.String()
 				result.MatchedMembers++
 			case errors.Is(err, pgx.ErrNoRows):
-				u, err := q.InsertUser(ctx, sqlcdb.InsertUserParams{Email: email, EmailNormalized: normalized, DisplayName: display, WebauthnHandle: randomHandle()})
+				u, err := q.InsertUser(ctx, sqlcdb.InsertUserParams{Email: display, EmailNormalized: normalized, DisplayName: label, WebauthnHandle: randomHandle()})
 				if err != nil {
 					return err
 				}
@@ -295,23 +336,51 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 				}
 				ids[p.ID.String()] = u.ID.String()
 				if p.Email != "" {
-					result.CreatedAccounts = append(result.CreatedAccounts, ImportedAccount{Email: email, DisplayName: display})
+					result.CreatedAccounts = append(result.CreatedAccounts, ImportedAccount{Email: display, DisplayName: label})
 				}
 			default:
 				return err
 			}
 		}
+		// Rows may name only accounts the archive lists as members or people.
+		accounts := map[string]bool{}
+		for _, p := range people {
+			accounts[ids[p.ID.String()]] = true
+		}
+		rows, err := tx.Query(ctx, `SELECT c.conrelid::regclass::text, a.attname FROM pg_constraint c
+			JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
+			WHERE c.contype = 'f' AND c.confrelid = 'users'::regclass AND cardinality(c.conkey) = 1`)
+		if err != nil {
+			return err
+		}
+		userColumns := map[string][]string{}
+		refs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) ([2]string, error) {
+			var x [2]string
+			return x, r.Scan(&x[0], &x[1])
+		})
+		if err != nil {
+			return err
+		}
+		for _, x := range refs {
+			userColumns[x[0]] = append(userColumns[x[0]], x[1])
+		}
 		if err := db.ScopeOrg(ctx, tx, org); err != nil {
 			return err
 		}
 		columns := map[string][]string{}
-		err := a.lines(func(line exportLine) error {
+		err = a.lines(func(line exportLine) error {
 			if line.Table == "members" || line.Table == "people" || importSkipped[line.Table] {
 				return nil
 			}
 			row := map[string]json.RawMessage{}
 			if err := json.Unmarshal(rewrite(line.Row), &row); err != nil {
 				return archiveError("a %s row is malformed", line.Table)
+			}
+			for _, c := range userColumns[line.Table] {
+				var id *string
+				if raw, ok := row[c]; ok && json.Unmarshal(raw, &id) == nil && id != nil && !accounts[*id] {
+					return archiveError("a %s row refers to an account the archive does not list", line.Table)
+				}
 			}
 			switch line.Table {
 			case "organizations":

@@ -2,11 +2,9 @@ package tenancy
 
 import (
 	"context"
-	"encoding/json"
 	"strings"
 	"time"
 
-	"schoty/internal/api"
 	"schoty/internal/db/sqlcdb"
 	"schoty/internal/richtext"
 
@@ -71,8 +69,9 @@ func (s *Service) IssueMarkdown(ctx context.Context, actor, org, id uuid.UUID) (
 			return err
 		}
 		line("Labels", labels)
-		var doc api.RichTextDoc
-		if err := json.Unmarshal(issue.Description, &doc); err != nil {
+		// readDocument hides references the reader cannot see, as every other read does.
+		doc, err := m.readDocument(ctx, issue, issue.Description)
+		if err != nil {
 			return err
 		}
 		if len(doc.Content) > 0 {
@@ -83,22 +82,26 @@ func (s *Service) IssueMarkdown(ctx context.Context, actor, org, id uuid.UUID) (
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		first := true
-		for rows.Next() {
-			var author string
-			var at time.Time
-			var body []byte
-			var reply bool
-			if err := rows.Scan(&author, &at, &body, &reply); err != nil {
-				return err
-			}
-			if first {
+		type entry struct {
+			author string
+			at     time.Time
+			body   []byte
+			reply  bool
+		}
+		entries, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (entry, error) {
+			var e entry
+			return e, r.Scan(&e.author, &e.at, &e.body, &e.reply)
+		})
+		if err != nil {
+			return err
+		}
+		for i, e := range entries {
+			author, at, reply := e.author, e.at, e.reply
+			if i == 0 {
 				b.WriteString("\n## Comments\n")
-				first = false
 			}
-			var comment api.RichTextDoc
-			if err := json.Unmarshal(body, &comment); err != nil {
+			comment, err := m.readDocument(ctx, issue, e.body)
+			if err != nil {
 				return err
 			}
 			heading := "\n### "
@@ -107,7 +110,7 @@ func (s *Service) IssueMarkdown(ctx context.Context, actor, org, id uuid.UUID) (
 			}
 			b.WriteString(heading + mdText(author) + " — " + at.UTC().Format("2006-01-02 15:04 UTC") + "\n\n" + richtext.Markdown(comment))
 		}
-		return rows.Err()
+		return nil
 	})
 	return key, b.String(), err
 }

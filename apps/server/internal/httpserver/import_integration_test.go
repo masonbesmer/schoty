@@ -5,6 +5,7 @@ package httpserver_test
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/rand"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -12,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"schoty/internal/httpserver"
 )
 
 // rawRequest sends a body with the owner's session and returns the status and body.
@@ -73,6 +76,13 @@ func TestOrganizationArchiveRoundTrip(t *testing.T) {
 		}
 	}
 	grantFixture(t, owner, project, "userId", memberID, "contributor")
+	// A second, incompressible file takes the archive past the 1 MiB JSON body limit.
+	big := make([]byte, 900_000)
+	_, _ = rand.Read(big)
+	row, _ := issueRequest(t, owner, 201, "POST", f.issuePath+"/attachments/initiate", attachmentInput("big.bin", big), `"1"`, "big")
+	asset := f.issuePath + "/attachments/" + row["id"].(string)
+	uploadFixture(t, owner, asset, `"1"`, big, 200)
+	issueRequest(t, owner, 200, "POST", asset+"/complete", nil, `"2"`, "big-done")
 	issue, _ := issueRequest(t, owner, 200, "GET", f.issuePath, nil, "", "")
 	issueRequest(t, leaver, 201, "POST", f.issuePath+"/comments", fieldObject{"body": document(paragraph(richText("From someone who left")))},
 		`"`+jsonNumber(issue["version"])+`"`, "leaver-comment")
@@ -111,7 +121,10 @@ func TestOrganizationArchiveRoundTrip(t *testing.T) {
 	}
 	mustDecode(t, body, &result)
 	b := "/api/v1/orgs/" + result.Organization.ID
-	if result.Rows["issues"] != 1 || result.Rows["issue_attachments"] != 1 || result.Rows["issue_comments"] != 2 || result.Matched != 2 {
+	if len(archive) <= 1<<20 {
+		t.Fatalf("archive should exceed 1 MiB, is %d bytes", len(archive))
+	}
+	if result.Rows["issues"] != 1 || result.Rows["issue_attachments"] != 2 || result.Rows["issue_comments"] != 2 || result.Matched != 2 {
 		t.Fatalf("import result: %s", body)
 	}
 	// Same data, new identities; the member keeps access, the source is untouched.
@@ -125,12 +138,18 @@ func TestOrganizationArchiveRoundTrip(t *testing.T) {
 	}
 	attachments, _ := issueRequest(t, member, 200, "GET", b+"/issues/"+copied["id"].(string)+"/attachments", nil, "", "")
 	items := attachments["items"].([]any)
-	if len(items) != 1 {
+	if len(items) != 2 {
 		t.Fatalf("attachments: %v", attachments)
 	}
-	code, data := rawRequest(t, member, "GET", b+"/issues/"+copied["id"].(string)+"/attachments/"+items[0].(map[string]any)["id"].(string)+"/content", "", nil)
-	if code != 200 || !bytes.Equal(data, f.assetBytes) {
-		t.Fatalf("attachment bytes: %d (%d bytes)", code, len(data))
+	for _, item := range items {
+		want := f.assetBytes
+		if item.(map[string]any)["name"] == "big.bin" {
+			want = big
+		}
+		code, data := rawRequest(t, member, "GET", b+"/issues/"+copied["id"].(string)+"/attachments/"+item.(map[string]any)["id"].(string)+"/content", "", nil)
+		if code != 200 || !bytes.Equal(data, want) {
+			t.Fatalf("attachment bytes: %d (%d bytes)", code, len(data))
+		}
 	}
 	rules, _ := issueRequest(t, owner, 200, "GET", b+"/projects/"+copied["projectId"].(string)+"/recurrences", nil, "", "")
 	if r := rules["items"].([]any); len(r) != 1 || r[0].(map[string]any)["state"] != "paused" {
@@ -170,6 +189,7 @@ func TestOrganizationArchiveRoundTrip(t *testing.T) {
 		}
 	}
 	foreignTeam := createTeamFixture(t, owner, other, "foreign", "Foreign")
+	_, strangerID := registerOrgMember(t, owner, other, "stranger@example.test", "member")
 	orgsBefore, _ := orgRequest(t, owner, 200, "GET", "/api/v1/orgs", nil, nil)
 	bad := map[string][]byte{
 		"tampered file": rezip(t, archive, func(name string, data []byte) []byte {
@@ -206,6 +226,13 @@ func TestOrganizationArchiveRoundTrip(t *testing.T) {
 			return d
 		}, nil),
 		"not a zip": []byte("hello"),
+		"unlisted account": rezip(t, archive, func(name string, d []byte) []byte {
+			if name == "export.ndjson" {
+				// Make an existing account outside the archive a member of the new organization.
+				return bytes.Replace(d, []byte(`"user_id":"`+memberID+`"`), []byte(`"user_id":"`+strangerID+`"`), 1)
+			}
+			return d
+		}, nil),
 	}
 	for name, payload := range bad {
 		code, body := rawRequest(t, owner, "POST", "/api/v1/orgs/import?slug=bad-one&name=Bad", "application/zip", payload)
@@ -235,5 +262,52 @@ func mustDecode(t *testing.T, raw []byte, v any) {
 	t.Helper()
 	if err := json.Unmarshal(raw, v); err != nil {
 		t.Fatalf("decode %s: %v", raw, err)
+	}
+}
+
+func TestImportLimitsAndMarkdownRedaction(t *testing.T) {
+	_, owner, a, _, _ := bootServer(t, httpserver.Deps{ImportMaxBytes: 64 << 10})
+	member, memberID := registerOrgMember(t, owner, a, "member@example.test", "member")
+	body := bytes.Repeat([]byte("x"), 100<<10)
+	// Everyone but instance administrators is refused before the upload is read.
+	if code, _ := rawRequest(t, member, "POST", "/api/v1/orgs/import?slug=x1&name=X", "application/zip", body); code != 403 {
+		t.Fatalf("member import: %d", code)
+	}
+	if code, _ := rawRequest(t, owner, "POST", "/api/v1/orgs/import?slug=x1&name=X", "text/plain", body); code != 415 {
+		t.Fatalf("content type: %d", code)
+	}
+	if code, _ := rawRequest(t, owner, "POST", "/api/v1/orgs/import?slug=x1&name=X", "application/zip", body); code != 413 {
+		t.Fatalf("oversized upload: %d", code)
+	}
+	// A small ZIP whose export expands past the limit is refused without reading it all.
+	var bomb bytes.Buffer
+	w := zip.NewWriter(&bomb)
+	e, _ := w.Create("export.ndjson")
+	_, _ = e.Write(bytes.Repeat([]byte(`{"kind":"row","table":"labels","row":{}}`+"\n"), 20_000))
+	_ = w.Close()
+	if bomb.Len() > 64<<10 {
+		t.Fatalf("bomb fixture too large: %d", bomb.Len())
+	}
+	if code, out := rawRequest(t, owner, "POST", "/api/v1/orgs/import?slug=x1&name=X", "application/zip", bomb.Bytes()); code != 422 ||
+		!strings.Contains(string(out), "larger than this server accepts") {
+		t.Fatalf("expanding archive: %d %s", code, out)
+	}
+
+	// Markdown hides references the reader cannot see, like every other read.
+	open := createTeamFixture(t, owner, a, "open", "Open")
+	secret := createTeamFixture(t, owner, a, "secret", "Secret")
+	openProject := createProjectFixture(t, owner, a, open, "open", "OPN", "Open")
+	secretProject := createProjectFixture(t, owner, a, secret, "secret", "SEC", "Secret")
+	grantFixture(t, owner, openProject, "userId", memberID, "contributor")
+	hidden, _ := issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(secretProject), "title": "Hidden"}, "", "h")
+	ref := fieldObject{"type": "issueRef", "attrs": fieldObject{"id": hidden["id"], "key": "SEC-1"}}
+	visible, _ := issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(openProject), "title": "Visible",
+		"description": document(paragraph(richText("Duplicate of "), ref))}, "", "v")
+	path := a + "/issues/" + visible["id"].(string) + "/markdown"
+	if code, md := rawRequest(t, owner, "GET", path, "", nil); code != 200 || !strings.Contains(string(md), "SEC-1") {
+		t.Fatalf("owner markdown: %d %s", code, md)
+	}
+	if code, md := rawRequest(t, member, "GET", path, "", nil); code != 200 || strings.Contains(string(md), "SEC") {
+		t.Fatalf("member markdown leaks the hidden reference: %d %s", code, md)
 	}
 }

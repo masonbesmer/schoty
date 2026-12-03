@@ -142,6 +142,15 @@ func limitJSONBody(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		if r.Method == http.MethodPost && chi.RouteContext(r.Context()).RoutePattern() == "/api/v1/orgs/import" {
+			// The handler authorizes first and then applies SCHOTY_IMPORT_MAX_BYTES.
+			if r.Header.Get("Content-Type") != "application/zip" {
+				problem(w, r, http.StatusUnsupportedMediaType, "unsupported_media_type", "Use application/zip.")
+				return
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
 		if r.ContentLength > maxBodyBytes {
 			requestProblem(w, r, &http.MaxBytesError{Limit: maxBodyBytes})
 			return

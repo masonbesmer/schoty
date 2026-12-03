@@ -3,6 +3,7 @@
 package httpserver_test
 
 import (
+	"sync"
 	"testing"
 )
 
@@ -103,6 +104,21 @@ func TestBulkEdit(t *testing.T) {
 	r = bulkResults(t, body)
 	if body["committed"] != true || r[ids[0]]["issue"].(map[string]any)["dueDate"] != nil || len(r[ids[2]]["issue"].(map[string]any)["labelIds"].([]any)) != 0 {
 		t.Fatalf("atomic success: %v", body)
+	}
+
+	// Two identical requests at the same moment apply once.
+	cur, _ := issueRequest(t, member, 200, "GET", issues+"/"+ids[1], nil, "", "")
+	version := int(cur["version"].(float64))
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Go(func() {
+			issueRequest(t, member, 200, "POST", bulk, map[string]any{"items": []any{item(ids[1], version)}, "changes": map[string]any{"priority": "high"}}, "", "same-key")
+		})
+	}
+	wg.Wait()
+	after, _ := issueRequest(t, member, 200, "GET", issues+"/"+ids[1], nil, "", "")
+	if int(after["version"].(float64)) != version+1 {
+		t.Fatalf("concurrent identical requests applied %v times", after["version"].(float64)-float64(version))
 	}
 
 	// Trash on its own.

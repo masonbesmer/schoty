@@ -27,6 +27,12 @@ func (h *handlers) ImportOrganization(ctx context.Context, req api.ImportOrganiz
 		code, pb := h.tenancyProblem(ctx, err)
 		return fail(code, pb)
 	}
+	// Only instance administrators import; refuse everyone else before reading the upload.
+	if ok, err := h.tenancy.IsInstanceAdmin(ctx, p.UserID); err != nil {
+		return nil, err
+	} else if !ok {
+		return fail(403, h.prob(ctx, 403, "forbidden", "Only instance administrators can import organizations."))
+	}
 	limit := h.ImportMaxBytes
 	if limit <= 0 {
 		limit = DefaultImportMaxBytes
@@ -38,7 +44,7 @@ func (h *handlers) ImportOrganization(ctx context.Context, req api.ImportOrganiz
 	defer func() { tmp.Close(); os.Remove(tmp.Name()) }()
 	n, err := io.Copy(tmp, io.LimitReader(req.Body, limit+1))
 	if err != nil {
-		return nil, err
+		return fail(400, h.prob(ctx, 400, "upload_failed", "The upload did not complete."))
 	}
 	if n > limit {
 		return fail(413, h.prob(ctx, 413, "archive_too_large", "The archive is larger than this server accepts (SCHOTY_IMPORT_MAX_BYTES)."))
@@ -47,7 +53,7 @@ func (h *handlers) ImportOrganization(ctx context.Context, req api.ImportOrganiz
 	if err != nil {
 		return fail(422, h.prob(ctx, 422, "invalid_archive", "The upload is not a Schoty organization archive."))
 	}
-	result, err := h.tenancy.ImportOrganization(ctx, p.UserID, tenancyMeta(ctx), archive, req.Params.Slug, req.Params.Name)
+	result, err := h.tenancy.ImportOrganization(ctx, p.UserID, tenancyMeta(ctx), archive, req.Params.Slug, req.Params.Name, limit)
 	switch {
 	case errors.Is(err, tenancy.ErrImportArchive):
 		pb := h.prob(ctx, 422, "invalid_archive", "The archive cannot be imported.")
