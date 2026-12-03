@@ -117,12 +117,16 @@ func principalFrom(ctx context.Context) (identity.Principal, bool) {
 // credentials (PKCE token exchange; signature-verified webhooks).
 var csrfExempt = map[string]bool{}
 
-// isGitWebhook matches /api/v1/orgs/{org}/git/connections/{connection}/webhook, which
-// ignores cookies and is authenticated by its HMAC signature.
+// isGitWebhook matches the signature-authenticated webhook endpoints (Git connections and
+// automation rules), which ignore cookies.
 func isGitWebhook(r *http.Request) bool {
 	parts := strings.Split(r.URL.Path, "/")
-	return r.Method == http.MethodPost && len(parts) == 9 && parts[1] == "api" && parts[2] == "v1" && parts[3] == "orgs" &&
-		parts[5] == "git" && parts[6] == "connections" && parts[8] == "webhook"
+	if r.Method != http.MethodPost || len(parts) < 7 || parts[1] != "api" || parts[2] != "v1" || parts[3] != "orgs" {
+		return false
+	}
+	// Also /api/v1/orgs/{org}/automations/{rule}/webhook (automation inbound webhook).
+	return len(parts) == 9 && parts[5] == "git" && parts[6] == "connections" && parts[8] == "webhook" ||
+		len(parts) == 8 && parts[5] == "automations" && parts[7] == "webhook"
 }
 
 // authenticate attaches request metadata and, for API calls, the session principal.

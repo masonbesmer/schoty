@@ -462,6 +462,78 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/milestones/{milestone}/release-notes`.
     /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/milestones/{milestone}/release-notes/get(getMilestoneReleaseNotes)`.
     func getMilestoneReleaseNotes(_ input: Operations.GetMilestoneReleaseNotes.Input) async throws -> Operations.GetMilestoneReleaseNotes.Output
+    /// Automation rules of the project. Project administrators only.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/automations`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/get(listAutomations)`.
+    func listAutomations(_ input: Operations.ListAutomations.Input) async throws -> Operations.ListAutomations.Output
+    /// Creates a disabled rule with a draft definition, which may still be incomplete.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/automations`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/post(createAutomation)`.
+    func createAutomation(_ input: Operations.CreateAutomation.Input) async throws -> Operations.CreateAutomation.Output
+    /// Creates a disabled rule from an export. References missing from this project are reported; the draft keeps them so they can be fixed before publishing.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/automations/import`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/import/post(importAutomation)`.
+    func importAutomation(_ input: Operations.ImportAutomation.Input) async throws -> Operations.ImportAutomation.Output
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/automations/{automation}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/{automation}/get(getAutomation)`.
+    func getAutomation(_ input: Operations.GetAutomation.Input) async throws -> Operations.GetAutomation.Output
+    /// Replaces the name and draft. The published version keeps running until the draft is published.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/automations/{automation}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/{automation}/put(updateAutomation)`.
+    func updateAutomation(_ input: Operations.UpdateAutomation.Input) async throws -> Operations.UpdateAutomation.Output
+    /// Deletes the rule, its versions and runs. Waiting runs stop.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/projects/{project}/automations/{automation}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/{automation}/delete(deleteAutomation)`.
+    func deleteAutomation(_ input: Operations.DeleteAutomation.Input) async throws -> Operations.DeleteAutomation.Output
+    /// Validates the draft against the project and stores it as a new immutable version. The rule then runs as the person who published it, as long as they can administer the project.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/automations/{automation}/publish`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/{automation}/publish/post(publishAutomation)`.
+    func publishAutomation(_ input: Operations.PublishAutomation.Input) async throws -> Operations.PublishAutomation.Output
+    /// Enables or disables the published version. Enabling needs a published version and takes over the rule as the caller.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/automations/{automation}/state`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/{automation}/state/post(setAutomationState)`.
+    func setAutomationState(_ input: Operations.SetAutomationState.Input) async throws -> Operations.SetAutomationState.Output
+    /// Creates a new signing secret for the rule's inbound and outbound webhooks and shows it once; the old one stops working.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/automations/{automation}/webhook-secret`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/{automation}/webhook-secret/post(rotateAutomationSecret)`.
+    func rotateAutomationSecret(_ input: Operations.RotateAutomationSecret.Input) async throws -> Operations.RotateAutomationSecret.Output
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/automations/{automation}/versions`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/{automation}/versions/get(listAutomationVersions)`.
+    func listAutomationVersions(_ input: Operations.ListAutomationVersions.Input) async throws -> Operations.ListAutomationVersions.Output
+    /// Evaluates the draft (or the published version) against an issue the caller can read and reports what each step would do. Nothing is written and no request leaves the server.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/automations/{automation}/dry-run`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/{automation}/dry-run/post(dryRunAutomation)`.
+    func dryRunAutomation(_ input: Operations.DryRunAutomation.Input) async throws -> Operations.DryRunAutomation.Output
+    /// The rule's draft as portable JSON.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/automations/{automation}/export`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/{automation}/export/get(exportAutomation)`.
+    func exportAutomation(_ input: Operations.ExportAutomation.Input) async throws -> Operations.ExportAutomation.Output
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/automations/{automation}/runs`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/{automation}/runs/get(listAutomationRuns)`.
+    func listAutomationRuns(_ input: Operations.ListAutomationRuns.Input) async throws -> Operations.ListAutomationRuns.Output
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/automations/{automation}/runs/{run}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/get(getAutomationRun)`.
+    func getAutomationRun(_ input: Operations.GetAutomationRun.Input) async throws -> Operations.GetAutomationRun.Output
+    /// Runs a failed run again from its failed steps; finished steps are not repeated.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/retry`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/retry/post(retryAutomationRun)`.
+    func retryAutomationRun(_ input: Operations.RetryAutomationRun.Input) async throws -> Operations.RetryAutomationRun.Output
+    /// Stops a queued, running or waiting run before its next step.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/cancel`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/cancel/post(cancelAutomationRun)`.
+    func cancelAutomationRun(_ input: Operations.CancelAutomationRun.Input) async throws -> Operations.CancelAutomationRun.Output
     /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/templates/{template}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/templates/{template}/get(getIssueTemplate)`.
     func getIssueTemplate(_ input: Operations.GetIssueTemplate.Input) async throws -> Operations.GetIssueTemplate.Output
@@ -1953,6 +2025,218 @@ extension APIProtocol {
         headers: Operations.GetMilestoneReleaseNotes.Input.Headers = .init()
     ) async throws -> Operations.GetMilestoneReleaseNotes.Output {
         try await getMilestoneReleaseNotes(Operations.GetMilestoneReleaseNotes.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Automation rules of the project. Project administrators only.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/automations`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/get(listAutomations)`.
+    public func listAutomations(
+        path: Operations.ListAutomations.Input.Path,
+        headers: Operations.ListAutomations.Input.Headers = .init()
+    ) async throws -> Operations.ListAutomations.Output {
+        try await listAutomations(Operations.ListAutomations.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Creates a disabled rule with a draft definition, which may still be incomplete.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/automations`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/post(createAutomation)`.
+    public func createAutomation(
+        path: Operations.CreateAutomation.Input.Path,
+        headers: Operations.CreateAutomation.Input.Headers = .init(),
+        body: Operations.CreateAutomation.Input.Body
+    ) async throws -> Operations.CreateAutomation.Output {
+        try await createAutomation(Operations.CreateAutomation.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Creates a disabled rule from an export. References missing from this project are reported; the draft keeps them so they can be fixed before publishing.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/automations/import`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/import/post(importAutomation)`.
+    public func importAutomation(
+        path: Operations.ImportAutomation.Input.Path,
+        headers: Operations.ImportAutomation.Input.Headers = .init(),
+        body: Operations.ImportAutomation.Input.Body
+    ) async throws -> Operations.ImportAutomation.Output {
+        try await importAutomation(Operations.ImportAutomation.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/automations/{automation}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/{automation}/get(getAutomation)`.
+    public func getAutomation(
+        path: Operations.GetAutomation.Input.Path,
+        headers: Operations.GetAutomation.Input.Headers = .init()
+    ) async throws -> Operations.GetAutomation.Output {
+        try await getAutomation(Operations.GetAutomation.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Replaces the name and draft. The published version keeps running until the draft is published.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/automations/{automation}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/{automation}/put(updateAutomation)`.
+    public func updateAutomation(
+        path: Operations.UpdateAutomation.Input.Path,
+        headers: Operations.UpdateAutomation.Input.Headers = .init(),
+        body: Operations.UpdateAutomation.Input.Body
+    ) async throws -> Operations.UpdateAutomation.Output {
+        try await updateAutomation(Operations.UpdateAutomation.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Deletes the rule, its versions and runs. Waiting runs stop.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/projects/{project}/automations/{automation}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/{automation}/delete(deleteAutomation)`.
+    public func deleteAutomation(
+        path: Operations.DeleteAutomation.Input.Path,
+        headers: Operations.DeleteAutomation.Input.Headers = .init()
+    ) async throws -> Operations.DeleteAutomation.Output {
+        try await deleteAutomation(Operations.DeleteAutomation.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Validates the draft against the project and stores it as a new immutable version. The rule then runs as the person who published it, as long as they can administer the project.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/automations/{automation}/publish`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/{automation}/publish/post(publishAutomation)`.
+    public func publishAutomation(
+        path: Operations.PublishAutomation.Input.Path,
+        headers: Operations.PublishAutomation.Input.Headers = .init()
+    ) async throws -> Operations.PublishAutomation.Output {
+        try await publishAutomation(Operations.PublishAutomation.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Enables or disables the published version. Enabling needs a published version and takes over the rule as the caller.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/automations/{automation}/state`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/{automation}/state/post(setAutomationState)`.
+    public func setAutomationState(
+        path: Operations.SetAutomationState.Input.Path,
+        headers: Operations.SetAutomationState.Input.Headers = .init(),
+        body: Operations.SetAutomationState.Input.Body
+    ) async throws -> Operations.SetAutomationState.Output {
+        try await setAutomationState(Operations.SetAutomationState.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Creates a new signing secret for the rule's inbound and outbound webhooks and shows it once; the old one stops working.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/automations/{automation}/webhook-secret`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/{automation}/webhook-secret/post(rotateAutomationSecret)`.
+    public func rotateAutomationSecret(
+        path: Operations.RotateAutomationSecret.Input.Path,
+        headers: Operations.RotateAutomationSecret.Input.Headers = .init()
+    ) async throws -> Operations.RotateAutomationSecret.Output {
+        try await rotateAutomationSecret(Operations.RotateAutomationSecret.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/automations/{automation}/versions`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/{automation}/versions/get(listAutomationVersions)`.
+    public func listAutomationVersions(
+        path: Operations.ListAutomationVersions.Input.Path,
+        headers: Operations.ListAutomationVersions.Input.Headers = .init()
+    ) async throws -> Operations.ListAutomationVersions.Output {
+        try await listAutomationVersions(Operations.ListAutomationVersions.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Evaluates the draft (or the published version) against an issue the caller can read and reports what each step would do. Nothing is written and no request leaves the server.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/automations/{automation}/dry-run`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/{automation}/dry-run/post(dryRunAutomation)`.
+    public func dryRunAutomation(
+        path: Operations.DryRunAutomation.Input.Path,
+        headers: Operations.DryRunAutomation.Input.Headers = .init(),
+        body: Operations.DryRunAutomation.Input.Body
+    ) async throws -> Operations.DryRunAutomation.Output {
+        try await dryRunAutomation(Operations.DryRunAutomation.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// The rule's draft as portable JSON.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/automations/{automation}/export`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/{automation}/export/get(exportAutomation)`.
+    public func exportAutomation(
+        path: Operations.ExportAutomation.Input.Path,
+        headers: Operations.ExportAutomation.Input.Headers = .init()
+    ) async throws -> Operations.ExportAutomation.Output {
+        try await exportAutomation(Operations.ExportAutomation.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/automations/{automation}/runs`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/{automation}/runs/get(listAutomationRuns)`.
+    public func listAutomationRuns(
+        path: Operations.ListAutomationRuns.Input.Path,
+        query: Operations.ListAutomationRuns.Input.Query = .init(),
+        headers: Operations.ListAutomationRuns.Input.Headers = .init()
+    ) async throws -> Operations.ListAutomationRuns.Output {
+        try await listAutomationRuns(Operations.ListAutomationRuns.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/automations/{automation}/runs/{run}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/get(getAutomationRun)`.
+    public func getAutomationRun(
+        path: Operations.GetAutomationRun.Input.Path,
+        headers: Operations.GetAutomationRun.Input.Headers = .init()
+    ) async throws -> Operations.GetAutomationRun.Output {
+        try await getAutomationRun(Operations.GetAutomationRun.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Runs a failed run again from its failed steps; finished steps are not repeated.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/retry`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/retry/post(retryAutomationRun)`.
+    public func retryAutomationRun(
+        path: Operations.RetryAutomationRun.Input.Path,
+        headers: Operations.RetryAutomationRun.Input.Headers = .init()
+    ) async throws -> Operations.RetryAutomationRun.Output {
+        try await retryAutomationRun(Operations.RetryAutomationRun.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Stops a queued, running or waiting run before its next step.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/cancel`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/cancel/post(cancelAutomationRun)`.
+    public func cancelAutomationRun(
+        path: Operations.CancelAutomationRun.Input.Path,
+        headers: Operations.CancelAutomationRun.Input.Headers = .init()
+    ) async throws -> Operations.CancelAutomationRun.Output {
+        try await cancelAutomationRun(Operations.CancelAutomationRun.Input(
             path: path,
             headers: headers
         ))

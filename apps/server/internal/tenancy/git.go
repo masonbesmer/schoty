@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"schoty/internal/api"
+	"schoty/internal/automation"
 	"schoty/internal/db/sqlcdb"
 	"schoty/internal/git"
 	"schoty/internal/git/github"
@@ -732,6 +733,7 @@ func (s *Service) CreateIssueGitLink(ctx context.Context, actor, org, issue uuid
 // an older payload (redelivered webhook, stale poll) never overwrites newer state.
 func upsertLink(ctx context.Context, q *tenantTx, org, issue, repository uuid.UUID, l git.Link, source string, actor *uuid.UUID) (uuid.UUID, error) {
 	var id uuid.UUID
+	var oldState, newState *string
 	var updated *time.Time
 	if !l.UpdatedAt.IsZero() {
 		updated = &l.UpdatedAt
@@ -750,8 +752,15 @@ func upsertLink(ctx context.Context, q *tenantTx, org, issue, repository uuid.UU
 			source = CASE WHEN EXCLUDED.source = 'explicit' THEN 'explicit' ELSE git_links.source END,
 			remote_updated_at = GREATEST(EXCLUDED.remote_updated_at, git_links.remote_updated_at),
 			refreshed_at = now()
-		RETURNING id`,
-		org, issue, repository, l.Kind, l.RemoteID, l.URL, l.Title, l.State, l.HeadSHA, l.CIStatus, source, actor, updated).Scan(&id)
+		RETURNING id, old.state, new.state`,
+		org, issue, repository, l.Kind, l.RemoteID, l.URL, l.Title, l.State, l.HeadSHA, l.CIStatus, source, actor, updated).Scan(&id, &oldState, &newState)
+	if err != nil {
+		return id, err
+	}
+	// A pull request reaching a new state triggers automation (ADR 0043).
+	if l.Kind == "pull_request" && newState != nil && (oldState == nil || *oldState != *newState) {
+		err = matchAutomations(ctx, q, org, automation.GitPullRequest, issue, *newState)
+	}
 	return id, err
 }
 

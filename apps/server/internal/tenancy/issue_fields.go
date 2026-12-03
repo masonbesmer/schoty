@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"schoty/internal/access"
+	"schoty/internal/automation"
 	"schoty/internal/db/sqlcdb"
 
 	"github.com/google/uuid"
@@ -125,6 +126,11 @@ func (m issueMutation) replaceReferences(ctx context.Context, issue, project uui
 		added := slices.DeleteFunc(slices.Clone(*refs.AssigneeIDs), func(id uuid.UUID) bool { return slices.Contains(before, id) })
 		if err := m.notify(ctx, "assigned", issue, project, nil, added); err != nil {
 			return err
+		}
+		if len(added) > 0 {
+			if err := matchAutomations(ctx, m.q, m.org, automation.IssueAssigned, issue, ""); err != nil {
+				return err
+			}
 		}
 	}
 	if refs.LabelIDs != nil {

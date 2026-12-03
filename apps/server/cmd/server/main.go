@@ -174,6 +174,14 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 			jobs.RegisterNotificationEmail(rc)
 		}
 		jobs.RegisterRecurrences(rc)
+		auto := tenancy.NewWithAttachments(pool, storage)
+		if mailer != nil {
+			auto.EnableEmail(mailer, cfg.BaseURL)
+		}
+		if gitConfig != nil {
+			auto.EnableGit(*gitConfig)
+		}
+		auto.RegisterAutomation(rc)
 		if gitConfig != nil {
 			poller := tenancy.NewWithAttachments(pool, storage)
 			poller.EnableGit(*gitConfig)

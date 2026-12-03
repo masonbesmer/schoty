@@ -88,7 +88,9 @@ func New(d Deps) http.Handler {
 		panic(err) // crypto/rand failure
 	}
 	r.Get("/api/v1/events", events.ServeHTTP)
-	r.Post("/api/v1/orgs/{org}/git/connections/{connection}/webhook", gitWebhook(service, newWebhookLimits()))
+	limits := newWebhookLimits()
+	r.Post("/api/v1/orgs/{org}/git/connections/{connection}/webhook", gitWebhook(service, limits))
+	r.Post("/api/v1/orgs/{org}/automations/{rule}/webhook", automationWebhook(service, limits))
 
 	strict := api.NewStrictHandlerWithOptions(&handlers{Deps: d, tenancy: service}, nil, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: requestProblem,

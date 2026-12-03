@@ -5470,6 +5470,1223 @@ extension Components {
                 case dueOffsetDays
             }
         }
+        /// A trigger and a directed acyclic graph of steps (schemaVersion 1). Layout positions are for editors only. See ADR 0043.
+        ///
+        /// - Remark: Generated from `#/components/schemas/AutomationDefinition`.
+        public struct AutomationDefinition: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AutomationDefinition/schemaVersion`.
+            @frozen public enum SchemaVersionPayload: Int, Codable, Hashable, Sendable, CaseIterable {
+                case _1 = 1
+            }
+            /// - Remark: Generated from `#/components/schemas/AutomationDefinition/schemaVersion`.
+            public var schemaVersion: Components.Schemas.AutomationDefinition.SchemaVersionPayload
+            /// - Remark: Generated from `#/components/schemas/AutomationDefinition/trigger`.
+            public var trigger: Components.Schemas.AutomationTrigger
+            /// - Remark: Generated from `#/components/schemas/AutomationDefinition/nodes`.
+            public var nodes: [Components.Schemas.AutomationNode]
+            /// - Remark: Generated from `#/components/schemas/AutomationDefinition/edges`.
+            public var edges: [Components.Schemas.AutomationEdge]
+            /// - Remark: Generated from `#/components/schemas/AutomationDefinition/layout`.
+            public struct LayoutPayload: Codable, Hashable, Sendable {
+                /// A container of undocumented properties.
+                public var additionalProperties: [String: Components.Schemas.AutomationPoint]
+                /// Creates a new `LayoutPayload`.
+                ///
+                /// - Parameters:
+                ///   - additionalProperties: A container of undocumented properties.
+                public init(additionalProperties: [String: Components.Schemas.AutomationPoint] = .init()) {
+                    self.additionalProperties = additionalProperties
+                }
+                public init(from decoder: any Swift.Decoder) throws {
+                    additionalProperties = try decoder.decodeAdditionalProperties(knownKeys: [])
+                }
+                public func encode(to encoder: any Swift.Encoder) throws {
+                    try encoder.encodeAdditionalProperties(additionalProperties)
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/AutomationDefinition/layout`.
+            public var layout: Components.Schemas.AutomationDefinition.LayoutPayload?
+            /// Creates a new `AutomationDefinition`.
+            ///
+            /// - Parameters:
+            ///   - schemaVersion:
+            ///   - trigger:
+            ///   - nodes:
+            ///   - edges:
+            ///   - layout:
+            public init(
+                schemaVersion: Components.Schemas.AutomationDefinition.SchemaVersionPayload,
+                trigger: Components.Schemas.AutomationTrigger,
+                nodes: [Components.Schemas.AutomationNode],
+                edges: [Components.Schemas.AutomationEdge],
+                layout: Components.Schemas.AutomationDefinition.LayoutPayload? = nil
+            ) {
+                self.schemaVersion = schemaVersion
+                self.trigger = trigger
+                self.nodes = nodes
+                self.edges = edges
+                self.layout = layout
+            }
+            public enum CodingKeys: String, CodingKey {
+                case schemaVersion
+                case trigger
+                case nodes
+                case edges
+                case layout
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AutomationPoint`.
+        public struct AutomationPoint: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AutomationPoint/x`.
+            public var x: Swift.Double
+            /// - Remark: Generated from `#/components/schemas/AutomationPoint/y`.
+            public var y: Swift.Double
+            /// Creates a new `AutomationPoint`.
+            ///
+            /// - Parameters:
+            ///   - x:
+            ///   - y:
+            public init(
+                x: Swift.Double,
+                y: Swift.Double
+            ) {
+                self.x = x
+                self.y = y
+            }
+            public enum CodingKeys: String, CodingKey {
+                case x
+                case y
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AutomationTrigger`.
+        public struct AutomationTrigger: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AutomationTrigger/type`.
+            @frozen public enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case issue_created = "issue.created"
+                case issue_updated = "issue.updated"
+                case issue_transitioned = "issue.transitioned"
+                case issue_assigned = "issue.assigned"
+                case git_pullRequest = "git.pull_request"
+                case git_ci = "git.ci"
+                case schedule = "schedule"
+                case webhook = "webhook"
+            }
+            /// - Remark: Generated from `#/components/schemas/AutomationTrigger/type`.
+            public var _type: Components.Schemas.AutomationTrigger._TypePayload
+            /// - Remark: Generated from `#/components/schemas/AutomationTrigger/StatesPayload`.
+            @frozen public enum StatesPayloadPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case open = "open"
+                case draft = "draft"
+                case closed = "closed"
+                case merged = "merged"
+            }
+            /// - Remark: Generated from `#/components/schemas/AutomationTrigger/states`.
+            public typealias StatesPayload = [Components.Schemas.AutomationTrigger.StatesPayloadPayload]
+            /// - Remark: Generated from `#/components/schemas/AutomationTrigger/states`.
+            public var states: Components.Schemas.AutomationTrigger.StatesPayload?
+            /// - Remark: Generated from `#/components/schemas/AutomationTrigger/StatusesPayload`.
+            @frozen public enum StatusesPayloadPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case success = "success"
+                case failure = "failure"
+                case pending = "pending"
+            }
+            /// - Remark: Generated from `#/components/schemas/AutomationTrigger/statuses`.
+            public typealias StatusesPayload = [Components.Schemas.AutomationTrigger.StatusesPayloadPayload]
+            /// - Remark: Generated from `#/components/schemas/AutomationTrigger/statuses`.
+            public var statuses: Components.Schemas.AutomationTrigger.StatusesPayload?
+            /// - Remark: Generated from `#/components/schemas/AutomationTrigger/schedule`.
+            public var schedule: Components.Schemas.AutomationSchedule?
+            /// Creates a new `AutomationTrigger`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - states:
+            ///   - statuses:
+            ///   - schedule:
+            public init(
+                _type: Components.Schemas.AutomationTrigger._TypePayload,
+                states: Components.Schemas.AutomationTrigger.StatesPayload? = nil,
+                statuses: Components.Schemas.AutomationTrigger.StatusesPayload? = nil,
+                schedule: Components.Schemas.AutomationSchedule? = nil
+            ) {
+                self._type = _type
+                self.states = states
+                self.statuses = statuses
+                self.schedule = schedule
+            }
+            public enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case states
+                case statuses
+                case schedule
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AutomationSchedule`.
+        public struct AutomationSchedule: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AutomationSchedule/frequency`.
+            @frozen public enum FrequencyPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case daily = "daily"
+                case weekly = "weekly"
+                case monthly = "monthly"
+            }
+            /// - Remark: Generated from `#/components/schemas/AutomationSchedule/frequency`.
+            public var frequency: Components.Schemas.AutomationSchedule.FrequencyPayload
+            /// - Remark: Generated from `#/components/schemas/AutomationSchedule/interval`.
+            public var interval: Swift.Int32?
+            /// - Remark: Generated from `#/components/schemas/AutomationSchedule/byDay`.
+            public var byDay: [Components.Schemas.Weekday]?
+            /// - Remark: Generated from `#/components/schemas/AutomationSchedule/byMonthDay`.
+            public var byMonthDay: [Swift.Int32]?
+            /// YYYY-MM-DD
+            ///
+            /// - Remark: Generated from `#/components/schemas/AutomationSchedule/startDate`.
+            public var startDate: Swift.String
+            /// HH:MM local time
+            ///
+            /// - Remark: Generated from `#/components/schemas/AutomationSchedule/time`.
+            public var time: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AutomationSchedule/timeZone`.
+            public var timeZone: Swift.String
+            /// Creates a new `AutomationSchedule`.
+            ///
+            /// - Parameters:
+            ///   - frequency:
+            ///   - interval:
+            ///   - byDay:
+            ///   - byMonthDay:
+            ///   - startDate: YYYY-MM-DD
+            ///   - time: HH:MM local time
+            ///   - timeZone:
+            public init(
+                frequency: Components.Schemas.AutomationSchedule.FrequencyPayload,
+                interval: Swift.Int32? = nil,
+                byDay: [Components.Schemas.Weekday]? = nil,
+                byMonthDay: [Swift.Int32]? = nil,
+                startDate: Swift.String,
+                time: Swift.String,
+                timeZone: Swift.String
+            ) {
+                self.frequency = frequency
+                self.interval = interval
+                self.byDay = byDay
+                self.byMonthDay = byMonthDay
+                self.startDate = startDate
+                self.time = time
+                self.timeZone = timeZone
+            }
+            public enum CodingKeys: String, CodingKey {
+                case frequency
+                case interval
+                case byDay
+                case byMonthDay
+                case startDate
+                case time
+                case timeZone
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AutomationNode`.
+        public struct AutomationNode: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AutomationNode/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AutomationNode/type`.
+            @frozen public enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case condition = "condition"
+                case action = "action"
+                case delay = "delay"
+            }
+            /// - Remark: Generated from `#/components/schemas/AutomationNode/type`.
+            public var _type: Components.Schemas.AutomationNode._TypePayload
+            /// - Remark: Generated from `#/components/schemas/AutomationNode/label`.
+            public var label: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/AutomationNode/condition`.
+            public var condition: Components.Schemas.AutomationCondition?
+            /// - Remark: Generated from `#/components/schemas/AutomationNode/action`.
+            public var action: Components.Schemas.AutomationAction?
+            /// - Remark: Generated from `#/components/schemas/AutomationNode/delaySeconds`.
+            public var delaySeconds: Swift.Int32?
+            /// Creates a new `AutomationNode`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - _type:
+            ///   - label:
+            ///   - condition:
+            ///   - action:
+            ///   - delaySeconds:
+            public init(
+                id: Swift.String,
+                _type: Components.Schemas.AutomationNode._TypePayload,
+                label: Swift.String? = nil,
+                condition: Components.Schemas.AutomationCondition? = nil,
+                action: Components.Schemas.AutomationAction? = nil,
+                delaySeconds: Swift.Int32? = nil
+            ) {
+                self.id = id
+                self._type = _type
+                self.label = label
+                self.condition = condition
+                self.action = action
+                self.delaySeconds = delaySeconds
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case _type = "type"
+                case label
+                case condition
+                case action
+                case delaySeconds
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AutomationEdge`.
+        public struct AutomationEdge: Codable, Hashable, Sendable {
+            /// "trigger" or a node id.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AutomationEdge/from`.
+            public var from: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AutomationEdge/to`.
+            public var to: Swift.String
+            /// Only on connections leaving a condition.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AutomationEdge/when`.
+            @frozen public enum WhenPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case _true = "true"
+                case _false = "false"
+            }
+            /// Only on connections leaving a condition.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AutomationEdge/when`.
+            public var when: Components.Schemas.AutomationEdge.WhenPayload?
+            /// Creates a new `AutomationEdge`.
+            ///
+            /// - Parameters:
+            ///   - from: "trigger" or a node id.
+            ///   - to:
+            ///   - when: Only on connections leaving a condition.
+            public init(
+                from: Swift.String,
+                to: Swift.String,
+                when: Components.Schemas.AutomationEdge.WhenPayload? = nil
+            ) {
+                self.from = from
+                self.to = to
+                self.when = when
+            }
+            public enum CodingKeys: String, CodingKey {
+                case from
+                case to
+                case when
+            }
+        }
+        /// Exactly one of all, any, not, or a field test (field, op, values). Fields and operators: priority in; status in; statusCategory in; type in; labels hasAny|hasNone; assignees hasAny|hasNone|isEmpty|isNotEmpty; milestone in|isEmpty|isNotEmpty; title contains.
+        ///
+        /// - Remark: Generated from `#/components/schemas/AutomationCondition`.
+        public struct AutomationCondition: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AutomationCondition/all`.
+            public var all: [Components.Schemas.AutomationCondition]? {
+                get  {
+                    self.storage.value.all
+                }
+                _modify {
+                    yield &self.storage.value.all
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/AutomationCondition/any`.
+            public var any: [Components.Schemas.AutomationCondition]? {
+                get  {
+                    self.storage.value.any
+                }
+                _modify {
+                    yield &self.storage.value.any
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/AutomationCondition/not`.
+            public var not: Components.Schemas.AutomationCondition? {
+                get  {
+                    self.storage.value.not
+                }
+                _modify {
+                    yield &self.storage.value.not
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/AutomationCondition/field`.
+            @frozen public enum FieldPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case priority = "priority"
+                case status = "status"
+                case statusCategory = "statusCategory"
+                case _type = "type"
+                case labels = "labels"
+                case assignees = "assignees"
+                case milestone = "milestone"
+                case title = "title"
+            }
+            /// - Remark: Generated from `#/components/schemas/AutomationCondition/field`.
+            public var field: Components.Schemas.AutomationCondition.FieldPayload? {
+                get  {
+                    self.storage.value.field
+                }
+                _modify {
+                    yield &self.storage.value.field
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/AutomationCondition/op`.
+            @frozen public enum OpPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case _in = "in"
+                case hasAny = "hasAny"
+                case hasNone = "hasNone"
+                case isEmpty = "isEmpty"
+                case isNotEmpty = "isNotEmpty"
+                case contains = "contains"
+            }
+            /// - Remark: Generated from `#/components/schemas/AutomationCondition/op`.
+            public var op: Components.Schemas.AutomationCondition.OpPayload? {
+                get  {
+                    self.storage.value.op
+                }
+                _modify {
+                    yield &self.storage.value.op
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/AutomationCondition/values`.
+            public var values: [Swift.String]? {
+                get  {
+                    self.storage.value.values
+                }
+                _modify {
+                    yield &self.storage.value.values
+                }
+            }
+            /// Creates a new `AutomationCondition`.
+            ///
+            /// - Parameters:
+            ///   - all:
+            ///   - any:
+            ///   - not:
+            ///   - field:
+            ///   - op:
+            ///   - values:
+            public init(
+                all: [Components.Schemas.AutomationCondition]? = nil,
+                any: [Components.Schemas.AutomationCondition]? = nil,
+                not: Components.Schemas.AutomationCondition? = nil,
+                field: Components.Schemas.AutomationCondition.FieldPayload? = nil,
+                op: Components.Schemas.AutomationCondition.OpPayload? = nil,
+                values: [Swift.String]? = nil
+            ) {
+                self.storage = .init(value: .init(
+                    all: all,
+                    any: any,
+                    not: not,
+                    field: field,
+                    op: op,
+                    values: values
+                ))
+            }
+            public enum CodingKeys: String, CodingKey {
+                case all
+                case any
+                case not
+                case field
+                case op
+                case values
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                self.storage = try .init(from: decoder)
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try self.storage.encode(to: encoder)
+            }
+            /// Internal reference storage to allow type recursion.
+            private var storage: OpenAPIRuntime.CopyOnWriteBox<Storage>
+            private struct Storage: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/AutomationCondition/all`.
+                var all: [Components.Schemas.AutomationCondition]?
+                /// - Remark: Generated from `#/components/schemas/AutomationCondition/any`.
+                var any: [Components.Schemas.AutomationCondition]?
+                /// - Remark: Generated from `#/components/schemas/AutomationCondition/not`.
+                var not: Components.Schemas.AutomationCondition?
+                /// - Remark: Generated from `#/components/schemas/AutomationCondition/field`.
+                enum FieldPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                    case priority = "priority"
+                    case status = "status"
+                    case statusCategory = "statusCategory"
+                    case _type = "type"
+                    case labels = "labels"
+                    case assignees = "assignees"
+                    case milestone = "milestone"
+                    case title = "title"
+                }
+                /// - Remark: Generated from `#/components/schemas/AutomationCondition/field`.
+                var field: Components.Schemas.AutomationCondition.FieldPayload?
+                /// - Remark: Generated from `#/components/schemas/AutomationCondition/op`.
+                enum OpPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                    case _in = "in"
+                    case hasAny = "hasAny"
+                    case hasNone = "hasNone"
+                    case isEmpty = "isEmpty"
+                    case isNotEmpty = "isNotEmpty"
+                    case contains = "contains"
+                }
+                /// - Remark: Generated from `#/components/schemas/AutomationCondition/op`.
+                var op: Components.Schemas.AutomationCondition.OpPayload?
+                /// - Remark: Generated from `#/components/schemas/AutomationCondition/values`.
+                var values: [Swift.String]?
+                init(
+                    all: [Components.Schemas.AutomationCondition]? = nil,
+                    any: [Components.Schemas.AutomationCondition]? = nil,
+                    not: Components.Schemas.AutomationCondition? = nil,
+                    field: Components.Schemas.AutomationCondition.FieldPayload? = nil,
+                    op: Components.Schemas.AutomationCondition.OpPayload? = nil,
+                    values: [Swift.String]? = nil
+                ) {
+                    self.all = all
+                    self.any = any
+                    self.not = not
+                    self.field = field
+                    self.op = op
+                    self.values = values
+                }
+                typealias CodingKeys = Components.Schemas.AutomationCondition.CodingKeys
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AutomationAction`.
+        public struct AutomationAction: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AutomationAction/type`.
+            @frozen public enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case issue_update = "issue.update"
+                case issue_transition = "issue.transition"
+                case issue_comment = "issue.comment"
+                case issue_create = "issue.create"
+                case notify = "notify"
+                case webhook = "webhook"
+            }
+            /// - Remark: Generated from `#/components/schemas/AutomationAction/type`.
+            public var _type: Components.Schemas.AutomationAction._TypePayload
+            /// - Remark: Generated from `#/components/schemas/AutomationAction/priority`.
+            public var priority: Components.Schemas.Priority?
+            /// - Remark: Generated from `#/components/schemas/AutomationAction/addLabelIds`.
+            public var addLabelIds: [Swift.String]?
+            /// - Remark: Generated from `#/components/schemas/AutomationAction/removeLabelIds`.
+            public var removeLabelIds: [Swift.String]?
+            /// - Remark: Generated from `#/components/schemas/AutomationAction/addAssigneeIds`.
+            public var addAssigneeIds: [Swift.String]?
+            /// - Remark: Generated from `#/components/schemas/AutomationAction/removeAssigneeIds`.
+            public var removeAssigneeIds: [Swift.String]?
+            /// - Remark: Generated from `#/components/schemas/AutomationAction/milestoneId`.
+            public var milestoneId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/AutomationAction/clearMilestone`.
+            public var clearMilestone: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/AutomationAction/dueInDays`.
+            public var dueInDays: Swift.Int32?
+            /// - Remark: Generated from `#/components/schemas/AutomationAction/toStatus`.
+            public var toStatus: Swift.String?
+            /// Comment text
+            ///
+            /// - Remark: Generated from `#/components/schemas/AutomationAction/text`.
+            public var text: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/AutomationAction/templateId`.
+            public var templateId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/AutomationAction/RecipientsPayload`.
+            @frozen public enum RecipientsPayloadPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case assignees = "assignees"
+                case creator = "creator"
+            }
+            /// - Remark: Generated from `#/components/schemas/AutomationAction/recipients`.
+            public typealias RecipientsPayload = [Components.Schemas.AutomationAction.RecipientsPayloadPayload]
+            /// - Remark: Generated from `#/components/schemas/AutomationAction/recipients`.
+            public var recipients: Components.Schemas.AutomationAction.RecipientsPayload?
+            /// - Remark: Generated from `#/components/schemas/AutomationAction/userIds`.
+            public var userIds: [Swift.String]?
+            /// - Remark: Generated from `#/components/schemas/AutomationAction/url`.
+            public var url: Swift.String?
+            /// Creates a new `AutomationAction`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - priority:
+            ///   - addLabelIds:
+            ///   - removeLabelIds:
+            ///   - addAssigneeIds:
+            ///   - removeAssigneeIds:
+            ///   - milestoneId:
+            ///   - clearMilestone:
+            ///   - dueInDays:
+            ///   - toStatus:
+            ///   - text: Comment text
+            ///   - templateId:
+            ///   - recipients:
+            ///   - userIds:
+            ///   - url:
+            public init(
+                _type: Components.Schemas.AutomationAction._TypePayload,
+                priority: Components.Schemas.Priority? = nil,
+                addLabelIds: [Swift.String]? = nil,
+                removeLabelIds: [Swift.String]? = nil,
+                addAssigneeIds: [Swift.String]? = nil,
+                removeAssigneeIds: [Swift.String]? = nil,
+                milestoneId: Swift.String? = nil,
+                clearMilestone: Swift.Bool? = nil,
+                dueInDays: Swift.Int32? = nil,
+                toStatus: Swift.String? = nil,
+                text: Swift.String? = nil,
+                templateId: Swift.String? = nil,
+                recipients: Components.Schemas.AutomationAction.RecipientsPayload? = nil,
+                userIds: [Swift.String]? = nil,
+                url: Swift.String? = nil
+            ) {
+                self._type = _type
+                self.priority = priority
+                self.addLabelIds = addLabelIds
+                self.removeLabelIds = removeLabelIds
+                self.addAssigneeIds = addAssigneeIds
+                self.removeAssigneeIds = removeAssigneeIds
+                self.milestoneId = milestoneId
+                self.clearMilestone = clearMilestone
+                self.dueInDays = dueInDays
+                self.toStatus = toStatus
+                self.text = text
+                self.templateId = templateId
+                self.recipients = recipients
+                self.userIds = userIds
+                self.url = url
+            }
+            public enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case priority
+                case addLabelIds
+                case removeLabelIds
+                case addAssigneeIds
+                case removeAssigneeIds
+                case milestoneId
+                case clearMilestone
+                case dueInDays
+                case toStatus
+                case text
+                case templateId
+                case recipients
+                case userIds
+                case url
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AutomationProblem`.
+        public struct AutomationProblem: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AutomationProblem/nodeId`.
+            public var nodeId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/AutomationProblem/message`.
+            public var message: Swift.String
+            /// Creates a new `AutomationProblem`.
+            ///
+            /// - Parameters:
+            ///   - nodeId:
+            ///   - message:
+            public init(
+                nodeId: Swift.String? = nil,
+                message: Swift.String
+            ) {
+                self.nodeId = nodeId
+                self.message = message
+            }
+            public enum CodingKeys: String, CodingKey {
+                case nodeId
+                case message
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AutomationRule`.
+        public struct AutomationRule: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AutomationRule/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AutomationRule/projectId`.
+            public var projectId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AutomationRule/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AutomationRule/enabled`.
+            public var enabled: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/AutomationRule/disabledReason`.
+            @frozen public enum DisabledReasonPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case manual = "manual"
+                case ownerLostAccess = "owner_lost_access"
+                case invalid = "invalid"
+            }
+            /// - Remark: Generated from `#/components/schemas/AutomationRule/disabledReason`.
+            public var disabledReason: Components.Schemas.AutomationRule.DisabledReasonPayload?
+            /// - Remark: Generated from `#/components/schemas/AutomationRule/draft`.
+            public var draft: Components.Schemas.AutomationDefinition
+            /// Empty when the draft can be published.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AutomationRule/draftProblems`.
+            public var draftProblems: [Components.Schemas.AutomationProblem]
+            /// - Remark: Generated from `#/components/schemas/AutomationRule/publishedVersion`.
+            public var publishedVersion: Swift.Int32?
+            /// - Remark: Generated from `#/components/schemas/AutomationRule/published`.
+            public var published: Components.Schemas.AutomationDefinition?
+            /// The rule runs as this person.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AutomationRule/ownerId`.
+            public var ownerId: Swift.String?
+            /// Next scheduled run.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AutomationRule/nextRunAt`.
+            public var nextRunAt: Foundation.Date?
+            /// - Remark: Generated from `#/components/schemas/AutomationRule/hasWebhookSecret`.
+            public var hasWebhookSecret: Swift.Bool
+            /// Path on this server for the inbound webhook trigger.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AutomationRule/webhookPath`.
+            public var webhookPath: Swift.String?
+            /// Triggers dropped by the run limit or the causation depth limit.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AutomationRule/skippedRuns`.
+            public var skippedRuns: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/AutomationRule/lastSkipReason`.
+            @frozen public enum LastSkipReasonPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case rateLimited = "rate_limited"
+                case depthLimit = "depth_limit"
+            }
+            /// - Remark: Generated from `#/components/schemas/AutomationRule/lastSkipReason`.
+            public var lastSkipReason: Components.Schemas.AutomationRule.LastSkipReasonPayload?
+            /// - Remark: Generated from `#/components/schemas/AutomationRule/createdAt`.
+            public var createdAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/AutomationRule/updatedAt`.
+            public var updatedAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/AutomationRule/version`.
+            public var version: Swift.Int64
+            /// Creates a new `AutomationRule`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - projectId:
+            ///   - name:
+            ///   - enabled:
+            ///   - disabledReason:
+            ///   - draft:
+            ///   - draftProblems: Empty when the draft can be published.
+            ///   - publishedVersion:
+            ///   - published:
+            ///   - ownerId: The rule runs as this person.
+            ///   - nextRunAt: Next scheduled run.
+            ///   - hasWebhookSecret:
+            ///   - webhookPath: Path on this server for the inbound webhook trigger.
+            ///   - skippedRuns: Triggers dropped by the run limit or the causation depth limit.
+            ///   - lastSkipReason:
+            ///   - createdAt:
+            ///   - updatedAt:
+            ///   - version:
+            public init(
+                id: Swift.String,
+                projectId: Swift.String,
+                name: Swift.String,
+                enabled: Swift.Bool,
+                disabledReason: Components.Schemas.AutomationRule.DisabledReasonPayload? = nil,
+                draft: Components.Schemas.AutomationDefinition,
+                draftProblems: [Components.Schemas.AutomationProblem],
+                publishedVersion: Swift.Int32? = nil,
+                published: Components.Schemas.AutomationDefinition? = nil,
+                ownerId: Swift.String? = nil,
+                nextRunAt: Foundation.Date? = nil,
+                hasWebhookSecret: Swift.Bool,
+                webhookPath: Swift.String? = nil,
+                skippedRuns: Swift.Int64,
+                lastSkipReason: Components.Schemas.AutomationRule.LastSkipReasonPayload? = nil,
+                createdAt: Foundation.Date,
+                updatedAt: Foundation.Date,
+                version: Swift.Int64
+            ) {
+                self.id = id
+                self.projectId = projectId
+                self.name = name
+                self.enabled = enabled
+                self.disabledReason = disabledReason
+                self.draft = draft
+                self.draftProblems = draftProblems
+                self.publishedVersion = publishedVersion
+                self.published = published
+                self.ownerId = ownerId
+                self.nextRunAt = nextRunAt
+                self.hasWebhookSecret = hasWebhookSecret
+                self.webhookPath = webhookPath
+                self.skippedRuns = skippedRuns
+                self.lastSkipReason = lastSkipReason
+                self.createdAt = createdAt
+                self.updatedAt = updatedAt
+                self.version = version
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case projectId
+                case name
+                case enabled
+                case disabledReason
+                case draft
+                case draftProblems
+                case publishedVersion
+                case published
+                case ownerId
+                case nextRunAt
+                case hasWebhookSecret
+                case webhookPath
+                case skippedRuns
+                case lastSkipReason
+                case createdAt
+                case updatedAt
+                case version
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AutomationRuleList`.
+        public struct AutomationRuleList: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AutomationRuleList/items`.
+            public var items: [Components.Schemas.AutomationRule]
+            /// Creates a new `AutomationRuleList`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            public init(items: [Components.Schemas.AutomationRule]) {
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AutomationRuleInput`.
+        public struct AutomationRuleInput: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AutomationRuleInput/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AutomationRuleInput/draft`.
+            public var draft: Components.Schemas.AutomationDefinition
+            /// Creates a new `AutomationRuleInput`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - draft:
+            public init(
+                name: Swift.String,
+                draft: Components.Schemas.AutomationDefinition
+            ) {
+                self.name = name
+                self.draft = draft
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case draft
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AutomationStateInput`.
+        public struct AutomationStateInput: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AutomationStateInput/enabled`.
+            public var enabled: Swift.Bool
+            /// Creates a new `AutomationStateInput`.
+            ///
+            /// - Parameters:
+            ///   - enabled:
+            public init(enabled: Swift.Bool) {
+                self.enabled = enabled
+            }
+            public enum CodingKeys: String, CodingKey {
+                case enabled
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AutomationSecret`.
+        public struct AutomationSecret: Codable, Hashable, Sendable {
+            /// Shown once.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AutomationSecret/secret`.
+            public var secret: Swift.String
+            /// Creates a new `AutomationSecret`.
+            ///
+            /// - Parameters:
+            ///   - secret: Shown once.
+            public init(secret: Swift.String) {
+                self.secret = secret
+            }
+            public enum CodingKeys: String, CodingKey {
+                case secret
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AutomationVersion`.
+        public struct AutomationVersion: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AutomationVersion/number`.
+            public var number: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/AutomationVersion/definition`.
+            public var definition: Components.Schemas.AutomationDefinition
+            /// - Remark: Generated from `#/components/schemas/AutomationVersion/publishedBy`.
+            public var publishedBy: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AutomationVersion/publishedAt`.
+            public var publishedAt: Foundation.Date
+            /// Creates a new `AutomationVersion`.
+            ///
+            /// - Parameters:
+            ///   - number:
+            ///   - definition:
+            ///   - publishedBy:
+            ///   - publishedAt:
+            public init(
+                number: Swift.Int32,
+                definition: Components.Schemas.AutomationDefinition,
+                publishedBy: Swift.String,
+                publishedAt: Foundation.Date
+            ) {
+                self.number = number
+                self.definition = definition
+                self.publishedBy = publishedBy
+                self.publishedAt = publishedAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case number
+                case definition
+                case publishedBy
+                case publishedAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AutomationVersionList`.
+        public struct AutomationVersionList: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AutomationVersionList/items`.
+            public var items: [Components.Schemas.AutomationVersion]
+            /// Creates a new `AutomationVersionList`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            public init(items: [Components.Schemas.AutomationVersion]) {
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AutomationDryRunInput`.
+        public struct AutomationDryRunInput: Codable, Hashable, Sendable {
+            /// Required unless the trigger is a schedule or webhook.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AutomationDryRunInput/issueId`.
+            public var issueId: Swift.String?
+            /// Use the published version instead of the draft.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AutomationDryRunInput/published`.
+            public var published: Swift.Bool?
+            /// Creates a new `AutomationDryRunInput`.
+            ///
+            /// - Parameters:
+            ///   - issueId: Required unless the trigger is a schedule or webhook.
+            ///   - published: Use the published version instead of the draft.
+            public init(
+                issueId: Swift.String? = nil,
+                published: Swift.Bool? = nil
+            ) {
+                self.issueId = issueId
+                self.published = published
+            }
+            public enum CodingKeys: String, CodingKey {
+                case issueId
+                case published
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AutomationDryRunStep`.
+        public struct AutomationDryRunStep: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AutomationDryRunStep/nodeId`.
+            public var nodeId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AutomationDryRunStep/type`.
+            @frozen public enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case condition = "condition"
+                case action = "action"
+                case delay = "delay"
+            }
+            /// - Remark: Generated from `#/components/schemas/AutomationDryRunStep/type`.
+            public var _type: Components.Schemas.AutomationDryRunStep._TypePayload
+            /// - Remark: Generated from `#/components/schemas/AutomationDryRunStep/outcome`.
+            @frozen public enum OutcomePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case _true = "true"
+                case _false = "false"
+                case wouldRun = "would_run"
+                case wouldWait = "would_wait"
+                case wouldFail = "would_fail"
+            }
+            /// - Remark: Generated from `#/components/schemas/AutomationDryRunStep/outcome`.
+            public var outcome: Components.Schemas.AutomationDryRunStep.OutcomePayload
+            /// - Remark: Generated from `#/components/schemas/AutomationDryRunStep/description`.
+            public var description: Swift.String
+            /// Creates a new `AutomationDryRunStep`.
+            ///
+            /// - Parameters:
+            ///   - nodeId:
+            ///   - _type:
+            ///   - outcome:
+            ///   - description:
+            public init(
+                nodeId: Swift.String,
+                _type: Components.Schemas.AutomationDryRunStep._TypePayload,
+                outcome: Components.Schemas.AutomationDryRunStep.OutcomePayload,
+                description: Swift.String
+            ) {
+                self.nodeId = nodeId
+                self._type = _type
+                self.outcome = outcome
+                self.description = description
+            }
+            public enum CodingKeys: String, CodingKey {
+                case nodeId
+                case _type = "type"
+                case outcome
+                case description
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AutomationDryRun`.
+        public struct AutomationDryRun: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AutomationDryRun/problems`.
+            public var problems: [Components.Schemas.AutomationProblem]
+            /// - Remark: Generated from `#/components/schemas/AutomationDryRun/steps`.
+            public var steps: [Components.Schemas.AutomationDryRunStep]
+            /// Creates a new `AutomationDryRun`.
+            ///
+            /// - Parameters:
+            ///   - problems:
+            ///   - steps:
+            public init(
+                problems: [Components.Schemas.AutomationProblem],
+                steps: [Components.Schemas.AutomationDryRunStep]
+            ) {
+                self.problems = problems
+                self.steps = steps
+            }
+            public enum CodingKeys: String, CodingKey {
+                case problems
+                case steps
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AutomationExport`.
+        public struct AutomationExport: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AutomationExport/format`.
+            @frozen public enum FormatPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case schotyAutomation1 = "schoty-automation/1"
+            }
+            /// - Remark: Generated from `#/components/schemas/AutomationExport/format`.
+            public var format: Components.Schemas.AutomationExport.FormatPayload
+            /// - Remark: Generated from `#/components/schemas/AutomationExport/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AutomationExport/definition`.
+            public var definition: Components.Schemas.AutomationDefinition
+            /// Creates a new `AutomationExport`.
+            ///
+            /// - Parameters:
+            ///   - format:
+            ///   - name:
+            ///   - definition:
+            public init(
+                format: Components.Schemas.AutomationExport.FormatPayload,
+                name: Swift.String,
+                definition: Components.Schemas.AutomationDefinition
+            ) {
+                self.format = format
+                self.name = name
+                self.definition = definition
+            }
+            public enum CodingKeys: String, CodingKey {
+                case format
+                case name
+                case definition
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AutomationImportResult`.
+        public struct AutomationImportResult: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AutomationImportResult/rule`.
+            public var rule: Components.Schemas.AutomationRule
+            /// References not found in this project, such as label:<id> or status:<id>.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AutomationImportResult/missing`.
+            public var missing: [Swift.String]
+            /// Creates a new `AutomationImportResult`.
+            ///
+            /// - Parameters:
+            ///   - rule:
+            ///   - missing: References not found in this project, such as label:<id> or status:<id>.
+            public init(
+                rule: Components.Schemas.AutomationRule,
+                missing: [Swift.String]
+            ) {
+                self.rule = rule
+                self.missing = missing
+            }
+            public enum CodingKeys: String, CodingKey {
+                case rule
+                case missing
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AutomationStep`.
+        public struct AutomationStep: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AutomationStep/nodeId`.
+            public var nodeId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AutomationStep/status`.
+            @frozen public enum StatusPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case succeeded = "succeeded"
+                case failed = "failed"
+                case waiting = "waiting"
+            }
+            /// - Remark: Generated from `#/components/schemas/AutomationStep/status`.
+            public var status: Components.Schemas.AutomationStep.StatusPayload
+            /// - Remark: Generated from `#/components/schemas/AutomationStep/outcome`.
+            public var outcome: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/AutomationStep/attempts`.
+            public var attempts: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/AutomationStep/error`.
+            public var error: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/AutomationStep/scheduledAt`.
+            public var scheduledAt: Foundation.Date?
+            /// - Remark: Generated from `#/components/schemas/AutomationStep/finishedAt`.
+            public var finishedAt: Foundation.Date?
+            /// Creates a new `AutomationStep`.
+            ///
+            /// - Parameters:
+            ///   - nodeId:
+            ///   - status:
+            ///   - outcome:
+            ///   - attempts:
+            ///   - error:
+            ///   - scheduledAt:
+            ///   - finishedAt:
+            public init(
+                nodeId: Swift.String,
+                status: Components.Schemas.AutomationStep.StatusPayload,
+                outcome: Swift.String? = nil,
+                attempts: Swift.Int32,
+                error: Swift.String? = nil,
+                scheduledAt: Foundation.Date? = nil,
+                finishedAt: Foundation.Date? = nil
+            ) {
+                self.nodeId = nodeId
+                self.status = status
+                self.outcome = outcome
+                self.attempts = attempts
+                self.error = error
+                self.scheduledAt = scheduledAt
+                self.finishedAt = finishedAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case nodeId
+                case status
+                case outcome
+                case attempts
+                case error
+                case scheduledAt
+                case finishedAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AutomationRun`.
+        public struct AutomationRun: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AutomationRun/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AutomationRun/ruleId`.
+            public var ruleId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AutomationRun/ruleVersion`.
+            public var ruleVersion: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/AutomationRun/triggerType`.
+            public var triggerType: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AutomationRun/issueId`.
+            public var issueId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/AutomationRun/issueKey`.
+            public var issueKey: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/AutomationRun/status`.
+            @frozen public enum StatusPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case queued = "queued"
+                case running = "running"
+                case waiting = "waiting"
+                case succeeded = "succeeded"
+                case failed = "failed"
+                case canceled = "canceled"
+            }
+            /// - Remark: Generated from `#/components/schemas/AutomationRun/status`.
+            public var status: Components.Schemas.AutomationRun.StatusPayload
+            /// - Remark: Generated from `#/components/schemas/AutomationRun/depth`.
+            public var depth: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/AutomationRun/causationRunId`.
+            public var causationRunId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/AutomationRun/error`.
+            public var error: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/AutomationRun/createdAt`.
+            public var createdAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/AutomationRun/finishedAt`.
+            public var finishedAt: Foundation.Date?
+            /// - Remark: Generated from `#/components/schemas/AutomationRun/steps`.
+            public var steps: [Components.Schemas.AutomationStep]
+            /// Creates a new `AutomationRun`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - ruleId:
+            ///   - ruleVersion:
+            ///   - triggerType:
+            ///   - issueId:
+            ///   - issueKey:
+            ///   - status:
+            ///   - depth:
+            ///   - causationRunId:
+            ///   - error:
+            ///   - createdAt:
+            ///   - finishedAt:
+            ///   - steps:
+            public init(
+                id: Swift.String,
+                ruleId: Swift.String,
+                ruleVersion: Swift.Int32,
+                triggerType: Swift.String,
+                issueId: Swift.String? = nil,
+                issueKey: Swift.String? = nil,
+                status: Components.Schemas.AutomationRun.StatusPayload,
+                depth: Swift.Int32,
+                causationRunId: Swift.String? = nil,
+                error: Swift.String? = nil,
+                createdAt: Foundation.Date,
+                finishedAt: Foundation.Date? = nil,
+                steps: [Components.Schemas.AutomationStep]
+            ) {
+                self.id = id
+                self.ruleId = ruleId
+                self.ruleVersion = ruleVersion
+                self.triggerType = triggerType
+                self.issueId = issueId
+                self.issueKey = issueKey
+                self.status = status
+                self.depth = depth
+                self.causationRunId = causationRunId
+                self.error = error
+                self.createdAt = createdAt
+                self.finishedAt = finishedAt
+                self.steps = steps
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case ruleId
+                case ruleVersion
+                case triggerType
+                case issueId
+                case issueKey
+                case status
+                case depth
+                case causationRunId
+                case error
+                case createdAt
+                case finishedAt
+                case steps
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AutomationRunPage`.
+        public struct AutomationRunPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AutomationRunPage/items`.
+            public var items: [Components.Schemas.AutomationRun]
+            /// - Remark: Generated from `#/components/schemas/AutomationRunPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `AutomationRunPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.AutomationRun],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/Milestone`.
         public struct Milestone: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/Milestone/id`.
@@ -6354,6 +7571,7 @@ extension Components {
             case mentioned = "mentioned"
             case commented = "commented"
             case statusChanged = "status_changed"
+            case automation = "automation"
         }
         /// - Remark: Generated from `#/components/schemas/Notification`.
         public struct Notification: Codable, Hashable, Sendable {
@@ -6373,6 +7591,10 @@ extension Components {
             public var actorId: Swift.String
             /// - Remark: Generated from `#/components/schemas/Notification/actorName`.
             public var actorName: Swift.String
+            /// Text from an automation rule (kind automation).
+            ///
+            /// - Remark: Generated from `#/components/schemas/Notification/message`.
+            public var message: Swift.String?
             /// - Remark: Generated from `#/components/schemas/Notification/createdAt`.
             public var createdAt: Foundation.Date
             /// - Remark: Generated from `#/components/schemas/Notification/readAt`.
@@ -6388,6 +7610,7 @@ extension Components {
             ///   - commentId:
             ///   - actorId:
             ///   - actorName:
+            ///   - message: Text from an automation rule (kind automation).
             ///   - createdAt:
             ///   - readAt:
             public init(
@@ -6399,6 +7622,7 @@ extension Components {
                 commentId: Swift.String? = nil,
                 actorId: Swift.String,
                 actorName: Swift.String,
+                message: Swift.String? = nil,
                 createdAt: Foundation.Date,
                 readAt: Foundation.Date? = nil
             ) {
@@ -6410,6 +7634,7 @@ extension Components {
                 self.commentId = commentId
                 self.actorId = actorId
                 self.actorName = actorName
+                self.message = message
                 self.createdAt = createdAt
                 self.readAt = readAt
             }
@@ -6422,6 +7647,7 @@ extension Components {
                 case commentId
                 case actorId
                 case actorName
+                case message
                 case createdAt
                 case readAt
             }

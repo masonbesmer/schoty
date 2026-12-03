@@ -9,7 +9,7 @@ import (
 
 func notificationValue(n tenancy.Notification) api.Notification {
 	v := api.Notification{Id: n.ID, Kind: api.NotificationKind(n.Kind), IssueId: n.IssueID, IssueKey: n.IssueKey, IssueTitle: n.IssueTitle,
-		ActorId: n.ActorID, ActorName: n.ActorName, CommentId: n.CommentID, CreatedAt: n.CreatedAt.UTC()}
+		ActorId: n.ActorID, ActorName: n.ActorName, CommentId: n.CommentID, Message: n.Message, CreatedAt: n.CreatedAt.UTC()}
 	if n.ReadAt != nil {
 		at := n.ReadAt.UTC()
 		v.ReadAt = &at

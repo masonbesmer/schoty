@@ -19,9 +19,10 @@ import (
 // addressed to the person directly.
 var notificationDefaults = map[string]struct{ inApp, email bool }{
 	"assigned": {true, true}, "mentioned": {true, true}, "commented": {true, false}, "status_changed": {true, false},
+	"automation": {true, false},
 }
 
-var NotificationKinds = []string{"assigned", "mentioned", "commented", "status_changed"}
+var NotificationKinds = []string{"assigned", "mentioned", "commented", "status_changed", "automation"}
 
 // canRead reports whether user can read the project now, by the same rules as everyone else.
 func (m issueMutation) canRead(ctx context.Context, user, project uuid.UUID) (bool, error) {
@@ -45,6 +46,11 @@ func (m issueMutation) canRead(ctx context.Context, user, project uuid.UUID) (bo
 // nothing. The cause makes a retried transaction or a second hook in the same
 // transaction a no-op.
 func (m issueMutation) notify(ctx context.Context, kind string, issue, project uuid.UUID, comment *uuid.UUID, recipients []uuid.UUID) error {
+	return m.notifyWith(ctx, kind, issue, project, comment, recipients, nil)
+}
+
+// notifyWith is notify with an optional message (automation notifications).
+func (m issueMutation) notifyWith(ctx context.Context, kind string, issue, project uuid.UUID, comment *uuid.UUID, recipients []uuid.UUID, message *string) error {
 	var xact int64
 	if err := m.q.tx.QueryRow(ctx, `SELECT pg_current_xact_id()::text::bigint`).Scan(&xact); err != nil {
 		return err
@@ -80,9 +86,9 @@ func (m issueMutation) notify(ctx context.Context, kind string, issue, project u
 			continue
 		}
 		var id uuid.UUID
-		err = m.q.tx.QueryRow(ctx, `INSERT INTO notifications (org_id, recipient_id, kind, issue_id, comment_id, actor_id, cause, in_app, email_state)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT DO NOTHING RETURNING id`,
-			m.org, r, kind, issue, comment, m.actor, cause, pref.inApp, emailState).Scan(&id)
+		err = m.q.tx.QueryRow(ctx, `INSERT INTO notifications (org_id, recipient_id, kind, issue_id, comment_id, actor_id, cause, in_app, email_state, message)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING RETURNING id`,
+			m.org, r, kind, issue, comment, m.actor, cause, pref.inApp, emailState, message).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			continue
 		}
@@ -116,6 +122,7 @@ type Notification struct {
 	Kind, IssueKey, IssueTitle string
 	ActorName                  string
 	CommentID                  *uuid.UUID
+	Message                    *string
 	CreatedAt                  time.Time
 	ReadAt                     *time.Time
 }
@@ -131,7 +138,7 @@ type NotificationFilter struct {
 	Kind       *string
 }
 
-const notificationColumns = `n.id, n.issue_id, n.actor_id, n.kind, p.key || '-' || i.number, i.title, u.display_name, n.comment_id, n.created_at, n.read_at`
+const notificationColumns = `n.id, n.issue_id, n.actor_id, n.kind, p.key || '-' || i.number, i.title, u.display_name, n.comment_id, n.created_at, n.read_at, n.message`
 
 // visible limits notifications to the recipient's in-app rows on issues they can read now.
 const notificationVisible = `FROM notifications n
@@ -142,7 +149,7 @@ const notificationVisible = `FROM notifications n
 
 func scanNotification(row pgx.Row) (Notification, error) {
 	var n Notification
-	return n, row.Scan(&n.ID, &n.IssueID, &n.ActorID, &n.Kind, &n.IssueKey, &n.IssueTitle, &n.ActorName, &n.CommentID, &n.CreatedAt, &n.ReadAt)
+	return n, row.Scan(&n.ID, &n.IssueID, &n.ActorID, &n.Kind, &n.IssueKey, &n.IssueTitle, &n.ActorName, &n.CommentID, &n.CreatedAt, &n.ReadAt, &n.Message)
 }
 
 func (s *Service) inInbox(ctx context.Context, actor, org uuid.UUID, write bool, fn func(*tenantTx, []uuid.UUID) error) error {
