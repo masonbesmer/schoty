@@ -8,7 +8,6 @@
 
 /* Begin PBXBuildFile section */
 		05967C7F95412985DE0F83C1 /* FieldInputs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7899924494262230965EA358 /* FieldInputs.swift */; };
-		0C5C0CFAB4F54872227D7246 /* fixtures in Resources */ = {isa = PBXBuildFile; fileRef = 5FD383CF2EFF8A91DA1724B1 /* fixtures */; };
 		15C23548A5FF662990CBF4CA /* AdaptivePanes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F26DDA840427C49A559C8161 /* AdaptivePanes.swift */; };
 		1A4EE1DB3E88126EE217B18D /* IssueDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F52227F37EFAD01736EFDD05 /* IssueDetailView.swift */; };
 		26F87B30B9BE5F303B786D32 /* RealtimeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2E2A0F1F36EE97077E5F412 /* RealtimeUITests.swift */; };
@@ -44,6 +43,7 @@
 		BB71B26F6E1B20E530A69ABC /* ProductAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 624ECBD922D5EDD6FACC7699 /* ProductAPI.swift */; };
 		BFD258DD961249ACF5368505 /* Workspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8D9781F7B18BB3FA3BAF485 /* Workspace.swift */; };
 		C4440405B0F1E753D46CB0EA /* AttachmentsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71F704374CC5B27A6AD843DD /* AttachmentsSection.swift */; };
+		C61F11C153159C8515F41D2D /* fixtures in Resources */ = {isa = PBXBuildFile; fileRef = C0290297CF2868C8C7731629 /* fixtures */; };
 		CECD4221BF9437A271922512 /* AccountStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57F000EE4EEE95557DF90160 /* AccountStore.swift */; };
 		D5703681CF86E44B5B91B409 /* SchotyApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E03AD2B31C0A542A87D0973 /* SchotyApp.swift */; };
 		DBC0076897F8508D5AF6090D /* NativeSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41FA3E9510066603D6900991 /* NativeSignIn.swift */; };
@@ -87,7 +87,6 @@
 		5893ACF4E2A145B400FCEB76 /* GitHubUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GitHubUITests.swift; sourceTree = "<group>"; };
 		598DFE099E6AEADC612BD792 /* IssueListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IssueListView.swift; sourceTree = "<group>"; };
 		5F4FA5DB89429EB516650A56 /* Accounts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Accounts.swift; sourceTree = "<group>"; };
-		5FD383CF2EFF8A91DA1724B1 /* fixtures */ = {isa = PBXFileReference; lastKnownFileType = folder; name = fixtures; path = ../../packages/editor/fixtures; sourceTree = SOURCE_ROOT; };
 		608EF60591489594B8A5EF62 /* sdk-swift */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "sdk-swift"; path = "../../packages/sdk-swift"; sourceTree = SOURCE_ROOT; };
 		624ECBD922D5EDD6FACC7699 /* ProductAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductAPI.swift; sourceTree = "<group>"; };
 		62C20A7DF0BC7A225D257F64 /* Schoty.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Schoty.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -111,6 +110,7 @@
 		AF0E0BDC47B0141E7BAAEB9D /* BoardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoardView.swift; sourceTree = "<group>"; };
 		AFAB501A70A76CC22A76146D /* ManualPostureTourUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManualPostureTourUITests.swift; sourceTree = "<group>"; };
 		B2E2A0F1F36EE97077E5F412 /* RealtimeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealtimeUITests.swift; sourceTree = "<group>"; };
+		C0290297CF2868C8C7731629 /* fixtures */ = {isa = PBXFileReference; lastKnownFileType = folder; name = fixtures; path = ../../packages/editor/fixtures; sourceTree = SOURCE_ROOT; };
 		C1A8EC68BA6F24FDF703FC98 /* LayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutTests.swift; sourceTree = "<group>"; };
 		C48EED33A0BFB2BB5B929D8B /* EditorBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorBridge.swift; sourceTree = "<group>"; };
 		C9DE7B5CA220147B53409D74 /* SchotyUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SchotyUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -138,6 +138,14 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		20C2E2F0CBCA239012076D63 /* editor */ = {
+			isa = PBXGroup;
+			children = (
+				C0290297CF2868C8C7731629 /* fixtures */,
+			);
+			path = editor;
+			sourceTree = "<group>";
+		};
 		344E0F15F821B4FB38937E4E /* Tests */ = {
 			isa = PBXGroup;
 			children = (
@@ -158,14 +166,6 @@
 				C9DE7B5CA220147B53409D74 /* SchotyUITests.xctest */,
 			);
 			name = Products;
-			sourceTree = "<group>";
-		};
-		4E13FC56960E4A76F31C9BD6 /* packages */ = {
-			isa = PBXGroup;
-			children = (
-				9DD89AE5FB5C31AE6303579F /* editor */,
-			);
-			path = packages;
 			sourceTree = "<group>";
 		};
 		567EE33D19083A46472A1496 /* Realtime */ = {
@@ -218,14 +218,6 @@
 			path = Issues;
 			sourceTree = "<group>";
 		};
-		9DD89AE5FB5C31AE6303579F /* editor */ = {
-			isa = PBXGroup;
-			children = (
-				5FD383CF2EFF8A91DA1724B1 /* fixtures */,
-			);
-			path = editor;
-			sourceTree = "<group>";
-		};
 		A36DEDFFB0ACE0ECFB60690A /* Accounts */ = {
 			isa = PBXGroup;
 			children = (
@@ -242,10 +234,10 @@
 		A5E3CF6F91C351D41BEA12A1 = {
 			isa = PBXGroup;
 			children = (
-				D72A07DFE520EDACBE92354B /* Atlas */,
 				B21D504F00249A7BB4EADB6E /* Config */,
 				DCF65D53BA5F08D564918B01 /* Packages */,
 				EFD0C9FF43B70F4842B321E1 /* Resources */,
+				D642B1D9D11872311BF1D2D1 /* Schoty */,
 				5AE4598E695417B4407E6D14 /* Sources */,
 				344E0F15F821B4FB38937E4E /* Tests */,
 				C9A23FA658C261D5E25ECA22 /* UITests */,
@@ -280,6 +272,14 @@
 			path = Layout;
 			sourceTree = "<group>";
 		};
+		B77909FBF3CAAD5546F9FE26 /* packages */ = {
+			isa = PBXGroup;
+			children = (
+				20C2E2F0CBCA239012076D63 /* editor */,
+			);
+			path = packages;
+			sourceTree = "<group>";
+		};
 		C9A23FA658C261D5E25ECA22 /* UITests */ = {
 			isa = PBXGroup;
 			children = (
@@ -295,12 +295,12 @@
 			path = UITests;
 			sourceTree = "<group>";
 		};
-		D72A07DFE520EDACBE92354B /* Atlas */ = {
+		D642B1D9D11872311BF1D2D1 /* Schoty */ = {
 			isa = PBXGroup;
 			children = (
-				4E13FC56960E4A76F31C9BD6 /* packages */,
+				B77909FBF3CAAD5546F9FE26 /* packages */,
 			);
-			name = Atlas;
+			name = Schoty;
 			path = ../..;
 			sourceTree = "<group>";
 		};
@@ -442,7 +442,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				0C5C0CFAB4F54872227D7246 /* fixtures in Resources */,
+				C61F11C153159C8515F41D2D /* fixtures in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
