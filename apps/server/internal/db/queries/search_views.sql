@@ -81,11 +81,11 @@ SELECT * FROM saved_views WHERE org_id=$1 AND id>sqlc.arg(after_id) AND deleted_
 ORDER BY id LIMIT 100;
 
 -- name: CreateView :one
-INSERT INTO saved_views (org_id,name,owner_id,scope,team_id,project_id,query)
-VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *;
+INSERT INTO saved_views (org_id,name,owner_id,scope,team_id,project_id,query,display)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *;
 
 -- name: UpdateView :one
-UPDATE saved_views SET name=$3,scope=$4,team_id=$5,project_id=$6,query=$7,version=version+1
+UPDATE saved_views SET name=$3,scope=$4,team_id=$5,project_id=$6,query=$7,display=$8,version=version+1
 WHERE org_id=$1 AND id=$2 RETURNING *;
 
 -- name: DeleteView :one

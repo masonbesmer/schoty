@@ -6,6 +6,7 @@ import { Board, NewBoard } from "./Board.tsx";
 import { IssueDetail } from "./IssueDetail.tsx";
 import { ProjectIssues } from "./IssueList.tsx";
 import { Home, Inbox, useUnread } from "./Personal.tsx";
+import { ViewList } from "./ViewList.tsx";
 import { SearchBox, SearchResults } from "./Search.tsx";
 import { Settings } from "./admin/Settings.tsx";
 import { RealtimeProvider, StreamIndicator, useStreamStatus } from "./realtime.tsx";
@@ -66,7 +67,7 @@ function ViewPage({ id }: { id: string }) {
   });
   if (view.error) return <Alert>{view.error instanceof APIError && view.error.status === 404 ? "This view is not available." : message(view.error)}</Alert>;
   if (!view.data) return <p role="status">Loading view…</p>;
-  return <Board key={view.data.id} view={view.data} />;
+  return view.data.display.layout === "list" ? <ViewList key={view.data.id} view={view.data} /> : <Board key={view.data.id} view={view.data} />;
 }
 
 function Main({ org }: { org: Org }) {

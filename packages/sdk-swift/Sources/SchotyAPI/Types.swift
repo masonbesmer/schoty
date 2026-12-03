@@ -496,6 +496,11 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /orgs/{org}/me/dashboard`.
     /// - Remark: Generated from `#/paths//orgs/{org}/me/dashboard/get(getPersonalDashboard)`.
     func getPersonalDashboard(_ input: Operations.GetPersonalDashboard.Input) async throws -> Operations.GetPersonalDashboard.Output
+    /// Copies a view the caller can read into a new personal view owned by the caller, with the same query and display. Board columns are not copied. Fails with 409 when the caller cannot inspect every reference in the view's filter.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/views/{view}/duplicate`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/duplicate/post(duplicateSavedView)`.
+    func duplicateSavedView(_ input: Operations.DuplicateSavedView.Input) async throws -> Operations.DuplicateSavedView.Output
     /// Lists organization labels and, when a readable project is specified, its project labels.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/labels`.
@@ -2004,6 +2009,19 @@ extension APIProtocol {
         try await getPersonalDashboard(Operations.GetPersonalDashboard.Input(
             path: path,
             query: query,
+            headers: headers
+        ))
+    }
+    /// Copies a view the caller can read into a new personal view owned by the caller, with the same query and display. Board columns are not copied. Fails with 409 when the caller cannot inspect every reference in the view's filter.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/views/{view}/duplicate`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/duplicate/post(duplicateSavedView)`.
+    public func duplicateSavedView(
+        path: Operations.DuplicateSavedView.Input.Path,
+        headers: Operations.DuplicateSavedView.Input.Headers
+    ) async throws -> Operations.DuplicateSavedView.Output {
+        try await duplicateSavedView(Operations.DuplicateSavedView.Input(
+            path: path,
             headers: headers
         ))
     }

@@ -18526,6 +18526,196 @@ public enum Operations {
             }
         }
     }
+    /// Copies a view the caller can read into a new personal view owned by the caller, with the same query and display. Board columns are not copied. Fails with 409 when the caller cannot inspect every reference in the view's filter.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/views/{view}/duplicate`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/duplicate/post(duplicateSavedView)`.
+    public enum DuplicateSavedView {
+        public static let id: Swift.String = "duplicateSavedView"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/orgs/{org}/views/{view}/duplicate/POST/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/views/{view}/duplicate/POST/path/org`.
+                public var org: Components.Parameters.Org
+                /// - Remark: Generated from `#/paths/orgs/{org}/views/{view}/duplicate/POST/path/view`.
+                public var view: Components.Parameters.ViewID
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - org:
+                ///   - view:
+                public init(
+                    org: Components.Parameters.Org,
+                    view: Components.Parameters.ViewID
+                ) {
+                    self.org = org
+                    self.view = view
+                }
+            }
+            public var path: Operations.DuplicateSavedView.Input.Path
+            /// - Remark: Generated from `#/paths/orgs/{org}/views/{view}/duplicate/POST/header`.
+            public struct Headers: Sendable, Hashable {
+                /// Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
+                ///
+                /// - Remark: Generated from `#/paths/orgs/{org}/views/{view}/duplicate/POST/header/Idempotency-Key`.
+                public var idempotencyKey: Components.Parameters.IssueIdempotencyKey
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.DuplicateSavedView.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - idempotencyKey: Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
+                ///   - accept:
+                public init(
+                    idempotencyKey: Components.Parameters.IssueIdempotencyKey,
+                    accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.DuplicateSavedView.AcceptableContentType>] = .defaultValues()
+                ) {
+                    self.idempotencyKey = idempotencyKey
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.DuplicateSavedView.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            public init(
+                path: Operations.DuplicateSavedView.Input.Path,
+                headers: Operations.DuplicateSavedView.Input.Headers
+            ) {
+                self.path = path
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Created: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/views/{view}/duplicate/POST/responses/201/headers`.
+                public struct Headers: Sendable, Hashable {
+                    /// Strong version tag, e.g. "17".
+                    ///
+                    /// - Remark: Generated from `#/paths/orgs/{org}/views/{view}/duplicate/POST/responses/201/headers/ETag`.
+                    public var eTag: Components.Headers.ETag?
+                    /// Creates a new `Headers`.
+                    ///
+                    /// - Parameters:
+                    ///   - eTag: Strong version tag, e.g. "17".
+                    public init(eTag: Components.Headers.ETag? = nil) {
+                        self.eTag = eTag
+                    }
+                }
+                /// Received HTTP response headers
+                public var headers: Operations.DuplicateSavedView.Output.Created.Headers
+                /// - Remark: Generated from `#/paths/orgs/{org}/views/{view}/duplicate/POST/responses/201/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/orgs/{org}/views/{view}/duplicate/POST/responses/201/content/application\/json`.
+                    case json(Components.Schemas.SavedView)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.SavedView {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.DuplicateSavedView.Output.Created.Body
+                /// Creates a new `Created`.
+                ///
+                /// - Parameters:
+                ///   - headers: Received HTTP response headers
+                ///   - body: Received HTTP response body
+                public init(
+                    headers: Operations.DuplicateSavedView.Output.Created.Headers = .init(),
+                    body: Operations.DuplicateSavedView.Output.Created.Body
+                ) {
+                    self.headers = headers
+                    self.body = body
+                }
+            }
+            /// Operation completed.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/duplicate/post(duplicateSavedView)/responses/201`.
+            ///
+            /// HTTP response code: `201 created`.
+            case created(Operations.DuplicateSavedView.Output.Created)
+            /// The associated value of the enum case if `self` is `.created`.
+            ///
+            /// - Throws: An error if `self` is not `.created`.
+            /// - SeeAlso: `.created`.
+            public var created: Operations.DuplicateSavedView.Output.Created {
+                get throws {
+                    switch self {
+                    case let .created(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "created",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/duplicate/post(duplicateSavedView)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
     /// Lists organization labels and, when a readable project is specified, its project labels.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/labels`.

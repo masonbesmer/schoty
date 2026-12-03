@@ -100,6 +100,17 @@ func (b *issueQueryBuilder) filter(ctx context.Context, node *api.IssueFilter, d
 		return "", ErrInvalidFilter
 	}
 	switch node.Kind {
+	case "assigned-to-me", "unassigned":
+		// Resolved for whoever runs the query, so a shared view shows each person their own issues.
+		if node.Id != nil || node.Value != nil || node.Operator != nil {
+			return "", ErrInvalidFilter
+		}
+		active := "EXISTS (SELECT FROM issue_assignees a JOIN users u ON u.id=a.user_id AND u.status='active' JOIN org_memberships m USING (org_id,user_id) " +
+			"WHERE (a.org_id,a.issue_id)=(i.org_id,i.id) AND m.role<>'guest'"
+		if node.Kind == "unassigned" {
+			return "(NOT " + active + "))", nil
+		}
+		return active + " AND a.user_id=" + b.arg(b.actor, "uuid") + ")", nil
 	case "project", "assignee", "label":
 		if node.Id == nil || *node.Id == uuid.Nil || node.Value != nil || node.Operator != nil {
 			return "", ErrInvalidFilter
@@ -280,6 +291,8 @@ func (b *issueQueryBuilder) order(ctx context.Context, sort *api.IssueSort) (iss
 	case "id":
 	case "title":
 		order.expression = `lower(i.title) COLLATE "C"`
+	case "created-at":
+		order.expression = `to_char(i.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US') COLLATE "C"`
 	case "updated-at":
 		order.expression = `to_char(i.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US') COLLATE "C"`
 	case "due-date":

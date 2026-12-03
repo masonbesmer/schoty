@@ -11,6 +11,8 @@ import (
 
 func (h *handlers) fieldProblem(ctx context.Context, err error) (int, api.Problem) {
 	switch {
+	case errors.Is(err, tenancy.ErrViewNotCopyable):
+		return 409, h.prob(ctx, 409, "view_not_copyable", "This view refers to things you cannot see, so it cannot be copied.")
 	case errors.Is(err, tenancy.ErrRecurrenceState):
 		return 409, h.prob(ctx, 409, "recurrence_state_conflict", "The rule is already in that state or has nothing to catch up.")
 	case errors.Is(err, tenancy.ErrTemplateInUse):

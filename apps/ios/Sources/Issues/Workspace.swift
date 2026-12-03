@@ -312,7 +312,12 @@ struct WorkspaceView: View {
     @ViewBuilder private var content: some View {
         switch section {
         case .project(let id): if let project = store.project(id) { IssueListView(store: store, project: project, selection: $issue).id(id) }
-        case .board(let view): BoardView(store: store, view: view, selection: $issue).id(view.id)
+        case .board(let view):
+            if view.display.layout == .list {
+                ViewListView(store: store, view: view, selection: $issue).id(view.id)
+            } else {
+                BoardView(store: store, view: view, selection: $issue).id(view.id)
+            }
         case .search: SearchView(store: store, selection: $issue)
         case .inbox: InboxView(store: store, selection: $issue)
         case .myWork: MyWorkView(store: store, selection: $issue)

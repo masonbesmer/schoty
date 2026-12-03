@@ -136,3 +136,29 @@ test("inbox updates live, opens the issue and marks it read; My work lists it (A
     await context.close();
   }
 });
+
+test("show a saved view as a grouped list and change its columns (A07)", async ({ page }) => {
+  await page.goto("/login");
+  await login(page);
+  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  const { org, project } = await starter(page);
+  const created = await page.request.post(`/api/v1/orgs/${org}/views`, {
+    headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() },
+    data: { name: "Triage list", scope: "personal", query: { filter: { kind: "project", id: project }, sort: { field: "priority", direction: "desc" } },
+      display: { layout: "list", grouping: "priority", columns: ["key", "title", "priority"] } },
+  });
+  expect(created.status()).toBe(201);
+  const view = await created.json() as { id: string };
+  await page.goto(`/?org=${org}&view=${view.id}`);
+  await expect(page.getByRole("heading", { name: "Triage list" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Urgent" })).toContainText("Bulk one");
+  await expect(page.getByRole("region", { name: "Urgent" }).getByRole("columnheader")).toHaveText(["Key", "Title", "Priority"]);
+  await page.getByRole("button", { name: "View settings" }).click();
+  const dialog = page.getByRole("dialog", { name: "View settings" });
+  await dialog.getByLabel("Group by").selectOption("status");
+  await dialog.getByRole("checkbox", { name: "Due" }).check();
+  await dialog.getByRole("button", { name: "Save view" }).click();
+  await expect(page.getByRole("region", { name: "Backlog" }).getByRole("columnheader")).toHaveText(["Key", "Title", "Priority", "Due"]);
+  await page.getByRole("button", { name: "Duplicate" }).click();
+  await expect(page.getByRole("heading", { name: "Triage list (copy)" })).toBeVisible();
+});

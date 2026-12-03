@@ -1512,6 +1512,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/views/{view}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Copies a view the caller can read into a new personal view owned by the caller, with the same query and display. Board columns are not copied. Fails with 409 when the caller cannot inspect every reference in the view's filter. */
+        post: operations["duplicateSavedView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/labels": {
         parameters: {
             query?: never;
@@ -2869,7 +2889,7 @@ export interface components {
         /** @description A bounded, typed filter. Boolean nodes take children. Entity leaves take id. Scalar leaves take value. Custom fields take id, operator, and value. */
         IssueFilter: {
             /** @enum {string} */
-            kind: "and" | "or" | "not" | "project" | "type" | "status" | "priority" | "assignee" | "label" | "start-date" | "due-date" | "custom-field";
+            kind: "and" | "or" | "not" | "project" | "type" | "status" | "priority" | "assignee" | "label" | "start-date" | "due-date" | "custom-field" | "assigned-to-me" | "unassigned";
             children?: components["schemas"]["IssueFilter"][];
             /** Format: uuid */
             id?: string;
@@ -2879,7 +2899,7 @@ export interface components {
         };
         IssueSort: {
             /** @enum {string} */
-            field: "id" | "title" | "updated-at" | "due-date" | "priority" | "custom-field";
+            field: "id" | "title" | "created-at" | "updated-at" | "due-date" | "priority" | "custom-field";
             /** @enum {string} */
             direction: "asc" | "desc";
             /** Format: uuid */
@@ -2906,6 +2926,16 @@ export interface components {
              */
             scopeId?: string;
             query: components["schemas"]["IssueQuery"];
+            display?: components["schemas"]["ViewDisplay"];
+        };
+        /** @description How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees or labels appears under each, and under "none" when it has none. */
+        ViewDisplay: {
+            /** @enum {string} */
+            layout: "board" | "list";
+            /** @enum {string} */
+            grouping: "none" | "status" | "assignee" | "priority" | "project" | "label";
+            /** @description List columns in order. Empty means the default set. */
+            columns: ("key" | "title" | "type" | "status" | "priority" | "assignees" | "labels" | "start-date" | "due-date" | "updated-at")[];
         };
         SavedView: {
             /** Format: uuid */
@@ -2919,6 +2949,7 @@ export interface components {
             /** Format: int64 */
             version: number;
             canEdit: boolean;
+            display: components["schemas"]["ViewDisplay"];
             /** @description Omitted when the caller cannot inspect every saved filter reference. */
             query?: components["schemas"]["IssueQuery"];
         };
@@ -6569,6 +6600,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonalDashboard"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    duplicateSavedView: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedView"];
                 };
             };
             default: components["responses"]["Problem"];

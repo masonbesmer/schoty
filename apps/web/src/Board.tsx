@@ -6,6 +6,7 @@ import { APIError, api, data, message, problemCode, requestKey, versionTag } fro
 import { Alert, useAction, val } from "./forms.tsx";
 import { BoardSettings, ViewSharing } from "./BoardSettings.tsx";
 import { QuickCreate } from "./IssueList.tsx";
+import { DuplicateView } from "./ViewList.tsx";
 import { priorityLabel, useKey, useProjectTypes, useRefresh, useScope, type Issue, type SavedView } from "./issues.ts";
 import { href, navigate, useRoute } from "./route.ts";
 
@@ -235,10 +236,13 @@ export function Board({ view }: { view: SavedView }) {
     <div className="section-head">
       <h2 id="board-title">{view.name}</h2>
       {board && !board.manualRank && <span className="muted">Sorted view: manual ordering is off.</span>}
-      {board?.canEdit && <span className="actions">
-        <button className="secondary" onClick={() => { setEditing("columns"); }}>Edit columns</button>
-        <button className="secondary" onClick={() => { setEditing("view"); }}>View settings</button>
-      </span>}
+      <span className="actions">
+        {board?.canEdit && <>
+          <button className="secondary" onClick={() => { setEditing("columns"); }}>Edit columns</button>
+          <button className="secondary" onClick={() => { setEditing("view"); }}>View settings</button>
+        </>}
+        <DuplicateView view={view} />
+      </span>
     </div>
     <p id="board-help" className="visually-hidden">Press Alt with an arrow key to move the focused card between columns or within a column.</p>
     <p role="status" aria-live="polite" className="visually-hidden">{announcement}</p>

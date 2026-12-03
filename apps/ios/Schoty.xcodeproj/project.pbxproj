@@ -22,6 +22,7 @@
 		34C039D1AAE0A1AFB1B7FD98 /* IssueAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D856EB7225A3FBA7AF452D0 /* IssueAPI.swift */; };
 		381F15302B8658D83A761B51 /* EditorBridgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A8BFF1FA73CCFFCED7A3057 /* EditorBridgeTests.swift */; };
 		407C5539749DECE62C78F3D9 /* AccountScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84327286500A663508930BEE /* AccountScreen.swift */; };
+		42461EB885BC30718D3730C2 /* ViewListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 102F61D1CC6E3DD54DD1832B /* ViewListView.swift */; };
 		42A5BFCF24E0E5F41443C4EE /* PostureObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 870BDB725A8C22FA687ED18C /* PostureObserver.swift */; };
 		484830B089188CA1309F1B77 /* LayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A8EC68BA6F24FDF703FC98 /* LayoutTests.swift */; };
 		5036A3B2BA1D487A0A4B3ED2 /* SchotyAPI in Frameworks */ = {isa = PBXBuildFile; productRef = 49DDF7448A988E2507C82104 /* SchotyAPI */; };
@@ -78,6 +79,7 @@
 		02D32FD02E675BEA9D7A2DF7 /* CommentsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommentsSection.swift; sourceTree = "<group>"; };
 		078AA9AA5135E68983C3D6AF /* EditorField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorField.swift; sourceTree = "<group>"; };
 		0C05042832E1E4A2152D7BDD /* CollaborationAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollaborationAPI.swift; sourceTree = "<group>"; };
+		102F61D1CC6E3DD54DD1832B /* ViewListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewListView.swift; sourceTree = "<group>"; };
 		225378F5AF4F15EE6D9274D0 /* EventStream.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventStream.swift; sourceTree = "<group>"; };
 		29D8396349362CDF3EAFC4C1 /* SchotyTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SchotyTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		37937149F2554B52E7639978 /* SearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchView.swift; sourceTree = "<group>"; };
@@ -218,6 +220,7 @@
 				598DFE099E6AEADC612BD792 /* IssueListView.swift */,
 				CF42262B0C676E193896B2A9 /* PersonalViews.swift */,
 				37937149F2554B52E7639978 /* SearchView.swift */,
+				102F61D1CC6E3DD54DD1832B /* ViewListView.swift */,
 				D8D9781F7B18BB3FA3BAF485 /* Workspace.swift */,
 			);
 			path = Issues;
@@ -497,6 +500,7 @@
 				D5703681CF86E44B5B91B409 /* SchotyApp.swift in Sources */,
 				9DF0DD61A2713F2B36F83F5A /* SearchView.swift in Sources */,
 				6FAD63D0509BBF4D9E8E5C30 /* ServerHealthModel.swift in Sources */,
+				42461EB885BC30718D3730C2 /* ViewListView.swift in Sources */,
 				BFD258DD961249ACF5368505 /* Workspace.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

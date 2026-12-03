@@ -1876,6 +1876,28 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PersonalDashboard" }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/views/{view}/duplicate:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ViewID" }
+    post:
+      operationId: duplicateSavedView
+      tags: [views]
+      description: >-
+        Copies a view the caller can read into a new personal view owned by the caller,
+        with the same query and display. Board columns are not copied. Fails with 409 when
+        the caller cannot inspect every reference in the view's filter.
+      parameters:
+        - { $ref: "#/components/parameters/IssueIdempotencyKey" }
+      responses:
+        "201":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SavedView" }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/labels:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -3837,7 +3859,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [and, or, not, project, type, status, priority, assignee, label, start-date, due-date, custom-field]
+          enum: [and, or, not, project, type, status, priority, assignee, label, start-date, due-date, custom-field, assigned-to-me, unassigned]
         children:
           type: array
           items: { $ref: "#/components/schemas/IssueFilter" }
@@ -3852,7 +3874,7 @@ components:
       properties:
         field:
           type: string
-          enum: [id, title, updated-at, due-date, priority, custom-field]
+          enum: [id, title, created-at, updated-at, due-date, priority, custom-field]
         direction:
           type: string
           enum: [asc, desc]
@@ -3885,9 +3907,25 @@ components:
           format: uuid
           description: Required for team and project scope.
         query: { $ref: "#/components/schemas/IssueQuery" }
+        display: { $ref: "#/components/schemas/ViewDisplay" }
+    ViewDisplay:
+      description: >-
+        How clients show the view. Grouping applies to the view's sorted results; an issue
+        with several assignees or labels appears under each, and under "none" when it has none.
+      type: object
+      required: [layout, grouping, columns]
+      properties:
+        layout: { type: string, enum: [board, list] }
+        grouping: { type: string, enum: [none, status, assignee, priority, project, label] }
+        columns:
+          type: array
+          maxItems: 10
+          uniqueItems: true
+          description: List columns in order. Empty means the default set.
+          items: { type: string, enum: [key, title, type, status, priority, assignees, labels, start-date, due-date, updated-at] }
     SavedView:
       type: object
-      required: [id, name, ownerId, scope, version, canEdit]
+      required: [id, name, ownerId, scope, version, canEdit, display]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -3896,6 +3934,7 @@ components:
         scopeId: { type: string, format: uuid }
         version: { type: integer, format: int64 }
         canEdit: { type: boolean }
+        display: { $ref: "#/components/schemas/ViewDisplay" }
         query:
           $ref: "#/components/schemas/IssueQuery"
           description: Omitted when the caller cannot inspect every saved filter reference.

@@ -12,8 +12,8 @@ import (
 )
 
 const createView = `-- name: CreateView :one
-INSERT INTO saved_views (org_id,name,owner_id,scope,team_id,project_id,query)
-VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING org_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version
+INSERT INTO saved_views (org_id,name,owner_id,scope,team_id,project_id,query,display)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING org_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version, display
 `
 
 type CreateViewParams struct {
@@ -24,6 +24,7 @@ type CreateViewParams struct {
 	TeamID    *uuid.UUID
 	ProjectID *uuid.UUID
 	Query     []byte
+	Display   []byte
 }
 
 func (q *Queries) CreateView(ctx context.Context, arg CreateViewParams) (SavedView, error) {
@@ -35,6 +36,7 @@ func (q *Queries) CreateView(ctx context.Context, arg CreateViewParams) (SavedVi
 		arg.TeamID,
 		arg.ProjectID,
 		arg.Query,
+		arg.Display,
 	)
 	var i SavedView
 	err := row.Scan(
@@ -49,12 +51,13 @@ func (q *Queries) CreateView(ctx context.Context, arg CreateViewParams) (SavedVi
 		&i.Query,
 		&i.DeletedAt,
 		&i.BoardVersion,
+		&i.Display,
 	)
 	return i, err
 }
 
 const deleteView = `-- name: DeleteView :one
-UPDATE saved_views SET deleted_at=statement_timestamp(),version=version+1 WHERE org_id=$1 AND id=$2 RETURNING org_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version
+UPDATE saved_views SET deleted_at=statement_timestamp(),version=version+1 WHERE org_id=$1 AND id=$2 RETURNING org_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version, display
 `
 
 type DeleteViewParams struct {
@@ -77,6 +80,7 @@ func (q *Queries) DeleteView(ctx context.Context, arg DeleteViewParams) (SavedVi
 		&i.Query,
 		&i.DeletedAt,
 		&i.BoardVersion,
+		&i.Display,
 	)
 	return i, err
 }
@@ -175,7 +179,7 @@ func (q *Queries) GetIssueQueryRows(ctx context.Context, arg GetIssueQueryRowsPa
 }
 
 const getView = `-- name: GetView :one
-SELECT org_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version FROM saved_views WHERE org_id=$1 AND id=$2
+SELECT org_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version, display FROM saved_views WHERE org_id=$1 AND id=$2
 `
 
 type GetViewParams struct {
@@ -198,6 +202,7 @@ func (q *Queries) GetView(ctx context.Context, arg GetViewParams) (SavedView, er
 		&i.Query,
 		&i.DeletedAt,
 		&i.BoardVersion,
+		&i.Display,
 	)
 	return i, err
 }
@@ -259,7 +264,7 @@ func (q *Queries) SaveViewReceipt(ctx context.Context, arg SaveViewReceiptParams
 }
 
 const scanViews = `-- name: ScanViews :many
-SELECT org_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version FROM saved_views WHERE org_id=$1 AND id>$2 AND deleted_at IS NULL AND owner_id IS NOT NULL
+SELECT org_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version, display FROM saved_views WHERE org_id=$1 AND id>$2 AND deleted_at IS NULL AND owner_id IS NOT NULL
 ORDER BY id LIMIT 100
 `
 
@@ -289,6 +294,7 @@ func (q *Queries) ScanViews(ctx context.Context, arg ScanViewsParams) ([]SavedVi
 			&i.Query,
 			&i.DeletedAt,
 			&i.BoardVersion,
+			&i.Display,
 		); err != nil {
 			return nil, err
 		}
@@ -430,8 +436,8 @@ func (q *Queries) SearchOrganization(ctx context.Context, arg SearchOrganization
 }
 
 const updateView = `-- name: UpdateView :one
-UPDATE saved_views SET name=$3,scope=$4,team_id=$5,project_id=$6,query=$7,version=version+1
-WHERE org_id=$1 AND id=$2 RETURNING org_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version
+UPDATE saved_views SET name=$3,scope=$4,team_id=$5,project_id=$6,query=$7,display=$8,version=version+1
+WHERE org_id=$1 AND id=$2 RETURNING org_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version, display
 `
 
 type UpdateViewParams struct {
@@ -442,6 +448,7 @@ type UpdateViewParams struct {
 	TeamID    *uuid.UUID
 	ProjectID *uuid.UUID
 	Query     []byte
+	Display   []byte
 }
 
 func (q *Queries) UpdateView(ctx context.Context, arg UpdateViewParams) (SavedView, error) {
@@ -453,6 +460,7 @@ func (q *Queries) UpdateView(ctx context.Context, arg UpdateViewParams) (SavedVi
 		arg.TeamID,
 		arg.ProjectID,
 		arg.Query,
+		arg.Display,
 	)
 	var i SavedView
 	err := row.Scan(
@@ -467,6 +475,7 @@ func (q *Queries) UpdateView(ctx context.Context, arg UpdateViewParams) (SavedVi
 		&i.Query,
 		&i.DeletedAt,
 		&i.BoardVersion,
+		&i.Display,
 	)
 	return i, err
 }

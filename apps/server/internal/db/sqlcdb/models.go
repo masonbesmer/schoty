@@ -607,6 +607,7 @@ type SavedView struct {
 	Query        []byte
 	DeletedAt    *time.Time
 	BoardVersion int64
+	Display      []byte
 }
 
 type Session struct {

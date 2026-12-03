@@ -16,7 +16,11 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-var ErrInvalidView = errors.New("invalid saved view")
+var (
+	ErrInvalidView = errors.New("invalid saved view")
+	// ErrViewNotCopyable means the caller cannot inspect every reference in the view's filter.
+	ErrViewNotCopyable = errors.New("saved view cannot be copied")
+)
 
 func (m issueMutation) visibleView(ctx context.Context, id uuid.UUID) (sqlcdb.SavedView, bool, error) {
 	row, err := m.q.GetView(ctx, sqlcdb.GetViewParams{OrgID: m.org, ID: id})
@@ -43,6 +47,7 @@ func (m issueMutation) viewValue(ctx context.Context, row sqlcdb.SavedView, edit
 	}
 	if query.Filter == nil && query.Sort == nil {
 		value.Query = &query
+		value.Display = viewDisplay(row.Display)
 		return value, nil
 	}
 	builder, err := m.queryBuilder(ctx, true)
@@ -58,6 +63,7 @@ func (m issueMutation) viewValue(ctx context.Context, row sqlcdb.SavedView, edit
 	if !builder.redacted {
 		value.Query = &query
 	}
+	value.Display = viewDisplay(row.Display)
 	return value, nil
 }
 
@@ -103,8 +109,40 @@ func (m issueMutation) proposedView(ctx context.Context, owner uuid.UUID, input 
 	if _, err := builder.order(ctx, input.Query.Sort); err != nil {
 		return row, err
 	}
+	display := api.ViewDisplay{Layout: "board", Grouping: "none", Columns: []api.ViewDisplayColumns{}}
+	if input.Display != nil {
+		display = *input.Display
+		if !display.Layout.Valid() || !display.Grouping.Valid() || len(display.Columns) > 10 {
+			return row, ErrInvalidView
+		}
+		seen := map[api.ViewDisplayColumns]bool{}
+		for _, c := range display.Columns {
+			if !c.Valid() || seen[c] {
+				return row, ErrInvalidView
+			}
+			seen[c] = true
+		}
+		if display.Columns == nil {
+			display.Columns = []api.ViewDisplayColumns{}
+		}
+	}
+	if row.Display, err = json.Marshal(display); err != nil {
+		return row, err
+	}
 	row.Query, err = json.Marshal(input.Query)
 	return row, err
+}
+
+// viewDisplay reads a stored display; anything unreadable falls back to the default board.
+func viewDisplay(raw []byte) api.ViewDisplay {
+	d := api.ViewDisplay{Layout: "board", Grouping: "none", Columns: []api.ViewDisplayColumns{}}
+	if json.Unmarshal(raw, &d) != nil || !d.Layout.Valid() || !d.Grouping.Valid() {
+		return api.ViewDisplay{Layout: "board", Grouping: "none", Columns: []api.ViewDisplayColumns{}}
+	}
+	if d.Columns == nil {
+		d.Columns = []api.ViewDisplayColumns{}
+	}
+	return d
 }
 
 func (s *Service) GetSavedView(ctx context.Context, actor, org, id uuid.UUID) (api.SavedView, error) {
@@ -192,7 +230,7 @@ func (s *Service) CreateSavedView(ctx context.Context, actor, org uuid.UUID, met
 			return err
 		}
 		row, err = q.CreateView(ctx, sqlcdb.CreateViewParams{OrgID: org, Name: row.Name, OwnerID: row.OwnerID, Scope: row.Scope,
-			TeamID: row.TeamID, ProjectID: row.ProjectID, Query: row.Query})
+			TeamID: row.TeamID, ProjectID: row.ProjectID, Query: row.Query, Display: row.Display})
 		if err != nil {
 			return err
 		}
@@ -233,8 +271,11 @@ func (s *Service) ChangeSavedView(ctx context.Context, actor, org, id uuid.UUID,
 			if err != nil {
 				return err
 			}
+			if input.Display == nil {
+				proposed.Display = row.Display // clients that predate display keep it
+			}
 			row, err = q.UpdateView(ctx, sqlcdb.UpdateViewParams{OrgID: org, ID: id, Name: proposed.Name, Scope: proposed.Scope,
-				TeamID: proposed.TeamID, ProjectID: proposed.ProjectID, Query: proposed.Query})
+				TeamID: proposed.TeamID, ProjectID: proposed.ProjectID, Query: proposed.Query, Display: proposed.Display})
 			if err != nil {
 				return err
 			}
@@ -264,4 +305,33 @@ func (s *Service) ListSavedViewResults(ctx context.Context, actor, org, id uuid.
 		return err
 	})
 	return page, err
+}
+
+// DuplicateSavedView copies a readable view into a new personal view of the caller.
+func (s *Service) DuplicateSavedView(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, key string) (api.SavedView, error) {
+	var input api.SavedViewInput
+	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
+		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+		row, _, err := m.visibleView(ctx, id)
+		if err != nil {
+			return err
+		}
+		value, err := m.viewValue(ctx, row, false)
+		if err != nil {
+			return err
+		}
+		if value.Query == nil {
+			return ErrViewNotCopyable
+		}
+		name := []rune(value.Name + " (copy)")
+		if len(name) > 200 {
+			name = name[:200]
+		}
+		input = api.SavedViewInput{Name: string(name), Scope: "personal", Query: *value.Query, Display: &value.Display}
+		return nil
+	})
+	if err != nil {
+		return api.SavedView{}, err
+	}
+	return s.CreateSavedView(ctx, actor, org, meta, key, input)
 }

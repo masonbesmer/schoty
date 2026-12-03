@@ -206,16 +206,16 @@ func (e GitLinkKind) Valid() bool {
 
 // Defines values for GitLinkSource.
 const (
-	Explicit GitLinkSource = "explicit"
-	Key      GitLinkSource = "key"
+	GitLinkSourceExplicit GitLinkSource = "explicit"
+	GitLinkSourceKey      GitLinkSource = "key"
 )
 
 // Valid indicates whether the value is a known member of the GitLinkSource enum.
 func (e GitLinkSource) Valid() bool {
 	switch e {
-	case Explicit:
+	case GitLinkSourceExplicit:
 		return true
-	case Key:
+	case GitLinkSourceKey:
 		return true
 	default:
 		return false
@@ -335,24 +335,28 @@ func (e IssueBulkItemResultOutcome) Valid() bool {
 
 // Defines values for IssueFilterKind.
 const (
-	IssueFilterKindAnd         IssueFilterKind = "and"
-	IssueFilterKindAssignee    IssueFilterKind = "assignee"
-	IssueFilterKindCustomField IssueFilterKind = "custom-field"
-	IssueFilterKindDueDate     IssueFilterKind = "due-date"
-	IssueFilterKindLabel       IssueFilterKind = "label"
-	IssueFilterKindNot         IssueFilterKind = "not"
-	IssueFilterKindOr          IssueFilterKind = "or"
-	IssueFilterKindPriority    IssueFilterKind = "priority"
-	IssueFilterKindProject     IssueFilterKind = "project"
-	IssueFilterKindStartDate   IssueFilterKind = "start-date"
-	IssueFilterKindStatus      IssueFilterKind = "status"
-	IssueFilterKindType        IssueFilterKind = "type"
+	IssueFilterKindAnd          IssueFilterKind = "and"
+	IssueFilterKindAssignedToMe IssueFilterKind = "assigned-to-me"
+	IssueFilterKindAssignee     IssueFilterKind = "assignee"
+	IssueFilterKindCustomField  IssueFilterKind = "custom-field"
+	IssueFilterKindDueDate      IssueFilterKind = "due-date"
+	IssueFilterKindLabel        IssueFilterKind = "label"
+	IssueFilterKindNot          IssueFilterKind = "not"
+	IssueFilterKindOr           IssueFilterKind = "or"
+	IssueFilterKindPriority     IssueFilterKind = "priority"
+	IssueFilterKindProject      IssueFilterKind = "project"
+	IssueFilterKindStartDate    IssueFilterKind = "start-date"
+	IssueFilterKindStatus       IssueFilterKind = "status"
+	IssueFilterKindType         IssueFilterKind = "type"
+	IssueFilterKindUnassigned   IssueFilterKind = "unassigned"
 )
 
 // Valid indicates whether the value is a known member of the IssueFilterKind enum.
 func (e IssueFilterKind) Valid() bool {
 	switch e {
 	case IssueFilterKindAnd:
+		return true
+	case IssueFilterKindAssignedToMe:
 		return true
 	case IssueFilterKindAssignee:
 		return true
@@ -375,6 +379,8 @@ func (e IssueFilterKind) Valid() bool {
 	case IssueFilterKindStatus:
 		return true
 	case IssueFilterKindType:
+		return true
+	case IssueFilterKindUnassigned:
 		return true
 	default:
 		return false
@@ -458,6 +464,7 @@ func (e IssueSortDirection) Valid() bool {
 
 // Defines values for IssueSortField.
 const (
+	IssueSortFieldCreatedAt   IssueSortField = "created-at"
 	IssueSortFieldCustomField IssueSortField = "custom-field"
 	IssueSortFieldDueDate     IssueSortField = "due-date"
 	IssueSortFieldId          IssueSortField = "id"
@@ -469,6 +476,8 @@ const (
 // Valid indicates whether the value is a known member of the IssueSortField enum.
 func (e IssueSortField) Valid() bool {
 	switch e {
+	case IssueSortFieldCreatedAt:
+		return true
 	case IssueSortFieldCustomField:
 		return true
 	case IssueSortFieldDueDate:
@@ -572,25 +581,25 @@ func (e OrgRole) Valid() bool {
 
 // Defines values for Priority.
 const (
-	High   Priority = "high"
-	Low    Priority = "low"
-	Medium Priority = "medium"
-	None   Priority = "none"
-	Urgent Priority = "urgent"
+	PriorityHigh   Priority = "high"
+	PriorityLow    Priority = "low"
+	PriorityMedium Priority = "medium"
+	PriorityNone   Priority = "none"
+	PriorityUrgent Priority = "urgent"
 )
 
 // Valid indicates whether the value is a known member of the Priority enum.
 func (e Priority) Valid() bool {
 	switch e {
-	case High:
+	case PriorityHigh:
 		return true
-	case Low:
+	case PriorityLow:
 		return true
-	case Medium:
+	case PriorityMedium:
 		return true
-	case None:
+	case PriorityNone:
 		return true
-	case Urgent:
+	case PriorityUrgent:
 		return true
 	default:
 		return false
@@ -927,6 +936,96 @@ const (
 func (e TokenResponseTokenType) Valid() bool {
 	switch e {
 	case Bearer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ViewDisplayColumns.
+const (
+	ViewDisplayColumnsAssignees ViewDisplayColumns = "assignees"
+	ViewDisplayColumnsDueDate   ViewDisplayColumns = "due-date"
+	ViewDisplayColumnsKey       ViewDisplayColumns = "key"
+	ViewDisplayColumnsLabels    ViewDisplayColumns = "labels"
+	ViewDisplayColumnsPriority  ViewDisplayColumns = "priority"
+	ViewDisplayColumnsStartDate ViewDisplayColumns = "start-date"
+	ViewDisplayColumnsStatus    ViewDisplayColumns = "status"
+	ViewDisplayColumnsTitle     ViewDisplayColumns = "title"
+	ViewDisplayColumnsType      ViewDisplayColumns = "type"
+	ViewDisplayColumnsUpdatedAt ViewDisplayColumns = "updated-at"
+)
+
+// Valid indicates whether the value is a known member of the ViewDisplayColumns enum.
+func (e ViewDisplayColumns) Valid() bool {
+	switch e {
+	case ViewDisplayColumnsAssignees:
+		return true
+	case ViewDisplayColumnsDueDate:
+		return true
+	case ViewDisplayColumnsKey:
+		return true
+	case ViewDisplayColumnsLabels:
+		return true
+	case ViewDisplayColumnsPriority:
+		return true
+	case ViewDisplayColumnsStartDate:
+		return true
+	case ViewDisplayColumnsStatus:
+		return true
+	case ViewDisplayColumnsTitle:
+		return true
+	case ViewDisplayColumnsType:
+		return true
+	case ViewDisplayColumnsUpdatedAt:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ViewDisplayGrouping.
+const (
+	ViewDisplayGroupingAssignee ViewDisplayGrouping = "assignee"
+	ViewDisplayGroupingLabel    ViewDisplayGrouping = "label"
+	ViewDisplayGroupingNone     ViewDisplayGrouping = "none"
+	ViewDisplayGroupingPriority ViewDisplayGrouping = "priority"
+	ViewDisplayGroupingProject  ViewDisplayGrouping = "project"
+	ViewDisplayGroupingStatus   ViewDisplayGrouping = "status"
+)
+
+// Valid indicates whether the value is a known member of the ViewDisplayGrouping enum.
+func (e ViewDisplayGrouping) Valid() bool {
+	switch e {
+	case ViewDisplayGroupingAssignee:
+		return true
+	case ViewDisplayGroupingLabel:
+		return true
+	case ViewDisplayGroupingNone:
+		return true
+	case ViewDisplayGroupingPriority:
+		return true
+	case ViewDisplayGroupingProject:
+		return true
+	case ViewDisplayGroupingStatus:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ViewDisplayLayout.
+const (
+	Board ViewDisplayLayout = "board"
+	List  ViewDisplayLayout = "list"
+)
+
+// Valid indicates whether the value is a known member of the ViewDisplayLayout enum.
+func (e ViewDisplayLayout) Valid() bool {
+	switch e {
+	case Board:
+		return true
+	case List:
 		return true
 	default:
 		return false
@@ -2458,7 +2557,10 @@ type SSOLink struct {
 
 // SavedView defines model for SavedView.
 type SavedView struct {
-	CanEdit bool               `json:"canEdit"`
+	CanEdit bool `json:"canEdit"`
+
+	// Display How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees or labels appears under each, and under "none" when it has none.
+	Display ViewDisplay        `json:"display"`
 	Id      openapi_types.UUID `json:"id"`
 	Name    string             `json:"name"`
 	OwnerId openapi_types.UUID `json:"ownerId"`
@@ -2472,9 +2574,11 @@ type SavedView struct {
 
 // SavedViewInput defines model for SavedViewInput.
 type SavedViewInput struct {
-	Name  string         `json:"name"`
-	Query IssueQuery     `json:"query"`
-	Scope SavedViewScope `json:"scope"`
+	// Display How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees or labels appears under each, and under "none" when it has none.
+	Display *ViewDisplay   `json:"display,omitempty"`
+	Name    string         `json:"name"`
+	Query   IssueQuery     `json:"query"`
+	Scope   SavedViewScope `json:"scope"`
 
 	// ScopeId Required for team and project scope.
 	ScopeId *openapi_types.UUID `json:"scopeId,omitempty"`
@@ -2627,6 +2731,23 @@ type TotpEnrollment struct {
 type TotpStatus struct {
 	Enabled bool `json:"enabled"`
 }
+
+// ViewDisplay How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees or labels appears under each, and under "none" when it has none.
+type ViewDisplay struct {
+	// Columns List columns in order. Empty means the default set.
+	Columns  []ViewDisplayColumns `json:"columns"`
+	Grouping ViewDisplayGrouping  `json:"grouping"`
+	Layout   ViewDisplayLayout    `json:"layout"`
+}
+
+// ViewDisplayColumns defines model for ViewDisplay.Columns.
+type ViewDisplayColumns string
+
+// ViewDisplayGrouping defines model for ViewDisplay.Grouping.
+type ViewDisplayGrouping string
+
+// ViewDisplayLayout defines model for ViewDisplay.Layout.
+type ViewDisplayLayout string
 
 // Weekday defines model for Weekday.
 type Weekday string
@@ -3381,6 +3502,12 @@ type ReplaceBoardColumnsParams struct {
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
 
+// DuplicateSavedViewParams defines parameters for DuplicateSavedView.
+type DuplicateSavedViewParams struct {
+	// IdempotencyKey Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
+	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
+}
+
 // MoveBoardCardParams defines parameters for MoveBoardCard.
 type MoveBoardCardParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
@@ -4094,6 +4221,9 @@ type ServerInterface interface {
 
 	// (PUT /orgs/{org}/views/{view}/columns)
 	ReplaceBoardColumns(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params ReplaceBoardColumnsParams)
+
+	// (POST /orgs/{org}/views/{view}/duplicate)
+	DuplicateSavedView(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params DuplicateSavedViewParams)
 
 	// (POST /orgs/{org}/views/{view}/move-card)
 	MoveBoardCard(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params MoveBoardCardParams)
@@ -4875,6 +5005,11 @@ func (_ Unimplemented) GetBoardColumns(w http.ResponseWriter, r *http.Request, o
 
 // (PUT /orgs/{org}/views/{view}/columns)
 func (_ Unimplemented) ReplaceBoardColumns(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params ReplaceBoardColumnsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/views/{view}/duplicate)
+func (_ Unimplemented) DuplicateSavedView(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params DuplicateSavedViewParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -11589,6 +11724,69 @@ func (siw *ServerInterfaceWrapper) ReplaceBoardColumns(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// DuplicateSavedView operation middleware
+func (siw *ServerInterfaceWrapper) DuplicateSavedView(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "view" -------------
+	var view ViewID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "view", chi.URLParam(r, "view"), &view, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DuplicateSavedViewParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IssueIdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DuplicateSavedView(w, r, org, view, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // MoveBoardCard operation middleware
 func (siw *ServerInterfaceWrapper) MoveBoardCard(w http.ResponseWriter, r *http.Request) {
 
@@ -12787,6 +12985,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/me/dashboard", wrapper.GetPersonalDashboard)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/views/{view}/duplicate", wrapper.DuplicateSavedView)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/labels", wrapper.ListIssueLabels)
@@ -19913,6 +20114,63 @@ func (response ReplaceBoardColumnsdefaultApplicationProblemPlusJSONResponse) Vis
 	return err
 }
 
+type DuplicateSavedViewRequestObject struct {
+	Org    Org    `json:"org"`
+	View   ViewID `json:"view"`
+	Params DuplicateSavedViewParams
+}
+
+type DuplicateSavedViewResponseObject interface {
+	VisitDuplicateSavedViewResponse(w http.ResponseWriter) error
+}
+
+type DuplicateSavedView201ResponseHeaders struct {
+	ETag *string
+}
+
+type DuplicateSavedView201JSONResponse struct {
+	Body    SavedView
+	Headers DuplicateSavedView201ResponseHeaders
+}
+
+func (response DuplicateSavedView201JSONResponse) VisitDuplicateSavedViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DuplicateSavedViewdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DuplicateSavedViewdefaultApplicationProblemPlusJSONResponse) VisitDuplicateSavedViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type MoveBoardCardRequestObject struct {
 	Org    Org    `json:"org"`
 	View   ViewID `json:"view"`
@@ -21016,6 +21274,9 @@ type StrictServerInterface interface {
 
 	// (PUT /orgs/{org}/views/{view}/columns)
 	ReplaceBoardColumns(ctx context.Context, request ReplaceBoardColumnsRequestObject) (ReplaceBoardColumnsResponseObject, error)
+
+	// (POST /orgs/{org}/views/{view}/duplicate)
+	DuplicateSavedView(ctx context.Context, request DuplicateSavedViewRequestObject) (DuplicateSavedViewResponseObject, error)
 
 	// (POST /orgs/{org}/views/{view}/move-card)
 	MoveBoardCard(ctx context.Context, request MoveBoardCardRequestObject) (MoveBoardCardResponseObject, error)
@@ -25449,6 +25710,34 @@ func (sh *strictHandler) ReplaceBoardColumns(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ReplaceBoardColumnsResponseObject); ok {
 		if err := validResponse.VisitReplaceBoardColumnsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DuplicateSavedView operation middleware
+func (sh *strictHandler) DuplicateSavedView(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params DuplicateSavedViewParams) {
+	var request DuplicateSavedViewRequestObject
+
+	request.Org = org
+	request.View = view
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DuplicateSavedView(ctx, request.(DuplicateSavedViewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DuplicateSavedView")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DuplicateSavedViewResponseObject); ok {
+		if err := validResponse.VisitDuplicateSavedViewResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

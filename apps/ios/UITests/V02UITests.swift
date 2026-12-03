@@ -139,4 +139,30 @@ final class V02UITests: XCTestCase {
         reveal(listed, in: app)
         XCTAssertTrue(listed.waitForExistence(timeout: 10), "assigned issue not in My work")
     }
+
+    /// A07: a saved view shown as a list is grouped as the view says.
+    @MainActor
+    func testGroupedListView() async throws {
+        let server = try XCTUnwrap(self.server)
+        let org = try await server.organization()
+        let project = try await server.project(org, key: "START")
+        let tag = UUID().uuidString.prefix(6)
+        let (_, created) = try await server.send("POST", "orgs/\(org)/issues", ["projectId": project, "title": "Grouped \(tag)", "priority": "high"],
+                                                 headers: ["Idempotency-Key": UUID().uuidString])
+        XCTAssertEqual(created, 201)
+        let name = "List \(tag)"
+        let (_, viewCreated) = try await server.send("POST", "orgs/\(org)/views", [
+            "name": name, "scope": "personal", "query": ["filter": ["kind": "project", "id": project]],
+            "display": ["layout": "list", "grouping": "priority", "columns": []],
+        ], headers: ["Idempotency-Key": UUID().uuidString])
+        XCTAssertEqual(viewCreated, 201)
+
+        let app = try await launch(server)
+        let row = app.buttons["board-\(name)"]
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "view not listed")
+        reveal(row, in: app)
+        row.tap()
+        let header = app.staticTexts.matching(NSPredicate(format: "identifier == %@", "group-High")).firstMatch
+        XCTAssertTrue(header.waitForExistence(timeout: 10), "priority group missing")
+    }
 }

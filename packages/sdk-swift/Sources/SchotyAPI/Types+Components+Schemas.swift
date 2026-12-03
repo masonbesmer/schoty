@@ -3397,6 +3397,8 @@ extension Components {
                 case startDate = "start-date"
                 case dueDate = "due-date"
                 case customField = "custom-field"
+                case assignedToMe = "assigned-to-me"
+                case unassigned = "unassigned"
             }
             /// - Remark: Generated from `#/components/schemas/IssueFilter/kind`.
             public var kind: Components.Schemas.IssueFilter.KindPayload
@@ -3452,6 +3454,7 @@ extension Components {
             @frozen public enum FieldPayload: String, Codable, Hashable, Sendable, CaseIterable {
                 case id = "id"
                 case title = "title"
+                case createdAt = "created-at"
                 case updatedAt = "updated-at"
                 case dueDate = "due-date"
                 case priority = "priority"
@@ -3560,6 +3563,8 @@ extension Components {
             public var scopeId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/SavedViewInput/query`.
             public var query: Components.Schemas.IssueQuery
+            /// - Remark: Generated from `#/components/schemas/SavedViewInput/display`.
+            public var display: Components.Schemas.ViewDisplay?
             /// Creates a new `SavedViewInput`.
             ///
             /// - Parameters:
@@ -3567,22 +3572,90 @@ extension Components {
             ///   - scope:
             ///   - scopeId: Required for team and project scope.
             ///   - query:
+            ///   - display:
             public init(
                 name: Swift.String,
                 scope: Components.Schemas.SavedViewScope,
                 scopeId: Swift.String? = nil,
-                query: Components.Schemas.IssueQuery
+                query: Components.Schemas.IssueQuery,
+                display: Components.Schemas.ViewDisplay? = nil
             ) {
                 self.name = name
                 self.scope = scope
                 self.scopeId = scopeId
                 self.query = query
+                self.display = display
             }
             public enum CodingKeys: String, CodingKey {
                 case name
                 case scope
                 case scopeId
                 case query
+                case display
+            }
+        }
+        /// How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees or labels appears under each, and under "none" when it has none.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ViewDisplay`.
+        public struct ViewDisplay: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ViewDisplay/layout`.
+            @frozen public enum LayoutPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case board = "board"
+                case list = "list"
+            }
+            /// - Remark: Generated from `#/components/schemas/ViewDisplay/layout`.
+            public var layout: Components.Schemas.ViewDisplay.LayoutPayload
+            /// - Remark: Generated from `#/components/schemas/ViewDisplay/grouping`.
+            @frozen public enum GroupingPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case none = "none"
+                case status = "status"
+                case assignee = "assignee"
+                case priority = "priority"
+                case project = "project"
+                case label = "label"
+            }
+            /// - Remark: Generated from `#/components/schemas/ViewDisplay/grouping`.
+            public var grouping: Components.Schemas.ViewDisplay.GroupingPayload
+            /// - Remark: Generated from `#/components/schemas/ViewDisplay/ColumnsPayload`.
+            @frozen public enum ColumnsPayloadPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case key = "key"
+                case title = "title"
+                case _type = "type"
+                case status = "status"
+                case priority = "priority"
+                case assignees = "assignees"
+                case labels = "labels"
+                case startDate = "start-date"
+                case dueDate = "due-date"
+                case updatedAt = "updated-at"
+            }
+            /// List columns in order. Empty means the default set.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ViewDisplay/columns`.
+            public typealias ColumnsPayload = [Components.Schemas.ViewDisplay.ColumnsPayloadPayload]
+            /// List columns in order. Empty means the default set.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ViewDisplay/columns`.
+            public var columns: Components.Schemas.ViewDisplay.ColumnsPayload
+            /// Creates a new `ViewDisplay`.
+            ///
+            /// - Parameters:
+            ///   - layout:
+            ///   - grouping:
+            ///   - columns: List columns in order. Empty means the default set.
+            public init(
+                layout: Components.Schemas.ViewDisplay.LayoutPayload,
+                grouping: Components.Schemas.ViewDisplay.GroupingPayload,
+                columns: Components.Schemas.ViewDisplay.ColumnsPayload
+            ) {
+                self.layout = layout
+                self.grouping = grouping
+                self.columns = columns
+            }
+            public enum CodingKeys: String, CodingKey {
+                case layout
+                case grouping
+                case columns
             }
         }
         /// - Remark: Generated from `#/components/schemas/SavedView`.
@@ -3601,6 +3674,8 @@ extension Components {
             public var version: Swift.Int64
             /// - Remark: Generated from `#/components/schemas/SavedView/canEdit`.
             public var canEdit: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/SavedView/display`.
+            public var display: Components.Schemas.ViewDisplay
             /// Omitted when the caller cannot inspect every saved filter reference.
             ///
             /// - Remark: Generated from `#/components/schemas/SavedView/query`.
@@ -3615,6 +3690,7 @@ extension Components {
             ///   - scopeId:
             ///   - version:
             ///   - canEdit:
+            ///   - display:
             ///   - query: Omitted when the caller cannot inspect every saved filter reference.
             public init(
                 id: Swift.String,
@@ -3624,6 +3700,7 @@ extension Components {
                 scopeId: Swift.String? = nil,
                 version: Swift.Int64,
                 canEdit: Swift.Bool,
+                display: Components.Schemas.ViewDisplay,
                 query: Components.Schemas.IssueQuery? = nil
             ) {
                 self.id = id
@@ -3633,6 +3710,7 @@ extension Components {
                 self.scopeId = scopeId
                 self.version = version
                 self.canEdit = canEdit
+                self.display = display
                 self.query = query
             }
             public enum CodingKeys: String, CodingKey {
@@ -3643,6 +3721,7 @@ extension Components {
                 case scopeId
                 case version
                 case canEdit
+                case display
                 case query
             }
         }
