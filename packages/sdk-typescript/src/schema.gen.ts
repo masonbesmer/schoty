@@ -2519,9 +2519,10 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+            provider: components["schemas"]["GitProvider"];
             /** @enum {string} */
             kind: "pat" | "app";
-            /** @description GitHub REST API URL: https://api.github.com or https://host/api/v3. */
+            /** @description REST API URL: https://api.github.com, https://host/api/v3 (GitHub Enterprise Server), https://gitlab.com/api/v4, or https://host/api/v4 (GitLab self-managed). */
             baseUrl: string;
             /** Format: int64 */
             appId?: number;
@@ -2534,23 +2535,29 @@ export interface components {
             /** Format: date-time */
             lastOkAt?: string;
             lastError?: string;
-            /** @description Path on this server for the GitHub webhook (content type application/json). */
+            /** @description Path on this server for webhooks (GitHub: content type application/json; GitLab: the secret is the webhook's secret token). */
             webhookPath: string;
             /** Format: date-time */
             createdAt: string;
             /** Format: int64 */
             version: number;
         };
+        /** @enum {string} */
+        GitProvider: "github" | "gitlab";
         GitConnectionList: {
             items: components["schemas"]["GitConnection"][];
         };
         GitConnectionCreate: {
             name: string;
-            /** @enum {string} */
+            provider?: components["schemas"]["GitProvider"];
+            /**
+             * @description GitLab connections are always pat (a personal
+             * @enum {string}
+             */
             kind: "pat" | "app";
-            /** @description Defaults to https://api.github.com. */
+            /** @description Defaults to the provider's public API (https://api.github.com or https://gitlab.com/api/v4). */
             baseUrl?: string;
-            /** @description Fine-grained personal access token (kind pat). */
+            /** @description GitHub fine-grained personal access token, or GitLab access token with read_api (api for branch creation) (kind pat). */
             token?: string;
             /** Format: int64 */
             appId?: number;
@@ -2563,7 +2570,7 @@ export interface components {
         };
         CreatedGitConnection: {
             connection: components["schemas"]["GitConnection"];
-            /** @description Shown once. Configure it as the webhook secret on GitHub. */
+            /** @description Shown once. Configure it as the webhook secret (GitHub) or secret token (GitLab). */
             webhookSecret: string;
         };
         GitConnectionUpdate: {
@@ -2595,6 +2602,7 @@ export interface components {
         GitRepositoryCreate: {
             /** Format: uuid */
             connectionId: string;
+            /** @description owner/name on GitHub; group/[subgroup/…]project on GitLab. */
             fullName: string;
         };
         ProjectRepository: {
@@ -2631,7 +2639,7 @@ export interface components {
             remoteUpdatedAt?: string;
             /**
              * Format: date-time
-             * @description When Schoty last read this from GitHub.
+             * @description When Schoty last read this from the Git host.
              */
             refreshedAt: string;
         };

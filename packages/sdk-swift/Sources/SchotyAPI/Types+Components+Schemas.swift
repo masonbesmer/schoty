@@ -1404,6 +1404,8 @@ extension Components {
             public var id: Swift.String
             /// - Remark: Generated from `#/components/schemas/GitConnection/name`.
             public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/GitConnection/provider`.
+            public var provider: Components.Schemas.GitProvider
             /// - Remark: Generated from `#/components/schemas/GitConnection/kind`.
             @frozen public enum KindPayload: String, Codable, Hashable, Sendable, CaseIterable {
                 case pat = "pat"
@@ -1411,7 +1413,7 @@ extension Components {
             }
             /// - Remark: Generated from `#/components/schemas/GitConnection/kind`.
             public var kind: Components.Schemas.GitConnection.KindPayload
-            /// GitHub REST API URL: https://api.github.com or https://host/api/v3.
+            /// REST API URL: https://api.github.com, https://host/api/v3 (GitHub Enterprise Server), https://gitlab.com/api/v4, or https://host/api/v4 (GitLab self-managed).
             ///
             /// - Remark: Generated from `#/components/schemas/GitConnection/baseUrl`.
             public var baseUrl: Swift.String
@@ -1429,7 +1431,7 @@ extension Components {
             public var lastOkAt: Foundation.Date?
             /// - Remark: Generated from `#/components/schemas/GitConnection/lastError`.
             public var lastError: Swift.String?
-            /// Path on this server for the GitHub webhook (content type application/json).
+            /// Path on this server for webhooks (GitHub: content type application/json; GitLab: the secret is the webhook's secret token).
             ///
             /// - Remark: Generated from `#/components/schemas/GitConnection/webhookPath`.
             public var webhookPath: Swift.String
@@ -1442,20 +1444,22 @@ extension Components {
             /// - Parameters:
             ///   - id:
             ///   - name:
+            ///   - provider:
             ///   - kind:
-            ///   - baseUrl: GitHub REST API URL: https://api.github.com or https://host/api/v3.
+            ///   - baseUrl: REST API URL: https://api.github.com, https://host/api/v3 (GitHub Enterprise Server), https://gitlab.com/api/v4, or https://host/api/v4 (GitLab self-managed).
             ///   - appId:
             ///   - installationId:
             ///   - pollIntervalSeconds:
             ///   - paused: Polling and webhook processing are suspended (also set by restore).
             ///   - lastOkAt:
             ///   - lastError:
-            ///   - webhookPath: Path on this server for the GitHub webhook (content type application/json).
+            ///   - webhookPath: Path on this server for webhooks (GitHub: content type application/json; GitLab: the secret is the webhook's secret token).
             ///   - createdAt:
             ///   - version:
             public init(
                 id: Swift.String,
                 name: Swift.String,
+                provider: Components.Schemas.GitProvider,
                 kind: Components.Schemas.GitConnection.KindPayload,
                 baseUrl: Swift.String,
                 appId: Swift.Int64? = nil,
@@ -1470,6 +1474,7 @@ extension Components {
             ) {
                 self.id = id
                 self.name = name
+                self.provider = provider
                 self.kind = kind
                 self.baseUrl = baseUrl
                 self.appId = appId
@@ -1485,6 +1490,7 @@ extension Components {
             public enum CodingKeys: String, CodingKey {
                 case id
                 case name
+                case provider
                 case kind
                 case baseUrl
                 case appId
@@ -1497,6 +1503,11 @@ extension Components {
                 case createdAt
                 case version
             }
+        }
+        /// - Remark: Generated from `#/components/schemas/GitProvider`.
+        @frozen public enum GitProvider: String, Codable, Hashable, Sendable, CaseIterable {
+            case github = "github"
+            case gitlab = "gitlab"
         }
         /// - Remark: Generated from `#/components/schemas/GitConnectionList`.
         public struct GitConnectionList: Codable, Hashable, Sendable {
@@ -1517,18 +1528,24 @@ extension Components {
         public struct GitConnectionCreate: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/GitConnectionCreate/name`.
             public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/GitConnectionCreate/provider`.
+            public var provider: Components.Schemas.GitProvider?
+            /// GitLab connections are always pat (a personal
+            ///
             /// - Remark: Generated from `#/components/schemas/GitConnectionCreate/kind`.
             @frozen public enum KindPayload: String, Codable, Hashable, Sendable, CaseIterable {
                 case pat = "pat"
                 case app = "app"
             }
+            /// GitLab connections are always pat (a personal
+            ///
             /// - Remark: Generated from `#/components/schemas/GitConnectionCreate/kind`.
             public var kind: Components.Schemas.GitConnectionCreate.KindPayload
-            /// Defaults to https://api.github.com.
+            /// Defaults to the provider's public API (https://api.github.com or https://gitlab.com/api/v4).
             ///
             /// - Remark: Generated from `#/components/schemas/GitConnectionCreate/baseUrl`.
             public var baseUrl: Swift.String?
-            /// Fine-grained personal access token (kind pat).
+            /// GitHub fine-grained personal access token, or GitLab access token with read_api (api for branch creation) (kind pat).
             ///
             /// - Remark: Generated from `#/components/schemas/GitConnectionCreate/token`.
             public var token: Swift.String?
@@ -1546,15 +1563,17 @@ extension Components {
             ///
             /// - Parameters:
             ///   - name:
-            ///   - kind:
-            ///   - baseUrl: Defaults to https://api.github.com.
-            ///   - token: Fine-grained personal access token (kind pat).
+            ///   - provider:
+            ///   - kind: GitLab connections are always pat (a personal
+            ///   - baseUrl: Defaults to the provider's public API (https://api.github.com or https://gitlab.com/api/v4).
+            ///   - token: GitHub fine-grained personal access token, or GitLab access token with read_api (api for branch creation) (kind pat).
             ///   - appId:
             ///   - installationId:
             ///   - privateKey: GitHub App private key PEM (kind app).
             ///   - pollIntervalSeconds:
             public init(
                 name: Swift.String,
+                provider: Components.Schemas.GitProvider? = nil,
                 kind: Components.Schemas.GitConnectionCreate.KindPayload,
                 baseUrl: Swift.String? = nil,
                 token: Swift.String? = nil,
@@ -1564,6 +1583,7 @@ extension Components {
                 pollIntervalSeconds: Swift.Int32? = nil
             ) {
                 self.name = name
+                self.provider = provider
                 self.kind = kind
                 self.baseUrl = baseUrl
                 self.token = token
@@ -1574,6 +1594,7 @@ extension Components {
             }
             public enum CodingKeys: String, CodingKey {
                 case name
+                case provider
                 case kind
                 case baseUrl
                 case token
@@ -1587,7 +1608,7 @@ extension Components {
         public struct CreatedGitConnection: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/CreatedGitConnection/connection`.
             public var connection: Components.Schemas.GitConnection
-            /// Shown once. Configure it as the webhook secret on GitHub.
+            /// Shown once. Configure it as the webhook secret (GitHub) or secret token (GitLab).
             ///
             /// - Remark: Generated from `#/components/schemas/CreatedGitConnection/webhookSecret`.
             public var webhookSecret: Swift.String
@@ -1595,7 +1616,7 @@ extension Components {
             ///
             /// - Parameters:
             ///   - connection:
-            ///   - webhookSecret: Shown once. Configure it as the webhook secret on GitHub.
+            ///   - webhookSecret: Shown once. Configure it as the webhook secret (GitHub) or secret token (GitLab).
             public init(
                 connection: Components.Schemas.GitConnection,
                 webhookSecret: Swift.String
@@ -1727,13 +1748,15 @@ extension Components {
         public struct GitRepositoryCreate: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/GitRepositoryCreate/connectionId`.
             public var connectionId: Swift.String
+            /// owner/name on GitHub; group/[subgroup/…]project on GitLab.
+            ///
             /// - Remark: Generated from `#/components/schemas/GitRepositoryCreate/fullName`.
             public var fullName: Swift.String
             /// Creates a new `GitRepositoryCreate`.
             ///
             /// - Parameters:
             ///   - connectionId:
-            ///   - fullName:
+            ///   - fullName: owner/name on GitHub; group/[subgroup/…]project on GitLab.
             public init(
                 connectionId: Swift.String,
                 fullName: Swift.String
@@ -1843,7 +1866,7 @@ extension Components {
             public var source: Components.Schemas.GitLink.SourcePayload
             /// - Remark: Generated from `#/components/schemas/GitLink/remoteUpdatedAt`.
             public var remoteUpdatedAt: Foundation.Date?
-            /// When Schoty last read this from GitHub.
+            /// When Schoty last read this from the Git host.
             ///
             /// - Remark: Generated from `#/components/schemas/GitLink/refreshedAt`.
             public var refreshedAt: Foundation.Date
@@ -1863,7 +1886,7 @@ extension Components {
             ///   - ciStatus:
             ///   - source:
             ///   - remoteUpdatedAt:
-            ///   - refreshedAt: When Schoty last read this from GitHub.
+            ///   - refreshedAt: When Schoty last read this from the Git host.
             public init(
                 id: Swift.String,
                 issueId: Swift.String,

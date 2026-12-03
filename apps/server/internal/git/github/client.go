@@ -1,6 +1,7 @@
 package github
 
 import (
+	"bytes"
 	"context"
 	"crypto"
 	"crypto/rand"
@@ -13,106 +14,40 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
+	"schoty/internal/git"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
+// Shared errors and helpers live in package git; these names keep the adapter's API.
 var (
-	ErrUnauthorized = errors.New("github: credential rejected")
-	ErrNotFound     = errors.New("github: not found or not accessible")
-	ErrBadBaseURL   = errors.New("github: base URL must be https://host[/api/v3]")
-	// ErrNonPublic: the host resolved to a private or reserved address that is not allowed.
-	ErrNonPublic = errors.New("github: host resolves to a non-public address")
+	ErrUnauthorized = git.ErrUnauthorized
+	ErrNotFound     = git.ErrNotFound
+	ErrBadBaseURL   = git.ErrBadBaseURL
+	ErrNonPublic    = git.ErrNonPublic
 )
 
-// RateLimitError means GitHub asked us to wait until Until.
-type RateLimitError struct{ Until time.Time }
+type (
+	RateLimitError = git.RateLimitError
+	Repo           = git.Repo
+	Link           = git.Link
+)
 
-func (e *RateLimitError) Error() string {
-	return "github: rate limited until " + e.Until.UTC().Format(time.RFC3339)
-}
+var (
+	ParseBaseURL = git.ParseBaseURL
+	HTTPClient   = git.HTTPClient
+	CombineCI    = git.CombineCI
+	IssueKeys    = git.IssueKeys
+	publicAddr   = git.PublicAddr
+	truncate     = git.Truncate
+)
 
 // DefaultAPI is github.com's REST endpoint. GitHub Enterprise Server uses https://host/api/v3.
 const DefaultAPI = "https://api.github.com"
-
-// ParseBaseURL accepts only https URLs without credentials, query, or fragment.
-func ParseBaseURL(raw string) (*url.URL, error) {
-	u, err := url.Parse(strings.TrimRight(raw, "/"))
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return nil, ErrBadBaseURL
-	}
-	return u, nil
-}
-
-// HTTPClient returns a client that refuses loopback, private, link-local, and other
-// non-public addresses unless the host is in allowPrivate (instance configuration,
-// SCHOTY_GIT_PRIVATE_HOSTS), and never follows a redirect to another host. TLS
-// verification uses system trust and is never disabled.
-func HTTPClient(allowPrivate []string) *http.Client {
-	allowed := map[string]bool{}
-	for _, h := range allowPrivate {
-		allowed[strings.ToLower(strings.TrimSpace(h))] = true
-	}
-	dialer := &net.Dialer{Timeout: 10 * time.Second}
-	transport := &http.Transport{
-		Proxy:               nil,
-		TLSHandshakeTimeout: 10 * time.Second,
-		MaxIdleConnsPerHost: 4,
-		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			host, _, err := net.SplitHostPort(addr)
-			if err != nil {
-				return nil, err
-			}
-			d := *dialer
-			if !allowed[strings.ToLower(host)] {
-				d.Control = func(_, address string, _ syscall.RawConn) error {
-					ap, err := netip.ParseAddrPort(address)
-					if err != nil || !publicAddr(ap.Addr()) {
-						return fmt.Errorf("%w (%s)", ErrNonPublic, host)
-					}
-					return nil
-				}
-			}
-			return d.DialContext(ctx, network, addr)
-		},
-	}
-	return &http.Client{Transport: transport, Timeout: 30 * time.Second,
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= 3 || req.URL.Host != via[0].URL.Host || req.URL.Scheme != "https" {
-				return errors.New("github: redirect refused")
-			}
-			return nil
-		}}
-}
-
-// nonPublic lists ranges that are global unicast by syntax but reach private networks:
-// CGNAT, IETF protocol assignments, benchmarking, unique-local, and the IPv6 transition
-// prefixes that embed an IPv4 address (NAT64, 6to4, Teredo).
-var nonPublic = []netip.Prefix{
-	netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("192.0.0.0/24"), netip.MustParsePrefix("198.18.0.0/15"),
-	netip.MustParsePrefix("fc00::/7"), netip.MustParsePrefix("64:ff9b::/96"), netip.MustParsePrefix("64:ff9b:1::/48"),
-	netip.MustParsePrefix("2002::/16"), netip.MustParsePrefix("2001::/32"),
-}
-
-func publicAddr(a netip.Addr) bool {
-	a = a.Unmap()
-	if !a.IsGlobalUnicast() || a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast() {
-		return false
-	}
-	for _, p := range nonPublic {
-		if p.Contains(a) {
-			return false
-		}
-	}
-	return true
-}
 
 // TokenSource returns a bearer token for API calls.
 type TokenSource interface {
@@ -191,7 +126,7 @@ func (a *AppInstallation) Token(ctx context.Context) (string, error) {
 		Token     string    `json:"token"`
 		ExpiresAt time.Time `json:"expires_at"`
 	}
-	if _, err := c.do(ctx, "POST", fmt.Sprintf("/app/installations/%d/access_tokens", a.InstallationID), jwt, "", &out); err != nil {
+	if _, err := c.do(ctx, "POST", fmt.Sprintf("/app/installations/%d/access_tokens", a.InstallationID), jwt, "", nil, &out); err != nil {
 		if errors.Is(err, ErrNotFound) { // GitHub answers 404 for an installation this App does not have
 			return "", ErrUnauthorized
 		}
@@ -212,10 +147,21 @@ type Client struct {
 const maxResponse = 8 << 20
 
 // do performs a request. It returns the response ETag; notModified responses return ("", nil) with etag unchanged.
-func (c *Client) do(ctx context.Context, method, path, token, etag string, out any) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, method, c.Base.String()+path, nil)
+func (c *Client) do(ctx context.Context, method, path, token, etag string, in, out any) (string, error) {
+	var payload io.Reader
+	if in != nil {
+		raw, err := json.Marshal(in)
+		if err != nil {
+			return "", err
+		}
+		payload = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.Base.String()+path, payload)
 	if err != nil {
 		return "", err
+	}
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
@@ -250,6 +196,8 @@ func (c *Client) do(ctx context.Context, method, path, token, etag string, out a
 			return "", &RateLimitError{Until: until}
 		}
 		return "", ErrNotFound // permission missing for this resource
+	case res.StatusCode == http.StatusUnprocessableEntity:
+		return "", errUnprocessable
 	case res.StatusCode/100 != 2:
 		return "", fmt.Errorf("github: %s %s: HTTP %d", method, path, res.StatusCode)
 	}
@@ -261,7 +209,10 @@ func (c *Client) do(ctx context.Context, method, path, token, etag string, out a
 	return res.Header.Get("ETag"), nil
 }
 
-var errNotModified = errors.New("github: not modified")
+var (
+	errNotModified   = errors.New("github: not modified")
+	errUnprocessable = errors.New("github: unprocessable")
+)
 
 func (c *Client) now() time.Time { return time.Now() }
 
@@ -285,20 +236,13 @@ func (c *Client) get(ctx context.Context, path, etag string, out any) (string, e
 	if err != nil {
 		return "", err
 	}
-	return c.do(ctx, "GET", path, token, etag, out)
+	return c.do(ctx, "GET", path, token, etag, nil, out)
 }
 
 // RateLimitCheck reads the credential's rate limit; it fails for a rejected credential.
 func (c *Client) RateLimitCheck(ctx context.Context) error {
 	_, err := c.get(ctx, "/rate_limit", "", nil)
 	return err
-}
-
-// Repo is the repository identity Schoty stores.
-type Repo struct {
-	ID       int64  `json:"id"`
-	FullName string `json:"full_name"`
-	HTMLURL  string `json:"html_url"`
 }
 
 // RepoByName resolves owner/name to its stable id.
@@ -412,57 +356,114 @@ func (c *Client) RecentCommits(ctx context.Context, repoID int64, since time.Tim
 	return links, next, nil
 }
 
-// CIStatus combines commit statuses and, where the credential may read them, check
-// runs: failure beats pending beats success; "" means no CI reported.
-func (c *Client) CIStatus(ctx context.Context, repoID int64, sha string) (string, error) {
+// Checks lists commit statuses (latest per context) and, where the credential may read
+// them, check runs, at most git.MaxChecks.
+func (c *Client) Checks(ctx context.Context, repoID int64, sha string) ([]git.Check, error) {
 	var combined struct {
-		State    string `json:"state"`
-		Statuses []any  `json:"statuses"`
+		Statuses []struct {
+			Context   string    `json:"context"`
+			State     string    `json:"state"`
+			TargetURL *string   `json:"target_url"`
+			UpdatedAt time.Time `json:"updated_at"`
+		} `json:"statuses"`
 	}
-	if _, err := c.get(ctx, fmt.Sprintf("/repositories/%d/commits/%s/status", repoID, url.PathEscape(sha)), "", &combined); err != nil {
-		return "", err
+	if _, err := c.get(ctx, fmt.Sprintf("/repositories/%d/commits/%s/status?per_page=100", repoID, url.PathEscape(sha)), "", &combined); err != nil {
+		return nil, err
 	}
-	states := []string{}
-	if len(combined.Statuses) > 0 {
-		states = append(states, combined.State)
+	var checks []git.Check
+	for _, st := range combined.Statuses {
+		checks = append(checks, git.Check{Name: truncate(st.Context, 200), Status: CombineCI(st.State), URL: deref(st.TargetURL), UpdatedAt: st.UpdatedAt})
 	}
 	var runs struct {
 		CheckRuns []struct {
-			Status     string  `json:"status"`
-			Conclusion *string `json:"conclusion"`
+			Name        string     `json:"name"`
+			Status      string     `json:"status"`
+			Conclusion  *string    `json:"conclusion"`
+			HTMLURL     string     `json:"html_url"`
+			StartedAt   *time.Time `json:"started_at"`
+			CompletedAt *time.Time `json:"completed_at"`
 		} `json:"check_runs"`
 	}
 	_, err := c.get(ctx, fmt.Sprintf("/repositories/%d/commits/%s/check-runs?per_page=100", repoID, url.PathEscape(sha)), "", &runs)
 	switch {
 	case errors.Is(err, ErrNotFound): // fine-grained tokens cannot read checks
 	case err != nil:
-		return "", err
+		return nil, err
 	default:
 		for _, r := range runs.CheckRuns {
-			if r.Status != "completed" || r.Conclusion == nil {
-				states = append(states, "pending")
-			} else {
-				states = append(states, *r.Conclusion)
+			ch := git.Check{Name: truncate(r.Name, 200), Status: "pending", URL: r.HTMLURL}
+			if r.Status == "completed" && r.Conclusion != nil {
+				ch.Status = CombineCI(*r.Conclusion)
 			}
+			if r.CompletedAt != nil {
+				ch.UpdatedAt = *r.CompletedAt
+			} else if r.StartedAt != nil {
+				ch.UpdatedAt = *r.StartedAt
+			}
+			checks = append(checks, ch)
 		}
 	}
-	return CombineCI(states...), nil
+	if len(checks) > git.MaxChecks {
+		checks = checks[:git.MaxChecks]
+	}
+	return checks, nil
 }
 
-// CombineCI reduces CI states to success, failure, pending, or "".
-func CombineCI(states ...string) string {
-	out := ""
-	for _, s := range states {
-		switch s {
-		case "failure", "error", "timed_out", "cancelled", "action_required", "startup_failure":
-			return "failure"
-		case "pending", "queued", "in_progress", "waiting", "requested":
-			out = "pending"
-		case "success", "neutral", "skipped":
-			if out == "" {
-				out = "success"
-			}
-		}
+func deref(p *string) string {
+	if p == nil {
+		return ""
 	}
-	return out
+	return *p
+}
+
+// CheckCredential proves the credential works: an installation token can be minted,
+// or a token can read its own rate limit.
+func (c *Client) CheckCredential(ctx context.Context) error {
+	if _, err := c.RepoByName(ctx, "-/-"); err != nil && !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	return c.RateLimitCheck(ctx)
+}
+
+// Repo reads a repository by id.
+func (c *Client) Repo(ctx context.Context, repoID int64) (Repo, error) {
+	var r Repo
+	_, err := c.get(ctx, fmt.Sprintf("/repositories/%d", repoID), "", &r)
+	return r, err
+}
+
+// CreateBranch creates refs/heads/name at the head of base (Contents: write).
+func (c *Client) CreateBranch(ctx context.Context, repoID int64, name, base string) (string, error) {
+	var ref struct {
+		Object struct {
+			SHA string `json:"sha"`
+		} `json:"object"`
+	}
+	if _, err := c.get(ctx, fmt.Sprintf("/repositories/%d/git/ref/heads/%s", repoID, escapeRef(base)), "", &ref); err != nil {
+		return "", err
+	}
+	token, err := c.Tokens.Token(ctx)
+	if err != nil {
+		return "", err
+	}
+	_, err = c.do(ctx, "POST", fmt.Sprintf("/repositories/%d/git/refs", repoID), token, "",
+		map[string]string{"ref": "refs/heads/" + name, "sha": ref.Object.SHA}, nil)
+	if errors.Is(err, errUnprocessable) {
+		return "", git.ErrExists
+	}
+	return ref.Object.SHA, err
+}
+
+// BranchURL is the branch's page on the host.
+func (c *Client) BranchURL(r Repo, name string) string {
+	return r.HTMLURL + "/tree/" + escapeRef(name)
+}
+
+// escapeRef escapes each path segment of a ref name.
+func escapeRef(name string) string {
+	parts := strings.Split(name, "/")
+	for i, p := range parts {
+		parts[i] = url.PathEscape(p)
+	}
+	return strings.Join(parts, "/")
 }

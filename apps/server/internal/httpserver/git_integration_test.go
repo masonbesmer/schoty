@@ -212,13 +212,13 @@ func TestGitHubIntegration(t *testing.T) {
 	if l := gitLinks(t, owner, eng1Path); l[0]["title"] != "ENG-1 Fix login, see SEC-1" {
 		t.Fatalf("replay or stale delivery changed the link: %v", l[0]["title"])
 	}
-	status := map[string]any{"repository": map[string]any{"id": 42}, "sha": headSHA, "state": "failure", "updated_at": now}
+	status := map[string]any{"repository": map[string]any{"id": 42}, "sha": headSHA, "context": "ci", "state": "failure", "updated_at": now}
 	signedDelivery(t, owner, hook, secret, "status", "aaaaaaaa-0005", status)
 	if l := gitLinks(t, owner, eng1Path); l[0]["ciStatus"] != "failure" {
 		t.Fatalf("status event: %v", l[0])
 	}
 	// A replayed older status (new delivery id, old payload) does not turn CI green.
-	replayed := map[string]any{"repository": map[string]any{"id": 42}, "sha": headSHA, "state": "success", "updated_at": now.Add(-time.Hour)}
+	replayed := map[string]any{"repository": map[string]any{"id": 42}, "sha": headSHA, "context": "ci", "state": "success", "updated_at": now.Add(-time.Hour)}
 	signedDelivery(t, owner, hook, secret, "status", "aaaaaaaa-0015", replayed)
 	if l := gitLinks(t, owner, eng1Path); l[0]["ciStatus"] != "failure" {
 		t.Fatalf("stale status replaced newer CI: %v", l[0])
@@ -308,7 +308,7 @@ func TestGitHubIntegration(t *testing.T) {
 
 	// Pausing stops webhooks and polling; restore relies on this.
 	issueRequest(t, owner, 200, "PATCH", conns+"/"+conn["id"].(string), fieldObject{"paused": true}, "", "")
-	paused := map[string]any{"repository": map[string]any{"id": 42}, "sha": headSHA, "state": "failure", "updated_at": time.Now().UTC()}
+	paused := map[string]any{"repository": map[string]any{"id": 42}, "sha": headSHA, "context": "ci", "state": "failure", "updated_at": time.Now().UTC()}
 	if code := signedDelivery(t, owner, hook, secret, "status", "aaaaaaaa-0007", paused); code != 202 {
 		t.Fatalf("paused delivery: %d", code)
 	}

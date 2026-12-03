@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"schoty/internal/git"
 	"strings"
 	"time"
 )
@@ -73,43 +74,8 @@ func ParseRequest(secret []byte, h http.Header, body []byte) (Delivery, error) {
 	return Delivery{DeliveryID: id, Event: event, Body: body}, nil
 }
 
-// Link is a normalized reference from a repository object to issue keys.
-type Link struct {
-	Kind      string // "pull_request" | "commit"
-	RepoID    int64  // provider repository id (stable across renames)
-	RemoteID  string // PR number or commit sha
-	URL       string // provider URL, validated https by the caller's host policy
-	Title     string // PR title or commit subject, truncated
-	State     string // open | closed | merged | draft (PRs)
-	HeadSHA   string
-	IssueKeys []string // candidate keys; resolved only within the connection's mapped projects
-	CIStatus  string   // for check events: success | failure | pending | neutral | ...
-	PRNumbers []int64  // check events: PRs whose head is HeadSHA
-	UpdatedAt time.Time
-}
-
-var issueKey = regexp.MustCompile(`\b[A-Z][A-Z0-9]{1,9}-[1-9][0-9]{0,15}\b`)
-
 // MaxIssueKeys bounds keys taken from one object; each costs a database lookup.
-const MaxIssueKeys = 50
-
-// IssueKeys returns up to MaxIssueKeys unique issue-key candidates in order of appearance.
-func IssueKeys(texts ...string) []string {
-	var keys []string
-	seen := map[string]bool{}
-	for _, t := range texts {
-		for _, k := range issueKey.FindAllString(t, -1) {
-			if seen[k] {
-				continue
-			}
-			seen[k] = true
-			if keys = append(keys, k); len(keys) == MaxIssueKeys {
-				return keys
-			}
-		}
-	}
-	return keys
-}
+const MaxIssueKeys = git.MaxIssueKeys
 
 type repo struct {
 	ID int64 `json:"id"`
@@ -180,59 +146,56 @@ func Normalize(d Delivery) ([]Link, error) {
 			links = append(links, Link{Kind: "commit", RepoID: p.Repository.ID, RemoteID: c.ID, URL: c.URL, Title: truncate(subject, 300), HeadSHA: c.ID, IssueKeys: keys, UpdatedAt: c.Timestamp})
 		}
 		return links, nil
-	case "check_suite":
+	case "check_run":
 		var p struct {
 			Repository repo `json:"repository"`
-			CheckSuite struct {
-				HeadSHA      string    `json:"head_sha"`
-				HeadBranch   *string   `json:"head_branch"`
-				UpdatedAt    time.Time `json:"updated_at"`
-				Status       string    `json:"status"`
-				Conclusion   *string   `json:"conclusion"`
-				PullRequests []struct {
-					Number int64 `json:"number"`
-				} `json:"pull_requests"`
-			} `json:"check_suite"`
+			CheckRun   struct {
+				Name        string     `json:"name"`
+				HeadSHA     string     `json:"head_sha"`
+				Status      string     `json:"status"`
+				Conclusion  *string    `json:"conclusion"`
+				HTMLURL     string     `json:"html_url"`
+				StartedAt   *time.Time `json:"started_at"`
+				CompletedAt *time.Time `json:"completed_at"`
+			} `json:"check_run"`
 		}
-		if err := json.Unmarshal(d.Body, &p); err != nil || p.Repository.ID == 0 || p.CheckSuite.HeadSHA == "" || p.CheckSuite.UpdatedAt.IsZero() {
+		if err := json.Unmarshal(d.Body, &p); err != nil || p.Repository.ID == 0 || p.CheckRun.HeadSHA == "" || p.CheckRun.Name == "" {
 			return nil, ErrMalformed
 		}
-		cs := p.CheckSuite
-		status := "pending"
-		if cs.Status == "completed" && cs.Conclusion != nil {
-			status = CombineCI(*cs.Conclusion)
+		r := p.CheckRun
+		check := git.Check{Name: truncate(r.Name, 200), Status: "pending", URL: r.HTMLURL}
+		if r.Status == "completed" && r.Conclusion != nil {
+			check.Status = CombineCI(*r.Conclusion)
 		}
-		var prs []int64
-		for _, pr := range cs.PullRequests {
-			prs = append(prs, pr.Number)
+		switch {
+		case r.CompletedAt != nil:
+			check.UpdatedAt = *r.CompletedAt
+		case r.StartedAt != nil:
+			check.UpdatedAt = *r.StartedAt
+		default:
+			return nil, ErrMalformed
 		}
-		branch := ""
-		if cs.HeadBranch != nil {
-			branch = *cs.HeadBranch
-		}
-		return []Link{{Kind: "check_suite", RepoID: p.Repository.ID, RemoteID: cs.HeadSHA, HeadSHA: cs.HeadSHA, CIStatus: status, PRNumbers: prs, IssueKeys: IssueKeys(branch), UpdatedAt: cs.UpdatedAt}}, nil
+		return []Link{{Kind: "check", RepoID: p.Repository.ID, RemoteID: r.HeadSHA, HeadSHA: r.HeadSHA, Checks: []git.Check{check}, UpdatedAt: check.UpdatedAt}}, nil
 	case "status":
 		var p struct {
 			Repository repo      `json:"repository"`
 			SHA        string    `json:"sha"`
+			Context    string    `json:"context"`
 			State      string    `json:"state"`
+			TargetURL  *string   `json:"target_url"`
 			UpdatedAt  time.Time `json:"updated_at"`
 		}
-		if err := json.Unmarshal(d.Body, &p); err != nil || p.Repository.ID == 0 || p.SHA == "" || p.UpdatedAt.IsZero() {
+		if err := json.Unmarshal(d.Body, &p); err != nil || p.Repository.ID == 0 || p.SHA == "" || p.Context == "" || p.UpdatedAt.IsZero() {
 			return nil, ErrMalformed
 		}
-		// One context's state only; polling refreshes the combined status.
-		return []Link{{Kind: "status", RepoID: p.Repository.ID, RemoteID: p.SHA, HeadSHA: p.SHA, CIStatus: CombineCI(p.State), UpdatedAt: p.UpdatedAt}}, nil
+		check := git.Check{Name: truncate(p.Context, 200), Status: CombineCI(p.State), URL: deref(p.TargetURL), UpdatedAt: p.UpdatedAt}
+		return []Link{{Kind: "check", RepoID: p.Repository.ID, RemoteID: p.SHA, HeadSHA: p.SHA, Checks: []git.Check{check}, UpdatedAt: p.UpdatedAt}}, nil
+	case "check_suite":
+		// Check runs arrive as check_run events; a suite carries no individual check.
+		return nil, nil
 	case "ping":
 		return nil, nil
 	default:
 		return nil, ErrUnsupported
 	}
-}
-
-func truncate(s string, n int) string {
-	if r := []rune(s); len(r) > n {
-		return string(r[:n])
-	}
-	return s
 }

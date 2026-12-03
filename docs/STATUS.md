@@ -696,3 +696,15 @@ Next, in order of what unblocks most: (1) operator checks why Actions does not r
 - Found by the full iOS run and fixed (`23d5249`, `46df8a9`): on the narrow outer display the bulk bar covered the last rows of the list so they could not be selected. Bulk actions now live in the system bottom toolbar, which lets the list scroll rows clear of it; the UI test waits for each selection.
 - `SCHOTY_UPGRADE_FROM=v0.1.0 make test-upgrade` → exit 2: the tag is the pre-rename Atlas build (reads `ATLAS_*`), and the rename after it edited applied migrations (role and setting names). Installs from `main` are unaffected. Recorded as an open issue for the operator in the release report.
 - Release report: `docs/evidence/v0.2/release-report.md`. ADR changes in v0.2: 0034–0038. Not pushed; no tag created.
+
+## v0.3
+
+Plan: `docs/15-v0.3.md` (tasks V3-1…V3-7, gates B01–B09).
+
+### V3-1 — Git provider layer, GitLab, private hosts (2026-12-03, Claude Code)
+
+- ADR 0039. Package `internal/git` (shared types, `Provider` interface, SSRF-guarded client, CA bundle loading); `internal/git/github` now implements the interface; new `internal/git/gitlab` (API v4, token auth, MRs, commits, job statuses, branch creation, `X-Gitlab-Token` webhooks deduplicated by `Idempotency-Key`/`X-Gitlab-Event-UUID`). Migration `00024_gitlab.sql` (`git_connections.provider`, App connections GitHub-only). `SCHOTY_GIT_CA_FILE` (validated, shown by `config check`). Refused private host and untrusted certificate are 422 `git_host_not_allowed` / `git_tls_untrusted`.
+- Web: Settings › Git chooses GitHub or GitLab; GitLab subgroup paths accepted; webhook instructions per provider.
+- `go test ./internal/git/... ./internal/config` → ok (GitLab client against a TLS fake: credential, project path validation, MR draft state and keys, ETag 304, latest status per job name with manual jobs left out, branch create and exists, 429 `Retry-After`; webhook token, dedup key, MR/job/push normalization, GitLab time format; private host refused without allowlist, private CA refused without bundle, accepted with both).
+- `TestGitLabIntegration`, `TestGitHubIntegration`, `TestGitWebhookRateLimit` (real PostgreSQL) → PASS: GitLab App connection 422, bad token 422, connection over TLS from a private CA on an allowlisted loopback host, `group/app` resolved to id 42, MR hook links ENG-1, wrong token 401, replayed event id ignored, merged state applied, job hook sets CI failure, unsupported hook 202, explicit MR link with CI, polling links a commit by key.
+- Blocked: no live GitLab instance or token was available, so B01 has no live evidence (`make test-gitlab-live` not implemented).

@@ -28,7 +28,7 @@ import (
 	"schoty/internal/backup"
 	"schoty/internal/config"
 	"schoty/internal/db"
-	"schoty/internal/git/github"
+	"schoty/internal/git"
 	"schoty/internal/httpserver"
 	"schoty/internal/identity"
 	"schoty/internal/mail"
@@ -156,7 +156,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	}
 	var gitConfig *tenancy.GitConfig
 	if len(cfg.MasterKey) == 32 {
-		gitConfig = &tenancy.GitConfig{MasterKey: cfg.MasterKey, HTTP: github.HTTPClient(cfg.GitPrivateHosts)}
+		gitConfig = &tenancy.GitConfig{MasterKey: cfg.MasterKey, HTTP: git.HTTPClient(cfg.GitPrivateHosts, cfg.GitRoots)}
 	}
 	var mailer tenancy.Mailer
 	if cfg.SMTP.Enabled() {

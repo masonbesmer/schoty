@@ -14,7 +14,7 @@ const sections = [
   { id: "members", label: "Members", admin: true },
   { id: "fields", label: "Types and fields", admin: true },
   { id: "workflows", label: "Workflows", admin: true },
-  { id: "github", label: "GitHub", admin: true },
+  { id: "github", label: "Git", admin: true },
   { id: "data", label: "Data", admin: true },
   { id: "backups", label: "Backups and import", admin: false, instance: true },
 ] as const;

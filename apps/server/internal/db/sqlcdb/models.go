@@ -163,6 +163,7 @@ type GitConnection struct {
 	CreatedBy           uuid.UUID
 	CreatedAt           time.Time
 	Version             int64
+	Provider            string
 }
 
 type GitDelivery struct {

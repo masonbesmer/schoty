@@ -13,7 +13,9 @@ import (
 	"schoty/internal/api"
 	"schoty/internal/db"
 	"schoty/internal/db/sqlcdb"
+	"schoty/internal/git"
 	"schoty/internal/git/github"
+	"schoty/internal/git/gitlab"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -21,12 +23,15 @@ import (
 	"github.com/riverqueue/river/rivertype"
 )
 
-// applyLink records a normalized GitHub object against issues and returns the issues
+// applyLink records a normalized Git host object against issues and returns the issues
 // whose links changed. Existing links to the same object are refreshed; issue keys
 // link only issues in projects mapped to this repository.
-func applyLink(ctx context.Context, q *tenantTx, conn gitConnection, repository uuid.UUID, l github.Link) ([]uuid.UUID, error) {
+func applyLink(ctx context.Context, q *tenantTx, conn gitConnection, repository uuid.UUID, l git.Link) ([]uuid.UUID, error) {
 	org := conn.OrgID
-	if l.Kind == "status" || l.Kind == "check_suite" {
+	if l.Kind == "check" && l.CIStatus == "" {
+		l.CIStatus = git.CombineChecks(l.Checks)
+	}
+	if l.Kind == "status" || l.Kind == "check" {
 		if l.CIStatus == "" {
 			return nil, nil
 		}
@@ -113,22 +118,22 @@ func (s *Service) HandleGitWebhook(ctx context.Context, org, connection uuid.UUI
 		if err != nil {
 			return err
 		}
-		d, err := github.ParseRequest(secret, h, body)
+		deliveryID, normalize, err := parseDelivery(c.Provider, secret, h, body)
 		switch {
-		case errors.Is(err, github.ErrSignature):
-			return ErrWebhookSignature
+		case errors.Is(err, ErrWebhookSignature):
+			return err
 		case err != nil:
 			return ErrWebhookMalformed
 		case c.Paused:
 			return nil
 		}
 		tag, err := tx.Exec(ctx, `INSERT INTO git_deliveries (org_id, connection_id, delivery_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
-			org, connection, d.DeliveryID)
+			org, connection, deliveryID)
 		if err != nil || tag.RowsAffected() == 0 {
 			return err // replay: already processed
 		}
-		links, err := github.Normalize(d)
-		if errors.Is(err, github.ErrUnsupported) {
+		links, err := normalize()
+		if errors.Is(err, github.ErrUnsupported) || errors.Is(err, gitlab.ErrUnsupported) {
 			return nil
 		} else if err != nil {
 			return ErrWebhookMalformed
@@ -150,6 +155,23 @@ func (s *Service) HandleGitWebhook(ctx context.Context, org, connection uuid.UUI
 		}
 		return linksChanged(ctx, q, org, changed...)
 	})
+}
+
+// parseDelivery verifies a delivery with the provider's scheme (GitHub HMAC signature,
+// GitLab secret token) and returns its dedup id and a normalizer.
+func parseDelivery(provider string, secret []byte, h http.Header, body []byte) (string, func() ([]git.Link, error), error) {
+	if provider == "gitlab" {
+		d, err := gitlab.ParseRequest(secret, h, body)
+		if errors.Is(err, gitlab.ErrSignature) {
+			return "", nil, ErrWebhookSignature
+		}
+		return d.DeliveryID, func() ([]git.Link, error) { return gitlab.Normalize(d) }, err
+	}
+	d, err := github.ParseRequest(secret, h, body)
+	if errors.Is(err, github.ErrSignature) {
+		return "", nil, ErrWebhookSignature
+	}
+	return d.DeliveryID, func() ([]git.Link, error) { return github.Normalize(d) }, err
 }
 
 func appendNew(list []uuid.UUID, ids ...uuid.UUID) []uuid.UUID {
@@ -260,7 +282,7 @@ func (s *Service) pollRepository(ctx context.Context, org, id uuid.UUID) error {
 			}
 		}
 		for sha, status := range ci {
-			issues, err := applyLink(ctx, q, t.conn, id, github.Link{Kind: "status", HeadSHA: sha, CIStatus: status})
+			issues, err := applyLink(ctx, q, t.conn, id, git.Link{Kind: "status", HeadSHA: sha, CIStatus: status})
 			if err != nil {
 				return err
 			}
@@ -286,19 +308,21 @@ func pollErrorText(err error) string {
 	var rl GitRateLimited
 	switch {
 	case errors.As(err, &rl):
-		return "GitHub rate limit reached; polling resumes after it resets."
+		return "The Git host's rate limit was reached; polling resumes after it resets."
 	case errors.Is(err, ErrGitCredential):
-		return "GitHub rejected the credential."
+		return "The Git host rejected the credential."
 	case errors.Is(err, ErrGitRemote):
 		return "The repository was not found or is no longer readable with this connection."
-	case errors.Is(err, github.ErrNonPublic):
-		return "The GitHub host resolves to a non-public address that this server does not allow."
+	case errors.Is(err, ErrGitTLS):
+		return "The Git host's certificate is not trusted by this server (see SCHOTY_GIT_CA_FILE)."
+	case errors.Is(err, ErrGitHostRefused), errors.Is(err, git.ErrNonPublic):
+		return "The Git host resolves to a non-public address that this server does not allow."
 	}
-	return "GitHub could not be reached or returned an error."
+	return "The Git host could not be reached or returned an error."
 }
 
-// fetchRepository makes the GitHub calls for one poll outside any transaction.
-func (s *Service) fetchRepository(ctx context.Context, t *pollTarget) (pulls, commits []github.Link, ci map[string]string, etags [2]*string, err error) {
+// fetchRepository makes the host calls for one poll outside any transaction.
+func (s *Service) fetchRepository(ctx context.Context, t *pollTarget) (pulls, commits []git.Link, ci map[string]string, etags [2]*string, err error) {
 	gc, err := s.git.client(t.conn)
 	if err != nil {
 		return nil, nil, nil, etags, err
@@ -323,10 +347,11 @@ func (s *Service) fetchRepository(ctx context.Context, t *pollTarget) (pulls, co
 	}
 	ci = map[string]string{}
 	for _, sha := range t.shas {
-		status, err := gc.CIStatus(ctx, t.providerID, sha)
+		checks, err := gc.Checks(ctx, t.providerID, sha)
 		if err != nil {
 			return nil, nil, nil, etags, gitRemoteError(err)
 		}
+		status := git.CombineChecks(checks)
 		if status != "" {
 			ci[sha] = status
 		}
@@ -334,7 +359,7 @@ func (s *Service) fetchRepository(ctx context.Context, t *pollTarget) (pulls, co
 	return pulls, commits, ci, [2]*string{&pe, &ce}, nil
 }
 
-// RefreshIssueGitLinks re-reads a readable issue's links from GitHub now.
+// RefreshIssueGitLinks re-reads a readable issue's links from the host now.
 func (s *Service) RefreshIssueGitLinks(ctx context.Context, actor, org, issue uuid.UUID) ([]api.GitLink, error) {
 	if s.git == nil {
 		return nil, ErrGitUnavailable
@@ -381,7 +406,7 @@ func (s *Service) RefreshIssueGitLinks(ctx context.Context, actor, org, issue uu
 	}
 	type fetched struct {
 		repo uuid.UUID
-		link github.Link
+		link git.Link
 	}
 	var fresh []fetched
 	for _, t := range targets {
@@ -392,7 +417,7 @@ func (s *Service) RefreshIssueGitLinks(ctx context.Context, actor, org, issue uu
 		if err != nil {
 			return nil, err
 		}
-		var l github.Link
+		var l git.Link
 		if t.kind == "pull_request" {
 			n, _ := strconv.ParseInt(t.remoteID, 10, 64)
 			l, err = gc.PullRequest(ctx, t.providerID, n)
@@ -410,12 +435,13 @@ func (s *Service) RefreshIssueGitLinks(ctx context.Context, actor, org, issue uu
 		if !t.conn.remoteURL(l.URL) {
 			continue
 		}
-		if l.CIStatus, err = gc.CIStatus(ctx, t.providerID, l.HeadSHA); err != nil {
+		if l.Checks, err = gc.Checks(ctx, t.providerID, l.HeadSHA); err != nil {
 			if err = gitRemoteError(err); errors.As(err, &rl) {
 				break
 			}
 			return nil, err
 		}
+		l.CIStatus = git.CombineChecks(l.Checks)
 		fresh = append(fresh, fetched{t.repo, l})
 	}
 	var out []api.GitLink
@@ -437,7 +463,7 @@ func (s *Service) RefreshIssueGitLinks(ctx context.Context, actor, org, issue uu
 	return out, err
 }
 
-// DeleteIssueGitLink removes a link in Schoty; GitHub is not changed.
+// DeleteIssueGitLink removes a link in Schoty; the host is not changed.
 func (s *Service) DeleteIssueGitLink(ctx context.Context, actor, org, issue, link uuid.UUID, meta AuditMeta) error {
 	return s.inCollaboration(ctx, actor, org, issue, true, func(m issueMutation, _ sqlcdb.Issue, project Project) error {
 		if !project.Policy.CanMutateIssues() {

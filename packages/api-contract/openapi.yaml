@@ -3401,21 +3401,25 @@ components:
         attachmentMaxFileBytes: { type: integer, format: int64 }
     GitConnection:
       type: object
-      required: [id, name, kind, baseUrl, pollIntervalSeconds, paused, webhookPath, createdAt, version]
+      required: [id, name, provider, kind, baseUrl, pollIntervalSeconds, paused, webhookPath, createdAt, version]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
+        provider: { $ref: "#/components/schemas/GitProvider" }
         kind: { type: string, enum: [pat, app] }
-        baseUrl: { type: string, description: "GitHub REST API URL: https://api.github.com or https://host/api/v3." }
+        baseUrl: { type: string, description: "REST API URL: https://api.github.com, https://host/api/v3 (GitHub Enterprise Server), https://gitlab.com/api/v4, or https://host/api/v4 (GitLab self-managed)." }
         appId: { type: integer, format: int64 }
         installationId: { type: integer, format: int64 }
         pollIntervalSeconds: { type: integer, format: int32 }
         paused: { type: boolean, description: Polling and webhook processing are suspended (also set by restore). }
         lastOkAt: { type: string, format: date-time }
         lastError: { type: string }
-        webhookPath: { type: string, description: Path on this server for the GitHub webhook (content type application/json). }
+        webhookPath: { type: string, description: "Path on this server for webhooks (GitHub: content type application/json; GitLab: the secret is the webhook's secret token)." }
         createdAt: { type: string, format: date-time }
         version: { type: integer, format: int64 }
+    GitProvider:
+      type: string
+      enum: [github, gitlab]
     GitConnectionList:
       type: object
       required: [items]
@@ -3426,9 +3430,10 @@ components:
       required: [name, kind]
       properties:
         name: { type: string, minLength: 1, maxLength: 100 }
-        kind: { type: string, enum: [pat, app] }
-        baseUrl: { type: string, description: Defaults to https://api.github.com. }
-        token: { type: string, minLength: 1, maxLength: 512, description: Fine-grained personal access token (kind pat). }
+        provider: { $ref: "#/components/schemas/GitProvider" }
+        kind: { type: string, enum: [pat, app], description: GitLab connections are always pat (a personal, group, or project access token). }
+        baseUrl: { type: string, description: Defaults to the provider's public API (https://api.github.com or https://gitlab.com/api/v4). }
+        token: { type: string, minLength: 1, maxLength: 512, description: "GitHub fine-grained personal access token, or GitLab access token with read_api (api for branch creation) (kind pat)." }
         appId: { type: integer, format: int64 }
         installationId: { type: integer, format: int64 }
         privateKey: { type: string, maxLength: 16384, description: GitHub App private key PEM (kind app). }
@@ -3438,7 +3443,7 @@ components:
       required: [connection, webhookSecret]
       properties:
         connection: { $ref: "#/components/schemas/GitConnection" }
-        webhookSecret: { type: string, description: Shown once. Configure it as the webhook secret on GitHub. }
+        webhookSecret: { type: string, description: Shown once. Configure it as the webhook secret (GitHub) or secret token (GitLab). }
     GitConnectionUpdate:
       type: object
       properties:
@@ -3469,7 +3474,7 @@ components:
       required: [connectionId, fullName]
       properties:
         connectionId: { type: string, format: uuid }
-        fullName: { type: string, pattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$', maxLength: 200 }
+        fullName: { type: string, pattern: '^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+){1,20}$', maxLength: 200, description: "owner/name on GitHub; group/[subgroup/…]project on GitLab." }
     ProjectRepository:
       type: object
       required: [id, fullName, htmlUrl]
@@ -3499,7 +3504,7 @@ components:
         ciStatus: { type: string, enum: [success, failure, pending] }
         source: { type: string, enum: [explicit, key] }
         remoteUpdatedAt: { type: string, format: date-time }
-        refreshedAt: { type: string, format: date-time, description: When Schoty last read this from GitHub. }
+        refreshedAt: { type: string, format: date-time, description: When Schoty last read this from the Git host. }
     GitLinkList:
       type: object
       required: [items]
