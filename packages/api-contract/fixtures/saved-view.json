@@ -10,7 +10,10 @@
     "filter": {
       "kind": "and",
       "children": [
-        { "kind": "status", "value": "backlog" },
+        {
+          "kind": "status",
+          "value": "backlog"
+        },
         {
           "kind": "custom-field",
           "id": "00000000-0000-7000-8000-000000000004",
@@ -19,6 +22,18 @@
         }
       ]
     },
-    "sort": { "field": "due-date", "direction": "asc" }
+    "sort": {
+      "field": "due-date",
+      "direction": "asc"
+    }
+  },
+  "display": {
+    "layout": "list",
+    "grouping": "assignee",
+    "columns": [
+      "key",
+      "title",
+      "assignees"
+    ]
   }
 }

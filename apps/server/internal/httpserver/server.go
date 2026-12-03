@@ -50,6 +50,8 @@ type Deps struct {
 	EventHeartbeat time.Duration
 	// Mail, when set, queues notification email for people who want it.
 	Mail tenancy.Mailer
+	// ImportMaxBytes bounds an uploaded organization archive; 0 means DefaultImportMaxBytes.
+	ImportMaxBytes int64
 }
 
 // New returns the root handler.

@@ -2,7 +2,7 @@ import { isOrgAdmin, useScope } from "../issues.ts";
 import { href, navigate, useRoute } from "../route.ts";
 import { Members, Teams } from "./Access.tsx";
 import { Backups } from "./Backups.tsx";
-import { Export, Storage } from "./Export.tsx";
+import { Export, Import, Storage } from "./Export.tsx";
 import { GitHub } from "./GitHub.tsx";
 import { TypesAndFields } from "./Config.tsx";
 import { Projects } from "./Projects.tsx";
@@ -16,7 +16,7 @@ const sections = [
   { id: "workflows", label: "Workflows", admin: true },
   { id: "github", label: "GitHub", admin: true },
   { id: "data", label: "Data", admin: true },
-  { id: "backups", label: "Backups", admin: false, instance: true },
+  { id: "backups", label: "Backups and import", admin: false, instance: true },
 ] as const;
 
 export function Settings({ section }: { section: string }) {
@@ -31,7 +31,7 @@ export function Settings({ section }: { section: string }) {
     case "workflows": content = <Workflows />; break;
     case "github": content = isOrgAdmin(role) ? <GitHub /> : <p className="notice">Only organization owners and admins manage GitHub.</p>; break;
     case "data": content = isOrgAdmin(role) ? <><Storage /><Export /></> : <p className="notice">Only organization owners and admins manage data.</p>; break;
-    case "backups": content = instanceAdmin ? <Backups /> : <p className="notice">Only instance administrators manage backups.</p>; break;
+    case "backups": content = instanceAdmin ? <><Backups /><Import /></> : <p className="notice">Only instance administrators manage backups.</p>; break;
     default: content = <Projects />;
   }
   return <section aria-labelledby="settings-title" className="settings">

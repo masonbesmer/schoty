@@ -1,5 +1,5 @@
 import type { components } from "@schoty/sdk";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import { Dialog } from "./Dialog.tsx";
 import { APIError, api, data, message, problemCode, requestKey, versionTag } from "./api.ts";
@@ -181,6 +181,7 @@ export function Board({ view }: { view: SavedView }) {
     queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/views/{view}/columns", { params: { path: { org, view: view.id } }, signal })),
   });
   const [order, setOrder] = useState<Order>({});
+  const client = useQueryClient();
   const [pending, setPending] = useState<Pending>();
   const [announcement, setAnnouncement] = useState("");
   const [editing, setEditing] = useState<"columns" | "view">();
@@ -210,6 +211,14 @@ export function Board({ view }: { view: SavedView }) {
         setPending(undefined);
         acknowledged.current = false;
         setAnnouncement(`Moved ${next.issue.key} to ${target}.`);
+        // Columns refetch independently; drop the card from its old column now so it
+        // never shows twice (and keyboard moves never act on the stale copy).
+        if (from && from !== next.column) {
+          client.setQueryData<InfiniteData<CardPage>>(key("board", view.id, "cards", from), (old) => old && {
+            ...old, pages: old.pages.map((page) => ({ ...page, items: page.items.filter((item) => item.id !== next.issue.id) })),
+          });
+          setOrder((current) => ({ ...current, [from]: (current[from] ?? []).filter((item) => item.id !== next.issue.id) }));
+        }
       } catch (error) {
         const code = problemCode(error);
         if (code === "transition_choice_required" && error instanceof APIError) {

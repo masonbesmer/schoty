@@ -1,0 +1,428 @@
+package tenancy
+
+import (
+	"archive/zip"
+	"bufio"
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+
+	"schoty/internal/db"
+	"schoty/internal/db/sqlcdb"
+	"schoty/internal/emailaddr"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+// ErrImportArchive means the archive is malformed, hostile, incomplete or from another
+// schema version; nothing was imported. The wrapped text is safe to show.
+var ErrImportArchive = errors.New("import: invalid archive")
+
+func archiveError(format string, args ...any) error {
+	return fmt.Errorf("%w: "+format, append([]any{ErrImportArchive}, args...)...)
+}
+
+// importSkipped are exported tables the importer leaves out (ADR 0038).
+var importSkipped = map[string]bool{"issue_types": true, "git_repositories": true, "project_repositories": true, "git_links": true}
+
+// importSeeded are rows triggers create for a new organization or project; the archive's
+// rows replace the defaults (only the columns the app role may update).
+var importSeeded = map[string]string{"org_issue_types": "org_id, key", "project_type_configs": "org_id, project_id, type_key"}
+
+const maxExportLine = 16 << 20
+
+var uuidText = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+
+type ImportResult struct {
+	Organization    Organization
+	Rows            map[string]int
+	MatchedMembers  int
+	CreatedAccounts []ImportedAccount
+}
+
+type ImportedAccount struct{ Email, DisplayName string }
+
+type exportLine struct {
+	Kind          string          `json:"kind"`
+	Format        string          `json:"format"`
+	Version       int             `json:"version"`
+	SchemaVersion int64           `json:"schemaVersion"`
+	Table         string          `json:"table"`
+	Row           json.RawMessage `json:"row"`
+	Rows          map[string]int  `json:"rows"`
+}
+
+type archive struct {
+	export      *zip.File
+	attachments map[uuid.UUID]*zip.File
+}
+
+// openArchive accepts exactly export.ndjson and attachments/<uuid> entries.
+func openArchive(r *zip.Reader) (archive, error) {
+	a := archive{attachments: map[uuid.UUID]*zip.File{}}
+	for _, f := range r.File {
+		switch {
+		case f.Name == "export.ndjson" && a.export == nil && f.Mode().IsRegular():
+			a.export = f
+		case strings.HasPrefix(f.Name, "attachments/") && f.Mode().IsRegular():
+			id, err := uuid.Parse(strings.TrimPrefix(f.Name, "attachments/"))
+			if err != nil || id.String() != strings.TrimPrefix(f.Name, "attachments/") || a.attachments[id] != nil {
+				return a, archiveError("unexpected entry %q", f.Name)
+			}
+			a.attachments[id] = f
+		default:
+			return a, archiveError("unexpected entry %q", f.Name)
+		}
+	}
+	if a.export == nil {
+		return a, archiveError("export.ndjson is missing")
+	}
+	return a, nil
+}
+
+// lines reads the export, calling fn for each line after validating the header and,
+// at the end, that a footer with matching counts was present.
+func (a archive) lines(fn func(exportLine) error) error {
+	rc, err := a.export.Open()
+	if err != nil {
+		return archiveError("cannot read export.ndjson")
+	}
+	defer rc.Close()
+	scan := bufio.NewScanner(rc)
+	scan.Buffer(make([]byte, 64<<10), maxExportLine)
+	counts := map[string]int{}
+	n, footer := 0, false
+	for scan.Scan() {
+		var line exportLine
+		if err := json.Unmarshal(scan.Bytes(), &line); err != nil || footer {
+			return archiveError("line %d is not a valid export record", n+1)
+		}
+		switch {
+		case n == 0:
+			if line.Kind != "header" || line.Format != ExportFormat || line.Version != ExportVersion {
+				return archiveError("not a %s version %d archive", ExportFormat, ExportVersion)
+			}
+			if line.SchemaVersion != db.LatestVersion() {
+				return archiveError("exported from schema version %d; this server is at %d", line.SchemaVersion, db.LatestVersion())
+			}
+		case line.Kind == "row":
+			counts[line.Table]++
+			if err := fn(line); err != nil {
+				return err
+			}
+		case line.Kind == "footer":
+			footer = true
+			for table, c := range line.Rows {
+				if counts[table] != c {
+					return archiveError("row count for %s does not match the footer", table)
+				}
+			}
+			if len(line.Rows) != len(counts) {
+				return archiveError("row counts do not match the footer")
+			}
+		default:
+			return archiveError("line %d has an unknown kind", n+1)
+		}
+		n++
+	}
+	if err := scan.Err(); err != nil {
+		return archiveError("export.ndjson is unreadable or has an oversized line")
+	}
+	if !footer {
+		return archiveError("the export is incomplete (no footer)")
+	}
+	return nil
+}
+
+func importable(table string) bool {
+	if table == "members" || table == "people" {
+		return true
+	}
+	for _, t := range exportTables {
+		if t.name == table {
+			return true
+		}
+	}
+	return false
+}
+
+func randomHandle() []byte {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	return b
+}
+
+// ImportOrganization creates a new organization from an archive (ADR 0038). The actor
+// must be an instance administrator and becomes an owner. Every ID is replaced.
+func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta AuditMeta, r *zip.Reader, slug, name string) (ImportResult, error) {
+	result := ImportResult{Rows: map[string]int{}}
+	if !slugPattern.MatchString(slug) {
+		return result, ErrInvalidSlug
+	}
+	name, err := normalizeName(name)
+	if err != nil {
+		return result, err
+	}
+	a, err := openArchive(r)
+	if err != nil {
+		return result, err
+	}
+	// Pass 1: every exported row ID gets a new one; collect people and attachments.
+	ids := map[string]string{}
+	type person struct {
+		ID          uuid.UUID `json:"id"`
+		Email       string    `json:"email"`
+		DisplayName string    `json:"displayName"`
+	}
+	var people []person
+	var oldOrg uuid.UUID
+	type attachmentRow struct {
+		ID       uuid.UUID `json:"id"`
+		ByteSize int64     `json:"byte_size"`
+		Sha256   string    `json:"sha256"`
+	}
+	var files []attachmentRow
+	err = a.lines(func(line exportLine) error {
+		if !importable(line.Table) {
+			return archiveError("unknown table %q", line.Table)
+		}
+		var row struct {
+			ID *uuid.UUID `json:"id"`
+		}
+		if err := json.Unmarshal(line.Row, &row); err != nil {
+			return archiveError("a %s row is malformed", line.Table)
+		}
+		switch line.Table {
+		case "members", "people":
+			var p person
+			if err := json.Unmarshal(line.Row, &p); err != nil || p.ID == uuid.Nil {
+				return archiveError("a %s row is malformed", line.Table)
+			}
+			people = append(people, p)
+			return nil
+		case "organizations":
+			if row.ID == nil || oldOrg != uuid.Nil {
+				return archiveError("the archive must contain one organization")
+			}
+			oldOrg = *row.ID
+		case "issue_attachments":
+			var f attachmentRow
+			if err := json.Unmarshal(line.Row, &f); err != nil || f.ID == uuid.Nil || f.ByteSize < 1 {
+				return archiveError("an attachment row is malformed")
+			}
+			if a.attachments[f.ID] == nil {
+				return archiveError("attachment %s is missing from the archive", f.ID)
+			}
+			files = append(files, f)
+		}
+		if row.ID != nil && !importSkipped[line.Table] {
+			if _, dup := ids[row.ID.String()]; dup {
+				return archiveError("row id %s appears twice", row.ID)
+			}
+			ids[row.ID.String()] = uuid.Must(uuid.NewV7()).String()
+		}
+		return nil
+	})
+	if err != nil {
+		return result, err
+	}
+	if oldOrg == uuid.Nil {
+		return result, archiveError("the archive contains no organization")
+	}
+	if len(a.attachments) != len(files) {
+		return result, archiveError("the archive contains files the export does not list")
+	}
+	org := uuid.MustParse(ids[oldOrg.String()])
+	rewrite := func(raw []byte) []byte {
+		return uuidText.ReplaceAllFunc(raw, func(m []byte) []byte {
+			if v, ok := ids[string(m)]; ok {
+				return []byte(v)
+			}
+			return m
+		})
+	}
+	var staged []uuid.UUID
+	defer func() {
+		if err != nil && s.attachments != nil {
+			for _, id := range staged {
+				_ = s.attachments.Remove(org, id)
+			}
+		}
+	}()
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.tenantTx(tx)
+		if _, err := q.LockInstanceAdministrator(ctx, actor); errors.Is(err, pgx.ErrNoRows) {
+			return ErrForbidden
+		} else if err != nil {
+			return err
+		}
+		// People: existing accounts by email; everyone else becomes a disabled account.
+		for _, p := range people {
+			if _, done := ids[p.ID.String()]; done {
+				continue
+			}
+			display := strings.TrimSpace(p.DisplayName)
+			if display == "" || len(display) > 200 {
+				display = "Former member"
+			}
+			email := p.Email
+			if email == "" {
+				email = "former-" + p.ID.String() + "@import.invalid"
+			}
+			_, normalized, err := emailaddr.Normalize(email)
+			if err != nil {
+				return archiveError("a member has an invalid email address")
+			}
+			var existing uuid.UUID
+			err = tx.QueryRow(ctx, `SELECT id FROM users WHERE email_normalized = $1`, normalized).Scan(&existing)
+			switch {
+			case err == nil:
+				ids[p.ID.String()] = existing.String()
+				result.MatchedMembers++
+			case errors.Is(err, pgx.ErrNoRows):
+				u, err := q.InsertUser(ctx, sqlcdb.InsertUserParams{Email: email, EmailNormalized: normalized, DisplayName: display, WebauthnHandle: randomHandle()})
+				if err != nil {
+					return err
+				}
+				if _, err := tx.Exec(ctx, `UPDATE users SET status = 'disabled' WHERE id = $1`, u.ID); err != nil {
+					return err
+				}
+				ids[p.ID.String()] = u.ID.String()
+				if p.Email != "" {
+					result.CreatedAccounts = append(result.CreatedAccounts, ImportedAccount{Email: email, DisplayName: display})
+				}
+			default:
+				return err
+			}
+		}
+		if err := db.ScopeOrg(ctx, tx, org); err != nil {
+			return err
+		}
+		columns := map[string][]string{}
+		err := a.lines(func(line exportLine) error {
+			if line.Table == "members" || line.Table == "people" || importSkipped[line.Table] {
+				return nil
+			}
+			row := map[string]json.RawMessage{}
+			if err := json.Unmarshal(rewrite(line.Row), &row); err != nil {
+				return archiveError("a %s row is malformed", line.Table)
+			}
+			switch line.Table {
+			case "organizations":
+				row["slug"], _ = json.Marshal(slug)
+				row["name"], _ = json.Marshal(name)
+			case "recurrence_rules":
+				row["state"], row["pause_reason"], row["next_date"], row["next_at"] = []byte(`"paused"`), []byte(`"manual"`), []byte("null"), []byte("null")
+			}
+			cols, ok := columns[line.Table]
+			if !ok {
+				// Only columns the app role may write: the rest (row versions, timestamps on
+				// some tables) take their defaults, as they would for a new row.
+				rows, err := tx.Query(ctx, `SELECT column_name FROM information_schema.columns WHERE table_schema = 'public'
+					AND table_name = $1 AND is_generated = 'NEVER'
+					AND has_column_privilege(current_user, format('public.%I', table_name), column_name, 'INSERT')
+					ORDER BY ordinal_position`, line.Table)
+				if err != nil {
+					return err
+				}
+				if cols, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+					return err
+				}
+				columns[line.Table] = cols
+			}
+			var use []string
+			for _, c := range cols {
+				if _, ok := row[c]; ok {
+					use = append(use, pgx.Identifier{c}.Sanitize())
+				}
+			}
+			raw, err := json.Marshal(row)
+			if err != nil {
+				return err
+			}
+			table := pgx.Identifier{line.Table}.Sanitize()
+			list := strings.Join(use, ", ")
+			conflict := ""
+			if key, seeded := importSeeded[line.Table]; seeded {
+				var sets []string
+				for _, c := range use {
+					var can bool
+					if err := tx.QueryRow(ctx, `SELECT has_column_privilege(current_user, format('public.%I', $1::text), $2::text, 'UPDATE')`,
+						line.Table, strings.Trim(c, `"`)).Scan(&can); err != nil {
+						return err
+					}
+					if can {
+						sets = append(sets, c+" = EXCLUDED."+c)
+					}
+				}
+				conflict = " ON CONFLICT (" + key + ") DO NOTHING"
+				if len(sets) > 0 {
+					conflict = " ON CONFLICT (" + key + ") DO UPDATE SET " + strings.Join(sets, ", ")
+				}
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO `+table+` (`+list+`) SELECT `+list+` FROM jsonb_populate_record(NULL::`+table+`, $1::jsonb)`+conflict, raw); err != nil {
+				var pgErr *pgconn.PgError
+				if line.Table == "organizations" && errors.As(err, &pgErr) && pgErr.ConstraintName == "organizations_slug_key" {
+					return ErrSlugTaken
+				}
+				return archiveError("a %s row does not fit this organization: %s", line.Table, constraintName(err))
+			}
+			result.Rows[line.Table]++
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO org_memberships (org_id, user_id, role) VALUES ($1, $2, 'owner')
+			ON CONFLICT (org_id, user_id) DO UPDATE SET role = 'owner'`, org, actor); err != nil {
+			return err
+		}
+		if len(files) > 0 {
+			if s.attachments == nil {
+				return ErrStorageUnavailable
+			}
+			var total int64
+			for _, f := range files {
+				total += f.ByteSize
+				if f.ByteSize > s.attachments.MaxBytes || total > s.attachments.QuotaBytes {
+					return ErrAttachmentQuota
+				}
+				id := uuid.MustParse(ids[f.ID.String()])
+				rc, err := a.attachments[f.ID].Open()
+				if err != nil {
+					return archiveError("attachment %s is unreadable", f.ID)
+				}
+				file, err := s.attachments.Stage(org, id, f.ByteSize, f.Sha256, rc)
+				rc.Close()
+				if err != nil {
+					return archiveError("attachment %s does not match its size and checksum", f.ID)
+				}
+				if err := file.Commit(); err != nil {
+					return err
+				}
+				staged = append(staged, id)
+			}
+		}
+		current, err := getOrganization(ctx, q, actor, org)
+		if err != nil {
+			return err
+		}
+		result.Organization = current
+		return record(ctx, q, actor, meta, org, "organization.imported", "organization", org, current.Version)
+	})
+	return result, err
+}
+
+func constraintName(err error) string {
+	var pg interface{ SQLState() string }
+	if errors.As(err, &pg) {
+		return "constraint check failed (" + pg.SQLState() + ")"
+	}
+	return "insert failed"
+}

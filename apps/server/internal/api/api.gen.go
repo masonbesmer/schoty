@@ -1197,6 +1197,24 @@ func (e OidcStartParamsMode) Valid() bool {
 	}
 }
 
+// Defines values for ExportOrganizationParamsFormat.
+const (
+	Archive ExportOrganizationParamsFormat = "archive"
+	Ndjson  ExportOrganizationParamsFormat = "ndjson"
+)
+
+// Valid indicates whether the value is a known member of the ExportOrganizationParamsFormat enum.
+func (e ExportOrganizationParamsFormat) Valid() bool {
+	switch e {
+	case Archive:
+		return true
+	case Ndjson:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListIssuesParamsFieldOperator.
 const (
 	ListIssuesParamsFieldOperatorContains ListIssuesParamsFieldOperator = "contains"
@@ -2195,6 +2213,20 @@ type OrganizationCreate struct {
 	Slug string `json:"slug"`
 }
 
+// OrganizationImport defines model for OrganizationImport.
+type OrganizationImport struct {
+	// CreatedAccounts Disabled accounts created for members without one; invite or reset them to give access.
+	CreatedAccounts []struct {
+		DisplayName string `json:"displayName"`
+		Email       string `json:"email"`
+	} `json:"createdAccounts"`
+
+	// MatchedMembers Members matched to existing accounts by email.
+	MatchedMembers int            `json:"matchedMembers"`
+	Organization   Organization   `json:"organization"`
+	Rows           map[string]int `json:"rows"`
+}
+
 // OrganizationPage defines model for OrganizationPage.
 type OrganizationPage struct {
 	Items      []Organization `json:"items"`
@@ -3028,11 +3060,25 @@ type ListOrganizationsParams struct {
 	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ImportOrganizationParams defines parameters for ImportOrganization.
+type ImportOrganizationParams struct {
+	Slug string `form:"slug" json:"slug"`
+	Name string `form:"name" json:"name"`
+}
+
 // UpdateOrganizationParams defines parameters for UpdateOrganization.
 type UpdateOrganizationParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
+
+// ExportOrganizationParams defines parameters for ExportOrganization.
+type ExportOrganizationParams struct {
+	Format *ExportOrganizationParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportOrganizationParamsFormat defines parameters for ExportOrganization.
+type ExportOrganizationParamsFormat string
 
 // ListFieldDefinitionsParams defines parameters for ListFieldDefinitions.
 type ListFieldDefinitionsParams struct {
@@ -3892,6 +3938,9 @@ type ServerInterface interface {
 	// (POST /orgs)
 	CreateOrganization(w http.ResponseWriter, r *http.Request)
 
+	// (POST /orgs/import)
+	ImportOrganization(w http.ResponseWriter, r *http.Request, params ImportOrganizationParams)
+
 	// (GET /orgs/{org})
 	GetOrganization(w http.ResponseWriter, r *http.Request, org Org)
 
@@ -3899,7 +3948,7 @@ type ServerInterface interface {
 	UpdateOrganization(w http.ResponseWriter, r *http.Request, org Org, params UpdateOrganizationParams)
 
 	// (GET /orgs/{org}/export)
-	ExportOrganization(w http.ResponseWriter, r *http.Request, org Org)
+	ExportOrganization(w http.ResponseWriter, r *http.Request, org Org, params ExportOrganizationParams)
 
 	// (GET /orgs/{org}/fields)
 	ListFieldDefinitions(w http.ResponseWriter, r *http.Request, org Org, params ListFieldDefinitionsParams)
@@ -4032,6 +4081,9 @@ type ServerInterface interface {
 
 	// (DELETE /orgs/{org}/issues/{issue}/git-links/{link})
 	DeleteIssueGitLink(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, link GitLinkID)
+
+	// (GET /orgs/{org}/issues/{issue}/markdown)
+	ExportIssueMarkdown(w http.ResponseWriter, r *http.Request, org Org, issue IssueID)
 
 	// (POST /orgs/{org}/issues/{issue}/move)
 	MoveIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params MoveIssueParams)
@@ -4458,6 +4510,11 @@ func (_ Unimplemented) CreateOrganization(w http.ResponseWriter, r *http.Request
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (POST /orgs/import)
+func (_ Unimplemented) ImportOrganization(w http.ResponseWriter, r *http.Request, params ImportOrganizationParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /orgs/{org})
 func (_ Unimplemented) GetOrganization(w http.ResponseWriter, r *http.Request, org Org) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -4469,7 +4526,7 @@ func (_ Unimplemented) UpdateOrganization(w http.ResponseWriter, r *http.Request
 }
 
 // (GET /orgs/{org}/export)
-func (_ Unimplemented) ExportOrganization(w http.ResponseWriter, r *http.Request, org Org) {
+func (_ Unimplemented) ExportOrganization(w http.ResponseWriter, r *http.Request, org Org, params ExportOrganizationParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4690,6 +4747,11 @@ func (_ Unimplemented) RefreshIssueGitLinks(w http.ResponseWriter, r *http.Reque
 
 // (DELETE /orgs/{org}/issues/{issue}/git-links/{link})
 func (_ Unimplemented) DeleteIssueGitLink(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, link GitLinkID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/issues/{issue}/markdown)
+func (_ Unimplemented) ExportIssueMarkdown(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -5847,6 +5909,52 @@ func (siw *ServerInterfaceWrapper) CreateOrganization(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ImportOrganization operation middleware
+func (siw *ServerInterfaceWrapper) ImportOrganization(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ImportOrganizationParams
+
+	// ------------- Required query parameter "slug" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "slug", r.URL.Query(), &params.Slug, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "slug"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "name" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "name", r.URL.Query(), &params.Name, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "name"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ImportOrganization(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetOrganization operation middleware
 func (siw *ServerInterfaceWrapper) GetOrganization(w http.ResponseWriter, r *http.Request) {
 
@@ -5938,8 +6046,24 @@ func (siw *ServerInterfaceWrapper) ExportOrganization(w http.ResponseWriter, r *
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportOrganizationParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ExportOrganization(w, r, org)
+		siw.Handler.ExportOrganization(w, r, org, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8221,6 +8345,41 @@ func (siw *ServerInterfaceWrapper) DeleteIssueGitLink(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteIssueGitLink(w, r, org, issue, link)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportIssueMarkdown operation middleware
+func (siw *ServerInterfaceWrapper) ExportIssueMarkdown(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportIssueMarkdown(w, r, org, issue)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -12990,6 +13149,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/orgs/{org}/views/{view}/duplicate", wrapper.DuplicateSavedView)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/import", wrapper.ImportOrganization)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/issues/{issue}/markdown", wrapper.ExportIssueMarkdown)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/labels", wrapper.ListIssueLabels)
 	})
 	r.Group(func(r chi.Router) {
@@ -14637,6 +14802,46 @@ func (response CreateOrganizationdefaultApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type ImportOrganizationRequestObject struct {
+	Params ImportOrganizationParams
+	Body   io.Reader
+}
+
+type ImportOrganizationResponseObject interface {
+	VisitImportOrganizationResponse(w http.ResponseWriter) error
+}
+
+type ImportOrganization201JSONResponse OrganizationImport
+
+func (response ImportOrganization201JSONResponse) VisitImportOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportOrganizationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ImportOrganizationdefaultApplicationProblemPlusJSONResponse) VisitImportOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetOrganizationRequestObject struct {
 	Org Org `json:"org"`
 }
@@ -14750,7 +14955,8 @@ func (response UpdateOrganizationdefaultApplicationProblemPlusJSONResponse) Visi
 }
 
 type ExportOrganizationRequestObject struct {
-	Org Org `json:"org"`
+	Org    Org `json:"org"`
+	Params ExportOrganizationParams
 }
 
 type ExportOrganizationResponseObject interface {
@@ -14812,6 +15018,36 @@ func (response ExportOrganization200ApplicationxNdjsonResponse) VisitExportOrgan
 			return err
 		}
 	}
+}
+
+type ExportOrganization200ApplicationzipResponse struct {
+	Body          io.Reader
+	Headers       ExportOrganization200ResponseHeaders
+	ContentLength int64
+}
+
+func (response ExportOrganization200ApplicationzipResponse) VisitExportOrganizationResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/zip")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
 }
 
 type ExportOrganizationdefaultApplicationProblemPlusJSONResponse struct {
@@ -16938,6 +17174,66 @@ type DeleteIssueGitLinkdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response DeleteIssueGitLinkdefaultApplicationProblemPlusJSONResponse) VisitDeleteIssueGitLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportIssueMarkdownRequestObject struct {
+	Org   Org     `json:"org"`
+	Issue IssueID `json:"issue"`
+}
+
+type ExportIssueMarkdownResponseObject interface {
+	VisitExportIssueMarkdownResponse(w http.ResponseWriter) error
+}
+
+type ExportIssueMarkdown200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type ExportIssueMarkdown200TextmarkdownResponse struct {
+	Body          io.Reader
+	Headers       ExportIssueMarkdown200ResponseHeaders
+	ContentLength int64
+}
+
+func (response ExportIssueMarkdown200TextmarkdownResponse) VisitExportIssueMarkdownResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/markdown")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportIssueMarkdowndefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ExportIssueMarkdowndefaultApplicationProblemPlusJSONResponse) VisitExportIssueMarkdownResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -20945,6 +21241,9 @@ type StrictServerInterface interface {
 	// (POST /orgs)
 	CreateOrganization(ctx context.Context, request CreateOrganizationRequestObject) (CreateOrganizationResponseObject, error)
 
+	// (POST /orgs/import)
+	ImportOrganization(ctx context.Context, request ImportOrganizationRequestObject) (ImportOrganizationResponseObject, error)
+
 	// (GET /orgs/{org})
 	GetOrganization(ctx context.Context, request GetOrganizationRequestObject) (GetOrganizationResponseObject, error)
 
@@ -21085,6 +21384,9 @@ type StrictServerInterface interface {
 
 	// (DELETE /orgs/{org}/issues/{issue}/git-links/{link})
 	DeleteIssueGitLink(ctx context.Context, request DeleteIssueGitLinkRequestObject) (DeleteIssueGitLinkResponseObject, error)
+
+	// (GET /orgs/{org}/issues/{issue}/markdown)
+	ExportIssueMarkdown(ctx context.Context, request ExportIssueMarkdownRequestObject) (ExportIssueMarkdownResponseObject, error)
 
 	// (POST /orgs/{org}/issues/{issue}/move)
 	MoveIssue(ctx context.Context, request MoveIssueRequestObject) (MoveIssueResponseObject, error)
@@ -22386,6 +22688,34 @@ func (sh *strictHandler) CreateOrganization(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+// ImportOrganization operation middleware
+func (sh *strictHandler) ImportOrganization(w http.ResponseWriter, r *http.Request, params ImportOrganizationParams) {
+	var request ImportOrganizationRequestObject
+
+	request.Params = params
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ImportOrganization(ctx, request.(ImportOrganizationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ImportOrganization")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ImportOrganizationResponseObject); ok {
+		if err := validResponse.VisitImportOrganizationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetOrganization operation middleware
 func (sh *strictHandler) GetOrganization(w http.ResponseWriter, r *http.Request, org Org) {
 	var request GetOrganizationRequestObject
@@ -22447,10 +22777,11 @@ func (sh *strictHandler) UpdateOrganization(w http.ResponseWriter, r *http.Reque
 }
 
 // ExportOrganization operation middleware
-func (sh *strictHandler) ExportOrganization(w http.ResponseWriter, r *http.Request, org Org) {
+func (sh *strictHandler) ExportOrganization(w http.ResponseWriter, r *http.Request, org Org, params ExportOrganizationParams) {
 	var request ExportOrganizationRequestObject
 
 	request.Org = org
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.ExportOrganization(ctx, request.(ExportOrganizationRequestObject))
@@ -23798,6 +24129,33 @@ func (sh *strictHandler) DeleteIssueGitLink(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeleteIssueGitLinkResponseObject); ok {
 		if err := validResponse.VisitDeleteIssueGitLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportIssueMarkdown operation middleware
+func (sh *strictHandler) ExportIssueMarkdown(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	var request ExportIssueMarkdownRequestObject
+
+	request.Org = org
+	request.Issue = issue
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportIssueMarkdown(ctx, request.(ExportIssueMarkdownRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportIssueMarkdown")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportIssueMarkdownResponseObject); ok {
+		if err := validResponse.VisitExportIssueMarkdownResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

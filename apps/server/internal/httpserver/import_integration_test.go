@@ -1,0 +1,239 @@
+//go:build integration
+
+package httpserver_test
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// rawRequest sends a body with the owner's session and returns the status and body.
+func rawRequest(t *testing.T, c *client, method, path, contentType string, body []byte) (int, []byte) {
+	t.Helper()
+	req, _ := http.NewRequest(method, c.srv.URL+path, bytes.NewReader(body))
+	req.Header.Set("Cookie", c.cookie)
+	req.Header.Set("Origin", origin)
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	resp, err := c.srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	out, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, out
+}
+
+// rezip rewrites an archive: edit returns the new content of an entry, or nil to drop it.
+func rezip(t *testing.T, in []byte, edit func(name string, data []byte) []byte, extra map[string][]byte) []byte {
+	t.Helper()
+	r, err := zip.NewReader(bytes.NewReader(in), int64(len(in)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	w := zip.NewWriter(&out)
+	for _, f := range r.File {
+		rc, _ := f.Open()
+		data, _ := io.ReadAll(rc)
+		rc.Close()
+		if data = edit(f.Name, data); data == nil {
+			continue
+		}
+		e, _ := w.Create(f.Name)
+		_, _ = e.Write(data)
+	}
+	for name, data := range extra {
+		e, _ := w.Create(name)
+		_, _ = e.Write(data)
+	}
+	_ = w.Close()
+	return out.Bytes()
+}
+
+func TestOrganizationArchiveRoundTrip(t *testing.T) {
+	f := seedBackupFixture(t)
+	owner := f.owner
+	a := f.issuePath[:strings.Index(f.issuePath, "/issues/")]
+	member, memberID := registerOrgMember(t, owner, a, "member@example.test", "member")
+	leaver, leaverID := registerOrgMember(t, owner, a, "leaver@example.test", "admin")
+	projects, _ := issueRequest(t, owner, 200, "GET", a+"/projects", nil, "", "")
+	var project string
+	for _, p := range projects["items"].([]any) {
+		if p.(map[string]any)["key"] == "OPS" {
+			project = a + "/projects/" + p.(map[string]any)["id"].(string)
+		}
+	}
+	grantFixture(t, owner, project, "userId", memberID, "contributor")
+	issue, _ := issueRequest(t, owner, 200, "GET", f.issuePath, nil, "", "")
+	issueRequest(t, leaver, 201, "POST", f.issuePath+"/comments", fieldObject{"body": document(paragraph(richText("From someone who left")))},
+		`"`+jsonNumber(issue["version"])+`"`, "leaver-comment")
+	orgRequest(t, owner, 204, "DELETE", a+"/members/"+leaverID, nil, orgPrecondition(orgVersion(t, owner, a)))
+	tpl, _ := issueRequest(t, owner, 201, "POST", project+"/templates", map[string]any{"name": "Weekly", "type": "task", "title": "Weekly review", "assigneeIds": []string{memberID}}, "", "")
+	issueRequest(t, owner, 201, "POST", project+"/recurrences", map[string]any{"templateId": tpl["id"], "frequency": "weekly", "startDate": "2026-01-05", "time": "09:00", "timeZone": "UTC"}, "", "")
+
+	// A custom workflow bound to the project: its binding row must load after the workflow.
+	statuses := []fieldObject{workflowStatus("backlog", "backlog"), workflowStatus("review", "active"), workflowStatus("done", "done")}
+	edges := []fieldObject{{"id": "00000000-0000-4000-8000-0000000000a1", "name": "Review", "from": "backlog", "to": "review"},
+		{"id": "00000000-0000-4000-8000-0000000000a2", "name": "Finish", "from": "review", "to": "done"}}
+	flow := draftWorkflow(t, owner, a, workflowBody("backlog", statuses, edges))
+	publishWorkflow(t, owner, flow, `"1"`, "initial", nil)
+	bindWorkflow(t, owner, project, flow, 1)
+
+	code, archive := rawRequest(t, owner, "GET", a+"/export?format=archive", "", nil)
+	if code != 200 {
+		t.Fatalf("archive export: %d %s", code, archive)
+	}
+	if code, _ := rawRequest(t, member, "GET", a+"/export?format=archive", "", nil); code != 403 {
+		t.Fatalf("member archive export: %d", code)
+	}
+
+	// Only instance administrators import.
+	if code, _ := rawRequest(t, member, "POST", "/api/v1/orgs/import?slug=nope&name=Nope", "application/zip", archive); code != 403 {
+		t.Fatalf("member import: %d", code)
+	}
+	code, body := rawRequest(t, owner, "POST", "/api/v1/orgs/import?slug=imported&name=Imported", "application/zip", archive)
+	if code != 201 {
+		t.Fatalf("import: %d %s", code, body)
+	}
+	var result struct {
+		Organization struct{ ID string } `json:"organization"`
+		Rows         map[string]int      `json:"rows"`
+		Matched      int                 `json:"matchedMembers"`
+	}
+	mustDecode(t, body, &result)
+	b := "/api/v1/orgs/" + result.Organization.ID
+	if result.Rows["issues"] != 1 || result.Rows["issue_attachments"] != 1 || result.Rows["issue_comments"] != 2 || result.Matched != 2 {
+		t.Fatalf("import result: %s", body)
+	}
+	// Same data, new identities; the member keeps access, the source is untouched.
+	copied, _ := issueRequest(t, member, 200, "GET", b+"/issues/by-key/OPS-1", nil, "", "")
+	if copied["title"] != "Restorable" || copied["id"] == issue["id"] {
+		t.Fatalf("copied issue: %v", copied)
+	}
+	comments, _ := issueRequest(t, member, 200, "GET", b+"/issues/"+copied["id"].(string)+"/comments", nil, "", "")
+	if len(comments["items"].([]any)) != 2 {
+		t.Fatalf("comments: %v", comments)
+	}
+	attachments, _ := issueRequest(t, member, 200, "GET", b+"/issues/"+copied["id"].(string)+"/attachments", nil, "", "")
+	items := attachments["items"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("attachments: %v", attachments)
+	}
+	code, data := rawRequest(t, member, "GET", b+"/issues/"+copied["id"].(string)+"/attachments/"+items[0].(map[string]any)["id"].(string)+"/content", "", nil)
+	if code != 200 || !bytes.Equal(data, f.assetBytes) {
+		t.Fatalf("attachment bytes: %d (%d bytes)", code, len(data))
+	}
+	rules, _ := issueRequest(t, owner, 200, "GET", b+"/projects/"+copied["projectId"].(string)+"/recurrences", nil, "", "")
+	if r := rules["items"].([]any); len(r) != 1 || r[0].(map[string]any)["state"] != "paused" {
+		t.Fatalf("recurrence must arrive paused: %v", rules)
+	}
+	types, _ := issueRequest(t, owner, 200, "GET", b+"/projects/"+copied["projectId"].(string)+"/issue-types", nil, "", "")
+	bound := false
+	for _, item := range types["items"].([]any) {
+		cfg := item.(map[string]any)
+		if cfg["type"].(map[string]any)["key"] == "task" {
+			for _, st := range cfg["statuses"].([]any) {
+				bound = bound || st.(map[string]any)["id"] == "review"
+			}
+		}
+	}
+	if !bound {
+		t.Fatalf("custom workflow binding not imported: %v", types)
+	}
+	if src, _ := issueRequest(t, owner, 200, "GET", f.issuePath, nil, "", ""); src["title"] != "Restorable" {
+		t.Fatal("source changed")
+	}
+	// The same archive imports again under another slug; the slug must be free.
+	if code, body := rawRequest(t, owner, "POST", "/api/v1/orgs/import?slug=imported-again&name=Again", "application/zip", archive); code != 201 {
+		t.Fatalf("second import: %d %s", code, body)
+	}
+	if code, _ := rawRequest(t, owner, "POST", "/api/v1/orgs/import?slug=imported&name=Dup", "application/zip", archive); code != 409 {
+		t.Fatalf("taken slug: %d", code)
+	}
+
+	// Hostile or damaged archives create nothing.
+	orgs, _ := orgRequest(t, owner, 200, "GET", "/api/v1/orgs", nil, nil)
+	var other string
+	for _, o := range orgs["items"].([]any) {
+		if id := o.(map[string]any)["id"].(string); !strings.Contains(a, id) && !strings.Contains(b, id) {
+			other = "/api/v1/orgs/" + id
+			break
+		}
+	}
+	foreignTeam := createTeamFixture(t, owner, other, "foreign", "Foreign")
+	orgsBefore, _ := orgRequest(t, owner, 200, "GET", "/api/v1/orgs", nil, nil)
+	bad := map[string][]byte{
+		"tampered file": rezip(t, archive, func(name string, data []byte) []byte {
+			if strings.HasPrefix(name, "attachments/") {
+				data[0] ^= 0xff
+			}
+			return data
+		}, nil),
+		"extra entry": rezip(t, archive, func(_ string, d []byte) []byte { return d }, map[string][]byte{"../evil": []byte("x")}),
+		"missing file": rezip(t, archive, func(name string, d []byte) []byte {
+			if strings.HasPrefix(name, "attachments/") {
+				return nil
+			}
+			return d
+		}, nil),
+		"no footer": rezip(t, archive, func(name string, d []byte) []byte {
+			if name == "export.ndjson" {
+				lines := bytes.Split(bytes.TrimSpace(d), []byte("\n"))
+				return bytes.Join(lines[:len(lines)-1], []byte("\n"))
+			}
+			return d
+		}, nil),
+		"other schema": rezip(t, archive, func(name string, d []byte) []byte {
+			if name == "export.ndjson" {
+				return bytes.Replace(d, []byte(`"schemaVersion":`), []byte(`"schemaVersion":1`), 1)
+			}
+			return d
+		}, nil),
+		"foreign reference": rezip(t, archive, func(name string, d []byte) []byte {
+			if name == "export.ndjson" {
+				// Point a project at a real team of another organization.
+				return regexp.MustCompile(`"owning_team_id":"[0-9a-f-]{36}"`).ReplaceAllLiteral(d, []byte(`"owning_team_id":"`+foreignTeam+`"`))
+			}
+			return d
+		}, nil),
+		"not a zip": []byte("hello"),
+	}
+	for name, payload := range bad {
+		code, body := rawRequest(t, owner, "POST", "/api/v1/orgs/import?slug=bad-one&name=Bad", "application/zip", payload)
+		if code != 422 {
+			t.Errorf("%s: got %d %s", name, code, body)
+		}
+	}
+	orgsAfter, _ := orgRequest(t, owner, 200, "GET", "/api/v1/orgs", nil, nil)
+	if len(orgsAfter["items"].([]any)) != len(orgsBefore["items"].([]any)) {
+		t.Fatal("a failed import left an organization behind")
+	}
+
+	// Markdown export of one issue.
+	code, md := rawRequest(t, member, "GET", b+"/issues/"+copied["id"].(string)+"/markdown", "", nil)
+	if code != 200 || !strings.HasPrefix(string(md), "# OPS-1: Restorable") || !strings.Contains(string(md), "Survives restore") ||
+		!strings.Contains(string(md), "From someone who left") {
+		t.Fatalf("markdown: %d %s", code, md)
+	}
+	if code, _ := rawRequest(t, member, "GET", a+"/issues/"+issue["id"].(string)+"/markdown", "", nil); code != 200 {
+		t.Fatal("member reads source markdown")
+	}
+}
+
+func jsonNumber(v any) string { return strconv.FormatFloat(v.(float64), 'f', -1, 64) }
+
+func mustDecode(t *testing.T, raw []byte, v any) {
+	t.Helper()
+	if err := json.Unmarshal(raw, v); err != nil {
+		t.Fatalf("decode %s: %v", raw, err)
+	}
+}

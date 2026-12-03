@@ -101,6 +101,17 @@ Schoty shows notifications in its inbox without any setup. To also send email, p
 
 People choose per kind (assigned, mentioned, comments, status changes) whether they want email under **Inbox › Notification settings**; assignments and mentions are on by default. Messages contain the actor's name, the issue key and title, and a link: never descriptions or comments. Before sending, Schoty checks again that the person can still see the issue. `schoty config check` shows whether SMTP is configured without printing the password.
 
+## Moving an organization between servers
+
+Backups copy a whole instance. To move one organization, an owner or admin chooses **Settings › Data › Download archive**: a ZIP with the organization's data and every attachment file (no credentials). On the target server, an instance administrator opens **Settings › Backups and import**, uploads the archive, and names the new organization. Both servers must run the same Schoty version (the archive records its schema version).
+
+- Every record gets a new identity, so the same archive can be imported more than once.
+- Members are matched to existing accounts by email and keep their role. People without an account get a disabled account without a password; the import report lists them so you can invite them or reset their password. Review the member list afterwards.
+- GitHub repositories and links are not imported (their credentials stay on the source server); connect GitHub again. Recurring issues arrive paused.
+- Uploads larger than `SCHOTY_IMPORT_MAX_BYTES` (default 2 GiB) are refused, and attachments count against the usual per-file and organization limits. A damaged or altered archive is refused as a whole.
+
+Any issue can also be downloaded as Markdown from its detail panel.
+
 ## GitHub
 
 Organization owners and admins connect GitHub under **Settings › GitHub**. Schoty only reads from GitHub.
@@ -115,7 +126,7 @@ Each issue then shows a **GitHub** section on the web and in the iOS app, with l
 
 ## Exporting an organization
 
-Organization owners and admins can download the organization's data under **Settings › Data › Download export** (or `GET /api/v1/orgs/{org}/export`). The file is newline-delimited JSON: a header line with the format version and what is left out, one line per record, and a footer with row counts; a file without the footer is incomplete. It lists attachments with their checksums but not their bytes, and never contains passwords, sessions, tokens, or personal views. ADR 0031 describes the format. Importing is not available yet.
+Organization owners and admins can download the organization's data under **Settings › Data › Download data only** (or `GET /api/v1/orgs/{org}/export`). The file is newline-delimited JSON: a header line with the format version and what is left out, one line per record, and a footer with row counts; a file without the footer is incomplete. It lists attachments with their checksums but not their bytes, and never contains passwords, sessions, tokens, or personal views. ADR 0031 describes the format (version 2 since v0.2). **Download archive** adds the attachment files and can be imported; see "Moving an organization between servers" above and ADR 0038.
 
 ## Checks
 

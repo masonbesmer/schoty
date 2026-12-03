@@ -30,6 +30,7 @@ type Config struct {
 	DB                                       DB
 	AttachmentRoot                           string
 	AttachmentMaxBytes, AttachmentQuotaBytes int64
+	ImportMaxBytes                           int64 // largest organization archive accepted for import
 
 	Backup Backup
 
@@ -189,6 +190,7 @@ func Load(env Getenv) (*Config, error) {
 	}{
 		{"SCHOTY_ATTACHMENT_MAX_BYTES", "26214400", 250 << 20, &c.AttachmentMaxBytes},
 		{"SCHOTY_ATTACHMENT_QUOTA_BYTES", "2147483648", 1 << 50, &c.AttachmentQuotaBytes},
+		{"SCHOTY_IMPORT_MAX_BYTES", "2147483648", 1 << 50, &c.ImportMaxBytes},
 	} {
 		value, err := strconv.ParseInt(get(limit.name, limit.fallback), 10, 64)
 		if err != nil || value < 1 || value > limit.max {

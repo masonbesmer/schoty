@@ -240,7 +240,18 @@ export function IssueDetail({ reference }: { reference: string }) {
       <GitLinks issue={current} />
       <Comments issue={current} />
       <Alert>{action.error}</Alert>
-      <button className="secondary danger" disabled={action.busy} onClick={() => { trash(false); }}>Move to trash</button>
+      <div className="actions">
+        <button className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
+          const blob = data(await api.GET("/orgs/{org}/issues/{issue}/markdown", { params: { path: { org, issue: current.id } }, parseAs: "blob" }));
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = `${current.key}.md`;
+          link.click();
+          URL.revokeObjectURL(url);
+        })}>Download as Markdown</button>
+        <button className="secondary danger" disabled={action.busy} onClick={() => { trash(false); }}>Move to trash</button>
+      </div>
     </>}
   </aside>;
 }

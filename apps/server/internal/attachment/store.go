@@ -216,3 +216,6 @@ func (w *cleanupWorker) Work(ctx context.Context, job *river.Job[cleanupArgs]) e
 		return err
 	})
 }
+
+// Remove deletes a committed object (an import that rolled back).
+func (s *Store) Remove(org, id uuid.UUID) error { return s.root.Remove(objectName(org, id) + ".blob") }

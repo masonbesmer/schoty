@@ -6140,6 +6140,90 @@ extension Components {
                 case unreadNotifications
             }
         }
+        /// - Remark: Generated from `#/components/schemas/OrganizationImport`.
+        public struct OrganizationImport: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/OrganizationImport/organization`.
+            public var organization: Components.Schemas.Organization
+            /// - Remark: Generated from `#/components/schemas/OrganizationImport/rows`.
+            public struct RowsPayload: Codable, Hashable, Sendable {
+                /// A container of undocumented properties.
+                public var additionalProperties: [String: Swift.Int]
+                /// Creates a new `RowsPayload`.
+                ///
+                /// - Parameters:
+                ///   - additionalProperties: A container of undocumented properties.
+                public init(additionalProperties: [String: Swift.Int] = .init()) {
+                    self.additionalProperties = additionalProperties
+                }
+                public init(from decoder: any Swift.Decoder) throws {
+                    additionalProperties = try decoder.decodeAdditionalProperties(knownKeys: [])
+                }
+                public func encode(to encoder: any Swift.Encoder) throws {
+                    try encoder.encodeAdditionalProperties(additionalProperties)
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/OrganizationImport/rows`.
+            public var rows: Components.Schemas.OrganizationImport.RowsPayload
+            /// Members matched to existing accounts by email.
+            ///
+            /// - Remark: Generated from `#/components/schemas/OrganizationImport/matchedMembers`.
+            public var matchedMembers: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/OrganizationImport/CreatedAccountsPayload`.
+            public struct CreatedAccountsPayloadPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/OrganizationImport/CreatedAccountsPayload/email`.
+                public var email: Swift.String
+                /// - Remark: Generated from `#/components/schemas/OrganizationImport/CreatedAccountsPayload/displayName`.
+                public var displayName: Swift.String
+                /// Creates a new `CreatedAccountsPayloadPayload`.
+                ///
+                /// - Parameters:
+                ///   - email:
+                ///   - displayName:
+                public init(
+                    email: Swift.String,
+                    displayName: Swift.String
+                ) {
+                    self.email = email
+                    self.displayName = displayName
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case email
+                    case displayName
+                }
+            }
+            /// Disabled accounts created for members without one; invite or reset them to give access.
+            ///
+            /// - Remark: Generated from `#/components/schemas/OrganizationImport/createdAccounts`.
+            public typealias CreatedAccountsPayload = [Components.Schemas.OrganizationImport.CreatedAccountsPayloadPayload]
+            /// Disabled accounts created for members without one; invite or reset them to give access.
+            ///
+            /// - Remark: Generated from `#/components/schemas/OrganizationImport/createdAccounts`.
+            public var createdAccounts: Components.Schemas.OrganizationImport.CreatedAccountsPayload
+            /// Creates a new `OrganizationImport`.
+            ///
+            /// - Parameters:
+            ///   - organization:
+            ///   - rows:
+            ///   - matchedMembers: Members matched to existing accounts by email.
+            ///   - createdAccounts: Disabled accounts created for members without one; invite or reset them to give access.
+            public init(
+                organization: Components.Schemas.Organization,
+                rows: Components.Schemas.OrganizationImport.RowsPayload,
+                matchedMembers: Swift.Int,
+                createdAccounts: Components.Schemas.OrganizationImport.CreatedAccountsPayload
+            ) {
+                self.organization = organization
+                self.rows = rows
+                self.matchedMembers = matchedMembers
+                self.createdAccounts = createdAccounts
+            }
+            public enum CodingKeys: String, CodingKey {
+                case organization
+                case rows
+                case matchedMembers
+                case createdAccounts
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/IssueLabelCreate`.
         public struct IssueLabelCreate: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/IssueLabelCreate/projectId`.

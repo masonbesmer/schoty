@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { base, login, post } from "./helpers.ts";
 
@@ -161,4 +162,33 @@ test("show a saved view as a grouped list and change its columns (A07)", async (
   await expect(page.getByRole("region", { name: "Backlog" }).getByRole("columnheader")).toHaveText(["Key", "Title", "Priority", "Due"]);
   await page.getByRole("button", { name: "Duplicate" }).click();
   await expect(page.getByRole("heading", { name: "Triage list (copy)" })).toBeVisible();
+});
+
+test("export an archive, import it as a new organization, and download an issue as Markdown (A08)", async ({ page }) => {
+  await page.goto("/login");
+  await login(page);
+  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  const { org, project } = await starter(page);
+  await page.goto(`/?org=${org}&settings=data`);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download archive" }).click();
+  const archive = await (await download).path();
+
+  await page.getByRole("link", { name: "Backups and import" }).click();
+  const panel = page.getByRole("region", { name: "Import an organization" });
+  await panel.getByLabel("Archive").setInputFiles(archive);
+  await panel.getByLabel("New organization name").fill("Imported workspace");
+  await panel.getByRole("button", { name: "Import" }).click();
+  const status = panel.getByRole("status");
+  await expect(status).toContainText("Imported Imported workspace");
+  await status.getByRole("link", { name: "Imported workspace" }).click();
+  await expect(page.getByRole("link", { name: "START Starter" })).toBeVisible();
+
+  // Markdown export of one issue in the original organization.
+  await page.goto(`/?org=${org}&project=${project}`);
+  await page.getByRole("row", { name: /Bulk one/u }).getByRole("link").click();
+  const md = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download as Markdown" }).click();
+  const text = await readFile(await (await md).path(), "utf8");
+  expect(text).toMatch(/^# START-\d+: Bulk one/u);
 });

@@ -38,10 +38,10 @@ test("organization admin downloads a complete export", async ({ page }) => {
   await page.getByRole("link", { name: "Data" }).click();
   await expect(page.getByText(/^Attachments: .* of 2048\.0 MiB$/u)).toBeVisible();
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download export" }).click();
+  await page.getByRole("button", { name: "Download data only" }).click();
   const file = await (await download).path();
   const lines = (await readFile(file, "utf8")).trim().split("\n").map((line) => JSON.parse(line) as { kind: string; table?: string });
-  expect(lines[0]).toMatchObject({ kind: "header", format: "schoty-org-export", version: 1 });
+  expect(lines[0]).toMatchObject({ kind: "header", format: "schoty-org-export", version: 2 });
   expect(lines.at(-1)?.kind).toBe("footer");
   expect(lines.some((line) => line.table === "issues")).toBe(true);
 });

@@ -161,7 +161,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `PATCH /orgs/{org}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/patch(updateOrganization)`.
     func updateOrganization(_ input: Operations.UpdateOrganization.Input) async throws -> Operations.UpdateOrganization.Output
-    /// Streams the organization dataset as newline-delimited JSON for an organization owner or admin with recent authentication. Line 1 is a header (`kind: header`, `format: schoty-org-export`, `version`, `schemaVersion`, `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts. A stream without the footer is incomplete. Attachments are a manifest; credentials are never included.
+    /// Streams the organization dataset as newline-delimited JSON for an organization owner or admin with recent authentication. Line 1 is a header (`kind: header`, `format: schoty-org-export`, `version`, `schemaVersion`, `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts. A stream without the footer is incomplete. Attachments are a manifest; credentials are never included. With `format=archive` the response is a ZIP holding `export.ndjson` and `attachments/<id>` files (ADR 0038).
     ///
     /// - Remark: HTTP `GET /orgs/{org}/export`.
     /// - Remark: Generated from `#/paths//orgs/{org}/export/get(exportOrganization)`.
@@ -501,6 +501,16 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /orgs/{org}/views/{view}/duplicate`.
     /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/duplicate/post(duplicateSavedView)`.
     func duplicateSavedView(_ input: Operations.DuplicateSavedView.Input) async throws -> Operations.DuplicateSavedView.Output
+    /// Creates a new organization from an archive made by `exportOrganization` with `format=archive` on a server with the same schema version. Every ID is replaced; members are matched to accounts by email, others become disabled accounts. Instance administrators only, with recent authentication. Nothing is created if any check fails.
+    ///
+    /// - Remark: HTTP `POST /orgs/import`.
+    /// - Remark: Generated from `#/paths//orgs/import/post(importOrganization)`.
+    func importOrganization(_ input: Operations.ImportOrganization.Input) async throws -> Operations.ImportOrganization.Output
+    /// The issue's title, details, description and comments as CommonMark. Lossy for formatting Markdown cannot express.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/markdown`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/markdown/get(exportIssueMarkdown)`.
+    func exportIssueMarkdown(_ input: Operations.ExportIssueMarkdown.Input) async throws -> Operations.ExportIssueMarkdown.Output
     /// Lists organization labels and, when a readable project is specified, its project labels.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/labels`.
@@ -1027,16 +1037,18 @@ extension APIProtocol {
             body: body
         ))
     }
-    /// Streams the organization dataset as newline-delimited JSON for an organization owner or admin with recent authentication. Line 1 is a header (`kind: header`, `format: schoty-org-export`, `version`, `schemaVersion`, `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts. A stream without the footer is incomplete. Attachments are a manifest; credentials are never included.
+    /// Streams the organization dataset as newline-delimited JSON for an organization owner or admin with recent authentication. Line 1 is a header (`kind: header`, `format: schoty-org-export`, `version`, `schemaVersion`, `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts. A stream without the footer is incomplete. Attachments are a manifest; credentials are never included. With `format=archive` the response is a ZIP holding `export.ndjson` and `attachments/<id>` files (ADR 0038).
     ///
     /// - Remark: HTTP `GET /orgs/{org}/export`.
     /// - Remark: Generated from `#/paths//orgs/{org}/export/get(exportOrganization)`.
     public func exportOrganization(
         path: Operations.ExportOrganization.Input.Path,
+        query: Operations.ExportOrganization.Input.Query = .init(),
         headers: Operations.ExportOrganization.Input.Headers = .init()
     ) async throws -> Operations.ExportOrganization.Output {
         try await exportOrganization(Operations.ExportOrganization.Input(
             path: path,
+            query: query,
             headers: headers
         ))
     }
@@ -2021,6 +2033,34 @@ extension APIProtocol {
         headers: Operations.DuplicateSavedView.Input.Headers
     ) async throws -> Operations.DuplicateSavedView.Output {
         try await duplicateSavedView(Operations.DuplicateSavedView.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Creates a new organization from an archive made by `exportOrganization` with `format=archive` on a server with the same schema version. Every ID is replaced; members are matched to accounts by email, others become disabled accounts. Instance administrators only, with recent authentication. Nothing is created if any check fails.
+    ///
+    /// - Remark: HTTP `POST /orgs/import`.
+    /// - Remark: Generated from `#/paths//orgs/import/post(importOrganization)`.
+    public func importOrganization(
+        query: Operations.ImportOrganization.Input.Query,
+        headers: Operations.ImportOrganization.Input.Headers = .init(),
+        body: Operations.ImportOrganization.Input.Body
+    ) async throws -> Operations.ImportOrganization.Output {
+        try await importOrganization(Operations.ImportOrganization.Input(
+            query: query,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// The issue's title, details, description and comments as CommonMark. Lossy for formatting Markdown cannot express.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/markdown`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/markdown/get(exportIssueMarkdown)`.
+    public func exportIssueMarkdown(
+        path: Operations.ExportIssueMarkdown.Input.Path,
+        headers: Operations.ExportIssueMarkdown.Input.Headers = .init()
+    ) async throws -> Operations.ExportIssueMarkdown.Output {
+        try await exportIssueMarkdown(Operations.ExportIssueMarkdown.Input(
             path: path,
             headers: headers
         ))

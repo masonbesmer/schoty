@@ -572,7 +572,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Streams the organization dataset as newline-delimited JSON for an organization owner or admin with recent authentication. Line 1 is a header (`kind: header`, `format: schoty-org-export`, `version`, `schemaVersion`, `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts. A stream without the footer is incomplete. Attachments are a manifest; credentials are never included. */
+        /** @description Streams the organization dataset as newline-delimited JSON for an organization owner or admin with recent authentication. Line 1 is a header (`kind: header`, `format: schoty-org-export`, `version`, `schemaVersion`, `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts. A stream without the footer is incomplete. Attachments are a manifest; credentials are never included. With `format=archive` the response is a ZIP holding `export.ndjson` and `attachments/<id>` files (ADR 0038). */
         get: operations["exportOrganization"];
         put?: never;
         post?: never;
@@ -1526,6 +1526,43 @@ export interface paths {
         put?: never;
         /** @description Copies a view the caller can read into a new personal view owned by the caller, with the same query and display. Board columns are not copied. Fails with 409 when the caller cannot inspect every reference in the view's filter. */
         post: operations["duplicateSavedView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Creates a new organization from an archive made by `exportOrganization` with `format=archive` on a server with the same schema version. Every ID is replaced; members are matched to accounts by email, others become disabled accounts. Instance administrators only, with recent authentication. Nothing is created if any check fails. */
+        post: operations["importOrganization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issues/{issue}/markdown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        /** @description The issue's title, details, description and comments as CommonMark. Lossy for formatting Markdown cannot express. */
+        get: operations["exportIssueMarkdown"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3513,6 +3550,19 @@ export interface components {
             /** Format: int64 */
             unreadNotifications: number;
         };
+        OrganizationImport: {
+            organization: components["schemas"]["Organization"];
+            rows: {
+                [key: string]: number;
+            };
+            /** @description Members matched to existing accounts by email. */
+            matchedMembers: number;
+            /** @description Disabled accounts created for members without one; invite or reset them to give access. */
+            createdAccounts: {
+                email: string;
+                displayName: string;
+            }[];
+        };
         IssueLabelCreate: {
             /** Format: uuid */
             projectId?: string;
@@ -4647,7 +4697,9 @@ export interface operations {
     };
     exportOrganization: {
         parameters: {
-            query?: never;
+            query?: {
+                format?: "ndjson" | "archive";
+            };
             header?: never;
             path: {
                 org: components["parameters"]["Org"];
@@ -4664,6 +4716,7 @@ export interface operations {
                 };
                 content: {
                     "application/x-ndjson": string;
+                    "application/zip": string;
                 };
             };
             default: components["responses"]["Problem"];
@@ -6628,6 +6681,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SavedView"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    importOrganization: {
+        parameters: {
+            query: {
+                slug: string;
+                name: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/zip": string;
+            };
+        };
+        responses: {
+            /** @description Organization created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationImport"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    exportIssueMarkdown: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Markdown document. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/markdown": string;
                 };
             };
             default: components["responses"]["Problem"];
