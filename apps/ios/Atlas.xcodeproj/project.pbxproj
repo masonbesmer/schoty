@@ -50,6 +50,7 @@
 		EF04D626476A3E9CA2DB56F2 /* PostureModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 536AFF80F0AB910F6976DA51 /* PostureModel.swift */; };
 		F2046153280C9B62F2BC6418 /* CollaborationAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 157894BE44091E4173E74E2F /* CollaborationAPI.swift */; };
 		F52A829255890C75C456F263 /* fixtures in Resources */ = {isa = PBXBuildFile; fileRef = F0FEE20B6BB8FEE79CE3A9BB /* fixtures */; };
+		F8E71289EE44EEBDAB020686 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B7EFC136AF4DFC03D7694938 /* Assets.xcassets */; };
 		F92B75C5D36222A2A9B9C5BB /* AccountScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58BB0A6AA2D14156ECEA0B21 /* AccountScreen.swift */; };
 		FDB0C344A900E3FF27431F7C /* IssueWorkflowUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31C7010E160A13C202D295C0 /* IssueWorkflowUITests.swift */; };
 /* End PBXBuildFile section */
@@ -109,6 +110,7 @@
 		ACFBAB0B83957E906988C866 /* CommentsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommentsSection.swift; sourceTree = "<group>"; };
 		B0581723FF1F68FE0C4BC692 /* AttachmentSchemeHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttachmentSchemeHandler.swift; sourceTree = "<group>"; };
 		B12B0F8CC479CB558F58D40C /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
+		B7EFC136AF4DFC03D7694938 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		BD212AC8028DE38DEF4A282C /* Workspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace.swift; sourceTree = "<group>"; };
 		C4A198CB76A107668D253A2D /* BoardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoardView.swift; sourceTree = "<group>"; };
 		C723FF795C412D3D3CD6DF9A /* SearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchView.swift; sourceTree = "<group>"; };
@@ -268,6 +270,7 @@
 		87421B664EC02BC253F1AFF7 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
+				B7EFC136AF4DFC03D7694938 /* Assets.xcassets */,
 				6695944D51D62B82C4596DC3 /* Editor */,
 			);
 			path = Resources;
@@ -447,6 +450,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F8E71289EE44EEBDAB020686 /* Assets.xcassets in Resources */,
 				EE81F7F7C558EF9C6629B5B3 /* Editor in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
