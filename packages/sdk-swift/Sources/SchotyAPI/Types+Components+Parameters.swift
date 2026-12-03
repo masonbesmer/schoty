@@ -18,6 +18,8 @@ extension Components {
         public typealias TeamUserID = Swift.String
         /// - Remark: Generated from `#/components/parameters/ProjectID`.
         public typealias ProjectID = Swift.String
+        /// - Remark: Generated from `#/components/parameters/RecurrenceID`.
+        public typealias RecurrenceID = Swift.String
         /// - Remark: Generated from `#/components/parameters/TemplateID`.
         public typealias TemplateID = Swift.String
         /// - Remark: Generated from `#/components/parameters/GrantID`.

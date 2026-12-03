@@ -6,7 +6,6 @@ import (
 
 	"schoty/internal/api"
 	"schoty/internal/db/sqlcdb"
-
 )
 
 func templateValue(row sqlcdb.IssueTemplate) (api.IssueTemplate, error) {

@@ -47,16 +47,16 @@ func (e BackupRunState) Valid() bool {
 
 // Defines values for BackupRunTrigger.
 const (
-	Manual    BackupRunTrigger = "manual"
-	Scheduled BackupRunTrigger = "scheduled"
+	BackupRunTriggerManual    BackupRunTrigger = "manual"
+	BackupRunTriggerScheduled BackupRunTrigger = "scheduled"
 )
 
 // Valid indicates whether the value is a known member of the BackupRunTrigger enum.
 func (e BackupRunTrigger) Valid() bool {
 	switch e {
-	case Manual:
+	case BackupRunTriggerManual:
 		return true
-	case Scheduled:
+	case BackupRunTriggerScheduled:
 		return true
 	default:
 		return false
@@ -600,6 +600,105 @@ func (e ReadinessCheckName) Valid() bool {
 	}
 }
 
+// Defines values for RecurrenceFrequency.
+const (
+	RecurrenceFrequencyDaily   RecurrenceFrequency = "daily"
+	RecurrenceFrequencyMonthly RecurrenceFrequency = "monthly"
+	RecurrenceFrequencyWeekly  RecurrenceFrequency = "weekly"
+)
+
+// Valid indicates whether the value is a known member of the RecurrenceFrequency enum.
+func (e RecurrenceFrequency) Valid() bool {
+	switch e {
+	case RecurrenceFrequencyDaily:
+		return true
+	case RecurrenceFrequencyMonthly:
+		return true
+	case RecurrenceFrequencyWeekly:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RecurrencePauseReason.
+const (
+	RecurrencePauseReasonManual          RecurrencePauseReason = "manual"
+	RecurrencePauseReasonOwnerLostAccess RecurrencePauseReason = "owner_lost_access"
+	RecurrencePauseReasonTemplateInvalid RecurrencePauseReason = "template_invalid"
+)
+
+// Valid indicates whether the value is a known member of the RecurrencePauseReason enum.
+func (e RecurrencePauseReason) Valid() bool {
+	switch e {
+	case RecurrencePauseReasonManual:
+		return true
+	case RecurrencePauseReasonOwnerLostAccess:
+		return true
+	case RecurrencePauseReasonTemplateInvalid:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RecurrenceInputFrequency.
+const (
+	RecurrenceInputFrequencyDaily   RecurrenceInputFrequency = "daily"
+	RecurrenceInputFrequencyMonthly RecurrenceInputFrequency = "monthly"
+	RecurrenceInputFrequencyWeekly  RecurrenceInputFrequency = "weekly"
+)
+
+// Valid indicates whether the value is a known member of the RecurrenceInputFrequency enum.
+func (e RecurrenceInputFrequency) Valid() bool {
+	switch e {
+	case RecurrenceInputFrequencyDaily:
+		return true
+	case RecurrenceInputFrequencyMonthly:
+		return true
+	case RecurrenceInputFrequencyWeekly:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RecurrenceOccurrenceState.
+const (
+	Created RecurrenceOccurrenceState = "created"
+	Skipped RecurrenceOccurrenceState = "skipped"
+)
+
+// Valid indicates whether the value is a known member of the RecurrenceOccurrenceState enum.
+func (e RecurrenceOccurrenceState) Valid() bool {
+	switch e {
+	case Created:
+		return true
+	case Skipped:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RecurrenceState.
+const (
+	RecurrenceStateActive RecurrenceState = "active"
+	RecurrenceStatePaused RecurrenceState = "paused"
+)
+
+// Valid indicates whether the value is a known member of the RecurrenceState enum.
+func (e RecurrenceState) Valid() bool {
+	switch e {
+	case RecurrenceStateActive:
+		return true
+	case RecurrenceStatePaused:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RichTextDocType.
 const (
 	Doc RichTextDocType = "doc"
@@ -683,25 +782,25 @@ func (e SessionInfoKind) Valid() bool {
 
 // Defines values for StatusCategory.
 const (
-	Active   StatusCategory = "active"
-	Backlog  StatusCategory = "backlog"
-	Canceled StatusCategory = "canceled"
-	Done     StatusCategory = "done"
-	Todo     StatusCategory = "todo"
+	StatusCategoryActive   StatusCategory = "active"
+	StatusCategoryBacklog  StatusCategory = "backlog"
+	StatusCategoryCanceled StatusCategory = "canceled"
+	StatusCategoryDone     StatusCategory = "done"
+	StatusCategoryTodo     StatusCategory = "todo"
 )
 
 // Valid indicates whether the value is a known member of the StatusCategory enum.
 func (e StatusCategory) Valid() bool {
 	switch e {
-	case Active:
+	case StatusCategoryActive:
 		return true
-	case Backlog:
+	case StatusCategoryBacklog:
 		return true
-	case Canceled:
+	case StatusCategoryCanceled:
 		return true
-	case Done:
+	case StatusCategoryDone:
 		return true
-	case Todo:
+	case StatusCategoryTodo:
 		return true
 	default:
 		return false
@@ -753,6 +852,39 @@ const (
 func (e TokenResponseTokenType) Valid() bool {
 	switch e {
 	case Bearer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for Weekday.
+const (
+	FR Weekday = "FR"
+	MO Weekday = "MO"
+	SA Weekday = "SA"
+	SU Weekday = "SU"
+	TH Weekday = "TH"
+	TU Weekday = "TU"
+	WE Weekday = "WE"
+)
+
+// Valid indicates whether the value is a known member of the Weekday enum.
+func (e Weekday) Valid() bool {
+	switch e {
+	case FR:
+		return true
+	case MO:
+		return true
+	case SA:
+		return true
+	case SU:
+		return true
+	case TH:
+		return true
+	case TU:
+		return true
+	case WE:
 		return true
 	default:
 		return false
@@ -1997,6 +2129,87 @@ type RecoveryCodes struct {
 	RecoveryCodes []string `json:"recoveryCodes"`
 }
 
+// Recurrence defines model for Recurrence.
+type Recurrence struct {
+	ByDay              []Weekday           `json:"byDay"`
+	ByMonthDay         []int32             `json:"byMonthDay"`
+	CreatedAt          time.Time           `json:"createdAt"`
+	Frequency          RecurrenceFrequency `json:"frequency"`
+	Id                 openapi_types.UUID  `json:"id"`
+	Interval           int32               `json:"interval"`
+	LastOccurrenceDate *openapi_types.Date `json:"lastOccurrenceDate,omitempty"`
+
+	// NextOccurrenceAt Absent while paused.
+	NextOccurrenceAt *time.Time             `json:"nextOccurrenceAt,omitempty"`
+	OwnerId          openapi_types.UUID     `json:"ownerId"`
+	PauseReason      *RecurrencePauseReason `json:"pauseReason,omitempty"`
+	ProjectId        openapi_types.UUID     `json:"projectId"`
+
+	// SkippedCount Skipped occurrences that catch-up can still create.
+	SkippedCount *int32             `json:"skippedCount,omitempty"`
+	StartDate    openapi_types.Date `json:"startDate"`
+	State        RecurrenceState    `json:"state"`
+	TemplateId   openapi_types.UUID `json:"templateId"`
+	Time         string             `json:"time"`
+	TimeZone     string             `json:"timeZone"`
+	UpdatedAt    time.Time          `json:"updatedAt"`
+	Version      int64              `json:"version"`
+}
+
+// RecurrenceFrequency defines model for Recurrence.Frequency.
+type RecurrenceFrequency string
+
+// RecurrencePauseReason defines model for Recurrence.PauseReason.
+type RecurrencePauseReason string
+
+// RecurrenceInput defines model for RecurrenceInput.
+type RecurrenceInput struct {
+	// ByDay Weekly rules only. Defaults to the start date's weekday.
+	ByDay *[]Weekday `json:"byDay,omitempty"`
+
+	// ByMonthDay Monthly rules only; -1 is the last day. Months without a requested day are skipped. Defaults to the start date's day.
+	ByMonthDay *[]int32                 `json:"byMonthDay,omitempty"`
+	Frequency  RecurrenceInputFrequency `json:"frequency"`
+	Interval   *int32                   `json:"interval,omitempty"`
+	StartDate  openapi_types.Date       `json:"startDate"`
+	TemplateId openapi_types.UUID       `json:"templateId"`
+
+	// Time Local time of day
+	Time string `json:"time"`
+
+	// TimeZone IANA time zone
+	TimeZone string `json:"timeZone"`
+}
+
+// RecurrenceInputFrequency defines model for RecurrenceInput.Frequency.
+type RecurrenceInputFrequency string
+
+// RecurrenceOccurrence defines model for RecurrenceOccurrence.
+type RecurrenceOccurrence struct {
+	Date     openapi_types.Date        `json:"date"`
+	IssueId  *openapi_types.UUID       `json:"issueId,omitempty"`
+	OccursAt time.Time                 `json:"occursAt"`
+	State    RecurrenceOccurrenceState `json:"state"`
+}
+
+// RecurrenceOccurrenceState defines model for RecurrenceOccurrence.State.
+type RecurrenceOccurrenceState string
+
+// RecurrenceOccurrencePage defines model for RecurrenceOccurrencePage.
+type RecurrenceOccurrencePage struct {
+	Items      []RecurrenceOccurrence `json:"items"`
+	NextCursor *string                `json:"nextCursor,omitempty"`
+}
+
+// RecurrencePage defines model for RecurrencePage.
+type RecurrencePage struct {
+	Items      []Recurrence `json:"items"`
+	NextCursor *string      `json:"nextCursor,omitempty"`
+}
+
+// RecurrenceState defines model for RecurrenceState.
+type RecurrenceState string
+
 // RedeemInviteRequest defines model for RedeemInviteRequest.
 type RedeemInviteRequest struct {
 	DisplayName string `json:"displayName"`
@@ -2227,6 +2440,9 @@ type TotpStatus struct {
 	Enabled bool `json:"enabled"`
 }
 
+// Weekday defines model for Weekday.
+type Weekday string
+
 // Workflow defines model for Workflow.
 type Workflow struct {
 	Draft         *WorkflowDefinition `json:"draft,omitempty"`
@@ -2435,6 +2651,9 @@ type Org = openapi_types.UUID
 
 // ProjectID defines model for ProjectID.
 type ProjectID = openapi_types.UUID
+
+// RecurrenceID defines model for RecurrenceID.
+type RecurrenceID = openapi_types.UUID
 
 // SearchKind defines model for SearchKind.
 type SearchKind = SearchResultKind
@@ -2799,6 +3018,52 @@ type BindProjectWorkflowParams struct {
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
 
+// ListRecurrencesParams defines parameters for ListRecurrences.
+type ListRecurrencesParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// DeleteRecurrenceParams defines parameters for DeleteRecurrence.
+type DeleteRecurrenceParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// UpdateRecurrenceParams defines parameters for UpdateRecurrence.
+type UpdateRecurrenceParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// CatchUpRecurrenceJSONBody defines body for CatchUpRecurrence for application/json ContentType.
+type CatchUpRecurrenceJSONBody struct {
+	Limit int32 `json:"limit"`
+}
+
+// CatchUpRecurrenceParams defines parameters for CatchUpRecurrence.
+type CatchUpRecurrenceParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// ListRecurrenceOccurrencesParams defines parameters for ListRecurrenceOccurrences.
+type ListRecurrenceOccurrencesParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// SetRecurrenceStateJSONBody defines body for SetRecurrenceState for application/json ContentType.
+type SetRecurrenceStateJSONBody struct {
+	State RecurrenceState `json:"state"`
+}
+
+// SetRecurrenceStateParams defines parameters for SetRecurrenceState.
+type SetRecurrenceStateParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
 // RestoreProjectParams defines parameters for RestoreProject.
 type RestoreProjectParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
@@ -3096,6 +3361,18 @@ type SetProjectIssueTypeJSONRequestBody = ProjectIssueTypeInput
 
 // BindProjectWorkflowJSONRequestBody defines body for BindProjectWorkflow for application/json ContentType.
 type BindProjectWorkflowJSONRequestBody = WorkflowBinding
+
+// CreateRecurrenceJSONRequestBody defines body for CreateRecurrence for application/json ContentType.
+type CreateRecurrenceJSONRequestBody = RecurrenceInput
+
+// UpdateRecurrenceJSONRequestBody defines body for UpdateRecurrence for application/json ContentType.
+type UpdateRecurrenceJSONRequestBody = RecurrenceInput
+
+// CatchUpRecurrenceJSONRequestBody defines body for CatchUpRecurrence for application/json ContentType.
+type CatchUpRecurrenceJSONRequestBody CatchUpRecurrenceJSONBody
+
+// SetRecurrenceStateJSONRequestBody defines body for SetRecurrenceState for application/json ContentType.
+type SetRecurrenceStateJSONRequestBody SetRecurrenceStateJSONBody
 
 // CreateIssueTemplateJSONRequestBody defines body for CreateIssueTemplate for application/json ContentType.
 type CreateIssueTemplateJSONRequestBody = IssueTemplateInput
@@ -3468,6 +3745,30 @@ type ServerInterface interface {
 
 	// (PUT /orgs/{org}/projects/{project}/issue-types/{typeId}/workflow)
 	BindProjectWorkflow(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, typeId IssueTypeID, params BindProjectWorkflowParams)
+
+	// (GET /orgs/{org}/projects/{project}/recurrences)
+	ListRecurrences(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ListRecurrencesParams)
+
+	// (POST /orgs/{org}/projects/{project}/recurrences)
+	CreateRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID)
+
+	// (DELETE /orgs/{org}/projects/{project}/recurrences/{recurrence})
+	DeleteRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params DeleteRecurrenceParams)
+
+	// (GET /orgs/{org}/projects/{project}/recurrences/{recurrence})
+	GetRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID)
+
+	// (PUT /orgs/{org}/projects/{project}/recurrences/{recurrence})
+	UpdateRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params UpdateRecurrenceParams)
+
+	// (POST /orgs/{org}/projects/{project}/recurrences/{recurrence}/catch-up)
+	CatchUpRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params CatchUpRecurrenceParams)
+
+	// (GET /orgs/{org}/projects/{project}/recurrences/{recurrence}/occurrences)
+	ListRecurrenceOccurrences(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params ListRecurrenceOccurrencesParams)
+
+	// (PUT /orgs/{org}/projects/{project}/recurrences/{recurrence}/state)
+	SetRecurrenceState(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params SetRecurrenceStateParams)
 
 	// (GET /orgs/{org}/projects/{project}/repositories)
 	ListProjectRepositories(w http.ResponseWriter, r *http.Request, org Org, project ProjectID)
@@ -4122,6 +4423,46 @@ func (_ Unimplemented) SetProjectIssueType(w http.ResponseWriter, r *http.Reques
 
 // (PUT /orgs/{org}/projects/{project}/issue-types/{typeId}/workflow)
 func (_ Unimplemented) BindProjectWorkflow(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, typeId IssueTypeID, params BindProjectWorkflowParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/projects/{project}/recurrences)
+func (_ Unimplemented) ListRecurrences(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ListRecurrencesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/projects/{project}/recurrences)
+func (_ Unimplemented) CreateRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /orgs/{org}/projects/{project}/recurrences/{recurrence})
+func (_ Unimplemented) DeleteRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params DeleteRecurrenceParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/projects/{project}/recurrences/{recurrence})
+func (_ Unimplemented) GetRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /orgs/{org}/projects/{project}/recurrences/{recurrence})
+func (_ Unimplemented) UpdateRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params UpdateRecurrenceParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/projects/{project}/recurrences/{recurrence}/catch-up)
+func (_ Unimplemented) CatchUpRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params CatchUpRecurrenceParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/projects/{project}/recurrences/{recurrence}/occurrences)
+func (_ Unimplemented) ListRecurrenceOccurrences(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params ListRecurrenceOccurrencesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /orgs/{org}/projects/{project}/recurrences/{recurrence}/state)
+func (_ Unimplemented) SetRecurrenceState(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params SetRecurrenceStateParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -8812,6 +9153,494 @@ func (siw *ServerInterfaceWrapper) BindProjectWorkflow(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// ListRecurrences operation middleware
+func (siw *ServerInterfaceWrapper) ListRecurrences(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRecurrencesParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRecurrences(w, r, org, project, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateRecurrence operation middleware
+func (siw *ServerInterfaceWrapper) CreateRecurrence(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateRecurrence(w, r, org, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteRecurrence operation middleware
+func (siw *ServerInterfaceWrapper) DeleteRecurrence(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "recurrence" -------------
+	var recurrence RecurrenceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "recurrence", chi.URLParam(r, "recurrence"), &recurrence, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "recurrence", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteRecurrenceParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteRecurrence(w, r, org, project, recurrence, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRecurrence operation middleware
+func (siw *ServerInterfaceWrapper) GetRecurrence(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "recurrence" -------------
+	var recurrence RecurrenceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "recurrence", chi.URLParam(r, "recurrence"), &recurrence, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "recurrence", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRecurrence(w, r, org, project, recurrence)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateRecurrence operation middleware
+func (siw *ServerInterfaceWrapper) UpdateRecurrence(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "recurrence" -------------
+	var recurrence RecurrenceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "recurrence", chi.URLParam(r, "recurrence"), &recurrence, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "recurrence", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateRecurrenceParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateRecurrence(w, r, org, project, recurrence, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CatchUpRecurrence operation middleware
+func (siw *ServerInterfaceWrapper) CatchUpRecurrence(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "recurrence" -------------
+	var recurrence RecurrenceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "recurrence", chi.URLParam(r, "recurrence"), &recurrence, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "recurrence", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CatchUpRecurrenceParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CatchUpRecurrence(w, r, org, project, recurrence, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRecurrenceOccurrences operation middleware
+func (siw *ServerInterfaceWrapper) ListRecurrenceOccurrences(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "recurrence" -------------
+	var recurrence RecurrenceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "recurrence", chi.URLParam(r, "recurrence"), &recurrence, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "recurrence", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRecurrenceOccurrencesParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRecurrenceOccurrences(w, r, org, project, recurrence, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetRecurrenceState operation middleware
+func (siw *ServerInterfaceWrapper) SetRecurrenceState(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "recurrence" -------------
+	var recurrence RecurrenceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "recurrence", chi.URLParam(r, "recurrence"), &recurrence, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "recurrence", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetRecurrenceStateParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetRecurrenceState(w, r, org, project, recurrence, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListProjectRepositories operation middleware
 func (siw *ServerInterfaceWrapper) ListProjectRepositories(w http.ResponseWriter, r *http.Request) {
 
@@ -11341,6 +12170,30 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/orgs/{org}/projects/{project}/templates/{template}", wrapper.UpdateIssueTemplate)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/recurrences", wrapper.ListRecurrences)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/projects/{project}/recurrences", wrapper.CreateRecurrence)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/orgs/{org}/projects/{project}/recurrences/{recurrence}", wrapper.DeleteRecurrence)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/recurrences/{recurrence}", wrapper.GetRecurrence)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/orgs/{org}/projects/{project}/recurrences/{recurrence}", wrapper.UpdateRecurrence)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/orgs/{org}/projects/{project}/recurrences/{recurrence}/state", wrapper.SetRecurrenceState)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/projects/{project}/recurrences/{recurrence}/catch-up", wrapper.CatchUpRecurrence)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/recurrences/{recurrence}/occurrences", wrapper.ListRecurrenceOccurrences)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/labels", wrapper.ListIssueLabels)
@@ -16488,6 +17341,416 @@ func (response BindProjectWorkflowdefaultApplicationProblemPlusJSONResponse) Vis
 	return err
 }
 
+type ListRecurrencesRequestObject struct {
+	Org     Org       `json:"org"`
+	Project ProjectID `json:"project"`
+	Params  ListRecurrencesParams
+}
+
+type ListRecurrencesResponseObject interface {
+	VisitListRecurrencesResponse(w http.ResponseWriter) error
+}
+
+type ListRecurrences200JSONResponse RecurrencePage
+
+func (response ListRecurrences200JSONResponse) VisitListRecurrencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecurrencesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListRecurrencesdefaultApplicationProblemPlusJSONResponse) VisitListRecurrencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRecurrenceRequestObject struct {
+	Org     Org       `json:"org"`
+	Project ProjectID `json:"project"`
+	Body    *CreateRecurrenceJSONRequestBody
+}
+
+type CreateRecurrenceResponseObject interface {
+	VisitCreateRecurrenceResponse(w http.ResponseWriter) error
+}
+
+type CreateRecurrence201ResponseHeaders struct {
+	ETag *string
+}
+
+type CreateRecurrence201JSONResponse struct {
+	Body    Recurrence
+	Headers CreateRecurrence201ResponseHeaders
+}
+
+func (response CreateRecurrence201JSONResponse) VisitCreateRecurrenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRecurrencedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateRecurrencedefaultApplicationProblemPlusJSONResponse) VisitCreateRecurrenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRecurrenceRequestObject struct {
+	Org        Org          `json:"org"`
+	Project    ProjectID    `json:"project"`
+	Recurrence RecurrenceID `json:"recurrence"`
+	Params     DeleteRecurrenceParams
+}
+
+type DeleteRecurrenceResponseObject interface {
+	VisitDeleteRecurrenceResponse(w http.ResponseWriter) error
+}
+
+type DeleteRecurrence204Response struct {
+}
+
+func (response DeleteRecurrence204Response) VisitDeleteRecurrenceResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteRecurrencedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteRecurrencedefaultApplicationProblemPlusJSONResponse) VisitDeleteRecurrenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRecurrenceRequestObject struct {
+	Org        Org          `json:"org"`
+	Project    ProjectID    `json:"project"`
+	Recurrence RecurrenceID `json:"recurrence"`
+}
+
+type GetRecurrenceResponseObject interface {
+	VisitGetRecurrenceResponse(w http.ResponseWriter) error
+}
+
+type GetRecurrence200ResponseHeaders struct {
+	ETag *string
+}
+
+type GetRecurrence200JSONResponse struct {
+	Body    Recurrence
+	Headers GetRecurrence200ResponseHeaders
+}
+
+func (response GetRecurrence200JSONResponse) VisitGetRecurrenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRecurrencedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetRecurrencedefaultApplicationProblemPlusJSONResponse) VisitGetRecurrenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRecurrenceRequestObject struct {
+	Org        Org          `json:"org"`
+	Project    ProjectID    `json:"project"`
+	Recurrence RecurrenceID `json:"recurrence"`
+	Params     UpdateRecurrenceParams
+	Body       *UpdateRecurrenceJSONRequestBody
+}
+
+type UpdateRecurrenceResponseObject interface {
+	VisitUpdateRecurrenceResponse(w http.ResponseWriter) error
+}
+
+type UpdateRecurrence200ResponseHeaders struct {
+	ETag *string
+}
+
+type UpdateRecurrence200JSONResponse struct {
+	Body    Recurrence
+	Headers UpdateRecurrence200ResponseHeaders
+}
+
+func (response UpdateRecurrence200JSONResponse) VisitUpdateRecurrenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRecurrencedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateRecurrencedefaultApplicationProblemPlusJSONResponse) VisitUpdateRecurrenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CatchUpRecurrenceRequestObject struct {
+	Org        Org          `json:"org"`
+	Project    ProjectID    `json:"project"`
+	Recurrence RecurrenceID `json:"recurrence"`
+	Params     CatchUpRecurrenceParams
+	Body       *CatchUpRecurrenceJSONRequestBody
+}
+
+type CatchUpRecurrenceResponseObject interface {
+	VisitCatchUpRecurrenceResponse(w http.ResponseWriter) error
+}
+
+type CatchUpRecurrence200ResponseHeaders struct {
+	ETag *string
+}
+
+type CatchUpRecurrence200JSONResponse struct {
+	Body    Recurrence
+	Headers CatchUpRecurrence200ResponseHeaders
+}
+
+func (response CatchUpRecurrence200JSONResponse) VisitCatchUpRecurrenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CatchUpRecurrencedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CatchUpRecurrencedefaultApplicationProblemPlusJSONResponse) VisitCatchUpRecurrenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecurrenceOccurrencesRequestObject struct {
+	Org        Org          `json:"org"`
+	Project    ProjectID    `json:"project"`
+	Recurrence RecurrenceID `json:"recurrence"`
+	Params     ListRecurrenceOccurrencesParams
+}
+
+type ListRecurrenceOccurrencesResponseObject interface {
+	VisitListRecurrenceOccurrencesResponse(w http.ResponseWriter) error
+}
+
+type ListRecurrenceOccurrences200JSONResponse RecurrenceOccurrencePage
+
+func (response ListRecurrenceOccurrences200JSONResponse) VisitListRecurrenceOccurrencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecurrenceOccurrencesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListRecurrenceOccurrencesdefaultApplicationProblemPlusJSONResponse) VisitListRecurrenceOccurrencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRecurrenceStateRequestObject struct {
+	Org        Org          `json:"org"`
+	Project    ProjectID    `json:"project"`
+	Recurrence RecurrenceID `json:"recurrence"`
+	Params     SetRecurrenceStateParams
+	Body       *SetRecurrenceStateJSONRequestBody
+}
+
+type SetRecurrenceStateResponseObject interface {
+	VisitSetRecurrenceStateResponse(w http.ResponseWriter) error
+}
+
+type SetRecurrenceState200ResponseHeaders struct {
+	ETag *string
+}
+
+type SetRecurrenceState200JSONResponse struct {
+	Body    Recurrence
+	Headers SetRecurrenceState200ResponseHeaders
+}
+
+func (response SetRecurrenceState200JSONResponse) VisitSetRecurrenceStateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRecurrenceStatedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetRecurrenceStatedefaultApplicationProblemPlusJSONResponse) VisitSetRecurrenceStateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListProjectRepositoriesRequestObject struct {
 	Org     Org       `json:"org"`
 	Project ProjectID `json:"project"`
@@ -18755,6 +20018,30 @@ type StrictServerInterface interface {
 
 	// (PUT /orgs/{org}/projects/{project}/issue-types/{typeId}/workflow)
 	BindProjectWorkflow(ctx context.Context, request BindProjectWorkflowRequestObject) (BindProjectWorkflowResponseObject, error)
+
+	// (GET /orgs/{org}/projects/{project}/recurrences)
+	ListRecurrences(ctx context.Context, request ListRecurrencesRequestObject) (ListRecurrencesResponseObject, error)
+
+	// (POST /orgs/{org}/projects/{project}/recurrences)
+	CreateRecurrence(ctx context.Context, request CreateRecurrenceRequestObject) (CreateRecurrenceResponseObject, error)
+
+	// (DELETE /orgs/{org}/projects/{project}/recurrences/{recurrence})
+	DeleteRecurrence(ctx context.Context, request DeleteRecurrenceRequestObject) (DeleteRecurrenceResponseObject, error)
+
+	// (GET /orgs/{org}/projects/{project}/recurrences/{recurrence})
+	GetRecurrence(ctx context.Context, request GetRecurrenceRequestObject) (GetRecurrenceResponseObject, error)
+
+	// (PUT /orgs/{org}/projects/{project}/recurrences/{recurrence})
+	UpdateRecurrence(ctx context.Context, request UpdateRecurrenceRequestObject) (UpdateRecurrenceResponseObject, error)
+
+	// (POST /orgs/{org}/projects/{project}/recurrences/{recurrence}/catch-up)
+	CatchUpRecurrence(ctx context.Context, request CatchUpRecurrenceRequestObject) (CatchUpRecurrenceResponseObject, error)
+
+	// (GET /orgs/{org}/projects/{project}/recurrences/{recurrence}/occurrences)
+	ListRecurrenceOccurrences(ctx context.Context, request ListRecurrenceOccurrencesRequestObject) (ListRecurrenceOccurrencesResponseObject, error)
+
+	// (PUT /orgs/{org}/projects/{project}/recurrences/{recurrence}/state)
+	SetRecurrenceState(ctx context.Context, request SetRecurrenceStateRequestObject) (SetRecurrenceStateResponseObject, error)
 
 	// (GET /orgs/{org}/projects/{project}/repositories)
 	ListProjectRepositories(ctx context.Context, request ListProjectRepositoriesRequestObject) (ListProjectRepositoriesResponseObject, error)
@@ -22028,6 +23315,262 @@ func (sh *strictHandler) BindProjectWorkflow(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(BindProjectWorkflowResponseObject); ok {
 		if err := validResponse.VisitBindProjectWorkflowResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRecurrences operation middleware
+func (sh *strictHandler) ListRecurrences(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ListRecurrencesParams) {
+	var request ListRecurrencesRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRecurrences(ctx, request.(ListRecurrencesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRecurrences")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRecurrencesResponseObject); ok {
+		if err := validResponse.VisitListRecurrencesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateRecurrence operation middleware
+func (sh *strictHandler) CreateRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	var request CreateRecurrenceRequestObject
+
+	request.Org = org
+	request.Project = project
+
+	var body CreateRecurrenceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateRecurrence(ctx, request.(CreateRecurrenceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateRecurrence")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateRecurrenceResponseObject); ok {
+		if err := validResponse.VisitCreateRecurrenceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteRecurrence operation middleware
+func (sh *strictHandler) DeleteRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params DeleteRecurrenceParams) {
+	var request DeleteRecurrenceRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Recurrence = recurrence
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteRecurrence(ctx, request.(DeleteRecurrenceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteRecurrence")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteRecurrenceResponseObject); ok {
+		if err := validResponse.VisitDeleteRecurrenceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRecurrence operation middleware
+func (sh *strictHandler) GetRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID) {
+	var request GetRecurrenceRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Recurrence = recurrence
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetRecurrence(ctx, request.(GetRecurrenceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRecurrence")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRecurrenceResponseObject); ok {
+		if err := validResponse.VisitGetRecurrenceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateRecurrence operation middleware
+func (sh *strictHandler) UpdateRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params UpdateRecurrenceParams) {
+	var request UpdateRecurrenceRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Recurrence = recurrence
+	request.Params = params
+
+	var body UpdateRecurrenceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateRecurrence(ctx, request.(UpdateRecurrenceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateRecurrence")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateRecurrenceResponseObject); ok {
+		if err := validResponse.VisitUpdateRecurrenceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CatchUpRecurrence operation middleware
+func (sh *strictHandler) CatchUpRecurrence(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params CatchUpRecurrenceParams) {
+	var request CatchUpRecurrenceRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Recurrence = recurrence
+	request.Params = params
+
+	var body CatchUpRecurrenceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CatchUpRecurrence(ctx, request.(CatchUpRecurrenceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CatchUpRecurrence")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CatchUpRecurrenceResponseObject); ok {
+		if err := validResponse.VisitCatchUpRecurrenceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRecurrenceOccurrences operation middleware
+func (sh *strictHandler) ListRecurrenceOccurrences(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params ListRecurrenceOccurrencesParams) {
+	var request ListRecurrenceOccurrencesRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Recurrence = recurrence
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRecurrenceOccurrences(ctx, request.(ListRecurrenceOccurrencesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRecurrenceOccurrences")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRecurrenceOccurrencesResponseObject); ok {
+		if err := validResponse.VisitListRecurrenceOccurrencesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetRecurrenceState operation middleware
+func (sh *strictHandler) SetRecurrenceState(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, recurrence RecurrenceID, params SetRecurrenceStateParams) {
+	var request SetRecurrenceStateRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Recurrence = recurrence
+	request.Params = params
+
+	var body SetRecurrenceStateJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetRecurrenceState(ctx, request.(SetRecurrenceStateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetRecurrenceState")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetRecurrenceStateResponseObject); ok {
+		if err := validResponse.VisitSetRecurrenceStateResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

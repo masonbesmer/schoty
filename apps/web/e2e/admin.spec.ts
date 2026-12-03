@@ -71,6 +71,8 @@ test("admin configuration changes the board and is denied to members", async ({ 
   await page.getByLabel("Column").selectOption({ label: "To do" });
   await page.getByRole("button", { name: "Move card" }).click();
   await expect(column(page, "To do").getByRole("link", { name: new RegExp(key, "u") })).toBeVisible();
+  // Columns load separately; wait until Backlog has refetched too.
+  await expect(column(page, "Backlog").getByRole("link", { name: new RegExp(key, "u") })).toHaveCount(0);
 
   // Two transitions now lead into In progress, so the board asks which one.
   await page.getByRole("button", { name: `Move ${key}` }).click();

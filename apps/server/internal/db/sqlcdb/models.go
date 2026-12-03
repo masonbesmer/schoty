@@ -528,6 +528,39 @@ type RecoveryCode struct {
 	UsedAt   *time.Time
 }
 
+type RecurrenceOccurrence struct {
+	OrgID          uuid.UUID
+	RuleID         uuid.UUID
+	OccurrenceDate pgtype.Date
+	OccursAt       time.Time
+	State          string
+	IssueID        *uuid.UUID
+	RecordedAt     time.Time
+}
+
+type RecurrenceRule struct {
+	OrgID         uuid.UUID
+	ID            uuid.UUID
+	ProjectID     uuid.UUID
+	TemplateID    uuid.UUID
+	OwnerID       uuid.UUID
+	Frequency     string
+	IntervalCount int32
+	ByDay         []int16
+	ByMonthDay    []int16
+	StartDate     pgtype.Date
+	LocalTime     pgtype.Time
+	TimeZone      string
+	State         string
+	PauseReason   *string
+	NextDate      pgtype.Date
+	NextAt        *time.Time
+	LastDate      pgtype.Date
+	Version       int64
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
 type SavedView struct {
 	OrgID        uuid.UUID
 	ID           uuid.UUID

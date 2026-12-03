@@ -292,7 +292,8 @@ func canDeliver(ctx context.Context, q *sqlcdb.Queries, org, user uuid.UUID, cur
 		}
 		policy, err := deliveryProject(ctx, q, org, user, *label.ProjectID, current)
 		return policy.CanRead(), err
-	case "project.template_created", "project.template_updated", "project.template_deleted":
+	case "project.template_created", "project.template_updated", "project.template_deleted",
+		"project.recurrence_created", "project.recurrence_updated", "project.recurrence_deleted", "project.recurrence_paused", "project.recurrence_resumed":
 		if event.ResourceType != "project" {
 			return false, nil
 		}

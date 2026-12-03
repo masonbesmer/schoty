@@ -1292,6 +1292,112 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/projects/{project}/recurrences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        /** @description Lists recurring issue rules. Requires permission to create issues in the project. */
+        get: operations["listRecurrences"];
+        put?: never;
+        /** @description Project administrators create rules. The caller becomes the rule owner; issues are created as the owner. */
+        post: operations["createRecurrence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/recurrences/{recurrence}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                recurrence: components["parameters"]["RecurrenceID"];
+            };
+            cookie?: never;
+        };
+        get: operations["getRecurrence"];
+        /** @description Replaces the rule. The caller becomes the owner and the next occurrence is recomputed from now. */
+        put: operations["updateRecurrence"];
+        post?: never;
+        /** @description Deletes the rule and its occurrence history. Issues it created are kept. */
+        delete: operations["deleteRecurrence"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/recurrences/{recurrence}/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                recurrence: components["parameters"]["RecurrenceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Pauses or resumes the rule. Resuming makes the caller the owner and starts from the next occurrence after now. */
+        put: operations["setRecurrenceState"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/recurrences/{recurrence}/catch-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                recurrence: components["parameters"]["RecurrenceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Creates issues for up to `limit` skipped occurrences, oldest first. Each skipped occurrence gets at most one issue. */
+        post: operations["catchUpRecurrence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/recurrences/{recurrence}/occurrences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                recurrence: components["parameters"]["RecurrenceID"];
+            };
+            cookie?: never;
+        };
+        /** @description Most recent occurrences first. */
+        get: operations["listRecurrenceOccurrences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/labels": {
         parameters: {
             query?: never;
@@ -3082,6 +3188,90 @@ export interface components {
             items: components["schemas"]["IssueTemplate"][];
             nextCursor?: string;
         };
+        /** @enum {string} */
+        Weekday: "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU";
+        /** @enum {string} */
+        RecurrenceState: "active" | "paused";
+        RecurrenceInput: {
+            /** Format: uuid */
+            templateId: string;
+            /** @enum {string} */
+            frequency: "daily" | "weekly" | "monthly";
+            /**
+             * Format: int32
+             * @default 1
+             */
+            interval: number;
+            /** @description Weekly rules only. Defaults to the start date's weekday. */
+            byDay?: components["schemas"]["Weekday"][];
+            /** @description Monthly rules only; -1 is the last day. Months without a requested day are skipped. Defaults to the start date's day. */
+            byMonthDay?: number[];
+            /** Format: date */
+            startDate: string;
+            /** @description Local time of day */
+            time: string;
+            /** @description IANA time zone */
+            timeZone: string;
+        };
+        Recurrence: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string;
+            /** Format: uuid */
+            templateId: string;
+            /** @enum {string} */
+            frequency: "daily" | "weekly" | "monthly";
+            /** Format: int32 */
+            interval: number;
+            byDay: components["schemas"]["Weekday"][];
+            byMonthDay: number[];
+            /** Format: date */
+            startDate: string;
+            time: string;
+            timeZone: string;
+            state: components["schemas"]["RecurrenceState"];
+            /** @enum {string} */
+            pauseReason?: "manual" | "owner_lost_access" | "template_invalid";
+            /** Format: uuid */
+            ownerId: string;
+            /**
+             * Format: date-time
+             * @description Absent while paused.
+             */
+            nextOccurrenceAt?: string;
+            /** Format: date */
+            lastOccurrenceDate?: string;
+            /**
+             * Format: int32
+             * @description Skipped occurrences that catch-up can still create.
+             */
+            skippedCount?: number;
+            /** Format: int64 */
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        RecurrencePage: {
+            items: components["schemas"]["Recurrence"][];
+            nextCursor?: string;
+        };
+        RecurrenceOccurrence: {
+            /** Format: date */
+            date: string;
+            /** Format: date-time */
+            occursAt: string;
+            /** @enum {string} */
+            state: "created" | "skipped";
+            /** Format: uuid */
+            issueId?: string;
+        };
+        RecurrenceOccurrencePage: {
+            items: components["schemas"]["RecurrenceOccurrence"][];
+            nextCursor?: string;
+        };
         IssueLabelCreate: {
             /** Format: uuid */
             projectId?: string;
@@ -3189,6 +3379,7 @@ export interface components {
         TeamID: string;
         TeamUserID: string;
         ProjectID: string;
+        RecurrenceID: string;
         TemplateID: string;
         GrantID: string;
         IncludeArchived: boolean;
@@ -5738,6 +5929,246 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listRecurrences: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurrencePage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createRecurrence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecurrenceInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recurrence"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getRecurrence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                recurrence: components["parameters"]["RecurrenceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recurrence"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateRecurrence: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                recurrence: components["parameters"]["RecurrenceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecurrenceInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recurrence"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteRecurrence: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                recurrence: components["parameters"]["RecurrenceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    setRecurrenceState: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                recurrence: components["parameters"]["RecurrenceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    state: components["schemas"]["RecurrenceState"];
+                };
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recurrence"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    catchUpRecurrence: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                recurrence: components["parameters"]["RecurrenceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: int32 */
+                    limit: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recurrence"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listRecurrenceOccurrences: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                recurrence: components["parameters"]["RecurrenceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurrenceOccurrencePage"];
+                };
             };
             default: components["responses"]["Problem"];
         };

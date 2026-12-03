@@ -5321,6 +5321,321 @@ extension Components {
                 case nextCursor
             }
         }
+        /// - Remark: Generated from `#/components/schemas/Weekday`.
+        @frozen public enum Weekday: String, Codable, Hashable, Sendable, CaseIterable {
+            case mo = "MO"
+            case tu = "TU"
+            case we = "WE"
+            case th = "TH"
+            case fr = "FR"
+            case sa = "SA"
+            case su = "SU"
+        }
+        /// - Remark: Generated from `#/components/schemas/RecurrenceState`.
+        @frozen public enum RecurrenceState: String, Codable, Hashable, Sendable, CaseIterable {
+            case active = "active"
+            case paused = "paused"
+        }
+        /// - Remark: Generated from `#/components/schemas/RecurrenceInput`.
+        public struct RecurrenceInput: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RecurrenceInput/templateId`.
+            public var templateId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/RecurrenceInput/frequency`.
+            @frozen public enum FrequencyPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case daily = "daily"
+                case weekly = "weekly"
+                case monthly = "monthly"
+            }
+            /// - Remark: Generated from `#/components/schemas/RecurrenceInput/frequency`.
+            public var frequency: Components.Schemas.RecurrenceInput.FrequencyPayload
+            /// - Remark: Generated from `#/components/schemas/RecurrenceInput/interval`.
+            public var interval: Swift.Int32?
+            /// Weekly rules only. Defaults to the start date's weekday.
+            ///
+            /// - Remark: Generated from `#/components/schemas/RecurrenceInput/byDay`.
+            public var byDay: [Components.Schemas.Weekday]?
+            /// Monthly rules only; -1 is the last day. Months without a requested day are skipped. Defaults to the start date's day.
+            ///
+            /// - Remark: Generated from `#/components/schemas/RecurrenceInput/byMonthDay`.
+            public var byMonthDay: [Swift.Int32]?
+            /// - Remark: Generated from `#/components/schemas/RecurrenceInput/startDate`.
+            public var startDate: Swift.String
+            /// Local time of day
+            ///
+            /// - Remark: Generated from `#/components/schemas/RecurrenceInput/time`.
+            public var time: Swift.String
+            /// IANA time zone
+            ///
+            /// - Remark: Generated from `#/components/schemas/RecurrenceInput/timeZone`.
+            public var timeZone: Swift.String
+            /// Creates a new `RecurrenceInput`.
+            ///
+            /// - Parameters:
+            ///   - templateId:
+            ///   - frequency:
+            ///   - interval:
+            ///   - byDay: Weekly rules only. Defaults to the start date's weekday.
+            ///   - byMonthDay: Monthly rules only; -1 is the last day. Months without a requested day are skipped. Defaults to the start date's day.
+            ///   - startDate:
+            ///   - time: Local time of day
+            ///   - timeZone: IANA time zone
+            public init(
+                templateId: Swift.String,
+                frequency: Components.Schemas.RecurrenceInput.FrequencyPayload,
+                interval: Swift.Int32? = nil,
+                byDay: [Components.Schemas.Weekday]? = nil,
+                byMonthDay: [Swift.Int32]? = nil,
+                startDate: Swift.String,
+                time: Swift.String,
+                timeZone: Swift.String
+            ) {
+                self.templateId = templateId
+                self.frequency = frequency
+                self.interval = interval
+                self.byDay = byDay
+                self.byMonthDay = byMonthDay
+                self.startDate = startDate
+                self.time = time
+                self.timeZone = timeZone
+            }
+            public enum CodingKeys: String, CodingKey {
+                case templateId
+                case frequency
+                case interval
+                case byDay
+                case byMonthDay
+                case startDate
+                case time
+                case timeZone
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/Recurrence`.
+        public struct Recurrence: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Recurrence/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Recurrence/projectId`.
+            public var projectId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Recurrence/templateId`.
+            public var templateId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Recurrence/frequency`.
+            @frozen public enum FrequencyPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case daily = "daily"
+                case weekly = "weekly"
+                case monthly = "monthly"
+            }
+            /// - Remark: Generated from `#/components/schemas/Recurrence/frequency`.
+            public var frequency: Components.Schemas.Recurrence.FrequencyPayload
+            /// - Remark: Generated from `#/components/schemas/Recurrence/interval`.
+            public var interval: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/Recurrence/byDay`.
+            public var byDay: [Components.Schemas.Weekday]
+            /// - Remark: Generated from `#/components/schemas/Recurrence/byMonthDay`.
+            public var byMonthDay: [Swift.Int32]
+            /// - Remark: Generated from `#/components/schemas/Recurrence/startDate`.
+            public var startDate: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Recurrence/time`.
+            public var time: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Recurrence/timeZone`.
+            public var timeZone: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Recurrence/state`.
+            public var state: Components.Schemas.RecurrenceState
+            /// - Remark: Generated from `#/components/schemas/Recurrence/pauseReason`.
+            @frozen public enum PauseReasonPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case manual = "manual"
+                case ownerLostAccess = "owner_lost_access"
+                case templateInvalid = "template_invalid"
+            }
+            /// - Remark: Generated from `#/components/schemas/Recurrence/pauseReason`.
+            public var pauseReason: Components.Schemas.Recurrence.PauseReasonPayload?
+            /// - Remark: Generated from `#/components/schemas/Recurrence/ownerId`.
+            public var ownerId: Swift.String
+            /// Absent while paused.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Recurrence/nextOccurrenceAt`.
+            public var nextOccurrenceAt: Foundation.Date?
+            /// - Remark: Generated from `#/components/schemas/Recurrence/lastOccurrenceDate`.
+            public var lastOccurrenceDate: Swift.String?
+            /// Skipped occurrences that catch-up can still create.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Recurrence/skippedCount`.
+            public var skippedCount: Swift.Int32?
+            /// - Remark: Generated from `#/components/schemas/Recurrence/version`.
+            public var version: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/Recurrence/createdAt`.
+            public var createdAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/Recurrence/updatedAt`.
+            public var updatedAt: Foundation.Date
+            /// Creates a new `Recurrence`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - projectId:
+            ///   - templateId:
+            ///   - frequency:
+            ///   - interval:
+            ///   - byDay:
+            ///   - byMonthDay:
+            ///   - startDate:
+            ///   - time:
+            ///   - timeZone:
+            ///   - state:
+            ///   - pauseReason:
+            ///   - ownerId:
+            ///   - nextOccurrenceAt: Absent while paused.
+            ///   - lastOccurrenceDate:
+            ///   - skippedCount: Skipped occurrences that catch-up can still create.
+            ///   - version:
+            ///   - createdAt:
+            ///   - updatedAt:
+            public init(
+                id: Swift.String,
+                projectId: Swift.String,
+                templateId: Swift.String,
+                frequency: Components.Schemas.Recurrence.FrequencyPayload,
+                interval: Swift.Int32,
+                byDay: [Components.Schemas.Weekday],
+                byMonthDay: [Swift.Int32],
+                startDate: Swift.String,
+                time: Swift.String,
+                timeZone: Swift.String,
+                state: Components.Schemas.RecurrenceState,
+                pauseReason: Components.Schemas.Recurrence.PauseReasonPayload? = nil,
+                ownerId: Swift.String,
+                nextOccurrenceAt: Foundation.Date? = nil,
+                lastOccurrenceDate: Swift.String? = nil,
+                skippedCount: Swift.Int32? = nil,
+                version: Swift.Int64,
+                createdAt: Foundation.Date,
+                updatedAt: Foundation.Date
+            ) {
+                self.id = id
+                self.projectId = projectId
+                self.templateId = templateId
+                self.frequency = frequency
+                self.interval = interval
+                self.byDay = byDay
+                self.byMonthDay = byMonthDay
+                self.startDate = startDate
+                self.time = time
+                self.timeZone = timeZone
+                self.state = state
+                self.pauseReason = pauseReason
+                self.ownerId = ownerId
+                self.nextOccurrenceAt = nextOccurrenceAt
+                self.lastOccurrenceDate = lastOccurrenceDate
+                self.skippedCount = skippedCount
+                self.version = version
+                self.createdAt = createdAt
+                self.updatedAt = updatedAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case projectId
+                case templateId
+                case frequency
+                case interval
+                case byDay
+                case byMonthDay
+                case startDate
+                case time
+                case timeZone
+                case state
+                case pauseReason
+                case ownerId
+                case nextOccurrenceAt
+                case lastOccurrenceDate
+                case skippedCount
+                case version
+                case createdAt
+                case updatedAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/RecurrencePage`.
+        public struct RecurrencePage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RecurrencePage/items`.
+            public var items: [Components.Schemas.Recurrence]
+            /// - Remark: Generated from `#/components/schemas/RecurrencePage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `RecurrencePage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.Recurrence],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/RecurrenceOccurrence`.
+        public struct RecurrenceOccurrence: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RecurrenceOccurrence/date`.
+            public var date: Swift.String
+            /// - Remark: Generated from `#/components/schemas/RecurrenceOccurrence/occursAt`.
+            public var occursAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/RecurrenceOccurrence/state`.
+            @frozen public enum StatePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case created = "created"
+                case skipped = "skipped"
+            }
+            /// - Remark: Generated from `#/components/schemas/RecurrenceOccurrence/state`.
+            public var state: Components.Schemas.RecurrenceOccurrence.StatePayload
+            /// - Remark: Generated from `#/components/schemas/RecurrenceOccurrence/issueId`.
+            public var issueId: Swift.String?
+            /// Creates a new `RecurrenceOccurrence`.
+            ///
+            /// - Parameters:
+            ///   - date:
+            ///   - occursAt:
+            ///   - state:
+            ///   - issueId:
+            public init(
+                date: Swift.String,
+                occursAt: Foundation.Date,
+                state: Components.Schemas.RecurrenceOccurrence.StatePayload,
+                issueId: Swift.String? = nil
+            ) {
+                self.date = date
+                self.occursAt = occursAt
+                self.state = state
+                self.issueId = issueId
+            }
+            public enum CodingKeys: String, CodingKey {
+                case date
+                case occursAt
+                case state
+                case issueId
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/RecurrenceOccurrencePage`.
+        public struct RecurrenceOccurrencePage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RecurrenceOccurrencePage/items`.
+            public var items: [Components.Schemas.RecurrenceOccurrence]
+            /// - Remark: Generated from `#/components/schemas/RecurrenceOccurrencePage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `RecurrenceOccurrencePage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.RecurrenceOccurrence],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/IssueLabelCreate`.
         public struct IssueLabelCreate: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/IssueLabelCreate/projectId`.

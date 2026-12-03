@@ -159,6 +159,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	}
 	queue, err := outbox.NewNotifyingQueue(pool, log, hub.Notify, func(rc *river.Config) {
 		storage.Register(pool, rc)
+		tenancy.NewWithAttachments(pool, storage).RegisterRecurrences(rc)
 		if gitConfig != nil {
 			poller := tenancy.NewWithAttachments(pool, storage)
 			poller.EnableGit(*gitConfig)

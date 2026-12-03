@@ -43,3 +43,28 @@ test("create an issue from a template (A01)", async ({ page }) => {
   await expect(detail.getByText("Steps to reproduce")).toBeVisible();
   await expect(detail.getByLabel("Priority")).toHaveValue("high");
 });
+
+test("schedule, pause and resume a recurring issue (A02)", async ({ page }) => {
+  await page.goto("/login");
+  await login(page);
+  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  const { org, project } = await starter(page);
+  await page.goto(`/?org=${org}&settings=projects&item=${project}`);
+  const panel = page.getByRole("region", { name: "Recurring issues" });
+  await panel.getByRole("button", { name: "New recurring issue" }).click();
+  const dialog = page.getByRole("dialog", { name: "New recurring issue" });
+  await dialog.getByLabel("Template").selectOption({ label: "Bug report" });
+  await dialog.getByLabel("Every").fill("2");
+  await dialog.getByRole("checkbox", { name: "Mon" }).check();
+  await dialog.getByRole("checkbox", { name: "Thu" }).check();
+  await dialog.getByLabel("Time", { exact: true }).fill("08:30");
+  await dialog.getByLabel("Time zone").fill("Europe/Berlin");
+  await dialog.getByRole("button", { name: "Create rule" }).click();
+  const rule = panel.getByRole("listitem", { name: "Bug report" });
+  await expect(rule).toContainText("Every 2 weeks on Mon, Thu at 08:30 (Europe/Berlin)");
+  await expect(rule).toContainText("Next:");
+  await rule.getByRole("button", { name: "Pause" }).click();
+  await expect(rule).toContainText("Paused");
+  await rule.getByRole("button", { name: "Resume" }).click();
+  await expect(rule).toContainText("Next:");
+});

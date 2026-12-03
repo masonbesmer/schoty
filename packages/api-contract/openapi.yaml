@@ -1564,6 +1564,166 @@ paths:
         "204":
           description: Operation completed.
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/recurrences:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+    get:
+      operationId: listRecurrences
+      tags: [issue-configuration]
+      description: Lists recurring issue rules. Requires permission to create issues in the project.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecurrencePage" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createRecurrence
+      tags: [issue-configuration]
+      description: Project administrators create rules. The caller becomes the rule owner; issues are created as the owner.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RecurrenceInput" }
+      responses:
+        "201":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Recurrence" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/recurrences/{recurrence}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/RecurrenceID" }
+    get:
+      operationId: getRecurrence
+      tags: [issue-configuration]
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Recurrence" }
+        default: { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: updateRecurrence
+      tags: [issue-configuration]
+      description: Replaces the rule. The caller becomes the owner and the next occurrence is recomputed from now.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RecurrenceInput" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Recurrence" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteRecurrence
+      tags: [issue-configuration]
+      description: Deletes the rule and its occurrence history. Issues it created are kept.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      responses:
+        "204":
+          description: Operation completed.
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/recurrences/{recurrence}/state:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/RecurrenceID" }
+    put:
+      operationId: setRecurrenceState
+      tags: [issue-configuration]
+      description: Pauses or resumes the rule. Resuming makes the caller the owner and starts from the next occurrence after now.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [state]
+              properties:
+                state: { $ref: "#/components/schemas/RecurrenceState" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Recurrence" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/recurrences/{recurrence}/catch-up:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/RecurrenceID" }
+    post:
+      operationId: catchUpRecurrence
+      tags: [issue-configuration]
+      description: Creates issues for up to `limit` skipped occurrences, oldest first. Each skipped occurrence gets at most one issue.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [limit]
+              properties:
+                limit: { type: integer, format: int32, minimum: 1, maximum: 20 }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Recurrence" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/recurrences/{recurrence}/occurrences:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/RecurrenceID" }
+    get:
+      operationId: listRecurrenceOccurrences
+      tags: [issue-configuration]
+      description: Most recent occurrences first.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecurrenceOccurrencePage" }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/labels:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -2494,6 +2654,11 @@ components:
       schema: { type: string, format: uuid }
     ProjectID:
       name: project
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    RecurrenceID:
+      name: recurrence
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -4036,6 +4201,83 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/IssueTemplate" }
+        nextCursor: { type: string }
+    Weekday:
+      type: string
+      enum: [MO, TU, WE, TH, FR, SA, SU]
+    RecurrenceState:
+      type: string
+      enum: [active, paused]
+    RecurrenceInput:
+      type: object
+      required: [templateId, frequency, startDate, time, timeZone]
+      properties:
+        templateId: { type: string, format: uuid }
+        frequency: { type: string, enum: [daily, weekly, monthly] }
+        interval: { type: integer, format: int32, minimum: 1, maximum: 365, default: 1 }
+        byDay:
+          type: array
+          maxItems: 7
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/Weekday" }
+          description: Weekly rules only. Defaults to the start date's weekday.
+        byMonthDay:
+          type: array
+          maxItems: 31
+          uniqueItems: true
+          items: { type: integer, format: int32, minimum: -1, maximum: 31 }
+          description: Monthly rules only; -1 is the last day. Months without a requested day are skipped. Defaults to the start date's day.
+        startDate: { type: string, format: date }
+        time: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$', description: Local time of day, HH:MM. }
+        timeZone: { type: string, minLength: 1, maxLength: 64, description: IANA time zone, e.g. Europe/Berlin. }
+    Recurrence:
+      type: object
+      required: [id, projectId, templateId, frequency, interval, byDay, byMonthDay, startDate, time, timeZone, state, ownerId, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        templateId: { type: string, format: uuid }
+        frequency: { type: string, enum: [daily, weekly, monthly] }
+        interval: { type: integer, format: int32 }
+        byDay: { type: array, items: { $ref: "#/components/schemas/Weekday" } }
+        byMonthDay: { type: array, items: { type: integer, format: int32 } }
+        startDate: { type: string, format: date }
+        time: { type: string }
+        timeZone: { type: string }
+        state: { $ref: "#/components/schemas/RecurrenceState" }
+        pauseReason:
+          type: string
+          enum: [manual, owner_lost_access, template_invalid]
+        ownerId: { type: string, format: uuid }
+        nextOccurrenceAt: { type: string, format: date-time, description: Absent while paused. }
+        lastOccurrenceDate: { type: string, format: date }
+        skippedCount: { type: integer, format: int32, description: Skipped occurrences that catch-up can still create. }
+        version: { type: integer, format: int64 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    RecurrencePage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Recurrence" }
+        nextCursor: { type: string }
+    RecurrenceOccurrence:
+      type: object
+      required: [date, occursAt, state]
+      properties:
+        date: { type: string, format: date }
+        occursAt: { type: string, format: date-time }
+        state: { type: string, enum: [created, skipped] }
+        issueId: { type: string, format: uuid }
+    RecurrenceOccurrencePage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/RecurrenceOccurrence" }
         nextCursor: { type: string }
     IssueLabelCreate:
       type: object

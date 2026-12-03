@@ -121,8 +121,9 @@ func (m issueMutation) templateValues(ctx context.Context, project uuid.UUID, in
 	return out, nil
 }
 
+// templateEvent announces a change to a project's templates or recurrence rules.
 func templateEvent(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, org uuid.UUID, project Project, action string) error {
-	return record(ctx, q, actor, meta, org, action, "project", project.ID, project.Version)
+	return recordEvent(ctx, q, actor, meta, org, action, "project", project.ID, nil)
 }
 
 func (s *Service) ListIssueTemplates(ctx context.Context, actor, org, project uuid.UUID, cursor *string, limit int32) (IssueTemplatePage, error) {

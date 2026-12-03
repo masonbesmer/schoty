@@ -294,8 +294,14 @@ func checkVersion(tag *string, version int64) error {
 }
 
 func record(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMeta, org uuid.UUID, action, resource string, id uuid.UUID, version int64) error {
-	if resource == "issue" {
-		if err := appendIssueActivity(ctx, q, user, org, id, action, version); err != nil {
+	return recordEvent(ctx, q, user, meta, org, action, resource, id, &version)
+}
+
+// recordEvent with a nil version marks an event about something under the resource
+// (a project's templates or rules), so clients refetch instead of comparing versions.
+func recordEvent(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMeta, org uuid.UUID, action, resource string, id uuid.UUID, version *int64) error {
+	if resource == "issue" && version != nil {
+		if err := appendIssueActivity(ctx, q, user, org, id, action, *version); err != nil {
 			return err
 		}
 	}
@@ -310,5 +316,5 @@ func record(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMeta, or
 	if err := q.InsertAudit(ctx, row); err != nil {
 		return err
 	}
-	return q.writer.Append(ctx, q.tx, sqlcdb.AppendTenantEventParams{OrgID: org, Type: action, ResourceType: resource, ResourceID: id, Version: &version})
+	return q.writer.Append(ctx, q.tx, sqlcdb.AppendTenantEventParams{OrgID: org, Type: action, ResourceType: resource, ResourceID: id, Version: version})
 }

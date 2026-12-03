@@ -11,6 +11,8 @@ import (
 
 func (h *handlers) fieldProblem(ctx context.Context, err error) (int, api.Problem) {
 	switch {
+	case errors.Is(err, tenancy.ErrRecurrenceState):
+		return 409, h.prob(ctx, 409, "recurrence_state_conflict", "The rule is already in that state or has nothing to catch up.")
 	case errors.Is(err, tenancy.ErrTemplateInUse):
 		return 409, h.prob(ctx, 409, "template_in_use", "A recurring issue rule uses this template. Delete or change the rule first.")
 	case errors.Is(err, customfield.ErrDefinition):

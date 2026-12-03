@@ -427,6 +427,44 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /orgs/{org}/projects/{project}/templates/{template}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/templates/{template}/delete(deleteIssueTemplate)`.
     func deleteIssueTemplate(_ input: Operations.DeleteIssueTemplate.Input) async throws -> Operations.DeleteIssueTemplate.Output
+    /// Lists recurring issue rules. Requires permission to create issues in the project.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/recurrences`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/get(listRecurrences)`.
+    func listRecurrences(_ input: Operations.ListRecurrences.Input) async throws -> Operations.ListRecurrences.Output
+    /// Project administrators create rules. The caller becomes the rule owner; issues are created as the owner.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/recurrences`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/post(createRecurrence)`.
+    func createRecurrence(_ input: Operations.CreateRecurrence.Input) async throws -> Operations.CreateRecurrence.Output
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/recurrences/{recurrence}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/{recurrence}/get(getRecurrence)`.
+    func getRecurrence(_ input: Operations.GetRecurrence.Input) async throws -> Operations.GetRecurrence.Output
+    /// Replaces the rule. The caller becomes the owner and the next occurrence is recomputed from now.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/recurrences/{recurrence}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/{recurrence}/put(updateRecurrence)`.
+    func updateRecurrence(_ input: Operations.UpdateRecurrence.Input) async throws -> Operations.UpdateRecurrence.Output
+    /// Deletes the rule and its occurrence history. Issues it created are kept.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/projects/{project}/recurrences/{recurrence}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/{recurrence}/delete(deleteRecurrence)`.
+    func deleteRecurrence(_ input: Operations.DeleteRecurrence.Input) async throws -> Operations.DeleteRecurrence.Output
+    /// Pauses or resumes the rule. Resuming makes the caller the owner and starts from the next occurrence after now.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/recurrences/{recurrence}/state`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/{recurrence}/state/put(setRecurrenceState)`.
+    func setRecurrenceState(_ input: Operations.SetRecurrenceState.Input) async throws -> Operations.SetRecurrenceState.Output
+    /// Creates issues for up to `limit` skipped occurrences, oldest first. Each skipped occurrence gets at most one issue.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/recurrences/{recurrence}/catch-up`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/{recurrence}/catch-up/post(catchUpRecurrence)`.
+    func catchUpRecurrence(_ input: Operations.CatchUpRecurrence.Input) async throws -> Operations.CatchUpRecurrence.Output
+    /// Most recent occurrences first.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/recurrences/{recurrence}/occurrences`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/{recurrence}/occurrences/get(listRecurrenceOccurrences)`.
+    func listRecurrenceOccurrences(_ input: Operations.ListRecurrenceOccurrences.Input) async throws -> Operations.ListRecurrenceOccurrences.Output
     /// Lists organization labels and, when a readable project is specified, its project labels.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/labels`.
@@ -1724,6 +1762,120 @@ extension APIProtocol {
     ) async throws -> Operations.DeleteIssueTemplate.Output {
         try await deleteIssueTemplate(Operations.DeleteIssueTemplate.Input(
             path: path,
+            headers: headers
+        ))
+    }
+    /// Lists recurring issue rules. Requires permission to create issues in the project.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/recurrences`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/get(listRecurrences)`.
+    public func listRecurrences(
+        path: Operations.ListRecurrences.Input.Path,
+        query: Operations.ListRecurrences.Input.Query = .init(),
+        headers: Operations.ListRecurrences.Input.Headers = .init()
+    ) async throws -> Operations.ListRecurrences.Output {
+        try await listRecurrences(Operations.ListRecurrences.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Project administrators create rules. The caller becomes the rule owner; issues are created as the owner.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/recurrences`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/post(createRecurrence)`.
+    public func createRecurrence(
+        path: Operations.CreateRecurrence.Input.Path,
+        headers: Operations.CreateRecurrence.Input.Headers = .init(),
+        body: Operations.CreateRecurrence.Input.Body
+    ) async throws -> Operations.CreateRecurrence.Output {
+        try await createRecurrence(Operations.CreateRecurrence.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/recurrences/{recurrence}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/{recurrence}/get(getRecurrence)`.
+    public func getRecurrence(
+        path: Operations.GetRecurrence.Input.Path,
+        headers: Operations.GetRecurrence.Input.Headers = .init()
+    ) async throws -> Operations.GetRecurrence.Output {
+        try await getRecurrence(Operations.GetRecurrence.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Replaces the rule. The caller becomes the owner and the next occurrence is recomputed from now.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/recurrences/{recurrence}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/{recurrence}/put(updateRecurrence)`.
+    public func updateRecurrence(
+        path: Operations.UpdateRecurrence.Input.Path,
+        headers: Operations.UpdateRecurrence.Input.Headers = .init(),
+        body: Operations.UpdateRecurrence.Input.Body
+    ) async throws -> Operations.UpdateRecurrence.Output {
+        try await updateRecurrence(Operations.UpdateRecurrence.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Deletes the rule and its occurrence history. Issues it created are kept.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/projects/{project}/recurrences/{recurrence}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/{recurrence}/delete(deleteRecurrence)`.
+    public func deleteRecurrence(
+        path: Operations.DeleteRecurrence.Input.Path,
+        headers: Operations.DeleteRecurrence.Input.Headers = .init()
+    ) async throws -> Operations.DeleteRecurrence.Output {
+        try await deleteRecurrence(Operations.DeleteRecurrence.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Pauses or resumes the rule. Resuming makes the caller the owner and starts from the next occurrence after now.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/recurrences/{recurrence}/state`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/{recurrence}/state/put(setRecurrenceState)`.
+    public func setRecurrenceState(
+        path: Operations.SetRecurrenceState.Input.Path,
+        headers: Operations.SetRecurrenceState.Input.Headers = .init(),
+        body: Operations.SetRecurrenceState.Input.Body
+    ) async throws -> Operations.SetRecurrenceState.Output {
+        try await setRecurrenceState(Operations.SetRecurrenceState.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Creates issues for up to `limit` skipped occurrences, oldest first. Each skipped occurrence gets at most one issue.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/recurrences/{recurrence}/catch-up`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/{recurrence}/catch-up/post(catchUpRecurrence)`.
+    public func catchUpRecurrence(
+        path: Operations.CatchUpRecurrence.Input.Path,
+        headers: Operations.CatchUpRecurrence.Input.Headers = .init(),
+        body: Operations.CatchUpRecurrence.Input.Body
+    ) async throws -> Operations.CatchUpRecurrence.Output {
+        try await catchUpRecurrence(Operations.CatchUpRecurrence.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Most recent occurrences first.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/recurrences/{recurrence}/occurrences`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/recurrences/{recurrence}/occurrences/get(listRecurrenceOccurrences)`.
+    public func listRecurrenceOccurrences(
+        path: Operations.ListRecurrenceOccurrences.Input.Path,
+        query: Operations.ListRecurrenceOccurrences.Input.Query = .init(),
+        headers: Operations.ListRecurrenceOccurrences.Input.Headers = .init()
+    ) async throws -> Operations.ListRecurrenceOccurrences.Output {
+        try await listRecurrenceOccurrences(Operations.ListRecurrenceOccurrences.Input(
+            path: path,
+            query: query,
             headers: headers
         ))
     }
