@@ -50,12 +50,13 @@ struct IssueListView: View {
     @State private var adding = false
     @State private var creating = false
     @State private var selecting = false
-    @State private var chosen: Set<String> = []
+    @State private var chosen: Set<String> = [] // issue keys
     @State private var bulkMessage: String?
     @State private var bulkBusy = false
 
     var body: some View {
-        List(selection: $selection) {
+        // Select mode is the system's multiple selection; otherwise a row opens its issue.
+        List(selection: selecting ? $chosen : Binding(get: { Set(selection.map { [$0] } ?? []) }, set: { selection = $0.first })) {
             Section {
                 HStack {
                     TextField("Quick add to \(project.key)", text: $quickTitle)
@@ -78,20 +79,8 @@ struct IssueListView: View {
             }
             Section {
                 ForEach(items, id: \.key) { issue in
-                    if selecting {
-                        Button { toggle(issue) } label: {
-                            HStack {
-                                Image(systemName: chosen.contains(issue.id) ? "checkmark.circle.fill" : "circle")
-                                IssueRow(issue: issue, types: store.cachedTypes(project.id))
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(chosen.contains(issue.id) ? .isSelected : [])
-                        .accessibilityIdentifier("select-\(issue.key)")
-                    } else {
-                        IssueRow(issue: issue, types: store.cachedTypes(project.id)).tag(issue.key)
-                            .accessibilityIdentifier("issue-\(issue.key)")
-                    }
+                    IssueRow(issue: issue, types: store.cachedTypes(project.id)).tag(issue.key)
+                        .accessibilityIdentifier("issue-\(issue.key)")
                 }
                 if next != nil {
                     Button("Load more") { Task { await load(more: true) } }.disabled(loading)
@@ -103,6 +92,7 @@ struct IssueListView: View {
                 Text("No issues yet. Add one above.").foregroundStyle(.secondary)
             }
         }
+        .environment(\.editMode, .constant(selecting ? .active : .inactive))
         .navigationTitle(project.name)
         .toolbar {
             Picker("Sort", selection: $order) { ForEach(IssueOrder.allCases) { Text($0.rawValue).tag($0) } }
@@ -145,12 +135,8 @@ struct IssueListView: View {
             .filter { seen.insert($0.id).inserted }.map { ($0.id, $0.name) }
     }
 
-    private func toggle(_ issue: Issue) {
-        if chosen.contains(issue.id) { chosen.remove(issue.id) } else { chosen.insert(issue.id) }
-    }
-
     private func apply(_ changes: Components.Schemas.IssueBulkChanges) {
-        let picked = items.filter { chosen.contains($0.id) }
+        let picked = items.filter { chosen.contains($0.key) }
         bulkBusy = true
         Task {
             defer { bulkBusy = false }
@@ -159,7 +145,7 @@ struct IssueListView: View {
                 let failed = result.results.filter { $0.outcome == .failed }
                 bulkMessage = "Updated \(result.results.count - failed.count) of \(result.results.count)."
                     + failed.map { r in "\n\(picked.first { $0.id == r.id }?.key ?? r.id): \(r.problem?.title ?? "Not updated")" }.joined()
-                chosen = Set(failed.map(\.id))
+                chosen = Set(picked.filter { p in failed.contains { $0.id == p.id } }.map(\.key))
                 store.changed()
             } catch { self.error = describe(error) }
         }

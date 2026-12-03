@@ -2156,6 +2156,23 @@ type PasswordConfirmation struct {
 	Password string `json:"password"`
 }
 
+// PersonalDashboard defines model for PersonalDashboard.
+type PersonalDashboard struct {
+	CreatedByMe []Issue `json:"createdByMe"`
+	DueToday    []Issue `json:"dueToday"`
+
+	// Later Due later or without a due date.
+	Later   []Issue `json:"later"`
+	Overdue []Issue `json:"overdue"`
+
+	// Today Today in the requested time zone.
+	Today               openapi_types.Date `json:"today"`
+	UnreadNotifications int64              `json:"unreadNotifications"`
+
+	// Upcoming Due in the next seven days.
+	Upcoming []Issue `json:"upcoming"`
+}
+
 // Priority defines model for Priority.
 type Priority string
 
@@ -3128,6 +3145,11 @@ type ListIssueLabelsParams struct {
 	ProjectId *IssueProjectFilter `form:"projectId,omitempty" json:"projectId,omitempty"`
 }
 
+// GetPersonalDashboardParams defines parameters for GetPersonalDashboard.
+type GetPersonalDashboardParams struct {
+	TimeZone string `form:"timeZone" json:"timeZone"`
+}
+
 // ListOrganizationMembersParams defines parameters for ListOrganizationMembers.
 type ListOrganizationMembersParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -3911,6 +3933,9 @@ type ServerInterface interface {
 	// (POST /orgs/{org}/labels)
 	CreateIssueLabel(w http.ResponseWriter, r *http.Request, org Org)
 
+	// (GET /orgs/{org}/me/dashboard)
+	GetPersonalDashboard(w http.ResponseWriter, r *http.Request, org Org, params GetPersonalDashboardParams)
+
 	// (GET /orgs/{org}/members)
 	ListOrganizationMembers(w http.ResponseWriter, r *http.Request, org Org, params ListOrganizationMembersParams)
 
@@ -4580,6 +4605,11 @@ func (_ Unimplemented) ListIssueLabels(w http.ResponseWriter, r *http.Request, o
 
 // (POST /orgs/{org}/labels)
 func (_ Unimplemented) CreateIssueLabel(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/me/dashboard)
+func (_ Unimplemented) GetPersonalDashboard(w http.ResponseWriter, r *http.Request, org Org, params GetPersonalDashboardParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -8677,6 +8707,48 @@ func (siw *ServerInterfaceWrapper) CreateIssueLabel(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// GetPersonalDashboard operation middleware
+func (siw *ServerInterfaceWrapper) GetPersonalDashboard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetPersonalDashboardParams
+
+	// ------------- Required query parameter "timeZone" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "timeZone", r.URL.Query(), &params.TimeZone, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "timeZone"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "timeZone", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPersonalDashboard(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListOrganizationMembers operation middleware
 func (siw *ServerInterfaceWrapper) ListOrganizationMembers(w http.ResponseWriter, r *http.Request) {
 
@@ -12712,6 +12784,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/orgs/{org}/notification-preferences", wrapper.SetNotificationPreferences)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/me/dashboard", wrapper.GetPersonalDashboard)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/labels", wrapper.ListIssueLabels)
@@ -17131,6 +17206,46 @@ func (response CreateIssueLabeldefaultApplicationProblemPlusJSONResponse) VisitC
 	return err
 }
 
+type GetPersonalDashboardRequestObject struct {
+	Org    Org `json:"org"`
+	Params GetPersonalDashboardParams
+}
+
+type GetPersonalDashboardResponseObject interface {
+	VisitGetPersonalDashboardResponse(w http.ResponseWriter) error
+}
+
+type GetPersonalDashboard200JSONResponse PersonalDashboard
+
+func (response GetPersonalDashboard200JSONResponse) VisitGetPersonalDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPersonalDashboarddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetPersonalDashboarddefaultApplicationProblemPlusJSONResponse) VisitGetPersonalDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListOrganizationMembersRequestObject struct {
 	Org    Org `json:"org"`
 	Params ListOrganizationMembersParams
@@ -20740,6 +20855,9 @@ type StrictServerInterface interface {
 	// (POST /orgs/{org}/labels)
 	CreateIssueLabel(ctx context.Context, request CreateIssueLabelRequestObject) (CreateIssueLabelResponseObject, error)
 
+	// (GET /orgs/{org}/me/dashboard)
+	GetPersonalDashboard(ctx context.Context, request GetPersonalDashboardRequestObject) (GetPersonalDashboardResponseObject, error)
+
 	// (GET /orgs/{org}/members)
 	ListOrganizationMembers(ctx context.Context, request ListOrganizationMembersRequestObject) (ListOrganizationMembersResponseObject, error)
 
@@ -23696,6 +23814,33 @@ func (sh *strictHandler) CreateIssueLabel(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateIssueLabelResponseObject); ok {
 		if err := validResponse.VisitCreateIssueLabelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPersonalDashboard operation middleware
+func (sh *strictHandler) GetPersonalDashboard(w http.ResponseWriter, r *http.Request, org Org, params GetPersonalDashboardParams) {
+	var request GetPersonalDashboardRequestObject
+
+	request.Org = org
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetPersonalDashboard(ctx, request.(GetPersonalDashboardRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPersonalDashboard")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPersonalDashboardResponseObject); ok {
+		if err := validResponse.VisitGetPersonalDashboardResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

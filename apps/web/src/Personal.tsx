@@ -1,0 +1,139 @@
+import type { components } from "@schoty/sdk";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { IssueRows } from "./IssueList.tsx";
+import { api, data, message } from "./api.ts";
+import { Alert, useAction } from "./forms.tsx";
+import { useKey, useScope, type Issue } from "./issues.ts";
+import { navigate } from "./route.ts";
+
+type Notification = components["schemas"]["Notification"];
+type Kind = components["schemas"]["NotificationKind"];
+type Page = components["schemas"]["NotificationPage"];
+const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const kindLabel: Record<Kind, string> = { assigned: "Assigned", mentioned: "Mentioned", commented: "Comments", status_changed: "Status changes" };
+const verb: Record<Kind, string> = { assigned: "assigned you to", mentioned: "mentioned you on", commented: "commented on", status_changed: "changed the status of" };
+
+export function useUnread() {
+  const { org } = useScope();
+  const key = useKey();
+  return useQuery({
+    queryKey: key("notifications", "unread"),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/notifications", { params: { path: { org }, query: { limit: 1, unread: true } }, signal })).unreadCount,
+  });
+}
+
+function Bucket({ title, issues, empty }: { title: string; issues: Issue[]; empty: string }) {
+  const id = `bucket-${title.toLowerCase().replace(/\W+/gu, "-")}`;
+  return <section className="panel" aria-labelledby={id}>
+    <h3 id={id}>{title} <span className="muted">{issues.length}</span></h3>
+    {issues.length === 0 ? <p className="muted">{empty}</p> : <IssueRows issues={issues} />}
+  </section>;
+}
+
+/** My work: open issues assigned to me by due date, and recent issues I created. */
+export function Home() {
+  const { org } = useScope();
+  const key = useKey();
+  const dashboard = useQuery({
+    queryKey: key("home", zone),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/me/dashboard", { params: { path: { org }, query: { timeZone: zone } }, signal })),
+  });
+  if (dashboard.error) return <Alert>{message(dashboard.error)}</Alert>;
+  const d = dashboard.data;
+  if (!d) return <p role="status">Loading your work…</p>;
+  return <>
+    <p className="muted">Today is {new Date(`${d.today}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })} ·{" "}
+      <a href="/?page=inbox" onClick={(event) => { event.preventDefault(); navigate({ org, page: "inbox" }); }}>{d.unreadNotifications} unread in your inbox</a></p>
+    <Bucket title="Overdue" issues={d.overdue} empty="Nothing overdue." />
+    <Bucket title="Due today" issues={d.dueToday} empty="Nothing due today." />
+    <Bucket title="Next 7 days" issues={d.upcoming} empty="Nothing due this week." />
+    <Bucket title="Later or no due date" issues={d.later} empty="No other open issues are assigned to you." />
+    <Bucket title="Recently created by you" issues={d.createdByMe} empty="You haven’t created open issues." />
+  </>;
+}
+
+function Preferences() {
+  const { org } = useScope();
+  const key = useKey();
+  const client = useQueryClient();
+  const action = useAction();
+  const prefs = useQuery({
+    queryKey: key("notifications", "preferences"),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/notification-preferences", { params: { path: { org } }, signal })),
+  });
+  if (!prefs.data) return null;
+  const set = (kind: Kind, change: { inApp?: boolean; email?: boolean }) => {
+    const current = prefs.data.items.find((item) => item.kind === kind);
+    if (!current) return;
+    void action.run(async () => {
+      const next = data(await api.PUT("/orgs/{org}/notification-preferences", { params: { path: { org } }, body: { items: [{ ...current, ...change }] } }));
+      client.setQueryData(key("notifications", "preferences"), next);
+    });
+  };
+  return <details className="panel">
+    <summary>Notification settings</summary>
+    {!prefs.data.emailAvailable && <p className="muted">This server does not send email; email settings take effect once an administrator configures it.</p>}
+    <table className="issues"><thead><tr><th scope="col">Notify me about</th><th scope="col">In Schoty</th><th scope="col">By email</th></tr></thead>
+      <tbody>{prefs.data.items.map((p) => <tr key={p.kind}>
+        <th scope="row">{kindLabel[p.kind]}</th>
+        <td><input type="checkbox" aria-label={`${kindLabel[p.kind]} in Schoty`} checked={p.inApp} disabled={action.busy} onChange={(e) => { set(p.kind, { inApp: e.target.checked }); }} /></td>
+        <td><input type="checkbox" aria-label={`${kindLabel[p.kind]} by email`} checked={p.email} disabled={action.busy} onChange={(e) => { set(p.kind, { email: e.target.checked }); }} /></td>
+      </tr>)}</tbody></table>
+    <Alert>{action.error}</Alert>
+  </details>;
+}
+
+/** Inbox: notifications about issues the person can still read, newest first. */
+export function Inbox() {
+  const { org, projects } = useScope();
+  const key = useKey();
+  const client = useQueryClient();
+  const action = useAction();
+  const [unreadOnly, setUnreadOnly] = useState(true);
+  const [kind, setKind] = useState<Kind | "">("");
+  const list = useInfiniteQuery({
+    queryKey: key("notifications", "list", unreadOnly, kind),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page: Page) => page.nextCursor,
+    queryFn: async ({ pageParam, signal }): Promise<Page> => data(await api.GET("/orgs/{org}/notifications", {
+      params: { path: { org }, query: { limit: 50, unread: unreadOnly, ...(kind && { kind }), ...(pageParam && { cursor: pageParam }) } }, signal,
+    })),
+  });
+  const items = list.data?.pages.flatMap((page) => page.items) ?? [];
+  const refresh = () => client.invalidateQueries({ queryKey: key("notifications") });
+  const mark = (n: Notification, read: boolean) => action.run(async () => {
+    data(await api.PUT("/orgs/{org}/notifications/{notification}", { params: { path: { org, notification: n.id } }, body: { read } }));
+    await refresh();
+  });
+  const open = (n: Notification) => {
+    if (!n.readAt) void mark(n, true);
+    const project = projects.find((p) => n.issueKey.startsWith(`${p.key}-`));
+    navigate({ org, page: "inbox", ...(project && { project: project.id }), issue: n.issueKey });
+  };
+  return <>
+    <div className="list-controls">
+      <label className="switcher"><input type="checkbox" checked={unreadOnly} onChange={(e) => { setUnreadOnly(e.target.checked); }} /> <span>Unread only</span></label>
+      <label className="switcher"><span>Kind</span><select value={kind} onChange={(e) => { setKind(e.target.value as Kind | ""); }}>
+        <option value="">All</option>{(Object.keys(kindLabel) as Kind[]).map((k) => <option key={k} value={k}>{kindLabel[k]}</option>)}
+      </select></label>
+      <span className="muted">{list.data?.pages[0]?.unreadCount ?? 0} unread</span>
+      <button className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
+        data(await api.POST("/orgs/{org}/notifications/read-all", { params: { path: { org } } }));
+        await refresh();
+      })}>Mark all read</button>
+    </div>
+    <Alert>{action.error}</Alert>
+    {list.error && <Alert>{message(list.error)}</Alert>}
+    {list.isPending && <p role="status">Loading notifications…</p>}
+    {list.data && items.length === 0 && <p>{unreadOnly ? "You’re all caught up." : "No notifications yet."}</p>}
+    <ul className="records inbox" aria-label="Notifications">{items.map((n) => <li key={n.id} className={n.readAt ? "read" : "unread"}>
+      <p><a href={`/?org=${org}&page=inbox&issue=${n.issueKey}`} onClick={(event) => { event.preventDefault(); open(n); }}>
+        <strong>{n.actorName}</strong> {verb[n.kind]} <code>{n.issueKey}</code> {n.issueTitle}</a></p>
+      <p className="muted"><time dateTime={n.createdAt}>{new Date(n.createdAt).toLocaleString()}</time>{" · "}
+        <button className="link" disabled={action.busy} onClick={() => void mark(n, !n.readAt)}>{n.readAt ? "Mark unread" : "Mark read"}</button></p>
+    </li>)}</ul>
+    {list.hasNextPage && <button className="secondary" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>Load more</button>}
+    <Preferences />
+  </>;
+}

@@ -1493,6 +1493,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/me/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        /** @description Open issues assigned to the caller in readable projects, grouped by due date in the caller's time zone (at most 100), open issues they created recently, and their unread notification count. */
+        get: operations["getPersonalDashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/labels": {
         parameters: {
             query?: never;
@@ -3446,6 +3465,22 @@ export interface components {
             items: components["schemas"]["NotificationPreference"][];
             /** @description False when the server has no SMTP configuration; email settings are kept but nothing is sent. */
             emailAvailable: boolean;
+        };
+        PersonalDashboard: {
+            /**
+             * Format: date
+             * @description Today in the requested time zone.
+             */
+            today: string;
+            overdue: components["schemas"]["Issue"][];
+            dueToday: components["schemas"]["Issue"][];
+            /** @description Due in the next seven days. */
+            upcoming: components["schemas"]["Issue"][];
+            /** @description Due later or without a due date. */
+            later: components["schemas"]["Issue"][];
+            createdByMe: components["schemas"]["Issue"][];
+            /** Format: int64 */
+            unreadNotifications: number;
         };
         IssueLabelCreate: {
             /** Format: uuid */
@@ -6509,6 +6544,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotificationPreferences"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getPersonalDashboard: {
+        parameters: {
+            query: {
+                timeZone: string;
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalDashboard"];
                 };
             };
             default: components["responses"]["Problem"];

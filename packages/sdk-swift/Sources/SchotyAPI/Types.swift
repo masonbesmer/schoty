@@ -491,6 +491,11 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `PUT /orgs/{org}/notification-preferences`.
     /// - Remark: Generated from `#/paths//orgs/{org}/notification-preferences/put(setNotificationPreferences)`.
     func setNotificationPreferences(_ input: Operations.SetNotificationPreferences.Input) async throws -> Operations.SetNotificationPreferences.Output
+    /// Open issues assigned to the caller in readable projects, grouped by due date in the caller's time zone (at most 100), open issues they created recently, and their unread notification count.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/me/dashboard`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/dashboard/get(getPersonalDashboard)`.
+    func getPersonalDashboard(_ input: Operations.GetPersonalDashboard.Input) async throws -> Operations.GetPersonalDashboard.Output
     /// Lists organization labels and, when a readable project is specified, its project labels.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/labels`.
@@ -1985,6 +1990,21 @@ extension APIProtocol {
             path: path,
             headers: headers,
             body: body
+        ))
+    }
+    /// Open issues assigned to the caller in readable projects, grouped by due date in the caller's time zone (at most 100), open issues they created recently, and their unread notification count.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/me/dashboard`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/dashboard/get(getPersonalDashboard)`.
+    public func getPersonalDashboard(
+        path: Operations.GetPersonalDashboard.Input.Path,
+        query: Operations.GetPersonalDashboard.Input.Query,
+        headers: Operations.GetPersonalDashboard.Input.Headers = .init()
+    ) async throws -> Operations.GetPersonalDashboard.Output {
+        try await getPersonalDashboard(Operations.GetPersonalDashboard.Input(
+            path: path,
+            query: query,
+            headers: headers
         ))
     }
     /// Lists organization labels and, when a readable project is specified, its project labels.

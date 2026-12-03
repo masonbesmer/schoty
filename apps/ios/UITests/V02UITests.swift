@@ -77,16 +77,66 @@ final class V02UITests: XCTestCase {
         XCTAssertTrue(select.waitForExistence(timeout: 10))
         select.tap()
         for key in keys {
-            let row = app.buttons["select-\(key)"]
+            let row = app.descendants(matching: .any)["issue-\(key)"]
             reveal(row, in: app)
-            XCTAssertTrue(row.waitForExistence(timeout: 10), "\(key) not selectable")
+            XCTAssertTrue(row.waitForExistence(timeout: 10), "\(key) not listed")
             row.tap()
         }
+        XCTAssertFalse(app.navigationBars[keys[0]].exists, "select mode opened an issue")
         app.buttons["bulkPriority"].tap()
         app.buttons["bulkPriority-urgent"].tap()
-        XCTAssertTrue(app.staticTexts["bulkResult"].waitForExistence(timeout: 10))
+        let result = app.staticTexts["bulkResult"]
+        XCTAssertTrue(result.waitForExistence(timeout: 10))
+        XCTAssertEqual(result.label, "Updated 2 of 2.")
         for n in 1...2 {
             try await eventually { try await server.issue(org, project: project, title: "Bulk \(tag) \(n)")?["priority"] as? String == "urgent" }
         }
+    }
+
+    /// A04/A06: an assignment by someone else shows in the inbox and in My work; opening it marks it read.
+    @MainActor
+    func testInboxAndMyWork() async throws {
+        let server = try XCTUnwrap(self.server)
+        let org = try await server.organization()
+        let project = try await server.project(org, key: "START")
+        let (me, _) = try await server.send("GET", "me")
+        let myID = try XCTUnwrap(me["id"] as? String)
+        // Someone else must act: invite a second member and assign through their session.
+        let email = "assigner-\(UUID().uuidString.prefix(6).lowercased())@example.test"
+        let (invite, invited) = try await server.send("POST", "orgs/\(org)/invites", ["email": email, "role": "member"])
+        XCTAssertEqual(invited, 201)
+        let other = try await Server(server.address, signUp: (org: org, token: try XCTUnwrap(invite["token"] as? String)))
+        defer { other.close() }
+        let (projectRow, _) = try await server.send("GET", "orgs/\(org)/projects/\(project)")
+        let (otherMe, _) = try await other.send("GET", "me")
+        let (_, granted) = try await server.send("POST", "orgs/\(org)/projects/\(project)/grants",
+                                                 ["userId": try XCTUnwrap(otherMe["id"] as? String), "role": "contributor"],
+                                                 headers: ["If-Match": "\"\(try XCTUnwrap(projectRow["version"] as? Int))\""])
+        XCTAssertEqual(granted, 201)
+        let title = "Inbox \(UUID().uuidString.prefix(6))"
+        let (issue, created) = try await other.send("POST", "orgs/\(org)/issues", ["projectId": project, "title": title, "assigneeIds": [myID]],
+                                                    headers: ["Idempotency-Key": UUID().uuidString])
+        XCTAssertEqual(created, 201)
+        let key = try XCTUnwrap(issue["key"] as? String)
+
+        let app = try await launch(server)
+        let inbox = app.buttons["inboxSection"]
+        XCTAssertTrue(inbox.waitForExistence(timeout: 20), "workspace did not open")
+        inbox.tap()
+        let row = app.buttons["notification-\(key)-assigned"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "assignment not in the inbox")
+        row.tap()
+        XCTAssertTrue(app.navigationBars[key].waitForExistence(timeout: 10), "issue did not open")
+        try await eventually {
+            let (page, _) = try await server.send("GET", "orgs/\(org)/notifications?unread=true")
+            return !((page["items"] as? [[String: Any]]) ?? []).contains { $0["issueKey"] as? String == key }
+        }
+        backToRoot(app)
+        let mine = app.buttons["myWorkSection"]
+        reveal(mine, in: app)
+        mine.tap()
+        let listed = app.descendants(matching: .any)["mywork-\(key)"]
+        reveal(listed, in: app)
+        XCTAssertTrue(listed.waitForExistence(timeout: 10), "assigned issue not in My work")
     }
 }

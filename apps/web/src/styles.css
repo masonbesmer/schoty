@@ -206,3 +206,7 @@ kbd { font: .75rem ui-monospace, SFMono-Regular, Consolas, monospace; border: 1p
 .bulk-bar fieldset { flex-wrap: wrap; align-items: end; }
 .bulk-bar p { margin-block: 0 .5rem; }
 .choices { display: flex; flex-wrap: wrap; gap: .5rem 1rem; border: 0; padding: 0; }
+.badge { margin-inline-start: auto; min-width: 1.4rem; padding: 0 .4rem; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: .8rem; text-align: center; }
+.inbox li.unread { border-inline-start: 3px solid var(--accent); padding-inline-start: .6rem; }
+.inbox li.read a { color: var(--muted); }
+button.link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; }

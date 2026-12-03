@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { login } from "./helpers.ts";
+import { base, login, post } from "./helpers.ts";
 
 // v0.2 journeys (docs/14-v0.2.md). Runs after the visual baselines so its data does not change them.
 test.describe.configure({ mode: "serial" });
@@ -94,4 +94,45 @@ test("bulk edit selected issues (A03)", async ({ page }) => {
   }
   // The selection stays cleared after success.
   await expect(bar).toHaveCount(0);
+});
+
+test("inbox updates live, opens the issue and marks it read; My work lists it (A04, A06)", async ({ page, browser }) => {
+  await page.goto("/login");
+  await login(page);
+  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  const { org, project } = await starter(page);
+  const email = "inbox@example.test";
+  const invite = await (await post(page, `/orgs/${org}/invites`, { email, role: "member" })).json() as { token: string };
+  const context = await browser.newContext({ baseURL: base });
+  const member = await context.newPage();
+  try {
+    const redeemed = await member.request.post(`/api/v1/orgs/${org}/invites/redeem`, {
+      headers: { Origin: base }, data: { token: invite.token, displayName: "Inbox Person", password: "inbox fixture password only" },
+    });
+    expect(redeemed.status()).toBe(201);
+    const me = await (await member.request.get("/api/v1/me")).json() as { id: string };
+    const tag = (await page.request.get(`/api/v1/orgs/${org}/projects/${project}`)).headers().etag ?? "";
+    expect((await page.request.post(`/api/v1/orgs/${org}/projects/${project}/grants`, {
+      headers: { Origin: base, "If-Match": tag }, data: { userId: me.id, role: "contributor" },
+    })).status()).toBe(201);
+
+    await member.goto(`/?org=${org}&page=inbox`);
+    await expect(member.getByText("You’re all caught up.")).toBeVisible();
+    const response = await page.request.post(`/api/v1/orgs/${org}/issues`, {
+      headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() }, data: { projectId: project, title: "Inbox ping", assigneeIds: [me.id] },
+    });
+    expect(response.status()).toBe(201);
+    const created = await response.json() as { key: string };
+    const item = member.getByRole("link", { name: new RegExp(`Workspace Owner assigned you to ${created.key} Inbox ping`, "u") });
+    await expect(item).toBeVisible();
+    await expect(member.getByRole("link", { name: /Inbox/u }).getByLabel("1 unread")).toBeVisible();
+    await item.click();
+    await expect(member.getByRole("complementary", { name: new RegExp(created.key, "u") })).toBeVisible();
+    await expect(member.getByText("You’re all caught up.")).toBeVisible();
+
+    await member.getByRole("link", { name: "My work" }).click();
+    await expect(member.getByRole("region", { name: /Later or no due date/u })).toContainText("Inbox ping");
+  } finally {
+    await context.close();
+  }
 });

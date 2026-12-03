@@ -99,6 +99,7 @@ test-ios-product:
 # simulator without signing, then runs unit + UI tests. SIMULATOR_ID overrides the
 # default (newest available "iPhone Duo" simulator).
 IOS_DD ?= $(CURDIR)/.build/ios-derived
+# IOS_TEST_ARGS narrows the run, e.g. IOS_TEST_ARGS=-only-testing:SchotyUITests/V02UITests
 test-ios:
 	cd $(IOS) && xcodegen generate --spec project.yml --quiet
 	git diff --exit-code -- $(IOS)/Schoty.xcodeproj
@@ -106,7 +107,7 @@ test-ios:
 	  CODE_SIGNING_ALLOWED=NO -derivedDataPath $(IOS_DD) build
 	sim="$${SIMULATOR_ID:-$$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; c=sorted((r,x["udid"]) for r,v in d.items() for x in v if x["name"]=="iPhone Duo"); print(c[-1][1] if c else "")')}"; \
 	  test -n "$$sim" || { echo "no iPhone Duo simulator; set SIMULATOR_ID" >&2; exit 1; }; \
-	  cd $(IOS) && xcodebuild -quiet -project Schoty.xcodeproj -scheme Schoty -destination "id=$$sim" -derivedDataPath $(IOS_DD) test
+	  cd $(IOS) && xcodebuild -quiet -project Schoty.xcodeproj -scheme Schoty -destination "id=$$sim" -derivedDataPath $(IOS_DD) test $(IOS_TEST_ARGS)
 
 build:
 	cd $(SERVER) && go build -trimpath -o ../../bin/schoty ./cmd/server

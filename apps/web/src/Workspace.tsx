@@ -5,6 +5,7 @@ import type { Me } from "./Auth.tsx";
 import { Board, NewBoard } from "./Board.tsx";
 import { IssueDetail } from "./IssueDetail.tsx";
 import { ProjectIssues } from "./IssueList.tsx";
+import { Home, Inbox, useUnread } from "./Personal.tsx";
 import { SearchBox, SearchResults } from "./Search.tsx";
 import { Settings } from "./admin/Settings.tsx";
 import { RealtimeProvider, StreamIndicator, useStreamStatus } from "./realtime.tsx";
@@ -28,7 +29,14 @@ function Sidebar({ open }: { open: boolean }) {
   const route = useRoute();
   const [creating, setCreating] = useState(false);
   const views = useViews();
+  const unread = useUnread().data ?? 0;
   return <aside className="project-index" id="workspace-nav" aria-label="Workspace navigation" data-open={open}>
+    <nav aria-label="Personal">
+      <Link to={{ org, page: "home" }} current={route.page === "home"}>My work</Link>
+      <Link to={{ org, page: "inbox" }} current={route.page === "inbox"}>
+        <span>Inbox</span>{unread > 0 && <span className="badge" aria-label={`${String(unread)} unread`}>{unread}</span>}
+      </Link>
+    </nav>
     <nav aria-labelledby="nav-projects">
       <h2 id="nav-projects">Projects</h2>
       {projects.length === 0 && <p className="muted">No projects are available to this account.</p>}
@@ -68,6 +76,8 @@ function Main({ org }: { org: Org }) {
   const project = projects.find((item) => item.id === route.project);
   let content;
   if (route.settings) content = <Settings section={route.settings} />;
+  else if (route.page === "home") content = <Home />;
+  else if (route.page === "inbox") content = <Inbox />;
   else if (route.q) content = <SearchResults q={route.q} />;
   else if (route.view) content = <ViewPage id={route.view} />;
   else if (project) content = <ProjectIssues key={project.id} project={project} trash={Boolean(route.trash)} />;
@@ -80,7 +90,7 @@ function Main({ org }: { org: Org }) {
   </>;
   return <div className={route.issue ? "content split" : "content"} style={{ "--detail": `${detail}px` } as CSSProperties}>
     <article className="workspace-main" id="main-content">
-      <h1>{route.settings ? "Settings" : project?.name ?? org.name}</h1>
+      <h1>{route.settings ? "Settings" : route.page === "home" ? "My work" : route.page === "inbox" ? "Inbox" : project?.name ?? org.name}</h1>
       {content}
     </article>
     {route.issue && <>

@@ -4,13 +4,16 @@ import { useEffect, useState } from "react";
 export type Route = {
   org?: string | undefined; project?: string | undefined; view?: string | undefined; issue?: string | undefined;
   q?: string | undefined; trash?: boolean | undefined; settings?: string | undefined; item?: string | undefined;
+  page?: "home" | "inbox" | undefined;
 };
+
+const pageOf = (value: string | undefined) => value === "home" || value === "inbox" ? value : undefined;
 
 function read(): Route {
   const params = new URLSearchParams(location.search);
   const value = (key: string) => params.get(key) ?? undefined;
   return { org: value("org"), project: value("project"), view: value("view"), issue: value("issue"), q: value("q"), trash: params.get("trash") === "1",
-    settings: value("settings"), item: value("item") };
+    settings: value("settings"), item: value("item"), page: pageOf(value("page")) };
 }
 
 export function href(route: Route): string {

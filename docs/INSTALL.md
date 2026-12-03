@@ -91,6 +91,16 @@ Schoty can use one OpenID Connect provider, such as Authentik, alongside passwor
 
 `make test-oidc` runs this whole setup against a disposable Authentik (deploy/oidc/).
 
+## Notification email (optional)
+
+Schoty shows notifications in its inbox without any setup. To also send email, point it at an SMTP server:
+
+1. Set `SCHOTY_SMTP_URL` to `smtps://user@smtp.example.lan` (implicit TLS, port 465 by default) or `smtp://user@smtp.example.lan` (port 587, STARTTLS required). Plain SMTP without TLS is accepted only for a relay on `localhost`. The certificate must be trusted by the container (see `SSL_CERT_FILE` above for a private CA).
+2. Set `SCHOTY_SMTP_FROM` to the sender, for example `Schoty <schoty@example.lan>`.
+3. Put the SMTP password in a file, mount it, and set `SCHOTY_SMTP_PASSWORD_FILE`. Passwords in the URL are refused.
+
+People choose per kind (assigned, mentioned, comments, status changes) whether they want email under **Inbox › Notification settings**; assignments and mentions are on by default. Messages contain the actor's name, the issue key and title, and a link: never descriptions or comments. Before sending, Schoty checks again that the person can still see the issue. `schoty config check` shows whether SMTP is configured without printing the password.
+
 ## GitHub
 
 Organization owners and admins connect GitHub under **Settings › GitHub**. Schoty only reads from GitHub.

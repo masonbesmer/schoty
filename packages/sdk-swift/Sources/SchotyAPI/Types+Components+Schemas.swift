@@ -6002,6 +6002,65 @@ extension Components {
                 case emailAvailable
             }
         }
+        /// - Remark: Generated from `#/components/schemas/PersonalDashboard`.
+        public struct PersonalDashboard: Codable, Hashable, Sendable {
+            /// Today in the requested time zone.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PersonalDashboard/today`.
+            public var today: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PersonalDashboard/overdue`.
+            public var overdue: [Components.Schemas.Issue]
+            /// - Remark: Generated from `#/components/schemas/PersonalDashboard/dueToday`.
+            public var dueToday: [Components.Schemas.Issue]
+            /// Due in the next seven days.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PersonalDashboard/upcoming`.
+            public var upcoming: [Components.Schemas.Issue]
+            /// Due later or without a due date.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PersonalDashboard/later`.
+            public var later: [Components.Schemas.Issue]
+            /// - Remark: Generated from `#/components/schemas/PersonalDashboard/createdByMe`.
+            public var createdByMe: [Components.Schemas.Issue]
+            /// - Remark: Generated from `#/components/schemas/PersonalDashboard/unreadNotifications`.
+            public var unreadNotifications: Swift.Int64
+            /// Creates a new `PersonalDashboard`.
+            ///
+            /// - Parameters:
+            ///   - today: Today in the requested time zone.
+            ///   - overdue:
+            ///   - dueToday:
+            ///   - upcoming: Due in the next seven days.
+            ///   - later: Due later or without a due date.
+            ///   - createdByMe:
+            ///   - unreadNotifications:
+            public init(
+                today: Swift.String,
+                overdue: [Components.Schemas.Issue],
+                dueToday: [Components.Schemas.Issue],
+                upcoming: [Components.Schemas.Issue],
+                later: [Components.Schemas.Issue],
+                createdByMe: [Components.Schemas.Issue],
+                unreadNotifications: Swift.Int64
+            ) {
+                self.today = today
+                self.overdue = overdue
+                self.dueToday = dueToday
+                self.upcoming = upcoming
+                self.later = later
+                self.createdByMe = createdByMe
+                self.unreadNotifications = unreadNotifications
+            }
+            public enum CodingKeys: String, CodingKey {
+                case today
+                case overdue
+                case dueToday
+                case upcoming
+                case later
+                case createdByMe
+                case unreadNotifications
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/IssueLabelCreate`.
         public struct IssueLabelCreate: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/IssueLabelCreate/projectId`.

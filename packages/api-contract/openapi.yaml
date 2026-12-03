@@ -1854,6 +1854,28 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/NotificationPreferences" }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/me/dashboard:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      operationId: getPersonalDashboard
+      tags: [notifications]
+      description: >-
+        Open issues assigned to the caller in readable projects, grouped by due date in the
+        caller's time zone (at most 100), open issues they created recently, and their unread
+        notification count.
+      parameters:
+        - name: timeZone
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PersonalDashboard" }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/labels:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -4505,6 +4527,17 @@ components:
           type: array
           items: { $ref: "#/components/schemas/NotificationPreference" }
         emailAvailable: { type: boolean, description: False when the server has no SMTP configuration; email settings are kept but nothing is sent. }
+    PersonalDashboard:
+      type: object
+      required: [today, overdue, dueToday, upcoming, later, createdByMe, unreadNotifications]
+      properties:
+        today: { type: string, format: date, description: Today in the requested time zone. }
+        overdue: { type: array, items: { $ref: "#/components/schemas/Issue" } }
+        dueToday: { type: array, items: { $ref: "#/components/schemas/Issue" } }
+        upcoming: { type: array, items: { $ref: "#/components/schemas/Issue" }, description: Due in the next seven days. }
+        later: { type: array, items: { $ref: "#/components/schemas/Issue" }, description: Due later or without a due date. }
+        createdByMe: { type: array, items: { $ref: "#/components/schemas/Issue" } }
+        unreadNotifications: { type: integer, format: int64 }
     IssueLabelCreate:
       type: object
       required: [name]
