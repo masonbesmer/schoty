@@ -82,6 +82,7 @@ var ExportExcluded = []struct {
 	{"attachment contents", "issue_attachments is a manifest (name, size, SHA-256, media type). The archive format (format=archive) includes the files."},
 	{"saved_views (personal)", "Personal views are private to their owners."},
 	{"org_invites", "Open invitations carry secret token hashes."},
+	{"automation_rules, automation_rule_versions, automation_runs, automation_steps", "Rules run as a person of the source server and may call its network; export them one at a time as JSON (ADR 0043)."},
 	{"git_checks", "Individual CI checks are read again from the Git host; each link's combined CI status is exported."},
 	{"git_connections, git_deliveries", "Connections hold sealed credentials and webhook secrets; deliveries are replay protection. Repositories, mappings, and links are exported."},
 	{"audit_events", "The security audit log is instance data, not organization content."},

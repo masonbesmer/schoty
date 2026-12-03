@@ -18,6 +18,429 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AutomationActionRecipients.
+const (
+	AutomationActionRecipientsAssignees AutomationActionRecipients = "assignees"
+	AutomationActionRecipientsCreator   AutomationActionRecipients = "creator"
+)
+
+// Valid indicates whether the value is a known member of the AutomationActionRecipients enum.
+func (e AutomationActionRecipients) Valid() bool {
+	switch e {
+	case AutomationActionRecipientsAssignees:
+		return true
+	case AutomationActionRecipientsCreator:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AutomationActionType.
+const (
+	AutomationActionTypeIssueComment    AutomationActionType = "issue.comment"
+	AutomationActionTypeIssueCreate     AutomationActionType = "issue.create"
+	AutomationActionTypeIssueTransition AutomationActionType = "issue.transition"
+	AutomationActionTypeIssueUpdate     AutomationActionType = "issue.update"
+	AutomationActionTypeNotify          AutomationActionType = "notify"
+	AutomationActionTypeWebhook         AutomationActionType = "webhook"
+)
+
+// Valid indicates whether the value is a known member of the AutomationActionType enum.
+func (e AutomationActionType) Valid() bool {
+	switch e {
+	case AutomationActionTypeIssueComment:
+		return true
+	case AutomationActionTypeIssueCreate:
+		return true
+	case AutomationActionTypeIssueTransition:
+		return true
+	case AutomationActionTypeIssueUpdate:
+		return true
+	case AutomationActionTypeNotify:
+		return true
+	case AutomationActionTypeWebhook:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AutomationConditionField.
+const (
+	AutomationConditionFieldAssignees      AutomationConditionField = "assignees"
+	AutomationConditionFieldLabels         AutomationConditionField = "labels"
+	AutomationConditionFieldMilestone      AutomationConditionField = "milestone"
+	AutomationConditionFieldPriority       AutomationConditionField = "priority"
+	AutomationConditionFieldStatus         AutomationConditionField = "status"
+	AutomationConditionFieldStatusCategory AutomationConditionField = "statusCategory"
+	AutomationConditionFieldTitle          AutomationConditionField = "title"
+	AutomationConditionFieldType           AutomationConditionField = "type"
+)
+
+// Valid indicates whether the value is a known member of the AutomationConditionField enum.
+func (e AutomationConditionField) Valid() bool {
+	switch e {
+	case AutomationConditionFieldAssignees:
+		return true
+	case AutomationConditionFieldLabels:
+		return true
+	case AutomationConditionFieldMilestone:
+		return true
+	case AutomationConditionFieldPriority:
+		return true
+	case AutomationConditionFieldStatus:
+		return true
+	case AutomationConditionFieldStatusCategory:
+		return true
+	case AutomationConditionFieldTitle:
+		return true
+	case AutomationConditionFieldType:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AutomationConditionOp.
+const (
+	AutomationConditionOpContains   AutomationConditionOp = "contains"
+	AutomationConditionOpHasAny     AutomationConditionOp = "hasAny"
+	AutomationConditionOpHasNone    AutomationConditionOp = "hasNone"
+	AutomationConditionOpIn         AutomationConditionOp = "in"
+	AutomationConditionOpIsEmpty    AutomationConditionOp = "isEmpty"
+	AutomationConditionOpIsNotEmpty AutomationConditionOp = "isNotEmpty"
+)
+
+// Valid indicates whether the value is a known member of the AutomationConditionOp enum.
+func (e AutomationConditionOp) Valid() bool {
+	switch e {
+	case AutomationConditionOpContains:
+		return true
+	case AutomationConditionOpHasAny:
+		return true
+	case AutomationConditionOpHasNone:
+		return true
+	case AutomationConditionOpIn:
+		return true
+	case AutomationConditionOpIsEmpty:
+		return true
+	case AutomationConditionOpIsNotEmpty:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AutomationDefinitionSchemaVersion.
+const (
+	N1 AutomationDefinitionSchemaVersion = 1
+)
+
+// Valid indicates whether the value is a known member of the AutomationDefinitionSchemaVersion enum.
+func (e AutomationDefinitionSchemaVersion) Valid() bool {
+	switch e {
+	case N1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AutomationDryRunStepOutcome.
+const (
+	AutomationDryRunStepOutcomeFalse     AutomationDryRunStepOutcome = "false"
+	AutomationDryRunStepOutcomeTrue      AutomationDryRunStepOutcome = "true"
+	AutomationDryRunStepOutcomeWouldFail AutomationDryRunStepOutcome = "would_fail"
+	AutomationDryRunStepOutcomeWouldRun  AutomationDryRunStepOutcome = "would_run"
+	AutomationDryRunStepOutcomeWouldWait AutomationDryRunStepOutcome = "would_wait"
+)
+
+// Valid indicates whether the value is a known member of the AutomationDryRunStepOutcome enum.
+func (e AutomationDryRunStepOutcome) Valid() bool {
+	switch e {
+	case AutomationDryRunStepOutcomeFalse:
+		return true
+	case AutomationDryRunStepOutcomeTrue:
+		return true
+	case AutomationDryRunStepOutcomeWouldFail:
+		return true
+	case AutomationDryRunStepOutcomeWouldRun:
+		return true
+	case AutomationDryRunStepOutcomeWouldWait:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AutomationDryRunStepType.
+const (
+	AutomationDryRunStepTypeAction    AutomationDryRunStepType = "action"
+	AutomationDryRunStepTypeCondition AutomationDryRunStepType = "condition"
+	AutomationDryRunStepTypeDelay     AutomationDryRunStepType = "delay"
+)
+
+// Valid indicates whether the value is a known member of the AutomationDryRunStepType enum.
+func (e AutomationDryRunStepType) Valid() bool {
+	switch e {
+	case AutomationDryRunStepTypeAction:
+		return true
+	case AutomationDryRunStepTypeCondition:
+		return true
+	case AutomationDryRunStepTypeDelay:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AutomationEdgeWhen.
+const (
+	AutomationEdgeWhenFalse AutomationEdgeWhen = "false"
+	AutomationEdgeWhenTrue  AutomationEdgeWhen = "true"
+)
+
+// Valid indicates whether the value is a known member of the AutomationEdgeWhen enum.
+func (e AutomationEdgeWhen) Valid() bool {
+	switch e {
+	case AutomationEdgeWhenFalse:
+		return true
+	case AutomationEdgeWhenTrue:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AutomationExportFormat.
+const (
+	SchotyAutomation1 AutomationExportFormat = "schoty-automation/1"
+)
+
+// Valid indicates whether the value is a known member of the AutomationExportFormat enum.
+func (e AutomationExportFormat) Valid() bool {
+	switch e {
+	case SchotyAutomation1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AutomationNodeType.
+const (
+	AutomationNodeTypeAction    AutomationNodeType = "action"
+	AutomationNodeTypeCondition AutomationNodeType = "condition"
+	AutomationNodeTypeDelay     AutomationNodeType = "delay"
+)
+
+// Valid indicates whether the value is a known member of the AutomationNodeType enum.
+func (e AutomationNodeType) Valid() bool {
+	switch e {
+	case AutomationNodeTypeAction:
+		return true
+	case AutomationNodeTypeCondition:
+		return true
+	case AutomationNodeTypeDelay:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AutomationRuleDisabledReason.
+const (
+	AutomationRuleDisabledReasonInvalid         AutomationRuleDisabledReason = "invalid"
+	AutomationRuleDisabledReasonManual          AutomationRuleDisabledReason = "manual"
+	AutomationRuleDisabledReasonOwnerLostAccess AutomationRuleDisabledReason = "owner_lost_access"
+)
+
+// Valid indicates whether the value is a known member of the AutomationRuleDisabledReason enum.
+func (e AutomationRuleDisabledReason) Valid() bool {
+	switch e {
+	case AutomationRuleDisabledReasonInvalid:
+		return true
+	case AutomationRuleDisabledReasonManual:
+		return true
+	case AutomationRuleDisabledReasonOwnerLostAccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AutomationRuleLastSkipReason.
+const (
+	DepthLimit  AutomationRuleLastSkipReason = "depth_limit"
+	RateLimited AutomationRuleLastSkipReason = "rate_limited"
+)
+
+// Valid indicates whether the value is a known member of the AutomationRuleLastSkipReason enum.
+func (e AutomationRuleLastSkipReason) Valid() bool {
+	switch e {
+	case DepthLimit:
+		return true
+	case RateLimited:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AutomationRunStatus.
+const (
+	AutomationRunStatusCanceled  AutomationRunStatus = "canceled"
+	AutomationRunStatusFailed    AutomationRunStatus = "failed"
+	AutomationRunStatusQueued    AutomationRunStatus = "queued"
+	AutomationRunStatusRunning   AutomationRunStatus = "running"
+	AutomationRunStatusSucceeded AutomationRunStatus = "succeeded"
+	AutomationRunStatusWaiting   AutomationRunStatus = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the AutomationRunStatus enum.
+func (e AutomationRunStatus) Valid() bool {
+	switch e {
+	case AutomationRunStatusCanceled:
+		return true
+	case AutomationRunStatusFailed:
+		return true
+	case AutomationRunStatusQueued:
+		return true
+	case AutomationRunStatusRunning:
+		return true
+	case AutomationRunStatusSucceeded:
+		return true
+	case AutomationRunStatusWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AutomationScheduleFrequency.
+const (
+	AutomationScheduleFrequencyDaily   AutomationScheduleFrequency = "daily"
+	AutomationScheduleFrequencyMonthly AutomationScheduleFrequency = "monthly"
+	AutomationScheduleFrequencyWeekly  AutomationScheduleFrequency = "weekly"
+)
+
+// Valid indicates whether the value is a known member of the AutomationScheduleFrequency enum.
+func (e AutomationScheduleFrequency) Valid() bool {
+	switch e {
+	case AutomationScheduleFrequencyDaily:
+		return true
+	case AutomationScheduleFrequencyMonthly:
+		return true
+	case AutomationScheduleFrequencyWeekly:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AutomationStepStatus.
+const (
+	AutomationStepStatusFailed    AutomationStepStatus = "failed"
+	AutomationStepStatusSucceeded AutomationStepStatus = "succeeded"
+	AutomationStepStatusWaiting   AutomationStepStatus = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the AutomationStepStatus enum.
+func (e AutomationStepStatus) Valid() bool {
+	switch e {
+	case AutomationStepStatusFailed:
+		return true
+	case AutomationStepStatusSucceeded:
+		return true
+	case AutomationStepStatusWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AutomationTriggerStates.
+const (
+	AutomationTriggerStatesClosed AutomationTriggerStates = "closed"
+	AutomationTriggerStatesDraft  AutomationTriggerStates = "draft"
+	AutomationTriggerStatesMerged AutomationTriggerStates = "merged"
+	AutomationTriggerStatesOpen   AutomationTriggerStates = "open"
+)
+
+// Valid indicates whether the value is a known member of the AutomationTriggerStates enum.
+func (e AutomationTriggerStates) Valid() bool {
+	switch e {
+	case AutomationTriggerStatesClosed:
+		return true
+	case AutomationTriggerStatesDraft:
+		return true
+	case AutomationTriggerStatesMerged:
+		return true
+	case AutomationTriggerStatesOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AutomationTriggerStatuses.
+const (
+	AutomationTriggerStatusesFailure AutomationTriggerStatuses = "failure"
+	AutomationTriggerStatusesPending AutomationTriggerStatuses = "pending"
+	AutomationTriggerStatusesSuccess AutomationTriggerStatuses = "success"
+)
+
+// Valid indicates whether the value is a known member of the AutomationTriggerStatuses enum.
+func (e AutomationTriggerStatuses) Valid() bool {
+	switch e {
+	case AutomationTriggerStatusesFailure:
+		return true
+	case AutomationTriggerStatusesPending:
+		return true
+	case AutomationTriggerStatusesSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AutomationTriggerType.
+const (
+	AutomationTriggerTypeGitCi             AutomationTriggerType = "git.ci"
+	AutomationTriggerTypeGitPullRequest    AutomationTriggerType = "git.pull_request"
+	AutomationTriggerTypeIssueAssigned     AutomationTriggerType = "issue.assigned"
+	AutomationTriggerTypeIssueCreated      AutomationTriggerType = "issue.created"
+	AutomationTriggerTypeIssueTransitioned AutomationTriggerType = "issue.transitioned"
+	AutomationTriggerTypeIssueUpdated      AutomationTriggerType = "issue.updated"
+	AutomationTriggerTypeSchedule          AutomationTriggerType = "schedule"
+	AutomationTriggerTypeWebhook           AutomationTriggerType = "webhook"
+)
+
+// Valid indicates whether the value is a known member of the AutomationTriggerType enum.
+func (e AutomationTriggerType) Valid() bool {
+	switch e {
+	case AutomationTriggerTypeGitCi:
+		return true
+	case AutomationTriggerTypeGitPullRequest:
+		return true
+	case AutomationTriggerTypeIssueAssigned:
+		return true
+	case AutomationTriggerTypeIssueCreated:
+		return true
+	case AutomationTriggerTypeIssueTransitioned:
+		return true
+	case AutomationTriggerTypeIssueUpdated:
+		return true
+	case AutomationTriggerTypeSchedule:
+		return true
+	case AutomationTriggerTypeWebhook:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BackupRunState.
 const (
 	BackupRunStateFailed      BackupRunState = "failed"
@@ -341,13 +764,13 @@ func (e IssueBulkChangesAcknowledgedWarnings) Valid() bool {
 
 // Defines values for IssueBulkChangesTrash.
 const (
-	True IssueBulkChangesTrash = true
+	IssueBulkChangesTrashTrue IssueBulkChangesTrash = true
 )
 
 // Valid indicates whether the value is a known member of the IssueBulkChangesTrash enum.
 func (e IssueBulkChangesTrash) Valid() bool {
 	switch e {
-	case True:
+	case IssueBulkChangesTrashTrue:
 		return true
 	default:
 		return false
@@ -576,6 +999,7 @@ func (e NativeApprovalCodeChallengeMethod) Valid() bool {
 // Defines values for NotificationKind.
 const (
 	Assigned      NotificationKind = "assigned"
+	Automation    NotificationKind = "automation"
 	Commented     NotificationKind = "commented"
 	Mentioned     NotificationKind = "mentioned"
 	StatusChanged NotificationKind = "status_changed"
@@ -585,6 +1009,8 @@ const (
 func (e NotificationKind) Valid() bool {
 	switch e {
 	case Assigned:
+		return true
+	case Automation:
 		return true
 	case Commented:
 		return true
@@ -1319,6 +1745,304 @@ type AttachmentInitiate struct {
 type AttachmentPage struct {
 	Items      []IssueAttachment `json:"items"`
 	NextCursor *string           `json:"nextCursor,omitempty"`
+}
+
+// AutomationAction defines model for AutomationAction.
+type AutomationAction struct {
+	AddAssigneeIds    *[]openapi_types.UUID         `json:"addAssigneeIds,omitempty"`
+	AddLabelIds       *[]openapi_types.UUID         `json:"addLabelIds,omitempty"`
+	ClearMilestone    *bool                         `json:"clearMilestone,omitempty"`
+	DueInDays         *int32                        `json:"dueInDays,omitempty"`
+	MilestoneId       *openapi_types.UUID           `json:"milestoneId,omitempty"`
+	Priority          *Priority                     `json:"priority,omitempty"`
+	Recipients        *[]AutomationActionRecipients `json:"recipients,omitempty"`
+	RemoveAssigneeIds *[]openapi_types.UUID         `json:"removeAssigneeIds,omitempty"`
+	RemoveLabelIds    *[]openapi_types.UUID         `json:"removeLabelIds,omitempty"`
+	TemplateId        *openapi_types.UUID           `json:"templateId,omitempty"`
+
+	// Text Comment text
+	Text     *string               `json:"text,omitempty"`
+	ToStatus *string               `json:"toStatus,omitempty"`
+	Type     AutomationActionType  `json:"type"`
+	Url      *string               `json:"url,omitempty"`
+	UserIds  *[]openapi_types.UUID `json:"userIds,omitempty"`
+}
+
+// AutomationActionRecipients defines model for AutomationAction.Recipients.
+type AutomationActionRecipients string
+
+// AutomationActionType defines model for AutomationAction.Type.
+type AutomationActionType string
+
+// AutomationCondition Exactly one of all, any, not, or a field test (field, op, values). Fields and operators: priority in; status in; statusCategory in; type in; labels hasAny|hasNone; assignees hasAny|hasNone|isEmpty|isNotEmpty; milestone in|isEmpty|isNotEmpty; title contains.
+type AutomationCondition struct {
+	All   *[]AutomationCondition    `json:"all,omitempty"`
+	Any   *[]AutomationCondition    `json:"any,omitempty"`
+	Field *AutomationConditionField `json:"field,omitempty"`
+
+	// Not Exactly one of all, any, not, or a field test (field, op, values). Fields and operators: priority in; status in; statusCategory in; type in; labels hasAny|hasNone; assignees hasAny|hasNone|isEmpty|isNotEmpty; milestone in|isEmpty|isNotEmpty; title contains.
+	Not    *AutomationCondition   `json:"not,omitempty"`
+	Op     *AutomationConditionOp `json:"op,omitempty"`
+	Values *[]string              `json:"values,omitempty"`
+}
+
+// AutomationConditionField defines model for AutomationCondition.Field.
+type AutomationConditionField string
+
+// AutomationConditionOp defines model for AutomationCondition.Op.
+type AutomationConditionOp string
+
+// AutomationDefinition A trigger and a directed acyclic graph of steps (schemaVersion 1). Layout positions are for editors only. See ADR 0043.
+type AutomationDefinition struct {
+	Edges         []AutomationEdge                  `json:"edges"`
+	Layout        *map[string]AutomationPoint       `json:"layout,omitempty"`
+	Nodes         []AutomationNode                  `json:"nodes"`
+	SchemaVersion AutomationDefinitionSchemaVersion `json:"schemaVersion"`
+	Trigger       AutomationTrigger                 `json:"trigger"`
+}
+
+// AutomationDefinitionSchemaVersion defines model for AutomationDefinition.SchemaVersion.
+type AutomationDefinitionSchemaVersion int32
+
+// AutomationDryRun defines model for AutomationDryRun.
+type AutomationDryRun struct {
+	Problems []AutomationProblem    `json:"problems"`
+	Steps    []AutomationDryRunStep `json:"steps"`
+}
+
+// AutomationDryRunInput defines model for AutomationDryRunInput.
+type AutomationDryRunInput struct {
+	// IssueId Required unless the trigger is a schedule or webhook.
+	IssueId *openapi_types.UUID `json:"issueId,omitempty"`
+
+	// Published Use the published version instead of the draft.
+	Published *bool `json:"published,omitempty"`
+}
+
+// AutomationDryRunStep defines model for AutomationDryRunStep.
+type AutomationDryRunStep struct {
+	Description string                      `json:"description"`
+	NodeId      string                      `json:"nodeId"`
+	Outcome     AutomationDryRunStepOutcome `json:"outcome"`
+	Type        AutomationDryRunStepType    `json:"type"`
+}
+
+// AutomationDryRunStepOutcome defines model for AutomationDryRunStep.Outcome.
+type AutomationDryRunStepOutcome string
+
+// AutomationDryRunStepType defines model for AutomationDryRunStep.Type.
+type AutomationDryRunStepType string
+
+// AutomationEdge defines model for AutomationEdge.
+type AutomationEdge struct {
+	// From "trigger" or a node id.
+	From string `json:"from"`
+	To   string `json:"to"`
+
+	// When Only on connections leaving a condition.
+	When *AutomationEdgeWhen `json:"when,omitempty"`
+}
+
+// AutomationEdgeWhen Only on connections leaving a condition.
+type AutomationEdgeWhen string
+
+// AutomationExport defines model for AutomationExport.
+type AutomationExport struct {
+	// Definition A trigger and a directed acyclic graph of steps (schemaVersion 1). Layout positions are for editors only. See ADR 0043.
+	Definition AutomationDefinition   `json:"definition"`
+	Format     AutomationExportFormat `json:"format"`
+	Name       string                 `json:"name"`
+}
+
+// AutomationExportFormat defines model for AutomationExport.Format.
+type AutomationExportFormat string
+
+// AutomationImportResult defines model for AutomationImportResult.
+type AutomationImportResult struct {
+	// Missing References not found in this project, such as label:<id> or status:<id>.
+	Missing []string       `json:"missing"`
+	Rule    AutomationRule `json:"rule"`
+}
+
+// AutomationNode defines model for AutomationNode.
+type AutomationNode struct {
+	Action *AutomationAction `json:"action,omitempty"`
+
+	// Condition Exactly one of all, any, not, or a field test (field, op, values). Fields and operators: priority in; status in; statusCategory in; type in; labels hasAny|hasNone; assignees hasAny|hasNone|isEmpty|isNotEmpty; milestone in|isEmpty|isNotEmpty; title contains.
+	Condition    *AutomationCondition `json:"condition,omitempty"`
+	DelaySeconds *int32               `json:"delaySeconds,omitempty"`
+	Id           string               `json:"id"`
+	Label        *string              `json:"label,omitempty"`
+	Type         AutomationNodeType   `json:"type"`
+}
+
+// AutomationNodeType defines model for AutomationNode.Type.
+type AutomationNodeType string
+
+// AutomationPoint defines model for AutomationPoint.
+type AutomationPoint struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+// AutomationProblem defines model for AutomationProblem.
+type AutomationProblem struct {
+	Message string  `json:"message"`
+	NodeId  *string `json:"nodeId,omitempty"`
+}
+
+// AutomationRule defines model for AutomationRule.
+type AutomationRule struct {
+	CreatedAt      time.Time                     `json:"createdAt"`
+	DisabledReason *AutomationRuleDisabledReason `json:"disabledReason,omitempty"`
+
+	// Draft A trigger and a directed acyclic graph of steps (schemaVersion 1). Layout positions are for editors only. See ADR 0043.
+	Draft AutomationDefinition `json:"draft"`
+
+	// DraftProblems Empty when the draft can be published.
+	DraftProblems    []AutomationProblem           `json:"draftProblems"`
+	Enabled          bool                          `json:"enabled"`
+	HasWebhookSecret bool                          `json:"hasWebhookSecret"`
+	Id               openapi_types.UUID            `json:"id"`
+	LastSkipReason   *AutomationRuleLastSkipReason `json:"lastSkipReason,omitempty"`
+	Name             string                        `json:"name"`
+
+	// NextRunAt Next scheduled run.
+	NextRunAt *time.Time `json:"nextRunAt,omitempty"`
+
+	// OwnerId The rule runs as this person.
+	OwnerId   *openapi_types.UUID `json:"ownerId,omitempty"`
+	ProjectId openapi_types.UUID  `json:"projectId"`
+
+	// Published A trigger and a directed acyclic graph of steps (schemaVersion 1). Layout positions are for editors only. See ADR 0043.
+	Published        *AutomationDefinition `json:"published,omitempty"`
+	PublishedVersion *int32                `json:"publishedVersion,omitempty"`
+
+	// SkippedRuns Triggers dropped by the run limit or the causation depth limit.
+	SkippedRuns int64     `json:"skippedRuns"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+	Version     int64     `json:"version"`
+
+	// WebhookPath Path on this server for the inbound webhook trigger.
+	WebhookPath *string `json:"webhookPath,omitempty"`
+}
+
+// AutomationRuleDisabledReason defines model for AutomationRule.DisabledReason.
+type AutomationRuleDisabledReason string
+
+// AutomationRuleLastSkipReason defines model for AutomationRule.LastSkipReason.
+type AutomationRuleLastSkipReason string
+
+// AutomationRuleInput defines model for AutomationRuleInput.
+type AutomationRuleInput struct {
+	// Draft A trigger and a directed acyclic graph of steps (schemaVersion 1). Layout positions are for editors only. See ADR 0043.
+	Draft AutomationDefinition `json:"draft"`
+	Name  string               `json:"name"`
+}
+
+// AutomationRuleList defines model for AutomationRuleList.
+type AutomationRuleList struct {
+	Items []AutomationRule `json:"items"`
+}
+
+// AutomationRun defines model for AutomationRun.
+type AutomationRun struct {
+	CausationRunId *openapi_types.UUID `json:"causationRunId,omitempty"`
+	CreatedAt      time.Time           `json:"createdAt"`
+	Depth          int32               `json:"depth"`
+	Error          *string             `json:"error,omitempty"`
+	FinishedAt     *time.Time          `json:"finishedAt,omitempty"`
+	Id             openapi_types.UUID  `json:"id"`
+	IssueId        *openapi_types.UUID `json:"issueId,omitempty"`
+	IssueKey       *string             `json:"issueKey,omitempty"`
+	RuleId         openapi_types.UUID  `json:"ruleId"`
+	RuleVersion    int32               `json:"ruleVersion"`
+	Status         AutomationRunStatus `json:"status"`
+	Steps          []AutomationStep    `json:"steps"`
+	TriggerType    string              `json:"triggerType"`
+}
+
+// AutomationRunStatus defines model for AutomationRun.Status.
+type AutomationRunStatus string
+
+// AutomationRunPage defines model for AutomationRunPage.
+type AutomationRunPage struct {
+	Items      []AutomationRun `json:"items"`
+	NextCursor *string         `json:"nextCursor,omitempty"`
+}
+
+// AutomationSchedule defines model for AutomationSchedule.
+type AutomationSchedule struct {
+	ByDay      *[]Weekday                  `json:"byDay,omitempty"`
+	ByMonthDay *[]int32                    `json:"byMonthDay,omitempty"`
+	Frequency  AutomationScheduleFrequency `json:"frequency"`
+	Interval   *int32                      `json:"interval,omitempty"`
+
+	// StartDate YYYY-MM-DD
+	StartDate string `json:"startDate"`
+
+	// Time HH:MM local time
+	Time     string `json:"time"`
+	TimeZone string `json:"timeZone"`
+}
+
+// AutomationScheduleFrequency defines model for AutomationSchedule.Frequency.
+type AutomationScheduleFrequency string
+
+// AutomationSecret defines model for AutomationSecret.
+type AutomationSecret struct {
+	// Secret Shown once.
+	Secret string `json:"secret"`
+}
+
+// AutomationStateInput defines model for AutomationStateInput.
+type AutomationStateInput struct {
+	Enabled bool `json:"enabled"`
+}
+
+// AutomationStep defines model for AutomationStep.
+type AutomationStep struct {
+	Attempts    int32                `json:"attempts"`
+	Error       *string              `json:"error,omitempty"`
+	FinishedAt  *time.Time           `json:"finishedAt,omitempty"`
+	NodeId      string               `json:"nodeId"`
+	Outcome     *string              `json:"outcome,omitempty"`
+	ScheduledAt *time.Time           `json:"scheduledAt,omitempty"`
+	Status      AutomationStepStatus `json:"status"`
+}
+
+// AutomationStepStatus defines model for AutomationStep.Status.
+type AutomationStepStatus string
+
+// AutomationTrigger defines model for AutomationTrigger.
+type AutomationTrigger struct {
+	Schedule *AutomationSchedule          `json:"schedule,omitempty"`
+	States   *[]AutomationTriggerStates   `json:"states,omitempty"`
+	Statuses *[]AutomationTriggerStatuses `json:"statuses,omitempty"`
+	Type     AutomationTriggerType        `json:"type"`
+}
+
+// AutomationTriggerStates defines model for AutomationTrigger.States.
+type AutomationTriggerStates string
+
+// AutomationTriggerStatuses defines model for AutomationTrigger.Statuses.
+type AutomationTriggerStatuses string
+
+// AutomationTriggerType defines model for AutomationTrigger.Type.
+type AutomationTriggerType string
+
+// AutomationVersion defines model for AutomationVersion.
+type AutomationVersion struct {
+	// Definition A trigger and a directed acyclic graph of steps (schemaVersion 1). Layout positions are for editors only. See ADR 0043.
+	Definition  AutomationDefinition `json:"definition"`
+	Number      int32                `json:"number"`
+	PublishedAt time.Time            `json:"publishedAt"`
+	PublishedBy openapi_types.UUID   `json:"publishedBy"`
+}
+
+// AutomationVersionList defines model for AutomationVersionList.
+type AutomationVersionList struct {
+	Items []AutomationVersion `json:"items"`
 }
 
 // AvailableTransition defines model for AvailableTransition.
@@ -2266,7 +2990,10 @@ type Notification struct {
 	IssueKey   string              `json:"issueKey"`
 	IssueTitle string              `json:"issueTitle"`
 	Kind       NotificationKind    `json:"kind"`
-	ReadAt     *time.Time          `json:"readAt,omitempty"`
+
+	// Message Text from an automation rule (kind automation).
+	Message *string    `json:"message,omitempty"`
+	ReadAt  *time.Time `json:"readAt,omitempty"`
 }
 
 // NotificationKind defines model for NotificationKind.
@@ -3111,6 +3838,9 @@ type WorkflowVersionPage struct {
 // AttachmentID defines model for AttachmentID.
 type AttachmentID = openapi_types.UUID
 
+// AutomationID defines model for AutomationID.
+type AutomationID = openapi_types.UUID
+
 // CommentID defines model for CommentID.
 type CommentID = openapi_types.UUID
 
@@ -3567,6 +4297,36 @@ type ArchiveProjectParams struct {
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
 
+// DeleteAutomationParams defines parameters for DeleteAutomation.
+type DeleteAutomationParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// UpdateAutomationParams defines parameters for UpdateAutomation.
+type UpdateAutomationParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// PublishAutomationParams defines parameters for PublishAutomation.
+type PublishAutomationParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// ListAutomationRunsParams defines parameters for ListAutomationRuns.
+type ListAutomationRunsParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// SetAutomationStateParams defines parameters for SetAutomationState.
+type SetAutomationStateParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
 // ListProjectGrantsParams defines parameters for ListProjectGrants.
 type ListProjectGrantsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -3967,6 +4727,21 @@ type CreateProjectJSONRequestBody = ProjectCreate
 
 // UpdateProjectJSONRequestBody defines body for UpdateProject for application/json ContentType.
 type UpdateProjectJSONRequestBody = ProjectUpdate
+
+// CreateAutomationJSONRequestBody defines body for CreateAutomation for application/json ContentType.
+type CreateAutomationJSONRequestBody = AutomationRuleInput
+
+// ImportAutomationJSONRequestBody defines body for ImportAutomation for application/json ContentType.
+type ImportAutomationJSONRequestBody = AutomationExport
+
+// UpdateAutomationJSONRequestBody defines body for UpdateAutomation for application/json ContentType.
+type UpdateAutomationJSONRequestBody = AutomationRuleInput
+
+// DryRunAutomationJSONRequestBody defines body for DryRunAutomation for application/json ContentType.
+type DryRunAutomationJSONRequestBody = AutomationDryRunInput
+
+// SetAutomationStateJSONRequestBody defines body for SetAutomationState for application/json ContentType.
+type SetAutomationStateJSONRequestBody = AutomationStateInput
 
 // CreateProjectGrantJSONRequestBody defines body for CreateProjectGrant for application/json ContentType.
 type CreateProjectGrantJSONRequestBody = ProjectGrantCreate
@@ -4384,6 +5159,54 @@ type ServerInterface interface {
 
 	// (POST /orgs/{org}/projects/{project}/archive)
 	ArchiveProject(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ArchiveProjectParams)
+
+	// (GET /orgs/{org}/projects/{project}/automations)
+	ListAutomations(w http.ResponseWriter, r *http.Request, org Org, project ProjectID)
+
+	// (POST /orgs/{org}/projects/{project}/automations)
+	CreateAutomation(w http.ResponseWriter, r *http.Request, org Org, project ProjectID)
+
+	// (POST /orgs/{org}/projects/{project}/automations/import)
+	ImportAutomation(w http.ResponseWriter, r *http.Request, org Org, project ProjectID)
+
+	// (DELETE /orgs/{org}/projects/{project}/automations/{automation})
+	DeleteAutomation(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID, params DeleteAutomationParams)
+
+	// (GET /orgs/{org}/projects/{project}/automations/{automation})
+	GetAutomation(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID)
+
+	// (PUT /orgs/{org}/projects/{project}/automations/{automation})
+	UpdateAutomation(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID, params UpdateAutomationParams)
+
+	// (POST /orgs/{org}/projects/{project}/automations/{automation}/dry-run)
+	DryRunAutomation(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID)
+
+	// (GET /orgs/{org}/projects/{project}/automations/{automation}/export)
+	ExportAutomation(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID)
+
+	// (POST /orgs/{org}/projects/{project}/automations/{automation}/publish)
+	PublishAutomation(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID, params PublishAutomationParams)
+
+	// (GET /orgs/{org}/projects/{project}/automations/{automation}/runs)
+	ListAutomationRuns(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID, params ListAutomationRunsParams)
+
+	// (GET /orgs/{org}/projects/{project}/automations/{automation}/runs/{run})
+	GetAutomationRun(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID, run openapi_types.UUID)
+
+	// (POST /orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/cancel)
+	CancelAutomationRun(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID, run openapi_types.UUID)
+
+	// (POST /orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/retry)
+	RetryAutomationRun(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID, run openapi_types.UUID)
+
+	// (POST /orgs/{org}/projects/{project}/automations/{automation}/state)
+	SetAutomationState(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID, params SetAutomationStateParams)
+
+	// (GET /orgs/{org}/projects/{project}/automations/{automation}/versions)
+	ListAutomationVersions(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID)
+
+	// (POST /orgs/{org}/projects/{project}/automations/{automation}/webhook-secret)
+	RotateAutomationSecret(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID)
 
 	// (GET /orgs/{org}/projects/{project}/grants)
 	ListProjectGrants(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ListProjectGrantsParams)
@@ -5129,6 +5952,86 @@ func (_ Unimplemented) UpdateProject(w http.ResponseWriter, r *http.Request, org
 
 // (POST /orgs/{org}/projects/{project}/archive)
 func (_ Unimplemented) ArchiveProject(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ArchiveProjectParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/projects/{project}/automations)
+func (_ Unimplemented) ListAutomations(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/projects/{project}/automations)
+func (_ Unimplemented) CreateAutomation(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/projects/{project}/automations/import)
+func (_ Unimplemented) ImportAutomation(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /orgs/{org}/projects/{project}/automations/{automation})
+func (_ Unimplemented) DeleteAutomation(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID, params DeleteAutomationParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/projects/{project}/automations/{automation})
+func (_ Unimplemented) GetAutomation(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /orgs/{org}/projects/{project}/automations/{automation})
+func (_ Unimplemented) UpdateAutomation(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID, params UpdateAutomationParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/projects/{project}/automations/{automation}/dry-run)
+func (_ Unimplemented) DryRunAutomation(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/projects/{project}/automations/{automation}/export)
+func (_ Unimplemented) ExportAutomation(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/projects/{project}/automations/{automation}/publish)
+func (_ Unimplemented) PublishAutomation(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID, params PublishAutomationParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/projects/{project}/automations/{automation}/runs)
+func (_ Unimplemented) ListAutomationRuns(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID, params ListAutomationRunsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/projects/{project}/automations/{automation}/runs/{run})
+func (_ Unimplemented) GetAutomationRun(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID, run openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/cancel)
+func (_ Unimplemented) CancelAutomationRun(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID, run openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/retry)
+func (_ Unimplemented) RetryAutomationRun(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID, run openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/projects/{project}/automations/{automation}/state)
+func (_ Unimplemented) SetAutomationState(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID, params SetAutomationStateParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/projects/{project}/automations/{automation}/versions)
+func (_ Unimplemented) ListAutomationVersions(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/projects/{project}/automations/{automation}/webhook-secret)
+func (_ Unimplemented) RotateAutomationSecret(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -10040,6 +10943,835 @@ func (siw *ServerInterfaceWrapper) ArchiveProject(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListAutomations operation middleware
+func (siw *ServerInterfaceWrapper) ListAutomations(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAutomations(w, r, org, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateAutomation operation middleware
+func (siw *ServerInterfaceWrapper) CreateAutomation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateAutomation(w, r, org, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ImportAutomation operation middleware
+func (siw *ServerInterfaceWrapper) ImportAutomation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ImportAutomation(w, r, org, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAutomation operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAutomation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "automation" -------------
+	var automation AutomationID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "automation", chi.URLParam(r, "automation"), &automation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "automation", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteAutomationParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAutomation(w, r, org, project, automation, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAutomation operation middleware
+func (siw *ServerInterfaceWrapper) GetAutomation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "automation" -------------
+	var automation AutomationID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "automation", chi.URLParam(r, "automation"), &automation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "automation", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAutomation(w, r, org, project, automation)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateAutomation operation middleware
+func (siw *ServerInterfaceWrapper) UpdateAutomation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "automation" -------------
+	var automation AutomationID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "automation", chi.URLParam(r, "automation"), &automation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "automation", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateAutomationParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateAutomation(w, r, org, project, automation, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DryRunAutomation operation middleware
+func (siw *ServerInterfaceWrapper) DryRunAutomation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "automation" -------------
+	var automation AutomationID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "automation", chi.URLParam(r, "automation"), &automation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "automation", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DryRunAutomation(w, r, org, project, automation)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportAutomation operation middleware
+func (siw *ServerInterfaceWrapper) ExportAutomation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "automation" -------------
+	var automation AutomationID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "automation", chi.URLParam(r, "automation"), &automation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "automation", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportAutomation(w, r, org, project, automation)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PublishAutomation operation middleware
+func (siw *ServerInterfaceWrapper) PublishAutomation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "automation" -------------
+	var automation AutomationID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "automation", chi.URLParam(r, "automation"), &automation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "automation", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PublishAutomationParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PublishAutomation(w, r, org, project, automation, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAutomationRuns operation middleware
+func (siw *ServerInterfaceWrapper) ListAutomationRuns(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "automation" -------------
+	var automation AutomationID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "automation", chi.URLParam(r, "automation"), &automation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "automation", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAutomationRunsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAutomationRuns(w, r, org, project, automation, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAutomationRun operation middleware
+func (siw *ServerInterfaceWrapper) GetAutomationRun(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "automation" -------------
+	var automation AutomationID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "automation", chi.URLParam(r, "automation"), &automation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "automation", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "run" -------------
+	var run openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "run", chi.URLParam(r, "run"), &run, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAutomationRun(w, r, org, project, automation, run)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CancelAutomationRun operation middleware
+func (siw *ServerInterfaceWrapper) CancelAutomationRun(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "automation" -------------
+	var automation AutomationID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "automation", chi.URLParam(r, "automation"), &automation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "automation", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "run" -------------
+	var run openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "run", chi.URLParam(r, "run"), &run, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CancelAutomationRun(w, r, org, project, automation, run)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RetryAutomationRun operation middleware
+func (siw *ServerInterfaceWrapper) RetryAutomationRun(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "automation" -------------
+	var automation AutomationID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "automation", chi.URLParam(r, "automation"), &automation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "automation", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "run" -------------
+	var run openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "run", chi.URLParam(r, "run"), &run, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RetryAutomationRun(w, r, org, project, automation, run)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetAutomationState operation middleware
+func (siw *ServerInterfaceWrapper) SetAutomationState(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "automation" -------------
+	var automation AutomationID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "automation", chi.URLParam(r, "automation"), &automation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "automation", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetAutomationStateParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetAutomationState(w, r, org, project, automation, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAutomationVersions operation middleware
+func (siw *ServerInterfaceWrapper) ListAutomationVersions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "automation" -------------
+	var automation AutomationID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "automation", chi.URLParam(r, "automation"), &automation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "automation", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAutomationVersions(w, r, org, project, automation)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RotateAutomationSecret operation middleware
+func (siw *ServerInterfaceWrapper) RotateAutomationSecret(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "automation" -------------
+	var automation AutomationID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "automation", chi.URLParam(r, "automation"), &automation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "automation", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RotateAutomationSecret(w, r, org, project, automation)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListProjectGrants operation middleware
 func (siw *ServerInterfaceWrapper) ListProjectGrants(w http.ResponseWriter, r *http.Request) {
 
@@ -13865,6 +15597,54 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/milestones/{milestone}/release-notes", wrapper.GetMilestoneReleaseNotes)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/automations", wrapper.ListAutomations)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/projects/{project}/automations", wrapper.CreateAutomation)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/projects/{project}/automations/import", wrapper.ImportAutomation)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/orgs/{org}/projects/{project}/automations/{automation}", wrapper.DeleteAutomation)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/automations/{automation}", wrapper.GetAutomation)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/orgs/{org}/projects/{project}/automations/{automation}", wrapper.UpdateAutomation)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/projects/{project}/automations/{automation}/publish", wrapper.PublishAutomation)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/projects/{project}/automations/{automation}/state", wrapper.SetAutomationState)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/projects/{project}/automations/{automation}/webhook-secret", wrapper.RotateAutomationSecret)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/automations/{automation}/versions", wrapper.ListAutomationVersions)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/projects/{project}/automations/{automation}/dry-run", wrapper.DryRunAutomation)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/automations/{automation}/export", wrapper.ExportAutomation)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/automations/{automation}/runs", wrapper.ListAutomationRuns)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/automations/{automation}/runs/{run}", wrapper.GetAutomationRun)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/retry", wrapper.RetryAutomationRun)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/cancel", wrapper.CancelAutomationRun)
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/orgs/{org}/projects/{project}/templates/{template}", wrapper.DeleteIssueTemplate)
@@ -19228,6 +21008,746 @@ func (response ArchiveProjectdefaultApplicationProblemPlusJSONResponse) VisitArc
 	return err
 }
 
+type ListAutomationsRequestObject struct {
+	Org     Org       `json:"org"`
+	Project ProjectID `json:"project"`
+}
+
+type ListAutomationsResponseObject interface {
+	VisitListAutomationsResponse(w http.ResponseWriter) error
+}
+
+type ListAutomations200JSONResponse AutomationRuleList
+
+func (response ListAutomations200JSONResponse) VisitListAutomationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAutomationsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListAutomationsdefaultApplicationProblemPlusJSONResponse) VisitListAutomationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAutomationRequestObject struct {
+	Org     Org       `json:"org"`
+	Project ProjectID `json:"project"`
+	Body    *CreateAutomationJSONRequestBody
+}
+
+type CreateAutomationResponseObject interface {
+	VisitCreateAutomationResponse(w http.ResponseWriter) error
+}
+
+type CreateAutomation201ResponseHeaders struct {
+	ETag *string
+}
+
+type CreateAutomation201JSONResponse struct {
+	Body    AutomationRule
+	Headers CreateAutomation201ResponseHeaders
+}
+
+func (response CreateAutomation201JSONResponse) VisitCreateAutomationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAutomationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateAutomationdefaultApplicationProblemPlusJSONResponse) VisitCreateAutomationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportAutomationRequestObject struct {
+	Org     Org       `json:"org"`
+	Project ProjectID `json:"project"`
+	Body    *ImportAutomationJSONRequestBody
+}
+
+type ImportAutomationResponseObject interface {
+	VisitImportAutomationResponse(w http.ResponseWriter) error
+}
+
+type ImportAutomation201JSONResponse AutomationImportResult
+
+func (response ImportAutomation201JSONResponse) VisitImportAutomationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportAutomationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ImportAutomationdefaultApplicationProblemPlusJSONResponse) VisitImportAutomationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAutomationRequestObject struct {
+	Org        Org          `json:"org"`
+	Project    ProjectID    `json:"project"`
+	Automation AutomationID `json:"automation"`
+	Params     DeleteAutomationParams
+}
+
+type DeleteAutomationResponseObject interface {
+	VisitDeleteAutomationResponse(w http.ResponseWriter) error
+}
+
+type DeleteAutomation204Response struct {
+}
+
+func (response DeleteAutomation204Response) VisitDeleteAutomationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAutomationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteAutomationdefaultApplicationProblemPlusJSONResponse) VisitDeleteAutomationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAutomationRequestObject struct {
+	Org        Org          `json:"org"`
+	Project    ProjectID    `json:"project"`
+	Automation AutomationID `json:"automation"`
+}
+
+type GetAutomationResponseObject interface {
+	VisitGetAutomationResponse(w http.ResponseWriter) error
+}
+
+type GetAutomation200ResponseHeaders struct {
+	ETag *string
+}
+
+type GetAutomation200JSONResponse struct {
+	Body    AutomationRule
+	Headers GetAutomation200ResponseHeaders
+}
+
+func (response GetAutomation200JSONResponse) VisitGetAutomationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAutomationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetAutomationdefaultApplicationProblemPlusJSONResponse) VisitGetAutomationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAutomationRequestObject struct {
+	Org        Org          `json:"org"`
+	Project    ProjectID    `json:"project"`
+	Automation AutomationID `json:"automation"`
+	Params     UpdateAutomationParams
+	Body       *UpdateAutomationJSONRequestBody
+}
+
+type UpdateAutomationResponseObject interface {
+	VisitUpdateAutomationResponse(w http.ResponseWriter) error
+}
+
+type UpdateAutomation200ResponseHeaders struct {
+	ETag *string
+}
+
+type UpdateAutomation200JSONResponse struct {
+	Body    AutomationRule
+	Headers UpdateAutomation200ResponseHeaders
+}
+
+func (response UpdateAutomation200JSONResponse) VisitUpdateAutomationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAutomationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateAutomationdefaultApplicationProblemPlusJSONResponse) VisitUpdateAutomationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DryRunAutomationRequestObject struct {
+	Org        Org          `json:"org"`
+	Project    ProjectID    `json:"project"`
+	Automation AutomationID `json:"automation"`
+	Body       *DryRunAutomationJSONRequestBody
+}
+
+type DryRunAutomationResponseObject interface {
+	VisitDryRunAutomationResponse(w http.ResponseWriter) error
+}
+
+type DryRunAutomation200JSONResponse AutomationDryRun
+
+func (response DryRunAutomation200JSONResponse) VisitDryRunAutomationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DryRunAutomationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DryRunAutomationdefaultApplicationProblemPlusJSONResponse) VisitDryRunAutomationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportAutomationRequestObject struct {
+	Org        Org          `json:"org"`
+	Project    ProjectID    `json:"project"`
+	Automation AutomationID `json:"automation"`
+}
+
+type ExportAutomationResponseObject interface {
+	VisitExportAutomationResponse(w http.ResponseWriter) error
+}
+
+type ExportAutomation200JSONResponse AutomationExport
+
+func (response ExportAutomation200JSONResponse) VisitExportAutomationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportAutomationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ExportAutomationdefaultApplicationProblemPlusJSONResponse) VisitExportAutomationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishAutomationRequestObject struct {
+	Org        Org          `json:"org"`
+	Project    ProjectID    `json:"project"`
+	Automation AutomationID `json:"automation"`
+	Params     PublishAutomationParams
+}
+
+type PublishAutomationResponseObject interface {
+	VisitPublishAutomationResponse(w http.ResponseWriter) error
+}
+
+type PublishAutomation200ResponseHeaders struct {
+	ETag *string
+}
+
+type PublishAutomation200JSONResponse struct {
+	Body    AutomationRule
+	Headers PublishAutomation200ResponseHeaders
+}
+
+func (response PublishAutomation200JSONResponse) VisitPublishAutomationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishAutomationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PublishAutomationdefaultApplicationProblemPlusJSONResponse) VisitPublishAutomationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAutomationRunsRequestObject struct {
+	Org        Org          `json:"org"`
+	Project    ProjectID    `json:"project"`
+	Automation AutomationID `json:"automation"`
+	Params     ListAutomationRunsParams
+}
+
+type ListAutomationRunsResponseObject interface {
+	VisitListAutomationRunsResponse(w http.ResponseWriter) error
+}
+
+type ListAutomationRuns200JSONResponse AutomationRunPage
+
+func (response ListAutomationRuns200JSONResponse) VisitListAutomationRunsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAutomationRunsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListAutomationRunsdefaultApplicationProblemPlusJSONResponse) VisitListAutomationRunsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAutomationRunRequestObject struct {
+	Org        Org                `json:"org"`
+	Project    ProjectID          `json:"project"`
+	Automation AutomationID       `json:"automation"`
+	Run        openapi_types.UUID `json:"run"`
+}
+
+type GetAutomationRunResponseObject interface {
+	VisitGetAutomationRunResponse(w http.ResponseWriter) error
+}
+
+type GetAutomationRun200JSONResponse AutomationRun
+
+func (response GetAutomationRun200JSONResponse) VisitGetAutomationRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAutomationRundefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetAutomationRundefaultApplicationProblemPlusJSONResponse) VisitGetAutomationRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelAutomationRunRequestObject struct {
+	Org        Org                `json:"org"`
+	Project    ProjectID          `json:"project"`
+	Automation AutomationID       `json:"automation"`
+	Run        openapi_types.UUID `json:"run"`
+}
+
+type CancelAutomationRunResponseObject interface {
+	VisitCancelAutomationRunResponse(w http.ResponseWriter) error
+}
+
+type CancelAutomationRun200JSONResponse AutomationRun
+
+func (response CancelAutomationRun200JSONResponse) VisitCancelAutomationRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelAutomationRundefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CancelAutomationRundefaultApplicationProblemPlusJSONResponse) VisitCancelAutomationRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryAutomationRunRequestObject struct {
+	Org        Org                `json:"org"`
+	Project    ProjectID          `json:"project"`
+	Automation AutomationID       `json:"automation"`
+	Run        openapi_types.UUID `json:"run"`
+}
+
+type RetryAutomationRunResponseObject interface {
+	VisitRetryAutomationRunResponse(w http.ResponseWriter) error
+}
+
+type RetryAutomationRun200JSONResponse AutomationRun
+
+func (response RetryAutomationRun200JSONResponse) VisitRetryAutomationRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryAutomationRundefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RetryAutomationRundefaultApplicationProblemPlusJSONResponse) VisitRetryAutomationRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetAutomationStateRequestObject struct {
+	Org        Org          `json:"org"`
+	Project    ProjectID    `json:"project"`
+	Automation AutomationID `json:"automation"`
+	Params     SetAutomationStateParams
+	Body       *SetAutomationStateJSONRequestBody
+}
+
+type SetAutomationStateResponseObject interface {
+	VisitSetAutomationStateResponse(w http.ResponseWriter) error
+}
+
+type SetAutomationState200ResponseHeaders struct {
+	ETag *string
+}
+
+type SetAutomationState200JSONResponse struct {
+	Body    AutomationRule
+	Headers SetAutomationState200ResponseHeaders
+}
+
+func (response SetAutomationState200JSONResponse) VisitSetAutomationStateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetAutomationStatedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetAutomationStatedefaultApplicationProblemPlusJSONResponse) VisitSetAutomationStateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAutomationVersionsRequestObject struct {
+	Org        Org          `json:"org"`
+	Project    ProjectID    `json:"project"`
+	Automation AutomationID `json:"automation"`
+}
+
+type ListAutomationVersionsResponseObject interface {
+	VisitListAutomationVersionsResponse(w http.ResponseWriter) error
+}
+
+type ListAutomationVersions200JSONResponse AutomationVersionList
+
+func (response ListAutomationVersions200JSONResponse) VisitListAutomationVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAutomationVersionsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListAutomationVersionsdefaultApplicationProblemPlusJSONResponse) VisitListAutomationVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateAutomationSecretRequestObject struct {
+	Org        Org          `json:"org"`
+	Project    ProjectID    `json:"project"`
+	Automation AutomationID `json:"automation"`
+}
+
+type RotateAutomationSecretResponseObject interface {
+	VisitRotateAutomationSecretResponse(w http.ResponseWriter) error
+}
+
+type RotateAutomationSecret200JSONResponse AutomationSecret
+
+func (response RotateAutomationSecret200JSONResponse) VisitRotateAutomationSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateAutomationSecretdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RotateAutomationSecretdefaultApplicationProblemPlusJSONResponse) VisitRotateAutomationSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListProjectGrantsRequestObject struct {
 	Org     Org       `json:"org"`
 	Project ProjectID `json:"project"`
@@ -22665,6 +25185,54 @@ type StrictServerInterface interface {
 
 	// (POST /orgs/{org}/projects/{project}/archive)
 	ArchiveProject(ctx context.Context, request ArchiveProjectRequestObject) (ArchiveProjectResponseObject, error)
+
+	// (GET /orgs/{org}/projects/{project}/automations)
+	ListAutomations(ctx context.Context, request ListAutomationsRequestObject) (ListAutomationsResponseObject, error)
+
+	// (POST /orgs/{org}/projects/{project}/automations)
+	CreateAutomation(ctx context.Context, request CreateAutomationRequestObject) (CreateAutomationResponseObject, error)
+
+	// (POST /orgs/{org}/projects/{project}/automations/import)
+	ImportAutomation(ctx context.Context, request ImportAutomationRequestObject) (ImportAutomationResponseObject, error)
+
+	// (DELETE /orgs/{org}/projects/{project}/automations/{automation})
+	DeleteAutomation(ctx context.Context, request DeleteAutomationRequestObject) (DeleteAutomationResponseObject, error)
+
+	// (GET /orgs/{org}/projects/{project}/automations/{automation})
+	GetAutomation(ctx context.Context, request GetAutomationRequestObject) (GetAutomationResponseObject, error)
+
+	// (PUT /orgs/{org}/projects/{project}/automations/{automation})
+	UpdateAutomation(ctx context.Context, request UpdateAutomationRequestObject) (UpdateAutomationResponseObject, error)
+
+	// (POST /orgs/{org}/projects/{project}/automations/{automation}/dry-run)
+	DryRunAutomation(ctx context.Context, request DryRunAutomationRequestObject) (DryRunAutomationResponseObject, error)
+
+	// (GET /orgs/{org}/projects/{project}/automations/{automation}/export)
+	ExportAutomation(ctx context.Context, request ExportAutomationRequestObject) (ExportAutomationResponseObject, error)
+
+	// (POST /orgs/{org}/projects/{project}/automations/{automation}/publish)
+	PublishAutomation(ctx context.Context, request PublishAutomationRequestObject) (PublishAutomationResponseObject, error)
+
+	// (GET /orgs/{org}/projects/{project}/automations/{automation}/runs)
+	ListAutomationRuns(ctx context.Context, request ListAutomationRunsRequestObject) (ListAutomationRunsResponseObject, error)
+
+	// (GET /orgs/{org}/projects/{project}/automations/{automation}/runs/{run})
+	GetAutomationRun(ctx context.Context, request GetAutomationRunRequestObject) (GetAutomationRunResponseObject, error)
+
+	// (POST /orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/cancel)
+	CancelAutomationRun(ctx context.Context, request CancelAutomationRunRequestObject) (CancelAutomationRunResponseObject, error)
+
+	// (POST /orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/retry)
+	RetryAutomationRun(ctx context.Context, request RetryAutomationRunRequestObject) (RetryAutomationRunResponseObject, error)
+
+	// (POST /orgs/{org}/projects/{project}/automations/{automation}/state)
+	SetAutomationState(ctx context.Context, request SetAutomationStateRequestObject) (SetAutomationStateResponseObject, error)
+
+	// (GET /orgs/{org}/projects/{project}/automations/{automation}/versions)
+	ListAutomationVersions(ctx context.Context, request ListAutomationVersionsRequestObject) (ListAutomationVersionsResponseObject, error)
+
+	// (POST /orgs/{org}/projects/{project}/automations/{automation}/webhook-secret)
+	RotateAutomationSecret(ctx context.Context, request RotateAutomationSecretRequestObject) (RotateAutomationSecretResponseObject, error)
 
 	// (GET /orgs/{org}/projects/{project}/grants)
 	ListProjectGrants(ctx context.Context, request ListProjectGrantsRequestObject) (ListProjectGrantsResponseObject, error)
@@ -26138,6 +28706,494 @@ func (sh *strictHandler) ArchiveProject(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ArchiveProjectResponseObject); ok {
 		if err := validResponse.VisitArchiveProjectResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAutomations operation middleware
+func (sh *strictHandler) ListAutomations(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	var request ListAutomationsRequestObject
+
+	request.Org = org
+	request.Project = project
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAutomations(ctx, request.(ListAutomationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAutomations")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAutomationsResponseObject); ok {
+		if err := validResponse.VisitListAutomationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateAutomation operation middleware
+func (sh *strictHandler) CreateAutomation(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	var request CreateAutomationRequestObject
+
+	request.Org = org
+	request.Project = project
+
+	var body CreateAutomationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateAutomation(ctx, request.(CreateAutomationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateAutomation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateAutomationResponseObject); ok {
+		if err := validResponse.VisitCreateAutomationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ImportAutomation operation middleware
+func (sh *strictHandler) ImportAutomation(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	var request ImportAutomationRequestObject
+
+	request.Org = org
+	request.Project = project
+
+	var body ImportAutomationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ImportAutomation(ctx, request.(ImportAutomationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ImportAutomation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ImportAutomationResponseObject); ok {
+		if err := validResponse.VisitImportAutomationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteAutomation operation middleware
+func (sh *strictHandler) DeleteAutomation(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID, params DeleteAutomationParams) {
+	var request DeleteAutomationRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Automation = automation
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteAutomation(ctx, request.(DeleteAutomationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAutomation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAutomationResponseObject); ok {
+		if err := validResponse.VisitDeleteAutomationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAutomation operation middleware
+func (sh *strictHandler) GetAutomation(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID) {
+	var request GetAutomationRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Automation = automation
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAutomation(ctx, request.(GetAutomationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAutomation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAutomationResponseObject); ok {
+		if err := validResponse.VisitGetAutomationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateAutomation operation middleware
+func (sh *strictHandler) UpdateAutomation(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID, params UpdateAutomationParams) {
+	var request UpdateAutomationRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Automation = automation
+	request.Params = params
+
+	var body UpdateAutomationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateAutomation(ctx, request.(UpdateAutomationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateAutomation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateAutomationResponseObject); ok {
+		if err := validResponse.VisitUpdateAutomationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DryRunAutomation operation middleware
+func (sh *strictHandler) DryRunAutomation(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID) {
+	var request DryRunAutomationRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Automation = automation
+
+	var body DryRunAutomationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DryRunAutomation(ctx, request.(DryRunAutomationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DryRunAutomation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DryRunAutomationResponseObject); ok {
+		if err := validResponse.VisitDryRunAutomationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportAutomation operation middleware
+func (sh *strictHandler) ExportAutomation(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID) {
+	var request ExportAutomationRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Automation = automation
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportAutomation(ctx, request.(ExportAutomationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportAutomation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportAutomationResponseObject); ok {
+		if err := validResponse.VisitExportAutomationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PublishAutomation operation middleware
+func (sh *strictHandler) PublishAutomation(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID, params PublishAutomationParams) {
+	var request PublishAutomationRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Automation = automation
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PublishAutomation(ctx, request.(PublishAutomationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PublishAutomation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PublishAutomationResponseObject); ok {
+		if err := validResponse.VisitPublishAutomationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAutomationRuns operation middleware
+func (sh *strictHandler) ListAutomationRuns(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID, params ListAutomationRunsParams) {
+	var request ListAutomationRunsRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Automation = automation
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAutomationRuns(ctx, request.(ListAutomationRunsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAutomationRuns")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAutomationRunsResponseObject); ok {
+		if err := validResponse.VisitListAutomationRunsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAutomationRun operation middleware
+func (sh *strictHandler) GetAutomationRun(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID, run openapi_types.UUID) {
+	var request GetAutomationRunRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Automation = automation
+	request.Run = run
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAutomationRun(ctx, request.(GetAutomationRunRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAutomationRun")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAutomationRunResponseObject); ok {
+		if err := validResponse.VisitGetAutomationRunResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CancelAutomationRun operation middleware
+func (sh *strictHandler) CancelAutomationRun(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID, run openapi_types.UUID) {
+	var request CancelAutomationRunRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Automation = automation
+	request.Run = run
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CancelAutomationRun(ctx, request.(CancelAutomationRunRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CancelAutomationRun")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CancelAutomationRunResponseObject); ok {
+		if err := validResponse.VisitCancelAutomationRunResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RetryAutomationRun operation middleware
+func (sh *strictHandler) RetryAutomationRun(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID, run openapi_types.UUID) {
+	var request RetryAutomationRunRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Automation = automation
+	request.Run = run
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RetryAutomationRun(ctx, request.(RetryAutomationRunRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RetryAutomationRun")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RetryAutomationRunResponseObject); ok {
+		if err := validResponse.VisitRetryAutomationRunResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetAutomationState operation middleware
+func (sh *strictHandler) SetAutomationState(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID, params SetAutomationStateParams) {
+	var request SetAutomationStateRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Automation = automation
+	request.Params = params
+
+	var body SetAutomationStateJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetAutomationState(ctx, request.(SetAutomationStateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetAutomationState")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetAutomationStateResponseObject); ok {
+		if err := validResponse.VisitSetAutomationStateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAutomationVersions operation middleware
+func (sh *strictHandler) ListAutomationVersions(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID) {
+	var request ListAutomationVersionsRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Automation = automation
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAutomationVersions(ctx, request.(ListAutomationVersionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAutomationVersions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAutomationVersionsResponseObject); ok {
+		if err := validResponse.VisitListAutomationVersionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RotateAutomationSecret operation middleware
+func (sh *strictHandler) RotateAutomationSecret(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, automation AutomationID) {
+	var request RotateAutomationSecretRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Automation = automation
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RotateAutomationSecret(ctx, request.(RotateAutomationSecretRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RotateAutomationSecret")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RotateAutomationSecretResponseObject); ok {
+		if err := validResponse.VisitRotateAutomationSecretResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

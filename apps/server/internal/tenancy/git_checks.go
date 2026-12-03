@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"schoty/internal/api"
+	"schoty/internal/automation"
 	"schoty/internal/git"
 
 	"github.com/google/uuid"
@@ -77,9 +78,17 @@ func storeChecks(ctx context.Context, q *tenantTx, org, repository uuid.UUID, sh
 		return nil, err
 	}
 	issues, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, err
+	}
 	changed := map[uuid.UUID]string{}
 	for _, id := range issues {
 		changed[id] = combined
+		if combined != "" {
+			if err := matchAutomations(ctx, q, org, automation.GitCI, id, combined); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if len(checks) > 0 {
 		// Touch ci_updated_at even when the combined status is unchanged: it shows freshness.

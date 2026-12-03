@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { base, login, requiredEnv } from "./helpers.ts";
 
@@ -17,9 +19,9 @@ async function starter(page: Page) {
   throw new Error("starter organization not found");
 }
 
-async function createIssue(page: Page, org: string, project: string, title: string) {
+async function createIssue(page: Page, org: string, project: string, title: string, priority?: string) {
   const response = await page.request.post(`/api/v1/orgs/${org}/issues`, {
-    headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() }, data: { projectId: project, title } });
+    headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() }, data: { projectId: project, title, ...(priority && { priority }) } });
   expect(response.status()).toBe(201);
   return await response.json() as { id: string; key: string; version: number };
 }
@@ -112,4 +114,52 @@ test("plan a milestone, assign an issue, release it and read the notes (B04)", a
   const notes = page.getByRole("dialog", { name: "Release notes: Release 1" });
   await expect(notes.getByLabel("Release notes in Markdown")).toContainText("# v1.0.0 (Release 1)");
   await expect(notes.getByLabel("Release notes in Markdown")).toContainText(`- ${issue.key} Milestone \\*journey\\*`);
+});
+
+test("build, publish and dry run an automation, see it run, and export it (B06, B07, B08)", async ({ page }) => {
+  const { org, project } = await signIn(page);
+  await page.goto(`/?org=${org}&settings=projects&item=${project}`);
+  const panel = page.getByRole("region", { name: "Automations" });
+  await panel.getByLabel("New rule name").fill("Escalate urgent");
+  await panel.getByRole("button", { name: "Create rule" }).click();
+  const settings = panel.getByRole("complementary", { name: "Step settings" });
+  // Built entirely from the side panel: trigger is selected, add a condition after it,
+  // then an action after the condition (its true branch).
+  await settings.getByRole("button", { name: "Add condition" }).click();
+  await expect(settings.getByLabel("Selected step")).toHaveValue("if1");
+  await settings.getByRole("button", { name: "Add action" }).click();
+  await expect(settings.getByLabel("Selected step")).toHaveValue("do1");
+  await settings.getByRole("textbox", { name: "Comment", exact: true }).fill("Escalated by automation");
+  await settings.getByLabel("Selected step").selectOption("if1");
+  await expect(settings.getByRole("group", { name: "Next steps" })).toContainText("true: do1");
+  await panel.getByRole("button", { name: "Save draft" }).click();
+  await expect(panel.getByRole("button", { name: "Publish" })).toBeEnabled();
+  await panel.getByRole("button", { name: "Publish" }).click();
+  await expect(panel.getByRole("listitem", { name: "Escalate urgent" })).toContainText("version 1");
+  await panel.getByRole("button", { name: "Enable" }).click();
+  await expect(panel.getByRole("listitem", { name: "Escalate urgent" })).toContainText("Enabled");
+
+  const result = await new AxeBuilder({ page }).include(".automation-editor").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+
+  const urgent = await createIssue(page, org, project, "Database down", "urgent");
+  const calm = await createIssue(page, org, project, "Button color");
+  await panel.getByLabel("Issue key").fill(calm.key);
+  await panel.getByRole("button", { name: "Dry run the saved draft" }).click();
+  await expect(panel.getByRole("list", { name: "Dry run steps" })).toContainText(`The condition is false for ${calm.key}.`);
+  await expect(panel.getByRole("table")).toContainText("Succeeded", { timeout: 15_000 });
+
+  await page.goto(`/?org=${org}&project=${project}&issue=${urgent.id}`);
+  await expect(page.getByRole("region", { name: "Comments" })).toContainText("Escalated by automation", { timeout: 15_000 });
+
+  await page.goto(`/?org=${org}&settings=projects&item=${project}`);
+  await panel.getByRole("listitem", { name: "Escalate urgent" }).getByRole("button", { name: "Open" }).click();
+  const download = page.waitForEvent("download");
+  await panel.getByRole("button", { name: "Export" }).click();
+  const file = await (await download).path();
+  const exported = JSON.parse(await readFile(file, "utf8")) as { format: string; definition: { nodes: unknown[] } };
+  expect(exported.format).toBe("schoty-automation/1");
+  expect(exported.definition.nodes).toHaveLength(2);
+  await panel.getByLabel("Import rule (JSON)").setInputFiles(file);
+  await expect(panel.getByRole("listitem", { name: "Escalate urgent" })).toHaveCount(2);
 });

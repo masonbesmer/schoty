@@ -1703,6 +1703,287 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ReleaseNotes" }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/automations:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+    get:
+      operationId: listAutomations
+      tags: [automations]
+      description: Automation rules of the project. Project administrators only.
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AutomationRuleList" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createAutomation
+      tags: [automations]
+      description: Creates a disabled rule with a draft definition, which may still be incomplete.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AutomationRuleInput" }
+      responses:
+        "201":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AutomationRule" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/automations/import:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+    post:
+      operationId: importAutomation
+      tags: [automations]
+      description: Creates a disabled rule from an export. References missing from this project are reported; the draft keeps them so they can be fixed before publishing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AutomationExport" }
+      responses:
+        "201":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AutomationImportResult" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/automations/{automation}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/AutomationID" }
+    get:
+      operationId: getAutomation
+      tags: [automations]
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AutomationRule" }
+        default: { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: updateAutomation
+      tags: [automations]
+      description: Replaces the name and draft. The published version keeps running until the draft is published.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AutomationRuleInput" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AutomationRule" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteAutomation
+      tags: [automations]
+      description: Deletes the rule, its versions and runs. Waiting runs stop.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      responses:
+        "204":
+          description: Operation completed.
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/automations/{automation}/publish:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/AutomationID" }
+    post:
+      operationId: publishAutomation
+      tags: [automations]
+      description: Validates the draft against the project and stores it as a new immutable version. The rule then runs as the person who published it, as long as they can administer the project.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AutomationRule" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/automations/{automation}/state:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/AutomationID" }
+    post:
+      operationId: setAutomationState
+      tags: [automations]
+      description: Enables or disables the published version. Enabling needs a published version and takes over the rule as the caller.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AutomationStateInput" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AutomationRule" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/automations/{automation}/webhook-secret:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/AutomationID" }
+    post:
+      operationId: rotateAutomationSecret
+      tags: [automations]
+      description: Creates a new signing secret for the rule's inbound and outbound webhooks and shows it once; the old one stops working.
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AutomationSecret" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/automations/{automation}/versions:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/AutomationID" }
+    get:
+      operationId: listAutomationVersions
+      tags: [automations]
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AutomationVersionList" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/automations/{automation}/dry-run:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/AutomationID" }
+    post:
+      operationId: dryRunAutomation
+      tags: [automations]
+      description: Evaluates the draft (or the published version) against an issue the caller can read and reports what each step would do. Nothing is written and no request leaves the server.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AutomationDryRunInput" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AutomationDryRun" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/automations/{automation}/export:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/AutomationID" }
+    get:
+      operationId: exportAutomation
+      tags: [automations]
+      description: The rule's draft as portable JSON.
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AutomationExport" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/automations/{automation}/runs:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/AutomationID" }
+    get:
+      operationId: listAutomationRuns
+      tags: [automations]
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AutomationRunPage" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/automations/{automation}/runs/{run}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/AutomationID" }
+      - { name: run, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getAutomationRun
+      tags: [automations]
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AutomationRun" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/retry:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/AutomationID" }
+      - { name: run, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: retryAutomationRun
+      tags: [automations]
+      description: Runs a failed run again from its failed steps; finished steps are not repeated.
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AutomationRun" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/cancel:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/AutomationID" }
+      - { name: run, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: cancelAutomationRun
+      tags: [automations]
+      description: Stops a queued, running or waiting run before its next step.
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AutomationRun" }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/projects/{project}/templates/{template}:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -3042,6 +3323,11 @@ components:
       schema: { type: string, format: uuid }
     RecurrenceID:
       name: recurrence
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    AutomationID:
+      name: automation
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -4615,6 +4901,217 @@ components:
           minimum: 0
           maximum: 3650
           description: Due date is the creation date plus this many days.
+    AutomationDefinition:
+      type: object
+      description: "A trigger and a directed acyclic graph of steps (schemaVersion 1). Layout positions are for editors only. See ADR 0043."
+      required: [schemaVersion, trigger, nodes, edges]
+      properties:
+        schemaVersion: { type: integer, format: int32, enum: [1] }
+        trigger: { $ref: "#/components/schemas/AutomationTrigger" }
+        nodes: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/AutomationNode" } }
+        edges: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/AutomationEdge" } }
+        layout:
+          type: object
+          additionalProperties: { $ref: "#/components/schemas/AutomationPoint" }
+    AutomationPoint:
+      type: object
+      required: [x, y]
+      properties:
+        x: { type: number, format: double }
+        y: { type: number, format: double }
+    AutomationTrigger:
+      type: object
+      required: [type]
+      properties:
+        type: { type: string, enum: [issue.created, issue.updated, issue.transitioned, issue.assigned, git.pull_request, git.ci, schedule, webhook] }
+        states: { type: array, items: { type: string, enum: [open, draft, closed, merged] } }
+        statuses: { type: array, items: { type: string, enum: [success, failure, pending] } }
+        schedule: { $ref: "#/components/schemas/AutomationSchedule" }
+    AutomationSchedule:
+      type: object
+      required: [frequency, startDate, time, timeZone]
+      properties:
+        frequency: { type: string, enum: [daily, weekly, monthly] }
+        interval: { type: integer, format: int32, minimum: 1, maximum: 365 }
+        byDay: { type: array, items: { $ref: "#/components/schemas/Weekday" } }
+        byMonthDay: { type: array, items: { type: integer, format: int32 } }
+        startDate: { type: string, description: YYYY-MM-DD }
+        time: { type: string, description: HH:MM local time }
+        timeZone: { type: string }
+    AutomationNode:
+      type: object
+      required: [id, type]
+      properties:
+        id: { type: string, pattern: '^[A-Za-z0-9_-]{1,32}$' }
+        type: { type: string, enum: [condition, action, delay] }
+        label: { type: string, maxLength: 100 }
+        condition: { $ref: "#/components/schemas/AutomationCondition" }
+        action: { $ref: "#/components/schemas/AutomationAction" }
+        delaySeconds: { type: integer, format: int32, minimum: 1, maximum: 2592000 }
+    AutomationEdge:
+      type: object
+      required: [from, to]
+      properties:
+        from: { type: string, description: '"trigger" or a node id.' }
+        to: { type: string }
+        when: { type: string, enum: ["true", "false"], description: Only on connections leaving a condition. }
+    AutomationCondition:
+      type: object
+      description: "Exactly one of all, any, not, or a field test (field, op, values). Fields and operators: priority in; status in; statusCategory in; type in; labels hasAny|hasNone; assignees hasAny|hasNone|isEmpty|isNotEmpty; milestone in|isEmpty|isNotEmpty; title contains."
+      properties:
+        all: { type: array, items: { $ref: "#/components/schemas/AutomationCondition" } }
+        any: { type: array, items: { $ref: "#/components/schemas/AutomationCondition" } }
+        not: { $ref: "#/components/schemas/AutomationCondition" }
+        field: { type: string, enum: [priority, status, statusCategory, type, labels, assignees, milestone, title] }
+        op: { type: string, enum: [in, hasAny, hasNone, isEmpty, isNotEmpty, contains] }
+        values: { type: array, maxItems: 50, items: { type: string, maxLength: 200 } }
+    AutomationAction:
+      type: object
+      required: [type]
+      properties:
+        type: { type: string, enum: [issue.update, issue.transition, issue.comment, issue.create, notify, webhook] }
+        priority: { $ref: "#/components/schemas/Priority" }
+        addLabelIds: { type: array, items: { type: string, format: uuid } }
+        removeLabelIds: { type: array, items: { type: string, format: uuid } }
+        addAssigneeIds: { type: array, items: { type: string, format: uuid } }
+        removeAssigneeIds: { type: array, items: { type: string, format: uuid } }
+        milestoneId: { type: string, format: uuid }
+        clearMilestone: { type: boolean }
+        dueInDays: { type: integer, format: int32, minimum: 0, maximum: 3650 }
+        toStatus: { type: string }
+        text: { type: string, maxLength: 5000, description: Comment text, new issue title, or notification message. }
+        templateId: { type: string, format: uuid }
+        recipients: { type: array, items: { type: string, enum: [assignees, creator] } }
+        userIds: { type: array, items: { type: string, format: uuid } }
+        url: { type: string, maxLength: 2000 }
+    AutomationProblem:
+      type: object
+      required: [message]
+      properties:
+        nodeId: { type: string }
+        message: { type: string }
+    AutomationRule:
+      type: object
+      required: [id, projectId, name, enabled, draft, draftProblems, hasWebhookSecret, skippedRuns, createdAt, updatedAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        name: { type: string }
+        enabled: { type: boolean }
+        disabledReason: { type: string, enum: [manual, owner_lost_access, invalid] }
+        draft: { $ref: "#/components/schemas/AutomationDefinition" }
+        draftProblems: { type: array, items: { $ref: "#/components/schemas/AutomationProblem" }, description: Empty when the draft can be published. }
+        publishedVersion: { type: integer, format: int32 }
+        published: { $ref: "#/components/schemas/AutomationDefinition" }
+        ownerId: { type: string, format: uuid, description: The rule runs as this person. }
+        nextRunAt: { type: string, format: date-time, description: Next scheduled run. }
+        hasWebhookSecret: { type: boolean }
+        webhookPath: { type: string, description: Path on this server for the inbound webhook trigger. }
+        skippedRuns: { type: integer, format: int64, description: Triggers dropped by the run limit or the causation depth limit. }
+        lastSkipReason: { type: string, enum: [rate_limited, depth_limit] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        version: { type: integer, format: int64 }
+    AutomationRuleList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AutomationRule" } }
+    AutomationRuleInput:
+      type: object
+      required: [name, draft]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        draft: { $ref: "#/components/schemas/AutomationDefinition" }
+    AutomationStateInput:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+    AutomationSecret:
+      type: object
+      required: [secret]
+      properties:
+        secret: { type: string, description: Shown once. }
+    AutomationVersion:
+      type: object
+      required: [number, definition, publishedBy, publishedAt]
+      properties:
+        number: { type: integer, format: int32 }
+        definition: { $ref: "#/components/schemas/AutomationDefinition" }
+        publishedBy: { type: string, format: uuid }
+        publishedAt: { type: string, format: date-time }
+    AutomationVersionList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AutomationVersion" } }
+    AutomationDryRunInput:
+      type: object
+      properties:
+        issueId: { type: string, format: uuid, description: Required unless the trigger is a schedule or webhook. }
+        published: { type: boolean, description: Use the published version instead of the draft. }
+    AutomationDryRunStep:
+      type: object
+      required: [nodeId, type, outcome, description]
+      properties:
+        nodeId: { type: string }
+        type: { type: string, enum: [condition, action, delay] }
+        outcome: { type: string, enum: ["true", "false", would_run, would_wait, would_fail] }
+        description: { type: string }
+    AutomationDryRun:
+      type: object
+      required: [problems, steps]
+      properties:
+        problems: { type: array, items: { $ref: "#/components/schemas/AutomationProblem" } }
+        steps: { type: array, items: { $ref: "#/components/schemas/AutomationDryRunStep" } }
+    AutomationExport:
+      type: object
+      required: [format, name, definition]
+      properties:
+        format: { type: string, enum: [schoty-automation/1] }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        definition: { $ref: "#/components/schemas/AutomationDefinition" }
+    AutomationImportResult:
+      type: object
+      required: [rule, missing]
+      properties:
+        rule: { $ref: "#/components/schemas/AutomationRule" }
+        missing: { type: array, items: { type: string }, description: "References not found in this project, such as label:<id> or status:<id>." }
+    AutomationStep:
+      type: object
+      required: [nodeId, status, attempts]
+      properties:
+        nodeId: { type: string }
+        status: { type: string, enum: [succeeded, failed, waiting] }
+        outcome: { type: string }
+        attempts: { type: integer, format: int32 }
+        error: { type: string }
+        scheduledAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time }
+    AutomationRun:
+      type: object
+      required: [id, ruleId, ruleVersion, triggerType, status, depth, createdAt, steps]
+      properties:
+        id: { type: string, format: uuid }
+        ruleId: { type: string, format: uuid }
+        ruleVersion: { type: integer, format: int32 }
+        triggerType: { type: string }
+        issueId: { type: string, format: uuid }
+        issueKey: { type: string }
+        status: { type: string, enum: [queued, running, waiting, succeeded, failed, canceled] }
+        depth: { type: integer, format: int32 }
+        causationRunId: { type: string, format: uuid }
+        error: { type: string }
+        createdAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time }
+        steps: { type: array, items: { $ref: "#/components/schemas/AutomationStep" } }
+    AutomationRunPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AutomationRun" } }
+        nextCursor: { type: string }
     Milestone:
       type: object
       required: [id, projectId, name, description, state, progress, createdAt, updatedAt, version]
@@ -4833,7 +5330,7 @@ components:
           items: { $ref: "#/components/schemas/IssueBulkItemResult" }
     NotificationKind:
       type: string
-      enum: [assigned, mentioned, commented, status_changed]
+      enum: [assigned, mentioned, commented, status_changed, automation]
     Notification:
       type: object
       required: [id, kind, issueId, issueKey, issueTitle, actorId, actorName, createdAt]
@@ -4846,6 +5343,7 @@ components:
         commentId: { type: string, format: uuid }
         actorId: { type: string, format: uuid }
         actorName: { type: string }
+        message: { type: string, description: Text from an automation rule (kind automation). }
         createdAt: { type: string, format: date-time }
         readAt: { type: string, format: date-time }
     NotificationPage:

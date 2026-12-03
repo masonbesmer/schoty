@@ -210,6 +210,10 @@ func TestGitHubIntegration(t *testing.T) {
 		t.Fatalf("project repositories: %v", mapped)
 	}
 
+	// Automation on CI failures and merged pull requests (V3-5): runs start in the webhook's transaction.
+	ciRule, _ := issueRequest(t, owner, 201, "POST", eng+"/automations", fieldObject{"name": "CI", "draft": definition(map[string]any{"type": "git.ci", "statuses": []string{"failure"}},
+		[]map[string]any{{"id": "note", "type": "action", "action": map[string]any{"type": "issue.comment", "text": "CI failed"}}}, [3]string{"trigger", "note", ""})}, "", "")
+	publish(t, owner, eng+"/automations/"+ciRule["id"].(string), ciRule["version"])
 	// Webhook: bad signature and unknown connection are 401; ENG-1 links, SEC-1 (unmapped project) does not.
 	now := time.Now().UTC().Truncate(time.Second)
 	pr := map[string]any{"repository": map[string]any{"id": 42}, "pull_request": fake.pull(7, "ENG-1 Fix login, see SEC-1", "eng-1-login", headSHA, now)}
@@ -244,6 +248,9 @@ func TestGitHubIntegration(t *testing.T) {
 	signedDelivery(t, owner, hook, secret, "status", "aaaaaaaa-0005", status)
 	if l := gitLinks(t, owner, eng1Path); l[0]["ciStatus"] != "failure" {
 		t.Fatalf("status event: %v", l[0])
+	}
+	if n := count(t, d, `SELECT count(*) FROM automation_runs WHERE rule_id = $1 AND issue_id = $2`, ciRule["id"], eng1["id"]); n != 1 {
+		t.Fatalf("CI failure started %d automation runs, want 1", n)
 	}
 	// A replayed older status (new delivery id, old payload) does not turn CI green.
 	replayed := map[string]any{"repository": map[string]any{"id": 42}, "sha": headSHA, "context": "ci", "state": "success", "updated_at": now.Add(-time.Hour)}
