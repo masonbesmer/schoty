@@ -21,8 +21,7 @@ let package = Package(
         ),
         .testTarget(
             name: "AtlasAPITests",
-            dependencies: ["AtlasAPI", .product(name: "HTTPTypes", package: "swift-http-types")],
-            resources: [.copy("Fixtures")]
+            dependencies: ["AtlasAPI", .product(name: "HTTPTypes", package: "swift-http-types")]
         ),
     ]
 )

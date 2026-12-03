@@ -4,9 +4,12 @@ import OpenAPIRuntime
 import Testing
 @testable import AtlasAPI
 
+/// Shared contract fixtures, read from the source tree (a symlinked resource is not
+/// copied the same way by every SwiftPM version).
 private func fixture(_ name: String) throws -> Data {
-    let url = try #require(Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures"))
-    return try Data(contentsOf: url)
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("../../../api-contract/fixtures").standardizedFileURL
+    return try Data(contentsOf: root.appendingPathComponent("\(name).json"))
 }
 
 /// Serves a canned response and records the outgoing request.
