@@ -53,4 +53,40 @@ final class V02UITests: XCTestCase {
         let issue = try await server.issue(org, project: project, title: "From \(name)")
         XCTAssertEqual(issue?["priority"] as? String, "urgent")
     }
+
+    /// A03: select two issues and change their priority together.
+    @MainActor
+    func testBulkPriority() async throws {
+        let server = try XCTUnwrap(self.server)
+        let org = try await server.organization()
+        let project = try await server.project(org, key: "START")
+        let tag = UUID().uuidString.prefix(6)
+        var keys: [String] = []
+        for n in 1...2 {
+            let (issue, status) = try await server.send("POST", "orgs/\(org)/issues", ["projectId": project, "title": "Bulk \(tag) \(n)"],
+                                                         headers: ["Idempotency-Key": UUID().uuidString])
+            XCTAssertEqual(status, 201)
+            keys.append(try XCTUnwrap(issue["key"] as? String))
+        }
+
+        let app = try await launch(server)
+        let projectRow = app.buttons["project-START"]
+        XCTAssertTrue(projectRow.waitForExistence(timeout: 20), "workspace did not open")
+        projectRow.tap()
+        let select = app.buttons["selectIssues"]
+        XCTAssertTrue(select.waitForExistence(timeout: 10))
+        select.tap()
+        for key in keys {
+            let row = app.buttons["select-\(key)"]
+            reveal(row, in: app)
+            XCTAssertTrue(row.waitForExistence(timeout: 10), "\(key) not selectable")
+            row.tap()
+        }
+        app.buttons["bulkPriority"].tap()
+        app.buttons["bulkPriority-urgent"].tap()
+        XCTAssertTrue(app.staticTexts["bulkResult"].waitForExistence(timeout: 10))
+        for n in 1...2 {
+            try await eventually { try await server.issue(org, project: project, title: "Bulk \(tag) \(n)")?["priority"] as? String == "urgent" }
+        }
+    }
 }

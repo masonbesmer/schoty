@@ -1109,6 +1109,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/issues/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Applies the same changes to up to 100 issues. Each issue is authorized and validated on its own and reports its own result. With `atomic`, the first failure rolls every change back. Retrying with the same Idempotency-Key and body returns the recorded results. */
+        post: operations["bulkEditIssues"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/issues/{issue}": {
         parameters: {
             query?: never;
@@ -3271,6 +3290,50 @@ export interface components {
         RecurrenceOccurrencePage: {
             items: components["schemas"]["RecurrenceOccurrence"][];
             nextCursor?: string;
+        };
+        IssueBulkEdit: {
+            items: {
+                /** Format: uuid */
+                id: string;
+                /**
+                 * Format: int64
+                 * @description The version the caller saw; a changed issue fails with 412.
+                 */
+                version: number;
+            }[];
+            /** @default false */
+            atomic: boolean;
+            changes: components["schemas"]["IssueBulkChanges"];
+        };
+        /** @description At least one change. `status` is resolved per issue to the single available workflow transition into that status, as a board move does. `trash` cannot be combined with other changes. */
+        IssueBulkChanges: {
+            priority?: components["schemas"]["Priority"];
+            addLabelIds?: components["schemas"]["IssueReferenceIDs"];
+            removeLabelIds?: components["schemas"]["IssueReferenceIDs"];
+            addAssigneeIds?: components["schemas"]["IssueReferenceIDs"];
+            removeAssigneeIds?: components["schemas"]["IssueReferenceIDs"];
+            startDate?: components["schemas"]["NullableDateUpdate"];
+            dueDate?: components["schemas"]["NullableDateUpdate"];
+            status?: string;
+            acknowledgedWarnings?: "blocked"[];
+            /** @enum {boolean} */
+            trash?: true;
+        };
+        IssueBulkItemResult: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description `not_applied`: valid but rolled back because another item failed in atomic mode.
+             * @enum {string}
+             */
+            outcome: "updated" | "failed" | "not_applied";
+            issue?: components["schemas"]["Issue"];
+            problem?: components["schemas"]["Problem"];
+        };
+        IssueBulkResult: {
+            /** @description False when atomic mode rolled everything back. */
+            committed: boolean;
+            results: components["schemas"]["IssueBulkItemResult"][];
         };
         IssueLabelCreate: {
             /** Format: uuid */
@@ -5493,6 +5556,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Issue"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    bulkEditIssues: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueBulkEdit"];
+            };
+        };
+        responses: {
+            /** @description Per-issue results. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueBulkResult"];
                 };
             };
             default: components["responses"]["Problem"];

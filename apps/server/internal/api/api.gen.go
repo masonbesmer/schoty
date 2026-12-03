@@ -20,25 +20,25 @@ import (
 
 // Defines values for BackupRunState.
 const (
-	Failed      BackupRunState = "failed"
-	Interrupted BackupRunState = "interrupted"
-	Queued      BackupRunState = "queued"
-	Running     BackupRunState = "running"
-	Succeeded   BackupRunState = "succeeded"
+	BackupRunStateFailed      BackupRunState = "failed"
+	BackupRunStateInterrupted BackupRunState = "interrupted"
+	BackupRunStateQueued      BackupRunState = "queued"
+	BackupRunStateRunning     BackupRunState = "running"
+	BackupRunStateSucceeded   BackupRunState = "succeeded"
 )
 
 // Valid indicates whether the value is a known member of the BackupRunState enum.
 func (e BackupRunState) Valid() bool {
 	switch e {
-	case Failed:
+	case BackupRunStateFailed:
 		return true
-	case Interrupted:
+	case BackupRunStateInterrupted:
 		return true
-	case Queued:
+	case BackupRunStateQueued:
 		return true
-	case Running:
+	case BackupRunStateRunning:
 		return true
-	case Succeeded:
+	case BackupRunStateSucceeded:
 		return true
 	default:
 		return false
@@ -276,6 +276,57 @@ func (e IssueAttachmentState) Valid() bool {
 	case IssueAttachmentStateReady:
 		return true
 	case IssueAttachmentStateStaged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IssueBulkChangesAcknowledgedWarnings.
+const (
+	Blocked IssueBulkChangesAcknowledgedWarnings = "blocked"
+)
+
+// Valid indicates whether the value is a known member of the IssueBulkChangesAcknowledgedWarnings enum.
+func (e IssueBulkChangesAcknowledgedWarnings) Valid() bool {
+	switch e {
+	case Blocked:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IssueBulkChangesTrash.
+const (
+	True IssueBulkChangesTrash = true
+)
+
+// Valid indicates whether the value is a known member of the IssueBulkChangesTrash enum.
+func (e IssueBulkChangesTrash) Valid() bool {
+	switch e {
+	case True:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IssueBulkItemResultOutcome.
+const (
+	IssueBulkItemResultOutcomeFailed     IssueBulkItemResultOutcome = "failed"
+	IssueBulkItemResultOutcomeNotApplied IssueBulkItemResultOutcome = "not_applied"
+	IssueBulkItemResultOutcomeUpdated    IssueBulkItemResultOutcome = "updated"
+)
+
+// Valid indicates whether the value is a known member of the IssueBulkItemResultOutcome enum.
+func (e IssueBulkItemResultOutcome) Valid() bool {
+	switch e {
+	case IssueBulkItemResultOutcomeFailed:
+		return true
+	case IssueBulkItemResultOutcomeNotApplied:
+		return true
+	case IssueBulkItemResultOutcomeUpdated:
 		return true
 	default:
 		return false
@@ -1555,6 +1606,64 @@ type IssueAttachment struct {
 // IssueAttachmentState defines model for IssueAttachment.State.
 type IssueAttachmentState string
 
+// IssueBulkChanges At least one change. `status` is resolved per issue to the single available workflow transition into that status, as a board move does. `trash` cannot be combined with other changes.
+type IssueBulkChanges struct {
+	AcknowledgedWarnings *[]IssueBulkChangesAcknowledgedWarnings `json:"acknowledgedWarnings,omitempty"`
+	AddAssigneeIds       *IssueReferenceIDs                      `json:"addAssigneeIds,omitempty"`
+	AddLabelIds          *IssueReferenceIDs                      `json:"addLabelIds,omitempty"`
+
+	// DueDate Presence of this wrapper means "set". A missing or null `value` clears the field (Swift's synthesized Codable omits nil, so both must mean null).
+	DueDate           *NullableDateUpdate `json:"dueDate,omitempty"`
+	Priority          *Priority           `json:"priority,omitempty"`
+	RemoveAssigneeIds *IssueReferenceIDs  `json:"removeAssigneeIds,omitempty"`
+	RemoveLabelIds    *IssueReferenceIDs  `json:"removeLabelIds,omitempty"`
+
+	// StartDate Presence of this wrapper means "set". A missing or null `value` clears the field (Swift's synthesized Codable omits nil, so both must mean null).
+	StartDate *NullableDateUpdate    `json:"startDate,omitempty"`
+	Status    *string                `json:"status,omitempty"`
+	Trash     *IssueBulkChangesTrash `json:"trash,omitempty"`
+}
+
+// IssueBulkChangesAcknowledgedWarnings defines model for IssueBulkChanges.AcknowledgedWarnings.
+type IssueBulkChangesAcknowledgedWarnings string
+
+// IssueBulkChangesTrash defines model for IssueBulkChanges.Trash.
+type IssueBulkChangesTrash bool
+
+// IssueBulkEdit defines model for IssueBulkEdit.
+type IssueBulkEdit struct {
+	Atomic *bool `json:"atomic,omitempty"`
+
+	// Changes At least one change. `status` is resolved per issue to the single available workflow transition into that status, as a board move does. `trash` cannot be combined with other changes.
+	Changes IssueBulkChanges `json:"changes"`
+	Items   []struct {
+		Id openapi_types.UUID `json:"id"`
+
+		// Version The version the caller saw; a changed issue fails with 412.
+		Version int64 `json:"version"`
+	} `json:"items"`
+}
+
+// IssueBulkItemResult defines model for IssueBulkItemResult.
+type IssueBulkItemResult struct {
+	Id    openapi_types.UUID `json:"id"`
+	Issue *Issue             `json:"issue,omitempty"`
+
+	// Outcome `not_applied`: valid but rolled back because another item failed in atomic mode.
+	Outcome IssueBulkItemResultOutcome `json:"outcome"`
+	Problem *Problem                   `json:"problem,omitempty"`
+}
+
+// IssueBulkItemResultOutcome `not_applied`: valid but rolled back because another item failed in atomic mode.
+type IssueBulkItemResultOutcome string
+
+// IssueBulkResult defines model for IssueBulkResult.
+type IssueBulkResult struct {
+	// Committed False when atomic mode rolled everything back.
+	Committed bool                  `json:"committed"`
+	Results   []IssueBulkItemResult `json:"results"`
+}
+
 // IssueComment defines model for IssueComment.
 type IssueComment struct {
 	AuthorId  *openapi_types.UUID `json:"authorId,omitempty"`
@@ -2785,6 +2894,12 @@ type CreateIssueParams struct {
 	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
 }
 
+// BulkEditIssuesParams defines parameters for BulkEditIssues.
+type BulkEditIssuesParams struct {
+	// IdempotencyKey Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
+	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
+}
+
 // QueryIssuesParams defines parameters for QueryIssues.
 type QueryIssuesParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -3314,6 +3429,9 @@ type UpdateIssueTypeJSONRequestBody = IssueTypeSettings
 // CreateIssueJSONRequestBody defines body for CreateIssue for application/json ContentType.
 type CreateIssueJSONRequestBody = IssueCreate
 
+// BulkEditIssuesJSONRequestBody defines body for BulkEditIssues for application/json ContentType.
+type BulkEditIssuesJSONRequestBody = IssueBulkEdit
+
 // QueryIssuesJSONRequestBody defines body for QueryIssues for application/json ContentType.
 type QueryIssuesJSONRequestBody = IssueQuery
 
@@ -3610,6 +3728,9 @@ type ServerInterface interface {
 
 	// (POST /orgs/{org}/issues)
 	CreateIssue(w http.ResponseWriter, r *http.Request, org Org, params CreateIssueParams)
+
+	// (POST /orgs/{org}/issues/bulk)
+	BulkEditIssues(w http.ResponseWriter, r *http.Request, org Org, params BulkEditIssuesParams)
 
 	// (GET /orgs/{org}/issues/by-key/{issueKey})
 	GetIssueByKey(w http.ResponseWriter, r *http.Request, org Org, issueKey IssueKey)
@@ -4198,6 +4319,11 @@ func (_ Unimplemented) ListIssues(w http.ResponseWriter, r *http.Request, org Or
 
 // (POST /orgs/{org}/issues)
 func (_ Unimplemented) CreateIssue(w http.ResponseWriter, r *http.Request, org Org, params CreateIssueParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/issues/bulk)
+func (_ Unimplemented) BulkEditIssues(w http.ResponseWriter, r *http.Request, org Org, params BulkEditIssuesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -6422,6 +6548,60 @@ func (siw *ServerInterfaceWrapper) CreateIssue(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateIssue(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// BulkEditIssues operation middleware
+func (siw *ServerInterfaceWrapper) BulkEditIssues(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params BulkEditIssuesParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IssueIdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.BulkEditIssues(w, r, org, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -12127,6 +12307,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/orgs/{org}/issues", wrapper.CreateIssue)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/issues/bulk", wrapper.BulkEditIssues)
+	})
+	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/orgs/{org}/issues/{issue}", wrapper.TrashIssue)
 	})
 	r.Group(func(r chi.Router) {
@@ -14966,6 +15149,47 @@ type CreateIssuedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response CreateIssuedefaultApplicationProblemPlusJSONResponse) VisitCreateIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BulkEditIssuesRequestObject struct {
+	Org    Org `json:"org"`
+	Params BulkEditIssuesParams
+	Body   *BulkEditIssuesJSONRequestBody
+}
+
+type BulkEditIssuesResponseObject interface {
+	VisitBulkEditIssuesResponse(w http.ResponseWriter) error
+}
+
+type BulkEditIssues200JSONResponse IssueBulkResult
+
+func (response BulkEditIssues200JSONResponse) VisitBulkEditIssuesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BulkEditIssuesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response BulkEditIssuesdefaultApplicationProblemPlusJSONResponse) VisitBulkEditIssuesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -19884,6 +20108,9 @@ type StrictServerInterface interface {
 	// (POST /orgs/{org}/issues)
 	CreateIssue(ctx context.Context, request CreateIssueRequestObject) (CreateIssueResponseObject, error)
 
+	// (POST /orgs/{org}/issues/bulk)
+	BulkEditIssues(ctx context.Context, request BulkEditIssuesRequestObject) (BulkEditIssuesResponseObject, error)
+
 	// (GET /orgs/{org}/issues/by-key/{issueKey})
 	GetIssueByKey(ctx context.Context, request GetIssueByKeyRequestObject) (GetIssueByKeyResponseObject, error)
 
@@ -21947,6 +22174,40 @@ func (sh *strictHandler) CreateIssue(w http.ResponseWriter, r *http.Request, org
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateIssueResponseObject); ok {
 		if err := validResponse.VisitCreateIssueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// BulkEditIssues operation middleware
+func (sh *strictHandler) BulkEditIssues(w http.ResponseWriter, r *http.Request, org Org, params BulkEditIssuesParams) {
+	var request BulkEditIssuesRequestObject
+
+	request.Org = org
+	request.Params = params
+
+	var body BulkEditIssuesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.BulkEditIssues(ctx, request.(BulkEditIssuesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "BulkEditIssues")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(BulkEditIssuesResponseObject); ok {
+		if err := validResponse.VisitBulkEditIssuesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

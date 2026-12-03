@@ -68,3 +68,30 @@ test("schedule, pause and resume a recurring issue (A02)", async ({ page }) => {
   await rule.getByRole("button", { name: "Resume" }).click();
   await expect(rule).toContainText("Next:");
 });
+
+test("bulk edit selected issues (A03)", async ({ page }) => {
+  await page.goto("/login");
+  await login(page);
+  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  const { org, project } = await starter(page);
+  await page.goto(`/?org=${org}&project=${project}`);
+  for (const title of ["Bulk one", "Bulk two", "Bulk three"]) {
+    await page.getByLabel("Quick add to START").fill(title);
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(page.getByRole("row", { name: new RegExp(title, "u") })).toBeVisible();
+  }
+  const keys: string[] = [];
+  for (const title of ["Bulk one", "Bulk two", "Bulk three"]) {
+    keys.push((await page.getByRole("row", { name: new RegExp(title, "u") }).locator("code").innerText()).trim());
+  }
+  for (const key of keys) await page.getByLabel(`Select ${key}`, { exact: true }).check();
+  const bar = page.getByRole("region", { name: "Bulk edit" });
+  await expect(bar).toContainText("3 selected");
+  await bar.getByLabel("Set priority").selectOption("urgent");
+  await expect(page.getByRole("status").filter({ hasText: "Updated" })).toContainText("Updated 3 of 3.");
+  for (const title of ["Bulk one", "Bulk two", "Bulk three"]) {
+    await expect(page.getByRole("row", { name: new RegExp(title, "u") })).toContainText("Urgent");
+  }
+  // The selection stays cleared after success.
+  await expect(bar).toHaveCount(0);
+});

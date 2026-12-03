@@ -362,6 +362,11 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /orgs/{org}/issues`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/post(createIssue)`.
     func createIssue(_ input: Operations.CreateIssue.Input) async throws -> Operations.CreateIssue.Output
+    /// Applies the same changes to up to 100 issues. Each issue is authorized and validated on its own and reports its own result. With `atomic`, the first failure rolls every change back. Retrying with the same Idempotency-Key and body returns the recorded results.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/issues/bulk`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/bulk/post(bulkEditIssues)`.
+    func bulkEditIssues(_ input: Operations.BulkEditIssues.Input) async throws -> Operations.BulkEditIssues.Output
     /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/get(getIssue)`.
     func getIssue(_ input: Operations.GetIssue.Input) async throws -> Operations.GetIssue.Output
@@ -1557,6 +1562,21 @@ extension APIProtocol {
         body: Operations.CreateIssue.Input.Body
     ) async throws -> Operations.CreateIssue.Output {
         try await createIssue(Operations.CreateIssue.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Applies the same changes to up to 100 issues. Each issue is authorized and validated on its own and reports its own result. With `atomic`, the first failure rolls every change back. Retrying with the same Idempotency-Key and body returns the recorded results.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/issues/bulk`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/bulk/post(bulkEditIssues)`.
+    public func bulkEditIssues(
+        path: Operations.BulkEditIssues.Input.Path,
+        headers: Operations.BulkEditIssues.Input.Headers,
+        body: Operations.BulkEditIssues.Input.Body
+    ) async throws -> Operations.BulkEditIssues.Output {
+        try await bulkEditIssues(Operations.BulkEditIssues.Input(
             path: path,
             headers: headers,
             body: body

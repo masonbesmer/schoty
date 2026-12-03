@@ -56,6 +56,17 @@ struct IssueAPI: Sendable {
         }
     }
 
+    /// Applies one change to several issues; each reports its own result.
+    func bulk(_ issues: [Issue], _ changes: Components.Schemas.IssueBulkChanges) async throws -> Components.Schemas.IssueBulkResult {
+        let body = Components.Schemas.IssueBulkEdit(items: issues.map { .init(id: $0.id, version: $0.version) }, atomic: false, changes: changes)
+        switch try await session.run({
+            try await $0.bulkEditIssues(path: .init(org: org), headers: .init(idempotencyKey: Self.key()), body: .json(body))
+        }) {
+        case .ok(let r): return try r.body.json
+        case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
+        }
+    }
+
     struct IssuePage: Sendable { let items: [Issue]; let total: Int64; let next: String? }
 
     func issues(project: String, sort: Components.Schemas.IssueSort?, cursor: String?) async throws -> IssuePage {

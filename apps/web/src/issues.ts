@@ -111,3 +111,15 @@ export function dateAfter(days: number): string {
   day.setDate(day.getDate() + days);
   return `${String(day.getFullYear())}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
 }
+
+/** Labels usable in a project: its own and the organization's. */
+export function useProjectLabels(project: string) {
+  const { org } = useScope();
+  const key = useKey();
+  return useQuery({
+    queryKey: key("labels", project),
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/labels", {
+      params: { path: { org }, query: { projectId: project, ...(cursor && { cursor }) } }, signal,
+    }))),
+  });
+}

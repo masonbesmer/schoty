@@ -1,22 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Dialog } from "../Dialog.tsx";
-import { api, check, data, pages, versionTag } from "../api.ts";
+import { api, check, data, versionTag } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
-import { docText, priorities, priorityLabel, textDoc, useKey, useProjectTypes, useRefresh, useScope, useTemplates, type IssueTemplate, type Project } from "../issues.ts";
+import { docText, priorities, priorityLabel, textDoc, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type IssueTemplate, type Project } from "../issues.ts";
 import { useMembers } from "./Access.tsx";
 import { useAdminAction } from "./common.tsx";
-
-function useProjectLabels(project: string) {
-  const { org } = useScope();
-  const key = useKey();
-  return useQuery({
-    queryKey: key("labels", project),
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/labels", {
-      params: { path: { org }, query: { projectId: project, ...(cursor && { cursor }) } }, signal,
-    }))),
-  });
-}
 
 const offset = (value: string) => value === "" ? undefined : Number(value);
 const selected = (fields: FormData, name: string) => fields.getAll(name).filter((v): v is string => typeof v === "string");

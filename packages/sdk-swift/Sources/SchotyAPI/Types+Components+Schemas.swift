@@ -5636,6 +5636,211 @@ extension Components {
                 case nextCursor
             }
         }
+        /// - Remark: Generated from `#/components/schemas/IssueBulkEdit`.
+        public struct IssueBulkEdit: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueBulkEdit/ItemsPayload`.
+            public struct ItemsPayloadPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/IssueBulkEdit/ItemsPayload/id`.
+                public var id: Swift.String
+                /// The version the caller saw; a changed issue fails with 412.
+                ///
+                /// - Remark: Generated from `#/components/schemas/IssueBulkEdit/ItemsPayload/version`.
+                public var version: Swift.Int64
+                /// Creates a new `ItemsPayloadPayload`.
+                ///
+                /// - Parameters:
+                ///   - id:
+                ///   - version: The version the caller saw; a changed issue fails with 412.
+                public init(
+                    id: Swift.String,
+                    version: Swift.Int64
+                ) {
+                    self.id = id
+                    self.version = version
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case id
+                    case version
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/IssueBulkEdit/items`.
+            public typealias ItemsPayload = [Components.Schemas.IssueBulkEdit.ItemsPayloadPayload]
+            /// - Remark: Generated from `#/components/schemas/IssueBulkEdit/items`.
+            public var items: Components.Schemas.IssueBulkEdit.ItemsPayload
+            /// - Remark: Generated from `#/components/schemas/IssueBulkEdit/atomic`.
+            public var atomic: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/IssueBulkEdit/changes`.
+            public var changes: Components.Schemas.IssueBulkChanges
+            /// Creates a new `IssueBulkEdit`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - atomic:
+            ///   - changes:
+            public init(
+                items: Components.Schemas.IssueBulkEdit.ItemsPayload,
+                atomic: Swift.Bool? = nil,
+                changes: Components.Schemas.IssueBulkChanges
+            ) {
+                self.items = items
+                self.atomic = atomic
+                self.changes = changes
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case atomic
+                case changes
+            }
+        }
+        /// At least one change. `status` is resolved per issue to the single available workflow transition into that status, as a board move does. `trash` cannot be combined with other changes.
+        ///
+        /// - Remark: Generated from `#/components/schemas/IssueBulkChanges`.
+        public struct IssueBulkChanges: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/priority`.
+            public var priority: Components.Schemas.Priority?
+            /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/addLabelIds`.
+            public var addLabelIds: Components.Schemas.IssueReferenceIDs?
+            /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/removeLabelIds`.
+            public var removeLabelIds: Components.Schemas.IssueReferenceIDs?
+            /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/addAssigneeIds`.
+            public var addAssigneeIds: Components.Schemas.IssueReferenceIDs?
+            /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/removeAssigneeIds`.
+            public var removeAssigneeIds: Components.Schemas.IssueReferenceIDs?
+            /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/startDate`.
+            public var startDate: Components.Schemas.NullableDateUpdate?
+            /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/dueDate`.
+            public var dueDate: Components.Schemas.NullableDateUpdate?
+            /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/status`.
+            public var status: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/AcknowledgedWarningsPayload`.
+            @frozen public enum AcknowledgedWarningsPayloadPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case blocked = "blocked"
+            }
+            /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/acknowledgedWarnings`.
+            public typealias AcknowledgedWarningsPayload = [Components.Schemas.IssueBulkChanges.AcknowledgedWarningsPayloadPayload]
+            /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/acknowledgedWarnings`.
+            public var acknowledgedWarnings: Components.Schemas.IssueBulkChanges.AcknowledgedWarningsPayload?
+            /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/trash`.
+            public var trash: Swift.Bool?
+            /// Creates a new `IssueBulkChanges`.
+            ///
+            /// - Parameters:
+            ///   - priority:
+            ///   - addLabelIds:
+            ///   - removeLabelIds:
+            ///   - addAssigneeIds:
+            ///   - removeAssigneeIds:
+            ///   - startDate:
+            ///   - dueDate:
+            ///   - status:
+            ///   - acknowledgedWarnings:
+            ///   - trash:
+            public init(
+                priority: Components.Schemas.Priority? = nil,
+                addLabelIds: Components.Schemas.IssueReferenceIDs? = nil,
+                removeLabelIds: Components.Schemas.IssueReferenceIDs? = nil,
+                addAssigneeIds: Components.Schemas.IssueReferenceIDs? = nil,
+                removeAssigneeIds: Components.Schemas.IssueReferenceIDs? = nil,
+                startDate: Components.Schemas.NullableDateUpdate? = nil,
+                dueDate: Components.Schemas.NullableDateUpdate? = nil,
+                status: Swift.String? = nil,
+                acknowledgedWarnings: Components.Schemas.IssueBulkChanges.AcknowledgedWarningsPayload? = nil,
+                trash: Swift.Bool? = nil
+            ) {
+                self.priority = priority
+                self.addLabelIds = addLabelIds
+                self.removeLabelIds = removeLabelIds
+                self.addAssigneeIds = addAssigneeIds
+                self.removeAssigneeIds = removeAssigneeIds
+                self.startDate = startDate
+                self.dueDate = dueDate
+                self.status = status
+                self.acknowledgedWarnings = acknowledgedWarnings
+                self.trash = trash
+            }
+            public enum CodingKeys: String, CodingKey {
+                case priority
+                case addLabelIds
+                case removeLabelIds
+                case addAssigneeIds
+                case removeAssigneeIds
+                case startDate
+                case dueDate
+                case status
+                case acknowledgedWarnings
+                case trash
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueBulkItemResult`.
+        public struct IssueBulkItemResult: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueBulkItemResult/id`.
+            public var id: Swift.String
+            /// `not_applied`: valid but rolled back because another item failed in atomic mode.
+            ///
+            /// - Remark: Generated from `#/components/schemas/IssueBulkItemResult/outcome`.
+            @frozen public enum OutcomePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case updated = "updated"
+                case failed = "failed"
+                case notApplied = "not_applied"
+            }
+            /// `not_applied`: valid but rolled back because another item failed in atomic mode.
+            ///
+            /// - Remark: Generated from `#/components/schemas/IssueBulkItemResult/outcome`.
+            public var outcome: Components.Schemas.IssueBulkItemResult.OutcomePayload
+            /// - Remark: Generated from `#/components/schemas/IssueBulkItemResult/issue`.
+            public var issue: Components.Schemas.Issue?
+            /// - Remark: Generated from `#/components/schemas/IssueBulkItemResult/problem`.
+            public var problem: Components.Schemas.Problem?
+            /// Creates a new `IssueBulkItemResult`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - outcome: `not_applied`: valid but rolled back because another item failed in atomic mode.
+            ///   - issue:
+            ///   - problem:
+            public init(
+                id: Swift.String,
+                outcome: Components.Schemas.IssueBulkItemResult.OutcomePayload,
+                issue: Components.Schemas.Issue? = nil,
+                problem: Components.Schemas.Problem? = nil
+            ) {
+                self.id = id
+                self.outcome = outcome
+                self.issue = issue
+                self.problem = problem
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case outcome
+                case issue
+                case problem
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueBulkResult`.
+        public struct IssueBulkResult: Codable, Hashable, Sendable {
+            /// False when atomic mode rolled everything back.
+            ///
+            /// - Remark: Generated from `#/components/schemas/IssueBulkResult/committed`.
+            public var committed: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/IssueBulkResult/results`.
+            public var results: [Components.Schemas.IssueBulkItemResult]
+            /// Creates a new `IssueBulkResult`.
+            ///
+            /// - Parameters:
+            ///   - committed: False when atomic mode rolled everything back.
+            ///   - results:
+            public init(
+                committed: Swift.Bool,
+                results: [Components.Schemas.IssueBulkItemResult]
+            ) {
+                self.committed = committed
+                self.results = results
+            }
+            public enum CodingKeys: String, CodingKey {
+                case committed
+                case results
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/IssueLabelCreate`.
         public struct IssueLabelCreate: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/IssueLabelCreate/projectId`.

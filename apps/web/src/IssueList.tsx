@@ -5,7 +5,7 @@ import { FieldInputs, fieldChanges, type FieldValues } from "./CustomFields.tsx"
 import { Dialog } from "./Dialog.tsx";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { Alert, useAction, val } from "./forms.tsx";
-import { dateAfter, priorities, priorityLabel, statusName, textDoc, typeName, useKey, useProjectTypes, useRefresh, useScope, useTemplates, type Issue, type Project } from "./issues.ts";
+import { dateAfter, priorities, priorityLabel, statusName, textDoc, typeName, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Issue, type Project } from "./issues.ts";
 import { href, navigate } from "./route.ts";
 
 type Sort = components["schemas"]["IssueSort"];
@@ -18,13 +18,21 @@ const sorts: Record<string, Sort | undefined> = {
   title: { field: "title", direction: "asc" },
 };
 
-export function IssueRows({ issues, project }: { issues: Issue[]; project?: Project | undefined }) {
+type Selection = { selected: ReadonlySet<string>; onSelect: (ids: string[], on: boolean) => void };
+
+export function IssueRows({ issues, project, selection }: { issues: Issue[]; project?: Project | undefined; selection?: Selection | undefined }) {
   const { org, projects } = useScope();
   const types = useProjectTypes(project?.id).data;
+  const all = selection !== undefined && issues.length > 0 && issues.every((issue) => selection.selected.has(issue.id));
   return <table className="issues">
-    <thead><tr><th scope="col">Key</th><th scope="col">Title</th><th scope="col">Type</th><th scope="col">Status</th>
+    <thead><tr>
+      {selection && <th scope="col"><input type="checkbox" aria-label="Select all issues" checked={all}
+        onChange={(event) => { selection.onSelect(issues.map((issue) => issue.id), event.target.checked); }} /></th>}
+      <th scope="col">Key</th><th scope="col">Title</th><th scope="col">Type</th><th scope="col">Status</th>
       <th scope="col">Priority</th><th scope="col">Due</th></tr></thead>
     <tbody>{issues.map((issue) => <tr key={issue.id}>
+      {selection && <td><input type="checkbox" aria-label={`Select ${issue.key}`} checked={selection.selected.has(issue.id)}
+        onChange={(event) => { selection.onSelect([issue.id], event.target.checked); }} /></td>}
       <td><code>{issue.key}</code></td>
       <td><a href={href({ org, project: project?.id, issue: issue.key })} onClick={(event) => {
         event.preventDefault();
@@ -36,6 +44,62 @@ export function IssueRows({ issues, project }: { issues: Issue[]; project?: Proj
       <td>{issue.dueDate ?? "—"}</td>
     </tr>)}</tbody>
   </table>;
+}
+
+type BulkChanges = components["schemas"]["IssueBulkChanges"];
+type BulkResult = components["schemas"]["IssueBulkResult"];
+
+/** Applies one change to the selected issues and reports each issue's result. */
+function BulkBar({ project, issues, onDone }: { project: Project; issues: Issue[]; onDone: (result?: BulkResult) => void }) {
+  const { org } = useScope();
+  const refresh = useRefresh();
+  const action = useAction();
+  const types = useProjectTypes(project.id).data;
+  const labels = useProjectLabels(project.id).data;
+  const statuses = [...new Map((types ?? []).filter((t) => t.active).flatMap((t) => t.statuses ?? []).map((s) => [s.id, s.name])).entries()];
+  function apply(changes: BulkChanges) {
+    void action.run(async () => {
+      const outcome = data(await api.POST("/orgs/{org}/issues/bulk", {
+        params: { path: { org }, header: { "Idempotency-Key": requestKey() } },
+        body: { items: issues.map((issue) => ({ id: issue.id, version: issue.version })), atomic: false, changes },
+      }));
+      await refresh();
+      onDone(outcome);
+    });
+  }
+  return <section className="bulk-bar" aria-label="Bulk edit">
+    <p><strong>{issues.length} selected</strong></p>
+    <fieldset disabled={action.busy || issues.length === 0} className="row">
+      <label className="field"><span>Set priority</span><select value="" onChange={(e) => { apply({ priority: e.target.value as Issue["priority"] }); }}>
+        <option value="" disabled>Choose…</option>{priorities.map((p) => <option key={p} value={p}>{priorityLabel[p]}</option>)}
+      </select></label>
+      <label className="field"><span>Move to status</span><select value="" onChange={(e) => { apply({ status: e.target.value }); }}>
+        <option value="" disabled>Choose…</option>{statuses.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+      </select></label>
+      <label className="field"><span>Add label</span><select value="" onChange={(e) => { apply({ addLabelIds: [e.target.value] }); }}>
+        <option value="" disabled>Choose…</option>{(labels ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+      </select></label>
+      <label className="field"><span>Remove label</span><select value="" onChange={(e) => { apply({ removeLabelIds: [e.target.value] }); }}>
+        <option value="" disabled>Choose…</option>{(labels ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+      </select></label>
+      <label className="field"><span>Set due date</span><input type="date" onChange={(e) => { if (e.target.value) apply({ dueDate: { value: e.target.value } }); }} /></label>
+      <button type="button" className="secondary" onClick={() => { apply({ dueDate: { value: null } }); }}>Clear due date</button>
+      <button type="button" className="secondary danger" onClick={() => {
+        if (confirm(`Move ${String(issues.length)} issues to the trash?`)) apply({ trash: true });
+      }}>Move to trash</button>
+      <button type="button" className="secondary" onClick={() => { onDone(); }}>Clear selection</button>
+    </fieldset>
+    <Alert>{action.error}</Alert>
+  </section>;
+}
+
+/** Outcome of the last bulk edit; failed issues stay selected for another try. */
+function BulkSummary({ result, keys }: { result: BulkResult; keys: Map<string, string> }) {
+  const failed = result.results.filter((r) => r.outcome === "failed");
+  return <div role="status" className="notice">
+    <p>Updated {result.results.filter((r) => r.outcome === "updated").length} of {result.results.length}.</p>
+    {failed.length > 0 && <ul>{failed.map((r) => <li key={r.id}><code>{keys.get(r.id) ?? r.id}</code>: {r.problem?.title ?? "Not updated"}</li>)}</ul>}
+  </div>;
 }
 
 function CreateIssue({ project, onClose }: { project: Project; onClose: () => void }) {
@@ -162,6 +226,15 @@ export function ProjectIssues({ project, trash }: { project: Project; trash: boo
   const { org } = useScope();
   const key = useKey();
   const [sort, setSort] = useState("created");
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [bulk, setBulk] = useState<BulkResult>();
+  const select = (ids: string[], on: boolean) => {
+    setSelected((current) => {
+      const next = new Set(current);
+      for (const id of ids) { if (on) next.add(id); else next.delete(id); }
+      return next;
+    });
+  };
   const issues = useInfiniteQuery({
     queryKey: key("issues", project.id, sort),
     initialPageParam: undefined as string | undefined,
@@ -195,7 +268,13 @@ export function ProjectIssues({ project, trash }: { project: Project; trash: boo
       </div>
       {issues.error && <Alert>{message(issues.error)}</Alert>}
       {issues.isPending && <p role="status">Loading issues…</p>}
-      {issues.data && (items.length === 0 ? <p>No issues yet. Add one above.</p> : <IssueRows issues={items} project={project} />)}
+      {bulk && <BulkSummary result={bulk} keys={new Map(items.map((issue) => [issue.id, issue.key]))} />}
+      {selected.size > 0 && <BulkBar project={project} issues={items.filter((issue) => selected.has(issue.id))}
+        onDone={(result) => {
+          setBulk(result);
+          setSelected(new Set(result?.results.filter((r) => r.outcome === "failed").map((r) => r.id)));
+        }} />}
+      {issues.data && (items.length === 0 ? <p>No issues yet. Add one above.</p> : <IssueRows issues={items} project={project} selection={{ selected, onSelect: select }} />)}
       {issues.hasNextPage && <button className="secondary" disabled={issues.isFetchingNextPage} onClick={() => void issues.fetchNextPage()}>Load more</button>}
     </>}
   </section>;

@@ -76,6 +76,15 @@ type BoardRank struct {
 	ColumnID *uuid.UUID
 }
 
+type BulkEditReceipt struct {
+	OrgID         uuid.UUID
+	ActorID       uuid.UUID
+	RequestKey    string
+	RequestDigest []byte
+	Result        []byte
+	CreatedAt     time.Time
+}
+
 type CollaborationReceipt struct {
 	OrgID      uuid.UUID
 	ActorID    uuid.UUID
