@@ -3,6 +3,7 @@
 package config
 
 import (
+	"crypto/x509"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"schoty/internal/git"
 	"strconv"
 	"strings"
 
@@ -38,9 +40,13 @@ type Config struct {
 	// GitPrivateHosts may resolve to private or loopback addresses (GitHub Enterprise
 	// Server on the LAN). Every other Git host must be public (SSRF policy, ADR 0006).
 	GitPrivateHosts []string
-	OIDC            OIDC   // optional single external identity provider
-	SMTP            SMTP   // optional notification email
-	MetricsToken    string // bearer token for /metrics; empty disables the endpoint
+	// GitRoots trusts system roots plus SCHOTY_GIT_CA_FILE (a PEM bundle) for Git hosts
+	// behind a private certificate authority; nil means system roots only.
+	GitRoots     *x509.CertPool
+	gitCAFile    string
+	OIDC         OIDC   // optional single external identity provider
+	SMTP         SMTP   // optional notification email
+	MetricsToken string // bearer token for /metrics; empty disables the endpoint
 }
 
 // OIDC configures one optional OpenID Connect provider (e.g. Authentik). Discovery and
@@ -220,6 +226,16 @@ func Load(env Getenv) (*Config, error) {
 			c.GitPrivateHosts = append(c.GitPrivateHosts, h)
 		}
 	}
+	if path := get("SCHOTY_GIT_CA_FILE", ""); path != "" {
+		c.gitCAFile = path
+		raw, err := os.ReadFile(path)
+		if err == nil {
+			c.GitRoots, err = git.LoadRoots(raw)
+		}
+		if err != nil {
+			bad("SCHOTY_GIT_CA_FILE", "must be a readable PEM certificate bundle")
+		}
+	}
 	c.Backup = Backup{Target: get("SCHOTY_BACKUP_TARGET", ""), S3Endpoint: get("SCHOTY_BACKUP_S3_ENDPOINT", ""),
 		S3Region: get("SCHOTY_BACKUP_S3_REGION", ""), S3AccessKeyID: get("SCHOTY_BACKUP_S3_ACCESS_KEY_ID", "")}
 	switch sched := get("SCHOTY_BACKUP_SCHEDULE", "daily@02:00"); {
@@ -311,8 +327,8 @@ func (c *Config) Redacted() map[string]string {
 		"backup_target": c.Backup.Target, "backup_schedule": backupSchedule(c.Backup),
 		"backup_keep":       fmt.Sprintf("%d daily, %d weekly", c.Backup.KeepDaily, c.Backup.KeepWeekly),
 		"backup_encryption": fmt.Sprintf("%d age recipients", len(c.Backup.Recipients)),
-		"git_private_hosts": strings.Join(c.GitPrivateHosts, ","),
-		"smtp_url":          c.SMTP.URL, "smtp_from": c.SMTP.From, "smtp_password": set(c.SMTP.Password),
+		"git_private_hosts": strings.Join(c.GitPrivateHosts, ","), "git_ca_file": c.gitCAFile,
+		"smtp_url": c.SMTP.URL, "smtp_from": c.SMTP.From, "smtp_password": set(c.SMTP.Password),
 	}
 }
 

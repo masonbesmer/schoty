@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"schoty/internal/api"
+	"schoty/internal/git"
 	"schoty/internal/git/github"
 	"schoty/internal/identity"
 	"schoty/internal/tenancy"
@@ -25,15 +26,19 @@ func (h *handlers) gitProblem(ctx context.Context, err error) (int, api.Problem,
 	var rl tenancy.GitRateLimited
 	switch {
 	case errors.As(err, &rl):
-		return 503, h.prob(ctx, 503, "git_rate_limited", "GitHub asked Schoty to wait. Try again after "+rl.Until.UTC().Format("15:04 UTC")+"."), true
+		return 503, h.prob(ctx, 503, "git_rate_limited", "The Git host asked Schoty to wait. Try again after "+rl.Until.UTC().Format("15:04 UTC")+"."), true
 	case errors.Is(err, tenancy.ErrGitUnavailable):
-		return 409, h.prob(ctx, 409, "git_unavailable", "The GitHub integration is not configured on this server."), true
-	case errors.Is(err, tenancy.ErrGitInvalid), errors.Is(err, github.ErrBadBaseURL):
-		return 422, h.prob(ctx, 422, "validation_failed", "Check the connection settings: a name, https API URL, and either a token or an app id, installation id, and RSA private key."), true
+		return 409, h.prob(ctx, 409, "git_unavailable", "The Git integration is not configured on this server."), true
+	case errors.Is(err, tenancy.ErrGitInvalid), errors.Is(err, git.ErrBadBaseURL):
+		return 422, h.prob(ctx, 422, "validation_failed", "Check the connection settings: a name, https API URL, and either a token or (GitHub only) an app id, installation id, and RSA private key."), true
 	case errors.Is(err, tenancy.ErrGitCredential):
-		return 422, h.prob(ctx, 422, "git_credential_rejected", "GitHub rejected the credential."), true
+		return 422, h.prob(ctx, 422, "git_credential_rejected", "The Git host rejected the credential."), true
+	case errors.Is(err, tenancy.ErrGitHostRefused):
+		return 422, h.prob(ctx, 422, "git_host_not_allowed", "The host resolves to a private address. The server operator can allow it with SCHOTY_GIT_PRIVATE_HOSTS."), true
+	case errors.Is(err, tenancy.ErrGitTLS):
+		return 422, h.prob(ctx, 422, "git_tls_untrusted", "The host's certificate is not trusted. The server operator can add its CA with SCHOTY_GIT_CA_FILE."), true
 	case errors.Is(err, tenancy.ErrGitRemote):
-		return 404, h.prob(ctx, 404, "git_remote_not_found", "Not found on GitHub, or this connection cannot read it."), true
+		return 404, h.prob(ctx, 404, "git_remote_not_found", "Not found on the Git host, or this connection cannot read it."), true
 	case errors.Is(err, tenancy.ErrGitUnmapped):
 		return 422, h.prob(ctx, 422, "git_repository_unmapped", "That repository is not mapped to this issue's project."), true
 	case errors.Is(err, tenancy.ErrGitExists):
@@ -216,7 +221,7 @@ func limitKey(ip netip.Addr) string {
 	return ip.Unmap().String()
 }
 
-// gitWebhook receives GitHub deliveries. It is authenticated only by the HMAC
+// gitWebhook receives GitHub and GitLab deliveries. It is authenticated only by the HMAC
 // signature (never by session), so it is outside the generated client API.
 func gitWebhook(service *tenancy.Service, limits webhookLimits) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

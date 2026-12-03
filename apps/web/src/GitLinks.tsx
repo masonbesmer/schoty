@@ -42,7 +42,7 @@ export function GitLinks({ issue }: { issue: Issue }) {
 
   return <section aria-labelledby="git-title">
     <div className="section-head">
-      <h3 id="git-title">GitHub</h3>
+      <h3 id="git-title">Git</h3>
       {(links.data?.length ?? 0) > 0 && <button className="quiet" disabled={action.busy} onClick={() => {
         void action.run(async () => {
           client.setQueryData(linksKey, data(await api.POST("/orgs/{org}/issues/{issue}/git-links/refresh", { params: { path } })).items);
@@ -81,7 +81,7 @@ export function GitLinks({ issue }: { issue: Issue }) {
       const body = { repositoryId: val(fields, "repository"), ...(/^\d+$/u.test(ref) ? { pullRequest: Number(ref) } : { commit: ref.toLowerCase() }) };
       void action.run(async () => {
         const res = await api.POST("/orgs/{org}/issues/{issue}/git-links", { params: { path }, body });
-        if (res.error?.code === "git_remote_not_found") throw new Error("GitHub has no such pull request or commit, or this connection cannot read it.");
+        if (res.error?.code === "git_remote_not_found") throw new Error("The Git host has no such pull request or commit, or this connection cannot read it.");
         data(res);
         setAdding(false);
         await links.refetch();

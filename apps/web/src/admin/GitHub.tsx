@@ -17,14 +17,16 @@ function health(c: Connection) {
   return c.lastOkAt ? `OK, last checked ${when(c.lastOkAt)}` : "Not checked yet";
 }
 
-/** Organization GitHub connections, repositories, and project mappings (ADR 0032). */
+/** Organization GitHub and GitLab connections, repositories, and project mappings (ADRs 0032, 0039). */
 export function GitHub() {
   const { org, projects } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const action = useAdminAction();
+  const [provider, setProvider] = useState<"github" | "gitlab">("github");
   const [kind, setKind] = useState<"pat" | "app">("pat");
-  const [created, setCreated] = useState<{ path: string; secret: string }>();
+  const gitlab = provider === "gitlab";
+  const [created, setCreated] = useState<{ path: string; secret: string; gitlab: boolean }>();
   const connections = useQuery({
     queryKey: key("admin", "git", "connections"),
     queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/git/connections", { params: { path: { org } }, signal })).items,
@@ -46,21 +48,23 @@ export function GitHub() {
   return <>
     {action.dialog}
     <section className="panel" aria-labelledby="git-connections-title">
-      <h2 id="git-connections-title">GitHub connections</h2>
-      <p className="muted">Schoty only reads from GitHub. It checks mapped repositories every few minutes, so no inbound access is needed. Pull requests and commits that mention an issue key of a mapped project link to that issue.</p>
+      <h2 id="git-connections-title">Git connections</h2>
+      <p className="muted">Schoty reads from GitHub and GitLab. It checks mapped repositories every few minutes, so no inbound access is needed. Pull requests and commits that mention an issue key of a mapped project link to that issue.</p>
       <Alert>{action.error}</Alert>
       {connections.error && <Alert>{message(connections.error)}</Alert>}
       {created && <div className="notice" role="status">
-        <p>Connection added. To receive updates instantly, add a repository webhook on GitHub (content type <code>application/json</code>; events: pull requests, pushes, statuses, check suites):</p>
-        <p>Payload URL: <code className="one-time">{location.origin + created.path}</code></p>
-        <p>Secret (shown once): <code className="one-time">{created.secret}</code></p>
+        {created.gitlab
+          ? <p>Connection added. To receive updates instantly, add a project or group webhook on GitLab (triggers: push events, merge request events, job events):</p>
+          : <p>Connection added. To receive updates instantly, add a repository webhook on GitHub (content type <code>application/json</code>; events: pull requests, pushes, statuses, check runs):</p>}
+        <p>{created.gitlab ? "URL" : "Payload URL"}: <code className="one-time">{location.origin + created.path}</code></p>
+        <p>{created.gitlab ? "Secret token" : "Secret"} (shown once): <code className="one-time">{created.secret}</code></p>
         <button className="secondary" onClick={() => { setCreated(undefined); }}>Done</button>
       </div>}
       {(connections.data?.length ?? 0) > 0 && <table className="issues">
         <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
         <tbody>{connections.data?.map((c) => <tr key={c.id}>
           <td>{c.name}<br /><span className="muted">{c.baseUrl}</span></td>
-          <td>{c.kind === "pat" ? "Access token" : `GitHub App ${String(c.appId ?? "")}`}</td>
+          <td>{c.provider === "gitlab" ? "GitLab access token" : c.kind === "pat" ? "GitHub access token" : `GitHub App ${String(c.appId ?? "")}`}</td>
           <td className={c.lastError && !c.paused ? "danger" : undefined}>{health(c)}</td>
           <td>
             <button className="quiet" disabled={action.busy} onClick={() => {
@@ -70,7 +74,7 @@ export function GitHub() {
               });
             }}>{c.paused ? "Resume" : "Pause"}</button>
             <button className="quiet danger" disabled={action.busy} onClick={() => {
-              if (!confirm(`Delete ${c.name}? Its repositories and links are removed from Schoty. Nothing changes on GitHub.`)) return;
+              if (!confirm(`Delete ${c.name}? Its repositories and links are removed from Schoty. Nothing changes on the Git host.`)) return;
               action.run(async () => {
                 check(await api.DELETE("/orgs/{org}/git/connections/{connection}", { params: { path: { org, connection: c.id } } }));
                 await refresh();
@@ -85,31 +89,35 @@ export function GitHub() {
         const form = event.currentTarget;
         const f = new FormData(form);
         const baseUrl = val(f, "baseUrl").trim();
-        const body = kind === "pat"
-          ? { name: val(f, "name"), kind, token: val(f, "token"), ...(baseUrl && { baseUrl }) }
-          : { name: val(f, "name"), kind, appId: Number(val(f, "appId")), installationId: Number(val(f, "installationId")), privateKey: val(f, "privateKey"), ...(baseUrl && { baseUrl }) };
+        const body = gitlab || kind === "pat"
+          ? { name: val(f, "name"), provider, kind: "pat" as const, token: val(f, "token"), ...(baseUrl && { baseUrl }) }
+          : { name: val(f, "name"), provider, kind, appId: Number(val(f, "appId")), installationId: Number(val(f, "installationId")), privateKey: val(f, "privateKey"), ...(baseUrl && { baseUrl }) };
         action.run(async () => {
           const res = data(await api.POST("/orgs/{org}/git/connections", { params: { path: { org } }, body }));
-          setCreated({ path: res.connection.webhookPath, secret: res.webhookSecret });
+          setCreated({ path: res.connection.webhookPath, secret: res.webhookSecret, gitlab });
           form.reset();
           await refresh();
         });
       }}>
         <fieldset disabled={action.busy}>
           <legend>Add a connection</legend>
-          <label className="field"><span>Name</span><input name="name" required maxLength={100} defaultValue="GitHub" /></label>
-          <div className="check-row" role="radiogroup" aria-label="Connection type">
+          <div className="check-row" role="radiogroup" aria-label="Provider">
+            <label className="check"><input type="radio" name="provider" checked={!gitlab} onChange={() => { setProvider("github"); }} /> GitHub</label>
+            <label className="check"><input type="radio" name="provider" checked={gitlab} onChange={() => { setProvider("gitlab"); }} /> GitLab</label>
+          </div>
+          <label className="field"><span>Name</span><input name="name" required maxLength={100} key={provider} defaultValue={gitlab ? "GitLab" : "GitHub"} /></label>
+          {!gitlab && <div className="check-row" role="radiogroup" aria-label="Connection type">
             <label className="check"><input type="radio" name="kind" checked={kind === "pat"} onChange={() => { setKind("pat"); }} /> Fine-grained access token</label>
             <label className="check"><input type="radio" name="kind" checked={kind === "app"} onChange={() => { setKind("app"); }} /> GitHub App installation</label>
-          </div>
-          {kind === "pat"
-            ? <label className="field"><span>Token (read-only Contents, Pull requests, Commit statuses)</span><input name="token" type="password" required autoComplete="off" /></label>
+          </div>}
+          {gitlab || kind === "pat"
+            ? <label className="field"><span>{gitlab ? "Access token (personal, group, or project; scope read_api, or api to create branches)" : "Token (read-only Contents, Pull requests, Commit statuses)"}</span><input name="token" type="password" required autoComplete="off" /></label>
             : <>
               <label className="field"><span>App ID</span><input name="appId" required inputMode="numeric" pattern="[0-9]+" /></label>
               <label className="field"><span>Installation ID</span><input name="installationId" required inputMode="numeric" pattern="[0-9]+" /></label>
               <label className="field"><span>Private key (PEM)</span><textarea name="privateKey" required rows={4} spellCheck={false} /></label>
             </>}
-          <label className="field"><span>API URL (GitHub Enterprise Server only)</span><input name="baseUrl" type="url" placeholder="https://api.github.com" /></label>
+          <label className="field"><span>{gitlab ? "API URL (self-managed GitLab only)" : "API URL (GitHub Enterprise Server only)"}</span><input name="baseUrl" type="url" placeholder={gitlab ? "https://gitlab.example.com/api/v4" : "https://api.github.com"} /></label>
           <button type="submit">Add connection</button>
         </fieldset>
       </form>
@@ -160,7 +168,7 @@ export function GitHub() {
         <fieldset disabled={action.busy}>
           <legend>Add a repository</legend>
           <label className="field"><span>Connection</span><select name="connection">{connections.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-          <label className="field"><span>Repository (owner/name)</span><input name="fullName" required pattern="[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+" autoComplete="off" /></label>
+          <label className="field"><span>Repository (owner/name, or group/subgroup/project on GitLab)</span><input name="fullName" required pattern="[A-Za-z0-9_.\-]+(/[A-Za-z0-9_.\-]+)+" autoComplete="off" /></label>
           <button type="submit">Add repository</button>
         </fieldset>
       </form> : <p className="muted">Add a connection first.</p>}

@@ -246,6 +246,24 @@ func (e GitLinkState) Valid() bool {
 	}
 }
 
+// Defines values for GitProvider.
+const (
+	Github GitProvider = "github"
+	Gitlab GitProvider = "gitlab"
+)
+
+// Valid indicates whether the value is a known member of the GitProvider enum.
+func (e GitProvider) Valid() bool {
+	switch e {
+	case Github:
+		return true
+	case Gitlab:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthStatus.
 const (
 	Ok HealthStatus = "ok"
@@ -1417,7 +1435,7 @@ type CreateInviteRequest struct {
 type CreatedGitConnection struct {
 	Connection GitConnection `json:"connection"`
 
-	// WebhookSecret Shown once. Configure it as the webhook secret on GitHub.
+	// WebhookSecret Shown once. Configure it as the webhook secret (GitHub) or secret token (GitLab).
 	WebhookSecret string `json:"webhookSecret"`
 }
 
@@ -1529,7 +1547,7 @@ type FieldValue struct {
 type GitConnection struct {
 	AppId *int64 `json:"appId,omitempty"`
 
-	// BaseUrl GitHub REST API URL: https://api.github.com or https://host/api/v3.
+	// BaseUrl REST API URL: https://api.github.com, https://host/api/v3 (GitHub Enterprise Server), https://gitlab.com/api/v4, or https://host/api/v4 (GitLab self-managed).
 	BaseUrl        string             `json:"baseUrl"`
 	CreatedAt      time.Time          `json:"createdAt"`
 	Id             openapi_types.UUID `json:"id"`
@@ -1540,11 +1558,12 @@ type GitConnection struct {
 	Name           string             `json:"name"`
 
 	// Paused Polling and webhook processing are suspended (also set by restore).
-	Paused              bool  `json:"paused"`
-	PollIntervalSeconds int32 `json:"pollIntervalSeconds"`
-	Version             int64 `json:"version"`
+	Paused              bool        `json:"paused"`
+	PollIntervalSeconds int32       `json:"pollIntervalSeconds"`
+	Provider            GitProvider `json:"provider"`
+	Version             int64       `json:"version"`
 
-	// WebhookPath Path on this server for the GitHub webhook (content type application/json).
+	// WebhookPath Path on this server for webhooks (GitHub: content type application/json; GitLab: the secret is the webhook's secret token).
 	WebhookPath string `json:"webhookPath"`
 }
 
@@ -1555,21 +1574,24 @@ type GitConnectionKind string
 type GitConnectionCreate struct {
 	AppId *int64 `json:"appId,omitempty"`
 
-	// BaseUrl Defaults to https://api.github.com.
-	BaseUrl             *string                 `json:"baseUrl,omitempty"`
-	InstallationId      *int64                  `json:"installationId,omitempty"`
+	// BaseUrl Defaults to the provider's public API (https://api.github.com or https://gitlab.com/api/v4).
+	BaseUrl        *string `json:"baseUrl,omitempty"`
+	InstallationId *int64  `json:"installationId,omitempty"`
+
+	// Kind GitLab connections are always pat (a personal
 	Kind                GitConnectionCreateKind `json:"kind"`
 	Name                string                  `json:"name"`
 	PollIntervalSeconds *int32                  `json:"pollIntervalSeconds,omitempty"`
 
 	// PrivateKey GitHub App private key PEM (kind app).
-	PrivateKey *string `json:"privateKey,omitempty"`
+	PrivateKey *string      `json:"privateKey,omitempty"`
+	Provider   *GitProvider `json:"provider,omitempty"`
 
-	// Token Fine-grained personal access token (kind pat).
+	// Token GitHub fine-grained personal access token, or GitLab access token with read_api (api for branch creation) (kind pat).
 	Token *string `json:"token,omitempty"`
 }
 
-// GitConnectionCreateKind defines model for GitConnectionCreate.Kind.
+// GitConnectionCreateKind GitLab connections are always pat (a personal
 type GitConnectionCreateKind string
 
 // GitConnectionList defines model for GitConnectionList.
@@ -1594,7 +1616,7 @@ type GitLink struct {
 	IssueId  openapi_types.UUID `json:"issueId"`
 	Kind     GitLinkKind        `json:"kind"`
 
-	// RefreshedAt When Schoty last read this from GitHub.
+	// RefreshedAt When Schoty last read this from the Git host.
 	RefreshedAt time.Time `json:"refreshedAt"`
 
 	// RemoteId Pull request number or full commit SHA.
@@ -1632,6 +1654,9 @@ type GitLinkList struct {
 	Items []GitLink `json:"items"`
 }
 
+// GitProvider defines model for GitProvider.
+type GitProvider string
+
 // GitRepository defines model for GitRepository.
 type GitRepository struct {
 	ConnectionId     openapi_types.UUID `json:"connectionId"`
@@ -1647,7 +1672,9 @@ type GitRepository struct {
 // GitRepositoryCreate defines model for GitRepositoryCreate.
 type GitRepositoryCreate struct {
 	ConnectionId openapi_types.UUID `json:"connectionId"`
-	FullName     string             `json:"fullName"`
+
+	// FullName owner/name on GitHub; group/[subgroup/…]project on GitLab.
+	FullName string `json:"fullName"`
 }
 
 // GitRepositoryList defines model for GitRepositoryList.

@@ -15,7 +15,7 @@ test("admin connects GitHub and an issue shows and refreshes a linked pull reque
   await login(page);
   await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
   await page.getByRole("link", { name: "Settings" }).click();
-  await page.getByRole("link", { name: "GitHub" }).click();
+  await page.getByRole("link", { name: "Git", exact: true }).click();
 
   await page.getByLabel(/^Token/u).fill(token);
   await page.getByRole("button", { name: "Add connection" }).click();
@@ -32,7 +32,7 @@ test("admin connects GitHub and an issue shows and refreshes a linked pull reque
   // START-1 exists from the issues journey; link PR #1 explicitly, then refresh.
   const orgs = await (await page.request.get("/api/v1/orgs")).json() as { items: { id: string }[] };
   await page.goto(`/?org=${orgs.items[0]?.id ?? ""}&issue=START-1`);
-  const git = page.getByRole("region", { name: "GitHub" });
+  const git = page.getByRole("region", { name: "Git" });
   await expect(git).toBeVisible();
   const linked = git.getByRole("link", { name: /^#1 START-1 Fixture pull request/u });
   if (!(await linked.isVisible())) {
