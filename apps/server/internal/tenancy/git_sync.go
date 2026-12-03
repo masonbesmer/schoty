@@ -28,27 +28,9 @@ import (
 // link only issues in projects mapped to this repository.
 func applyLink(ctx context.Context, q *tenantTx, conn gitConnection, repository uuid.UUID, l git.Link) ([]uuid.UUID, error) {
 	org := conn.OrgID
-	if l.Kind == "check" && l.CIStatus == "" {
-		l.CIStatus = git.CombineChecks(l.Checks)
-	}
-	if l.Kind == "status" || l.Kind == "check" {
-		if l.CIStatus == "" {
-			return nil, nil
-		}
-		// Webhook states carry GitHub's updated_at; a polled combined status is current
-		// (now). Older states, such as a replayed delivery, never replace newer ones.
-		var at *time.Time
-		if !l.UpdatedAt.IsZero() {
-			at = &l.UpdatedAt
-		}
-		rows, err := q.tx.Query(ctx, `UPDATE git_links SET ci_status = $4, ci_updated_at = COALESCE($5, now()), refreshed_at = now()
-			WHERE org_id = $1 AND repository_id = $2 AND head_sha = $3 AND ci_status IS DISTINCT FROM $4
-			AND (ci_updated_at IS NULL OR ci_updated_at <= COALESCE($5, now())) RETURNING issue_id`,
-			org, repository, l.HeadSHA, l.CIStatus, at)
-		if err != nil {
-			return nil, err
-		}
-		return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if l.Kind == "check" {
+		changed, err := storeChecks(ctx, q, org, repository, l.HeadSHA, l.Checks, false)
+		return mapKeys(changed), err
 	}
 	if l.Kind == "commit" && len(l.RemoteID) != 40 || l.Kind == "pull_request" && l.RemoteID == "" || !conn.remoteURL(l.URL) {
 		return nil, nil
@@ -83,6 +65,14 @@ func applyLink(ctx context.Context, q *tenantTx, conn gitConnection, repository 
 		}
 	}
 	return targets, nil
+}
+
+func mapKeys[K comparable, V any](m map[K]V) []K {
+	out := make([]K, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	return out
 }
 
 func repositoryByProviderID(ctx context.Context, q *tenantTx, org, connection uuid.UUID, providerID int64) (uuid.UUID, bool, error) {
@@ -281,12 +271,12 @@ func (s *Service) pollRepository(ctx context.Context, org, id uuid.UUID) error {
 				since = &at
 			}
 		}
-		for sha, status := range ci {
-			issues, err := applyLink(ctx, q, t.conn, id, git.Link{Kind: "status", HeadSHA: sha, CIStatus: status})
+		for sha, checks := range ci {
+			issues, err := storeChecks(ctx, q, org, id, sha, checks, true)
 			if err != nil {
 				return err
 			}
-			changed = appendNew(changed, issues...)
+			changed = appendNew(changed, mapKeys(issues)...)
 		}
 		if _, err := tx.Exec(ctx, `UPDATE git_repositories SET pulls_etag = $3, commits_etag = $4, commits_since = $5, last_polled_at = now(),
 			last_error = NULL, rate_limited_until = NULL WHERE org_id = $1 AND id = $2`, org, id, etags[0], etags[1], since); err != nil {
@@ -322,7 +312,7 @@ func pollErrorText(err error) string {
 }
 
 // fetchRepository makes the host calls for one poll outside any transaction.
-func (s *Service) fetchRepository(ctx context.Context, t *pollTarget) (pulls, commits []git.Link, ci map[string]string, etags [2]*string, err error) {
+func (s *Service) fetchRepository(ctx context.Context, t *pollTarget) (pulls, commits []git.Link, ci map[string][]git.Check, etags [2]*string, err error) {
 	gc, err := s.git.client(t.conn)
 	if err != nil {
 		return nil, nil, nil, etags, err
@@ -345,16 +335,13 @@ func (s *Service) fetchRepository(ctx context.Context, t *pollTarget) (pulls, co
 	if err != nil {
 		return nil, nil, nil, etags, gitRemoteError(err)
 	}
-	ci = map[string]string{}
+	ci = map[string][]git.Check{}
 	for _, sha := range t.shas {
 		checks, err := gc.Checks(ctx, t.providerID, sha)
 		if err != nil {
 			return nil, nil, nil, etags, gitRemoteError(err)
 		}
-		status := git.CombineChecks(checks)
-		if status != "" {
-			ci[sha] = status
-		}
+		ci[sha] = checks
 	}
 	return pulls, commits, ci, [2]*string{&pe, &ce}, nil
 }
@@ -448,6 +435,9 @@ func (s *Service) RefreshIssueGitLinks(ctx context.Context, actor, org, issue uu
 	err = s.inCollaboration(ctx, actor, org, issue, true, func(m issueMutation, _ sqlcdb.Issue, _ Project) error {
 		for _, f := range fresh {
 			if _, err := upsertLink(ctx, m.q, org, issue, f.repo, f.link, "key", nil); err != nil {
+				return err
+			}
+			if _, err := storeChecks(ctx, m.q, org, f.repo, f.link.HeadSHA, f.link.Checks, true); err != nil {
 				return err
 			}
 		}

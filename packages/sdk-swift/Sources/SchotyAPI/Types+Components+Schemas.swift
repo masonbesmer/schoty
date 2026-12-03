@@ -1870,6 +1870,18 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/GitLink/refreshedAt`.
             public var refreshedAt: Foundation.Date
+            /// When CI for headSha was last read or received.
+            ///
+            /// - Remark: Generated from `#/components/schemas/GitLink/ciUpdatedAt`.
+            public var ciUpdatedAt: Foundation.Date?
+            /// An open pull request whose CI was not refreshed for two poll intervals.
+            ///
+            /// - Remark: Generated from `#/components/schemas/GitLink/ciStale`.
+            public var ciStale: Swift.Bool
+            /// Individual checks at headSha; ciStatus combines them.
+            ///
+            /// - Remark: Generated from `#/components/schemas/GitLink/checks`.
+            public var checks: [Components.Schemas.GitCheck]
             /// Creates a new `GitLink`.
             ///
             /// - Parameters:
@@ -1887,6 +1899,9 @@ extension Components {
             ///   - source:
             ///   - remoteUpdatedAt:
             ///   - refreshedAt: When Schoty last read this from the Git host.
+            ///   - ciUpdatedAt: When CI for headSha was last read or received.
+            ///   - ciStale: An open pull request whose CI was not refreshed for two poll intervals.
+            ///   - checks: Individual checks at headSha; ciStatus combines them.
             public init(
                 id: Swift.String,
                 issueId: Swift.String,
@@ -1901,7 +1916,10 @@ extension Components {
                 ciStatus: Components.Schemas.GitLink.CiStatusPayload? = nil,
                 source: Components.Schemas.GitLink.SourcePayload,
                 remoteUpdatedAt: Foundation.Date? = nil,
-                refreshedAt: Foundation.Date
+                refreshedAt: Foundation.Date,
+                ciUpdatedAt: Foundation.Date? = nil,
+                ciStale: Swift.Bool,
+                checks: [Components.Schemas.GitCheck]
             ) {
                 self.id = id
                 self.issueId = issueId
@@ -1917,6 +1935,9 @@ extension Components {
                 self.source = source
                 self.remoteUpdatedAt = remoteUpdatedAt
                 self.refreshedAt = refreshedAt
+                self.ciUpdatedAt = ciUpdatedAt
+                self.ciStale = ciStale
+                self.checks = checks
             }
             public enum CodingKeys: String, CodingKey {
                 case id
@@ -1933,6 +1954,52 @@ extension Components {
                 case source
                 case remoteUpdatedAt
                 case refreshedAt
+                case ciUpdatedAt
+                case ciStale
+                case checks
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/GitCheck`.
+        public struct GitCheck: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/GitCheck/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/GitCheck/status`.
+            @frozen public enum StatusPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case success = "success"
+                case failure = "failure"
+                case pending = "pending"
+            }
+            /// - Remark: Generated from `#/components/schemas/GitCheck/status`.
+            public var status: Components.Schemas.GitCheck.StatusPayload
+            /// https link to the CI job
+            ///
+            /// - Remark: Generated from `#/components/schemas/GitCheck/url`.
+            public var url: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/GitCheck/updatedAt`.
+            public var updatedAt: Foundation.Date
+            /// Creates a new `GitCheck`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - status:
+            ///   - url: https link to the CI job
+            ///   - updatedAt:
+            public init(
+                name: Swift.String,
+                status: Components.Schemas.GitCheck.StatusPayload,
+                url: Swift.String? = nil,
+                updatedAt: Foundation.Date
+            ) {
+                self.name = name
+                self.status = status
+                self.url = url
+                self.updatedAt = updatedAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case status
+                case url
+                case updatedAt
             }
         }
         /// - Remark: Generated from `#/components/schemas/GitLinkList`.

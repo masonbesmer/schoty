@@ -2642,6 +2642,24 @@ export interface components {
              * @description When Schoty last read this from the Git host.
              */
             refreshedAt: string;
+            /**
+             * Format: date-time
+             * @description When CI for headSha was last read or received.
+             */
+            ciUpdatedAt?: string;
+            /** @description An open pull request whose CI was not refreshed for two poll intervals. */
+            ciStale: boolean;
+            /** @description Individual checks at headSha; ciStatus combines them. */
+            checks: components["schemas"]["GitCheck"][];
+        };
+        GitCheck: {
+            name: string;
+            /** @enum {string} */
+            status: "success" | "failure" | "pending";
+            /** @description https link to the CI job */
+            url?: string;
+            /** Format: date-time */
+            updatedAt: string;
         };
         GitLinkList: {
             items: components["schemas"]["GitLink"][];

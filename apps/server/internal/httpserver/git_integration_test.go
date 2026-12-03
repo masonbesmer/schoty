@@ -88,7 +88,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			write(map[string]any{"state": "pending", "statuses": []any{}})
 			return
 		}
-		write(map[string]any{"state": state, "statuses": []any{map[string]any{"state": state}}})
+		write(map[string]any{"state": state, "statuses": []any{map[string]any{"state": state, "context": "ci", "updated_at": time.Now().UTC()}}})
 	case strings.HasSuffix(p, "/check-runs"):
 		w.WriteHeader(403) // fine-grained tokens cannot read checks
 	case strings.HasPrefix(p, "/repositories/42/commits/"):
@@ -223,6 +223,38 @@ func TestGitHubIntegration(t *testing.T) {
 	if l := gitLinks(t, owner, eng1Path); l[0]["ciStatus"] != "failure" {
 		t.Fatalf("stale status replaced newer CI: %v", l[0])
 	}
+	// Checks combine per context regardless of delivery order (V3-2): another context's
+	// success keeps the failure; the failing context turning green makes CI green.
+	check := func(id, context, state string, at time.Time) {
+		signedDelivery(t, owner, hook, secret, "status", id, map[string]any{"repository": map[string]any{"id": 42}, "sha": headSHA,
+			"context": context, "state": state, "updated_at": at, "target_url": "https://ci.example/" + context})
+	}
+	check("aaaaaaaa-0020", "lint", "success", now.Add(time.Minute))
+	if l := gitLinks(t, owner, eng1Path); l[0]["ciStatus"] != "failure" || len(l[0]["checks"].([]any)) != 2 {
+		t.Fatalf("lint success must not hide ci failure: %v", l[0])
+	}
+	check("aaaaaaaa-0021", "ci", "success", now.Add(2*time.Minute))
+	check("aaaaaaaa-0022", "ci", "failure", now.Add(-time.Hour))
+	l0 := gitLinks(t, owner, eng1Path)[0]
+	if l0["ciStatus"] != "success" || l0["ciUpdatedAt"] == nil || l0["ciStale"] != false {
+		t.Fatalf("fixed ci context: %v", l0)
+	}
+	if c := l0["checks"].([]any)[0].(map[string]any); c["name"] != "ci" || c["status"] != "success" || c["url"] != "https://ci.example/ci" {
+		t.Fatalf("check: %v", c)
+	}
+	for i := range 52 {
+		check(fmt.Sprintf("aaaaaaaa-1%03d", i), fmt.Sprintf("job-%02d", i), "success", now)
+	}
+	if n := len(gitLinks(t, owner, eng1Path)[0]["checks"].([]any)); n != 50 {
+		t.Fatalf("checks per commit are bounded: %d", n)
+	}
+	if _, err := d.Owner.Exec(t.Context(), `UPDATE git_links SET ci_updated_at = now() - interval '1 hour' WHERE head_sha = $1`, headSHA); err != nil {
+		t.Fatal(err)
+	}
+	if l := gitLinks(t, owner, eng1Path); l[0]["ciStale"] != true {
+		t.Fatalf("CI older than two poll intervals on an open PR is stale: %v", l[0])
+	}
+	check("aaaaaaaa-0023", "ci", "failure", now.Add(3*time.Minute))
 	// A delivery whose URL points off the GitHub host is not linked.
 	forged := map[string]any{"repository": map[string]any{"id": 42}, "pull_request": fake.pull(8, "ENG-2 Phish", "eng-2", otherSHA, now)}
 	forged["pull_request"].(map[string]any)["html_url"] = "https://evil.example/acme/widgets/pull/8"

@@ -708,3 +708,10 @@ Plan: `docs/15-v0.3.md` (tasks V3-1…V3-7, gates B01–B09).
 - `go test ./internal/git/... ./internal/config` → ok (GitLab client against a TLS fake: credential, project path validation, MR draft state and keys, ETag 304, latest status per job name with manual jobs left out, branch create and exists, 429 `Retry-After`; webhook token, dedup key, MR/job/push normalization, GitLab time format; private host refused without allowlist, private CA refused without bundle, accepted with both).
 - `TestGitLabIntegration`, `TestGitHubIntegration`, `TestGitWebhookRateLimit` (real PostgreSQL) → PASS: GitLab App connection 422, bad token 422, connection over TLS from a private CA on an allowlisted loopback host, `group/app` resolved to id 42, MR hook links ENG-1, wrong token 401, replayed event id ignored, merged state applied, job hook sets CI failure, unsupported hook 202, explicit MR link with CI, polling links a commit by key.
 - Blocked: no live GitLab instance or token was available, so B01 has no live evidence (`make test-gitlab-live` not implemented).
+
+### V3-2 — individual CI checks (2026-12-03, Claude Code)
+
+- ADR 0040. Migration `00025_git_checks.sql`. Checks from GitHub statuses and check runs and GitLab job statuses via webhooks, polling, refresh, and explicit links; combined status recomputed from stored checks; `GitLink.checks`, `ciUpdatedAt`, `ciStale`.
+- Web: each link lists its checks (collapsible) and marks stale CI. iOS: a disclosure group of checks per link and a stale label; the section is titled "Git".
+- `TestGitHubIntegration` (real PostgreSQL) → PASS with new assertions: another context's success keeps a failure; the failing context's later success makes CI green; an older failure for the same context does not undo it; check URL and name returned; 52 contexts bounded to 50; CI older than two poll intervals on an open PR is stale. `TestGitLabIntegration` → PASS (job hook sets a failing check).
+- Web and iOS check lists have no browser or simulator test yet: they need a Git host reachable from the disposable server (added with V3-3).
