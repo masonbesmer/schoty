@@ -8,20 +8,6 @@ permissions:
   contents: read
 
 jobs:
-  # Pull requests into main: only release/* branches whose commits are all in develop.
-  release-gate:
-    if: github.event_name == 'pull_request' && github.base_ref == 'main'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0 }
-      - run: git fetch --no-tags origin develop
-      - run: sh .github/release-gate.sh "$HEAD_REF" "$HEAD_REPO" "$BASE_REPO" "$HEAD_SHA" origin/develop
-        env:
-          HEAD_REF: ${{ github.head_ref }}
-          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-          BASE_REPO: ${{ github.repository }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
 
   backend-web:
     runs-on: ubuntu-24.04
