@@ -26,6 +26,7 @@
     "@schoty/editor": "workspace:*",
     "@schoty/sdk": "workspace:*",
     "@tanstack/react-query": "5.107.2",
+    "@xyflow/react": "13.0.3",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   }

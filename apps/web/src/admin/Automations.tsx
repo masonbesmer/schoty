@@ -1,0 +1,516 @@
+import type { components } from "@schoty/sdk";
+import { useQuery } from "@tanstack/react-query";
+import { Background, Controls, Handle, Position, ReactFlow, type Connection, type Edge as FlowEdge, type Node as FlowNode, type NodeChangeset, type NodeProps } from "@xyflow/react";
+import "@xyflow/react/dist/style.css";
+import { useMemo, useState } from "react";
+import { api, check, data, message, versionTag } from "../api.ts";
+import { Alert, val } from "../forms.tsx";
+import { useMilestones } from "../Milestones.tsx";
+import { priorities, priorityLabel, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Project } from "../issues.ts";
+import { useAdminAction } from "./common.tsx";
+
+type Rule = components["schemas"]["AutomationRule"];
+type Definition = components["schemas"]["AutomationDefinition"];
+type AutoNode = components["schemas"]["AutomationNode"];
+type AutoEdge = components["schemas"]["AutomationEdge"];
+type Trigger = components["schemas"]["AutomationTrigger"];
+type Action = components["schemas"]["AutomationAction"];
+type Condition = components["schemas"]["AutomationCondition"];
+type Run = components["schemas"]["AutomationRun"];
+
+const triggerLabel: Record<Trigger["type"], string> = {
+  "issue.created": "Issue created", "issue.updated": "Issue updated", "issue.transitioned": "Issue changed status",
+  "issue.assigned": "Issue assigned", "git.pull_request": "Pull request state", "git.ci": "CI result", schedule: "Schedule", webhook: "Incoming webhook",
+};
+const actionLabel: Record<Action["type"], string> = {
+  "issue.update": "Update issue", "issue.transition": "Move to status", "issue.comment": "Add comment",
+  "issue.create": "Create issue", notify: "Notify", webhook: "Send webhook",
+};
+const fieldLabel: Record<NonNullable<Condition["field"]>, string> = {
+  priority: "Priority", status: "Status", statusCategory: "Status category", type: "Type", labels: "Labels",
+  assignees: "Assignees", milestone: "Milestone", title: "Title",
+};
+const opsFor: Record<NonNullable<Condition["field"]>, NonNullable<Condition["op"]>[]> = {
+  priority: ["in"], status: ["in"], statusCategory: ["in"], type: ["in"], labels: ["hasAny", "hasNone"],
+  assignees: ["isEmpty", "isNotEmpty", "hasAny", "hasNone"], milestone: ["in", "isEmpty", "isNotEmpty"], title: ["contains"],
+};
+const opLabel: Record<NonNullable<Condition["op"]>, string> = {
+  in: "is one of", hasAny: "has any of", hasNone: "has none of", isEmpty: "is empty", isNotEmpty: "is not empty", contains: "contains",
+};
+/** Copies base with changes; undefined removes a property (strict optional types). */
+function patch<T extends object>(base: T, changes: { [K in keyof T]?: T[K] | undefined }): T {
+  const merged = { ...base, ...changes } as Record<string, unknown>;
+  return Object.fromEntries(Object.entries(merged).filter(([, v]) => v !== undefined)) as T;
+}
+
+const emptyDefinition = (): Definition => ({ schemaVersion: 1, trigger: { type: "issue.created" }, nodes: [], edges: [], layout: {} });
+
+/** A short summary of a step for the canvas and lists. */
+function summary(node: AutoNode): string {
+  if (node.label) return node.label;
+  if (node.type === "delay") {
+    const s = node.delaySeconds ?? 0;
+    return s % 86400 === 0 ? `Wait ${String(s / 86400)} d` : s % 3600 === 0 ? `Wait ${String(s / 3600)} h` : `Wait ${String(Math.round(s / 60))} min`;
+  }
+  if (node.type === "action" && node.action) return actionLabel[node.action.type];
+  const c = node.condition;
+  if (c?.field) return `If ${fieldLabel[c.field]} ${opLabel[c.op ?? "in"]}`;
+  if (c?.all) return `If all of ${String(c.all.length)} tests`;
+  if (c?.any) return `If any of ${String(c.any.length)} tests`;
+  return "Condition";
+}
+
+function StepNode({ data: d }: NodeProps<FlowNode<{ node?: AutoNode; trigger?: Trigger; problem?: string }>>) {
+  const isCondition = d.node?.type === "condition";
+  return <div className={`flow-node${d.problem ? " flow-node-problem" : ""}`} title={d.problem}>
+    {d.node && <Handle type="target" position={Position.Top} />}
+    <strong>{d.trigger ? `When: ${triggerLabel[d.trigger.type]}` : d.node ? summary(d.node) : ""}</strong>
+    {d.node && <span className="muted">{d.node.id}</span>}
+    {d.problem && <span className="danger">{d.problem}</span>}
+    {isCondition
+      ? <><Handle type="source" id="true" position={Position.Bottom} style={{ left: "30%" }} /><Handle type="source" id="false" position={Position.Bottom} style={{ left: "70%" }} />
+        <span className="flow-branches"><span>true</span><span>false</span></span></>
+      : <Handle type="source" position={Position.Bottom} />}
+  </div>;
+}
+const nodeTypes = { step: StepNode };
+
+/** Positions nodes without a stored layout in rows by distance from the trigger. */
+function positions(d: Definition): Record<string, { x: number; y: number }> {
+  const out: Record<string, { x: number; y: number }> = { trigger: d.layout?.trigger ?? { x: 0, y: 0 } };
+  const depth: Record<string, number> = { trigger: 0 };
+  for (let pass = 0; pass < d.nodes.length; pass++) {
+    for (const e of d.edges) if (depth[e.from] !== undefined) depth[e.to] = Math.max(depth[e.to] ?? 0, (depth[e.from] ?? 0) + 1);
+  }
+  const perRow: Record<number, number> = {};
+  for (const n of d.nodes) {
+    const row = depth[n.id] ?? 1;
+    const col = perRow[row] ?? 0;
+    perRow[row] = col + 1;
+    out[n.id] = d.layout?.[n.id] ?? { x: col * 220, y: row * 120 };
+  }
+  return out;
+}
+
+function newID(d: Definition, prefix: string) {
+  for (let i = 1; ; i++) if (!d.nodes.some((n) => n.id === `${prefix}${String(i)}`)) return `${prefix}${String(i)}`;
+}
+
+/** Project settings: automation rules (V3-5, V3-6). */
+export function Automations({ project }: { project: Project }) {
+  const { org } = useScope();
+  const key = useKey();
+  const refresh = useRefresh();
+  const action = useAdminAction();
+  const [open, setOpen] = useState<string>();
+  const rules = useQuery({
+    queryKey: key("automations", project.id),
+    enabled: project.capabilities.administer,
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/projects/{project}/automations", { params: { path: { org, project: project.id } }, signal })).items,
+  });
+  if (!project.capabilities.administer) return null;
+  const path = { org, project: project.id };
+  const current = rules.data?.find((r) => r.id === open);
+  return <section className="panel" aria-labelledby="automations-title">
+    {action.dialog}
+    <h3 id="automations-title">Automations</h3>
+    <Alert>{action.error}</Alert>
+    {rules.error && <Alert>{message(rules.error)}</Alert>}
+    <ul className="records">{rules.data?.map((r) => <li key={r.id} aria-label={r.name}>
+      <p><strong>{r.name}</strong> · {r.enabled ? "Enabled" : r.disabledReason === "owner_lost_access" ? "Disabled: its owner lost access" : "Disabled"}
+        {r.publishedVersion ? ` · version ${String(r.publishedVersion)}` : " · not published"}
+        {r.skippedRuns > 0 && <span className="danger"> · {String(r.skippedRuns)} triggers skipped ({r.lastSkipReason === "depth_limit" ? "loop limit" : "run limit"})</span>}</p>
+      <button className="quiet" onClick={() => { setOpen(open === r.id ? undefined : r.id); }} aria-expanded={open === r.id}>{open === r.id ? "Close" : "Open"}</button>
+    </li>)}</ul>
+    <form className="row" onSubmit={(event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const name = val(new FormData(form), "name").trim();
+      action.run(async () => {
+        const created = data(await api.POST("/orgs/{org}/projects/{project}/automations", { params: { path }, body: { name, draft: emptyDefinition() } }));
+        form.reset();
+        await refresh();
+        setOpen(created.id);
+      });
+    }}>
+      <label className="field"><span>New rule name</span><input name="name" required maxLength={100} /></label>
+      <button type="submit" disabled={action.busy}>Create rule</button>
+      <label className="field"><span>Import rule (JSON)</span><input type="file" accept="application/json,.json" onChange={(event) => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        action.run(async () => {
+          const body = JSON.parse(await file.text()) as components["schemas"]["AutomationExport"];
+          const result = data(await api.POST("/orgs/{org}/projects/{project}/automations/import", { params: { path }, body }));
+          if (result.missing.length > 0) alert(`Imported as a disabled draft. Not found in this project: ${result.missing.join(", ")}`);
+          await refresh();
+          setOpen(result.rule.id);
+        });
+        event.target.value = "";
+      }} /></label>
+    </form>
+    {current && <RuleEditor key={`${current.id}:${String(current.version)}`} project={project} rule={current} onClose={() => { setOpen(undefined); }} />}
+  </section>;
+}
+
+function RuleEditor({ project, rule, onClose }: { project: Project; rule: Rule; onClose: () => void }) {
+  const { org } = useScope();
+  const refresh = useRefresh();
+  const action = useAdminAction();
+  const [name, setName] = useState(rule.name);
+  const [def, setDef] = useState<Definition>(rule.draft);
+  const [selected, setSelected] = useState<string>("trigger");
+  const [secret, setSecret] = useState<string>();
+  const dirty = name !== rule.name || JSON.stringify(def) !== JSON.stringify(rule.draft);
+  const path = { org, project: project.id, automation: rule.id };
+  const header = { "If-Match": versionTag(rule.version) };
+  const problems = useMemo(() => new Map(rule.draftProblems.filter((p) => p.nodeId).map((p) => [p.nodeId ?? "", p.message])), [rule.draftProblems]);
+  const pos = positions(def);
+  const nodes: FlowNode[] = [
+    { id: "trigger", type: "step", position: pos.trigger ?? { x: 0, y: 0 }, data: { trigger: def.trigger, problem: problems.get("trigger") }, deletable: false },
+    ...def.nodes.map((n) => ({ id: n.id, type: "step", position: pos[n.id] ?? { x: 0, y: 0 }, data: { node: n, problem: problems.get(n.id) }, selected: n.id === selected })),
+  ];
+  const edges: FlowEdge[] = def.edges.map((e) => ({ id: `${e.from}->${e.to}`, source: e.from, target: e.to, sourceHandle: e.when ?? null, label: e.when, animated: false }));
+  const update = (next: Partial<Definition>) => { setDef({ ...def, ...next }); };
+  const setNode = (node: AutoNode) => { update({ nodes: def.nodes.map((n) => n.id === node.id ? node : n) }); };
+  const add = (type: AutoNode["type"]) => {
+    const id = newID(def, type === "condition" ? "if" : type === "delay" ? "wait" : "do");
+    const node: AutoNode = type === "condition" ? { id, type, condition: { field: "priority", op: "in", values: ["urgent"] } }
+      : type === "delay" ? { id, type, delaySeconds: 3600 } : { id, type, action: { type: "issue.comment", text: "Automated note" } };
+    const from = def.nodes.some((n) => n.id === selected) || selected === "trigger" ? selected : "trigger";
+    const fromNode = def.nodes.find((n) => n.id === from);
+    const edge: AutoEdge = { from, to: id, ...(fromNode?.type === "condition" && { when: "true" as const }) };
+    update({ nodes: [...def.nodes, node], edges: [...def.edges, edge] });
+    setSelected(id);
+  };
+  const connect = (from: string, to: string, when?: "true" | "false") => {
+    if (from === to || def.edges.some((e) => e.from === from && e.to === to)) return;
+    update({ edges: [...def.edges, { from, to, ...(when && { when }) }] });
+  };
+
+  return <div className="automation-editor">
+    {action.dialog}
+    <div className="section-head">
+      <label className="field"><span>Rule name</span><input value={name} maxLength={100} onChange={(e) => { setName(e.target.value); }} /></label>
+      <div className="actions">
+        <button disabled={action.busy || !dirty} onClick={() => {
+          action.run(async () => {
+            data(await api.PUT("/orgs/{org}/projects/{project}/automations/{automation}", { params: { path, header }, body: { name: name.trim(), draft: def } }));
+            await refresh();
+          });
+        }}>Save draft</button>
+        <button className="secondary" disabled={action.busy || dirty || rule.draftProblems.length > 0} onClick={() => {
+          action.run(async () => {
+            data(await api.POST("/orgs/{org}/projects/{project}/automations/{automation}/publish", { params: { path, header } }));
+            await refresh();
+          });
+        }}>Publish</button>
+        <button className="secondary" disabled={action.busy || dirty || !rule.publishedVersion} onClick={() => {
+          action.run(async () => {
+            data(await api.POST("/orgs/{org}/projects/{project}/automations/{automation}/state", { params: { path, header }, body: { enabled: !rule.enabled } }));
+            await refresh();
+          });
+        }}>{rule.enabled ? "Disable" : "Enable"}</button>
+        <button className="quiet" onClick={() => {
+          action.run(async () => {
+            const exported = data(await api.GET("/orgs/{org}/projects/{project}/automations/{automation}/export", { params: { path } }));
+            const url = URL.createObjectURL(new Blob([JSON.stringify(exported, null, 2)], { type: "application/json" }));
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `${rule.name}.automation.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+          });
+        }}>Export</button>
+        <button className="quiet danger" disabled={action.busy} onClick={() => {
+          if (!confirm(`Delete ${rule.name}? Its versions and runs are deleted too.`)) return;
+          action.run(async () => {
+            check(await api.DELETE("/orgs/{org}/projects/{project}/automations/{automation}", { params: { path, header } }));
+            onClose();
+            await refresh();
+          });
+        }}>Delete</button>
+      </div>
+    </div>
+    <Alert>{action.error}</Alert>
+    {dirty && <p className="muted" role="status">Unsaved changes. Save the draft to check it; publishing uses the saved draft.</p>}
+    {!dirty && rule.draftProblems.length > 0 && <div className="notice error" role="alert"><p>Fix these before publishing:</p>
+      <ul>{rule.draftProblems.map((p, i) => <li key={i}>{p.nodeId && <code>{p.nodeId}</code>} {p.message}</li>)}</ul></div>}
+    {rule.webhookPath && <p className="muted">Incoming webhook: <code>{location.origin + rule.webhookPath}</code>, signed with the rule's secret.</p>}
+    {secret && <p className="notice" role="status">Secret (shown once): <code className="one-time">{secret}</code></p>}
+    <div className="automation-layout">
+      <div className="automation-canvas" aria-label="Rule graph">
+        <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView
+          onNodesChange={(changes: NodeChangeset) => {
+            const sel = changes.getByType("select").find((c) => c.selected);
+            if (sel) setSelected(sel.id);
+            if (changes.getByType("position").length > 0) {
+              const layout = { ...(def.layout ?? {}) };
+              for (const n of changes.applyTo(nodes)) layout[n.id] = { x: Math.round(n.position.x), y: Math.round(n.position.y) };
+              update({ layout });
+            }
+          }}
+          onConnect={(c: Connection) => {
+            const when = c.sourceHandle === "true" || c.sourceHandle === "false" ? c.sourceHandle : undefined;
+            if (c.source && c.target) connect(c.source, c.target, when);
+          }}
+          onEdgesDelete={(removed) => { update({ edges: def.edges.filter((e) => !removed.some((r) => r.source === e.from && r.target === e.to)) }); }}
+          onNodesDelete={(removed) => {
+            const ids = new Set(removed.map((n) => n.id));
+            update({ nodes: def.nodes.filter((n) => !ids.has(n.id)), edges: def.edges.filter((e) => !ids.has(e.from) && !ids.has(e.to)) });
+          }}>
+          <Background /><Controls />
+        </ReactFlow>
+      </div>
+      <aside className="automation-panel" aria-label="Step settings">
+        <div className="actions" role="group" aria-label="Add a step after the selected one">
+          <button className="secondary" onClick={() => { add("condition"); }}>Add condition</button>
+          <button className="secondary" onClick={() => { add("action"); }}>Add action</button>
+          <button className="secondary" onClick={() => { add("delay"); }}>Add delay</button>
+        </div>
+        <label className="field"><span>Selected step</span><select value={selected} onChange={(e) => { setSelected(e.target.value); }}>
+          <option value="trigger">Trigger</option>{def.nodes.map((n) => <option key={n.id} value={n.id}>{n.id}: {summary(n)}</option>)}
+        </select></label>
+        {selected === "trigger"
+          ? <TriggerForm trigger={def.trigger} onChange={(trigger) => { update({ trigger }); }} onSecret={rule.publishedVersion ? () => {
+            action.run(async () => { setSecret(data(await api.POST("/orgs/{org}/projects/{project}/automations/{automation}/webhook-secret", { params: { path } })).secret); });
+          } : undefined} />
+          : def.nodes.filter((n) => n.id === selected).map((n) => <StepForm key={n.id} project={project} node={n} onChange={setNode} onRemove={() => {
+            update({ nodes: def.nodes.filter((x) => x.id !== n.id), edges: def.edges.filter((e) => e.from !== n.id && e.to !== n.id) });
+            setSelected("trigger");
+          }} />)}
+        <Connections def={def} from={selected} onConnect={connect} onRemove={(e) => { update({ edges: def.edges.filter((x) => x !== e) }); }} />
+      </aside>
+    </div>
+    <DryRun project={project} rule={rule} />
+    <Runs project={project} rule={rule} />
+  </div>;
+}
+
+/** Outgoing connections of a step, editable without a pointer. */
+function Connections({ def, from, onConnect, onRemove }: { def: Definition; from: string; onConnect: (from: string, to: string, when?: "true" | "false") => void; onRemove: (e: AutoEdge) => void }) {
+  const [to, setTo] = useState("");
+  const [when, setWhen] = useState<"true" | "false">("true");
+  const isCondition = def.nodes.find((n) => n.id === from)?.type === "condition";
+  const out = def.edges.filter((e) => e.from === from);
+  return <fieldset>
+    <legend>Next steps</legend>
+    <ul>{out.map((e) => <li key={e.to}>{e.when && <strong>{e.when}: </strong>}{e.to}
+      <button className="quiet danger" onClick={() => { onRemove(e); }} aria-label={`Remove connection to ${e.to}`}>Remove</button></li>)}</ul>
+    <div className="row">
+      <label className="field"><span>Connect to</span><select value={to} onChange={(e) => { setTo(e.target.value); }}>
+        <option value="">Choose…</option>{def.nodes.filter((n) => n.id !== from).map((n) => <option key={n.id} value={n.id}>{n.id}: {summary(n)}</option>)}
+      </select></label>
+      {isCondition && <label className="field"><span>When</span><select value={when} onChange={(e) => { setWhen(e.target.value as "true" | "false"); }}>
+        <option value="true">true</option><option value="false">false</option></select></label>}
+      <button className="secondary" disabled={!to} onClick={() => { onConnect(from, to, isCondition ? when : undefined); setTo(""); }}>Connect</button>
+    </div>
+  </fieldset>;
+}
+
+function TriggerForm({ trigger, onChange, onSecret }: { trigger: Trigger; onChange: (t: Trigger) => void; onSecret: (() => void) | undefined }) {
+  const toggle = <T extends string>(list: T[] | undefined, v: T) => list?.includes(v) ? list.filter((x) => x !== v) : [...(list ?? []), v];
+  const schedule = trigger.schedule ?? { frequency: "daily" as const, startDate: new Date().toISOString().slice(0, 10), time: "09:00", timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+  return <fieldset>
+    <legend>Trigger</legend>
+    <label className="field"><span>When</span><select value={trigger.type} onChange={(e) => {
+      const type = e.target.value as Trigger["type"];
+      onChange(type === "git.pull_request" ? { type, states: ["merged"] } : type === "git.ci" ? { type, statuses: ["failure"] } : type === "schedule" ? { type, schedule } : { type });
+    }}>{Object.entries(triggerLabel).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+    {trigger.type === "git.pull_request" && <div className="check-row">{(["open", "draft", "closed", "merged"] as const).map((s) =>
+      <label key={s} className="check"><input type="checkbox" checked={trigger.states?.includes(s) ?? false} onChange={() => { onChange({ ...trigger, states: toggle(trigger.states, s) }); }} /> {s}</label>)}</div>}
+    {trigger.type === "git.ci" && <div className="check-row">{(["success", "failure", "pending"] as const).map((s) =>
+      <label key={s} className="check"><input type="checkbox" checked={trigger.statuses?.includes(s) ?? false} onChange={() => { onChange({ ...trigger, statuses: toggle(trigger.statuses, s) }); }} /> {s}</label>)}</div>}
+    {trigger.type === "schedule" && <>
+      <label className="field"><span>Repeats</span><select value={schedule.frequency} onChange={(e) => { onChange({ ...trigger, schedule: { ...schedule, frequency: e.target.value as typeof schedule.frequency } }); }}>
+        <option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></label>
+      <label className="field"><span>Starting</span><input type="date" value={schedule.startDate} onChange={(e) => { onChange({ ...trigger, schedule: { ...schedule, startDate: e.target.value } }); }} /></label>
+      <label className="field"><span>At</span><input type="time" value={schedule.time} onChange={(e) => { onChange({ ...trigger, schedule: { ...schedule, time: e.target.value } }); }} /></label>
+      <label className="field"><span>Time zone</span><input value={schedule.timeZone} onChange={(e) => { onChange({ ...trigger, schedule: { ...schedule, timeZone: e.target.value } }); }} /></label>
+    </>}
+    {trigger.type === "webhook" && <p className="muted">POST JSON (optionally {"{\"issueKey\": \"ENG-1\"}"}) signed with <code>X-Schoty-Signature: sha256=…</code> and a unique <code>X-Schoty-Delivery</code>.
+      {onSecret && <button className="quiet" onClick={onSecret}>New secret</button>}</p>}
+  </fieldset>;
+}
+
+function StepForm({ project, node, onChange, onRemove }: { project: Project; node: AutoNode; onChange: (n: AutoNode) => void; onRemove: () => void }) {
+  return <fieldset>
+    <legend>Step {node.id}</legend>
+    <label className="field"><span>Label (optional)</span><input value={node.label ?? ""} maxLength={100} onChange={(e) => { onChange(patch(node, { label: e.target.value || undefined })); }} /></label>
+    {node.type === "delay" && <DelayForm node={node} onChange={onChange} />}
+    {node.type === "condition" && node.condition && <ConditionForm project={project} condition={node.condition} onChange={(condition) => { onChange({ ...node, condition }); }} />}
+    {node.type === "action" && node.action && <ActionForm project={project} action={node.action} onChange={(a) => { onChange({ ...node, action: a }); }} />}
+    <button className="quiet danger" onClick={onRemove}>Remove step</button>
+  </fieldset>;
+}
+
+function DelayForm({ node, onChange }: { node: AutoNode; onChange: (n: AutoNode) => void }) {
+  const seconds = node.delaySeconds ?? 3600;
+  const unit = seconds % 86400 === 0 ? 86400 : seconds % 3600 === 0 ? 3600 : 60;
+  return <div className="row">
+    <label className="field"><span>Wait</span><input type="number" min={1} value={seconds / unit} onChange={(e) => { onChange({ ...node, delaySeconds: Math.max(1, Number(e.target.value)) * unit }); }} /></label>
+    <label className="field"><span>Unit</span><select value={unit} onChange={(e) => { onChange({ ...node, delaySeconds: (seconds / unit) * Number(e.target.value) }); }}>
+      <option value={60}>minutes</option><option value={3600}>hours</option><option value={86400}>days</option></select></label>
+  </div>;
+}
+
+/** Edits one test, or "all"/"any" of tests; other shapes are edited as JSON. */
+function ConditionForm({ project, condition, onChange }: { project: Project; condition: Condition; onChange: (c: Condition) => void }) {
+  const tests = condition.field ? [condition] : condition.all ?? condition.any;
+  const simple = tests?.every((t) => t.field) ?? false;
+  const [json, setJson] = useState(JSON.stringify(condition, null, 2));
+  if (!simple || !tests) {
+    return <label className="field"><span>Condition (JSON)</span><textarea rows={6} value={json} spellCheck={false} onChange={(e) => {
+      setJson(e.target.value);
+      try { onChange(JSON.parse(e.target.value) as Condition); } catch { /* keep typing */ }
+    }} /></label>;
+  }
+  const mode = condition.any ? "any" : "all";
+  const set = (list: Condition[], m = mode) => { onChange(list.length === 1 && !condition.all && !condition.any ? list[0] ?? condition : m === "any" ? { any: list } : { all: list }); };
+  return <>
+    {tests.length > 1 && <label className="field"><span>Match</span><select value={mode} onChange={(e) => { set(tests, e.target.value); }}>
+      <option value="all">all tests</option><option value="any">any test</option></select></label>}
+    {tests.map((t, i) => <TestForm key={i} project={project} test={t} onChange={(next) => { set(tests.map((x, j) => j === i ? next : x)); }}
+      onRemove={tests.length > 1 ? () => { set(tests.filter((_, j) => j !== i)); } : undefined} />)}
+    <button className="quiet" onClick={() => { onChange({ [mode]: [...tests, { field: "priority", op: "in", values: ["high"] }] }); }}>Add test</button>
+  </>;
+}
+
+function TestForm({ project, test, onChange, onRemove }: { project: Project; test: Condition; onChange: (c: Condition) => void; onRemove: (() => void) | undefined }) {
+  const options = useOptions(project);
+  const field = test.field ?? "priority";
+  const op = test.op ?? "in";
+  const choices = options[field];
+  return <div className="row automation-test">
+    <label className="field"><span>Field</span><select value={field} onChange={(e) => {
+      const f = e.target.value as NonNullable<Condition["field"]>;
+      onChange({ field: f, op: opsFor[f][0] ?? "in", values: [] });
+    }}>{Object.entries(fieldLabel).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+    <label className="field"><span>Test</span><select value={op} onChange={(e) => { onChange({ ...test, op: e.target.value as NonNullable<Condition["op"]> }); }}>
+      {opsFor[field].map((o) => <option key={o} value={o}>{opLabel[o]}</option>)}</select></label>
+    {op !== "isEmpty" && op !== "isNotEmpty" && (choices
+      ? <label className="field"><span>Values</span><select multiple value={test.values ?? []} onChange={(e) => { onChange({ ...test, values: [...e.target.selectedOptions].map((o) => o.value) }); }}>
+        {choices.map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select></label>
+      : <label className="field"><span>{field === "title" ? "Text" : "Values (comma-separated ids)"}</span><input value={(test.values ?? []).join(",")}
+        onChange={(e) => { onChange({ ...test, values: field === "title" ? [e.target.value] : e.target.value.split(",").map((v) => v.trim()).filter(Boolean) }); }} /></label>)}
+    {onRemove && <button className="quiet danger" onClick={onRemove}>Remove test</button>}
+  </div>;
+}
+
+/** Choices for condition values and action references in this project. */
+function useOptions(project: Project): Partial<Record<NonNullable<Condition["field"]>, [string, string][]>> {
+  const types = useProjectTypes(project.id).data ?? [];
+  const labels = useProjectLabels(project.id).data ?? [];
+  const milestones = useMilestones(project.id).data ?? [];
+  const statuses = [...new Map(types.flatMap((t) => t.statuses ?? []).map((s) => [s.id, s.name])).entries()];
+  return {
+    priority: priorities.map((p) => [p, priorityLabel[p] ?? p]),
+    status: statuses,
+    statusCategory: ["backlog", "todo", "active", "done", "canceled"].map((c) => [c, c]),
+    type: types.map((t) => [t.type.key, t.type.settings.name]),
+    labels: labels.map((l) => [l.id, l.name]),
+    milestone: milestones.map((m) => [m.id, m.name]),
+  };
+}
+
+function ActionForm({ project, action: a, onChange }: { project: Project; action: Action; onChange: (a: Action) => void }) {
+  const options = useOptions(project);
+  const templates = useTemplates(project.id).data ?? [];
+  return <>
+    <label className="field"><span>Action</span><select value={a.type} onChange={(e) => {
+      const type = e.target.value as Action["type"];
+      onChange(type === "issue.update" ? { type, priority: "high" } : type === "issue.transition" ? { type, toStatus: options.status?.[0]?.[0] ?? "done" }
+        : type === "notify" ? { type, recipients: ["assignees"], text: "Please take a look." } : type === "webhook" ? { type, url: "https://" }
+        : { type, text: type === "issue.create" ? "New issue" : "Automated note" });
+    }}>{Object.entries(actionLabel).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+    {a.type === "issue.update" && <>
+      <label className="field"><span>Set priority</span><select value={a.priority ?? ""} onChange={(e) => { onChange(patch(a, { priority: (e.target.value || undefined) as Action["priority"] })); }}>
+        <option value="">Keep</option>{priorities.map((p) => <option key={p} value={p}>{priorityLabel[p]}</option>)}</select></label>
+      <label className="field"><span>Add label</span><select value={a.addLabelIds?.[0] ?? ""} onChange={(e) => { onChange(patch(a, { addLabelIds: e.target.value ? [e.target.value] : undefined })); }}>
+        <option value="">None</option>{options.labels?.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+      <label className="field"><span>Milestone</span><select value={a.clearMilestone ? "clear" : a.milestoneId ?? ""} onChange={(e) => {
+        const v = e.target.value;
+        onChange(patch(a, { milestoneId: v && v !== "clear" ? v : undefined, clearMilestone: v === "clear" || undefined }));
+      }}><option value="">Keep</option><option value="clear">Clear</option>{options.milestone?.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+      <label className="field"><span>Due in days</span><input type="number" min={0} max={3650} value={a.dueInDays ?? ""}
+        onChange={(e) => { onChange(patch(a, { dueInDays: e.target.value === "" ? undefined : Number(e.target.value) })); }} /></label>
+    </>}
+    {a.type === "issue.transition" && <label className="field"><span>Status</span><select value={a.toStatus ?? ""} onChange={(e) => { onChange({ ...a, toStatus: e.target.value }); }}>
+      {options.status?.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>}
+    {(a.type === "issue.comment" || a.type === "notify") && <label className="field"><span>{a.type === "notify" ? "Message" : "Comment"}</span>
+      <textarea rows={3} maxLength={a.type === "notify" ? 500 : 5000} value={a.text ?? ""} onChange={(e) => { onChange({ ...a, text: e.target.value }); }} /></label>}
+    {a.type === "notify" && <div className="check-row">{(["assignees", "creator"] as const).map((r) => <label key={r} className="check">
+      <input type="checkbox" checked={a.recipients?.includes(r) ?? false} onChange={() => {
+        const list = a.recipients?.includes(r) ? a.recipients.filter((x) => x !== r) : [...(a.recipients ?? []), r];
+        onChange({ ...a, recipients: list });
+      }} /> {r === "assignees" ? "Assignees" : "Creator"}</label>)}</div>}
+    {a.type === "issue.create" && <>
+      <label className="field"><span>Title</span><input value={a.text ?? ""} maxLength={500} onChange={(e) => { onChange({ ...a, text: e.target.value }); }} /></label>
+      <label className="field"><span>Template</span><select value={a.templateId ?? ""} onChange={(e) => { onChange(patch(a, { templateId: e.target.value || undefined })); }}>
+        <option value="">None</option>{templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+    </>}
+    {a.type === "webhook" && <label className="field"><span>URL (https)</span><input type="url" value={a.url ?? ""} onChange={(e) => { onChange({ ...a, url: e.target.value }); }} /></label>}
+  </>;
+}
+
+function DryRun({ project, rule }: { project: Project; rule: Rule }) {
+  const { org } = useScope();
+  const action = useAdminAction();
+  const [result, setResult] = useState<components["schemas"]["AutomationDryRun"]>();
+  return <section aria-labelledby="dry-run-title">
+    <h4 id="dry-run-title">Dry run</h4>
+    <form className="row" onSubmit={(event) => {
+      event.preventDefault();
+      const issueKey = val(new FormData(event.currentTarget), "issueKey").trim().toUpperCase();
+      action.run(async () => {
+        let issueId: string | undefined;
+        if (issueKey) issueId = data(await api.GET("/orgs/{org}/issues/by-key/{issueKey}", { params: { path: { org, issueKey } } })).id;
+        setResult(data(await api.POST("/orgs/{org}/projects/{project}/automations/{automation}/dry-run", {
+          params: { path: { org, project: project.id, automation: rule.id } }, body: issueId ? { issueId } : {} })));
+      });
+    }}>
+      <label className="field"><span>Issue key</span><input name="issueKey" placeholder={`${project.key}-1`} /></label>
+      <button type="submit" className="secondary" disabled={action.busy}>Dry run the saved draft</button>
+    </form>
+    <Alert>{action.error}</Alert>
+    {result && <ol aria-label="Dry run steps">{result.problems.map((p, i) => <li key={`p${String(i)}`} className="danger">{p.message}</li>)}
+      {result.steps.map((s) => <li key={s.nodeId}><code>{s.nodeId}</code> {s.outcome === "would_fail" ? <span className="danger">{s.description}</span> : s.description}</li>)}
+      {result.steps.length === 0 && result.problems.length === 0 && <li>Nothing would run.</li>}</ol>}
+  </section>;
+}
+
+const runStatus: Record<Run["status"], string> = { queued: "Queued", running: "Running", waiting: "Waiting", succeeded: "Succeeded", failed: "Failed", canceled: "Canceled" };
+
+function Runs({ project, rule }: { project: Project; rule: Rule }) {
+  const { org } = useScope();
+  const key = useKey();
+  const action = useAdminAction();
+  const path = { org, project: project.id, automation: rule.id };
+  const runs = useQuery({
+    queryKey: key("automations", project.id, rule.id, "runs"),
+    refetchInterval: 5000,
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/projects/{project}/automations/{automation}/runs", { params: { path }, signal })).items,
+  });
+  return <section aria-labelledby="runs-title">
+    <h4 id="runs-title">Runs</h4>
+    <Alert>{action.error}</Alert>
+    {runs.data?.length === 0 && <p className="muted">No runs yet.</p>}
+    {(runs.data?.length ?? 0) > 0 && <table className="issues">
+      <thead><tr><th scope="col">Started</th><th scope="col">Trigger</th><th scope="col">Issue</th><th scope="col">Status</th><th scope="col">Steps</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+      <tbody>{runs.data?.map((r) => <tr key={r.id}>
+        <td>{new Date(r.createdAt).toLocaleString()}</td>
+        <td>{r.triggerType}{r.depth > 0 && ` (caused by a run, depth ${String(r.depth)})`}</td>
+        <td>{r.issueKey ?? "—"}</td>
+        <td className={r.status === "failed" ? "danger" : undefined}>{runStatus[r.status]}{r.error && <><br /><span className="muted">{r.error}</span></>}</td>
+        <td>{r.steps.map((s) => `${s.nodeId}: ${s.status}${s.outcome && s.outcome !== "done" ? ` (${s.outcome})` : ""}`).join(", ") || "—"}</td>
+        <td>
+          {r.status === "failed" && <button className="quiet" disabled={action.busy} onClick={() => {
+            action.run(async () => { data(await api.POST("/orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/retry", { params: { path: { ...path, run: r.id } } })); await runs.refetch(); });
+          }}>Retry</button>}
+          {(r.status === "queued" || r.status === "running" || r.status === "waiting") && <button className="quiet danger" disabled={action.busy} onClick={() => {
+            action.run(async () => { data(await api.POST("/orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/cancel", { params: { path: { ...path, run: r.id } } })); await runs.refetch(); });
+          }}>Cancel</button>}
+        </td>
+      </tr>)}</tbody>
+    </table>}
+  </section>;
+}

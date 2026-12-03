@@ -24,5 +24,7 @@
 | [11-acceptance](docs/11-acceptance.md) | Test matrix, security, performance and acceptance |
 | [12-decisions](docs/12-decisions.md) | Assumptions, open decisions, proof-of-concept blockers and sources |
 | [13-agent-handoff](docs/13-agent-handoff.md) | Copyable autonomous build prompt |
+| [14-v0.2](docs/14-v0.2.md) | v0.2 tasks and acceptance |
+| [15-v0.3](docs/15-v0.3.md) | v0.3 tasks and acceptance: GitLab, private hosts, branches, milestones, CI checks, automation |
 
 **Normative language:** MUST = required, SHOULD = recommended unless an ADR justifies deviation, MAY = optional. Requirements selected by the user take precedence over proposed defaults. Later-phase requirements are not MVP acceptance criteria. Do not quietly drop a requirement because its implementation is difficult.
