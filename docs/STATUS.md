@@ -1,6 +1,6 @@
 # Implementation status
 
-G5 (MVP release) passed on 2026-12-03; see `docs/evidence/g5/release-report.md`. Tagging `v0.1.0` awaits operator authorization. v0.2 is in progress: tasks and acceptance in `docs/14-v0.2.md`; task entries below from V2-1.
+G5 (MVP release) passed on 2026-12-03; see `docs/evidence/g5/release-report.md`. v0.2 (docs/14-v0.2.md) passed its acceptance checks A01–A09 on 2026-12-03; see `docs/evidence/v0.2/release-report.md`. Tagging `v0.2.0`, the release branch, and the pull request into `main` await operator authorization. Open: installs built from the Atlas-named `v0.1.0` tag need a rename before upgrading (report, "Remaining defects").
 
 Phase 4 is complete: G4 (native iOS) passed on the physical iPhone Duo (see "G4 device session"). iOS 26 itself and iPhone Mirroring/resizing remain unverified. P3-5 completes Phase 3. G3 (web MVP) passed locally. G1 passed on the product checkpoint, including physical Duo sign-in over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub integration evidence. See `docs/HANDOFF.md` for Phase 4.
 
@@ -689,3 +689,10 @@ Next, in order of what unblocks most: (1) operator checks why Actions does not r
   - Low: a crafted archive could name any existing account in membership or grant rows, and created accounts stored the un-normalized email. Rows may now only name accounts the archive lists; created accounts store the normalized address. Tested with an archive that swaps a member for an account in another organization (422).
   - Low: two identical bulk requests sent at the same moment could both apply. Bulk edits now hold a transaction-scoped advisory lock on organization, actor and key for the whole run. `TestBulkEdit` sends two at once and checks the issue version moved once.
 - Clean areas the reviewer recorded: import table and column identifiers (allowlist and catalog, sanitized), cross-organization references (RLS `WITH CHECK` and composite FKs), ZIP entry names never used as paths, attachment size/SHA-256/quota and rollback cleanup, paused recurrence on import, export authorization and audit, template and recurrence authorization, bulk per-item checks, notification write/read/real-time scoping, email TLS/headers/content/recheck, dashboard and view filters, Markdown escaping and URL filtering, no raw HTML in new web code.
+
+### V2-9 — v0.2 release checks (2026-12-03, Claude Code)
+
+- `make verify` on `23d5249` → exit 0 (integration 201 test/subtest results passed, 0 failed, 0 skipped; browser E2E 22 passed). `make test-ios-product` on `46df8a9` → exit 0 (40 passed, 4 skipped). `SCHOTY_UPGRADE_FROM=0c2f453 make test-upgrade` → PASS (schema 18 → 23). `make compose-smoke`, `make test-restore`, `make test-upgrade` (22 → 23), `make scan` → exit 0.
+- Found by the full iOS run and fixed (`23d5249`, `46df8a9`): on the narrow outer display the bulk bar covered the last rows of the list so they could not be selected. Bulk actions now live in the system bottom toolbar, which lets the list scroll rows clear of it; the UI test waits for each selection.
+- `SCHOTY_UPGRADE_FROM=v0.1.0 make test-upgrade` → exit 2: the tag is the pre-rename Atlas build (reads `ATLAS_*`), and the rename after it edited applied migrations (role and setting names). Installs from `main` are unaffected. Recorded as an open issue for the operator in the release report.
+- Release report: `docs/evidence/v0.2/release-report.md`. ADR changes in v0.2: 0034–0038. Not pushed; no tag created.
