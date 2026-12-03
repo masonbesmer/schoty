@@ -4427,6 +4427,182 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// The branch name the repository's connection template gives this issue, and whether the connection allows creating branches. Contributors of the issue's project only.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/git-branches`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/git-branches/get(suggestIssueGitBranch)`.
+    public func suggestIssueGitBranch(_ input: Operations.SuggestIssueGitBranch.Input) async throws -> Operations.SuggestIssueGitBranch.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.SuggestIssueGitBranch.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/orgs/{}/issues/{}/git-branches",
+                    parameters: [
+                        input.path.org,
+                        input.path.issue
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .get
+                )
+                suppressMutabilityWarning(&request)
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "repositoryId",
+                    value: input.query.repositoryId
+                )
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 200:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.SuggestIssueGitBranch.Output.Ok.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.GitBranchSuggestion.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .ok(.init(body: body))
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses.Problem.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/problem+json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/problem+json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.Problem.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .applicationProblemJson(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
+    /// Creates a branch on the Git host from the repository's default branch (or base) and links it to the issue. Needs a connection with branchCreation on and a repository mapped to the issue's project; contributors only. An existing branch is 409 git_branch_exists and nothing changes.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/git-branches`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/git-branches/post(createIssueGitBranch)`.
+    public func createIssueGitBranch(_ input: Operations.CreateIssueGitBranch.Input) async throws -> Operations.CreateIssueGitBranch.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.CreateIssueGitBranch.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/orgs/{}/issues/{}/git-branches",
+                    parameters: [
+                        input.path.org,
+                        input.path.issue
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .post
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                let body: OpenAPIRuntime.HTTPBody?
+                switch input.body {
+                case let .json(value):
+                    body = try converter.setRequiredRequestBodyAsJSON(
+                        value,
+                        headerFields: &request.headerFields,
+                        contentType: "application/json; charset=utf-8"
+                    )
+                }
+                return (request, body)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 201:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.CreateIssueGitBranch.Output.Created.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.GitLink.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .created(.init(body: body))
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses.Problem.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/problem+json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/problem+json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.Problem.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .applicationProblemJson(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
     /// Removes the link in Schoty only; the pull request or commit is not changed. An issue key still present on GitHub links it again on the next update.
     ///
     /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/git-links/{link}`.

@@ -765,6 +765,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/issues/{issue}/git-branches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        /** @description The branch name the repository's connection template gives this issue, and whether the connection allows creating branches. Contributors of the issue's project only. */
+        get: operations["suggestIssueGitBranch"];
+        put?: never;
+        /** @description Creates a branch on the Git host from the repository's default branch (or base) and links it to the issue. Needs a connection with branchCreation on and a repository mapped to the issue's project; contributors only. An existing branch is 409 git_branch_exists and nothing changes. */
+        post: operations["createIssueGitBranch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/issues/{issue}/git-links/{link}": {
         parameters: {
             query?: never;
@@ -2532,6 +2553,10 @@ export interface components {
             pollIntervalSeconds: number;
             /** @description Polling and webhook processing are suspended (also set by restore). */
             paused: boolean;
+            /** @description Contributors may create branches through this connection; the credential then needs write access (GitHub Contents write */
+            branchCreation: boolean;
+            /** @description Branch name template with {key} (required), {title}, and {type}. */
+            branchTemplate: string;
             /** Format: date-time */
             lastOkAt?: string;
             lastError?: string;
@@ -2578,6 +2603,9 @@ export interface components {
             paused?: boolean;
             /** Format: int32 */
             pollIntervalSeconds?: number;
+            /** @description Turning it on needs recent authentication. */
+            branchCreation?: boolean;
+            branchTemplate?: string;
             token?: string;
             privateKey?: string;
         };
@@ -2623,8 +2651,8 @@ export interface components {
             repositoryId: string;
             repositoryName: string;
             /** @enum {string} */
-            kind: "pull_request" | "commit";
-            /** @description Pull request number or full commit SHA. */
+            kind: "pull_request" | "commit" | "branch";
+            /** @description Pull request number */
             remoteId: string;
             url: string;
             title: string;
@@ -2651,6 +2679,19 @@ export interface components {
             ciStale: boolean;
             /** @description Individual checks at headSha; ciStatus combines them. */
             checks: components["schemas"]["GitCheck"][];
+        };
+        GitBranchSuggestion: {
+            name: string;
+            /** @description The repository's connection allows creating branches. */
+            enabled: boolean;
+        };
+        GitBranchCreate: {
+            /** Format: uuid */
+            repositoryId: string;
+            /** @description Defaults to the connection's template. Letters, digits, '.', '_', '-', '/'; git ref rules apply. */
+            name?: string;
+            /** @description Branch to start from; defaults to the repository's default branch. */
+            base?: string;
         };
         GitCheck: {
             name: string;
@@ -5084,6 +5125,60 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GitLinkList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    suggestIssueGitBranch: {
+        parameters: {
+            query: {
+                repositoryId: string;
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Suggestion. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitBranchSuggestion"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createIssueGitBranch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitBranchCreate"];
+            };
+        };
+        responses: {
+            /** @description Created and linked. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitLink"];
                 };
             };
             default: components["responses"]["Problem"];

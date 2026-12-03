@@ -20,9 +20,23 @@ extension IssueAPI {
         }
     }
 
-    func projectRepositoryCount(_ project: String) async throws -> Int {
+    func projectRepositories(_ project: String) async throws -> [Components.Schemas.ProjectRepository] {
         switch try await session.run({ try await $0.listProjectRepositories(path: .init(org: org, project: project)) }) {
-        case .ok(let r): return try r.body.json.items.count
+        case .ok(let r): return try r.body.json.items
+        case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
+        }
+    }
+
+    func branchSuggestion(_ issue: String, repository: String) async throws -> Components.Schemas.GitBranchSuggestion {
+        switch try await session.run({ try await $0.suggestIssueGitBranch(path: .init(org: org, issue: issue), query: .init(repositoryId: repository)) }) {
+        case .ok(let r): return try r.body.json
+        case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
+        }
+    }
+
+    func createBranch(_ issue: String, repository: String, name: String?) async throws -> GitLink {
+        switch try await session.run({ try await $0.createIssueGitBranch(path: .init(org: org, issue: issue), body: .json(.init(repositoryId: repository, name: name))) }) {
+        case .created(let r): return try r.body.json
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
     }
@@ -34,7 +48,10 @@ struct GitLinksSection: View {
     let store: WorkspaceStore
     let issue: Issue
     @State private var links: [GitLink] = []
-    @State private var hasRepositories = false
+    @State private var repositories: [Components.Schemas.ProjectRepository] = []
+    @State private var branchRepository: Components.Schemas.ProjectRepository?
+    private var hasRepositories: Bool { !repositories.isEmpty }
+    private var canEdit: Bool { store.projects.first { $0.id == issue.projectId }?.capabilities.mutateIssues ?? false }
     @State private var refreshing = false
     @State private var error: String?
 
@@ -47,6 +64,14 @@ struct GitLinksSection: View {
                     .foregroundStyle(.secondary)
             }
             ForEach(links) { link in row(link) }
+            if hasRepositories && canEdit {
+                Menu("Create branch") {
+                    ForEach(repositories, id: \.id) { repo in
+                        Button(repo.fullName) { branchRepository = repo }
+                    }
+                }
+                .accessibilityIdentifier("createBranch")
+            }
             if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).accessibilityIdentifier("gitError") }
         } header: {
             HStack {
@@ -59,16 +84,25 @@ struct GitLinksSection: View {
             }
         }
         .task(id: store.revision) { await load() }
+        .sheet(item: $branchRepository) { repo in
+            BranchSheet(store: store, issue: issue, repository: repo) { link in
+                links.append(link)
+            }
+        }
     }
 
     @ViewBuilder private func row(_ link: GitLink) -> some View {
-        let number = link.kind == .pullRequest ? "#\(link.remoteId)" : String(link.remoteId.prefix(7))
+        let number = switch link.kind {
+        case .pullRequest: "#\(link.remoteId)"
+        case .branch: link.remoteId
+        case .commit: String(link.remoteId.prefix(7))
+        }
         // The server only stores https links on the connection's GitHub host; check again
         // so nothing else (tel:, other apps' schemes) can be opened from here.
         let safe = URL(string: link.url).flatMap { $0.scheme == "https" && $0.host != nil ? $0 : nil }
         Link(destination: safe ?? URL(string: "https://github.com")!) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("\(number) \(link.title)").foregroundStyle(.primary)
+                Text(link.kind == .branch ? "Branch \(number)" : "\(number) \(link.title)").foregroundStyle(.primary)
                 HStack(spacing: 6) {
                     Text(link.repositoryName)
                     if let state = link.state { Text("· \(state.rawValue.capitalized)") }
@@ -119,9 +153,9 @@ struct GitLinksSection: View {
     private func load() async {
         do {
             async let found = store.api.gitLinks(issue.id)
-            async let repos = store.api.projectRepositoryCount(issue.projectId)
+            async let repos = store.api.projectRepositories(issue.projectId)
             links = try await found
-            hasRepositories = try await repos > 0
+            repositories = try await repos
             error = nil
         } catch { if !Task.isCancelled { self.error = describe(error) } }
     }
@@ -132,6 +166,68 @@ struct GitLinksSection: View {
             defer { refreshing = false }
             do { links = try await store.api.refreshGitLinks(issue.id); error = nil }
             catch { self.error = describe(error) }
+        }
+    }
+}
+
+extension Components.Schemas.ProjectRepository: @retroactive Identifiable {}
+
+/// Creates a branch from the connection's template; the name can be edited first.
+private struct BranchSheet: View {
+    let store: WorkspaceStore
+    let issue: Issue
+    let repository: Components.Schemas.ProjectRepository
+    let created: (GitLink) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var enabled: Bool?
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section(repository.fullName) {
+                    switch enabled {
+                    case nil: ProgressView()
+                    case false?: Text("An administrator has not turned on branch creation for this repository's connection.").foregroundStyle(.secondary)
+                    case true?:
+                        TextField("Branch name", text: $name)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .font(.body.monospaced())
+                            .accessibilityIdentifier("branchName")
+                    }
+                }
+                if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).accessibilityIdentifier("branchError") }
+            }
+            .navigationTitle("Create branch")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Create") { create() }
+                        .disabled(busy || enabled != true || name.isEmpty)
+                        .accessibilityIdentifier("confirmBranch")
+                }
+            }
+            .task {
+                do {
+                    let s = try await store.api.branchSuggestion(issue.id, repository: repository.id)
+                    name = s.name
+                    enabled = s.enabled
+                } catch { self.error = describe(error); enabled = false }
+            }
+        }
+    }
+
+    private func create() {
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                created(try await store.api.createBranch(issue.id, repository: repository.id, name: name))
+                dismiss()
+            } catch { self.error = describe(error) }
         }
     }
 }

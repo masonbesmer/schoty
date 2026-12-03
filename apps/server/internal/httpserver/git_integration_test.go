@@ -34,6 +34,7 @@ type fakeGitHub struct {
 	rateLimited bool
 	sawETag     bool
 	web         string // the server's own https origin, like GitHub Enterprise Server
+	branches    map[string]string
 }
 
 func (f *fakeGitHub) pull(n int, title, ref, sha string, updated time.Time) map[string]any {
@@ -57,6 +58,33 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	write := func(v any) { _ = json.NewEncoder(w).Encode(v) }
 	switch p := r.URL.Path; {
+	case p == "/repositories/42":
+		write(map[string]any{"id": 42, "full_name": "acme/widgets", "html_url": f.web + "/acme/widgets", "default_branch": "main"})
+	case strings.HasPrefix(p, "/repositories/42/git/ref/heads/"):
+		name := strings.TrimPrefix(p, "/repositories/42/git/ref/heads/")
+		if name == "main" {
+			write(map[string]any{"object": map[string]any{"sha": headSHA}})
+			return
+		}
+		if sha, ok := f.branches[name]; ok {
+			write(map[string]any{"object": map[string]any{"sha": sha}})
+			return
+		}
+		w.WriteHeader(404)
+	case p == "/repositories/42/git/refs" && r.Method == "POST":
+		var in struct{ Ref, SHA string }
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		name := strings.TrimPrefix(in.Ref, "refs/heads/")
+		if _, ok := f.branches[name]; ok || in.SHA != headSHA {
+			w.WriteHeader(422)
+			return
+		}
+		if f.branches == nil {
+			f.branches = map[string]string{}
+		}
+		f.branches[name] = in.SHA
+		w.WriteHeader(201)
+		write(map[string]any{"ref": in.Ref, "object": map[string]any{"sha": in.SHA}})
 	case p == "/rate_limit":
 		write(map[string]any{})
 	case p == "/repos/acme/widgets":
@@ -364,6 +392,71 @@ func TestGitHubIntegration(t *testing.T) {
 	var sealed []byte
 	if err := d.Owner.QueryRow(t.Context(), `SELECT credential FROM git_connections`).Scan(&sealed); err != nil || strings.Contains(string(sealed), fakeToken) {
 		t.Fatal("credential stored in plain text")
+	}
+}
+
+// Branch creation is opt-in per connection, for contributors, from the default branch,
+// with templated names (V3-3, B03).
+func TestGitBranchCreation(t *testing.T) {
+	fake := &fakeGitHub{ci: map[string]string{}, calls: map[string]int{}}
+	gh := httptest.NewTLSServer(fake)
+	defer gh.Close()
+	fake.web = gh.URL
+	cfg := &tenancy.GitConfig{MasterKey: make([]byte, 32), HTTP: gh.Client()}
+	d, owner, org, _, _ := bootServer(t, httpserver.Deps{Git: cfg})
+	team := createTeamFixture(t, owner, org, "eng", "Engineering")
+	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
+	sec := createProjectFixture(t, owner, org, team, "sec", "SEC", "Security")
+	row, _ := issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": "Fix login: SSO (urgent)"}, "", "fix-login")
+	issuePath := org + "/issues/" + row["id"].(string)
+	_, secPath := createGraphIssue(t, owner, org, sec, "Other", nil)
+	viewer, viewerID := registerOrgMember(t, owner, org, "viewer@example.com", "member")
+	grantFixture(t, owner, eng, "userId", viewerID, "viewer")
+
+	created, _ := issueRequest(t, owner, 201, "POST", org+"/git/connections", fieldObject{"name": "GitHub", "kind": "pat", "token": fakeToken, "baseUrl": gh.URL}, "", "")
+	conn := created["connection"].(map[string]any)
+	connPath := org + "/git/connections/" + conn["id"].(string)
+	if conn["branchCreation"] != false || conn["branchTemplate"] != "{key}-{title}" {
+		t.Fatalf("defaults: %v", conn)
+	}
+	repo, _ := issueRequest(t, owner, 201, "POST", org+"/git/repositories", fieldObject{"connectionId": conn["id"], "fullName": "acme/widgets"}, "", "")
+	repoID := repo["id"].(string)
+	issueRequest(t, owner, 204, "PUT", eng+"/repositories/"+repoID, nil, "", "")
+	branches := issuePath + "/git-branches"
+
+	suggested, _ := issueRequest(t, owner, 200, "GET", branches+"?repositoryId="+repoID, nil, "", "")
+	if suggested["name"] != "ENG-1-fix-login-sso-urgent" || suggested["enabled"] != false {
+		t.Fatalf("suggestion: %v", suggested)
+	}
+	if out, _ := issueRequest(t, owner, 409, "POST", branches, fieldObject{"repositoryId": repoID}, "", ""); out["code"] != "git_branch_creation_disabled" {
+		t.Fatalf("disabled: %v", out)
+	}
+	for _, bad := range []string{"{title}", "{key}~", "../{key}", "{key}{x}"} {
+		issueRequest(t, owner, 422, "PATCH", connPath, fieldObject{"branchTemplate": bad}, "", "")
+	}
+	issueRequest(t, owner, 200, "PATCH", connPath, fieldObject{"branchCreation": true, "branchTemplate": "feature/{key}-{title}"}, "", "")
+	issueRequest(t, viewer, 403, "POST", branches, fieldObject{"repositoryId": repoID}, "", "")
+	issueRequest(t, owner, 422, "POST", secPath+"/git-branches", fieldObject{"repositoryId": repoID}, "", "")
+	issueRequest(t, owner, 422, "POST", branches, fieldObject{"repositoryId": repoID, "name": "bad..name"}, "", "")
+	issueRequest(t, owner, 404, "POST", branches, fieldObject{"repositoryId": repoID, "base": "missing"}, "", "")
+	link, _ := issueRequest(t, owner, 201, "POST", branches, fieldObject{"repositoryId": repoID}, "", "")
+	if link["kind"] != "branch" || link["remoteId"] != "feature/ENG-1-fix-login-sso-urgent" || link["headSha"] != headSHA ||
+		link["url"] != gh.URL+"/acme/widgets/tree/feature/ENG-1-fix-login-sso-urgent" || fake.branches["feature/ENG-1-fix-login-sso-urgent"] != headSHA {
+		t.Fatalf("branch link: %v", link)
+	}
+	if out, _ := issueRequest(t, owner, 409, "POST", branches, fieldObject{"repositoryId": repoID}, "", ""); out["code"] != "git_branch_exists" {
+		t.Fatalf("existing branch: %v", out)
+	}
+	if l := gitLinks(t, viewer, issuePath); len(l) != 1 || l[0]["kind"] != "branch" {
+		t.Fatalf("readers see the branch link: %v", l)
+	}
+	// Refresh leaves branch links alone (it would otherwise read a commit named like the branch).
+	if out, _ := issueRequest(t, owner, 200, "POST", issuePath+"/git-links/refresh", nil, "", ""); len(out["items"].([]any)) != 1 {
+		t.Fatalf("refresh: %v", out)
+	}
+	var audits int
+	if err := d.Owner.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'issue.git_branch_created'`).Scan(&audits); err != nil || audits != 1 {
+		t.Fatalf("audit: %d %v", audits, err)
 	}
 }
 

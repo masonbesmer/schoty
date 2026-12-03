@@ -209,6 +209,7 @@ func (e GitLinkCiStatus) Valid() bool {
 
 // Defines values for GitLinkKind.
 const (
+	Branch      GitLinkKind = "branch"
 	Commit      GitLinkKind = "commit"
 	PullRequest GitLinkKind = "pull_request"
 )
@@ -216,6 +217,8 @@ const (
 // Valid indicates whether the value is a known member of the GitLinkKind enum.
 func (e GitLinkKind) Valid() bool {
 	switch e {
+	case Branch:
+		return true
 	case Commit:
 		return true
 	case PullRequest:
@@ -1564,6 +1567,23 @@ type FieldValue struct {
 	Text     *string             `json:"text,omitempty"`
 }
 
+// GitBranchCreate defines model for GitBranchCreate.
+type GitBranchCreate struct {
+	// Base Branch to start from; defaults to the repository's default branch.
+	Base *string `json:"base,omitempty"`
+
+	// Name Defaults to the connection's template. Letters, digits, '.', '_', '-', '/'; git ref rules apply.
+	Name         *string            `json:"name,omitempty"`
+	RepositoryId openapi_types.UUID `json:"repositoryId"`
+}
+
+// GitBranchSuggestion defines model for GitBranchSuggestion.
+type GitBranchSuggestion struct {
+	// Enabled The repository's connection allows creating branches.
+	Enabled bool   `json:"enabled"`
+	Name    string `json:"name"`
+}
+
 // GitCheck defines model for GitCheck.
 type GitCheck struct {
 	Name      string         `json:"name"`
@@ -1582,7 +1602,13 @@ type GitConnection struct {
 	AppId *int64 `json:"appId,omitempty"`
 
 	// BaseUrl REST API URL: https://api.github.com, https://host/api/v3 (GitHub Enterprise Server), https://gitlab.com/api/v4, or https://host/api/v4 (GitLab self-managed).
-	BaseUrl        string             `json:"baseUrl"`
+	BaseUrl string `json:"baseUrl"`
+
+	// BranchCreation Contributors may create branches through this connection; the credential then needs write access (GitHub Contents write
+	BranchCreation bool `json:"branchCreation"`
+
+	// BranchTemplate Branch name template with {key} (required), {title}, and {type}.
+	BranchTemplate string             `json:"branchTemplate"`
 	CreatedAt      time.Time          `json:"createdAt"`
 	Id             openapi_types.UUID `json:"id"`
 	InstallationId *int64             `json:"installationId,omitempty"`
@@ -1635,6 +1661,9 @@ type GitConnectionList struct {
 
 // GitConnectionUpdate defines model for GitConnectionUpdate.
 type GitConnectionUpdate struct {
+	// BranchCreation Turning it on needs recent authentication.
+	BranchCreation      *bool   `json:"branchCreation,omitempty"`
+	BranchTemplate      *string `json:"branchTemplate,omitempty"`
 	Name                *string `json:"name,omitempty"`
 	Paused              *bool   `json:"paused,omitempty"`
 	PollIntervalSeconds *int32  `json:"pollIntervalSeconds,omitempty"`
@@ -1661,7 +1690,7 @@ type GitLink struct {
 	// RefreshedAt When Schoty last read this from the Git host.
 	RefreshedAt time.Time `json:"refreshedAt"`
 
-	// RemoteId Pull request number or full commit SHA.
+	// RemoteId Pull request number
 	RemoteId        string             `json:"remoteId"`
 	RemoteUpdatedAt *time.Time         `json:"remoteUpdatedAt,omitempty"`
 	RepositoryId    openapi_types.UUID `json:"repositoryId"`
@@ -3323,6 +3352,11 @@ type UpdateIssueCommentParams struct {
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
 
+// SuggestIssueGitBranchParams defines parameters for SuggestIssueGitBranch.
+type SuggestIssueGitBranchParams struct {
+	RepositoryId openapi_types.UUID `form:"repositoryId" json:"repositoryId"`
+}
+
 // MoveIssueParams defines parameters for MoveIssue.
 type MoveIssueParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
@@ -3791,6 +3825,9 @@ type CreateIssueCommentJSONRequestBody = CommentCreate
 // UpdateIssueCommentJSONRequestBody defines body for UpdateIssueComment for application/json ContentType.
 type UpdateIssueCommentJSONRequestBody = CommentUpdate
 
+// CreateIssueGitBranchJSONRequestBody defines body for CreateIssueGitBranch for application/json ContentType.
+type CreateIssueGitBranchJSONRequestBody = GitBranchCreate
+
 // CreateIssueGitLinkJSONRequestBody defines body for CreateIssueGitLink for application/json ContentType.
 type CreateIssueGitLinkJSONRequestBody = GitLinkCreate
 
@@ -4138,6 +4175,12 @@ type ServerInterface interface {
 
 	// (PATCH /orgs/{org}/issues/{issue}/comments/{comment})
 	UpdateIssueComment(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, comment CommentID, params UpdateIssueCommentParams)
+
+	// (GET /orgs/{org}/issues/{issue}/git-branches)
+	SuggestIssueGitBranch(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params SuggestIssueGitBranchParams)
+
+	// (POST /orgs/{org}/issues/{issue}/git-branches)
+	CreateIssueGitBranch(w http.ResponseWriter, r *http.Request, org Org, issue IssueID)
 
 	// (GET /orgs/{org}/issues/{issue}/git-links)
 	ListIssueGitLinks(w http.ResponseWriter, r *http.Request, org Org, issue IssueID)
@@ -4796,6 +4839,16 @@ func (_ Unimplemented) DeleteIssueComment(w http.ResponseWriter, r *http.Request
 
 // (PATCH /orgs/{org}/issues/{issue}/comments/{comment})
 func (_ Unimplemented) UpdateIssueComment(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, comment CommentID, params UpdateIssueCommentParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/issues/{issue}/git-branches)
+func (_ Unimplemented) SuggestIssueGitBranch(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params SuggestIssueGitBranchParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/issues/{issue}/git-branches)
+func (_ Unimplemented) CreateIssueGitBranch(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -8265,6 +8318,92 @@ func (siw *ServerInterfaceWrapper) UpdateIssueComment(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateIssueComment(w, r, org, issue, comment, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SuggestIssueGitBranch operation middleware
+func (siw *ServerInterfaceWrapper) SuggestIssueGitBranch(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SuggestIssueGitBranchParams
+
+	// ------------- Required query parameter "repositoryId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "repositoryId", r.URL.Query(), &params.RepositoryId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repositoryId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repositoryId", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SuggestIssueGitBranch(w, r, org, issue, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateIssueGitBranch operation middleware
+func (siw *ServerInterfaceWrapper) CreateIssueGitBranch(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateIssueGitBranch(w, r, org, issue)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13047,6 +13186,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/orgs/{org}/issues/{issue}/git-links/refresh", wrapper.RefreshIssueGitLinks)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/issues/{issue}/git-branches", wrapper.SuggestIssueGitBranch)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/issues/{issue}/git-branches", wrapper.CreateIssueGitBranch)
+	})
+	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/orgs/{org}/issues/{issue}/git-links/{link}", wrapper.DeleteIssueGitLink)
 	})
 	r.Group(func(r chi.Router) {
@@ -17087,6 +17232,88 @@ type UpdateIssueCommentdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response UpdateIssueCommentdefaultApplicationProblemPlusJSONResponse) VisitUpdateIssueCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SuggestIssueGitBranchRequestObject struct {
+	Org    Org     `json:"org"`
+	Issue  IssueID `json:"issue"`
+	Params SuggestIssueGitBranchParams
+}
+
+type SuggestIssueGitBranchResponseObject interface {
+	VisitSuggestIssueGitBranchResponse(w http.ResponseWriter) error
+}
+
+type SuggestIssueGitBranch200JSONResponse GitBranchSuggestion
+
+func (response SuggestIssueGitBranch200JSONResponse) VisitSuggestIssueGitBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SuggestIssueGitBranchdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SuggestIssueGitBranchdefaultApplicationProblemPlusJSONResponse) VisitSuggestIssueGitBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIssueGitBranchRequestObject struct {
+	Org   Org     `json:"org"`
+	Issue IssueID `json:"issue"`
+	Body  *CreateIssueGitBranchJSONRequestBody
+}
+
+type CreateIssueGitBranchResponseObject interface {
+	VisitCreateIssueGitBranchResponse(w http.ResponseWriter) error
+}
+
+type CreateIssueGitBranch201JSONResponse GitLink
+
+func (response CreateIssueGitBranch201JSONResponse) VisitCreateIssueGitBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIssueGitBranchdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateIssueGitBranchdefaultApplicationProblemPlusJSONResponse) VisitCreateIssueGitBranchResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -21442,6 +21669,12 @@ type StrictServerInterface interface {
 	// (PATCH /orgs/{org}/issues/{issue}/comments/{comment})
 	UpdateIssueComment(ctx context.Context, request UpdateIssueCommentRequestObject) (UpdateIssueCommentResponseObject, error)
 
+	// (GET /orgs/{org}/issues/{issue}/git-branches)
+	SuggestIssueGitBranch(ctx context.Context, request SuggestIssueGitBranchRequestObject) (SuggestIssueGitBranchResponseObject, error)
+
+	// (POST /orgs/{org}/issues/{issue}/git-branches)
+	CreateIssueGitBranch(ctx context.Context, request CreateIssueGitBranchRequestObject) (CreateIssueGitBranchResponseObject, error)
+
 	// (GET /orgs/{org}/issues/{issue}/git-links)
 	ListIssueGitLinks(ctx context.Context, request ListIssueGitLinksRequestObject) (ListIssueGitLinksResponseObject, error)
 
@@ -24082,6 +24315,68 @@ func (sh *strictHandler) UpdateIssueComment(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateIssueCommentResponseObject); ok {
 		if err := validResponse.VisitUpdateIssueCommentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SuggestIssueGitBranch operation middleware
+func (sh *strictHandler) SuggestIssueGitBranch(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params SuggestIssueGitBranchParams) {
+	var request SuggestIssueGitBranchRequestObject
+
+	request.Org = org
+	request.Issue = issue
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SuggestIssueGitBranch(ctx, request.(SuggestIssueGitBranchRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SuggestIssueGitBranch")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SuggestIssueGitBranchResponseObject); ok {
+		if err := validResponse.VisitSuggestIssueGitBranchResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateIssueGitBranch operation middleware
+func (sh *strictHandler) CreateIssueGitBranch(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	var request CreateIssueGitBranchRequestObject
+
+	request.Org = org
+	request.Issue = issue
+
+	var body CreateIssueGitBranchJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateIssueGitBranch(ctx, request.(CreateIssueGitBranchRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateIssueGitBranch")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateIssueGitBranchResponseObject); ok {
+		if err := validResponse.VisitCreateIssueGitBranchResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

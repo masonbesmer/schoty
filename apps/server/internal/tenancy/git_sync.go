@@ -397,8 +397,8 @@ func (s *Service) RefreshIssueGitLinks(ctx context.Context, actor, org, issue uu
 	}
 	var fresh []fetched
 	for _, t := range targets {
-		if t.conn.Paused {
-			continue
+		if t.conn.Paused || t.kind == "branch" {
+			continue // branches are created by Schoty and not re-read
 		}
 		gc, err := s.git.client(t.conn)
 		if err != nil {

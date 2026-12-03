@@ -75,6 +75,24 @@ func (f *fakeGitLab) handler() http.Handler {
 		write(w, map[string]any{"id": r.PathValue("sha"), "title": "Manual", "message": "Manual", "web_url": f.web + "/group/app/-/commit/" + r.PathValue("sha"),
 			"committed_date": time.Now().UTC()})
 	}))
+	mux.HandleFunc("POST /api/v4/projects/42/repository/branches", auth(func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Branch, Ref string }
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		if f.branches[in.Branch] || in.Ref != "main" {
+			w.WriteHeader(400)
+			return
+		}
+		f.branches[in.Branch] = true
+		w.WriteHeader(201)
+		write(w, map[string]any{"name": in.Branch, "commit": map[string]any{"id": headSHA}})
+	}))
+	mux.HandleFunc("GET /api/v4/projects/42/repository/branches/{name}", auth(func(w http.ResponseWriter, r *http.Request) {
+		if !f.branches[r.PathValue("name")] {
+			w.WriteHeader(404)
+			return
+		}
+		write(w, map[string]any{"name": r.PathValue("name")})
+	}))
 	return mux
 }
 
@@ -190,5 +208,15 @@ func TestGitLabIntegration(t *testing.T) {
 	}
 	if l := gitLinks(t, owner, eng2Path); len(l) != 2 {
 		t.Fatalf("ENG-2 should have the MR and the polled commit: %v", l)
+	}
+
+	// Branch creation through GitLab (B03).
+	issueRequest(t, owner, 200, "PATCH", conns+"/"+conn["id"].(string), fieldObject{"branchCreation": true}, "", "")
+	branch, _ := issueRequest(t, owner, 201, "POST", eng2Path+"/git-branches", fieldObject{"repositoryId": repoID}, "", "")
+	if branch["remoteId"] != "ENG-2-engine-two" || branch["url"] != gl.URL+"/group/app/-/tree/ENG-2-engine-two" || branch["headSha"] != headSHA {
+		t.Fatalf("branch: %v", branch)
+	}
+	if out, _ := issueRequest(t, owner, 409, "POST", eng2Path+"/git-branches", fieldObject{"repositoryId": repoID}, "", ""); out["code"] != "git_branch_exists" {
+		t.Fatalf("existing: %v", out)
 	}
 }

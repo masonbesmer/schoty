@@ -65,7 +65,7 @@ export function GitHub() {
         <tbody>{connections.data?.map((c) => <tr key={c.id}>
           <td>{c.name}<br /><span className="muted">{c.baseUrl}</span></td>
           <td>{c.provider === "gitlab" ? "GitLab access token" : c.kind === "pat" ? "GitHub access token" : `GitHub App ${String(c.appId ?? "")}`}</td>
-          <td className={c.lastError && !c.paused ? "danger" : undefined}>{health(c)}</td>
+          <td className={c.lastError && !c.paused ? "danger" : undefined}>{health(c)}{c.branchCreation && <><br /><span className="muted">Creates branches as {c.branchTemplate}</span></>}</td>
           <td>
             <button className="quiet" disabled={action.busy} onClick={() => {
               action.run(async () => {
@@ -73,6 +73,16 @@ export function GitHub() {
                 await refresh();
               });
             }}>{c.paused ? "Resume" : "Pause"}</button>
+            <button className="quiet" disabled={action.busy} onClick={() => {
+              const template = prompt(c.branchCreation ? "Branch name template ({key} required; {title}, {type} optional). Leave empty to turn branch creation off."
+                : "Turn on branch creation? Contributors can then create branches through this connection, which needs a credential with write access. Branch name template ({key} required; {title}, {type} optional):", c.branchTemplate);
+              if (template === null) return;
+              const body = template.trim() === "" ? { branchCreation: false } : { branchCreation: true, branchTemplate: template.trim() };
+              action.run(async () => {
+                data(await api.PATCH("/orgs/{org}/git/connections/{connection}", { params: { path: { org, connection: c.id } }, body }));
+                await refresh();
+              });
+            }}>{c.branchCreation ? "Branches…" : "Allow branches…"}</button>
             <button className="quiet danger" disabled={action.busy} onClick={() => {
               if (!confirm(`Delete ${c.name}? Its repositories and links are removed from Schoty. Nothing changes on the Git host.`)) return;
               action.run(async () => {

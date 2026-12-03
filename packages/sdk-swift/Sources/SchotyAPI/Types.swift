@@ -236,6 +236,16 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/git-links/refresh`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/git-links/refresh/post(refreshIssueGitLinks)`.
     func refreshIssueGitLinks(_ input: Operations.RefreshIssueGitLinks.Input) async throws -> Operations.RefreshIssueGitLinks.Output
+    /// The branch name the repository's connection template gives this issue, and whether the connection allows creating branches. Contributors of the issue's project only.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/git-branches`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/git-branches/get(suggestIssueGitBranch)`.
+    func suggestIssueGitBranch(_ input: Operations.SuggestIssueGitBranch.Input) async throws -> Operations.SuggestIssueGitBranch.Output
+    /// Creates a branch on the Git host from the repository's default branch (or base) and links it to the issue. Needs a connection with branchCreation on and a repository mapped to the issue's project; contributors only. An existing branch is 409 git_branch_exists and nothing changes.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/git-branches`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/git-branches/post(createIssueGitBranch)`.
+    func createIssueGitBranch(_ input: Operations.CreateIssueGitBranch.Input) async throws -> Operations.CreateIssueGitBranch.Output
     /// Removes the link in Schoty only; the pull request or commit is not changed. An issue key still present on GitHub links it again on the next update.
     ///
     /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/git-links/{link}`.
@@ -1240,6 +1250,36 @@ extension APIProtocol {
         try await refreshIssueGitLinks(Operations.RefreshIssueGitLinks.Input(
             path: path,
             headers: headers
+        ))
+    }
+    /// The branch name the repository's connection template gives this issue, and whether the connection allows creating branches. Contributors of the issue's project only.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/git-branches`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/git-branches/get(suggestIssueGitBranch)`.
+    public func suggestIssueGitBranch(
+        path: Operations.SuggestIssueGitBranch.Input.Path,
+        query: Operations.SuggestIssueGitBranch.Input.Query,
+        headers: Operations.SuggestIssueGitBranch.Input.Headers = .init()
+    ) async throws -> Operations.SuggestIssueGitBranch.Output {
+        try await suggestIssueGitBranch(Operations.SuggestIssueGitBranch.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Creates a branch on the Git host from the repository's default branch (or base) and links it to the issue. Needs a connection with branchCreation on and a repository mapped to the issue's project; contributors only. An existing branch is 409 git_branch_exists and nothing changes.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/git-branches`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/git-branches/post(createIssueGitBranch)`.
+    public func createIssueGitBranch(
+        path: Operations.CreateIssueGitBranch.Input.Path,
+        headers: Operations.CreateIssueGitBranch.Input.Headers = .init(),
+        body: Operations.CreateIssueGitBranch.Input.Body
+    ) async throws -> Operations.CreateIssueGitBranch.Output {
+        try await createIssueGitBranch(Operations.CreateIssueGitBranch.Input(
+            path: path,
+            headers: headers,
+            body: body
         ))
     }
     /// Removes the link in Schoty only; the pull request or commit is not changed. An issue key still present on GitHub links it again on the next update.

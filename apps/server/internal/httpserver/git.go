@@ -45,6 +45,12 @@ func (h *handlers) gitProblem(ctx context.Context, err error) (int, api.Problem,
 		return 409, h.prob(ctx, 409, "git_repository_exists", "That repository was already added."), true
 	case errors.Is(err, tenancy.ErrGitRefreshBusy):
 		return 429, h.prob(ctx, 429, "rate_limited", "Too many refreshes. Try again in a minute."), true
+	case errors.Is(err, tenancy.ErrGitBranchDisabled):
+		return 409, h.prob(ctx, 409, "git_branch_creation_disabled", "Branch creation is not turned on for this repository's connection."), true
+	case errors.Is(err, git.ErrExists):
+		return 409, h.prob(ctx, 409, "git_branch_exists", "A branch with that name already exists."), true
+	case errors.Is(err, git.ErrBranchName):
+		return 422, h.prob(ctx, 422, "git_branch_invalid", "Use letters, digits, '.', '_', '-', and '/' (no '..', no leading '-' or '/', no trailing '/', '.', or '.lock'), at most 100 characters."), true
 	case errors.Is(err, tenancy.ErrGitPaused):
 		return 409, h.prob(ctx, 409, "git_connection_paused", "The connection is paused. An administrator can resume it."), true
 	}
@@ -93,7 +99,8 @@ func (h *handlers) CreateGitConnection(ctx context.Context, req api.CreateGitCon
 }
 
 func (h *handlers) UpdateGitConnection(ctx context.Context, req api.UpdateGitConnectionRequestObject) (api.UpdateGitConnectionResponseObject, error) {
-	recent := req.Body.Token != nil || req.Body.PrivateKey != nil
+	// Credentials and turning on writes to the host need recent authentication.
+	recent := req.Body.Token != nil || req.Body.PrivateKey != nil || req.Body.BranchCreation != nil && *req.Body.BranchCreation
 	return gitCall(h, ctx, recent, func(p identity.Principal) (api.UpdateGitConnectionResponseObject, error) {
 		c, err := h.tenancy.UpdateGitConnection(ctx, p.UserID, req.Org, req.Connection, tenancyMeta(ctx), *req.Body)
 		return api.UpdateGitConnection200JSONResponse(c), err
@@ -193,6 +200,24 @@ func (h *handlers) DeleteIssueGitLink(ctx context.Context, req api.DeleteIssueGi
 		return api.DeleteIssueGitLink204Response{}, h.tenancy.DeleteIssueGitLink(ctx, p.UserID, req.Org, req.Issue, req.Link, tenancyMeta(ctx))
 	}, func(c int, pb api.Problem) api.DeleteIssueGitLinkResponseObject {
 		return api.DeleteIssueGitLinkdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
+	})
+}
+
+func (h *handlers) SuggestIssueGitBranch(ctx context.Context, req api.SuggestIssueGitBranchRequestObject) (api.SuggestIssueGitBranchResponseObject, error) {
+	return gitCall(h, ctx, false, func(p identity.Principal) (api.SuggestIssueGitBranchResponseObject, error) {
+		out, err := h.tenancy.SuggestIssueGitBranch(ctx, p.UserID, req.Org, req.Issue, req.Params.RepositoryId)
+		return api.SuggestIssueGitBranch200JSONResponse(out), err
+	}, func(c int, pb api.Problem) api.SuggestIssueGitBranchResponseObject {
+		return api.SuggestIssueGitBranchdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
+	})
+}
+
+func (h *handlers) CreateIssueGitBranch(ctx context.Context, req api.CreateIssueGitBranchRequestObject) (api.CreateIssueGitBranchResponseObject, error) {
+	return gitCall(h, ctx, false, func(p identity.Principal) (api.CreateIssueGitBranchResponseObject, error) {
+		l, err := h.tenancy.CreateIssueGitBranch(ctx, p.UserID, req.Org, req.Issue, tenancyMeta(ctx), *req.Body)
+		return api.CreateIssueGitBranch201JSONResponse(l), err
+	}, func(c int, pb api.Problem) api.CreateIssueGitBranchResponseObject {
+		return api.CreateIssueGitBranchdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
 	})
 }
 
