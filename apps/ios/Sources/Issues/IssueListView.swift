@@ -111,7 +111,7 @@ struct IssueListView: View {
 
     private var bulkBar: some View {
         HStack {
-            Text("\(chosen.count) selected").font(.callout)
+            Text("\(chosen.count) selected").font(.callout).accessibilityIdentifier("bulkCount")
             Spacer()
             Menu("Priority") {
                 ForEach(Priority.allCases, id: \.self) { p in

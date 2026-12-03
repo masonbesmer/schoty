@@ -76,11 +76,17 @@ final class V02UITests: XCTestCase {
         let select = app.buttons["selectIssues"]
         XCTAssertTrue(select.waitForExistence(timeout: 10))
         select.tap()
-        for key in keys {
+        for (n, key) in keys.enumerated() {
             let row = app.descendants(matching: .any)["issue-\(key)"]
-            reveal(row, in: app)
-            XCTAssertTrue(row.waitForExistence(timeout: 10), "\(key) not listed")
-            row.tap()
+            let count = app.staticTexts["bulkCount"]
+            // The bulk bar appears after the first selection and can cover the next row.
+            for _ in 0..<3 where !(count.exists && count.label == "\(n + 1) selected") {
+                reveal(row, in: app)
+                XCTAssertTrue(row.waitForExistence(timeout: 10), "\(key) not listed")
+                row.tap()
+                _ = count.waitForExistence(timeout: 2)
+            }
+            XCTAssertEqual(count.label, "\(n + 1) selected")
         }
         XCTAssertFalse(app.navigationBars[keys[0]].exists, "select mode opened an issue")
         app.buttons["bulkPriority"].tap()
