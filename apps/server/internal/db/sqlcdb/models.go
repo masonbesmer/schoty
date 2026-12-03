@@ -146,6 +146,16 @@ type FieldBinding struct {
 	DefaultValue []byte
 }
 
+type GitCheck struct {
+	OrgID        uuid.UUID
+	RepositoryID uuid.UUID
+	HeadSha      string
+	Name         string
+	Status       string
+	Url          *string
+	UpdatedAt    time.Time
+}
+
 type GitConnection struct {
 	OrgID               uuid.UUID
 	ID                  uuid.UUID

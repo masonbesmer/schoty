@@ -129,6 +129,27 @@ func (e FieldKind) Valid() bool {
 	}
 }
 
+// Defines values for GitCheckStatus.
+const (
+	GitCheckStatusFailure GitCheckStatus = "failure"
+	GitCheckStatusPending GitCheckStatus = "pending"
+	GitCheckStatusSuccess GitCheckStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the GitCheckStatus enum.
+func (e GitCheckStatus) Valid() bool {
+	switch e {
+	case GitCheckStatusFailure:
+		return true
+	case GitCheckStatusPending:
+		return true
+	case GitCheckStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GitConnectionKind.
 const (
 	GitConnectionKindApp GitConnectionKind = "app"
@@ -1543,6 +1564,19 @@ type FieldValue struct {
 	Text     *string             `json:"text,omitempty"`
 }
 
+// GitCheck defines model for GitCheck.
+type GitCheck struct {
+	Name      string         `json:"name"`
+	Status    GitCheckStatus `json:"status"`
+	UpdatedAt time.Time      `json:"updatedAt"`
+
+	// Url https link to the CI job
+	Url *string `json:"url,omitempty"`
+}
+
+// GitCheckStatus defines model for GitCheck.Status.
+type GitCheckStatus string
+
 // GitConnection defines model for GitConnection.
 type GitConnection struct {
 	AppId *int64 `json:"appId,omitempty"`
@@ -1610,11 +1644,19 @@ type GitConnectionUpdate struct {
 
 // GitLink defines model for GitLink.
 type GitLink struct {
-	CiStatus *GitLinkCiStatus   `json:"ciStatus,omitempty"`
-	HeadSha  *string            `json:"headSha,omitempty"`
-	Id       openapi_types.UUID `json:"id"`
-	IssueId  openapi_types.UUID `json:"issueId"`
-	Kind     GitLinkKind        `json:"kind"`
+	// Checks Individual checks at headSha; ciStatus combines them.
+	Checks []GitCheck `json:"checks"`
+
+	// CiStale An open pull request whose CI was not refreshed for two poll intervals.
+	CiStale  bool             `json:"ciStale"`
+	CiStatus *GitLinkCiStatus `json:"ciStatus,omitempty"`
+
+	// CiUpdatedAt When CI for headSha was last read or received.
+	CiUpdatedAt *time.Time         `json:"ciUpdatedAt,omitempty"`
+	HeadSha     *string            `json:"headSha,omitempty"`
+	Id          openapi_types.UUID `json:"id"`
+	IssueId     openapi_types.UUID `json:"issueId"`
+	Kind        GitLinkKind        `json:"kind"`
 
 	// RefreshedAt When Schoty last read this from the Git host.
 	RefreshedAt time.Time `json:"refreshedAt"`

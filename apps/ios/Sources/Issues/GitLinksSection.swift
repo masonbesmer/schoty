@@ -12,7 +12,7 @@ extension IssueAPI {
         }
     }
 
-    /// Re-reads the links from GitHub now. Paused or rate-limited connections return cached values.
+    /// Re-reads the links from the Git host now. Paused or rate-limited connections return cached values.
     func refreshGitLinks(_ issue: String) async throws -> [GitLink] {
         switch try await session.run({ try await $0.refreshIssueGitLinks(path: .init(org: org, issue: issue)) }) {
         case .ok(let r): return try r.body.json.items
@@ -43,14 +43,14 @@ struct GitLinksSection: View {
         Section {
             if links.isEmpty {
                 Text(hasRepositories ? "Mention \(issue.key) in a pull request or commit to link it here."
-                                     : "No GitHub repository is linked to this project.")
+                                     : "No Git repository is linked to this project.")
                     .foregroundStyle(.secondary)
             }
             ForEach(links) { link in row(link) }
             if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).accessibilityIdentifier("gitError") }
         } header: {
             HStack {
-                Text("GitHub")
+                Text("Git")
                 Spacer()
                 if !links.isEmpty {
                     Button(refreshing ? "Refreshing…" : "Refresh") { refresh() }
@@ -61,12 +61,12 @@ struct GitLinksSection: View {
         .task(id: store.revision) { await load() }
     }
 
-    private func row(_ link: GitLink) -> some View {
+    @ViewBuilder private func row(_ link: GitLink) -> some View {
         let number = link.kind == .pullRequest ? "#\(link.remoteId)" : String(link.remoteId.prefix(7))
         // The server only stores https links on the connection's GitHub host; check again
         // so nothing else (tel:, other apps' schemes) can be opened from here.
         let safe = URL(string: link.url).flatMap { $0.scheme == "https" && $0.host != nil ? $0 : nil }
-        return Link(destination: safe ?? URL(string: "https://github.com")!) {
+        Link(destination: safe ?? URL(string: "https://github.com")!) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("\(number) \(link.title)").foregroundStyle(.primary)
                 HStack(spacing: 6) {
@@ -77,10 +77,35 @@ struct GitLinksSection: View {
                 .font(.caption).foregroundStyle(.secondary)
                 Text("Checked \(link.refreshedAt, format: .relative(presentation: .named))")
                     .font(.caption2).foregroundStyle(.secondary)
+                if link.ciStale {
+                    Label("CI may be out of date", systemImage: "exclamationmark.triangle").font(.caption2).foregroundStyle(.orange)
+                }
             }
         }
         .disabled(safe == nil)
         .accessibilityIdentifier("gitLink-\(number)")
+        if !link.checks.isEmpty {
+            DisclosureGroup(link.checks.count == 1 ? "1 check" : "\(link.checks.count) checks") {
+                ForEach(link.checks, id: \.name) { check in
+                    HStack {
+                        checkIcon(check.status)
+                        Text(check.name).font(.caption)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("gitCheck-\(check.name)")
+                }
+            }
+            .font(.caption)
+            .accessibilityIdentifier("gitChecks-\(number)")
+        }
+    }
+
+    @ViewBuilder private func checkIcon(_ status: Components.Schemas.GitCheck.StatusPayload) -> some View {
+        switch status {
+        case .success: Label("Passed", systemImage: "checkmark.circle.fill").labelStyle(.iconOnly).foregroundStyle(.green)
+        case .failure: Label("Failed", systemImage: "xmark.circle.fill").labelStyle(.iconOnly).foregroundStyle(.red)
+        case .pending: Label("Running", systemImage: "clock").labelStyle(.iconOnly)
+        }
     }
 
     @ViewBuilder private func ciLabel(_ ci: GitLink.CiStatusPayload) -> some View {

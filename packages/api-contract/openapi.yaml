@@ -3489,7 +3489,7 @@ components:
         items: { type: array, items: { $ref: "#/components/schemas/ProjectRepository" } }
     GitLink:
       type: object
-      required: [id, issueId, repositoryId, repositoryName, kind, remoteId, url, title, source, refreshedAt]
+      required: [id, issueId, repositoryId, repositoryName, kind, remoteId, url, title, source, refreshedAt, ciStale, checks]
       properties:
         id: { type: string, format: uuid }
         issueId: { type: string, format: uuid }
@@ -3505,6 +3505,17 @@ components:
         source: { type: string, enum: [explicit, key] }
         remoteUpdatedAt: { type: string, format: date-time }
         refreshedAt: { type: string, format: date-time, description: When Schoty last read this from the Git host. }
+        ciUpdatedAt: { type: string, format: date-time, description: When CI for headSha was last read or received. }
+        ciStale: { type: boolean, description: "An open pull request whose CI was not refreshed for two poll intervals." }
+        checks: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/GitCheck" }, description: Individual checks at headSha; ciStatus combines them. }
+    GitCheck:
+      type: object
+      required: [name, status, updatedAt]
+      properties:
+        name: { type: string }
+        status: { type: string, enum: [success, failure, pending] }
+        url: { type: string, description: https link to the CI job, when the host reported one. }
+        updatedAt: { type: string, format: date-time }
     GitLinkList:
       type: object
       required: [items]

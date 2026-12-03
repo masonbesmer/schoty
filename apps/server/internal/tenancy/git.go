@@ -584,14 +584,15 @@ func linksChanged(ctx context.Context, q *tenantTx, org uuid.UUID, issues ...uui
 }
 
 const linkColumns = `l.id, l.issue_id, l.repository_id, r.full_name, l.kind, l.remote_id, l.url, l.title, l.state, l.head_sha, l.ci_status,
-	l.source, l.remote_updated_at, l.refreshed_at`
+	l.source, l.remote_updated_at, l.refreshed_at, l.ci_updated_at,
+	(l.state IN ('open', 'draft') AND l.ci_updated_at < now() - make_interval(secs => 2 * c.poll_interval_seconds)) IS TRUE`
 
 func scanLinks(rows pgx.Rows) ([]api.GitLink, error) {
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (api.GitLink, error) {
 		var l api.GitLink
 		var state, ci *string
 		err := r.Scan(&l.Id, &l.IssueId, &l.RepositoryId, &l.RepositoryName, &l.Kind, &l.RemoteId, &l.Url, &l.Title, &state, &l.HeadSha, &ci,
-			&l.Source, &l.RemoteUpdatedAt, &l.RefreshedAt)
+			&l.Source, &l.RemoteUpdatedAt, &l.RefreshedAt, &l.CiUpdatedAt, &l.CiStale)
 		if state != nil {
 			v := api.GitLinkState(*state)
 			l.State = &v
@@ -606,15 +607,19 @@ func scanLinks(rows pgx.Rows) ([]api.GitLink, error) {
 
 func issueLinks(ctx context.Context, q *tenantTx, org, issue uuid.UUID) ([]api.GitLink, error) {
 	rows, err := q.tx.Query(ctx, `SELECT `+linkColumns+` FROM git_links l JOIN git_repositories r ON (r.org_id, r.id) = (l.org_id, l.repository_id)
+		JOIN git_connections c ON (c.org_id, c.id) = (r.org_id, r.connection_id)
 		WHERE l.org_id = $1 AND l.issue_id = $2 ORDER BY l.kind DESC, l.created_at`, org, issue)
 	if err != nil {
 		return nil, err
 	}
 	links, err := scanLinks(rows)
+	if err != nil {
+		return nil, err
+	}
 	if links == nil {
 		links = []api.GitLink{}
 	}
-	return links, err
+	return links, linkChecks(ctx, q, org, links)
 }
 
 // ListIssueGitLinks returns links of a readable issue.
@@ -698,6 +703,9 @@ func (s *Service) CreateIssueGitLink(ctx context.Context, actor, org, issue uuid
 		}
 		id, err := upsertLink(ctx, m.q, org, issue, in.RepositoryId, remote, "explicit", &actor)
 		if err != nil {
+			return err
+		}
+		if _, err := storeChecks(ctx, m.q, org, in.RepositoryId, remote.HeadSHA, remote.Checks, true); err != nil {
 			return err
 		}
 		if err := linksChanged(ctx, m.q, org, issue); err != nil {
