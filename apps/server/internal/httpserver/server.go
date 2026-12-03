@@ -82,6 +82,7 @@ func New(d Deps) http.Handler {
 	if d.Git != nil {
 		service.EnableGit(*d.Git)
 	}
+	service.SetBaseURL(d.Sec.BaseURL)
 	events, err := realtime.NewHandler(realtime.Handler{Log: d.Log, Hub: d.Hub, Delivery: outbox.NewDelivery(d.Pool), Tenancy: service,
 		Identity: d.Identity, Origin: d.Sec.origin(), Principal: principalFrom, Heartbeat: d.EventHeartbeat})
 	if err != nil {

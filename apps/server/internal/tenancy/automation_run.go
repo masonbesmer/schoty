@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -356,6 +357,9 @@ func (s *Service) ExecuteAutomationRun(ctx context.Context, org, runID uuid.UUID
 	meta := AuditMeta{RequestID: "automation-" + runID.String()}
 	for range automation.MaxNodes + 2 {
 		next, err := s.automationStep(ctx, org, runID, l.rule, l.project, l.owner, l.def, l.issue, meta)
+		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
+			err = errOwnerLost{} // the owner is no longer an active member of the organization
+		}
 		var lost errOwnerLost
 		switch {
 		case errors.As(err, &lost):
@@ -640,12 +644,18 @@ func webhookBody(org, rule, run, project uuid.UUID, snap *issueSnapshot) []byte 
 	return raw
 }
 
-// Signature is "sha256=" + hex(HMAC-SHA256(secret, body)), used both ways.
-func Signature(secret, body []byte) string {
+// Signature is "sha256=" + hex(HMAC-SHA256(secret, direction "." timestamp "." delivery "." body)).
+// direction is "inbound" or "outbound", so an outbound delivery can never be replayed as
+// an inbound trigger; the timestamp bounds replays of inbound deliveries.
+func Signature(secret []byte, direction, timestamp, delivery string, body []byte) string {
 	mac := hmac.New(sha256.New, secret)
+	mac.Write([]byte(direction + "." + timestamp + "." + delivery + "."))
 	mac.Write(body)
 	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
 }
+
+// webhookSkew is how far an inbound delivery's timestamp may be from now.
+const webhookSkew = 5 * time.Minute
 
 func (s *Service) sendWebhook(ctx context.Context, w pendingWebhook) error {
 	if s.git == nil {
@@ -660,9 +670,16 @@ func (s *Service) sendWebhook(ctx context.Context, w pendingWebhook) error {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "schoty-automation")
 	req.Header.Set("X-Schoty-Event", "automation.webhook")
-	req.Header.Set("X-Schoty-Delivery", w.node+":"+uuid.NewSHA1(uuid.NameSpaceOID, w.body).String())
-	req.Header.Set("X-Schoty-Signature", Signature(w.secret, w.body))
-	res, err := s.git.HTTP.Do(req)
+	delivery := w.node + ":" + uuid.NewSHA1(uuid.NameSpaceOID, w.body).String()
+	ts := strconv.FormatInt(time.Now().Unix(), 10)
+	req.Header.Set("X-Schoty-Delivery", delivery)
+	req.Header.Set("X-Schoty-Timestamp", ts)
+	req.Header.Set("X-Schoty-Signature", Signature(w.secret, "outbound", ts, delivery, w.body))
+	// Not the instance itself: a rule must not trigger its own inbound webhook.
+	if s.baseURL != nil && strings.EqualFold(req.URL.Hostname(), s.baseURL.Hostname()) {
+		return fmt.Errorf("%w: a rule cannot send webhooks to this server", errWebhookFailed)
+	}
+	res, err := s.git.webhookClient().Do(req)
 	if err != nil {
 		return fmt.Errorf("%w: the destination could not be reached or is not allowed", errWebhookFailed)
 	}
@@ -701,7 +718,10 @@ type AutomationRunRow struct {
 const runColumns = `r.id, r.rule_id, r.rule_version, r.trigger_type, r.issue_id, p.key || '-' || i.number, r.status, r.depth, r.causation_run,
 	r.error, r.created_at, r.finished_at`
 
-const runFrom = ` FROM automation_runs r LEFT JOIN issues i ON (i.org_id, i.id) = (r.org_id, r.issue_id)
+// The issue key is shown only while the issue is still in the rule's project, whose
+// administrators are the only readers of runs.
+const runFrom = ` FROM automation_runs r JOIN automation_rules a ON (a.org_id, a.id) = (r.org_id, r.rule_id)
+	LEFT JOIN issues i ON (i.org_id, i.id) = (r.org_id, r.issue_id) AND i.project_id = a.project_id
 	LEFT JOIN projects p ON (p.org_id, p.id) = (i.org_id, i.project_id)`
 
 func scanRun(row pgx.Row) (AutomationRunRow, error) {
@@ -921,10 +941,14 @@ func (s *Service) HandleAutomationWebhook(ctx context.Context, org, rule uuid.UU
 		if err != nil {
 			return ErrAutomationWebhookSignature
 		}
-		if !hmac.Equal([]byte(Signature(secret, body)), []byte(h.Get("X-Schoty-Signature"))) {
+		delivery, ts := h.Get("X-Schoty-Delivery"), h.Get("X-Schoty-Timestamp")
+		if !hmac.Equal([]byte(Signature(secret, "inbound", ts, delivery, body)), []byte(h.Get("X-Schoty-Signature"))) {
 			return ErrAutomationWebhookSignature
 		}
-		delivery := h.Get("X-Schoty-Delivery")
+		sent, err := strconv.ParseInt(ts, 10, 64)
+		if err != nil || time.Since(time.Unix(sent, 0)).Abs() > webhookSkew {
+			return ErrAutomationWebhookSignature
+		}
 		if len(delivery) < 8 || len(delivery) > 100 {
 			return ErrAutomationWebhookMalformed
 		}

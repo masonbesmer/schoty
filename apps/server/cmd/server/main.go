@@ -156,7 +156,8 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	}
 	var gitConfig *tenancy.GitConfig
 	if len(cfg.MasterKey) == 32 {
-		gitConfig = &tenancy.GitConfig{MasterKey: cfg.MasterKey, HTTP: git.HTTPClient(cfg.GitPrivateHosts, cfg.GitRoots)}
+		gitConfig = &tenancy.GitConfig{MasterKey: cfg.MasterKey, HTTP: git.HTTPClient(cfg.GitPrivateHosts, cfg.GitRoots),
+			WebhookHTTP: git.HTTPClient(nil, cfg.GitRoots)}
 	}
 	var mailer tenancy.Mailer
 	if cfg.SMTP.Enabled() {
@@ -181,6 +182,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		if gitConfig != nil {
 			auto.EnableGit(*gitConfig)
 		}
+		auto.SetBaseURL(cfg.BaseURL)
 		auto.RegisterAutomation(rc)
 		if gitConfig != nil {
 			poller := tenancy.NewWithAttachments(pool, storage)

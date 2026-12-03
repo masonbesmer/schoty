@@ -55,6 +55,10 @@ func (e GitRateLimited) Error() string {
 type GitConfig struct {
 	MasterKey []byte
 	HTTP      *http.Client
+	// WebhookHTTP sends automation webhooks. It must not use the Git private-host
+	// allowlist, which only organization admins can direct requests to; nil means a
+	// client that refuses every non-public address.
+	WebhookHTTP *http.Client
 }
 
 type gitState struct {
@@ -66,6 +70,13 @@ type gitState struct {
 // EnableGit turns on the Git integration.
 func (s *Service) EnableGit(c GitConfig) {
 	s.git = &gitState{GitConfig: c, refresh: ratelimit.New(10, time.Minute)}
+}
+
+func (g *gitState) webhookClient() *http.Client {
+	if g.WebhookHTTP != nil {
+		return g.WebhookHTTP
+	}
+	return git.HTTPClient(nil)
 }
 
 func (g *gitState) seal(plain []byte, aad string) ([]byte, error) {

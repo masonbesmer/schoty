@@ -66,6 +66,9 @@ type Service struct {
 	baseURL     *url.URL
 }
 
+// SetBaseURL records the instance's public URL (links, and refusing self-webhooks).
+func (s *Service) SetBaseURL(u *url.URL) { s.baseURL = u }
+
 func New(pool *pgxpool.Pool) *Service {
 	return NewWithAttachments(pool, nil)
 }

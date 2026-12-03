@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"schoty/internal/db/dbtest"
-	"schoty/internal/git"
 	"schoty/internal/httpserver"
 	"schoty/internal/tenancy"
 
@@ -102,7 +101,7 @@ func TestAutomation(t *testing.T) {
 		w.WriteHeader(204)
 	}))
 	defer receiver.Close()
-	cfg := &tenancy.GitConfig{MasterKey: make([]byte, 32), HTTP: receiver.Client()}
+	cfg := &tenancy.GitConfig{MasterKey: make([]byte, 32), HTTP: receiver.Client(), WebhookHTTP: receiver.Client()}
 	d, owner, org, orgB, _ := bootServer(t, httpserver.Deps{Git: cfg})
 	svc := tenancy.New(d.App)
 	svc.EnableGit(*cfg)
@@ -267,11 +266,17 @@ func TestAutomation(t *testing.T) {
 	path := hookRule["webhookPath"].(string)
 	secretOut, _ := issueRequest(t, manager, 200, "POST", hookPath+"/webhook-secret", nil, "", "")
 	secret := secretOut["secret"].(string)
-	deliver := func(body, delivery, key string) int {
+	sign := func(key, direction, ts, delivery string, body []byte) string {
 		mac := hmac.New(sha256.New, []byte(key))
-		mac.Write([]byte(body))
+		mac.Write([]byte(direction + "." + ts + "." + delivery + "."))
+		mac.Write(body)
+		return "sha256=" + hex.EncodeToString(mac.Sum(nil))
+	}
+	deliverAt := func(body, delivery, key string, at time.Time) int {
+		ts := fmt.Sprint(at.Unix())
 		req, _ := http.NewRequest("POST", owner.srv.URL+path, strings.NewReader(body))
-		req.Header.Set("X-Schoty-Signature", "sha256="+hex.EncodeToString(mac.Sum(nil)))
+		req.Header.Set("X-Schoty-Timestamp", ts)
+		req.Header.Set("X-Schoty-Signature", sign(key, "inbound", ts, delivery, []byte(body)))
 		req.Header.Set("X-Schoty-Delivery", delivery)
 		res, err := owner.srv.Client().Do(req)
 		if err != nil {
@@ -280,9 +285,13 @@ func TestAutomation(t *testing.T) {
 		res.Body.Close()
 		return res.StatusCode
 	}
+	deliver := func(body, delivery, key string) int { return deliverAt(body, delivery, key, time.Now()) }
 	body := `{"issueKey":"` + urgent["key"].(string) + `"}`
 	if code := deliver(body, "delivery-0001", "wrong"); code != 401 {
 		t.Fatalf("bad signature: %d", code)
+	}
+	if code := deliverAt(body, "delivery-0000", secret, time.Now().Add(-10*time.Minute)); code != 401 {
+		t.Fatalf("stale timestamp: %d", code)
 	}
 	if code := deliver(body, "delivery-0001", secret); code != 202 {
 		t.Fatalf("delivery: %d", code)
@@ -297,10 +306,17 @@ func TestAutomation(t *testing.T) {
 		strings.Contains(string(hookBodies[0]), "Outage") {
 		t.Fatalf("outbound webhook: %d %s", len(hooks), hookBodies)
 	}
-	mac := hmac.New(sha256.New, []byte(secret))
-	mac.Write(hookBodies[0])
-	if hooks[0].Header.Get("X-Schoty-Signature") != "sha256="+hex.EncodeToString(mac.Sum(nil)) {
+	h0 := hooks[0].Header
+	if h0.Get("X-Schoty-Signature") != sign(secret, "outbound", h0.Get("X-Schoty-Timestamp"), h0.Get("X-Schoty-Delivery"), hookBodies[0]) {
 		t.Fatal("outbound signature does not verify")
+	}
+	// An outbound delivery replayed to the inbound endpoint does not verify.
+	replay, _ := http.NewRequest("POST", owner.srv.URL+path, strings.NewReader(string(hookBodies[0])))
+	for _, k := range []string{"X-Schoty-Signature", "X-Schoty-Timestamp", "X-Schoty-Delivery"} {
+		replay.Header.Set(k, h0.Get(k))
+	}
+	if res, err := owner.srv.Client().Do(replay); err != nil || res.StatusCode != 401 {
+		t.Fatalf("outbound delivery accepted inbound: %v %v", res, err)
 	}
 	hookMu.Unlock()
 	if n := count(t, d, `SELECT count(*) FROM issue_comments WHERE issue_id = $1`, urgent["id"]); n != 2 {
@@ -321,7 +337,8 @@ func TestAutomation(t *testing.T) {
 
 	// Outbound webhooks to private addresses are refused by the SSRF policy.
 	guarded := tenancy.New(d.App)
-	guarded.EnableGit(tenancy.GitConfig{MasterKey: make([]byte, 32), HTTP: git.HTTPClient(nil)})
+	// Git connections may allow the receiver's private host; automation webhooks still may not.
+	guarded.EnableGit(tenancy.GitConfig{MasterKey: make([]byte, 32), HTTP: receiver.Client()})
 	deliver(body, "delivery-0003", secret)
 	var run uuid.UUID
 	if err := d.Owner.QueryRow(t.Context(), `SELECT id FROM automation_runs WHERE rule_id = $1 AND status = 'queued'`, hook["id"]).Scan(&run); err != nil {
@@ -339,13 +356,7 @@ func TestAutomation(t *testing.T) {
 
 	// The owner losing project administration disables the rule.
 	issueRequest(t, member, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": "Before revoke", "priority": "urgent"}, "", "r1")
-	grants, _ := issueRequest(t, owner, 200, "GET", eng+"/grants", nil, "", "")
-	for _, g := range grants["items"].([]any) {
-		if g := g.(map[string]any); g["userId"] == managerID {
-			project, _ := issueRequest(t, owner, 200, "GET", eng, nil, "", "")
-			issueRequest(t, owner, 204, "DELETE", eng+"/grants/"+g["id"].(string), nil, fmt.Sprintf(`"%v"`, project["version"]), "")
-		}
-	}
+	orgRequest(t, owner, 204, "DELETE", org+"/members/"+managerID, nil, orgPrecondition(orgVersion(t, owner, org)))
 	drain(t, d, svc)
 	disabled, _ := issueRequest(t, owner, 200, "GET", escPath, nil, "", "")
 	if disabled["enabled"] != false || disabled["disabledReason"] != "owner_lost_access" {

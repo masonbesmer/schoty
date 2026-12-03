@@ -327,7 +327,7 @@ function TriggerForm({ trigger, onChange, onSecret }: { trigger: Trigger; onChan
       <label className="field"><span>At</span><input type="time" value={schedule.time} onChange={(e) => { onChange({ ...trigger, schedule: { ...schedule, time: e.target.value } }); }} /></label>
       <label className="field"><span>Time zone</span><input value={schedule.timeZone} onChange={(e) => { onChange({ ...trigger, schedule: { ...schedule, timeZone: e.target.value } }); }} /></label>
     </>}
-    {trigger.type === "webhook" && <p className="muted">POST JSON (optionally {"{\"issueKey\": \"ENG-1\"}"}) signed with <code>X-Schoty-Signature: sha256=…</code> and a unique <code>X-Schoty-Delivery</code>.
+    {trigger.type === "webhook" && <p className="muted">POST JSON (optionally {"{\"issueKey\": \"ENG-1\"}"}) with a unique <code>X-Schoty-Delivery</code>, <code>X-Schoty-Timestamp</code> (Unix seconds), and <code>X-Schoty-Signature: sha256=</code>HMAC-SHA256 of <code>inbound.&lt;timestamp&gt;.&lt;delivery&gt;.&lt;body&gt;</code> with the rule's secret.
       {onSecret && <button className="quiet" onClick={onSecret}>New secret</button>}</p>}
   </fieldset>;
 }
