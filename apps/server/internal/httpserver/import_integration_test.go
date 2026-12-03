@@ -98,6 +98,10 @@ func TestOrganizationArchiveRoundTrip(t *testing.T) {
 	publishWorkflow(t, owner, flow, `"1"`, "initial", nil)
 	bindWorkflow(t, owner, project, flow, 1)
 
+	// A milestone (V3-4) with the issue in it.
+	ms, _ := issueRequest(t, owner, 201, "POST", project+"/milestones", fieldObject{"name": "1.0"}, "", "")
+	current, _ := issueRequest(t, owner, 200, "GET", f.issuePath, nil, "", "")
+	issueRequest(t, owner, 200, "PATCH", f.issuePath, fieldObject{"milestoneId": fieldObject{"value": ms["id"]}}, `"`+jsonNumber(current["version"])+`"`, "")
 	code, archive := rawRequest(t, owner, "GET", a+"/export?format=archive", "", nil)
 	if code != 200 {
 		t.Fatalf("archive export: %d %s", code, archive)
@@ -129,7 +133,7 @@ func TestOrganizationArchiveRoundTrip(t *testing.T) {
 	}
 	// Same data, new identities; the member keeps access, the source is untouched.
 	copied, _ := issueRequest(t, member, 200, "GET", b+"/issues/by-key/OPS-1", nil, "", "")
-	if copied["title"] != "Restorable" || copied["id"] == issue["id"] {
+	if copied["title"] != "Restorable" || copied["id"] == issue["id"] || copied["milestoneId"] == nil || copied["milestoneId"] == ms["id"] || result.Rows["milestones"] != 1 {
 		t.Fatalf("copied issue: %v", copied)
 	}
 	comments, _ := issueRequest(t, member, 200, "GET", b+"/issues/"+copied["id"].(string)+"/comments", nil, "", "")

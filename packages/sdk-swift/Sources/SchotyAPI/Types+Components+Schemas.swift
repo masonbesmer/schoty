@@ -3573,6 +3573,7 @@ extension Components {
                 case priority = "priority"
                 case assignee = "assignee"
                 case label = "label"
+                case milestone = "milestone"
                 case startDate = "start-date"
                 case dueDate = "due-date"
                 case customField = "custom-field"
@@ -5123,6 +5124,8 @@ extension Components {
         public typealias IssueType = Swift.String
         /// - Remark: Generated from `#/components/schemas/Issue`.
         public struct Issue: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Issue/milestoneId`.
+            public var milestoneId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/Issue/parentId`.
             public var parentId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/Issue/customFields`.
@@ -5166,6 +5169,7 @@ extension Components {
             /// Creates a new `Issue`.
             ///
             /// - Parameters:
+            ///   - milestoneId:
             ///   - parentId:
             ///   - customFields:
             ///   - id:
@@ -5186,6 +5190,7 @@ extension Components {
             ///   - assigneeIds:
             ///   - labelIds:
             public init(
+                milestoneId: Swift.String? = nil,
                 parentId: Swift.String? = nil,
                 customFields: Components.Schemas.IssueFieldValues? = nil,
                 id: Swift.String,
@@ -5206,6 +5211,7 @@ extension Components {
                 assigneeIds: Components.Schemas.IssueReferenceIDs,
                 labelIds: Components.Schemas.IssueReferenceIDs
             ) {
+                self.milestoneId = milestoneId
                 self.parentId = parentId
                 self.customFields = customFields
                 self.id = id
@@ -5227,6 +5233,7 @@ extension Components {
                 self.labelIds = labelIds
             }
             public enum CodingKeys: String, CodingKey {
+                case milestoneId
                 case parentId
                 case customFields
                 case id
@@ -5254,6 +5261,10 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/schemas/IssueCreate`.
         public struct IssueCreate: Codable, Hashable, Sendable {
+            /// An open milestone of the project.
+            ///
+            /// - Remark: Generated from `#/components/schemas/IssueCreate/milestoneId`.
+            public var milestoneId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/IssueCreate/parentId`.
             public var parentId: Swift.String?
             /// Start from this project template. Values sent in the request replace the template's values. A title is required unless the template has one.
@@ -5283,6 +5294,7 @@ extension Components {
             /// Creates a new `IssueCreate`.
             ///
             /// - Parameters:
+            ///   - milestoneId: An open milestone of the project.
             ///   - parentId:
             ///   - templateId: Start from this project template. Values sent in the request replace the template's values. A title is required unless the template has one.
             ///   - customFields:
@@ -5296,6 +5308,7 @@ extension Components {
             ///   - assigneeIds:
             ///   - labelIds:
             public init(
+                milestoneId: Swift.String? = nil,
                 parentId: Swift.String? = nil,
                 templateId: Swift.String? = nil,
                 customFields: Components.Schemas.IssueFieldValues? = nil,
@@ -5309,6 +5322,7 @@ extension Components {
                 assigneeIds: Components.Schemas.IssueReferenceIDs? = nil,
                 labelIds: Components.Schemas.IssueReferenceIDs? = nil
             ) {
+                self.milestoneId = milestoneId
                 self.parentId = parentId
                 self.templateId = templateId
                 self.customFields = customFields
@@ -5323,6 +5337,7 @@ extension Components {
                 self.labelIds = labelIds
             }
             public enum CodingKeys: String, CodingKey {
+                case milestoneId
                 case parentId
                 case templateId
                 case customFields
@@ -5453,6 +5468,234 @@ extension Components {
                 case customFields
                 case startOffsetDays
                 case dueOffsetDays
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/Milestone`.
+        public struct Milestone: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Milestone/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Milestone/projectId`.
+            public var projectId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Milestone/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Milestone/description`.
+            public var description: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Milestone/startDate`.
+            public var startDate: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/Milestone/targetDate`.
+            public var targetDate: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/Milestone/state`.
+            public var state: Components.Schemas.MilestoneState
+            /// - Remark: Generated from `#/components/schemas/Milestone/releasedAt`.
+            public var releasedAt: Foundation.Date?
+            /// - Remark: Generated from `#/components/schemas/Milestone/releaseName`.
+            public var releaseName: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/Milestone/progress`.
+            public var progress: Components.Schemas.MilestoneProgress
+            /// - Remark: Generated from `#/components/schemas/Milestone/createdAt`.
+            public var createdAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/Milestone/updatedAt`.
+            public var updatedAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/Milestone/version`.
+            public var version: Swift.Int64
+            /// Creates a new `Milestone`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - projectId:
+            ///   - name:
+            ///   - description:
+            ///   - startDate:
+            ///   - targetDate:
+            ///   - state:
+            ///   - releasedAt:
+            ///   - releaseName:
+            ///   - progress:
+            ///   - createdAt:
+            ///   - updatedAt:
+            ///   - version:
+            public init(
+                id: Swift.String,
+                projectId: Swift.String,
+                name: Swift.String,
+                description: Swift.String,
+                startDate: Swift.String? = nil,
+                targetDate: Swift.String? = nil,
+                state: Components.Schemas.MilestoneState,
+                releasedAt: Foundation.Date? = nil,
+                releaseName: Swift.String? = nil,
+                progress: Components.Schemas.MilestoneProgress,
+                createdAt: Foundation.Date,
+                updatedAt: Foundation.Date,
+                version: Swift.Int64
+            ) {
+                self.id = id
+                self.projectId = projectId
+                self.name = name
+                self.description = description
+                self.startDate = startDate
+                self.targetDate = targetDate
+                self.state = state
+                self.releasedAt = releasedAt
+                self.releaseName = releaseName
+                self.progress = progress
+                self.createdAt = createdAt
+                self.updatedAt = updatedAt
+                self.version = version
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case projectId
+                case name
+                case description
+                case startDate
+                case targetDate
+                case state
+                case releasedAt
+                case releaseName
+                case progress
+                case createdAt
+                case updatedAt
+                case version
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/MilestoneState`.
+        @frozen public enum MilestoneState: String, Codable, Hashable, Sendable, CaseIterable {
+            case open = "open"
+            case closed = "closed"
+        }
+        /// Issues in the milestone that are not in the trash; done and canceled by their workflow status category.
+        ///
+        /// - Remark: Generated from `#/components/schemas/MilestoneProgress`.
+        public struct MilestoneProgress: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/MilestoneProgress/total`.
+            public var total: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/MilestoneProgress/done`.
+            public var done: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/MilestoneProgress/canceled`.
+            public var canceled: Swift.Int64
+            /// Creates a new `MilestoneProgress`.
+            ///
+            /// - Parameters:
+            ///   - total:
+            ///   - done:
+            ///   - canceled:
+            public init(
+                total: Swift.Int64,
+                done: Swift.Int64,
+                canceled: Swift.Int64
+            ) {
+                self.total = total
+                self.done = done
+                self.canceled = canceled
+            }
+            public enum CodingKeys: String, CodingKey {
+                case total
+                case done
+                case canceled
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/MilestoneList`.
+        public struct MilestoneList: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/MilestoneList/items`.
+            public var items: [Components.Schemas.Milestone]
+            /// Creates a new `MilestoneList`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            public init(items: [Components.Schemas.Milestone]) {
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/MilestoneInput`.
+        public struct MilestoneInput: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/MilestoneInput/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/MilestoneInput/description`.
+            public var description: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/MilestoneInput/startDate`.
+            public var startDate: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/MilestoneInput/targetDate`.
+            public var targetDate: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/MilestoneInput/state`.
+            public var state: Components.Schemas.MilestoneState?
+            /// Creates a new `MilestoneInput`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - description:
+            ///   - startDate:
+            ///   - targetDate:
+            ///   - state:
+            public init(
+                name: Swift.String,
+                description: Swift.String? = nil,
+                startDate: Swift.String? = nil,
+                targetDate: Swift.String? = nil,
+                state: Components.Schemas.MilestoneState? = nil
+            ) {
+                self.name = name
+                self.description = description
+                self.startDate = startDate
+                self.targetDate = targetDate
+                self.state = state
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case description
+                case startDate
+                case targetDate
+                case state
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/MilestoneRelease`.
+        public struct MilestoneRelease: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/MilestoneRelease/releaseName`.
+            public var releaseName: Swift.String?
+            /// Creates a new `MilestoneRelease`.
+            ///
+            /// - Parameters:
+            ///   - releaseName:
+            public init(releaseName: Swift.String? = nil) {
+                self.releaseName = releaseName
+            }
+            public enum CodingKeys: String, CodingKey {
+                case releaseName
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ReleaseNotes`.
+        public struct ReleaseNotes: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ReleaseNotes/markdown`.
+            public var markdown: Swift.String
+            /// Creates a new `ReleaseNotes`.
+            ///
+            /// - Parameters:
+            ///   - markdown:
+            public init(markdown: Swift.String) {
+                self.markdown = markdown
+            }
+            public enum CodingKeys: String, CodingKey {
+                case markdown
+            }
+        }
+        /// A present wrapper sets the milestone (of the issue's project). Omit value or set it to null to clear it.
+        ///
+        /// - Remark: Generated from `#/components/schemas/NullableMilestoneUpdate`.
+        public struct NullableMilestoneUpdate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/NullableMilestoneUpdate/value`.
+            public var value: Swift.String?
+            /// Creates a new `NullableMilestoneUpdate`.
+            ///
+            /// - Parameters:
+            ///   - value:
+            public init(value: Swift.String? = nil) {
+                self.value = value
+            }
+            public enum CodingKeys: String, CodingKey {
+                case value
             }
         }
         /// - Remark: Generated from `#/components/schemas/IssueTemplate`.
@@ -5968,6 +6211,8 @@ extension Components {
             public var startDate: Components.Schemas.NullableDateUpdate?
             /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/dueDate`.
             public var dueDate: Components.Schemas.NullableDateUpdate?
+            /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/milestoneId`.
+            public var milestoneId: Components.Schemas.NullableMilestoneUpdate?
             /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/status`.
             public var status: Swift.String?
             /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/AcknowledgedWarningsPayload`.
@@ -5990,6 +6235,7 @@ extension Components {
             ///   - removeAssigneeIds:
             ///   - startDate:
             ///   - dueDate:
+            ///   - milestoneId:
             ///   - status:
             ///   - acknowledgedWarnings:
             ///   - trash:
@@ -6001,6 +6247,7 @@ extension Components {
                 removeAssigneeIds: Components.Schemas.IssueReferenceIDs? = nil,
                 startDate: Components.Schemas.NullableDateUpdate? = nil,
                 dueDate: Components.Schemas.NullableDateUpdate? = nil,
+                milestoneId: Components.Schemas.NullableMilestoneUpdate? = nil,
                 status: Swift.String? = nil,
                 acknowledgedWarnings: Components.Schemas.IssueBulkChanges.AcknowledgedWarningsPayload? = nil,
                 trash: Swift.Bool? = nil
@@ -6012,6 +6259,7 @@ extension Components {
                 self.removeAssigneeIds = removeAssigneeIds
                 self.startDate = startDate
                 self.dueDate = dueDate
+                self.milestoneId = milestoneId
                 self.status = status
                 self.acknowledgedWarnings = acknowledgedWarnings
                 self.trash = trash
@@ -6024,6 +6272,7 @@ extension Components {
                 case removeAssigneeIds
                 case startDate
                 case dueDate
+                case milestoneId
                 case status
                 case acknowledgedWarnings
                 case trash
@@ -6642,6 +6891,8 @@ extension Components {
         public struct IssuePatch: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/IssuePatch/parentId`.
             public var parentId: Components.Schemas.NullableParentUpdate?
+            /// - Remark: Generated from `#/components/schemas/IssuePatch/milestoneId`.
+            public var milestoneId: Components.Schemas.NullableMilestoneUpdate?
             /// - Remark: Generated from `#/components/schemas/IssuePatch/customFields`.
             public var customFields: Components.Schemas.IssueFieldValues?
             /// - Remark: Generated from `#/components/schemas/IssuePatch/title`.
@@ -6662,6 +6913,7 @@ extension Components {
             ///
             /// - Parameters:
             ///   - parentId:
+            ///   - milestoneId:
             ///   - customFields:
             ///   - title:
             ///   - priority:
@@ -6672,6 +6924,7 @@ extension Components {
             ///   - description:
             public init(
                 parentId: Components.Schemas.NullableParentUpdate? = nil,
+                milestoneId: Components.Schemas.NullableMilestoneUpdate? = nil,
                 customFields: Components.Schemas.IssueFieldValues? = nil,
                 title: Swift.String? = nil,
                 priority: Components.Schemas.Priority? = nil,
@@ -6682,6 +6935,7 @@ extension Components {
                 description: Components.Schemas.RichTextDoc? = nil
             ) {
                 self.parentId = parentId
+                self.milestoneId = milestoneId
                 self.customFields = customFields
                 self.title = title
                 self.priority = priority
@@ -6693,6 +6947,7 @@ extension Components {
             }
             public enum CodingKeys: String, CodingKey {
                 case parentId
+                case milestoneId
                 case customFields
                 case title
                 case priority

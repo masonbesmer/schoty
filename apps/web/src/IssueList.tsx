@@ -1,3 +1,4 @@
+import { useMilestones } from "./Milestones.tsx";
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -56,6 +57,7 @@ function BulkBar({ project, issues, onDone }: { project: Project; issues: Issue[
   const action = useAction();
   const types = useProjectTypes(project.id).data;
   const labels = useProjectLabels(project.id).data;
+  const milestones = useMilestones(project.id).data?.filter((m) => m.state === "open") ?? [];
   const statuses = [...new Map((types ?? []).filter((t) => t.active).flatMap((t) => t.statuses ?? []).map((s) => [s.id, s.name])).entries()];
   function apply(changes: BulkChanges) {
     void action.run(async () => {
@@ -82,6 +84,12 @@ function BulkBar({ project, issues, onDone }: { project: Project; issues: Issue[
       <label className="field"><span>Remove label</span><select value="" onChange={(e) => { apply({ removeLabelIds: [e.target.value] }); }}>
         <option value="" disabled>Choose…</option>{(labels ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
       </select></label>
+      {milestones.length > 0 && <label className="field"><span>Set milestone</span><select value="" onChange={(e) => {
+        apply({ milestoneId: { value: e.target.value === "none" ? null : e.target.value } });
+      }}>
+        <option value="" disabled>Choose…</option><option value="none">No milestone</option>
+        {milestones.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+      </select></label>}
       <label className="field"><span>Set due date</span><input type="date" onChange={(e) => { if (e.target.value) apply({ dueDate: { value: e.target.value } }); }} /></label>
       <button type="button" className="secondary" onClick={() => { apply({ dueDate: { value: null } }); }}>Clear due date</button>
       <button type="button" className="secondary danger" onClick={() => {
@@ -226,6 +234,8 @@ export function ProjectIssues({ project, trash }: { project: Project; trash: boo
   const { org } = useScope();
   const key = useKey();
   const [sort, setSort] = useState("created");
+  const [milestone, setMilestone] = useState("");
+  const milestones = useMilestones(project.id).data ?? [];
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [bulk, setBulk] = useState<BulkResult>();
   const select = (ids: string[], on: boolean) => {
@@ -236,12 +246,15 @@ export function ProjectIssues({ project, trash }: { project: Project; trash: boo
     });
   };
   const issues = useInfiniteQuery({
-    queryKey: key("issues", project.id, sort),
+    queryKey: key("issues", project.id, sort, milestone),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page: IssuePage) => page.nextCursor,
     queryFn: async ({ pageParam, signal }): Promise<IssuePage> => data(await api.POST("/orgs/{org}/issues/query", {
       params: { path: { org }, query: { limit: 50, ...(pageParam && { cursor: pageParam }) } }, signal,
-      body: { filter: { kind: "project", id: project.id }, ...(sorts[sort] && { sort: sorts[sort] }) },
+      body: {
+        filter: milestone ? { kind: "and", children: [{ kind: "project", id: project.id }, { kind: "milestone", id: milestone }] } : { kind: "project", id: project.id },
+        ...(sorts[sort] && { sort: sorts[sort] }),
+      },
     })),
   });
   const items = issues.data?.pages.flatMap((page) => page.items) ?? [];
@@ -264,6 +277,11 @@ export function ProjectIssues({ project, trash }: { project: Project; trash: boo
             <option value="priority">Priority</option><option value="due">Due date</option><option value="title">Title</option>
           </select>
         </label>
+        {milestones.length > 0 && <label className="switcher"><span>Milestone</span>
+          <select value={milestone} onChange={(event) => { setMilestone(event.target.value); }}>
+            <option value="">Any</option>{milestones.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+          </select>
+        </label>}
         {issues.data && <span className="muted">{issues.data.pages[0]?.total ?? 0} issues</span>}
       </div>
       {issues.error && <Alert>{message(issues.error)}</Alert>}

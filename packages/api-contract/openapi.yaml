@@ -1582,6 +1582,127 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IssueTemplate" }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/milestones:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+    get:
+      operationId: listMilestones
+      tags: [milestones]
+      description: Milestones of a readable project, open first by target date, with progress counted over issues that are not in the trash.
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MilestoneList" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createMilestone
+      tags: [milestones]
+      description: Project administrators create milestones. Names are unique per project.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MilestoneInput" }
+      responses:
+        "201":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Milestone" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/milestones/{milestone}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/MilestoneID" }
+    get:
+      operationId: getMilestone
+      tags: [milestones]
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Milestone" }
+        default: { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: updateMilestone
+      tags: [milestones]
+      description: Replaces every value. Reopening a released milestone clears its release.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MilestoneInput" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Milestone" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteMilestone
+      tags: [milestones]
+      description: Deletes the milestone; its issues keep everything else and lose the milestone.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      responses:
+        "204":
+          description: Operation completed.
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/milestones/{milestone}/release:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/MilestoneID" }
+    post:
+      operationId: releaseMilestone
+      tags: [milestones]
+      description: Closes the milestone and records when it was released, with an optional release name (for example a version).
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MilestoneRelease" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Milestone" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/milestones/{milestone}/release-notes:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/MilestoneID" }
+    get:
+      operationId: getMilestoneReleaseNotes
+      tags: [milestones]
+      description: CommonMark release notes. Done issues are grouped by type; open issues are listed as not included; canceled issues are left out.
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReleaseNotes" }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/projects/{project}/templates/{template}:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -2924,6 +3045,11 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    MilestoneID:
+      name: milestone
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     TemplateID:
       name: template
       in: path
@@ -3980,7 +4106,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [and, or, not, project, type, status, priority, assignee, label, start-date, due-date, custom-field, assigned-to-me, unassigned]
+          enum: [and, or, not, project, type, status, priority, assignee, label, milestone, start-date, due-date, custom-field, assigned-to-me, unassigned]
         children:
           type: array
           items: { $ref: "#/components/schemas/IssueFilter" }
@@ -4405,6 +4531,7 @@ components:
       type: object
       required: [id, projectId, key, number, title, type, status, priority, dueDate, createdAt, updatedAt, version, description, assigneeIds, labelIds]
       properties:
+        milestoneId: { type: string, format: uuid }
         parentId: { type: string, format: uuid }
         customFields: { $ref: "#/components/schemas/IssueFieldValues" }
         id: { type: string, format: uuid }
@@ -4437,6 +4564,7 @@ components:
       type: object
       required: [projectId]
       properties:
+        milestoneId: { type: string, format: uuid, description: An open milestone of the project. }
         parentId: { type: string, format: uuid }
         templateId:
           type: string
@@ -4487,6 +4615,62 @@ components:
           minimum: 0
           maximum: 3650
           description: Due date is the creation date plus this many days.
+    Milestone:
+      type: object
+      required: [id, projectId, name, description, state, progress, createdAt, updatedAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+        startDate: { type: string, format: date }
+        targetDate: { type: string, format: date }
+        state: { $ref: "#/components/schemas/MilestoneState" }
+        releasedAt: { type: string, format: date-time }
+        releaseName: { type: string }
+        progress: { $ref: "#/components/schemas/MilestoneProgress" }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        version: { type: integer, format: int64 }
+    MilestoneState:
+      type: string
+      enum: [open, closed]
+    MilestoneProgress:
+      type: object
+      required: [total, done, canceled]
+      description: Issues in the milestone that are not in the trash; done and canceled by their workflow status category.
+      properties:
+        total: { type: integer, format: int64 }
+        done: { type: integer, format: int64 }
+        canceled: { type: integer, format: int64 }
+    MilestoneList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Milestone" } }
+    MilestoneInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: string, maxLength: 5000 }
+        startDate: { type: string, format: date }
+        targetDate: { type: string, format: date }
+        state: { $ref: "#/components/schemas/MilestoneState" }
+    MilestoneRelease:
+      type: object
+      properties:
+        releaseName: { type: string, minLength: 1, maxLength: 100 }
+    ReleaseNotes:
+      type: object
+      required: [markdown]
+      properties:
+        markdown: { type: string }
+    NullableMilestoneUpdate:
+      type: object
+      description: A present wrapper sets the milestone (of the issue's project). Omit value or set it to null to clear it.
+      properties:
+        value: { type: [string, "null"], format: uuid }
     IssueTemplate:
       type: object
       required: [id, projectId, name, type, title, description, priority, assigneeIds, labelIds, customFields, version, createdAt, updatedAt]
@@ -4621,6 +4805,7 @@ components:
         removeAssigneeIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
         startDate: { $ref: "#/components/schemas/NullableDateUpdate" }
         dueDate: { $ref: "#/components/schemas/NullableDateUpdate" }
+        milestoneId: { $ref: "#/components/schemas/NullableMilestoneUpdate" }
         status: { type: string, minLength: 1, maxLength: 64 }
         acknowledgedWarnings:
           type: array
@@ -4790,6 +4975,7 @@ components:
       type: object
       properties:
         parentId: { $ref: "#/components/schemas/NullableParentUpdate" }
+        milestoneId: { $ref: "#/components/schemas/NullableMilestoneUpdate" }
         customFields: { $ref: "#/components/schemas/IssueFieldValues" }
         title: { type: string, minLength: 1, maxLength: 500 }
         priority: { $ref: "#/components/schemas/Priority" }

@@ -8,6 +8,7 @@ import { useMembers, useTeams } from "./Access.tsx";
 import { grantRoles, roleLabel, slugify, useAdminAction } from "./common.tsx";
 import { useFields, useWorkflows } from "./Config.tsx";
 import { Recurrences } from "./Recurrences.tsx";
+import { Milestones } from "../Milestones.tsx";
 import { Templates } from "./Templates.tsx";
 
 type ProjectType = components["schemas"]["ProjectIssueType"];
@@ -278,6 +279,7 @@ export function Projects() {
       <ProjectTypes project={selected} />
       <Templates project={selected} />
       <Recurrences project={selected} />
+      <Milestones project={selected} />
     </div>}
   </>;
 }

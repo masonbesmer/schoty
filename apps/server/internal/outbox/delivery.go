@@ -314,7 +314,8 @@ func canDeliver(ctx context.Context, q *sqlcdb.Queries, org, user uuid.UUID, cur
 		}
 		policy, err := deliveryProject(ctx, q, org, user, event.ResourceID, current)
 		return policy.CanMutateIssues(), err
-	case "project.created", "project.updated", "project.archived", "project.restored", "project.grant_created", "project.grant_revoked":
+	case "project.created", "project.updated", "project.archived", "project.restored", "project.grant_created", "project.grant_revoked",
+		"project.milestones_changed":
 		if event.ResourceType != "project" {
 			return false, nil
 		}

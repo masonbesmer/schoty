@@ -8,11 +8,13 @@ import { docText, isUUID, priorities, priorityLabel, statusName, textDoc, typeNa
 import { navigate, useRoute } from "./route.ts";
 import { FieldInputs, fieldChanges, type FieldValues } from "./CustomFields.tsx";
 import { usePresence } from "./realtime.tsx";
+import { useMilestones } from "./Milestones.tsx";
 
 const DescriptionEditor = lazy(() => import("./Editor.tsx"));
 
-type Draft = { title: string; priority: Issue["priority"]; startDate: string; dueDate: string; description?: RichTextDoc | undefined; fields: FieldValues };
-const draftOf = (issue: Issue): Draft => ({ title: issue.title, priority: issue.priority, startDate: issue.startDate ?? "", dueDate: issue.dueDate ?? "", fields: {} });
+type Draft = { title: string; priority: Issue["priority"]; startDate: string; dueDate: string; milestone: string; description?: RichTextDoc | undefined; fields: FieldValues };
+const draftOf = (issue: Issue): Draft => ({ title: issue.title, priority: issue.priority, startDate: issue.startDate ?? "", dueDate: issue.dueDate ?? "",
+  milestone: issue.milestoneId ?? "", fields: {} });
 
 /**
  * Edits an issue. The draft is based on the version it was loaded from. A newer
@@ -27,7 +29,8 @@ function Properties({ issue, onSaved }: { issue: Issue; onSaved: () => Promise<v
   const [editorKey, setEditorKey] = useState(0);
   const action = useAction();
   const changed = draft.title !== base.title || draft.priority !== base.priority || draft.startDate !== (base.startDate ?? "") ||
-    draft.dueDate !== (base.dueDate ?? "") || draft.description !== undefined || Object.keys(draft.fields).length > 0;
+    draft.dueDate !== (base.dueDate ?? "") || draft.milestone !== (base.milestoneId ?? "") || draft.description !== undefined || Object.keys(draft.fields).length > 0;
+  const milestones = useMilestones(issue.projectId).data?.filter((m) => m.state === "open" || m.id === base.milestoneId) ?? [];
   const newer = issue.version > base.version;
   if (newer && !changed && !action.busy) {
     setBase(issue);
@@ -45,6 +48,7 @@ function Properties({ issue, onSaved }: { issue: Issue; onSaved: () => Promise<v
       if (draft.priority !== base.priority) body.priority = draft.priority;
       if (draft.startDate !== (base.startDate ?? "")) body.startDate = { value: draft.startDate || null };
       if (draft.dueDate !== (base.dueDate ?? "")) body.dueDate = { value: draft.dueDate || null };
+      if (draft.milestone !== (base.milestoneId ?? "")) body.milestoneId = { value: draft.milestone || null };
       if (draft.description) body.description = draft.description;
       if (Object.keys(draft.fields).length > 0) body.customFields = fieldChanges(draft.fields);
       const result = await api.PATCH("/orgs/{org}/issues/{issue}", {
@@ -84,6 +88,12 @@ function Properties({ issue, onSaved }: { issue: Issue; onSaved: () => Promise<v
         <label className="field"><span>Due date</span>
           <input type="date" value={draft.dueDate} onChange={(event) => { setDraft({ ...draft, dueDate: event.target.value }); }} />
         </label>
+        {(milestones.length > 0 || draft.milestone !== "") && <label className="field"><span>Milestone</span>
+          <select value={draft.milestone} onChange={(event) => { setDraft({ ...draft, milestone: event.target.value }); }}>
+            <option value="">None</option>
+            {milestones.map((m) => <option key={m.id} value={m.id}>{m.name}{m.state === "closed" ? " (closed)" : ""}</option>)}
+          </select>
+        </label>}
       </div>
       <FieldInputs config={config} current={current} edits={draft.fields} onChange={(fields) => { setDraft({ ...draft, fields }); }} />
       <div className="field"><span id="description-label">Description</span>

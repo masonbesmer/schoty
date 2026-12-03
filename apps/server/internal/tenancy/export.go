@@ -46,6 +46,7 @@ var exportTables = []struct{ name, where string }{
 	{"custom_field_defs", "org_id = $1"},
 	{"custom_field_options", "org_id = $1"},
 	{"field_bindings", "org_id = $1"},
+	{"milestones", "org_id = $1"},
 	{"issues", "org_id = $1"},
 	{"issue_aliases", "org_id = $1"},
 	{"issue_assignees", "org_id = $1"},

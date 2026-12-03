@@ -131,7 +131,7 @@ func (q *Queries) GetFilterLabel(ctx context.Context, arg GetFilterLabelParams) 
 }
 
 const getIssueQueryRows = `-- name: GetIssueQueryRows :many
-SELECT org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text FROM issues WHERE org_id=$1 AND id=ANY($2::uuid[])
+SELECT org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id FROM issues WHERE org_id=$1 AND id=ANY($2::uuid[])
 `
 
 type GetIssueQueryRowsParams struct {
@@ -167,6 +167,7 @@ func (q *Queries) GetIssueQueryRows(ctx context.Context, arg GetIssueQueryRowsPa
 			&i.CreatorID,
 			&i.ParentID,
 			&i.SearchText,
+			&i.MilestoneID,
 		); err != nil {
 			return nil, err
 		}

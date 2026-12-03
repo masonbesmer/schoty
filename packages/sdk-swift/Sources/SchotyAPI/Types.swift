@@ -429,6 +429,39 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/templates`.
     /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/templates/post(createIssueTemplate)`.
     func createIssueTemplate(_ input: Operations.CreateIssueTemplate.Input) async throws -> Operations.CreateIssueTemplate.Output
+    /// Milestones of a readable project, open first by target date, with progress counted over issues that are not in the trash.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/milestones`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/milestones/get(listMilestones)`.
+    func listMilestones(_ input: Operations.ListMilestones.Input) async throws -> Operations.ListMilestones.Output
+    /// Project administrators create milestones. Names are unique per project.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/milestones`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/milestones/post(createMilestone)`.
+    func createMilestone(_ input: Operations.CreateMilestone.Input) async throws -> Operations.CreateMilestone.Output
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/milestones/{milestone}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/milestones/{milestone}/get(getMilestone)`.
+    func getMilestone(_ input: Operations.GetMilestone.Input) async throws -> Operations.GetMilestone.Output
+    /// Replaces every value. Reopening a released milestone clears its release.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/milestones/{milestone}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/milestones/{milestone}/put(updateMilestone)`.
+    func updateMilestone(_ input: Operations.UpdateMilestone.Input) async throws -> Operations.UpdateMilestone.Output
+    /// Deletes the milestone; its issues keep everything else and lose the milestone.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/projects/{project}/milestones/{milestone}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/milestones/{milestone}/delete(deleteMilestone)`.
+    func deleteMilestone(_ input: Operations.DeleteMilestone.Input) async throws -> Operations.DeleteMilestone.Output
+    /// Closes the milestone and records when it was released, with an optional release name (for example a version).
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/milestones/{milestone}/release`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/milestones/{milestone}/release/post(releaseMilestone)`.
+    func releaseMilestone(_ input: Operations.ReleaseMilestone.Input) async throws -> Operations.ReleaseMilestone.Output
+    /// CommonMark release notes. Done issues are grouped by type; open issues are listed as not included; canceled issues are left out.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/milestones/{milestone}/release-notes`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/milestones/{milestone}/release-notes/get(getMilestoneReleaseNotes)`.
+    func getMilestoneReleaseNotes(_ input: Operations.GetMilestoneReleaseNotes.Input) async throws -> Operations.GetMilestoneReleaseNotes.Output
     /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/templates/{template}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/templates/{template}/get(getIssueTemplate)`.
     func getIssueTemplate(_ input: Operations.GetIssueTemplate.Input) async throws -> Operations.GetIssueTemplate.Output
@@ -1827,6 +1860,101 @@ extension APIProtocol {
             path: path,
             headers: headers,
             body: body
+        ))
+    }
+    /// Milestones of a readable project, open first by target date, with progress counted over issues that are not in the trash.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/milestones`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/milestones/get(listMilestones)`.
+    public func listMilestones(
+        path: Operations.ListMilestones.Input.Path,
+        headers: Operations.ListMilestones.Input.Headers = .init()
+    ) async throws -> Operations.ListMilestones.Output {
+        try await listMilestones(Operations.ListMilestones.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Project administrators create milestones. Names are unique per project.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/milestones`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/milestones/post(createMilestone)`.
+    public func createMilestone(
+        path: Operations.CreateMilestone.Input.Path,
+        headers: Operations.CreateMilestone.Input.Headers = .init(),
+        body: Operations.CreateMilestone.Input.Body
+    ) async throws -> Operations.CreateMilestone.Output {
+        try await createMilestone(Operations.CreateMilestone.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/milestones/{milestone}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/milestones/{milestone}/get(getMilestone)`.
+    public func getMilestone(
+        path: Operations.GetMilestone.Input.Path,
+        headers: Operations.GetMilestone.Input.Headers = .init()
+    ) async throws -> Operations.GetMilestone.Output {
+        try await getMilestone(Operations.GetMilestone.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Replaces every value. Reopening a released milestone clears its release.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/milestones/{milestone}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/milestones/{milestone}/put(updateMilestone)`.
+    public func updateMilestone(
+        path: Operations.UpdateMilestone.Input.Path,
+        headers: Operations.UpdateMilestone.Input.Headers = .init(),
+        body: Operations.UpdateMilestone.Input.Body
+    ) async throws -> Operations.UpdateMilestone.Output {
+        try await updateMilestone(Operations.UpdateMilestone.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Deletes the milestone; its issues keep everything else and lose the milestone.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/projects/{project}/milestones/{milestone}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/milestones/{milestone}/delete(deleteMilestone)`.
+    public func deleteMilestone(
+        path: Operations.DeleteMilestone.Input.Path,
+        headers: Operations.DeleteMilestone.Input.Headers = .init()
+    ) async throws -> Operations.DeleteMilestone.Output {
+        try await deleteMilestone(Operations.DeleteMilestone.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Closes the milestone and records when it was released, with an optional release name (for example a version).
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/milestones/{milestone}/release`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/milestones/{milestone}/release/post(releaseMilestone)`.
+    public func releaseMilestone(
+        path: Operations.ReleaseMilestone.Input.Path,
+        headers: Operations.ReleaseMilestone.Input.Headers = .init(),
+        body: Operations.ReleaseMilestone.Input.Body
+    ) async throws -> Operations.ReleaseMilestone.Output {
+        try await releaseMilestone(Operations.ReleaseMilestone.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// CommonMark release notes. Done issues are grouped by type; open issues are listed as not included; canceled issues are left out.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/milestones/{milestone}/release-notes`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/milestones/{milestone}/release-notes/get(getMilestoneReleaseNotes)`.
+    public func getMilestoneReleaseNotes(
+        path: Operations.GetMilestoneReleaseNotes.Input.Path,
+        headers: Operations.GetMilestoneReleaseNotes.Input.Headers = .init()
+    ) async throws -> Operations.GetMilestoneReleaseNotes.Output {
+        try await getMilestoneReleaseNotes(Operations.GetMilestoneReleaseNotes.Input(
+            path: path,
+            headers: headers
         ))
     }
     /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/templates/{template}`.
