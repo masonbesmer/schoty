@@ -26,6 +26,7 @@ docs/16 V4-4 and docs/08 ("MCP later") call for a Model Context Protocol endpoin
 | `add_comment` | issues:write | — | `CreateIssueComment` with `expectedVersion` (as REST's `If-Match`) |
 | `list_agent_runs` | agent | read-only | `ListAgentRuns` (own profile only) |
 | `claim_agent_run` | agent | — | `ClaimAgentRun` |
+| `heartbeat_agent_run` | agent | idempotent | `HeartbeatAgentRun` (extends the lease, reports `cancelRequested`; not a write for rate limits) |
 | `report_agent_run` | agent | idempotent | `ReportAgentRunEvent` |
 | `complete_agent_run` | agent | destructive | `CompleteAgentRun` |
 
@@ -40,7 +41,7 @@ Text written through tools becomes paragraphs and hard breaks, kept verbatim (no
 ## Consequences
 
 - MCP adds no new authority: a token can do through MCP exactly what its scopes and its user's grants allow through REST.
-- There is no heartbeat tool; agents whose work outlasts the lease (`SCHOTY_AGENT_LEASE_SECONDS`) heartbeat through REST.
+- `heartbeat_agent_run` mirrors REST heartbeat, so an MCP-only agent can hold a lease longer than `SCHOTY_AGENT_LEASE_SECONDS`.
 - A text search with filters considers the 100 best text matches only.
 - Sessions and rate limits are per process; a multi-replica deployment needs sticky routing and a shared limiter.
 - Issue text reaches models through tools; tool descriptions and server instructions mark it untrusted, but a client's model may still be misled, so write tools should be granted deliberately.

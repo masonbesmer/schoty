@@ -377,6 +377,17 @@ type leaseOut struct {
 	HeartbeatIntervalSeconds int32     `json:"heartbeatIntervalSeconds"`
 }
 
+type leaseProofIn struct {
+	RunID       uuid.UUID `json:"runId"`
+	Fence       int64     `json:"fence"`
+	LeaseSecret string    `json:"leaseSecret"`
+}
+type heartbeatOut struct {
+	State           string    `json:"state"`
+	CancelRequested bool      `json:"cancelRequested" jsonschema:"True when the run should stop: finish and complete it as canceled."`
+	LeaseExpiresAt  time.Time `json:"leaseExpiresAt"`
+}
+
 type mcpArtifact struct {
 	Kind  string `json:"kind"`
 	URL   string `json:"url" jsonschema:"https only."`
@@ -750,6 +761,21 @@ func (t *mcpTools) register(s *mcp.Server) {
 				l, err := t.h.tenancy.ClaimAgentRun(ctx, user, p.TokenOrg, in.RunID, tenancyMeta(ctx))
 				return leaseOut{RunID: l.RunId, Fence: l.Fence, LeaseSecret: l.LeaseSecret, NextSeq: l.NextSeq, LeaseExpiresAt: l.LeaseExpiresAt,
 					HeartbeatIntervalSeconds: l.HeartbeatIntervalSeconds}, err
+			})
+			return nil, out, err
+		})
+
+	addTool(s, &mcp.Tool{Name: "heartbeat_agent_run", Title: "Heartbeat agent run", Annotations: hints(false, false, true),
+		Description: "Extends the lease of a claimed run and reports its state; call it every heartbeatIntervalSeconds while working. When cancelRequested is true, stop and complete the run as canceled. Needs the agent scope."},
+		nil,
+		func(ctx context.Context, req *mcp.CallToolRequest, in leaseProofIn) (*mcp.CallToolResult, heartbeatOut, error) {
+			ctx, p, err := t.begin(ctx, req, tenancy.ScopeAgent, false)
+			if err != nil {
+				return nil, heartbeatOut{}, err
+			}
+			out, err := agent(t, ctx, func(user uuid.UUID) (heartbeatOut, error) {
+				b, err := t.h.tenancy.HeartbeatAgentRun(ctx, user, p.TokenOrg, in.RunID, tenancyMeta(ctx), tenancy.LeaseProof{Fence: in.Fence, Secret: in.LeaseSecret})
+				return heartbeatOut{State: string(b.State), CancelRequested: b.CancelRequested, LeaseExpiresAt: b.LeaseExpiresAt}, err
 			})
 			return nil, out, err
 		})

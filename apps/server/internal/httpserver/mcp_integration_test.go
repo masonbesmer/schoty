@@ -145,7 +145,7 @@ func TestMCPServer(t *testing.T) {
 		}
 	}
 	slices.Sort(names)
-	want := []string{"add_comment", "claim_agent_run", "complete_agent_run", "create_issue", "get_issue", "list_agent_runs", "list_projects",
+	want := []string{"add_comment", "claim_agent_run", "complete_agent_run", "create_issue", "get_issue", "heartbeat_agent_run", "list_agent_runs", "list_projects",
 		"report_agent_run", "search_issues", "transition_issue", "update_issue"}
 	if !slices.Equal(names, want) {
 		t.Fatalf("tools: %v", names)
@@ -321,6 +321,13 @@ func TestMCPAgentProtocol(t *testing.T) {
 	}
 	if _, msg := mcpCall(t, cs, "claim_agent_run", map[string]any{"runId": runID}, true); !strings.Contains(msg, "409") {
 		t.Fatalf("second claim: %s", msg)
+	}
+	proof := map[string]any{"runId": runID, "fence": l["fence"], "leaseSecret": l["leaseSecret"]}
+	if beat, _ := mcpCall(t, cs, "heartbeat_agent_run", proof, false); beat["state"] != "leased" || beat["cancelRequested"] != false || beat["leaseExpiresAt"] == "" {
+		t.Fatalf("heartbeat: %v", beat)
+	}
+	if _, msg := mcpCall(t, cs, "heartbeat_agent_run", map[string]any{"runId": runID, "fence": l["fence"], "leaseSecret": "wrong"}, true); !strings.Contains(msg, "stale_lease") {
+		t.Fatalf("heartbeat with a wrong secret: %s", msg)
 	}
 	report := func(seq int, state string) map[string]any {
 		return map[string]any{"runId": runID, "fence": l["fence"], "leaseSecret": l["leaseSecret"], "seq": seq, "stageId": "triage", "stageState": state, "message": "Working"}
