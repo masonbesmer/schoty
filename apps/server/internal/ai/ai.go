@@ -104,8 +104,10 @@ func HTTPClient(privateHosts []string, roots *x509.CertPool) *http.Client {
 func New(kind string, base *url.URL, model, apiKey string, client *http.Client) (Provider, error) {
 	c := caller{base: base, model: model, key: apiKey, http: client}
 	switch kind {
-	case KindOpenAI, KindOllama, KindOpenAICompatible:
-		return openAI{c}, nil
+	case KindOpenAI:
+		return openAI{c, "max_completion_tokens"}, nil // OpenAI's reasoning models refuse max_tokens
+	case KindOllama, KindOpenAICompatible:
+		return openAI{c, "max_tokens"}, nil
 	case KindAnthropic:
 		return anthropic{c}, nil
 	case KindGemini:
@@ -188,14 +190,17 @@ func text(s string) (Response, error) {
 }
 
 // openAI speaks chat completions: POST {base}/v1/chat/completions.
-type openAI struct{ caller }
+type openAI struct {
+	caller
+	maxTokensField string
+}
 
 func (p openAI) Complete(ctx context.Context, r Request) (Response, error) {
 	headers := map[string]string{}
 	if p.key != "" {
 		headers["Authorization"] = "Bearer " + p.key
 	}
-	body := map[string]any{"model": p.model, "max_tokens": r.MaxTokens, "stream": false, "messages": []map[string]string{
+	body := map[string]any{"model": p.model, p.maxTokensField: r.MaxTokens, "stream": false, "messages": []map[string]string{
 		{"role": "system", "content": r.System}, {"role": "user", "content": r.Prompt}}}
 	var out struct {
 		Choices []struct {
@@ -203,6 +208,7 @@ func (p openAI) Complete(ctx context.Context, r Request) (Response, error) {
 				Content string `json:"content"`
 			} `json:"message"`
 		} `json:"choices"`
+		// completion_tokens already includes completion_tokens_details.reasoning_tokens.
 		Usage *struct {
 			PromptTokens     *int64 `json:"prompt_tokens"`
 			CompletionTokens *int64 `json:"completion_tokens"`
@@ -233,9 +239,12 @@ func (p anthropic) Complete(ctx context.Context, r Request) (Response, error) {
 			Type string `json:"type"`
 			Text string `json:"text"`
 		} `json:"content"`
+		// input_tokens excludes prompt cache writes and reads, which are billed too.
 		Usage *struct {
-			InputTokens  *int64 `json:"input_tokens"`
-			OutputTokens *int64 `json:"output_tokens"`
+			InputTokens              *int64 `json:"input_tokens"`
+			OutputTokens             *int64 `json:"output_tokens"`
+			CacheCreationInputTokens int64  `json:"cache_creation_input_tokens"`
+			CacheReadInputTokens     int64  `json:"cache_read_input_tokens"`
 		} `json:"usage"`
 	}
 	if err := p.post(ctx, "/v1/messages", headers, body, &out); err != nil {
@@ -249,9 +258,19 @@ func (p anthropic) Complete(ctx context.Context, r Request) (Response, error) {
 	}
 	res, err := text(b.String())
 	if out.Usage != nil {
-		res.Usage = usage(out.Usage.InputTokens, out.Usage.OutputTokens)
+		u := out.Usage
+		res.Usage = usage(plus(u.InputTokens, u.CacheCreationInputTokens+u.CacheReadInputTokens), u.OutputTokens)
 	}
 	return res, err
+}
+
+// plus adds n to a reported count, keeping unknown unknown.
+func plus(v *int64, n int64) *int64 {
+	if v == nil || n < 0 || n > 1e9 {
+		return v
+	}
+	sum := *v + n
+	return &sum
 }
 
 // gemini speaks generateContent: POST {base}/v1beta/models/{model}:generateContent.
@@ -272,9 +291,11 @@ func (p gemini) Complete(ctx context.Context, r Request) (Response, error) {
 				} `json:"parts"`
 			} `json:"content"`
 		} `json:"candidates"`
+		// Thinking tokens are reported apart from candidates and billed as output.
 		UsageMetadata *struct {
 			PromptTokenCount     *int64 `json:"promptTokenCount"`
 			CandidatesTokenCount *int64 `json:"candidatesTokenCount"`
+			ThoughtsTokenCount   int64  `json:"thoughtsTokenCount"`
 		} `json:"usageMetadata"`
 	}
 	if err := p.post(ctx, "/v1beta/models/"+url.PathEscape(p.model)+":generateContent", headers, body, &out); err != nil {
@@ -289,7 +310,8 @@ func (p gemini) Complete(ctx context.Context, r Request) (Response, error) {
 	}
 	res, err := text(b.String())
 	if out.UsageMetadata != nil {
-		res.Usage = usage(out.UsageMetadata.PromptTokenCount, out.UsageMetadata.CandidatesTokenCount)
+		u := out.UsageMetadata
+		res.Usage = usage(u.PromptTokenCount, plus(u.CandidatesTokenCount, u.ThoughtsTokenCount))
 	}
 	return res, err
 }

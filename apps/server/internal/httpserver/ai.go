@@ -6,6 +6,7 @@ import (
 
 	"schoty/internal/ai"
 	"schoty/internal/api"
+	"schoty/internal/identity"
 	"schoty/internal/tenancy"
 
 	"github.com/google/uuid"
@@ -32,6 +33,9 @@ func aiCall[T any](h *handlers, ctx context.Context, recent bool, fn func(uuid.U
 		pb := h.prob(ctx, 402, "budget_exceeded", "The "+exceeded.Scope+" budget does not have room for this request.")
 		pb.BudgetId = &exceeded.BudgetID
 		return fail(402, pb), nil
+	case errors.Is(err, identity.ErrRecentAuthRequired):
+		code, pb := h.tenancyProblem(ctx, err)
+		return fail(code, pb), nil
 	case errors.Is(err, tenancy.ErrBudgetCurrency):
 		return fail(409, h.prob(ctx, 409, "budget_currency_mismatch", "A budget that applies is in another currency than the provider's prices.")), nil
 	case errors.Is(err, tenancy.ErrBudgetExists):
@@ -84,7 +88,10 @@ func (h *handlers) UpdateModelProvider(ctx context.Context, req api.UpdateModelP
 	// A new endpoint or key decides where issue data and the key go: confirm the password.
 	recent := req.Body.BaseUrl != nil || req.Body.ApiKey != nil
 	return aiCall(h, ctx, recent, func(user uuid.UUID) (api.UpdateModelProviderResponseObject, error) {
-		v, err := h.tenancy.UpdateModelProvider(ctx, user, req.Org, req.Provider, tenancyMeta(ctx), req.Params.IfMatch, *req.Body)
+		// Sending more fields, or turning the provider on or off, also needs a recent password.
+		p, _ := principalFrom(ctx)
+		v, err := h.tenancy.UpdateModelProvider(ctx, user, req.Org, req.Provider, tenancyMeta(ctx), req.Params.IfMatch, *req.Body,
+			func() error { return h.Identity.RequireRecentAuth(p) })
 		return api.UpdateModelProvider200JSONResponse{Body: v, Headers: api.UpdateModelProvider200ResponseHeaders{ETag: versionTag(v.Version)}}, err
 	}, func(c int, pb api.Problem) api.UpdateModelProviderResponseObject {
 		return api.UpdateModelProviderdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -118,7 +125,7 @@ func (h *handlers) ListBudgets(ctx context.Context, req api.ListBudgetsRequestOb
 }
 
 func (h *handlers) CreateBudget(ctx context.Context, req api.CreateBudgetRequestObject) (api.CreateBudgetResponseObject, error) {
-	return aiCall(h, ctx, false, func(user uuid.UUID) (api.CreateBudgetResponseObject, error) {
+	return aiCall(h, ctx, true, func(user uuid.UUID) (api.CreateBudgetResponseObject, error) {
 		v, err := h.tenancy.CreateBudget(ctx, user, req.Org, tenancyMeta(ctx), *req.Body)
 		return api.CreateBudget201JSONResponse{Body: v, Headers: api.CreateBudget201ResponseHeaders{ETag: versionTag(v.Version)}}, err
 	}, func(c int, pb api.Problem) api.CreateBudgetResponseObject {
@@ -127,7 +134,7 @@ func (h *handlers) CreateBudget(ctx context.Context, req api.CreateBudgetRequest
 }
 
 func (h *handlers) UpdateBudget(ctx context.Context, req api.UpdateBudgetRequestObject) (api.UpdateBudgetResponseObject, error) {
-	return aiCall(h, ctx, false, func(user uuid.UUID) (api.UpdateBudgetResponseObject, error) {
+	return aiCall(h, ctx, true, func(user uuid.UUID) (api.UpdateBudgetResponseObject, error) {
 		v, err := h.tenancy.UpdateBudget(ctx, user, req.Org, req.Budget, tenancyMeta(ctx), req.Params.IfMatch, *req.Body)
 		return api.UpdateBudget200JSONResponse{Body: v, Headers: api.UpdateBudget200ResponseHeaders{ETag: versionTag(v.Version)}}, err
 	}, func(c int, pb api.Problem) api.UpdateBudgetResponseObject {
@@ -136,7 +143,7 @@ func (h *handlers) UpdateBudget(ctx context.Context, req api.UpdateBudgetRequest
 }
 
 func (h *handlers) DeleteBudget(ctx context.Context, req api.DeleteBudgetRequestObject) (api.DeleteBudgetResponseObject, error) {
-	return aiCall(h, ctx, false, func(user uuid.UUID) (api.DeleteBudgetResponseObject, error) {
+	return aiCall(h, ctx, true, func(user uuid.UUID) (api.DeleteBudgetResponseObject, error) {
 		return api.DeleteBudget204Response{}, h.tenancy.DeleteBudget(ctx, user, req.Org, req.Budget, tenancyMeta(ctx), req.Params.IfMatch)
 	}, func(c int, pb api.Problem) api.DeleteBudgetResponseObject {
 		return api.DeleteBudgetdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}

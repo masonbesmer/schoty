@@ -2426,9 +2426,11 @@ type BoardReorder struct {
 
 // Budget defines model for Budget.
 type Budget struct {
-	CreatedAt time.Time          `json:"createdAt"`
-	Currency  string             `json:"currency"`
-	Id        openapi_types.UUID `json:"id"`
+	// BreachedAt Last time a settled actual cost pushed spend over a limit (actuals can exceed the reserved estimate).
+	BreachedAt *time.Time         `json:"breachedAt,omitempty"`
+	CreatedAt  time.Time          `json:"createdAt"`
+	Currency   string             `json:"currency"`
+	Id         openapi_types.UUID `json:"id"`
 
 	// LimitMinor Limit in minor units of currency.
 	LimitMinor  *int64 `json:"limitMinor,omitempty"`
@@ -2453,6 +2455,7 @@ type BudgetPeriod string
 
 // BudgetInput defines model for BudgetInput.
 type BudgetInput struct {
+	// Currency Fixed when the budget is created; a different value on update is 422.
 	Currency    string              `json:"currency"`
 	LimitMinor  *int64              `json:"limitMinor,omitempty"`
 	LimitTokens *int64              `json:"limitTokens,omitempty"`
@@ -2466,6 +2469,7 @@ type BudgetInputPeriod string
 
 // BudgetLimits At least one of limitMinor and limitTokens.
 type BudgetLimits struct {
+	// Currency Fixed when the budget is created; a different value on update is 422.
 	Currency    string `json:"currency"`
 	LimitMinor  *int64 `json:"limitMinor,omitempty"`
 	LimitTokens *int64 `json:"limitTokens,omitempty"`

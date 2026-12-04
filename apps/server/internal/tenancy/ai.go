@@ -21,6 +21,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
 )
 
 // Model providers and AI assist (V4-2, ADR 0045). Organization owners and admins manage
@@ -245,7 +247,9 @@ func (s *Service) CreateModelProvider(ctx context.Context, actor, org uuid.UUID,
 
 // UpdateModelProvider changes a provider. Recent authentication for a new base URL or
 // key is the HTTP layer's check.
-func (s *Service) UpdateModelProvider(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, in api.ModelProviderUpdate) (api.ModelProvider, error) {
+// UpdateModelProvider applies in. requireRecent is called (and its error returned) when the
+// change widens the allowed fields or enables or disables the provider.
+func (s *Service) UpdateModelProvider(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, in api.ModelProviderUpdate, requireRecent func() error) (api.ModelProvider, error) {
 	var out api.ModelProvider
 	err := s.inAI(ctx, actor, org, true, func(q *tenantTx) error {
 		p, err := getProvider(ctx, q, org, id, true)
@@ -271,8 +275,17 @@ func (s *Service) UpdateModelProvider(ctx context.Context, actor, org, id uuid.U
 		if in.OutputPriceMinor != nil {
 			p.OutputPriceMinor = *in.OutputPriceMinor
 		}
+		sensitive := in.Enabled != nil && *in.Enabled != p.Enabled
 		if in.AllowedFields != nil {
+			for _, f := range *in.AllowedFields {
+				sensitive = sensitive || !slices.Contains(p.AllowedFields, f)
+			}
 			p.AllowedFields = *in.AllowedFields
+		}
+		if sensitive {
+			if err := requireRecent(); err != nil {
+				return err
+			}
 		}
 		if in.Enabled != nil {
 			p.Enabled = *in.Enabled
@@ -414,26 +427,29 @@ func (s *Service) Assist(ctx context.Context, actor, org, issueID uuid.UUID, pur
 	if callErr != nil {
 		status, code = "failed", ptr(assistErrorCode(callErr))
 	}
-	// Record usage even if the caller went away.
-	err = s.inOrgTx(context.WithoutCancel(ctx), org, func(q *tenantTx) error {
-		bg := context.WithoutCancel(ctx)
-		var err error
+	// Settle even if the caller went away, in its own transaction so that nothing about
+	// the log below can leave the reservation open.
+	bg := context.WithoutCancel(ctx)
+	err = s.inOrgTx(bg, org, func(q *tenantTx) error {
 		switch {
 		case callErr == nil, out.Usage.Known, errors.Is(callErr, ai.ErrUnavailable), errors.Is(callErr, ai.ErrInvalidResponse):
 			// The provider may have done (and billed) the work: settle, with unknown cost as null.
-			err = Settle(bg, q.tx, org, reservation, cost, tokens)
-		default:
-			err = Release(bg, q.tx, org, reservation)
+			return Settle(bg, q.tx, org, reservation, cost, tokens)
 		}
-		if err != nil {
-			return err
-		}
-		var in, outTokens *int64
-		if out.Usage.Known {
-			in, outTokens = &out.Usage.InputTokens, &out.Usage.OutputTokens
-		}
-		_, err = q.tx.Exec(bg, `INSERT INTO model_invocations (org_id, id, provider_id, user_id, issue_id, purpose, input_tokens, output_tokens,
-			cost_minor, currency, price_version, status, error_code) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+		return Release(bg, q.tx, org, reservation)
+	})
+	if err != nil {
+		return res, err
+	}
+	var in, outTokens *int64
+	if out.Usage.Known {
+		in, outTokens = &out.Usage.InputTokens, &out.Usage.OutputTokens
+	}
+	// A provider deleted during the call is logged as null.
+	err = s.inOrgTx(bg, org, func(q *tenantTx) error {
+		_, err := q.tx.Exec(bg, `INSERT INTO model_invocations (org_id, id, provider_id, user_id, issue_id, purpose, input_tokens, output_tokens,
+			cost_minor, currency, price_version, status, error_code) VALUES ($1, $2, (SELECT id FROM model_providers WHERE org_id = $1 AND id = $3),
+			$4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
 			org, invocation, p.Id, actor, issueID, purpose, in, outTokens, cost, p.Currency, p.PriceVersion, status, code)
 		return err
 	})
@@ -441,6 +457,70 @@ func (s *Service) Assist(ctx context.Context, actor, org, issueID uuid.UUID, pur
 		return res, err
 	}
 	return res, callErr
+}
+
+// staleReservationAge is when an open model call reservation is certainly abandoned: the
+// call timeout plus a margin.
+const staleReservationAge = ai.Timeout + 5*time.Minute
+
+// SettleStaleReservations settles model call reservations left open (a crash between
+// reservation and settlement) at their estimate, since the provider may have billed. Each
+// is audited as ai_reservation.expired; agent run reservations are not touched.
+func (s *Service) SettleStaleReservations(ctx context.Context) (int, error) {
+	rows, err := s.pool.Query(ctx, `SELECT org_id, id FROM stale_ai_reservations($1, 100)`, staleReservationAge)
+	if err != nil {
+		return 0, err
+	}
+	type stale struct{ org, id uuid.UUID }
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (stale, error) {
+		var x stale
+		return x, r.Scan(&x.org, &x.id)
+	})
+	if err != nil {
+		return 0, err
+	}
+	settled := 0
+	var errs []error
+	for _, x := range list {
+		err := s.inOrgTx(ctx, x.org, func(q *tenantTx) error {
+			if err := Settle(ctx, q.tx, x.org, x.id, nil, nil); err != nil {
+				return err
+			}
+			target, resource := x.id.String(), "ai_reservation"
+			return q.InsertAudit(ctx, sqlcdb.InsertAuditParams{OrgID: &x.org, Action: "ai_reservation.expired", TargetType: &resource, TargetID: &target, Details: []byte("{}")})
+		})
+		switch {
+		case err == nil:
+			settled++
+		case !errors.Is(err, ErrNotFound): // settled meanwhile
+			errs = append(errs, err)
+		}
+	}
+	return settled, errors.Join(errs...)
+}
+
+type staleReservationArgs struct{}
+
+func (staleReservationArgs) Kind() string { return "schoty_ai_stale_reservations" }
+
+type staleReservationWorker struct {
+	river.WorkerDefaults[staleReservationArgs]
+	s *Service
+}
+
+func (w *staleReservationWorker) Work(ctx context.Context, _ *river.Job[staleReservationArgs]) error {
+	_, err := w.s.SettleStaleReservations(ctx)
+	return err
+}
+
+// RegisterAIReconciliation adds a 5-minute tick that settles abandoned reservations.
+func (s *Service) RegisterAIReconciliation(cfg *river.Config) {
+	river.AddWorker(cfg.Workers, &staleReservationWorker{s: s})
+	cfg.Queues["ai_reconcile"] = river.QueueConfig{MaxWorkers: 1}
+	cfg.PeriodicJobs = append(cfg.PeriodicJobs, river.NewPeriodicJob(river.PeriodicInterval(5*time.Minute), func() (river.JobArgs, *river.InsertOpts) {
+		return staleReservationArgs{}, &river.InsertOpts{Queue: "ai_reconcile", MaxAttempts: 1, UniqueOpts: river.UniqueOpts{ByState: []rivertype.JobState{
+			rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning, rivertype.JobStateRetryable, rivertype.JobStateScheduled}}}
+	}, &river.PeriodicJobOpts{RunOnStart: true}))
 }
 
 func ptr[T any](v T) *T { return &v }

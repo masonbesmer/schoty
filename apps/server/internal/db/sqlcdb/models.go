@@ -25,6 +25,7 @@ type AiBudget struct {
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	Version     int64
+	BreachedAt  *time.Time
 }
 
 type AiReservation struct {

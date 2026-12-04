@@ -2,10 +2,12 @@ package tenancy
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
 	"schoty/internal/api"
+	"schoty/internal/db/sqlcdb"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -53,23 +55,27 @@ type Estimate struct {
 }
 
 // budgetSpend computes each budget's spend: settled actuals (estimates where the actual is
-// unknown) and open estimates, in the period; money only in the budget's currency.
-const budgetSpend = `SELECT b.id, b.scope, b.scope_id, b.period, b.limit_minor, b.limit_tokens, b.currency, b.created_at, b.updated_at, b.version,
-	coalesce(s.minor, 0)::bigint, coalesce(s.tokens, 0)::bigint
+// unknown) and open estimates, in the period; money only in the budget's currency. Each
+// scope is its own branch, gated on the budget's scope, so it can use its partial index.
+var budgetSpend = `SELECT b.id, b.scope, b.scope_id, b.period, b.limit_minor, b.limit_tokens, b.currency, b.created_at, b.updated_at, b.version,
+	coalesce(s.minor, 0)::bigint, coalesce(s.tokens, 0)::bigint, b.breached_at
 	FROM ai_budgets b LEFT JOIN LATERAL (
 		SELECT sum(CASE WHEN r.status = 'reserved' THEN r.estimate_minor ELSE coalesce(r.actual_minor, r.estimate_minor) END) FILTER (WHERE r.currency = b.currency) AS minor,
 		       sum(CASE WHEN r.status = 'reserved' THEN r.estimate_tokens ELSE coalesce(r.actual_tokens, r.estimate_tokens) END) AS tokens
-		FROM ai_reservations r
-		WHERE r.org_id = b.org_id AND r.status <> 'released'
-		  AND (b.period = 'total' OR r.created_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')
-		  AND CASE b.scope WHEN 'org' THEN true WHEN 'project' THEN r.project_id = b.scope_id
-		                   WHEN 'user' THEN r.user_id = b.scope_id ELSE r.agent_id = b.scope_id END
+		FROM (` + spendBranch("org", "true") + ` UNION ALL ` + spendBranch("project", "r.project_id = b.scope_id") + ` UNION ALL ` +
+	spendBranch("user", "r.user_id = b.scope_id") + ` UNION ALL ` + spendBranch("agent", "r.agent_id = b.scope_id") + `) r
 	) s ON true`
+
+func spendBranch(scope, match string) string {
+	return `SELECT r.status, r.currency, r.estimate_minor, r.estimate_tokens, r.actual_minor, r.actual_tokens FROM ai_reservations r
+		WHERE b.scope = '` + scope + `' AND r.org_id = b.org_id AND ` + match + ` AND r.status <> 'released'
+		AND r.created_at >= CASE WHEN b.period = 'total' THEN '-infinity'::timestamptz ELSE date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' END`
+}
 
 func scanBudget(row pgx.CollectableRow) (api.Budget, error) {
 	var b api.Budget
 	err := row.Scan(&b.Id, &b.Scope, &b.ScopeId, &b.Period, &b.LimitMinor, &b.LimitTokens, &b.Currency, &b.CreatedAt, &b.UpdatedAt, &b.Version,
-		&b.SpentMinor, &b.SpentTokens)
+		&b.SpentMinor, &b.SpentTokens, &b.BreachedAt)
 	return b, err
 }
 
@@ -90,8 +96,7 @@ func getBudget(ctx context.Context, q pgx.Tx, org, id uuid.UUID) (api.Budget, er
 // with BudgetExceededError if any limit would be passed, or ErrBudgetCurrency if a money
 // limit is in another currency than a nonzero estimate. tx must be scoped to org.
 func Reserve(ctx context.Context, tx pgx.Tx, org uuid.UUID, kind string, subject uuid.UUID, scopes BudgetScopes, est Estimate) (uuid.UUID, error) {
-	rows, err := tx.Query(ctx, `SELECT id FROM ai_budgets WHERE org_id = $1 AND (scope = 'org' OR (scope = 'project' AND scope_id = $2)
-		OR (scope = 'user' AND scope_id = $3) OR (scope = 'agent' AND scope_id = $4)) ORDER BY id FOR UPDATE`, org, scopes.Project, scopes.User, scopes.Agent)
+	rows, err := tx.Query(ctx, `SELECT id FROM ai_budgets b WHERE `+applicableBudgets+` ORDER BY id FOR UPDATE`, org, scopes.Project, scopes.User, scopes.Agent)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -125,20 +130,72 @@ func Reserve(ctx context.Context, tx pgx.Tx, org uuid.UUID, kind string, subject
 	return id, err
 }
 
+// applicableBudgets selects the budgets ($1 org) that apply to a project ($2), user ($3)
+// and agent ($4).
+const applicableBudgets = `b.org_id = $1 AND (b.scope = 'org' OR (b.scope = 'project' AND b.scope_id = $2)
+	OR (b.scope = 'user' AND b.scope_id = $3) OR (b.scope = 'agent' AND b.scope_id = $4))`
+
 // Settle records actual usage on an open reservation; nil means unknown (it then keeps
-// counting its estimate), never zero.
+// counting its estimate), never zero. An actual above the estimate that pushes an
+// applicable budget over a limit is recorded as a breach (breached_at and an audit event).
 func Settle(ctx context.Context, tx pgx.Tx, org, reservation uuid.UUID, actualMinor, actualTokens *int64) error {
-	return closeReservation(ctx, tx, org, reservation, "settled", actualMinor, actualTokens)
+	var est Estimate
+	var scopes BudgetScopes
+	err := tx.QueryRow(ctx, `UPDATE ai_reservations SET status = 'settled', actual_minor = $3, actual_tokens = $4, settled_at = now()
+		WHERE org_id = $1 AND id = $2 AND status = 'reserved' RETURNING estimate_minor, estimate_tokens, currency, project_id, user_id, agent_id`,
+		org, reservation, actualMinor, actualTokens).Scan(&est.Minor, &est.Tokens, &est.Currency, &scopes.Project, &scopes.User, &scopes.Agent)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	} else if err != nil {
+		return err
+	}
+	var extraMinor, extraTokens int64
+	if actualMinor != nil {
+		extraMinor = max(*actualMinor-est.Minor, 0)
+	}
+	if actualTokens != nil {
+		extraTokens = max(*actualTokens-est.Tokens, 0)
+	}
+	if extraMinor == 0 && extraTokens == 0 {
+		return nil
+	}
+	rows, err := tx.Query(ctx, budgetSpend+` WHERE `+applicableBudgets, org, scopes.Project, scopes.User, scopes.Agent)
+	if err != nil {
+		return err
+	}
+	budgets, err := pgx.CollectRows(rows, scanBudget)
+	if err != nil {
+		return err
+	}
+	for _, b := range budgets {
+		extra := extraMinor
+		if b.Currency != est.Currency {
+			extra = 0
+		}
+		// Breached by this settlement: over the limit now, within it before.
+		money := b.LimitMinor != nil && b.SpentMinor > *b.LimitMinor && b.SpentMinor-extra <= *b.LimitMinor
+		tokens := b.LimitTokens != nil && b.SpentTokens > *b.LimitTokens && b.SpentTokens-extraTokens <= *b.LimitTokens
+		if !money && !tokens {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `UPDATE ai_budgets SET breached_at = now() WHERE org_id = $1 AND id = $2`, org, b.Id); err != nil {
+			return err
+		}
+		details, _ := json.Marshal(map[string]any{"reservation": reservation, "spent_minor": b.SpentMinor, "limit_minor": b.LimitMinor,
+			"spent_tokens": b.SpentTokens, "limit_tokens": b.LimitTokens, "currency": b.Currency})
+		target, resource := b.Id.String(), "budget"
+		if err := sqlcdb.New(tx).InsertAudit(ctx, sqlcdb.InsertAuditParams{OrgID: &org, Action: "budget.breached", TargetType: &resource,
+			TargetID: &target, Details: details}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Release frees an open reservation that used nothing.
 func Release(ctx context.Context, tx pgx.Tx, org, reservation uuid.UUID) error {
-	return closeReservation(ctx, tx, org, reservation, "released", nil, nil)
-}
-
-func closeReservation(ctx context.Context, tx pgx.Tx, org, id uuid.UUID, status string, minor, tokens *int64) error {
-	tag, err := tx.Exec(ctx, `UPDATE ai_reservations SET status = $3, actual_minor = $4, actual_tokens = $5, settled_at = now()
-		WHERE org_id = $1 AND id = $2 AND status = 'reserved'`, org, id, status, minor, tokens)
+	tag, err := tx.Exec(ctx, `UPDATE ai_reservations SET status = 'released', settled_at = now()
+		WHERE org_id = $1 AND id = $2 AND status = 'reserved'`, org, reservation)
 	if err == nil && tag.RowsAffected() == 0 {
 		err = ErrNotFound
 	}
@@ -236,7 +293,8 @@ func (s *Service) UpdateBudget(ctx context.Context, actor, org, id uuid.UUID, me
 	}
 	err := s.inManagedOrganization(ctx, actor, org, true, func(q *tenantTx, _ Organization) error {
 		var version int64
-		if err := q.tx.QueryRow(ctx, `SELECT version FROM ai_budgets WHERE org_id = $1 AND id = $2 FOR UPDATE`, org, id).Scan(&version); errors.Is(err, pgx.ErrNoRows) {
+		var currency string
+		if err := q.tx.QueryRow(ctx, `SELECT version, currency FROM ai_budgets WHERE org_id = $1 AND id = $2 FOR UPDATE`, org, id).Scan(&version, &currency); errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
 			return err
@@ -244,12 +302,15 @@ func (s *Service) UpdateBudget(ctx context.Context, actor, org, id uuid.UUID, me
 		if err := checkVersion(tag, version); err != nil {
 			return err
 		}
-		if _, err := q.tx.Exec(ctx, `UPDATE ai_budgets SET limit_minor = $3, limit_tokens = $4, currency = $5, updated_at = now(), version = version + 1
-			WHERE org_id = $1 AND id = $2`, org, id, in.LimitMinor, in.LimitTokens, in.Currency); err != nil {
+		if in.Currency != currency {
+			return IssueFieldError{Field: "currency", Code: "immutable"} // past spend is in the original currency
+		}
+		if _, err := q.tx.Exec(ctx, `UPDATE ai_budgets SET limit_minor = $3, limit_tokens = $4, updated_at = now(), version = version + 1
+			WHERE org_id = $1 AND id = $2`, org, id, in.LimitMinor, in.LimitTokens); err != nil {
 			return err
 		}
 		if err := gitAudit(ctx, q, actor, meta, org, "budget.updated", "budget", id,
-			map[string]any{"limit_minor": in.LimitMinor, "limit_tokens": in.LimitTokens, "currency": in.Currency}); err != nil {
+			map[string]any{"limit_minor": in.LimitMinor, "limit_tokens": in.LimitTokens}); err != nil {
 			return err
 		}
 		var err error

@@ -54,12 +54,16 @@ func TestProtocols(t *testing.T) {
 		{KindOpenAI, `{"choices":[{"message":{"content":"Hi"}}],"usage":{"prompt_tokens":12,"completion_tokens":3}}`,
 			"/v1/chat/completions", "Authorization", "Bearer sk-test", func(t *testing.T, b map[string]any) {
 				msgs := b["messages"].([]any)
-				if b["model"] != "m-1" || b["max_tokens"] != 64.0 || len(msgs) != 2 || msgs[0].(map[string]any)["role"] != "system" || msgs[1].(map[string]any)["content"] != "hello" {
+				if b["model"] != "m-1" || b["max_completion_tokens"] != 64.0 || b["max_tokens"] != nil || len(msgs) != 2 || msgs[0].(map[string]any)["role"] != "system" || msgs[1].(map[string]any)["content"] != "hello" {
 					t.Fatalf("body %v", b)
 				}
 			}},
 		{KindOllama, `{"choices":[{"message":{"content":"Hi"}}],"usage":{"prompt_tokens":12,"completion_tokens":3}}`,
-			"/v1/chat/completions", "Authorization", "Bearer sk-test", nil},
+			"/v1/chat/completions", "Authorization", "Bearer sk-test", func(t *testing.T, b map[string]any) {
+				if b["max_tokens"] != 64.0 || b["max_completion_tokens"] != nil {
+					t.Fatalf("body %v", b)
+				}
+			}},
 		{KindAnthropic, `{"content":[{"type":"text","text":"H"},{"type":"text","text":"i"}],"usage":{"input_tokens":12,"output_tokens":3}}`,
 			"/v1/messages", "X-Api-Key", "sk-test", func(t *testing.T, b map[string]any) {
 				msgs := b["messages"].([]any)
@@ -94,6 +98,23 @@ func TestProtocols(t *testing.T) {
 				c.check(t, got.body)
 			}
 		})
+	}
+}
+
+// Billed tokens reported outside the main counts are included, once.
+func TestUsageIncludesBilledExtras(t *testing.T) {
+	cases := []struct{ kind, reply string }{
+		// reasoning_tokens is a breakdown of completion_tokens: not added again.
+		{KindOpenAI, `{"choices":[{"message":{"content":"Hi"}}],"usage":{"prompt_tokens":12,"completion_tokens":30,"completion_tokens_details":{"reasoning_tokens":27}}}`},
+		{KindAnthropic, `{"content":[{"type":"text","text":"Hi"}],"usage":{"input_tokens":2,"cache_creation_input_tokens":4,"cache_read_input_tokens":6,"output_tokens":30}}`},
+		{KindGemini, `{"candidates":[{"content":{"parts":[{"text":"Hi"}]}}],"usageMetadata":{"promptTokenCount":12,"candidatesTokenCount":3,"thoughtsTokenCount":27}}`},
+	}
+	for _, c := range cases {
+		base, _ := fake(t, 200, c.reply)
+		res, err := provider(t, c.kind, base).Complete(t.Context(), req)
+		if err != nil || res.Usage != (Usage{InputTokens: 12, OutputTokens: 30, Known: true}) {
+			t.Errorf("%s: %+v %v", c.kind, res.Usage, err)
+		}
 	}
 }
 
@@ -248,6 +269,29 @@ func TestPromptDisclosesOnlyChosenFields(t *testing.T) {
 	}
 	if r := Prompt(PurposeSubtasks, d, []string{FieldTitle}); !strings.Contains(r.System, `{"subtasks"`) || r.MaxTokens != MaxOutputTokens {
 		t.Errorf("subtasks prompt %q", r.System)
+	}
+}
+
+func TestPromptBoundsLabels(t *testing.T) {
+	labels := make([]string, MaxLabels+5)
+	for i := range labels {
+		labels[i] = strings.Repeat("L", MaxLabelRunes+50)
+	}
+	r := Prompt(PurposeSummary, IssueData{Labels: labels}, []string{FieldLabels})
+	raw := strings.TrimSuffix(strings.TrimPrefix(r.Prompt, "<issue_data>\n"), "\n</issue_data>")
+	var got struct{ Labels []string }
+	if err := json.Unmarshal([]byte(raw), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Labels) != MaxLabels || len([]rune(got.Labels[0])) != MaxLabelRunes+1 {
+		t.Fatalf("labels: %d, first %d runes", len(got.Labels), len([]rune(got.Labels[0])))
+	}
+}
+
+func TestEstimateIsConservative(t *testing.T) {
+	r := Request{System: strings.Repeat("a", 300), Prompt: strings.Repeat("b", 300)}
+	if got := EstimateTokens(r); got != 416 { // 600 bytes at 1.5 bytes a token, plus 16
+		t.Fatalf("estimate %d", got)
 	}
 }
 
