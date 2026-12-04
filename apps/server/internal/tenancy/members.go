@@ -183,42 +183,18 @@ func (s *Service) ListAssignableUsers(ctx context.Context, actor, org, project u
 			return err
 		}
 		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+		var only []uuid.UUID
 		if role := p.Policy.EffectiveRole(); role != access.Manager && role != access.Contributor {
-			self, err := q.GetOrgMember(ctx, sqlcdb.GetOrgMemberParams{OrgID: org, UserID: actor})
-			if err != nil {
-				return err
-			}
-			if ok, err := m.assignable(ctx, project, self); ok {
-				page.Items = append(page.Items, api.AssignableUser{Id: actor, DisplayName: self.DisplayName})
-			} else if err != nil {
-				return err
-			}
-			return nil
+			only = []uuid.UUID{actor}
 		}
-		for {
-			rows, err := q.ListOrgMembers(ctx, sqlcdb.ListOrgMembersParams{OrgID: org, AfterID: after, PageSize: 100})
-			if err != nil {
-				return err
-			}
-			for _, row := range rows {
-				ok, err := m.assignable(ctx, project, sqlcdb.GetOrgMemberRow(row))
-				if err != nil {
-					return err
-				}
-				if !ok {
-					continue
-				}
-				if len(page.Items) == int(limit) {
-					page.NextCursor = encodeCursor(page.Items[limit-1].Id)
-					return nil
-				}
-				page.Items = append(page.Items, api.AssignableUser{Id: row.UserID, DisplayName: row.DisplayName})
-			}
-			if len(rows) < 100 {
-				return nil
-			}
-			after = rows[len(rows)-1].UserID
+		items, more, err := m.assignees(ctx, project, after, only, int(limit))
+		if items != nil {
+			page.Items = items
 		}
+		if more {
+			page.NextCursor = encodeCursor(items[len(items)-1].Id)
+		}
+		return err
 	})
 	return page, err
 }

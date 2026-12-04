@@ -69,7 +69,9 @@ func (m issueMutation) viewValue(ctx context.Context, row sqlcdb.SavedView, edit
 	return value, nil
 }
 
-func (m issueMutation) proposedView(ctx context.Context, owner uuid.UUID, input api.SavedViewInput) (sqlcdb.SavedView, error) {
+// proposedView checks a view to save. stored is the view's current display on update: a
+// field grouping sent back unchanged is kept without checking the field again (ADR 0059).
+func (m issueMutation) proposedView(ctx context.Context, owner uuid.UUID, input api.SavedViewInput, stored *api.ViewDisplay) (sqlcdb.SavedView, error) {
 	row := sqlcdb.SavedView{OrgID: m.org, OwnerID: &owner, Name: strings.TrimSpace(input.Name), Scope: string(input.Scope)}
 	if len(row.Name) == 0 || strings.ContainsRune(row.Name, 0) || utf8.RuneCountInString(row.Name) > 200 {
 		return row, ErrInvalidView
@@ -127,9 +129,11 @@ func (m issueMutation) proposedView(ctx context.Context, owner uuid.UUID, input 
 		if display.Columns == nil {
 			display.Columns = []api.ViewDisplayColumns{}
 		}
+		unchanged := stored != nil && stored.Grouping == api.ViewDisplayGroupingField && display.Grouping == api.ViewDisplayGroupingField &&
+			stored.GroupFieldId != nil && display.GroupFieldId != nil && *stored.GroupFieldId == *display.GroupFieldId
 		if ok, err := builder.groupingValid(ctx, display); err != nil {
 			return row, err
-		} else if !ok {
+		} else if !ok && !unchanged {
 			return row, ErrInvalidView
 		}
 	}
@@ -250,7 +254,7 @@ func (s *Service) CreateSavedView(ctx context.Context, actor, org uuid.UUID, met
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		row, err := m.proposedView(ctx, actor, input)
+		row, err := m.proposedView(ctx, actor, input, nil)
 		if err != nil {
 			return err
 		}
@@ -292,7 +296,8 @@ func (s *Service) ChangeSavedView(ctx context.Context, actor, org, id uuid.UUID,
 			value.Version = row.Version
 		} else {
 			operation = "view.updated"
-			proposed, err := m.proposedView(ctx, *row.OwnerID, *input)
+			stored := viewDisplay(row.ID, row.Display)
+			proposed, err := m.proposedView(ctx, *row.OwnerID, *input, &stored)
 			if err != nil {
 				return err
 			}

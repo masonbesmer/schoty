@@ -2,17 +2,16 @@ package tenancy
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"schoty/internal/access"
+	"schoty/internal/api"
 	"schoty/internal/automation"
 	"schoty/internal/db/sqlcdb"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -72,34 +71,45 @@ func (m issueMutation) validateAssignees(ctx context.Context, project uuid.UUID,
 	if !validReferenceIDs(ids) {
 		return invalid
 	}
-	for _, id := range ids {
-		member, err := m.q.GetOrgMember(ctx, sqlcdb.GetOrgMemberParams{OrgID: m.org, UserID: id})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return invalid
-		}
-		if err != nil {
-			return err
-		}
-		if ok, err := m.assignable(ctx, project, member); err != nil {
-			return err
-		} else if !ok {
-			return invalid
-		}
+	if len(ids) == 0 {
+		return nil
+	}
+	found, _, err := m.assignees(ctx, project, uuid.Nil, ids, len(ids))
+	if err != nil {
+		return err
+	}
+	if len(found) != len(ids) {
+		return invalid
 	}
 	return nil
 }
 
-// assignable is the assignee rule: an active member, not a guest, who can read the project.
-func (m issueMutation) assignable(ctx context.Context, project uuid.UUID, member sqlcdb.GetOrgMemberRow) (bool, error) {
-	if !member.Active || member.Role == string(access.Guest) {
-		return false, nil
+// assignees applies the assignee rule (ADR 0059): active members, not guests and not plugin
+// identities, who can read the project. It returns, in id order after `after`, at most
+// limit of them (only those in ids when ids is not nil) and whether more follow.
+func (m issueMutation) assignees(ctx context.Context, project, after uuid.UUID, ids []uuid.UUID, limit int) ([]api.AssignableUser, bool, error) {
+	var out []api.AssignableUser
+	for {
+		rows, err := m.q.ListAssigneeCandidates(ctx, sqlcdb.ListAssigneeCandidatesParams{OrgID: m.org, ProjectID: project, AfterID: after, UserIds: ids, PageSize: 100})
+		if err != nil {
+			return nil, false, err
+		}
+		for _, row := range rows {
+			policy := access.ProjectFromRow(sqlcdb.ListProjectAccessRow{Project: row.Project, OwningTeamRole: row.OwningTeamRole,
+				UserGrant: row.UserGrant, TeamGrants: row.TeamGrants}, access.Organization{Active: true, Role: access.OrgRole(row.Role)})
+			if !policy.CanRead() {
+				continue
+			}
+			if len(out) == limit {
+				return out, true, nil
+			}
+			out = append(out, api.AssignableUser{Id: row.UserID, DisplayName: row.DisplayName})
+		}
+		if len(rows) < 100 {
+			return out, false, nil
+		}
+		after = rows[len(rows)-1].UserID
 	}
-	policy := access.Organization{Active: true, Role: access.OrgRole(member.Role)}
-	_, err := getProject(ctx, m.q, member.UserID, m.org, project, policy)
-	if errors.Is(err, ErrNotFound) {
-		return false, nil
-	}
-	return err == nil, err
 }
 
 func (m issueMutation) validateLabels(ctx context.Context, project uuid.UUID, ids []uuid.UUID) error {

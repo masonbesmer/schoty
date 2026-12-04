@@ -72,3 +72,25 @@ FROM project_grants g
 WHERE p.org_id = sqlc.arg(org_id) AND g.org_id = p.org_id AND g.project_id = p.id
   AND g.user_id = sqlc.arg(user_id)
   AND (NOT sqlc.arg(elevated_only)::boolean OR g.role IN ('manager', 'contributor'));
+
+-- name: ListAssigneeCandidates :many
+-- The assignee rule's lookup (ADR 0059): active members who are not guests and not plugin
+-- identities (ADR 0053), with ListProjectAccess's columns for one project; the caller
+-- keeps those who can read it. Keep the access columns in step with ListProjectAccess.
+SELECT m.user_id, u.display_name, m.role, sqlc.embed(p),
+  COALESCE(own.role, '') AS owning_team_role,
+  COALESCE(direct.role, '') AS user_grant,
+  ARRAY(SELECT g.role FROM project_grants g
+        JOIN team_memberships tm ON tm.org_id = g.org_id AND tm.team_id = g.team_id
+        WHERE g.org_id = p.org_id AND g.project_id = p.id AND tm.user_id = m.user_id)::text[] AS team_grants
+FROM org_memberships m
+JOIN users u ON u.id = m.user_id AND u.status = 'active'
+JOIN projects p ON p.org_id = m.org_id AND p.id = sqlc.arg(project_id)
+LEFT JOIN team_memberships own ON own.org_id = p.org_id AND own.team_id = p.owning_team_id
+  AND own.user_id = m.user_id
+LEFT JOIN project_grants direct ON direct.org_id = p.org_id AND direct.project_id = p.id
+  AND direct.user_id = m.user_id
+WHERE m.org_id = sqlc.arg(org_id) AND m.role <> 'guest' AND m.user_id > sqlc.arg(after_id)
+  AND (sqlc.narg(user_ids)::uuid[] IS NULL OR m.user_id = ANY(sqlc.narg(user_ids)::uuid[]))
+  AND NOT EXISTS (SELECT FROM plugin_installs pi WHERE pi.org_id = m.org_id AND pi.user_id = m.user_id)
+ORDER BY m.user_id LIMIT sqlc.arg(page_size);
