@@ -57,7 +57,7 @@ struct CommentsSection: View {
                 Text(RichText.attributed(body)).textSelection(.enabled)
             }
             HStack {
-                Text(comment.authorId == me ? "You" : "Member")
+                Text(comment.authorId == me ? "You" : comment.authorName ?? "Member")
                 Text(comment.createdAt, format: .dateTime.day().month().hour().minute())
                 if comment.updatedAt > comment.createdAt && comment.deletedAt == nil { Text("edited") }
             }

@@ -8,6 +8,8 @@ struct IssueDraft: Equatable {
     var startDate: String?
     var dueDate: String?
     var milestone: String?
+    var assignees: [String]
+    var labels: [String]
     var fields: FieldEdits = [:]
     /// Set once the person edits the description in the editor.
     var description: Components.Schemas.RichTextDoc?
@@ -18,6 +20,8 @@ struct IssueDraft: Equatable {
         startDate = issue.startDate
         dueDate = issue.dueDate
         milestone = issue.milestoneId
+        assignees = issue.assigneeIds
+        labels = issue.labelIds
     }
 
     func patch(from base: Issue) -> Components.Schemas.IssuePatch? {
@@ -28,6 +32,8 @@ struct IssueDraft: Equatable {
         if startDate != base.startDate { patch.startDate = .init(value: startDate) }
         if dueDate != base.dueDate { patch.dueDate = .init(value: dueDate) }
         if milestone != base.milestoneId { patch.milestoneId = .init(value: milestone) }
+        if Set(assignees) != Set(base.assigneeIds) { patch.assigneeIds = assignees }
+        if Set(labels) != Set(base.labelIds) { patch.labelIds = labels }
         if !fields.isEmpty { patch.customFields = fieldChanges(fields) }
         if let description, description != base.description { patch.description = description }
         return patch == Components.Schemas.IssuePatch() ? nil : patch
@@ -48,6 +54,10 @@ struct IssueDetailView: View {
     @State private var busy = false
     @State private var loadError: String?
     @State private var error: String?
+    /// Why the last status change was refused, shown beside the transitions.
+    @State private var transitionError: String?
+    @State private var approvals: [IssueApproval] = []
+    @State private var approvalsError: String?
     @State private var addingChild = false
     @State private var rescheduling = false
     @State private var confirmTrash = false
@@ -159,6 +169,7 @@ struct IssueDetailView: View {
                 LabeledContent("Status", value: types.statusName(issue)).accessibilityIdentifier("issueStatus")
             }
             transitionSection(issue)
+            ApprovalsSection(store: store, issue: issue, approvals: $approvals, loadError: approvalsError)
             Section(titled: "Details") {
                 TextField("Title", text: draftBinding(issue).title, axis: .vertical)
                     .focused($editingTitle)
@@ -180,6 +191,8 @@ struct IssueDetailView: View {
                     .accessibilityIdentifier("editMilestone")
                 }
             }
+            ReferencePickers(store: store, project: issue.projectId, assignees: draftBinding(issue).assignees,
+                             labels: draftBinding(issue).labels)
             FieldInputs(config: config, current: current, edits: draftBinding(issue).fields)
             Section(titled: "Description") {
                 if let descriptionEditor { EditorField(controller: descriptionEditor, label: "Description") }
@@ -233,6 +246,7 @@ struct IssueDetailView: View {
             }
         }
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { WatchButton(store: store, issue: issue.id) { error = $0 } }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save") { save(version: issue.version) }
                     .disabled(busy || changes == nil).accessibilityIdentifier("saveIssue")
@@ -263,6 +277,11 @@ struct IssueDetailView: View {
                         .accessibilityIdentifier("transition-\(item.name)")
                 }
                 if warned { Toggle("This issue has open blockers. Change its status anyway.", isOn: $acknowledgeBlocked) }
+                if let transitionError {
+                    Label(transitionError, systemImage: "hand.raised").foregroundStyle(.readableRed)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("transitionBlocked")
+                }
             }
         }
     }
@@ -292,6 +311,9 @@ struct IssueDetailView: View {
             async let kids = store.api.children(loaded.id)
             async let up = parent(of: loaded)
             (transitions, children, parent) = try await (page, kids, up)
+            // Approvals do not keep the issue from opening; their section reports the failure.
+            do { approvals = try await store.api.approvals(loaded.id); approvalsError = nil }
+            catch { approvalsError = "Approvals could not be loaded: \(describe(error))" }
             // A newer version replaces a clean draft, never an edited one: the edited draft
             // keeps its base version, so saving it reports the conflict instead of overwriting.
             // A reload of the same version (another issue changed) leaves the screen alone.
@@ -401,9 +423,9 @@ struct IssueDetailView: View {
             do {
                 self.issue = try await store.api.transition(issue, to: id, acknowledgeBlocked: acknowledge)
                 acknowledgeBlocked = false
-                error = nil
+                transitionError = nil
                 store.changed()
-            } catch { self.error = describe(error) }
+            } catch { transitionError = describe(error) }
         }
     }
 

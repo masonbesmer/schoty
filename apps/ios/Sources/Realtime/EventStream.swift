@@ -31,6 +31,7 @@ final class EventStream {
         let type: String
         var cursor: String?
         var reason: String?
+        var code: String?
         var presenceTtlMs: Int?
         var eventId: String?
         var resourceId: String?
@@ -52,6 +53,9 @@ final class EventStream {
     @ObservationIgnored var onAccessChanged: () -> Void = {}
     /// The organization or the session is gone: clear all content.
     @ObservationIgnored var onRevoked: () -> Void = {}
+    /// The organization requires two factors this account lacks (ADR 0057). The stream stops;
+    /// the organization is opened again, with a new stream, once the account complies.
+    @ObservationIgnored var onTwoFactorRequired: () -> Void = {}
     /// The account's credentials can no longer be refreshed.
     @ObservationIgnored var onSignInRequired: () -> Void = {}
 
@@ -151,6 +155,11 @@ final class EventStream {
             } else {
                 onRefetch()
             }
+        case "permission_revoked" where m.code == "two_factor_required":
+            status = .revoked
+            presence = [:]
+            drop()
+            onTwoFactorRequired()
         case "permission_revoked":
             revoke()
         case "presence":

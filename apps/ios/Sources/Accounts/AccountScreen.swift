@@ -1,4 +1,5 @@
 import Observation
+import OSLog
 import SwiftUI
 
 @MainActor @Observable
@@ -33,6 +34,17 @@ final class AccountScreenModel {
     private(set) var pendingRemoval: PendingRemoval?
     /// An issue a tapped notification asked the workspace to open, after it was fetched.
     private(set) var openRequest: OpenIssueRequest?
+    /// The active account's accent (`/me/preferences`); blue until loaded and after sign-out.
+    private(set) var accent = Accent.blue
+    /// The caller's notification level per project of the open organization.
+    private(set) var notificationLevels: [String: NotificationLevel] = [:]
+    private(set) var levelsError: String?
+
+    /// The open organization requires two factors and this account has none (ADR 0057): every
+    /// other organization route answers 403, so the workspace is replaced by the enrollment notice.
+    var twoFactorRequired: Bool { organization?.requireTwoFactor == true && organization?.callerCompliant == false }
+
+    static let log = Logger(subsystem: "dev.schoty", category: "accounts")
 
     struct Notice: Identifiable {
         let id = UUID()
@@ -72,13 +84,18 @@ final class AccountScreenModel {
     /// UI tests obtain a real authorization code outside the app (the system browser
     /// sheet cannot be driven reliably) and complete the normal exchange here.
     func completeTestSignIn(server: String, code: String, verifier: String) async {
+        Self.log.info("UI test sign-in: started")
         do {
             let url = try normalizeServerURL(server)
             let account = try await accounts.completeSignIn(server: url, instanceID: try await accounts.instance(at: url),
                                                             code: code, verifier: verifier)
             profiles = try await accounts.profiles()
+            Self.log.info("UI test sign-in: account saved, \(self.profiles.count, privacy: .public) saved account(s); opening it")
             select(account)
-        } catch { self.error = Self.message(error) }
+        } catch {
+            Self.log.error("UI test sign-in failed: \(String(describing: error), privacy: .public)")
+            self.error = Self.message(error)
+        }
     }
     #endif
 
@@ -113,11 +130,18 @@ final class AccountScreenModel {
         operation = Task {
             do {
                 let opened = try await accounts.session(for: account.id)
-                guard loadID == id, !Task.isCancelled else { return opened.close() }
+                guard loadID == id, !Task.isCancelled else {
+                    Self.log.info("account load superseded before the session opened")
+                    return opened.close()
+                }
                 session = opened
+                Task { await loadAccent(opened, id: id) }
                 await checkPush(opened, id: id)
                 let items = try await opened.organizations()
-                guard loadID == id, !Task.isCancelled else { return }
+                guard loadID == id, !Task.isCancelled else {
+                    Self.log.info("account load superseded before the organizations arrived")
+                    return
+                }
                 organizations = items
                 busy = false
                 if let preferred {
@@ -139,19 +163,104 @@ final class AccountScreenModel {
         organization = org
         DeviceData.enter(IssueAPI(session: session, org: org.id).scope, session: ObjectIdentifier(session))
         projects = []
+        notificationLevels = [:]
+        levelsError = nil
         error = nil
-        busy = true
         let id = UUID()
         loadID = id
+        // Nothing else of the organization is open to this account until it has two factors.
+        guard !twoFactorRequired else {
+            busy = false
+            return
+        }
+        busy = true
         operation = Task {
             do {
                 let items = try await session.projects(org: org.id)
                 guard loadID == id, !Task.isCancelled else { return }
                 projects = items
                 busy = false
+                await loadNotificationLevels(id: id)
                 if pushEnabled == nil { await checkPush(session, id: id) }
                 await registerPush()
+            } catch AccountError.response(403) {
+                // The policy may have turned on since the organization was read.
+                await recheckOrganization()
             } catch { await handle(error, id: id) }
+        }
+    }
+
+    /// Reads the open organization again for its two-factor state. Once the account complies
+    /// the organization opens anew, with a new workspace and event subscription; a refusal
+    /// shows the enrollment notice (ADR 0057). `reopen` opens a compliant organization again
+    /// (its event stream ended); otherwise a 403 without the policy is reported.
+    func recheckOrganization(reopen: Bool = false) async {
+        guard let session, let current = organization else { return }
+        let id = loadID
+        do {
+            let items = try await session.organizations()
+            guard loadID == id, session === self.session else { return }
+            organizations = items
+            guard let fresh = items.first(where: { $0.id == current.id }) else {
+                organization = nil
+                projects = []
+                busy = false
+                error = "This workspace is no longer available to this account."
+                return
+            }
+            let wasRequired = twoFactorRequired
+            organization = fresh
+            if twoFactorRequired {
+                operation?.cancel()
+                projects = []
+                notificationLevels = [:]
+                busy = false
+            } else if wasRequired || reopen {
+                selectOrganization(fresh)
+            } else {
+                busy = false
+                error = Self.message(AccountError.response(403))
+            }
+        } catch { await handle(error, id: id) }
+    }
+
+    private func loadAccent(_ session: APISession, id: UUID) async {
+        do {
+            let preferences = try await session.preferences()
+            guard self.session === session else { return }
+            accent = preferences.accent
+        } catch {
+            // The default accent stays; nothing else depends on it.
+            Self.log.error("accent not loaded: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    private func loadNotificationLevels(id: UUID) async {
+        guard let session, let organization else { return }
+        do {
+            let levels = try await IssueAPI(session: session, org: organization.id).notificationLevels()
+            guard loadID == id else { return }
+            notificationLevels = levels
+            levelsError = nil
+        } catch {
+            guard loadID == id else { return }
+            levelsError = "Notification settings could not be loaded: \(describe(error))"
+        }
+    }
+
+    func setNotificationLevel(_ project: String, _ level: NotificationLevel) async {
+        guard let session, let organization else { return }
+        let id = loadID
+        let previous = notificationLevels[project]
+        notificationLevels[project] = level
+        do {
+            try await IssueAPI(session: session, org: organization.id).setNotificationLevel(project, level)
+            guard loadID == id else { return }
+            levelsError = nil
+        } catch {
+            guard loadID == id else { return }
+            notificationLevels[project] = previous
+            levelsError = "The notification level was not saved: \(describe(error))"
         }
     }
 
@@ -256,6 +365,9 @@ final class AccountScreenModel {
 
     /// Back in the foreground: retry what failed.
     func foreground() async {
+        // Back from enrolling a second factor elsewhere, or the accent changed on the web.
+        if twoFactorRequired { await recheckOrganization() }
+        if let session { await loadAccent(session, id: loadID) }
         if pushEnabled == nil, let session, organization != nil { await checkPush(session, id: loadID) }
         if registrationFailed { await registerPush() }
     }
@@ -333,6 +445,9 @@ final class AccountScreenModel {
         organizations = []
         organization = nil
         projects = []
+        notificationLevels = [:]
+        levelsError = nil
+        accent = .blue
         busy = false
         error = nil
     }
@@ -424,6 +539,7 @@ struct AccountScreen: View {
                             }
                         }
                         if model.busy { ProgressView("Loading workspace…") }
+                        else if model.twoFactorRequired, let org = model.organization { TwoFactorNotice(model: model, organization: org, server: account.id.server) }
                         else if model.projects.isEmpty && model.error == nil { Text("No projects are available.").foregroundStyle(.readableSecondary) }
                         ForEach(model.projects, id: \.id) { project in
                             VStack(alignment: .leading) {
@@ -432,6 +548,7 @@ struct AccountScreen: View {
                             }
                         }
                     }
+                    if !model.projects.isEmpty { NotificationLevelsSection(model: model) }
                     if let message = model.pushCheckError {
                         Section { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.readableWarning) }
                     }
@@ -483,5 +600,36 @@ struct AccountScreen: View {
                 Text("\(pending.message)\n\nIf you continue, this device may still receive notifications for this account until the server ends its session.")
             }
         }
+    }
+}
+
+/// The organization requires two-factor authentication and this account has neither an
+/// authenticator app nor a passkey (ADR 0057). Enrollment happens on the web; Schoty checks
+/// again when asked and when it returns to the foreground.
+struct TwoFactorNotice: View {
+    let model: AccountScreenModel
+    let organization: ProductOrg
+    let server: URL
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Label("\(organization.name) requires two-factor authentication. Add an authenticator app or a passkey to your account on the web, then check again.",
+              systemImage: "lock.shield")
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("twoFactorRequired")
+        let security = Self.accountPage(server)
+        Button("Open account security on the web", systemImage: "safari") { openURL(security) }
+            .accessibilityIdentifier("openAccountSecurity")
+            .accessibilityValue(security.absoluteString)
+        Button("Check again", systemImage: "arrow.clockwise") { Task { await model.recheckOrganization() } }
+            .accessibilityIdentifier("checkTwoFactor")
+    }
+
+    /// The web app's account page (`/account`) beside the saved API address (`…/api/v1`).
+    static func accountPage(_ server: URL) -> URL {
+        var components = URLComponents(url: server, resolvingAgainstBaseURL: false)
+        let path = components?.path ?? ""
+        components?.path = (path.hasSuffix("/api/v1") ? String(path.dropLast("/api/v1".count)) : path) + "/account"
+        return components?.url ?? server
     }
 }

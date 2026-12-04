@@ -77,6 +77,14 @@ final class APISession: Sendable {
         }
     }
 
+    /// The account's display preferences (accent).
+    func preferences() async throws -> Components.Schemas.UserPreferences {
+        switch try await run({ try await $0.getMyPreferences() }) {
+        case .ok(let response): return try response.body.json
+        case .default(let status, _): throw AccountError.response(status)
+        }
+    }
+
     private func pages<T>(_ fetch: (String?) async throws -> ([T], String?)) async throws -> [T] {
         var items: [T] = []
         var cursor: String?
