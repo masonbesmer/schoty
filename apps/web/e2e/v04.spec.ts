@@ -66,6 +66,9 @@ test("create and revoke a personal API token (V4-1)", async ({ page }) => {
   await page.goto("/account");
   const section = page.getByRole("region", { name: "API tokens" });
   await expect(section.getByRole("group", { name: "New token" })).toBeVisible();
+  // MCP client help (V4-4): the endpoint of this instance and a Claude Code example.
+  const mcpURL = new URL("/mcp", page.url()).href;
+  await expect(section).toContainText(`claude mcp add --transport http schoty ${mcpURL} --header "Authorization: Bearer <token>"`);
   const { shown, secret } = await createToken(page, "issues:write");
   const auth = { headers: { Authorization: `Bearer ${secret}` } };
   expect((await page.request.get(`/api/v1/orgs/${org}`, auth)).status()).toBe(200);
