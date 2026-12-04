@@ -8,7 +8,7 @@ export function readPreference(key: string): string | undefined {
   try { return localStorage.getItem(`schoty:${key}`) ?? undefined; } catch { return undefined; }
 }
 
-function writePreference(key: string, value: string | undefined) {
+export function writePreference(key: string, value: string | undefined) {
   try {
     if (value === undefined) localStorage.removeItem(`schoty:${key}`);
     else localStorage.setItem(`schoty:${key}`, value);

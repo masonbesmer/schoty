@@ -6,9 +6,10 @@
   --ink: #172720;
   --muted: #4d5e54;
   --line: #d3d9ce;
-  --accent: #22543d;
-  --on-accent: #fff;
-  --focus: #146c53;
+  /* Accent pairs come from accent.ts (account preference), defaulting to blue. */
+  --accent: var(--accent-light, #1d4ed8);
+  --on-accent: var(--on-accent-light, #fff);
+  --focus: var(--accent);
   --danger: #962921;
   --notice: #e8f2e8;
   --display: Georgia, "Times New Roman", serif;
@@ -22,15 +23,15 @@
   :root:not([data-theme="light"]) {
     color-scheme: dark;
     --bg: #181e1a; --panel: #222c25; --rail: #202921; --ink: #f3f5ec;
-    --muted: #b6c7ba; --line: #44554a; --accent: #a5d4b0; --on-accent: #182d21;
-    --focus: #bcf4c7; --danger: #ffb6a9; --notice: #253c2d;
+    --muted: #b6c7ba; --line: #44554a; --accent: var(--accent-dark, #9cc0ff); --on-accent: var(--on-accent-dark, #111a14);
+    --focus: var(--accent); --danger: #ffb6a9; --notice: #253c2d;
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #181e1a; --panel: #222c25; --rail: #202921; --ink: #f3f5ec;
-  --muted: #b6c7ba; --line: #44554a; --accent: #a5d4b0; --on-accent: #182d21;
-  --focus: #bcf4c7; --danger: #ffb6a9; --notice: #253c2d;
+  --muted: #b6c7ba; --line: #44554a; --accent: var(--accent-dark, #9cc0ff); --on-accent: var(--on-accent-dark, #111a14);
+  --focus: var(--accent); --danger: #ffb6a9; --notice: #253c2d;
 }
 * { box-sizing: border-box; }
 body { margin: 0; color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; }
@@ -319,3 +320,6 @@ button[aria-disabled="true"] { opacity: .62; cursor: not-allowed; }
 .plugin-facts { grid-template-columns: minmax(0, 1fr); margin-block: 1rem; }
 .plugin-facts ul { margin: 0; padding-inline-start: 1.1rem; }
 .danger-zone { margin-block-start: 1.5rem; }
+.accents { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
+.accents legend { font-weight: 600; margin-bottom: .3rem; }
+.swatch { display: inline-block; width: 1.1rem; height: 1.1rem; border-radius: 50%; border: 1px solid var(--line); }

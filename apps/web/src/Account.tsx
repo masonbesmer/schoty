@@ -5,6 +5,7 @@ import { api, check, data, message, pages } from "./api.ts";
 import { Alert, Field, Form, useAction, val } from "./forms.tsx";
 import { registerPasskey, supportsPasskeys } from "./passkeys.ts";
 import { Tokens, type TokenInput } from "./Tokens.tsx";
+import { accents, showAccent, type Accent } from "./accent.ts";
 
 type Security = {
   enabled: boolean;
@@ -158,7 +159,36 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
       </section>
       <APITokens />
     </>}
+    <Appearance />
   </main>;
+}
+
+/** Account › Appearance: the accent color, stored per account and applied in light and dark mode. */
+function Appearance() {
+  const [accent, setAccent] = useState<Accent>();
+  const [loadError, setLoadError] = useState("");
+  const action = useAction();
+  useEffect(() => {
+    const request = new AbortController();
+    void api.GET("/me/preferences", { signal: request.signal }).then((result) => { setAccent(data(result).accent); })
+      .catch((reason: unknown) => { if (!request.signal.aborted) setLoadError(message(reason)); });
+    return () => { request.abort(); };
+  }, []);
+  return <section className="panel" aria-labelledby="appearance-title">
+    <h2 id="appearance-title">Appearance</h2>
+    {accent ? <fieldset className="accents" disabled={action.busy}>
+      <legend>Accent color</legend>
+      {(Object.keys(accents) as Accent[]).map((item) => <label key={item} className="check">
+        <input type="radio" name="accent" value={item} checked={accent === item} onChange={() => void action.run(async () => {
+          const saved = data(await api.PATCH("/me/preferences", { body: { accent: item } }));
+          setAccent(saved.accent);
+          showAccent(saved.accent);
+        })} />
+        <span className="swatch" aria-hidden="true" style={{ background: accents[item].light.accent }} />{accents[item].label}
+      </label>)}
+    </fieldset> : !loadError && <p role="status">Loading appearance…</p>}
+    <Alert>{action.error || loadError}</Alert>
+  </section>;
 }
 
 /** Account › API tokens: personal tokens act as the account in one organization. */

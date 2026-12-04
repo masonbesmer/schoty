@@ -4,6 +4,7 @@ import { AuthFrame, Consent, Invite, Login, Reset, Setup, type Instance, type Me
 import { Workspace } from "./Workspace.tsx";
 import { api, data, message, safeNext } from "./api.ts";
 import { Alert } from "./forms.tsx";
+import { showAccent } from "./accent.ts";
 
 type Context = { instance: Instance; user?: Me | undefined; mfaPending: boolean };
 
@@ -22,6 +23,15 @@ export function App() {
       }).catch((reason: unknown) => { if (!request.signal.aborted) setError(message(reason)); });
     return () => { request.abort(); };
   }, [retry]);
+
+  const signedIn = Boolean(context?.user);
+  useEffect(() => {
+    if (!signedIn) return;
+    const request = new AbortController();
+    // The accent is cosmetic: without it the page keeps the cached or default accent.
+    void api.GET("/me/preferences", { signal: request.signal }).then(({ data: prefs }) => { if (prefs) showAccent(prefs.accent); }, () => undefined);
+    return () => { request.abort(); };
+  }, [signedIn]);
 
   const redirect = context ? routeRedirect(context, path) : undefined;
   useEffect(() => { if (redirect) location.replace(redirect); }, [redirect]);
