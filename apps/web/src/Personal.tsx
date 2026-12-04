@@ -65,7 +65,8 @@ export function Preferences({ open = false }: { open?: boolean }) {
     queryKey: key("notifications", "preferences"),
     queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/notification-preferences", { params: { path: { org } }, signal })),
   });
-  if (!prefs.data) return null;
+  if (prefs.error) return <Alert>{`Notification settings could not be loaded: ${message(prefs.error)}`}</Alert>;
+  if (!prefs.data) return <p role="status">Loading notification settings…</p>;
   const push = prefs.data.pushAvailable === true;
   const set = (kind: Kind, change: { inApp?: boolean; email?: boolean; push?: boolean }) => {
     const current = prefs.data.items.find((item) => item.kind === kind);

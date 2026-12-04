@@ -1,6 +1,6 @@
 import type { components } from "@schoty/sdk";
 import { useQuery } from "@tanstack/react-query";
-import { useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { Dialog } from "./Dialog.tsx";
 import { ScheduleFlags } from "./Schedule.tsx";
 import { APIError, api, check, data, message, pages, problemCode, versionTag } from "./api.ts";
@@ -113,6 +113,12 @@ function DashboardPage({ id }: { id: string }) {
       params: { path: { org, dashboard: id }, query: { timeZone: zone } }, signal,
     })),
   });
+  // Data for another version than the dashboard shown: fetch whichever side is older.
+  const behind = d && result.data && !result.isFetching && !dashboard.isFetching && result.data.version !== d.version ? result.data.version > d.version ? "dashboard" : "data" : undefined;
+  useEffect(() => {
+    if (behind === "dashboard") void dashboard.refetch();
+    else if (behind === "data") void result.refetch();
+  }, [behind]); // eslint-disable-line react-hooks/exhaustive-deps
   const back = <a href={href({ org, page: "dashboards" })} onClick={(event) => { event.preventDefault(); navigate({ org, page: "dashboards" }); }}>All dashboards</a>;
   if (dashboard.error) {
     return <>{back}<Alert>{dashboard.error instanceof APIError && dashboard.error.status === 404 ? "This dashboard is not available." : message(dashboard.error)}</Alert></>;
@@ -132,12 +138,13 @@ function DashboardPage({ id }: { id: string }) {
     </div>
     {editing ? <DashboardEditor dashboard={d} title={title} onDone={() => { setEditing(false); }} /> : <>
       {result.error && <Alert>{message(result.error)}</Alert>}
+      {views.error && <Alert>{`Saved view names could not be loaded: ${message(views.error)}`}</Alert>}
       {d.widgets.length === 0 && <p>This dashboard has no widgets yet.</p>}
       <div className="dash-grid" aria-busy={result.isFetching}>{d.widgets.map((w, at) => {
         const widget = result.data?.version === d.version ? result.data.widgets[at] : undefined;
         return <section key={at} className="widget" style={place(w)} tabIndex={0} aria-labelledby={`widget-${String(at)}`}>
           <h3 id={`widget-${String(at)}`}>{title(w)}</h3>
-          {widget ? <WidgetBody widget={w} result={widget} /> : !result.error && <p role="status">Loading…</p>}
+          {widget ? <WidgetBody widget={w} result={widget} /> : !result.error && <p role="status">{result.data ? "This dashboard changed; updating…" : "Loading…"}</p>}
         </section>;
       })}</div>
     </>}
@@ -147,6 +154,8 @@ function DashboardPage({ id }: { id: string }) {
 
 function DeleteDashboard({ dashboard, onClose }: { dashboard: Dashboard; onClose: () => void }) {
   const { org } = useScope();
+  // The version the person confirmed, not whatever a refetch brings in while the dialog is open.
+  const [version] = useState(dashboard.version);
   const refresh = useRefresh();
   const action = useAction();
   return <Dialog title="Delete dashboard" onClose={onClose}>
@@ -155,7 +164,7 @@ function DeleteDashboard({ dashboard, onClose }: { dashboard: Dashboard; onClose
     <div className="actions">
       <button className="danger-fill" disabled={action.busy} onClick={() => void action.run(async () => {
         try {
-          check(await api.DELETE("/orgs/{org}/dashboards/{dashboard}", { params: { path: { org, dashboard: dashboard.id }, header: { "If-Match": versionTag(dashboard.version) } } }));
+          check(await api.DELETE("/orgs/{org}/dashboards/{dashboard}", { params: { path: { org, dashboard: dashboard.id }, header: { "If-Match": versionTag(version) } } }));
         } catch (error) {
           if (problemCode(error) === "stale_version") { await refresh(); throw new Error("Someone changed this dashboard after you opened it. Review it and try again.", { cause: error }); }
           throw error;
@@ -179,7 +188,12 @@ function IssueLinks({ items }: { items: { id: string; key: string; title: string
 const redactedNote = <p className="muted">The view’s filter refers to things you can’t see; those conditions match nothing for you.</p>;
 
 function WidgetBody({ widget, result }: { widget: Widget; result: WidgetData }) {
-  const { user } = useScope();
+  const { user, org, role } = useScope();
+  const key = useKey();
+  const members = useQuery({
+    queryKey: key("admin", "members"), enabled: widget.groupBy === "assignee" && isOrgAdmin(role),
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/members", { params: { path: { org }, query: cursor ? { cursor } : {} }, signal }))),
+  });
   if (result.status === "forbidden") return <p className="notice">You don’t have access to this widget’s view.</p>;
   if (result.status === "error") {
     return <p className="notice error">{result.reason === "invalid_filter" ? "This widget can’t be shown: its view’s filter or sort is no longer valid." : "This widget can’t be shown: its settings are not valid."}</p>;
@@ -192,7 +206,7 @@ function WidgetBody({ widget, result }: { widget: Widget; result: WidgetData }) 
   </>;
   if (count) {
     const label = (key: string) => widget.groupBy === "status_category" ? categoryLabel[key] ?? key : widget.groupBy === "priority" ? priorityLabel[key] ?? key
-      : key === "none" ? "Unassigned" : key === user ? "You" : `Person ${key.slice(-4)}`;
+      : key === "none" ? "Unassigned" : key === user ? "You" : members.data?.find((m) => m.userId === key)?.displayName ?? `Person ${key.slice(-4)}`;
     return <>
       <p className="widget-total">{count.total} <span className="muted">issues</span></p>
       {count.groups && <table className="issues"><tbody>{count.groups.map((g) => <tr key={g.key}><th scope="row">{label(g.key)}</th><td>{g.count}</td></tr>)}</tbody></table>}
@@ -210,7 +224,7 @@ function WidgetBody({ widget, result }: { widget: Widget; result: WidgetData }) 
     <dt>Later or no due date</dt><dd>{myWork.later.length}</dd>
     <dt>Unread notifications</dt><dd>{myWork.unreadNotifications}</dd>
   </dl>;
-  return null;
+  return <p className="notice error">This widget can’t be shown: the server returned no data for it.</p>;
 }
 
 type Drag = { index: number; edge: "move" | "resize"; x: number; y: number; dx: number; dy: number };
@@ -221,6 +235,8 @@ function DashboardEditor({ dashboard, title, onDone }: { dashboard: Dashboard; t
   const refresh = useRefresh();
   const views = useViews();
   const action = useAction();
+  // Edits apply to the version the editor opened; a newer one on the server is a conflict (412).
+  const [version] = useState(dashboard.version);
   const [name, setName] = useState(dashboard.name);
   const [scope, setScope] = useState(dashboard.scope);
   const [project, setProject] = useState(dashboard.scopeId ?? "");
@@ -235,7 +251,9 @@ function DashboardEditor({ dashboard, title, onDone }: { dashboard: Dashboard; t
     const size = sizes[kind];
     const spot = freeSpot(widgets, size.w, size.h);
     const view = views.data?.[0]?.id;
+    if (widgets.length >= 24) { setAnnouncement("A dashboard holds at most 24 widgets."); return; }
     if (!spot) { setAnnouncement("There is no free space for another widget of this size."); return; }
+    if (kind !== "my_work" && !views.data) { setAnnouncement("Saved views are not loaded yet; try again."); return; }
     if (kind !== "my_work" && !view) { setAnnouncement("Create a saved view first; this widget shows one."); return; }
     setWidgets([...widgets, { ...size, ...spot, kind, ...(kind !== "my_work" && view ? { viewId: view } : {}) }]);
     setAnnouncement(`Added widget ${String(widgets.length + 1)}, ${kindLabel[kind]}, at ${where(spot)}.`);
@@ -266,7 +284,8 @@ function DashboardEditor({ dashboard, title, onDone }: { dashboard: Dashboard; t
     if (dc !== 0 || dr !== 0) change(drag.index, drag.edge === "move" ? { x: dc, y: dr } : { w: dc, h: dr });
   };
   const down = (event: PointerEvent<HTMLElement>, index: number) => {
-    if (event.button !== 0) return;
+    // Narrow screens show one column, so pointer positions do not map to the grid; the buttons still work.
+    if (event.button !== 0 || matchMedia("(max-width: 650px)").matches) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     setDrag({ index, edge: (event.target as HTMLElement).dataset.edge === "resize" ? "resize" : "move", x: event.clientX, y: event.clientY, dx: 0, dy: 0 });
   };
@@ -276,7 +295,7 @@ function DashboardEditor({ dashboard, title, onDone }: { dashboard: Dashboard; t
     void action.run(async () => {
       try {
         data(await api.PUT("/orgs/{org}/dashboards/{dashboard}", {
-          params: { path: { org, dashboard: dashboard.id }, header: { "If-Match": versionTag(dashboard.version) } },
+          params: { path: { org, dashboard: dashboard.id }, header: { "If-Match": versionTag(version) } },
           body: { name: name.trim(), scope, ...(scope === "project" && { scopeId: project }), widgets },
         }));
       } catch (error) {
@@ -294,9 +313,10 @@ function DashboardEditor({ dashboard, title, onDone }: { dashboard: Dashboard; t
         <label className="field"><span>New widget</span><select value={kind} onChange={(event) => { setKind(event.target.value as Kind); }}>
           {(Object.keys(kindLabel) as Kind[]).map((k) => <option key={k} value={k}>{kindLabel[k]}</option>)}
         </select></label>
-        <button type="button" className="secondary" onClick={add} disabled={widgets.length >= 24}>Add widget</button>
+        <button type="button" className="secondary" onClick={add} aria-disabled={widgets.length >= 24}>Add widget</button>
       </div>
       <p role="status" className="instruction">{announcement}</p>
+      {views.error && <Alert>{`Saved views could not be loaded: ${message(views.error)}`}</Alert>}
       <p className="instruction">Drag a widget to move it or its corner to resize it, or use the buttons for each widget below.</p>
       <div className="dash-grid editing" ref={grid} aria-label="Layout preview">{widgets.map((w, at) =>
         <div key={at} className="tile" style={{ ...place(w), ...(drag?.index === at && drag.edge === "move" && { transform: `translate(${String(drag.dx)}px, ${String(drag.dy)}px)` }) }}
@@ -309,12 +329,12 @@ function DashboardEditor({ dashboard, title, onDone }: { dashboard: Dashboard; t
         const n = String(at + 1);
         const can = (delta: Partial<Box>) => adjust(widgets, at, delta) !== undefined;
         const button = (label: string, visible: string, delta: Partial<Box>) =>
-          <button type="button" className="secondary" aria-label={label} disabled={!can(delta)} onClick={() => { change(at, delta); }}>{visible}</button>;
-        const readable = views.data?.some((v) => v.id === w.viewId) ?? false;
+          <button type="button" className="secondary" aria-label={label} aria-disabled={!can(delta)} onClick={() => { change(at, delta); }}>{visible}</button>;
+        const hidden = views.data !== undefined && !views.data.some((v) => v.id === w.viewId);
         return <fieldset key={at} className="widget-settings">
           <legend>Widget {n}: {kindLabel[w.kind]}</legend>
           {w.kind !== "my_work" && <label className="field"><span>Saved view</span><select value={w.viewId ?? ""} onChange={(event) => { set(at, { viewId: event.target.value }); }}>
-            {!readable && <option value={w.viewId ?? ""}>A view you can’t see (kept)</option>}
+            {(hidden || !views.data) && <option value={w.viewId ?? ""}>{hidden ? "A view you can’t see (kept)" : "Loading views…"}</option>}
             {views.data?.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
           </select></label>}
           {w.kind === "view_list" && <label className="field"><span>Issues shown</span>
