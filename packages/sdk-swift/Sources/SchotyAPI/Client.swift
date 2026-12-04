@@ -10918,7 +10918,7 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// Dated issues from readable projects whose start or due date falls in or spans the range (at most 400 days, both ends included), ordered by start (or due) date, at most 2,000 (`truncated` when more match); milestones with dates in the range, at most 500, from every readable project or, with a filter or view, from the projects of the returned issues; `blocks` relations among the returned issues. Filter with `filter` (a JSON-encoded IssueFilter) or `viewId` (a readable saved view's filter), not both.
+    /// Dated issues from readable projects whose start or due date falls in or spans the range (at most 400 days, both ends included), ordered by start (or due) date, at most 2,000 (`truncated` when more match); milestones with dates in the range, at most 500, from every readable project or, with a filter or view, from the projects of the returned issues; `blocks` relations among the returned issues. Filter with `filter` (a JSON-encoded IssueFilter) or `viewId` (a readable saved view's filter), not both. At most 60 requests a minute per caller, then 429 `rate_limited` with `Retry-After`.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/schedule`.
     /// - Remark: Generated from `#/paths//orgs/{org}/schedule/get(getSchedule)`.
@@ -11467,7 +11467,7 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// Evaluates every widget, in the same order as the dashboard's `widgets`, with the caller's authorization. A widget whose saved view the caller cannot read (or that no longer exists) has status `forbidden` and no data; a widget that cannot be evaluated has status `error` with a reason. `today` and the calendar range use `timeZone`.
+    /// Evaluates every widget, in the same order as the dashboard's `widgets`, with the caller's authorization. A widget whose saved view the caller cannot read (or that no longer exists) has status `forbidden` and no data; a widget that cannot be evaluated has status `error` with a reason. `today` and the calendar range use `timeZone`. Calendar widgets share 5,000 issues: once those are used, later calendar widgets return fewer issues with `truncated`. At most 60 requests a minute per caller, then 429 `rate_limited` with `Retry-After`.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/dashboards/{dashboard}/data`.
     /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/{dashboard}/data/get(getDashboardData)`.
@@ -11554,7 +11554,7 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// Plans new dates for the issue and walks its `blocks` successors (at most 500 issues): a successor that would start on or before its latest predecessor's due date moves to start the day after, keeping its length. Issues in another project, in a done or canceled status, without both dates, or on a cycle are reported as conflicts and never moved. Writes nothing to issues; returns a plan token for the caller that expires after 10 minutes.
+    /// Plans new dates for the issue and walks its `blocks` successors (at most 500 issues): a successor that would start on or before its latest predecessor's due date moves to start the day after, keeping its length. Issues in another project, in a done or canceled status, without both dates, or on a cycle are reported as conflicts and never moved. Writes nothing to issues; returns a plan token for the caller that expires after 10 minutes. A caller keeps at most 20 live plans in the organization (older ones become invalid). At most 60 requests a minute per caller, then 429 `rate_limited` with `Retry-After`.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/reschedule-preview`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/reschedule-preview/post(previewReschedule)`.

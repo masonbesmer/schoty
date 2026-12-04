@@ -26,6 +26,7 @@ const (
 	scheduleMaxIssues     = 2000
 	scheduleMaxMilestones = 500
 	rescheduleMaxIssues   = 500
+	rescheduleMaxPlans    = 20 // live plans per caller and organization
 )
 
 var (
@@ -38,6 +39,9 @@ type ScheduleQuery struct {
 	From, To time.Time
 	ViewID   *uuid.UUID
 	Filter   *api.IssueFilter
+	// maxIssues caps the issues returned (scheduleMaxIssues for the API, a dashboard's
+	// remaining budget for calendar widgets).
+	maxIssues int
 }
 
 type ScheduleIssue struct {
@@ -115,6 +119,7 @@ func (s *Service) Schedule(ctx context.Context, actor, org uuid.UUID, in Schedul
 	if in.ViewID != nil && in.Filter != nil {
 		return Schedule{}, IssueFieldError{Field: "filter", Code: "filter_and_view"}
 	}
+	in.maxIssues = scheduleMaxIssues
 	var out Schedule
 	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
 		var err error
@@ -151,12 +156,12 @@ func (m issueMutation) schedule(ctx context.Context, in ScheduleQuery) (Schedule
 	from, to := b.arg(dateArg(in.From), "date"), b.arg(dateArg(in.To), "date")
 	rows, err := m.scheduleRows(ctx, `WHERE i.org_id = $1 AND i.project_id = ANY($2::uuid[]) AND i.deleted_at IS NULL
 		AND COALESCE(i.start_date, i.due_date) <= `+to+` AND COALESCE(i.due_date, i.start_date) >= `+from+` AND (`+where+`)
-		ORDER BY COALESCE(i.start_date, i.due_date), i.id LIMIT `+b.arg(scheduleMaxIssues+1, "int"), b.args...)
+		ORDER BY COALESCE(i.start_date, i.due_date), i.id LIMIT `+b.arg(in.maxIssues+1, "int"), b.args...)
 	if err != nil {
 		return out, err
 	}
-	if len(rows) > scheduleMaxIssues {
-		rows, out.Truncated = rows[:scheduleMaxIssues], true
+	if len(rows) > in.maxIssues {
+		rows, out.Truncated = rows[:in.maxIssues], true
 	}
 	ids := make([]uuid.UUID, len(rows))
 	index := make(map[uuid.UUID]int, len(rows))
@@ -414,9 +419,15 @@ func (s *Service) PreviewReschedule(ctx context.Context, actor, org, id uuid.UUI
 		if _, err := q.tx.Exec(ctx, `DELETE FROM reschedule_plans WHERE org_id = $1 AND expires_at < now()`, org); err != nil {
 			return err
 		}
-		return q.tx.QueryRow(ctx, `INSERT INTO reschedule_plans (org_id, token_hash, actor_id, issue_id, start_date, due_date, plan_digest, expires_at)
+		if err := q.tx.QueryRow(ctx, `INSERT INTO reschedule_plans (org_id, token_hash, actor_id, issue_id, start_date, due_date, plan_digest, expires_at)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, now() + interval '10 minutes') RETURNING expires_at`,
-			org, hash[:], actor, id, target.StartDate, target.DueDate, digest).Scan(&out.ExpiresAt)
+			org, hash[:], actor, id, target.StartDate, target.DueDate, digest).Scan(&out.ExpiresAt); err != nil {
+			return err
+		}
+		// At most rescheduleMaxPlans live plans per caller in the organization; the oldest go.
+		_, err = q.tx.Exec(ctx, `DELETE FROM reschedule_plans WHERE org_id = $1 AND token_hash IN (SELECT token_hash FROM reschedule_plans
+			WHERE org_id = $1 AND actor_id = $2 ORDER BY expires_at DESC OFFSET $3)`, org, actor, rescheduleMaxPlans)
+		return err
 	})
 	return out, err
 }

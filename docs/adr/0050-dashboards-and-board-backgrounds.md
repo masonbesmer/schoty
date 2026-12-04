@@ -39,5 +39,5 @@ V5-2 (docs/17) adds configurable dashboards of saved-view widgets and board back
 ## Consequences
 
 - Dashboards add no new authorization model: a widget is exactly as visible as its view and the view's results.
-- Data cost grows with the widget count (at most 24 queries of bounded size per request).
+- Data cost grows with the widget count (at most 24 queries of bounded size per request). Since the V5-6 review (V56-3) calendar widgets share one budget of 5,000 issues per request (each still at most 2,000; once spent, later calendar widgets return fewer issues with `truncated`), and `GET …/data` allows 60 requests a minute per caller, then `429 rate_limited` with `Retry-After: 60`.
 - Clients (V5-4, V5-5) map preset names to the colors above; new presets need a contract change.

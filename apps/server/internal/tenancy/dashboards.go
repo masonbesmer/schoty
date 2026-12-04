@@ -23,6 +23,9 @@ var ErrInvalidDashboard = errors.New("invalid dashboard")
 
 const dashboardMaxWidgets, dashboardColumns = 24, 12
 
+// dashboardCalendarIssues is the issue budget all calendar widgets of one dashboard share.
+const dashboardCalendarIssues = 5000
+
 type DashboardWidgetData struct {
 	Kind      api.DashboardWidgetKind
 	Forbidden bool
@@ -374,6 +377,8 @@ func (s *Service) DashboardData(ctx context.Context, actor, org, id uuid.UUID, z
 			return err
 		}
 		widgets := storedWidgets(row.ID, row.Widgets)
+		// Calendar widgets share one issue budget; once it is spent, later ones are truncated.
+		budget := dashboardCalendarIssues
 		out = DashboardData{ID: row.ID, Version: row.Version, Today: today, Widgets: make([]DashboardWidgetData, len(widgets))}
 		for i, w := range widgets {
 			d := &out.Widgets[i]
@@ -413,8 +418,10 @@ func (s *Service) DashboardData(ctx context.Context, actor, org, id uuid.UUID, z
 					}
 				case api.Calendar:
 					var schedule Schedule
-					if schedule, err = m.schedule(ctx, ScheduleQuery{From: today, To: today.AddDate(0, 0, int(*w.Days)-1), ViewID: &view.ID}); err == nil {
+					if schedule, err = m.schedule(ctx, ScheduleQuery{From: today, To: today.AddDate(0, 0, int(*w.Days)-1), ViewID: &view.ID,
+						maxIssues: min(budget, scheduleMaxIssues)}); err == nil {
 						d.Calendar = &schedule
+						budget -= len(schedule.Issues)
 					}
 				}
 			} else {

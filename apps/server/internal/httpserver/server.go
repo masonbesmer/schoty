@@ -22,6 +22,7 @@ import (
 	"schoty/internal/identity"
 	"schoty/internal/outbox"
 	"schoty/internal/push"
+	"schoty/internal/ratelimit"
 	"schoty/internal/realtime"
 	"schoty/internal/tenancy"
 
@@ -121,7 +122,7 @@ func New(d Deps) http.Handler {
 	r.Group(func(g chi.Router) {
 		g.Use(admitToken) // runs once the route is matched, before parameters are parsed
 		api.HandlerWithOptions(strict, api.ChiServerOptions{BaseRouter: g, BaseURL: "/api/v1",
-			Middlewares: []api.MiddlewareFunc{limitJSONBody}, ErrorHandlerFunc: requestProblem})
+			Middlewares: []api.MiddlewareFunc{limitJSONBody, limitCostlyReads(ratelimit.New(costlyReadsPerMinute, time.Minute))}, ErrorHandlerFunc: requestProblem})
 	})
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
 		if strings.HasPrefix(req.URL.Path, "/api/") {
@@ -184,6 +185,30 @@ func limitJSONBody(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// costlyReads are operations whose one request can read thousands of issues (V5-6
+// review, V56-3); each caller may make costlyReadsPerMinute of each.
+var costlyReads = map[string]bool{
+	"GET /api/v1/orgs/{org}/schedule":                           true,
+	"GET /api/v1/orgs/{org}/dashboards/{dashboard}/data":        true,
+	"POST /api/v1/orgs/{org}/issues/{issue}/reschedule-preview": true,
+}
+
+const costlyReadsPerMinute = 60
+
+func limitCostlyReads(limit *ratelimit.Limiter) api.MiddlewareFunc {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			route := r.Method + " " + chi.RouteContext(r.Context()).RoutePattern()
+			if p, ok := principalFrom(r.Context()); ok && costlyReads[route] && !limit.Allow(route+" "+p.UserID.String()) {
+				w.Header().Set("Retry-After", "60")
+				problem(w, r, http.StatusTooManyRequests, "rate_limited", "Too many requests. Try again in a minute.")
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
 type handlers struct {

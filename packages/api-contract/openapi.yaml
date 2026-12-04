@@ -2170,7 +2170,8 @@ paths:
         most 500, from every readable project or, with a filter or view, from the projects
         of the returned issues; `blocks` relations among the returned issues. Filter with
         `filter` (a JSON-encoded IssueFilter) or `viewId` (a readable saved view's
-        filter), not both.
+        filter), not both. At most 60 requests a minute per caller, then 429 `rate_limited`
+        with `Retry-After`.
       parameters:
         - { name: from, in: query, required: true, schema: { type: string, format: date } }
         - { name: to, in: query, required: true, schema: { type: string, format: date } }
@@ -2286,6 +2287,9 @@ paths:
         caller's authorization. A widget whose saved view the caller cannot read (or that no
         longer exists) has status `forbidden` and no data; a widget that cannot be evaluated
         has status `error` with a reason. `today` and the calendar range use `timeZone`.
+        Calendar widgets share 5,000 issues: once those are used, later calendar widgets
+        return fewer issues with `truncated`. At most 60 requests a minute per caller, then
+        429 `rate_limited` with `Retry-After`.
       parameters:
         - name: timeZone
           in: query
@@ -2311,7 +2315,9 @@ paths:
         start the day after, keeping its length. Issues in another project, in a done or
         canceled status, without both dates, or on a cycle are reported as conflicts and
         never moved. Writes nothing to issues; returns a plan token for the caller that
-        expires after 10 minutes.
+        expires after 10 minutes. A caller keeps at most 20 live plans in the organization
+        (older ones become invalid). At most 60 requests a minute per caller, then 429
+        `rate_limited` with `Retry-After`.
       requestBody:
         required: true
         content:
