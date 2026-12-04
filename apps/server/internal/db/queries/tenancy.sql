@@ -46,13 +46,13 @@ INSERT INTO project_counters (org_id, project_id) VALUES ($1, $2);
 UPDATE organizations SET version = version + 1 WHERE id = $1 RETURNING version;
 
 -- name: ListOrgMembers :many
-SELECT m.user_id, u.email, u.display_name, m.role, u.status = 'active' AS active
+SELECT m.user_id, u.email, u.display_name, m.role, u.status = 'active' AS active, u.kind
 FROM org_memberships m JOIN users u ON u.id = m.user_id
 WHERE m.org_id = sqlc.arg(org_id) AND m.user_id > sqlc.arg(after_id)
 ORDER BY m.user_id LIMIT sqlc.arg(page_size);
 
 -- name: GetOrgMember :one
-SELECT m.user_id, u.email, u.display_name, m.role, u.status = 'active' AS active
+SELECT m.user_id, u.email, u.display_name, m.role, u.status = 'active' AS active, u.kind
 FROM org_memberships m JOIN users u ON u.id = m.user_id
 WHERE m.org_id = $1 AND m.user_id = $2;
 

@@ -112,6 +112,9 @@ func (s *Service) BeginPasskeyRegistration(ctx context.Context, p Principal) (st
 	if err != nil {
 		return "", nil, err
 	}
+	if u.Kind != "person" {
+		return "", nil, ErrForbidden
+	}
 	wu, err := s.loadWAUser(ctx, s.q, u)
 	if err != nil {
 		return "", nil, err
@@ -222,7 +225,7 @@ func (s *Service) FinishPasskeyLogin(ctx context.Context, m Meta, ceremony strin
 		var found *waUser
 		handler := func(_, userHandle []byte) (webauthn.User, error) {
 			u, err := q.GetUserByWebAuthnHandle(ctx, userHandle)
-			if err != nil || u.Status != "active" {
+			if err != nil || u.Status != "active" || u.Kind != "person" {
 				return nil, ErrPasskeyFailed
 			}
 			found, err = s.loadWAUser(ctx, q, u)

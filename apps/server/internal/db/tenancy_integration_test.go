@@ -131,30 +131,21 @@ func TestOrganizationInviteMigrationPreservesPendingInstanceInvites(t *testing.T
 		t.Fatal(err)
 	}
 
-	service := identity.New(d.App)
-	meta := identity.Meta{}
-	const password = "correct horse battery staple"
-	token, err := service.CreateSetupToken(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	setup, err := service.Setup(ctx, meta, token, "owner@example.com", "Owner", password)
-	if err != nil {
-		t.Fatal(err)
-	}
-	owner, err := service.Authenticate(ctx, setup.Secret)
-	if err != nil {
-		t.Fatal(err)
-	}
-	invite, err := service.CreateInvite(ctx, meta, owner, "legacy@example.com")
-	if err != nil {
+	// The schema is old, so the legacy rows are written directly (current queries expect
+	// newer columns, such as users.kind from migration 00029).
+	token, hash := identity.NewSecret()
+	if _, err := d.Owner.Exec(ctx, `WITH owner AS (
+		INSERT INTO users (email, email_normalized, display_name, is_instance_admin, webauthn_handle)
+		VALUES ('owner@example.com', 'owner@example.com', 'Owner', true, sha256('legacy-owner'::bytea)) RETURNING id)
+		INSERT INTO invites (token_hash, email_normalized, created_by, expires_at)
+		SELECT $1, 'legacy@example.com', id, now() + interval '1 day' FROM owner`, hash); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Migrate(ctx, d.Owner); err != nil {
 		t.Fatal(err)
 	}
 
-	legacy, err := service.RedeemInvite(ctx, meta, invite.Token, "Legacy Invitee", password)
+	legacy, err := identity.New(d.App).RedeemInvite(ctx, identity.Meta{}, token, "Legacy Invitee", "correct horse battery staple")
 	if err != nil {
 		t.Fatal(err)
 	}

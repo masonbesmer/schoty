@@ -7,9 +7,12 @@ import (
 	"encoding/base64"
 	"errors"
 	"regexp"
+	"strings"
 	"time"
 
+	"schoty/internal/db"
 	"schoty/internal/db/sqlcdb"
+	"schoty/internal/tenancy"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -218,4 +221,29 @@ func (s *Service) AuthenticateBearer(ctx context.Context, token string) (Princip
 		return Principal{}, err
 	}
 	return Principal{UserID: row.UserID, SessionID: row.SessionID, RecentAuth: row.RecentAuthAt, AccessExpiresAt: &row.AccessExpiresAt}, nil
+}
+
+// AuthenticateAPIToken resolves an API token (schoty_pat_…) of an active user. The
+// principal carries the token's organization and scopes; last use is recorded at most
+// once a minute.
+func (s *Service) AuthenticateAPIToken(ctx context.Context, token string) (Principal, error) {
+	if !strings.HasPrefix(token, tenancy.TokenPrefix) || len(token) > 100 {
+		return Principal{}, ErrUnauthenticated
+	}
+	var p Principal
+	var lastUsed *time.Time
+	err := s.pool.QueryRow(ctx, `SELECT id, org_id, user_id, scopes, last_used_at FROM api_token_principal($1)`, HashSecret(token)).
+		Scan(&p.TokenID, &p.TokenOrg, &p.UserID, &p.Scopes, &lastUsed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Principal{}, ErrUnauthenticated
+	} else if err != nil {
+		return Principal{}, err
+	}
+	if now := s.now(); lastUsed == nil || now.Sub(*lastUsed) > touchGranularity {
+		_ = db.InOrgTx(ctx, s.pool, p.TokenOrg, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `UPDATE api_tokens SET last_used_at = $3 WHERE org_id = $1 AND id = $2`, p.TokenOrg, p.TokenID, now)
+			return err
+		})
+	}
+	return p, nil
 }

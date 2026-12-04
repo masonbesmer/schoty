@@ -18,6 +18,30 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for APITokenScope.
+const (
+	Agent       APITokenScope = "agent"
+	IssuesRead  APITokenScope = "issues:read"
+	IssuesWrite APITokenScope = "issues:write"
+	Mcp         APITokenScope = "mcp"
+)
+
+// Valid indicates whether the value is a known member of the APITokenScope enum.
+func (e APITokenScope) Valid() bool {
+	switch e {
+	case Agent:
+		return true
+	case IssuesRead:
+		return true
+	case IssuesWrite:
+		return true
+	case Mcp:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AutomationActionRecipients.
 const (
 	AutomationActionRecipientsAssignees AutomationActionRecipients = "assignees"
@@ -254,6 +278,7 @@ const (
 	AutomationRuleDisabledReasonInvalid         AutomationRuleDisabledReason = "invalid"
 	AutomationRuleDisabledReasonManual          AutomationRuleDisabledReason = "manual"
 	AutomationRuleDisabledReasonOwnerLostAccess AutomationRuleDisabledReason = "owner_lost_access"
+	AutomationRuleDisabledReasonRunAsLostAccess AutomationRuleDisabledReason = "run_as_lost_access"
 )
 
 // Valid indicates whether the value is a known member of the AutomationRuleDisabledReason enum.
@@ -264,6 +289,8 @@ func (e AutomationRuleDisabledReason) Valid() bool {
 	case AutomationRuleDisabledReasonManual:
 		return true
 	case AutomationRuleDisabledReasonOwnerLostAccess:
+		return true
+	case AutomationRuleDisabledReasonRunAsLostAccess:
 		return true
 	default:
 		return false
@@ -1044,6 +1071,24 @@ func (e OrgInvitedRole) Valid() bool {
 	}
 }
 
+// Defines values for OrgMemberKind.
+const (
+	Person  OrgMemberKind = "person"
+	Service OrgMemberKind = "service"
+)
+
+// Valid indicates whether the value is a known member of the OrgMemberKind enum.
+func (e OrgMemberKind) Valid() bool {
+	switch e {
+	case Person:
+		return true
+	case Service:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OrgRole.
 const (
 	OrgRoleAdmin  OrgRole = "admin"
@@ -1734,6 +1779,44 @@ func (e ListIssuesParamsFieldOperator) Valid() bool {
 	}
 }
 
+// APIToken defines model for APIToken.
+type APIToken struct {
+	CreatedAt  time.Time          `json:"createdAt"`
+	CreatedBy  openapi_types.UUID `json:"createdBy"`
+	ExpiresAt  *time.Time         `json:"expiresAt,omitempty"`
+	Id         openapi_types.UUID `json:"id"`
+	LastUsedAt *time.Time         `json:"lastUsedAt,omitempty"`
+	Name       string             `json:"name"`
+
+	// Prefix The first characters of the secret
+	Prefix    string          `json:"prefix"`
+	RevokedAt *time.Time      `json:"revokedAt,omitempty"`
+	Scopes    []APITokenScope `json:"scopes"`
+}
+
+// APITokenCreated defines model for APITokenCreated.
+type APITokenCreated struct {
+	// Secret The bearer token (schoty_pat_…), shown once.
+	Secret string   `json:"secret"`
+	Token  APIToken `json:"token"`
+}
+
+// APITokenInput defines model for APITokenInput.
+type APITokenInput struct {
+	// ExpiresAt Optional; at most one year ahead.
+	ExpiresAt *time.Time      `json:"expiresAt,omitempty"`
+	Name      string          `json:"name"`
+	Scopes    []APITokenScope `json:"scopes"`
+}
+
+// APITokenList defines model for APITokenList.
+type APITokenList struct {
+	Items []APIToken `json:"items"`
+}
+
+// APITokenScope defines model for APITokenScope.
+type APITokenScope string
+
 // AttachmentInitiate defines model for AttachmentInitiate.
 type AttachmentInitiate struct {
 	ByteSize int64  `json:"byteSize"`
@@ -1910,13 +1993,16 @@ type AutomationRule struct {
 	// NextRunAt Next scheduled run.
 	NextRunAt *time.Time `json:"nextRunAt,omitempty"`
 
-	// OwnerId The rule runs as this person.
+	// OwnerId The person who published or enabled the rule; it runs as them unless runAs is set.
 	OwnerId   *openapi_types.UUID `json:"ownerId,omitempty"`
 	ProjectId openapi_types.UUID  `json:"projectId"`
 
 	// Published A trigger and a directed acyclic graph of steps (schemaVersion 1). Layout positions are for editors only. See ADR 0043.
 	Published        *AutomationDefinition `json:"published,omitempty"`
 	PublishedVersion *int32                `json:"publishedVersion,omitempty"`
+
+	// RunAs The service identity the rule runs as instead of its owner.
+	RunAs *openapi_types.UUID `json:"runAs,omitempty"`
 
 	// SkippedRuns Triggers dropped by the run limit or the causation depth limit.
 	SkippedRuns int64     `json:"skippedRuns"`
@@ -1938,6 +2024,9 @@ type AutomationRuleInput struct {
 	// Draft A trigger and a directed acyclic graph of steps (schemaVersion 1). Layout positions are for editors only. See ADR 0043.
 	Draft AutomationDefinition `json:"draft"`
 	Name  string               `json:"name"`
+
+	// RunAs A service identity of the organization that can edit issues in the project; the rule then runs as it. Omit to run as the owner (replaces the stored value).
+	RunAs *openapi_types.UUID `json:"runAs,omitempty"`
 }
 
 // AutomationRuleList defines model for AutomationRuleList.
@@ -3086,12 +3175,18 @@ type OrgInvitedRole string
 
 // OrgMember defines model for OrgMember.
 type OrgMember struct {
-	Active      bool               `json:"active"`
-	DisplayName string             `json:"displayName"`
-	Email       string             `json:"email"`
-	Role        OrgRole            `json:"role"`
-	UserId      openapi_types.UUID `json:"userId"`
+	Active      bool   `json:"active"`
+	DisplayName string `json:"displayName"`
+	Email       string `json:"email"`
+
+	// Kind Service identities cannot sign in; their role and membership are fixed.
+	Kind   OrgMemberKind      `json:"kind"`
+	Role   OrgRole            `json:"role"`
+	UserId openapi_types.UUID `json:"userId"`
 }
+
+// OrgMemberKind Service identities cannot sign in; their role and membership are fixed.
+type OrgMemberKind string
 
 // OrgMemberPage defines model for OrgMemberPage.
 type OrgMemberPage struct {
@@ -3561,6 +3656,42 @@ type SearchResult struct {
 // SearchResultKind defines model for SearchResultKind.
 type SearchResultKind string
 
+// ServiceIdentity defines model for ServiceIdentity.
+type ServiceIdentity struct {
+	Active      bool               `json:"active"`
+	CreatedAt   time.Time          `json:"createdAt"`
+	CreatedBy   openapi_types.UUID `json:"createdBy"`
+	Description string             `json:"description"`
+	DisabledAt  *time.Time         `json:"disabledAt,omitempty"`
+
+	// Email Non-routable address; it cannot receive mail or sign in.
+	Email string `json:"email"`
+
+	// Id The service identity's user id; use it in project grants
+	Id      openapi_types.UUID `json:"id"`
+	Name    string             `json:"name"`
+	Version int64              `json:"version"`
+}
+
+// ServiceIdentityInput defines model for ServiceIdentityInput.
+type ServiceIdentityInput struct {
+	Description *string `json:"description,omitempty"`
+	Name        string  `json:"name"`
+}
+
+// ServiceIdentityList defines model for ServiceIdentityList.
+type ServiceIdentityList struct {
+	Items []ServiceIdentity `json:"items"`
+}
+
+// ServiceIdentityUpdate defines model for ServiceIdentityUpdate.
+type ServiceIdentityUpdate struct {
+	// Active false disables the identity and revokes its tokens.
+	Active      *bool   `json:"active,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Name        *string `json:"name,omitempty"`
+}
+
 // SessionInfo defines model for SessionInfo.
 type SessionInfo struct {
 	AuthMethod  string             `json:"authMethod"`
@@ -3835,6 +3966,9 @@ type WorkflowVersionPage struct {
 	NextVersion *int64            `json:"nextVersion,omitempty"`
 }
 
+// APITokenID defines model for APITokenID.
+type APITokenID = openapi_types.UUID
+
 // AttachmentID defines model for AttachmentID.
 type AttachmentID = openapi_types.UUID
 
@@ -3921,6 +4055,9 @@ type SearchKind = SearchResultKind
 
 // SearchQuery defines model for SearchQuery.
 type SearchQuery = string
+
+// ServiceIdentityID defines model for ServiceIdentityID.
+type ServiceIdentityID = openapi_types.UUID
 
 // TeamID defines model for TeamID.
 type TeamID = openapi_types.UUID
@@ -4453,6 +4590,12 @@ type SearchOrganizationParams struct {
 	Limit  *Limit      `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// UpdateServiceIdentityParams defines parameters for UpdateServiceIdentity.
+type UpdateServiceIdentityParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
 // ListTeamsParams defines parameters for ListTeams.
 type ListTeamsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -4713,6 +4856,9 @@ type TransitionIssueJSONRequestBody = IssueTransition
 // CreateIssueLabelJSONRequestBody defines body for CreateIssueLabel for application/json ContentType.
 type CreateIssueLabelJSONRequestBody = IssueLabelCreate
 
+// CreateMyAPITokenJSONRequestBody defines body for CreateMyAPIToken for application/json ContentType.
+type CreateMyAPITokenJSONRequestBody = APITokenInput
+
 // UpdateOrganizationMemberJSONRequestBody defines body for UpdateOrganizationMember for application/json ContentType.
 type UpdateOrganizationMemberJSONRequestBody = OrgMemberUpdate
 
@@ -4778,6 +4924,15 @@ type CreateIssueTemplateJSONRequestBody = IssueTemplateInput
 
 // UpdateIssueTemplateJSONRequestBody defines body for UpdateIssueTemplate for application/json ContentType.
 type UpdateIssueTemplateJSONRequestBody = IssueTemplateInput
+
+// CreateServiceIdentityJSONRequestBody defines body for CreateServiceIdentity for application/json ContentType.
+type CreateServiceIdentityJSONRequestBody = ServiceIdentityInput
+
+// UpdateServiceIdentityJSONRequestBody defines body for UpdateServiceIdentity for application/json ContentType.
+type UpdateServiceIdentityJSONRequestBody = ServiceIdentityUpdate
+
+// CreateServiceIdentityTokenJSONRequestBody defines body for CreateServiceIdentityToken for application/json ContentType.
+type CreateServiceIdentityTokenJSONRequestBody = APITokenInput
 
 // CreateTeamJSONRequestBody defines body for CreateTeam for application/json ContentType.
 type CreateTeamJSONRequestBody = TeamCreate
@@ -5118,6 +5273,15 @@ type ServerInterface interface {
 	// (POST /orgs/{org}/labels)
 	CreateIssueLabel(w http.ResponseWriter, r *http.Request, org Org)
 
+	// (GET /orgs/{org}/me/api-tokens)
+	ListMyAPITokens(w http.ResponseWriter, r *http.Request, org Org)
+
+	// (POST /orgs/{org}/me/api-tokens)
+	CreateMyAPIToken(w http.ResponseWriter, r *http.Request, org Org)
+
+	// (DELETE /orgs/{org}/me/api-tokens/{token})
+	RevokeMyAPIToken(w http.ResponseWriter, r *http.Request, org Org, token APITokenID)
+
 	// (GET /orgs/{org}/me/dashboard)
 	GetPersonalDashboard(w http.ResponseWriter, r *http.Request, org Org, params GetPersonalDashboardParams)
 
@@ -5300,6 +5464,24 @@ type ServerInterface interface {
 
 	// (GET /orgs/{org}/search)
 	SearchOrganization(w http.ResponseWriter, r *http.Request, org Org, params SearchOrganizationParams)
+
+	// (GET /orgs/{org}/service-identities)
+	ListServiceIdentities(w http.ResponseWriter, r *http.Request, org Org)
+
+	// (POST /orgs/{org}/service-identities)
+	CreateServiceIdentity(w http.ResponseWriter, r *http.Request, org Org)
+
+	// (PATCH /orgs/{org}/service-identities/{serviceIdentity})
+	UpdateServiceIdentity(w http.ResponseWriter, r *http.Request, org Org, serviceIdentity ServiceIdentityID, params UpdateServiceIdentityParams)
+
+	// (GET /orgs/{org}/service-identities/{serviceIdentity}/tokens)
+	ListServiceIdentityTokens(w http.ResponseWriter, r *http.Request, org Org, serviceIdentity ServiceIdentityID)
+
+	// (POST /orgs/{org}/service-identities/{serviceIdentity}/tokens)
+	CreateServiceIdentityToken(w http.ResponseWriter, r *http.Request, org Org, serviceIdentity ServiceIdentityID)
+
+	// (DELETE /orgs/{org}/service-identities/{serviceIdentity}/tokens/{token})
+	RevokeServiceIdentityToken(w http.ResponseWriter, r *http.Request, org Org, serviceIdentity ServiceIdentityID, token APITokenID)
 
 	// (GET /orgs/{org}/teams)
 	ListTeams(w http.ResponseWriter, r *http.Request, org Org, params ListTeamsParams)
@@ -5885,6 +6067,21 @@ func (_ Unimplemented) CreateIssueLabel(w http.ResponseWriter, r *http.Request, 
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /orgs/{org}/me/api-tokens)
+func (_ Unimplemented) ListMyAPITokens(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/me/api-tokens)
+func (_ Unimplemented) CreateMyAPIToken(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /orgs/{org}/me/api-tokens/{token})
+func (_ Unimplemented) RevokeMyAPIToken(w http.ResponseWriter, r *http.Request, org Org, token APITokenID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /orgs/{org}/me/dashboard)
 func (_ Unimplemented) GetPersonalDashboard(w http.ResponseWriter, r *http.Request, org Org, params GetPersonalDashboardParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -6187,6 +6384,36 @@ func (_ Unimplemented) UpdateIssueTemplate(w http.ResponseWriter, r *http.Reques
 
 // (GET /orgs/{org}/search)
 func (_ Unimplemented) SearchOrganization(w http.ResponseWriter, r *http.Request, org Org, params SearchOrganizationParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/service-identities)
+func (_ Unimplemented) ListServiceIdentities(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/service-identities)
+func (_ Unimplemented) CreateServiceIdentity(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PATCH /orgs/{org}/service-identities/{serviceIdentity})
+func (_ Unimplemented) UpdateServiceIdentity(w http.ResponseWriter, r *http.Request, org Org, serviceIdentity ServiceIdentityID, params UpdateServiceIdentityParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/service-identities/{serviceIdentity}/tokens)
+func (_ Unimplemented) ListServiceIdentityTokens(w http.ResponseWriter, r *http.Request, org Org, serviceIdentity ServiceIdentityID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/service-identities/{serviceIdentity}/tokens)
+func (_ Unimplemented) CreateServiceIdentityToken(w http.ResponseWriter, r *http.Request, org Org, serviceIdentity ServiceIdentityID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /orgs/{org}/service-identities/{serviceIdentity}/tokens/{token})
+func (_ Unimplemented) RevokeServiceIdentityToken(w http.ResponseWriter, r *http.Request, org Org, serviceIdentity ServiceIdentityID, token APITokenID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -10287,6 +10514,93 @@ func (siw *ServerInterfaceWrapper) CreateIssueLabel(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// ListMyAPITokens operation middleware
+func (siw *ServerInterfaceWrapper) ListMyAPITokens(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyAPITokens(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateMyAPIToken operation middleware
+func (siw *ServerInterfaceWrapper) CreateMyAPIToken(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateMyAPIToken(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeMyAPIToken operation middleware
+func (siw *ServerInterfaceWrapper) RevokeMyAPIToken(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "token" -------------
+	var token APITokenID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "token", chi.URLParam(r, "token"), &token, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeMyAPIToken(w, r, org, token)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetPersonalDashboard operation middleware
 func (siw *ServerInterfaceWrapper) GetPersonalDashboard(w http.ResponseWriter, r *http.Request) {
 
@@ -13526,6 +13840,231 @@ func (siw *ServerInterfaceWrapper) SearchOrganization(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ListServiceIdentities operation middleware
+func (siw *ServerInterfaceWrapper) ListServiceIdentities(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListServiceIdentities(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateServiceIdentity operation middleware
+func (siw *ServerInterfaceWrapper) CreateServiceIdentity(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateServiceIdentity(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateServiceIdentity operation middleware
+func (siw *ServerInterfaceWrapper) UpdateServiceIdentity(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "serviceIdentity" -------------
+	var serviceIdentity ServiceIdentityID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "serviceIdentity", chi.URLParam(r, "serviceIdentity"), &serviceIdentity, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "serviceIdentity", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateServiceIdentityParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateServiceIdentity(w, r, org, serviceIdentity, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListServiceIdentityTokens operation middleware
+func (siw *ServerInterfaceWrapper) ListServiceIdentityTokens(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "serviceIdentity" -------------
+	var serviceIdentity ServiceIdentityID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "serviceIdentity", chi.URLParam(r, "serviceIdentity"), &serviceIdentity, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "serviceIdentity", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListServiceIdentityTokens(w, r, org, serviceIdentity)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateServiceIdentityToken operation middleware
+func (siw *ServerInterfaceWrapper) CreateServiceIdentityToken(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "serviceIdentity" -------------
+	var serviceIdentity ServiceIdentityID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "serviceIdentity", chi.URLParam(r, "serviceIdentity"), &serviceIdentity, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "serviceIdentity", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateServiceIdentityToken(w, r, org, serviceIdentity)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeServiceIdentityToken operation middleware
+func (siw *ServerInterfaceWrapper) RevokeServiceIdentityToken(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "serviceIdentity" -------------
+	var serviceIdentity ServiceIdentityID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "serviceIdentity", chi.URLParam(r, "serviceIdentity"), &serviceIdentity, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "serviceIdentity", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "token" -------------
+	var token APITokenID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "token", chi.URLParam(r, "token"), &token, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeServiceIdentityToken(w, r, org, serviceIdentity, token)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListTeams operation middleware
 func (siw *ServerInterfaceWrapper) ListTeams(w http.ResponseWriter, r *http.Request) {
 
@@ -15473,6 +16012,24 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Patch(options.BaseURL+"/orgs/{org}/members/{user}", wrapper.UpdateOrganizationMember)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/service-identities", wrapper.ListServiceIdentities)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/service-identities", wrapper.CreateServiceIdentity)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/orgs/{org}/service-identities/{serviceIdentity}", wrapper.UpdateServiceIdentity)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/service-identities/{serviceIdentity}/tokens", wrapper.ListServiceIdentityTokens)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/service-identities/{serviceIdentity}/tokens", wrapper.CreateServiceIdentityToken)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/orgs/{org}/service-identities/{serviceIdentity}/tokens/{token}", wrapper.RevokeServiceIdentityToken)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/invites", wrapper.ListOrganizationInvites)
 	})
 	r.Group(func(r chi.Router) {
@@ -15696,6 +16253,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/me/dashboard", wrapper.GetPersonalDashboard)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/me/api-tokens", wrapper.ListMyAPITokens)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/me/api-tokens", wrapper.CreateMyAPIToken)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/orgs/{org}/me/api-tokens/{token}", wrapper.RevokeMyAPIToken)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/orgs/{org}/views/{view}/duplicate", wrapper.DuplicateSavedView)
@@ -20337,6 +20903,119 @@ func (response CreateIssueLabeldefaultApplicationProblemPlusJSONResponse) VisitC
 	return err
 }
 
+type ListMyAPITokensRequestObject struct {
+	Org Org `json:"org"`
+}
+
+type ListMyAPITokensResponseObject interface {
+	VisitListMyAPITokensResponse(w http.ResponseWriter) error
+}
+
+type ListMyAPITokens200JSONResponse APITokenList
+
+func (response ListMyAPITokens200JSONResponse) VisitListMyAPITokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyAPITokensdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListMyAPITokensdefaultApplicationProblemPlusJSONResponse) VisitListMyAPITokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMyAPITokenRequestObject struct {
+	Org  Org `json:"org"`
+	Body *CreateMyAPITokenJSONRequestBody
+}
+
+type CreateMyAPITokenResponseObject interface {
+	VisitCreateMyAPITokenResponse(w http.ResponseWriter) error
+}
+
+type CreateMyAPIToken201JSONResponse APITokenCreated
+
+func (response CreateMyAPIToken201JSONResponse) VisitCreateMyAPITokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMyAPITokendefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateMyAPITokendefaultApplicationProblemPlusJSONResponse) VisitCreateMyAPITokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeMyAPITokenRequestObject struct {
+	Org   Org        `json:"org"`
+	Token APITokenID `json:"token"`
+}
+
+type RevokeMyAPITokenResponseObject interface {
+	VisitRevokeMyAPITokenResponse(w http.ResponseWriter) error
+}
+
+type RevokeMyAPIToken204Response struct {
+}
+
+func (response RevokeMyAPIToken204Response) VisitRevokeMyAPITokenResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RevokeMyAPITokendefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RevokeMyAPITokendefaultApplicationProblemPlusJSONResponse) VisitRevokeMyAPITokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetPersonalDashboardRequestObject struct {
 	Org    Org `json:"org"`
 	Params GetPersonalDashboardParams
@@ -23303,6 +23982,275 @@ func (response SearchOrganizationdefaultApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type ListServiceIdentitiesRequestObject struct {
+	Org Org `json:"org"`
+}
+
+type ListServiceIdentitiesResponseObject interface {
+	VisitListServiceIdentitiesResponse(w http.ResponseWriter) error
+}
+
+type ListServiceIdentities200JSONResponse ServiceIdentityList
+
+func (response ListServiceIdentities200JSONResponse) VisitListServiceIdentitiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListServiceIdentitiesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListServiceIdentitiesdefaultApplicationProblemPlusJSONResponse) VisitListServiceIdentitiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateServiceIdentityRequestObject struct {
+	Org  Org `json:"org"`
+	Body *CreateServiceIdentityJSONRequestBody
+}
+
+type CreateServiceIdentityResponseObject interface {
+	VisitCreateServiceIdentityResponse(w http.ResponseWriter) error
+}
+
+type CreateServiceIdentity201ResponseHeaders struct {
+	ETag *string
+}
+
+type CreateServiceIdentity201JSONResponse struct {
+	Body    ServiceIdentity
+	Headers CreateServiceIdentity201ResponseHeaders
+}
+
+func (response CreateServiceIdentity201JSONResponse) VisitCreateServiceIdentityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateServiceIdentitydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateServiceIdentitydefaultApplicationProblemPlusJSONResponse) VisitCreateServiceIdentityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateServiceIdentityRequestObject struct {
+	Org             Org               `json:"org"`
+	ServiceIdentity ServiceIdentityID `json:"serviceIdentity"`
+	Params          UpdateServiceIdentityParams
+	Body            *UpdateServiceIdentityJSONRequestBody
+}
+
+type UpdateServiceIdentityResponseObject interface {
+	VisitUpdateServiceIdentityResponse(w http.ResponseWriter) error
+}
+
+type UpdateServiceIdentity200ResponseHeaders struct {
+	ETag *string
+}
+
+type UpdateServiceIdentity200JSONResponse struct {
+	Body    ServiceIdentity
+	Headers UpdateServiceIdentity200ResponseHeaders
+}
+
+func (response UpdateServiceIdentity200JSONResponse) VisitUpdateServiceIdentityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateServiceIdentitydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateServiceIdentitydefaultApplicationProblemPlusJSONResponse) VisitUpdateServiceIdentityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListServiceIdentityTokensRequestObject struct {
+	Org             Org               `json:"org"`
+	ServiceIdentity ServiceIdentityID `json:"serviceIdentity"`
+}
+
+type ListServiceIdentityTokensResponseObject interface {
+	VisitListServiceIdentityTokensResponse(w http.ResponseWriter) error
+}
+
+type ListServiceIdentityTokens200JSONResponse APITokenList
+
+func (response ListServiceIdentityTokens200JSONResponse) VisitListServiceIdentityTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListServiceIdentityTokensdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListServiceIdentityTokensdefaultApplicationProblemPlusJSONResponse) VisitListServiceIdentityTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateServiceIdentityTokenRequestObject struct {
+	Org             Org               `json:"org"`
+	ServiceIdentity ServiceIdentityID `json:"serviceIdentity"`
+	Body            *CreateServiceIdentityTokenJSONRequestBody
+}
+
+type CreateServiceIdentityTokenResponseObject interface {
+	VisitCreateServiceIdentityTokenResponse(w http.ResponseWriter) error
+}
+
+type CreateServiceIdentityToken201JSONResponse APITokenCreated
+
+func (response CreateServiceIdentityToken201JSONResponse) VisitCreateServiceIdentityTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateServiceIdentityTokendefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateServiceIdentityTokendefaultApplicationProblemPlusJSONResponse) VisitCreateServiceIdentityTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeServiceIdentityTokenRequestObject struct {
+	Org             Org               `json:"org"`
+	ServiceIdentity ServiceIdentityID `json:"serviceIdentity"`
+	Token           APITokenID        `json:"token"`
+}
+
+type RevokeServiceIdentityTokenResponseObject interface {
+	VisitRevokeServiceIdentityTokenResponse(w http.ResponseWriter) error
+}
+
+type RevokeServiceIdentityToken204Response struct {
+}
+
+func (response RevokeServiceIdentityToken204Response) VisitRevokeServiceIdentityTokenResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RevokeServiceIdentityTokendefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RevokeServiceIdentityTokendefaultApplicationProblemPlusJSONResponse) VisitRevokeServiceIdentityTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListTeamsRequestObject struct {
 	Org    Org `json:"org"`
 	Params ListTeamsParams
@@ -25144,6 +26092,15 @@ type StrictServerInterface interface {
 	// (POST /orgs/{org}/labels)
 	CreateIssueLabel(ctx context.Context, request CreateIssueLabelRequestObject) (CreateIssueLabelResponseObject, error)
 
+	// (GET /orgs/{org}/me/api-tokens)
+	ListMyAPITokens(ctx context.Context, request ListMyAPITokensRequestObject) (ListMyAPITokensResponseObject, error)
+
+	// (POST /orgs/{org}/me/api-tokens)
+	CreateMyAPIToken(ctx context.Context, request CreateMyAPITokenRequestObject) (CreateMyAPITokenResponseObject, error)
+
+	// (DELETE /orgs/{org}/me/api-tokens/{token})
+	RevokeMyAPIToken(ctx context.Context, request RevokeMyAPITokenRequestObject) (RevokeMyAPITokenResponseObject, error)
+
 	// (GET /orgs/{org}/me/dashboard)
 	GetPersonalDashboard(ctx context.Context, request GetPersonalDashboardRequestObject) (GetPersonalDashboardResponseObject, error)
 
@@ -25326,6 +26283,24 @@ type StrictServerInterface interface {
 
 	// (GET /orgs/{org}/search)
 	SearchOrganization(ctx context.Context, request SearchOrganizationRequestObject) (SearchOrganizationResponseObject, error)
+
+	// (GET /orgs/{org}/service-identities)
+	ListServiceIdentities(ctx context.Context, request ListServiceIdentitiesRequestObject) (ListServiceIdentitiesResponseObject, error)
+
+	// (POST /orgs/{org}/service-identities)
+	CreateServiceIdentity(ctx context.Context, request CreateServiceIdentityRequestObject) (CreateServiceIdentityResponseObject, error)
+
+	// (PATCH /orgs/{org}/service-identities/{serviceIdentity})
+	UpdateServiceIdentity(ctx context.Context, request UpdateServiceIdentityRequestObject) (UpdateServiceIdentityResponseObject, error)
+
+	// (GET /orgs/{org}/service-identities/{serviceIdentity}/tokens)
+	ListServiceIdentityTokens(ctx context.Context, request ListServiceIdentityTokensRequestObject) (ListServiceIdentityTokensResponseObject, error)
+
+	// (POST /orgs/{org}/service-identities/{serviceIdentity}/tokens)
+	CreateServiceIdentityToken(ctx context.Context, request CreateServiceIdentityTokenRequestObject) (CreateServiceIdentityTokenResponseObject, error)
+
+	// (DELETE /orgs/{org}/service-identities/{serviceIdentity}/tokens/{token})
+	RevokeServiceIdentityToken(ctx context.Context, request RevokeServiceIdentityTokenRequestObject) (RevokeServiceIdentityTokenResponseObject, error)
 
 	// (GET /orgs/{org}/teams)
 	ListTeams(ctx context.Context, request ListTeamsRequestObject) (ListTeamsResponseObject, error)
@@ -28300,6 +29275,92 @@ func (sh *strictHandler) CreateIssueLabel(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// ListMyAPITokens operation middleware
+func (sh *strictHandler) ListMyAPITokens(w http.ResponseWriter, r *http.Request, org Org) {
+	var request ListMyAPITokensRequestObject
+
+	request.Org = org
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListMyAPITokens(ctx, request.(ListMyAPITokensRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyAPITokens")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyAPITokensResponseObject); ok {
+		if err := validResponse.VisitListMyAPITokensResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateMyAPIToken operation middleware
+func (sh *strictHandler) CreateMyAPIToken(w http.ResponseWriter, r *http.Request, org Org) {
+	var request CreateMyAPITokenRequestObject
+
+	request.Org = org
+
+	var body CreateMyAPITokenJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateMyAPIToken(ctx, request.(CreateMyAPITokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateMyAPIToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateMyAPITokenResponseObject); ok {
+		if err := validResponse.VisitCreateMyAPITokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeMyAPIToken operation middleware
+func (sh *strictHandler) RevokeMyAPIToken(w http.ResponseWriter, r *http.Request, org Org, token APITokenID) {
+	var request RevokeMyAPITokenRequestObject
+
+	request.Org = org
+	request.Token = token
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevokeMyAPIToken(ctx, request.(RevokeMyAPITokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeMyAPIToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeMyAPITokenResponseObject); ok {
+		if err := validResponse.VisitRevokeMyAPITokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetPersonalDashboard operation middleware
 func (sh *strictHandler) GetPersonalDashboard(w http.ResponseWriter, r *http.Request, org Org, params GetPersonalDashboardParams) {
 	var request GetPersonalDashboardRequestObject
@@ -30152,6 +31213,189 @@ func (sh *strictHandler) SearchOrganization(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SearchOrganizationResponseObject); ok {
 		if err := validResponse.VisitSearchOrganizationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListServiceIdentities operation middleware
+func (sh *strictHandler) ListServiceIdentities(w http.ResponseWriter, r *http.Request, org Org) {
+	var request ListServiceIdentitiesRequestObject
+
+	request.Org = org
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListServiceIdentities(ctx, request.(ListServiceIdentitiesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListServiceIdentities")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListServiceIdentitiesResponseObject); ok {
+		if err := validResponse.VisitListServiceIdentitiesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateServiceIdentity operation middleware
+func (sh *strictHandler) CreateServiceIdentity(w http.ResponseWriter, r *http.Request, org Org) {
+	var request CreateServiceIdentityRequestObject
+
+	request.Org = org
+
+	var body CreateServiceIdentityJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateServiceIdentity(ctx, request.(CreateServiceIdentityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateServiceIdentity")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateServiceIdentityResponseObject); ok {
+		if err := validResponse.VisitCreateServiceIdentityResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateServiceIdentity operation middleware
+func (sh *strictHandler) UpdateServiceIdentity(w http.ResponseWriter, r *http.Request, org Org, serviceIdentity ServiceIdentityID, params UpdateServiceIdentityParams) {
+	var request UpdateServiceIdentityRequestObject
+
+	request.Org = org
+	request.ServiceIdentity = serviceIdentity
+	request.Params = params
+
+	var body UpdateServiceIdentityJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateServiceIdentity(ctx, request.(UpdateServiceIdentityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateServiceIdentity")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateServiceIdentityResponseObject); ok {
+		if err := validResponse.VisitUpdateServiceIdentityResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListServiceIdentityTokens operation middleware
+func (sh *strictHandler) ListServiceIdentityTokens(w http.ResponseWriter, r *http.Request, org Org, serviceIdentity ServiceIdentityID) {
+	var request ListServiceIdentityTokensRequestObject
+
+	request.Org = org
+	request.ServiceIdentity = serviceIdentity
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListServiceIdentityTokens(ctx, request.(ListServiceIdentityTokensRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListServiceIdentityTokens")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListServiceIdentityTokensResponseObject); ok {
+		if err := validResponse.VisitListServiceIdentityTokensResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateServiceIdentityToken operation middleware
+func (sh *strictHandler) CreateServiceIdentityToken(w http.ResponseWriter, r *http.Request, org Org, serviceIdentity ServiceIdentityID) {
+	var request CreateServiceIdentityTokenRequestObject
+
+	request.Org = org
+	request.ServiceIdentity = serviceIdentity
+
+	var body CreateServiceIdentityTokenJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateServiceIdentityToken(ctx, request.(CreateServiceIdentityTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateServiceIdentityToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateServiceIdentityTokenResponseObject); ok {
+		if err := validResponse.VisitCreateServiceIdentityTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeServiceIdentityToken operation middleware
+func (sh *strictHandler) RevokeServiceIdentityToken(w http.ResponseWriter, r *http.Request, org Org, serviceIdentity ServiceIdentityID, token APITokenID) {
+	var request RevokeServiceIdentityTokenRequestObject
+
+	request.Org = org
+	request.ServiceIdentity = serviceIdentity
+	request.Token = token
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevokeServiceIdentityToken(ctx, request.(RevokeServiceIdentityTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeServiceIdentityToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeServiceIdentityTokenResponseObject); ok {
+		if err := validResponse.VisitRevokeServiceIdentityTokenResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

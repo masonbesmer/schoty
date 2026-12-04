@@ -305,7 +305,7 @@ func (q *Queries) GetOpenOrgInviteByID(ctx context.Context, arg GetOpenOrgInvite
 }
 
 const getOrgMember = `-- name: GetOrgMember :one
-SELECT m.user_id, u.email, u.display_name, m.role, u.status = 'active' AS active
+SELECT m.user_id, u.email, u.display_name, m.role, u.status = 'active' AS active, u.kind
 FROM org_memberships m JOIN users u ON u.id = m.user_id
 WHERE m.org_id = $1 AND m.user_id = $2
 `
@@ -321,6 +321,7 @@ type GetOrgMemberRow struct {
 	DisplayName string
 	Role        string
 	Active      bool
+	Kind        string
 }
 
 func (q *Queries) GetOrgMember(ctx context.Context, arg GetOrgMemberParams) (GetOrgMemberRow, error) {
@@ -332,6 +333,7 @@ func (q *Queries) GetOrgMember(ctx context.Context, arg GetOrgMemberParams) (Get
 		&i.DisplayName,
 		&i.Role,
 		&i.Active,
+		&i.Kind,
 	)
 	return i, err
 }
@@ -516,7 +518,7 @@ func (q *Queries) ListOpenOrgInvites(ctx context.Context, arg ListOpenOrgInvites
 }
 
 const listOrgMembers = `-- name: ListOrgMembers :many
-SELECT m.user_id, u.email, u.display_name, m.role, u.status = 'active' AS active
+SELECT m.user_id, u.email, u.display_name, m.role, u.status = 'active' AS active, u.kind
 FROM org_memberships m JOIN users u ON u.id = m.user_id
 WHERE m.org_id = $1 AND m.user_id > $2
 ORDER BY m.user_id LIMIT $3
@@ -534,6 +536,7 @@ type ListOrgMembersRow struct {
 	DisplayName string
 	Role        string
 	Active      bool
+	Kind        string
 }
 
 func (q *Queries) ListOrgMembers(ctx context.Context, arg ListOrgMembersParams) ([]ListOrgMembersRow, error) {
@@ -551,6 +554,7 @@ func (q *Queries) ListOrgMembers(ctx context.Context, arg ListOrgMembersParams) 
 			&i.DisplayName,
 			&i.Role,
 			&i.Active,
+			&i.Kind,
 		); err != nil {
 			return nil, err
 		}

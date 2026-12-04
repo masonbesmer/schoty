@@ -1,9 +1,10 @@
 import type { components } from "@schoty/sdk";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Instance, Me } from "./Auth.tsx";
-import { api, check, data, message } from "./api.ts";
+import { api, check, data, message, pages } from "./api.ts";
 import { Alert, Field, Form, useAction, val } from "./forms.tsx";
 import { registerPasskey, supportsPasskeys } from "./passkeys.ts";
+import { Tokens, type TokenInput } from "./Tokens.tsx";
 
 type Security = {
   enabled: boolean;
@@ -155,6 +156,36 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
           </li>)}
         </ul>
       </section>
+      <APITokens />
     </>}
   </main>;
+}
+
+/** Account › API tokens: personal tokens act as the account in one organization. */
+function APITokens() {
+  const [orgs, setOrgs] = useState<components["schemas"]["Organization"][]>();
+  const [org, setOrg] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const request = new AbortController();
+    void pages(async (cursor) => data(await api.GET("/orgs", { params: { query: cursor ? { cursor } : {} }, signal: request.signal }))).then((items) => {
+      setOrgs(items);
+      setOrg(items[0]?.id ?? "");
+    }, (reason: unknown) => { if (!request.signal.aborted) setError(message(reason)); });
+    return () => { request.abort(); };
+  }, []);
+  const load = useCallback(async () => data(await api.GET("/orgs/{org}/me/api-tokens", { params: { path: { org } } })).items, [org]);
+  const name = orgs?.find((item) => item.id === org)?.name ?? "";
+  return <section className="panel" aria-labelledby="api-tokens-title">
+    <h2 id="api-tokens-title">API tokens</h2>
+    <p>A personal token acts as you in one organization, limited to its scopes. It cannot change your account or organization settings.</p>
+    <Alert>{error}</Alert>
+    {orgs && orgs.length > 1 && <label className="field"><span>Organization</span>
+      <select value={org} onChange={(event) => { setOrg(event.target.value); }}>
+        {orgs.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select></label>}
+    {org && <Tokens key={org} owner={name} load={load}
+      create={async (body: TokenInput) => data(await api.POST("/orgs/{org}/me/api-tokens", { params: { path: { org } }, body }))}
+      revoke={async (token) => { check(await api.DELETE("/orgs/{org}/me/api-tokens/{token}", { params: { path: { org, token } } })); }} />}
+  </section>;
 }

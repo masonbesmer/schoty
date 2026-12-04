@@ -72,6 +72,9 @@ func (s *Service) changeOrganizationMember(ctx context.Context, actor, org, user
 		if err != nil {
 			return err
 		}
+		if target.Kind == "service" {
+			return ErrForbidden // a service identity keeps its member role; disable it instead
+		}
 		old := access.OrgRole(target.Role)
 		if !current.policy().CanManageRole(old) || next != nil && !current.policy().CanManageRole(*next) {
 			return ErrForbidden

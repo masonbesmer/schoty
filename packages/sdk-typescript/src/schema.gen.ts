@@ -847,6 +847,89 @@ export interface paths {
         patch: operations["updateOrganizationMember"];
         trace?: never;
     };
+    "/orgs/{org}/service-identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        /** @description Service identities of the organization. Organization owners and admins only. */
+        get: operations["listServiceIdentities"];
+        put?: never;
+        /** @description Creates a service identity: a member of the organization (role member) that cannot sign in. Give it project access with project grants. Organization owners and admins only. */
+        post: operations["createServiceIdentity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/service-identities/{serviceIdentity}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                /** @description The service identity's user id. */
+                serviceIdentity: components["parameters"]["ServiceIdentityID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Renames, describes, disables or enables a service identity. Disabling revokes all of its tokens. */
+        patch: operations["updateServiceIdentity"];
+        trace?: never;
+    };
+    "/orgs/{org}/service-identities/{serviceIdentity}/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                /** @description The service identity's user id. */
+                serviceIdentity: components["parameters"]["ServiceIdentityID"];
+            };
+            cookie?: never;
+        };
+        get: operations["listServiceIdentityTokens"];
+        put?: never;
+        /** @description Creates a token for an active service identity. Requires recent authentication. The secret is returned once. */
+        post: operations["createServiceIdentityToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/service-identities/{serviceIdentity}/tokens/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                /** @description The service identity's user id. */
+                serviceIdentity: components["parameters"]["ServiceIdentityID"];
+                token: components["parameters"]["APITokenID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["revokeServiceIdentityToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/invites": {
         parameters: {
             query?: never;
@@ -1891,6 +1974,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/me/api-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        /** @description The caller's own API tokens for this organization. */
+        get: operations["listMyAPITokens"];
+        put?: never;
+        /** @description Creates a personal API token that acts as the caller inside this organization only, limited to its scopes. Requires recent authentication. The secret is returned once. */
+        post: operations["createMyAPIToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/me/api-tokens/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                token: components["parameters"]["APITokenID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["revokeMyAPIToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/views/{view}/duplicate": {
         parameters: {
             query?: never;
@@ -2607,6 +2729,11 @@ export interface components {
             displayName: string;
             role: components["schemas"]["OrgRole"];
             active: boolean;
+            /**
+             * @description Service identities cannot sign in; their role and membership are fixed.
+             * @enum {string}
+             */
+            kind: "person" | "service";
         };
         OrgMemberPage: {
             items: components["schemas"]["OrgMember"][];
@@ -2789,6 +2916,76 @@ export interface components {
         LoginRequest: {
             email: string;
             password: string;
+        };
+        ServiceIdentity: {
+            /**
+             * Format: uuid
+             * @description The service identity's user id; use it in project grants
+             */
+            id: string;
+            name: string;
+            description: string;
+            /** @description Non-routable address; it cannot receive mail or sign in. */
+            email: string;
+            active: boolean;
+            /** Format: date-time */
+            disabledAt?: string;
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int64 */
+            version: number;
+        };
+        ServiceIdentityList: {
+            items: components["schemas"]["ServiceIdentity"][];
+        };
+        ServiceIdentityInput: {
+            name: string;
+            description?: string;
+        };
+        ServiceIdentityUpdate: {
+            name?: string;
+            description?: string;
+            /** @description false disables the identity and revokes its tokens. */
+            active?: boolean;
+        };
+        /** @enum {string} */
+        APITokenScope: "issues:read" | "issues:write" | "agent" | "mcp";
+        APIToken: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description The first characters of the secret */
+            prefix: string;
+            scopes: components["schemas"]["APITokenScope"][];
+            /** Format: date-time */
+            expiresAt?: string;
+            /** Format: date-time */
+            lastUsedAt?: string;
+            /** Format: date-time */
+            revokedAt?: string;
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        APITokenList: {
+            items: components["schemas"]["APIToken"][];
+        };
+        APITokenInput: {
+            name: string;
+            scopes: components["schemas"]["APITokenScope"][];
+            /**
+             * Format: date-time
+             * @description Optional; at most one year ahead.
+             */
+            expiresAt?: string;
+        };
+        APITokenCreated: {
+            token: components["schemas"]["APIToken"];
+            /** @description The bearer token (schoty_pat_…), shown once. */
+            secret: string;
         };
         LoginResult: {
             mfaRequired: boolean;
@@ -3879,7 +4076,7 @@ export interface components {
             name: string;
             enabled: boolean;
             /** @enum {string} */
-            disabledReason?: "manual" | "owner_lost_access" | "invalid";
+            disabledReason?: "manual" | "owner_lost_access" | "invalid" | "run_as_lost_access";
             draft: components["schemas"]["AutomationDefinition"];
             /** @description Empty when the draft can be published. */
             draftProblems: components["schemas"]["AutomationProblem"][];
@@ -3888,9 +4085,14 @@ export interface components {
             published?: components["schemas"]["AutomationDefinition"];
             /**
              * Format: uuid
-             * @description The rule runs as this person.
+             * @description The person who published or enabled the rule; it runs as them unless runAs is set.
              */
             ownerId?: string;
+            /**
+             * Format: uuid
+             * @description The service identity the rule runs as instead of its owner.
+             */
+            runAs?: string;
             /**
              * Format: date-time
              * @description Next scheduled run.
@@ -3919,6 +4121,11 @@ export interface components {
         AutomationRuleInput: {
             name: string;
             draft: components["schemas"]["AutomationDefinition"];
+            /**
+             * Format: uuid
+             * @description A service identity of the organization that can edit issues in the project; the rule then runs as it. Omit to run as the owner (replaces the stored value).
+             */
+            runAs?: string;
         };
         AutomationStateInput: {
             enabled: boolean;
@@ -4398,6 +4605,9 @@ export interface components {
     };
     parameters: {
         Org: string;
+        /** @description The service identity's user id. */
+        ServiceIdentityID: string;
+        APITokenID: string;
         TeamID: string;
         TeamUserID: string;
         ProjectID: string;
@@ -5954,6 +6164,168 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["OrgMember"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listServiceIdentities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceIdentityList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createServiceIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceIdentityInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceIdentity"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateServiceIdentity: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                /** @description The service identity's user id. */
+                serviceIdentity: components["parameters"]["ServiceIdentityID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceIdentityUpdate"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceIdentity"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listServiceIdentityTokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                /** @description The service identity's user id. */
+                serviceIdentity: components["parameters"]["ServiceIdentityID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APITokenList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createServiceIdentityToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                /** @description The service identity's user id. */
+                serviceIdentity: components["parameters"]["ServiceIdentityID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["APITokenInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APITokenCreated"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    revokeServiceIdentityToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                /** @description The service identity's user id. */
+                serviceIdentity: components["parameters"]["ServiceIdentityID"];
+                token: components["parameters"]["APITokenID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };
@@ -8075,6 +8447,78 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PersonalDashboard"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listMyAPITokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APITokenList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createMyAPIToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["APITokenInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APITokenCreated"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    revokeMyAPIToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                token: components["parameters"]["APITokenID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

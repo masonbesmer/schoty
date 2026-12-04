@@ -83,13 +83,13 @@ export function Members() {
       <table className="issues">
         <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
         <tbody>{(members.data ?? []).map((member) => <tr key={member.userId}>
-          <td>{member.displayName}{!member.active && <span className="muted"> (inactive)</span>}</td>
+          <td>{member.displayName}{member.kind === "service" && <span className="muted"> (service identity)</span>}{!member.active && <span className="muted"> (inactive)</span>}</td>
           <td>{member.email}</td>
-          <td><select aria-label={`Role for ${member.displayName}`} value={member.role} disabled={action.busy || member.userId === user}
+          <td><select aria-label={`Role for ${member.displayName}`} value={member.role} disabled={action.busy || member.userId === user || member.kind === "service"}
             onChange={(event) => { changeRole(member, event.target.value); }}>
             {orgRoles.map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}
           </select></td>
-          <td>{member.userId !== user && <button className="quiet danger" disabled={action.busy} onClick={() => {
+          <td>{member.userId !== user && member.kind !== "service" && <button className="quiet danger" disabled={action.busy} onClick={() => {
             if (!tag || !confirm(`Remove ${member.displayName} from the organization?`)) return;
             action.run(async () => {
               check(await api.DELETE("/orgs/{org}/members/{user}", { params: { path: { org, user: member.userId }, header: { "If-Match": tag } } }));

@@ -319,6 +319,7 @@ func (m issueMutation) describeAction(ctx context.Context, project uuid.UUID, a 
 func (s *Service) ExecuteAutomationRun(ctx context.Context, org, runID uuid.UUID, final bool) error {
 	type loaded struct {
 		rule, project, owner uuid.UUID
+		runAs                *uuid.UUID
 		enabled              bool
 		def                  automation.Definition
 		issue                *uuid.UUID
@@ -329,10 +330,10 @@ func (s *Service) ExecuteAutomationRun(ctx context.Context, org, runID uuid.UUID
 	err := db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
 		var raw []byte
 		var owner *uuid.UUID
-		err := tx.QueryRow(ctx, `SELECT r.rule_id, a.project_id, a.owner_id, a.enabled, v.definition, r.issue_id, r.depth, r.status
+		err := tx.QueryRow(ctx, `SELECT r.rule_id, a.project_id, a.owner_id, a.run_as, a.enabled, v.definition, r.issue_id, r.depth, r.status
 			FROM automation_runs r JOIN automation_rules a ON (a.org_id, a.id) = (r.org_id, r.rule_id)
 			JOIN automation_rule_versions v ON (v.org_id, v.rule_id, v.number) = (r.org_id, r.rule_id, r.rule_version)
-			WHERE r.org_id = $1 AND r.id = $2`, org, runID).Scan(&l.rule, &l.project, &owner, &l.enabled, &raw, &l.issue, &l.depth, &l.status)
+			WHERE r.org_id = $1 AND r.id = $2`, org, runID).Scan(&l.rule, &l.project, &owner, &l.runAs, &l.enabled, &raw, &l.issue, &l.depth, &l.status)
 		if err != nil {
 			return err
 		}
@@ -355,18 +356,23 @@ func (s *Service) ExecuteAutomationRun(ctx context.Context, org, runID uuid.UUID
 	}
 	ctx = withCausation(ctx, runID, l.depth)
 	meta := AuditMeta{RequestID: "automation-" + runID.String()}
+	// A rule runs as its service identity when it has one (ADR 0044), else as its owner.
+	actor, reason, lostMessage := l.owner, "owner_lost_access", "The rule's owner can no longer administer the project; the rule was disabled."
+	if l.runAs != nil {
+		actor, reason, lostMessage = *l.runAs, "run_as_lost_access", "The rule's service identity is disabled or can no longer edit issues in the project; the rule was disabled."
+	}
 	for range automation.MaxNodes + 2 {
-		next, err := s.automationStep(ctx, org, runID, l.rule, l.project, l.owner, l.def, l.issue, meta)
+		next, err := s.automationStep(ctx, org, runID, l.rule, l.project, actor, l.runAs != nil, l.def, l.issue, meta)
 		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
-			err = errOwnerLost{} // the owner is no longer an active member of the organization
+			err = errOwnerLost{} // the identity is no longer an active member of the organization
 		}
 		var lost errOwnerLost
 		switch {
 		case errors.As(err, &lost):
-			if err := s.disableRule(ctx, org, l.rule, "owner_lost_access"); err != nil {
+			if err := s.disableRule(ctx, org, l.rule, reason); err != nil {
 				return err
 			}
-			return s.finishRun(ctx, org, runID, "failed", "The rule's owner can no longer administer the project; the rule was disabled.")
+			return s.finishRun(ctx, org, runID, "failed", lostMessage)
 		case err != nil && final:
 			slog.Warn("automation step failed", "org", org, "run", runID, "err", err)
 			return s.finishRun(ctx, org, runID, "failed", "A step kept failing: "+automationErrorText(err))
@@ -411,16 +417,17 @@ func (s *Service) disableRule(ctx context.Context, org, rule uuid.UUID, reason s
 
 var errWebhookFailed = errors.New("webhook failed")
 
-// automationStep performs the next ready step in its own transaction, as the rule owner.
-// It returns false when the run is finished, waiting, or failed.
-func (s *Service) automationStep(ctx context.Context, org, runID, ruleID, project, owner uuid.UUID, def automation.Definition, issueID *uuid.UUID, meta AuditMeta) (bool, error) {
+// automationStep performs the next ready step in its own transaction, as the rule owner
+// (who must administer the project) or its service identity (which must be able to edit
+// issues in it). It returns false when the run is finished, waiting, or failed.
+func (s *Service) automationStep(ctx context.Context, org, runID, ruleID, project, owner uuid.UUID, service bool, def automation.Definition, issueID *uuid.UUID, meta AuditMeta) (bool, error) {
 	// Outbound webhooks are sent outside the transaction; the step is then recorded.
 	var webhook *pendingWebhook
 	next := false
 	err := s.inOrganization(ctx, owner, org, true, getOrganization, func(q *tenantTx, current Organization) error {
 		m := issueMutation{q: q, actor: owner, org: org, policy: current.policy()}
 		p, err := getProject(ctx, q, owner, org, project, current.policy())
-		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) || err == nil && !p.Policy.CanAdminister() {
+		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) || err == nil && !(service && p.Policy.CanMutateIssues() || !service && p.Policy.CanAdminister()) {
 			return errOwnerLost{}
 		} else if err != nil {
 			return err
