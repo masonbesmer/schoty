@@ -41,7 +41,9 @@ export function Picker({ label, options, selected, onChange, single = false, nam
       aria-activedescendant={open && current ? `${id}-${current.id}` : undefined} value={query} placeholder={single ? "Choose…" : "Add…"}
       onChange={(event) => { setQuery(event.target.value); setOpen(true); setActive(0); }} onKeyDown={onKeyDown}
       onFocus={() => { setOpen(true); }} onBlur={() => { setOpen(false); }} />
-    <ul id={`${id}-list`} role="listbox" aria-label={label} aria-multiselectable={!single} hidden={!open} className="options">
+    <ul id={`${id}-list`} role="listbox" aria-label={label} aria-multiselectable={!single} hidden={!open} className="picker-options"
+      // A scrolling list is a tab stop in Chromium; focus stays in the input (aria-activedescendant).
+      tabIndex={-1}>
       {matches.map((option) => <li key={option.id} id={`${id}-${option.id}`} role="option" aria-selected={selected.includes(option.id)}
         className={option === current ? "active" : undefined} onMouseDown={(event) => { event.preventDefault(); }} onClick={() => { toggle(option.id); }}>
         {option.label}

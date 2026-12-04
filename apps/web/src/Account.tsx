@@ -179,11 +179,19 @@ function Appearance() {
     {accent ? <fieldset className="accents" disabled={action.busy}>
       <legend>Accent color</legend>
       {(Object.keys(accents) as Accent[]).map((item) => <label key={item} className="check">
-        <input type="radio" name="accent" value={item} checked={accent === item} onChange={() => void action.run(async () => {
-          const saved = data(await api.PATCH("/me/preferences", { body: { accent: item } }));
-          setAccent(saved.accent);
-          showAccent(saved.accent);
-        })} />
+        <input type="radio" name="accent" value={item} checked={accent === item} onChange={() => {
+          // Shown at once; restored if the server refuses it.
+          const previous = accent;
+          setAccent(item);
+          void action.run(async () => {
+            try {
+              showAccent(data(await api.PATCH("/me/preferences", { body: { accent: item } })).accent);
+            } catch (error) {
+              setAccent(previous);
+              throw error;
+            }
+          });
+        }} />
         <span className="swatch" aria-hidden="true" style={{ background: accents[item].light.accent }} />{accents[item].label}
       </label>)}
     </fieldset> : !loadError && <p role="status">Loading appearance…</p>}
