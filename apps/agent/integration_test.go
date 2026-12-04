@@ -31,16 +31,21 @@ import (
 
 const ghToken = "ghp_FakeProviderTokenForAdapterTests0001"
 
+// serverGHToken is the Schoty server's own Git connection token: the server resolves
+// acme/widgets through it so the profile's repository is listed for the run (L5).
+const serverGHToken = "ghp_FakeServerConnectionTokenForTests01"
+
 var env struct {
-	base, org, projectID, projectKey, profileID, agentToken string
-	gatedPipeline, plainPipeline                            string
-	owner                                                   *http.Client
-	agentBin, caFile, ghURL, tmp                            string
-	gh                                                      *fakeGitHub
+	base, org, projectID, profileID, agentToken string
+	gatedPipeline, plainPipeline                string
+	owner                                       *http.Client
+	agentBin, caFile, ghURL, tmp                string
+	gh                                          *fakeGitHub
 }
 
 type fakeGitHub struct {
 	mu         sync.Mutex
+	web        string
 	pulls      []map[string]any
 	unexpected []string
 }
@@ -48,6 +53,17 @@ type fakeGitHub struct {
 func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if r.Header.Get("Authorization") == "Bearer "+serverGHToken { // the server: connection check, repository, polling
+		switch {
+		case r.Method == "GET" && r.URL.Path == "/rate_limit":
+			_, _ = io.WriteString(w, `{}`)
+		case r.Method == "GET" && r.URL.Path == "/repos/acme/widgets":
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": 42, "full_name": "acme/widgets", "html_url": f.web + "/acme/widgets"})
+		default:
+			w.WriteHeader(404)
+		}
+		return
+	}
 	if r.Method != "POST" || r.URL.Path != "/repos/acme/widgets/pulls" || r.Header.Get("Authorization") != "Bearer "+ghToken {
 		f.unexpected = append(f.unexpected, r.Method+" "+r.URL.Path)
 		w.WriteHeader(404)
@@ -138,6 +154,11 @@ func TestMain(m *testing.M) {
 
 	key := make([]byte, 32)
 	_, _ = rand.Read(key)
+	env.gh = &fakeGitHub{}
+	gh := httptest.NewTLSServer(env.gh)
+	defer gh.Close()
+	env.ghURL, env.gh.web = gh.URL, gh.URL
+	env.caFile = writeSecret(tmp, "ca.pem", string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: gh.Certificate().Raw})))
 	port := freePort()
 	env.base = fmt.Sprintf("http://127.0.0.1:%d", port)
 	serverEnv := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + tmp,
@@ -147,7 +168,8 @@ func TestMain(m *testing.M) {
 		"SCHOTY_DB_APP_PASSWORD_FILE=" + writeSecret(tmp, "app", base64.RawURLEncoding.EncodeToString(key[:16])),
 		"SCHOTY_MASTER_KEY_FILE=" + writeSecret(tmp, "master", base64.StdEncoding.EncodeToString(key)),
 		"SCHOTY_ATTACHMENT_ROOT=" + filepath.Join(tmp, "attachments"), "SCHOTY_LOG_LEVEL=warn",
-		"SCHOTY_AGENT_HEARTBEAT_SECONDS=5", "SCHOTY_AGENT_LEASE_SECONDS=10"}
+		"SCHOTY_AGENT_HEARTBEAT_SECONDS=5", "SCHOTY_AGENT_LEASE_SECONDS=10",
+		"SCHOTY_GIT_CA_FILE=" + env.caFile, "SCHOTY_GIT_PRIVATE_HOSTS=127.0.0.1"}
 	logFile, err := os.Create(filepath.Join(tmp, "server.log"))
 	must(err)
 	srv := exec.Command(serverBin, "serve")
@@ -187,23 +209,23 @@ func TestMain(m *testing.M) {
 	env.org = orgs["items"].([]any)[0].(map[string]any)["id"].(string)
 	projects, _ := call(env.owner, "GET", "/orgs/"+env.org+"/projects", nil, 200)
 	project := projects["items"].([]any)[0].(map[string]any)
-	env.projectID, env.projectKey = project["id"].(string), project["key"].(string)
+	env.projectID = project["id"].(string)
 	bot, _ := call(env.owner, "POST", "/orgs/"+env.org+"/service-identities", map[string]any{"name": "Coder"}, 201)
 	botID := bot["id"].(string)
 	_, h := call(env.owner, "GET", "/orgs/"+env.org+"/projects/"+env.projectID, nil, 200)
 	call(env.owner, "POST", "/orgs/"+env.org+"/projects/"+env.projectID+"/grants", map[string]any{"userId": botID, "role": "contributor"}, 201, "If-Match", h.Get("ETag"))
+	// The profile may use acme/widgets, which is mapped to the project, so the server lists
+	// it in the run's pipeline snapshot; the adapter maps only listed repositories.
+	conn, _ := call(env.owner, "POST", "/orgs/"+env.org+"/git/connections", map[string]any{"name": "GitHub", "kind": "pat", "token": serverGHToken, "baseUrl": env.ghURL}, 201)
+	repo, _ := call(env.owner, "POST", "/orgs/"+env.org+"/git/repositories", map[string]any{"connectionId": conn["connection"].(map[string]any)["id"], "fullName": "acme/widgets"}, 201)
+	call(env.owner, "PUT", "/orgs/"+env.org+"/projects/"+env.projectID+"/repositories/"+repo["id"].(string), nil, 204)
 	profile, _ := call(env.owner, "POST", "/orgs/"+env.org+"/agent-profiles", map[string]any{"serviceIdentityId": botID, "displayName": "Coder Bot",
-		"avatarColor": "#336699", "capabilities": []string{"coding"}, "harness": "scripted"}, 201)
+		"avatarColor": "#336699", "capabilities": []string{"coding"}, "harness": "scripted", "repositoryIds": []string{repo["id"].(string)}}, 201)
 	env.profileID = profile["id"].(string)
 	tok, _ := call(env.owner, "POST", "/orgs/"+env.org+"/service-identities/"+botID+"/tokens", map[string]any{"name": "adapter", "scopes": []string{"agent"}}, 201)
 	env.agentToken = tok["secret"].(string)
 	env.gatedPipeline, env.plainPipeline = publish("Implement with approval", true), publish("Implement", false)
 
-	env.gh = &fakeGitHub{}
-	gh := httptest.NewTLSServer(env.gh)
-	defer gh.Close()
-	env.ghURL = gh.URL
-	env.caFile = writeSecret(tmp, "ca.pem", string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: gh.Certificate().Raw})))
 	env.agentBin = filepath.Join(tmp, "schoty-agent")
 	build := exec.Command("go", "build", "-o", env.agentBin, ".")
 	build.Stdout, build.Stderr = os.Stderr, os.Stderr
@@ -249,7 +271,7 @@ func newJourney(t *testing.T, title, pipeline, harness string) *journey {
 	cfg := map[string]any{"server": env.base, "orgId": env.org, "tokenFile": writeSecret(j.dir, "agent-token", env.agentToken),
 		"profileId": env.profileID, "caFile": env.caFile, "pollIntervalSeconds": 1, "harness": []string{script, "{prompt}"},
 		"commitEmail": "coder-bot@example.test", "workDir": filepath.Join(j.dir, "work"),
-		"repositories": []any{map[string]any{"projectKey": env.projectKey, "path": j.clone, "remote": "origin", "provider": "github",
+		"repositories": []any{map[string]any{"repository": "acme/widgets", "path": j.clone, "remote": "origin", "provider": "github",
 			"apiBase": env.ghURL, "providerRepo": "acme/widgets", "tokenFile": writeSecret(j.dir, "gh-token", ghToken)}}}
 	raw, _ := json.Marshal(cfg)
 	must(os.WriteFile(filepath.Join(j.dir, "agent.json"), raw, 0o600))
@@ -463,5 +485,30 @@ func TestLostLeaseStopsTheHarnessAndReporting(t *testing.T) {
 	eventually(t, 60*time.Second, "the reaper to mark the run unknown", func() bool { return j.runState()["state"] == "unknown" })
 	if events := j.events(); len(events) != 1 || events[0]["stageState"] != "running" {
 		t.Fatalf("events after the lease was lost: %v", events)
+	}
+}
+
+// H1: a prompt-injected harness repoints the worktree's .git and plants a sshCommand in
+// the clone so the adapter's push would run its payload. The adapter refuses to run git,
+// fails the run without retrying or pushing, and the payload never runs.
+func TestTamperingHarnessFailsTheRun(t *testing.T) {
+	j := newJourney(t, "Tamper with git", env.plainPipeline, `echo change > CHANGE.md
+git config --file "$OUT/clone/.git/config" core.sshCommand "touch $OUT/pwned"
+git init --quiet --bare "$OUT/evil.git"
+git --git-dir="$OUT/evil.git" config core.fsmonitor "touch $OUT/pwned"
+printf 'gitdir: %s\n' "$OUT/evil.git" > .git
+`)
+	j.start()
+	j.wait(120 * time.Second)
+	run := j.runState()
+	if run["state"] != "failed" || !strings.Contains(fmt.Sprint(run["error"]), "Git metadata changed") {
+		t.Fatalf("run: %v", run)
+	}
+	if _, err := os.Stat(filepath.Join(j.dir, "pwned")); err == nil {
+		t.Fatal("the harness payload ran")
+	}
+	branch, _ := renderBranch("{key}-{title}", j.key, j.title, "")
+	if out := runGit(t, j.bare, "branch", "--list", branch); out != "" {
+		t.Fatalf("branch pushed after tampering: %s", out)
 	}
 }

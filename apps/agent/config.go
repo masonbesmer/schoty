@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -38,11 +39,10 @@ type Config struct {
 	http  *http.Client
 }
 
-// RepoConfig maps a Schoty repository (fullName from the run's pipeline snapshot) or, when
-// the profile lists no repositories for the project, an issue's project key to a local clone.
+// RepoConfig maps a Schoty repository (fullName from the run's pipeline snapshot: one the
+// profile may use in the issue's project) to a local clone.
 type RepoConfig struct {
-	Repository   string `json:"repository,omitempty"`
-	ProjectKey   string `json:"projectKey,omitempty"`
+	Repository   string `json:"repository"`
 	Path         string `json:"path"`
 	Remote       string `json:"remote,omitempty"`
 	Provider     string `json:"provider"`
@@ -50,7 +50,9 @@ type RepoConfig struct {
 	ProviderRepo string `json:"providerRepo,omitempty"`
 	TokenFile    string `json:"tokenFile"`
 
-	token string
+	token       string
+	gitDir      string // Path/.git, a directory
+	fingerprint string // gitFingerprint at startup
 }
 
 func readSecret(path string) (string, error) {
@@ -134,8 +136,8 @@ func loadConfig(path string) (*Config, error) {
 	for i := range c.Repositories {
 		r := &c.Repositories[i]
 		field := fmt.Sprintf("repositories[%d]", i)
-		if r.Repository == "" && r.ProjectKey == "" {
-			bad(field, errors.New("repository or projectKey is required"))
+		if r.Repository == "" {
+			bad(field+".repository", errors.New("required"))
 		}
 		if r.Remote == "" {
 			r.Remote = "origin"
@@ -162,8 +164,13 @@ func loadConfig(path string) (*Config, error) {
 		if strings.Count(r.ProviderRepo, "/") < 1 {
 			bad(field+".providerRepo", errors.New("owner/name is required"))
 		}
-		if st, err := os.Stat(filepath.Join(r.Path, ".git")); err != nil || st == nil {
-			bad(field+".path", errors.New("must be a git clone"))
+		if r.Path, err = filepath.Abs(r.Path); err == nil {
+			r.gitDir = filepath.Join(r.Path, ".git")
+		}
+		if st, err := os.Stat(r.gitDir); err != nil || !st.IsDir() {
+			bad(field+".path", errors.New("must be a git clone with a .git directory"))
+		} else if r.fingerprint, err = gitFingerprint(context.Background(), r.gitDir); err != nil {
+			bad(field+".path", err)
 		}
 		if r.token, err = readSecret(r.TokenFile); err != nil {
 			bad(field+".tokenFile", err)
@@ -182,10 +189,11 @@ func loadConfig(path string) (*Config, error) {
 	if len(errs) > 0 {
 		return nil, errors.Join(errs...)
 	}
-	// TLS verification is always on; a private CA is added, never a skip.
+	// TLS verification is always on; a private CA is added, never a skip. Redirects are
+	// refused so no token header is ever replayed to another host or over http.
 	c.http = &http.Client{Timeout: 60 * time.Second, Transport: &http.Transport{
 		Proxy: http.ProxyFromEnvironment, TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12},
-	}}
+	}, CheckRedirect: refuseRedirect}
 	return c, nil
 }
 
@@ -198,8 +206,10 @@ func (c *Config) secrets() []string {
 	return s
 }
 
+func refuseRedirect(*http.Request, []*http.Request) error { return errors.New("redirect refused") }
+
 // selectRepo picks the clone for a run: a configured repository the profile may use in the
-// issue's project, or, when the snapshot lists none, one mapped to the issue's project key.
+// issue's project, as the server lists them in the pipeline snapshot.
 func (c *Config) selectRepo(snap *snapshot) (*RepoConfig, error) {
 	for _, allowed := range snap.Repositories {
 		for i := range c.Repositories {
@@ -208,13 +218,5 @@ func (c *Config) selectRepo(snap *snapshot) (*RepoConfig, error) {
 			}
 		}
 	}
-	if len(snap.Repositories) == 0 {
-		projectKey, _, _ := strings.Cut(snap.Issue.Key, "-")
-		for i := range c.Repositories {
-			if c.Repositories[i].ProjectKey != "" && c.Repositories[i].ProjectKey == projectKey {
-				return &c.Repositories[i], nil
-			}
-		}
-	}
-	return nil, errors.New("no configured repository matches the run's repositories or project")
+	return nil, errors.New("no configured repository matches the repositories the profile may use in the issue's project")
 }

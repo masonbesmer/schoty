@@ -334,7 +334,7 @@ func (x *execution) stages(ctx context.Context) error {
 			if rerr := x.event(ctx, ev); rerr != nil && ctx.Err() == nil {
 				return rerr
 			}
-			if ctx.Err() != nil || attempt >= st.Retries {
+			if ctx.Err() != nil || attempt >= st.Retries || errors.Is(err, errTampered) {
 				return err
 			}
 		}
