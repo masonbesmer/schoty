@@ -20,6 +20,16 @@ final class AccountScreenModel {
     private(set) var busy = false
     private(set) var authenticationBusy = false
     private(set) var error: String?
+    /// The active server accepts push and Live Activity tokens (`Instance.pushEnabled`).
+    private(set) var pushEnabled = false
+    private(set) var pushMessage: String?
+    /// An issue a tapped notification asked the workspace to open, after it was fetched.
+    private(set) var openRequest: OpenIssueRequest?
+
+    struct OpenIssueRequest: Equatable {
+        let id = UUID()
+        let key: String
+    }
 
     init(accounts: Accounts = Accounts()) { self.accounts = accounts }
 
@@ -68,7 +78,7 @@ final class AccountScreenModel {
 
     /// Switches to another account or server. The previous session is closed first, so
     /// its in-flight responses are discarded and nothing it loaded stays visible.
-    func select(_ account: ServerAccount) {
+    func select(_ account: ServerAccount, organization preferred: String? = nil) {
         clearSelection()
         active = account
         busy = true
@@ -78,11 +88,13 @@ final class AccountScreenModel {
                 let opened = try await accounts.session(for: account.id)
                 guard loadID == id, !Task.isCancelled else { return opened.close() }
                 session = opened
+                let push = (try? await opened.pushEnabled()) ?? false
                 let items = try await opened.organizations()
                 guard loadID == id, !Task.isCancelled else { return }
+                pushEnabled = push
                 organizations = items
                 busy = false
-                if let first = items.first { selectOrganization(first) }
+                if let first = items.first(where: { $0.id == preferred }) ?? items.first { selectOrganization(first) }
             } catch { await handle(error, id: id) }
         }
     }
@@ -91,6 +103,7 @@ final class AccountScreenModel {
         guard let session, organizations.contains(where: { $0.id == org.id }) else { return }
         operation?.cancel()
         organization = org
+        DeviceData.clear(newScope: .init(session: ObjectIdentifier(session), org: org.id))
         projects = []
         error = nil
         busy = true
@@ -102,6 +115,7 @@ final class AccountScreenModel {
                 guard loadID == id, !Task.isCancelled else { return }
                 projects = items
                 busy = false
+                await registerPush()
             } catch { await handle(error, id: id) }
         }
     }
@@ -124,6 +138,8 @@ final class AccountScreenModel {
     func remove(_ account: ServerAccount, locally: Bool) async {
         authenticationBusy = true
         defer { authenticationBusy = false }
+        // Unregister this device first; logout also deletes the session's tokens on the server.
+        if let token = PushCenter.shared.deviceToken { await unregisterPush(account.id, token: token) }
         do {
             if active?.id == account.id { clearSelection() }
             if locally { try await accounts.forget(account.id) }
@@ -147,10 +163,55 @@ final class AccountScreenModel {
         error = Self.message(reason)
     }
 
+    /// Asks for notification permission (only from the settings button), then registers.
+    func enablePush() async {
+        pushMessage = await PushCenter.shared.requestPermission() ? nil : "Notifications are off for Schoty in Settings."
+    }
+
+    /// Registers the device token for the active account (the server keeps one owner per token).
+    func registerPush() async {
+        guard pushEnabled, let token = PushCenter.shared.deviceToken, let session, let organization else { return }
+        do {
+            try await IssueAPI(session: session, org: organization.id).registerPushDevice(token)
+            pushMessage = "Push notifications are on for this account."
+        } catch { pushMessage = "Could not register for push: \(describe(error))" }
+    }
+
+    private func unregisterPush(_ key: AccountKey, token: String) async {
+        guard let session = try? await accounts.session(for: key) else { return }
+        defer { session.close() }
+        guard let org = try? await session.organizations().first else { return }
+        try? await IssueAPI(session: session, org: org.id).removePushDevice(token)
+    }
+
+    /// A tapped push: only for an installation saved on this device, and only once that
+    /// account's own session has fetched the notification. Anything else is ignored.
+    func open(_ payload: PushPayload) async {
+        guard let saved = try? await accounts.profiles() else { return }
+        for account in saved where account.id.instanceID == payload.instance {
+            guard let session = try? await accounts.session(for: account.id) else { continue }
+            let notification = try? await IssueAPI(session: session, org: payload.org).markNotification(payload.notification, read: true)
+            session.close()
+            guard let notification else { continue }
+            if active?.id == account.id, self.session != nil, let org = organizations.first(where: { $0.id == payload.org }) {
+                if organization?.id != org.id { selectOrganization(org) }
+            } else {
+                select(account, organization: payload.org)
+            }
+            openRequest = OpenIssueRequest(key: notification.issueKey)
+            return
+        }
+    }
+
+    func openedIssue() { openRequest = nil }
+
     private func clearSelection() {
         operation?.cancel()
         session?.close()
+        DeviceData.clear(newScope: nil)
         session = nil
+        pushEnabled = false
+        pushMessage = nil
         loadID = UUID()
         active = nil
         organizations = []
@@ -245,6 +306,18 @@ struct AccountScreen: View {
                                 Text(project.name)
                                 Text(project.key).font(.caption.monospaced()).foregroundStyle(.secondary)
                             }
+                        }
+                    }
+                    // Hidden when the server has no APNs credentials.
+                    if model.pushEnabled {
+                        Section {
+                            Button("Turn on push notifications") { Task { await model.enablePush() } }
+                                .accessibilityIdentifier("enablePush")
+                            if let message = model.pushMessage { Text(message).font(.footnote).foregroundStyle(.secondary) }
+                        } header: {
+                            Text("Notifications")
+                        } footer: {
+                            Text("Pushes name only the kind of notification; Schoty fetches the details from this server.")
                         }
                     }
                     Section {

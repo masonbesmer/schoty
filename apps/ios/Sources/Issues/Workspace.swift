@@ -13,6 +13,8 @@ final class WorkspaceStore {
     private(set) var revision = 0
     /// The organization was removed from this account (ADR 0023 `permission_revoked`).
     private(set) var revoked = false
+    /// The server accepts push and Live Activity tokens.
+    let pushEnabled: Bool
     private var types: [String: [ProjectIssueType]] = [:]
     /// Unsaved work per open issue. Kept here, not in the detail view, so a fold or
     /// rotation that rebuilds the panes keeps the draft and the editors (ADR 0003).
@@ -22,9 +24,10 @@ final class WorkspaceStore {
     private var pendingRefresh: Task<Void, Never>?
     private let onSessionEnded: () -> Void
 
-    init(api: IssueAPI, projects: [ProductProject], onSessionEnded: @escaping () -> Void = {}) {
+    init(api: IssueAPI, projects: [ProductProject], pushEnabled: Bool = false, onSessionEnded: @escaping () -> Void = {}) {
         self.api = api
         self.projects = projects
+        self.pushEnabled = pushEnabled
         self.onSessionEnded = onSessionEnded
         let session = api.session
         stream = EventStream(org: api.org) { try await WebSocketConnection.open(session) }
@@ -123,6 +126,8 @@ enum WorkspaceSection: Hashable {
     case inbox
     case myWork
     case approvals
+    case schedule
+    case dashboard(Dashboard)
 }
 
 /// Human-readable message for any error a workspace screen shows.
@@ -136,6 +141,9 @@ enum WorkspaceSection: Hashable {
         case "approval_expired": return "This approval expired before it was decided."
         case "approval_decided": return "Someone already decided this approval."
         case "budget_exceeded": return "A budget would be exceeded. Ask an administrator to raise it."
+        case "reschedule_plan_stale": return "Issues changed since the preview. Preview again."
+        case "reschedule_plan_invalid": return "This preview expired or was already used. Preview again."
+        case "reschedule_too_large": return "Too many dependent issues to reschedule at once."
         default: return problem.detail ?? "The server could not complete the request (\(problem.status))."
         }
     case AccountError.signInRequired: return "Your session has ended. Sign in again."
@@ -147,6 +155,8 @@ enum WorkspaceSection: Hashable {
 struct WorkspaceView: View {
     @State var store: WorkspaceStore
     let organization: ProductOrg
+    var openRequest: AccountScreenModel.OpenIssueRequest?
+    var onOpened: () -> Void = {}
     let onAccounts: () -> Void
     @State private var section: WorkspaceSection?
     @State private var issue: String?
@@ -160,6 +170,7 @@ struct WorkspaceView: View {
     @State private var choosingSection = false
     @State private var unread: Int64 = 0
     @State private var pendingApprovals = 0
+    @State private var dashboards: [Dashboard] = []
 
     var body: some View {
         Group {
@@ -179,6 +190,12 @@ struct WorkspaceView: View {
         // The stream lives as long as this workspace; switching sessions or
         // organizations replaces the view and cancels it.
         .task { await store.stream.run() }
+        // A tapped notification's issue, already fetched by its own account.
+        .task(id: openRequest?.id) {
+            guard let openRequest else { return }
+            issue = openRequest.key
+            onOpened()
+        }
     }
 
     /// Split view on the outer display, unfolded, rotated and on iOS 26. Partially folded
@@ -284,6 +301,16 @@ struct WorkspaceView: View {
                 NavigationLink(value: WorkspaceSection.approvals) { Label("Approvals", systemImage: "checkmark.seal") }
                     .badge(pendingApprovals)
                     .accessibilityIdentifier("approvalsSection")
+                NavigationLink(value: WorkspaceSection.schedule) { Label("Schedule", systemImage: "calendar") }
+                    .accessibilityIdentifier("scheduleSection")
+            }
+            if !dashboards.isEmpty {
+                Section("Dashboards") {
+                    ForEach(dashboards, id: \.id) { dashboard in
+                        NavigationLink(value: WorkspaceSection.dashboard(dashboard)) { Label(dashboard.name, systemImage: "square.grid.2x2") }
+                            .accessibilityIdentifier("dashboard-\(dashboard.name)")
+                    }
+                }
             }
             Section("Projects") {
                 ForEach(store.projects, id: \.id) { project in
@@ -315,6 +342,11 @@ struct WorkspaceView: View {
             // The badge is advisory; the inbox itself reports errors.
             if let page = try? await store.api.notifications(unread: true, limit: 1) { unread = page.unreadCount }
             if let pending = try? await store.api.pendingApprovals() { pendingApprovals = pending.count }
+            if let items = try? await store.api.dashboards() { dashboards = items }
+            // The widgets' snapshot; the scope check drops it if the account or organization changed.
+            if let mine = try? await store.api.dashboard() {
+                DeviceData.write(mine, scope: .init(session: ObjectIdentifier(store.api.session), org: store.api.org))
+            }
         }
     }
 
@@ -331,6 +363,8 @@ struct WorkspaceView: View {
         case .inbox: InboxView(store: store, selection: $issue)
         case .myWork: MyWorkView(store: store, selection: $issue)
         case .approvals: ApprovalsView(store: store, selection: $issue)
+        case .schedule: ScheduleView(store: store, views: views, selection: $issue)
+        case .dashboard(let dashboard): DashboardView(store: store, dashboard: dashboard, views: views, selection: $issue).id(dashboard.id)
         case nil: ContentUnavailableView("Choose a project or board", systemImage: "sidebar.left")
         }
     }

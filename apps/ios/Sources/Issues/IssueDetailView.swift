@@ -49,6 +49,7 @@ struct IssueDetailView: View {
     @State private var loadError: String?
     @State private var error: String?
     @State private var addingChild = false
+    @State private var rescheduling = false
     @State private var confirmTrash = false
     @State private var confirmDetach = false
     @State private var picking: Picking?
@@ -156,6 +157,10 @@ struct IssueDetailView: View {
                 .accessibilityIdentifier("editPriority")
                 OptionalDate(name: "Start date", text: draftBinding(issue).startDate)
                 OptionalDate(name: "Due date", text: draftBinding(issue).dueDate)
+                if store.project(issue.projectId)?.capabilities.mutateIssues ?? false {
+                    Button("Reschedule with dependent issues…", systemImage: "calendar.badge.clock") { rescheduling = true }
+                        .accessibilityIdentifier("reschedule")
+                }
                 let choices = milestones.filter { $0.state == .open || $0.id == issue.milestoneId }
                 if !choices.isEmpty || issue.milestoneId != nil {
                     Picker("Milestone", selection: draftBinding(issue).milestone) {
@@ -213,6 +218,7 @@ struct IssueDetailView: View {
                     .disabled(busy || changes == nil).accessibilityIdentifier("saveIssue")
             }
         }
+        .sheet(isPresented: $rescheduling) { RescheduleSheet(store: store, issue: issue) }
         .sheet(isPresented: $addingChild) {
             if let project = store.project(issue.projectId) {
                 IssueCreateView(store: store, project: project, parent: issue) { _ in addingChild = false }

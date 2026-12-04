@@ -1,3 +1,4 @@
+import ActivityKit
 import SchotyAPI
 import SwiftUI
 
@@ -83,10 +84,14 @@ struct AgentRunDetailView: View {
     @State private var confirmCancel = false
     @State private var busy = false
     @State private var error: String?
+    /// The state of the run's Live Activity, if this device follows it; the app updates it on
+    /// every reload and ends it when the run finishes.
+    @State private var activityState: ActivityState?
 
     var body: some View {
         Form {
             if let run { content(run) } else if error == nil { ProgressView() }
+            if let run { liveActivitySection(run) }
             if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).accessibilityIdentifier("agentRunError") } }
         }
         .navigationTitle(run.map { "\($0.issueKey) run" } ?? "Agent run")
@@ -165,7 +170,59 @@ struct AgentRunDetailView: View {
             events = try await store.api.agentRunEvents(runID, after: max(0, (loaded.lastSeq ?? 0) - 20))
             run = loaded
             error = nil
+            await syncActivity(loaded)
         } catch { if !Task.isCancelled { self.error = describe(error) } }
+    }
+
+    @ViewBuilder private func liveActivitySection(_ run: AgentRun) -> some View {
+        if let activityState {
+            Section("Live Activity") {
+                Label(activityState == .active ? "Following on the Lock Screen" : "Live Activity ended",
+                      systemImage: activityState == .active ? "dot.radiowaves.left.and.right" : "checkmark.circle")
+                    .accessibilityIdentifier("liveActivityState")
+            }
+        } else if !run.state.finished && ActivityAuthorizationInfo().areActivitiesEnabled {
+            Section {
+                Button("Follow on the Lock Screen", systemImage: "platter.filled.bottom.iphone") { startActivity(run) }
+                    .accessibilityIdentifier("startLiveActivity")
+            } footer: {
+                Text("Shows this run’s state and stage progress until it finishes.")
+            }
+        }
+    }
+
+    private static func content(_ run: AgentRun) -> ActivityContent<AgentRunAttributes.ContentState> {
+        let stages = run.stages ?? []
+        return ActivityContent(state: .init(state: run.state.rawValue, stagesDone: stages.filter { $0.state == .succeeded }.count,
+                                            stagesTotal: stages.count, updatedAt: run.updatedAt), staleDate: nil)
+    }
+
+    private func startActivity(_ run: AgentRun) {
+        do {
+            let started = try Activity.request(attributes: AgentRunAttributes(runID: run.id, issueKey: run.issueKey, pipelineName: run.pipelineName),
+                                               content: Self.content(run), pushType: store.pushEnabled ? .token : nil)
+            activityState = started.activityState
+            guard store.pushEnabled else { return }
+            // The server pushes state changes to this token until the run ends (ADR 0051).
+            let api = store.api
+            Task {
+                for await token in started.pushTokenUpdates {
+                    do { try await api.registerLiveActivity(run: run.id, token: token.map { String(format: "%02x", $0) }.joined()) }
+                    catch { self.error = "Lock Screen updates from the server are unavailable: \(describe(error))" }
+                }
+            }
+        } catch { self.error = "The Live Activity could not start." }
+    }
+
+    /// Brings the Live Activity in line with the run the app just loaded; ends it when the run has.
+    private func syncActivity(_ run: AgentRun) async {
+        if let state = await Self.sync(runID: runID, content: Self.content(run), end: run.state.finished) { activityState = state }
+    }
+
+    private nonisolated static func sync(runID: String, content: ActivityContent<AgentRunAttributes.ContentState>, end: Bool) async -> ActivityState? {
+        guard let activity = Activity<AgentRunAttributes>.activities.first(where: { $0.attributes.runID == runID }) else { return nil }
+        if end { await activity.end(content, dismissalPolicy: .default) } else { await activity.update(content) }
+        return activity.activityState
     }
 
     private func cancel() {
