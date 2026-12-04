@@ -1531,6 +1531,7 @@ func (e NativeApprovalCodeChallengeMethod) Valid() bool {
 const (
 	NotificationKindAgent         NotificationKind = "agent"
 	NotificationKindApproval      NotificationKind = "approval"
+	NotificationKindApproved      NotificationKind = "approved"
 	NotificationKindAssigned      NotificationKind = "assigned"
 	NotificationKindAutomation    NotificationKind = "automation"
 	NotificationKindCommented     NotificationKind = "commented"
@@ -1544,6 +1545,8 @@ func (e NotificationKind) Valid() bool {
 	case NotificationKindAgent:
 		return true
 	case NotificationKindApproval:
+		return true
+	case NotificationKindApproved:
 		return true
 	case NotificationKindAssigned:
 		return true
@@ -2421,9 +2424,12 @@ func (e Weekday) Valid() bool {
 // Defines values for WorkflowRuleKind.
 const (
 	WorkflowRuleKindAnd              WorkflowRuleKind = "and"
+	WorkflowRuleKindApprovals        WorkflowRuleKind = "approvals"
 	WorkflowRuleKindChildrenComplete WorkflowRuleKind = "children-complete"
 	WorkflowRuleKindFieldEquals      WorkflowRuleKind = "field-equals"
 	WorkflowRuleKindFieldRequired    WorkflowRuleKind = "field-required"
+	WorkflowRuleKindGitCiPassing     WorkflowRuleKind = "git-ci-passing"
+	WorkflowRuleKindGitPullRequest   WorkflowRuleKind = "git-pull-request"
 	WorkflowRuleKindNoOpenBlockers   WorkflowRuleKind = "no-open-blockers"
 	WorkflowRuleKindNot              WorkflowRuleKind = "not"
 	WorkflowRuleKindOr               WorkflowRuleKind = "or"
@@ -2436,11 +2442,17 @@ func (e WorkflowRuleKind) Valid() bool {
 	switch e {
 	case WorkflowRuleKindAnd:
 		return true
+	case WorkflowRuleKindApprovals:
+		return true
 	case WorkflowRuleKindChildrenComplete:
 		return true
 	case WorkflowRuleKindFieldEquals:
 		return true
 	case WorkflowRuleKindFieldRequired:
+		return true
+	case WorkflowRuleKindGitCiPassing:
+		return true
+	case WorkflowRuleKindGitPullRequest:
 		return true
 	case WorkflowRuleKindNoOpenBlockers:
 		return true
@@ -2451,6 +2463,24 @@ func (e WorkflowRuleKind) Valid() bool {
 	case WorkflowRuleKindRelatedStatus:
 		return true
 	case WorkflowRuleKindRole:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkflowRulePrState.
+const (
+	WorkflowRulePrStateMerged WorkflowRulePrState = "merged"
+	WorkflowRulePrStateOpen   WorkflowRulePrState = "open"
+)
+
+// Valid indicates whether the value is a known member of the WorkflowRulePrState enum.
+func (e WorkflowRulePrState) Valid() bool {
+	switch e {
+	case WorkflowRulePrStateMerged:
+		return true
+	case WorkflowRulePrStateOpen:
 		return true
 	default:
 		return false
@@ -4164,6 +4194,18 @@ type IssueActivityPage struct {
 	NextCursor *string         `json:"nextCursor,omitempty"`
 }
 
+// IssueApproval defines model for IssueApproval.
+type IssueApproval struct {
+	ApprovedAt  time.Time          `json:"approvedAt"`
+	DisplayName string             `json:"displayName"`
+	UserId      openapi_types.UUID `json:"userId"`
+}
+
+// IssueApprovalList defines model for IssueApprovalList.
+type IssueApprovalList struct {
+	Items []IssueApproval `json:"items"`
+}
+
 // IssueAttachment defines model for IssueAttachment.
 type IssueAttachment struct {
 	ByteSize  int64                `json:"byteSize"`
@@ -5204,7 +5246,10 @@ type Problem struct {
 	Detail         *string             `json:"detail,omitempty"`
 
 	// ExpectedSeq With event_sequence_gap: the sequence number the server expects next.
-	ExpectedSeq *int64                 `json:"expectedSeq,omitempty"`
+	ExpectedSeq *int64 `json:"expectedSeq,omitempty"`
+
+	// FailedRules With transition_unavailable and transition_validation_failed, the kinds of the workflow rules that decided the failure.
+	FailedRules *[]string              `json:"failedRules,omitempty"`
 	FieldErrors *[]FieldError          `json:"fieldErrors,omitempty"`
 	RequestId   string                 `json:"requestId"`
 	Status      int32                  `json:"status"`
@@ -5978,12 +6023,20 @@ type WorkflowPublish struct {
 
 // WorkflowRule defines model for WorkflowRule.
 type WorkflowRule struct {
-	Category *StatusCategory     `json:"category,omitempty"`
-	FieldId  *openapi_types.UUID `json:"fieldId,omitempty"`
-	Kind     WorkflowRuleKind    `json:"kind"`
-	Relation *IssueRelationKind  `json:"relation,omitempty"`
-	Role     *WorkflowRuleRole   `json:"role,omitempty"`
-	Rules    *[]WorkflowRule     `json:"rules,omitempty"`
+	Category *StatusCategory `json:"category,omitempty"`
+
+	// Count With `approvals`: distinct approvers needed besides the user making the transition.
+	Count   *int32              `json:"count,omitempty"`
+	FieldId *openapi_types.UUID `json:"fieldId,omitempty"`
+	Kind    WorkflowRuleKind    `json:"kind"`
+
+	// PrState With `git-pull-request`. `open` includes drafts.
+	PrState  *WorkflowRulePrState `json:"prState,omitempty"`
+	Relation *IssueRelationKind   `json:"relation,omitempty"`
+
+	// Role With `role`, the caller's role. With `approvals`, the minimum project role an approver holds (`manager` or `contributor`, default `contributor`).
+	Role  *WorkflowRuleRole `json:"role,omitempty"`
+	Rules *[]WorkflowRule   `json:"rules,omitempty"`
 
 	// Value Supply exactly one property for the configured kind. Decimal values are exact base-10 strings. Select and user values use IDs, with one ID for single-value fields.
 	Value *FieldValue `json:"value,omitempty"`
@@ -5992,7 +6045,10 @@ type WorkflowRule struct {
 // WorkflowRuleKind defines model for WorkflowRule.Kind.
 type WorkflowRuleKind string
 
-// WorkflowRuleRole defines model for WorkflowRule.Role.
+// WorkflowRulePrState With `git-pull-request`. `open` includes drafts.
+type WorkflowRulePrState string
+
+// WorkflowRuleRole With `role`, the caller's role. With `approvals`, the minimum project role an approver holds (`manager` or `contributor`, default `contributor`).
 type WorkflowRuleRole string
 
 // WorkflowStatus defines model for WorkflowStatus.
@@ -6462,6 +6518,18 @@ type UpdateIssueParams struct {
 type ListIssueActivityParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ApproveIssueParams defines parameters for ApproveIssue.
+type ApproveIssueParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// WithdrawIssueApprovalParams defines parameters for WithdrawIssueApproval.
+type WithdrawIssueApprovalParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
 
 // ListIssueAttachmentsParams defines parameters for ListIssueAttachments.
@@ -7705,6 +7773,15 @@ type ServerInterface interface {
 	// (POST /orgs/{org}/issues/{issue}/ai/summary)
 	SummarizeIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID)
 
+	// (GET /orgs/{org}/issues/{issue}/approvals)
+	ListIssueApprovals(w http.ResponseWriter, r *http.Request, org Org, issue IssueID)
+
+	// (POST /orgs/{org}/issues/{issue}/approvals)
+	ApproveIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params ApproveIssueParams)
+
+	// (DELETE /orgs/{org}/issues/{issue}/approvals/mine)
+	WithdrawIssueApproval(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params WithdrawIssueApprovalParams)
+
 	// (GET /orgs/{org}/issues/{issue}/attachments)
 	ListIssueAttachments(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params ListIssueAttachmentsParams)
 
@@ -8732,6 +8809,21 @@ func (_ Unimplemented) SuggestSubtasks(w http.ResponseWriter, r *http.Request, o
 
 // (POST /orgs/{org}/issues/{issue}/ai/summary)
 func (_ Unimplemented) SummarizeIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/issues/{issue}/approvals)
+func (_ Unimplemented) ListIssueApprovals(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/issues/{issue}/approvals)
+func (_ Unimplemented) ApproveIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params ApproveIssueParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /orgs/{org}/issues/{issue}/approvals/mine)
+func (_ Unimplemented) WithdrawIssueApproval(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params WithdrawIssueApprovalParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -13503,6 +13595,159 @@ func (siw *ServerInterfaceWrapper) SummarizeIssue(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SummarizeIssue(w, r, org, issue)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListIssueApprovals operation middleware
+func (siw *ServerInterfaceWrapper) ListIssueApprovals(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIssueApprovals(w, r, org, issue)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ApproveIssue operation middleware
+func (siw *ServerInterfaceWrapper) ApproveIssue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ApproveIssueParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApproveIssue(w, r, org, issue, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// WithdrawIssueApproval operation middleware
+func (siw *ServerInterfaceWrapper) WithdrawIssueApproval(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params WithdrawIssueApprovalParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.WithdrawIssueApproval(w, r, org, issue, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -22755,6 +23000,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/orgs/{org}/issues/{issue}/transitions", wrapper.ListIssueTransitions)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/issues/{issue}/approvals", wrapper.ListIssueApprovals)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/issues/{issue}/approvals", wrapper.ApproveIssue)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/orgs/{org}/issues/{issue}/approvals/mine", wrapper.WithdrawIssueApproval)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/orgs/{org}/issues/{issue}/transition", wrapper.TransitionIssue)
 	})
 	r.Group(func(r chi.Router) {
@@ -27495,6 +27749,160 @@ type SummarizeIssuedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response SummarizeIssuedefaultApplicationProblemPlusJSONResponse) VisitSummarizeIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueApprovalsRequestObject struct {
+	Org   Org     `json:"org"`
+	Issue IssueID `json:"issue"`
+}
+
+type ListIssueApprovalsResponseObject interface {
+	VisitListIssueApprovalsResponse(w http.ResponseWriter) error
+}
+
+type ListIssueApprovals200JSONResponse IssueApprovalList
+
+func (response ListIssueApprovals200JSONResponse) VisitListIssueApprovalsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueApprovalsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListIssueApprovalsdefaultApplicationProblemPlusJSONResponse) VisitListIssueApprovalsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveIssueRequestObject struct {
+	Org    Org     `json:"org"`
+	Issue  IssueID `json:"issue"`
+	Params ApproveIssueParams
+}
+
+type ApproveIssueResponseObject interface {
+	VisitApproveIssueResponse(w http.ResponseWriter) error
+}
+
+type ApproveIssue200ResponseHeaders struct {
+	ETag *string
+}
+
+type ApproveIssue200JSONResponse struct {
+	Body    IssueApprovalList
+	Headers ApproveIssue200ResponseHeaders
+}
+
+func (response ApproveIssue200JSONResponse) VisitApproveIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveIssuedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ApproveIssuedefaultApplicationProblemPlusJSONResponse) VisitApproveIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WithdrawIssueApprovalRequestObject struct {
+	Org    Org     `json:"org"`
+	Issue  IssueID `json:"issue"`
+	Params WithdrawIssueApprovalParams
+}
+
+type WithdrawIssueApprovalResponseObject interface {
+	VisitWithdrawIssueApprovalResponse(w http.ResponseWriter) error
+}
+
+type WithdrawIssueApproval200ResponseHeaders struct {
+	ETag *string
+}
+
+type WithdrawIssueApproval200JSONResponse struct {
+	Body    IssueApprovalList
+	Headers WithdrawIssueApproval200ResponseHeaders
+}
+
+func (response WithdrawIssueApproval200JSONResponse) VisitWithdrawIssueApprovalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WithdrawIssueApprovaldefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response WithdrawIssueApprovaldefaultApplicationProblemPlusJSONResponse) VisitWithdrawIssueApprovalResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -35769,6 +36177,15 @@ type StrictServerInterface interface {
 	// (POST /orgs/{org}/issues/{issue}/ai/summary)
 	SummarizeIssue(ctx context.Context, request SummarizeIssueRequestObject) (SummarizeIssueResponseObject, error)
 
+	// (GET /orgs/{org}/issues/{issue}/approvals)
+	ListIssueApprovals(ctx context.Context, request ListIssueApprovalsRequestObject) (ListIssueApprovalsResponseObject, error)
+
+	// (POST /orgs/{org}/issues/{issue}/approvals)
+	ApproveIssue(ctx context.Context, request ApproveIssueRequestObject) (ApproveIssueResponseObject, error)
+
+	// (DELETE /orgs/{org}/issues/{issue}/approvals/mine)
+	WithdrawIssueApproval(ctx context.Context, request WithdrawIssueApprovalRequestObject) (WithdrawIssueApprovalResponseObject, error)
+
 	// (GET /orgs/{org}/issues/{issue}/attachments)
 	ListIssueAttachments(ctx context.Context, request ListIssueAttachmentsRequestObject) (ListIssueAttachmentsResponseObject, error)
 
@@ -39430,6 +39847,89 @@ func (sh *strictHandler) SummarizeIssue(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SummarizeIssueResponseObject); ok {
 		if err := validResponse.VisitSummarizeIssueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListIssueApprovals operation middleware
+func (sh *strictHandler) ListIssueApprovals(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	var request ListIssueApprovalsRequestObject
+
+	request.Org = org
+	request.Issue = issue
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListIssueApprovals(ctx, request.(ListIssueApprovalsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIssueApprovals")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIssueApprovalsResponseObject); ok {
+		if err := validResponse.VisitListIssueApprovalsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ApproveIssue operation middleware
+func (sh *strictHandler) ApproveIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params ApproveIssueParams) {
+	var request ApproveIssueRequestObject
+
+	request.Org = org
+	request.Issue = issue
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ApproveIssue(ctx, request.(ApproveIssueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ApproveIssue")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ApproveIssueResponseObject); ok {
+		if err := validResponse.VisitApproveIssueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// WithdrawIssueApproval operation middleware
+func (sh *strictHandler) WithdrawIssueApproval(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params WithdrawIssueApprovalParams) {
+	var request WithdrawIssueApprovalRequestObject
+
+	request.Org = org
+	request.Issue = issue
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.WithdrawIssueApproval(ctx, request.(WithdrawIssueApprovalRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "WithdrawIssueApproval")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(WithdrawIssueApprovalResponseObject); ok {
+		if err := validResponse.VisitWithdrawIssueApprovalResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

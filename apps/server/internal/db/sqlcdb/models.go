@@ -527,6 +527,13 @@ type IssueAlias struct {
 	IssueID uuid.UUID
 }
 
+type IssueApproval struct {
+	OrgID      uuid.UUID
+	IssueID    uuid.UUID
+	UserID     uuid.UUID
+	ApprovedAt time.Time
+}
+
 type IssueAssignee struct {
 	OrgID   uuid.UUID
 	IssueID uuid.UUID

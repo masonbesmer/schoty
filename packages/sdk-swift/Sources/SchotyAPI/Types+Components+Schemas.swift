@@ -5149,6 +5149,10 @@ extension Components {
             public var fieldErrors: [Components.Schemas.FieldError]?
             /// - Remark: Generated from `#/components/schemas/Problem/transitions`.
             public var transitions: [Components.Schemas.AvailableTransition]?
+            /// With transition_unavailable and transition_validation_failed, the kinds of the workflow rules that decided the failure.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Problem/failedRules`.
+            public var failedRules: [Swift.String]?
             /// Creates a new `Problem`.
             ///
             /// - Parameters:
@@ -5164,6 +5168,7 @@ extension Components {
             ///   - warnings:
             ///   - fieldErrors:
             ///   - transitions:
+            ///   - failedRules: With transition_unavailable and transition_validation_failed, the kinds of the workflow rules that decided the failure.
             public init(
                 _type: Swift.String,
                 title: Swift.String,
@@ -5176,7 +5181,8 @@ extension Components {
                 expectedSeq: Swift.Int64? = nil,
                 warnings: [Swift.String]? = nil,
                 fieldErrors: [Components.Schemas.FieldError]? = nil,
-                transitions: [Components.Schemas.AvailableTransition]? = nil
+                transitions: [Components.Schemas.AvailableTransition]? = nil,
+                failedRules: [Swift.String]? = nil
             ) {
                 self._type = _type
                 self.title = title
@@ -5190,6 +5196,7 @@ extension Components {
                 self.warnings = warnings
                 self.fieldErrors = fieldErrors
                 self.transitions = transitions
+                self.failedRules = failedRules
             }
             public enum CodingKeys: String, CodingKey {
                 case _type = "type"
@@ -5204,6 +5211,7 @@ extension Components {
                 case warnings
                 case fieldErrors
                 case transitions
+                case failedRules
             }
         }
         /// - Remark: Generated from `#/components/schemas/FieldError`.
@@ -5299,11 +5307,16 @@ extension Components {
                 case childrenComplete = "children-complete"
                 case noOpenBlockers = "no-open-blockers"
                 case relatedStatus = "related-status"
+                case gitPullRequest = "git-pull-request"
+                case gitCiPassing = "git-ci-passing"
+                case approvals = "approvals"
             }
             /// - Remark: Generated from `#/components/schemas/WorkflowRule/kind`.
             public var kind: Components.Schemas.WorkflowRule.KindPayload
             /// - Remark: Generated from `#/components/schemas/WorkflowRule/rules`.
             public var rules: [Components.Schemas.WorkflowRule]?
+            /// With `role`, the caller's role. With `approvals`, the minimum project role an approver holds (`manager` or `contributor`, default `contributor`).
+            ///
             /// - Remark: Generated from `#/components/schemas/WorkflowRule/role`.
             @frozen public enum RolePayload: String, Codable, Hashable, Sendable, CaseIterable {
                 case owner = "owner"
@@ -5313,8 +5326,25 @@ extension Components {
                 case viewer = "viewer"
                 case guest = "guest"
             }
+            /// With `role`, the caller's role. With `approvals`, the minimum project role an approver holds (`manager` or `contributor`, default `contributor`).
+            ///
             /// - Remark: Generated from `#/components/schemas/WorkflowRule/role`.
             public var role: Components.Schemas.WorkflowRule.RolePayload?
+            /// With `git-pull-request`. `open` includes drafts.
+            ///
+            /// - Remark: Generated from `#/components/schemas/WorkflowRule/prState`.
+            @frozen public enum PrStatePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case open = "open"
+                case merged = "merged"
+            }
+            /// With `git-pull-request`. `open` includes drafts.
+            ///
+            /// - Remark: Generated from `#/components/schemas/WorkflowRule/prState`.
+            public var prState: Components.Schemas.WorkflowRule.PrStatePayload?
+            /// With `approvals`: distinct approvers needed besides the user making the transition.
+            ///
+            /// - Remark: Generated from `#/components/schemas/WorkflowRule/count`.
+            public var count: Swift.Int32?
             /// - Remark: Generated from `#/components/schemas/WorkflowRule/fieldId`.
             public var fieldId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/WorkflowRule/value`.
@@ -5328,7 +5358,9 @@ extension Components {
             /// - Parameters:
             ///   - kind:
             ///   - rules:
-            ///   - role:
+            ///   - role: With `role`, the caller's role. With `approvals`, the minimum project role an approver holds (`manager` or `contributor`, default `contributor`).
+            ///   - prState: With `git-pull-request`. `open` includes drafts.
+            ///   - count: With `approvals`: distinct approvers needed besides the user making the transition.
             ///   - fieldId:
             ///   - value:
             ///   - relation:
@@ -5337,6 +5369,8 @@ extension Components {
                 kind: Components.Schemas.WorkflowRule.KindPayload,
                 rules: [Components.Schemas.WorkflowRule]? = nil,
                 role: Components.Schemas.WorkflowRule.RolePayload? = nil,
+                prState: Components.Schemas.WorkflowRule.PrStatePayload? = nil,
+                count: Swift.Int32? = nil,
                 fieldId: Swift.String? = nil,
                 value: Components.Schemas.FieldValue? = nil,
                 relation: Components.Schemas.IssueRelationKind? = nil,
@@ -5345,6 +5379,8 @@ extension Components {
                 self.kind = kind
                 self.rules = rules
                 self.role = role
+                self.prState = prState
+                self.count = count
                 self.fieldId = fieldId
                 self.value = value
                 self.relation = relation
@@ -5354,6 +5390,8 @@ extension Components {
                 case kind
                 case rules
                 case role
+                case prState
+                case count
                 case fieldId
                 case value
                 case relation
@@ -10004,6 +10042,7 @@ extension Components {
             case automation = "automation"
             case agent = "agent"
             case approval = "approval"
+            case approved = "approved"
         }
         /// - Remark: Generated from `#/components/schemas/Notification`.
         public struct Notification: Codable, Hashable, Sendable {
@@ -10450,6 +10489,50 @@ extension Components {
             case relates = "relates"
             case duplicates = "duplicates"
             case duplicatedBy = "duplicated-by"
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueApproval`.
+        public struct IssueApproval: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueApproval/userId`.
+            public var userId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueApproval/displayName`.
+            public var displayName: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueApproval/approvedAt`.
+            public var approvedAt: Foundation.Date
+            /// Creates a new `IssueApproval`.
+            ///
+            /// - Parameters:
+            ///   - userId:
+            ///   - displayName:
+            ///   - approvedAt:
+            public init(
+                userId: Swift.String,
+                displayName: Swift.String,
+                approvedAt: Foundation.Date
+            ) {
+                self.userId = userId
+                self.displayName = displayName
+                self.approvedAt = approvedAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case userId
+                case displayName
+                case approvedAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueApprovalList`.
+        public struct IssueApprovalList: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueApprovalList/items`.
+            public var items: [Components.Schemas.IssueApproval]
+            /// Creates a new `IssueApprovalList`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            public init(items: [Components.Schemas.IssueApproval]) {
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+            }
         }
         /// - Remark: Generated from `#/components/schemas/IssueRelationCreate`.
         public struct IssueRelationCreate: Codable, Hashable, Sendable {

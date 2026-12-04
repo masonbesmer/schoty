@@ -31,7 +31,7 @@ const emailMaxAttempts = 5
 
 var emailVerbs = map[string]string{
 	"assigned": "assigned you to", "mentioned": "mentioned you on", "commented": "commented on", "status_changed": "changed the status of", "automation": "sent an automated notice about",
-	"agent": "reported on an agent run for", "approval": "asked for an approval on",
+	"agent": "reported on an agent run for", "approval": "asked for an approval on", "approved": "approved",
 }
 
 type pendingEmail struct {

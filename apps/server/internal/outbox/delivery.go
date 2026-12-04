@@ -242,7 +242,7 @@ func canDeliver(ctx context.Context, q *sqlcdb.Queries, org, user uuid.UUID, cur
 		}
 		policy.Role = role
 		return policy.CanReadRoster(), nil
-	case "issue.created", "issue.updated", "issue.transitioned", "issue.moved", "issue.trashed", "issue.restored", "issue.git_links_changed":
+	case "issue.created", "issue.updated", "issue.transitioned", "issue.moved", "issue.trashed", "issue.restored", "issue.git_links_changed", "issue.approvals_changed":
 		if event.ResourceType != "issue" {
 			return false, nil
 		}

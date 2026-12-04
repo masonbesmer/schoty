@@ -1074,6 +1074,21 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/transitions`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/transitions/get(listIssueTransitions)`.
     func listIssueTransitions(_ input: Operations.ListIssueTransitions.Input) async throws -> Operations.ListIssueTransitions.Output
+    /// Approvals of the issue's current status, oldest first, for anyone who can read the issue.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/approvals`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/approvals/get(listIssueApprovals)`.
+    func listIssueApprovals(_ input: Operations.ListIssueApprovals.Input) async throws -> Operations.ListIssueApprovals.Output
+    /// Records the caller's approval of the issue's current status (contributors and managers of the project; people only). Approving again keeps the first approval. Every status change deletes the issue's approvals. Emits `issue.approvals_changed` and notifies the assignees (`approved`). The issue version does not change.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/approvals`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/approvals/post(approveIssue)`.
+    func approveIssue(_ input: Operations.ApproveIssue.Input) async throws -> Operations.ApproveIssue.Output
+    /// Withdraws the caller's approval of the current status, if any. Emits `issue.approvals_changed` when one was withdrawn.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/approvals/mine`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/approvals/mine/delete(withdrawIssueApproval)`.
+    func withdrawIssueApproval(_ input: Operations.WithdrawIssueApproval.Input) async throws -> Operations.WithdrawIssueApproval.Output
     /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/transition`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/transition/post(transitionIssue)`.
     func transitionIssue(_ input: Operations.TransitionIssue.Input) async throws -> Operations.TransitionIssue.Output
@@ -4282,6 +4297,45 @@ extension APIProtocol {
         headers: Operations.ListIssueTransitions.Input.Headers = .init()
     ) async throws -> Operations.ListIssueTransitions.Output {
         try await listIssueTransitions(Operations.ListIssueTransitions.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Approvals of the issue's current status, oldest first, for anyone who can read the issue.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/approvals`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/approvals/get(listIssueApprovals)`.
+    public func listIssueApprovals(
+        path: Operations.ListIssueApprovals.Input.Path,
+        headers: Operations.ListIssueApprovals.Input.Headers = .init()
+    ) async throws -> Operations.ListIssueApprovals.Output {
+        try await listIssueApprovals(Operations.ListIssueApprovals.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Records the caller's approval of the issue's current status (contributors and managers of the project; people only). Approving again keeps the first approval. Every status change deletes the issue's approvals. Emits `issue.approvals_changed` and notifies the assignees (`approved`). The issue version does not change.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/approvals`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/approvals/post(approveIssue)`.
+    public func approveIssue(
+        path: Operations.ApproveIssue.Input.Path,
+        headers: Operations.ApproveIssue.Input.Headers = .init()
+    ) async throws -> Operations.ApproveIssue.Output {
+        try await approveIssue(Operations.ApproveIssue.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Withdraws the caller's approval of the current status, if any. Emits `issue.approvals_changed` when one was withdrawn.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/approvals/mine`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/approvals/mine/delete(withdrawIssueApproval)`.
+    public func withdrawIssueApproval(
+        path: Operations.WithdrawIssueApproval.Input.Path,
+        headers: Operations.WithdrawIssueApproval.Input.Headers = .init()
+    ) async throws -> Operations.WithdrawIssueApproval.Output {
+        try await withdrawIssueApproval(Operations.WithdrawIssueApproval.Input(
             path: path,
             headers: headers
         ))

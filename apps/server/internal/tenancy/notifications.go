@@ -21,7 +21,7 @@ type channels struct{ inApp, email, push bool }
 // for things addressed to the person directly.
 var notificationDefaults = map[string]channels{
 	"assigned": {true, true, true}, "mentioned": {true, true, true}, "commented": {true, false, false}, "status_changed": {true, false, false},
-	"automation": {true, false, false}, "agent": {true, false, false}, "approval": {true, true, true},
+	"automation": {true, false, false}, "agent": {true, false, false}, "approval": {true, true, true}, "approved": {true, false, false},
 }
 
 // preference is the user's channels for a kind, the defaults where unset.
@@ -39,23 +39,32 @@ func preference(ctx context.Context, q *tenantTx, org, user uuid.UUID, kind stri
 	return c, err
 }
 
-var NotificationKinds = []string{"assigned", "mentioned", "commented", "status_changed", "automation", "agent", "approval"}
+var NotificationKinds = []string{"assigned", "mentioned", "commented", "status_changed", "automation", "agent", "approval", "approved"}
 
 // canRead reports whether user can read the project now, by the same rules as everyone else.
 func (m issueMutation) canRead(ctx context.Context, user, project uuid.UUID) (bool, error) {
+	role, err := m.projectRole(ctx, user, project)
+	return role != "", err
+}
+
+// projectRole is user's effective role in the project now; empty when they cannot read it.
+func (m issueMutation) projectRole(ctx context.Context, user, project uuid.UUID) (access.ProjectRole, error) {
 	member, err := m.q.GetOrgMember(ctx, sqlcdb.GetOrgMemberParams{OrgID: m.org, UserID: user})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
+		return "", nil
 	}
 	if err != nil || !member.Active {
-		return false, err
+		return "", err
 	}
 	policy := access.Organization{Active: true, Role: access.OrgRole(member.Role)}
-	_, err = getProject(ctx, m.q, user, m.org, project, policy)
+	p, err := getProject(ctx, m.q, user, m.org, project, policy)
 	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
-		return false, nil
+		return "", nil
 	}
-	return err == nil, err
+	if err != nil {
+		return "", err
+	}
+	return p.Policy.EffectiveRole(), nil
 }
 
 // notify writes one notification per recipient in the current transaction. The actor,

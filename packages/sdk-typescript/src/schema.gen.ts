@@ -3374,6 +3374,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/issues/{issue}/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        /** @description Approvals of the issue's current status, oldest first, for anyone who can read the issue. */
+        get: operations["listIssueApprovals"];
+        put?: never;
+        /** @description Records the caller's approval of the issue's current status (contributors and managers of the project; people only). Approving again keeps the first approval. Every status change deletes the issue's approvals. Emits `issue.approvals_changed` and notifies the assignees (`approved`). The issue version does not change. */
+        post: operations["approveIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issues/{issue}/approvals/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Withdraws the caller's approval of the current status, if any. Emits `issue.approvals_changed` when one was withdrawn. */
+        delete: operations["withdrawIssueApproval"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/issues/{issue}/transition": {
         parameters: {
             query?: never;
@@ -4893,6 +4934,8 @@ export interface components {
             warnings?: string[];
             fieldErrors?: components["schemas"]["FieldError"][];
             transitions?: components["schemas"]["AvailableTransition"][];
+            /** @description With transition_unavailable and transition_validation_failed, the kinds of the workflow rules that decided the failure. */
+            failedRules?: string[];
         };
         FieldError: {
             field: string;
@@ -4911,10 +4954,23 @@ export interface components {
         };
         WorkflowRule: {
             /** @enum {string} */
-            kind: "and" | "or" | "not" | "role" | "field-required" | "field-equals" | "children-complete" | "no-open-blockers" | "related-status";
+            kind: "and" | "or" | "not" | "role" | "field-required" | "field-equals" | "children-complete" | "no-open-blockers" | "related-status" | "git-pull-request" | "git-ci-passing" | "approvals";
             rules?: components["schemas"]["WorkflowRule"][];
-            /** @enum {string} */
+            /**
+             * @description With `role`, the caller's role. With `approvals`, the minimum project role an approver holds (`manager` or `contributor`, default `contributor`).
+             * @enum {string}
+             */
             role?: "owner" | "admin" | "manager" | "contributor" | "viewer" | "guest";
+            /**
+             * @description With `git-pull-request`. `open` includes drafts.
+             * @enum {string}
+             */
+            prState?: "open" | "merged";
+            /**
+             * Format: int32
+             * @description With `approvals`: distinct approvers needed besides the user making the transition.
+             */
+            count?: number;
             /** Format: uuid */
             fieldId?: string;
             value?: components["schemas"]["FieldValue"];
@@ -5943,7 +5999,7 @@ export interface components {
             results: components["schemas"]["IssueBulkItemResult"][];
         };
         /** @enum {string} */
-        NotificationKind: "assigned" | "mentioned" | "commented" | "status_changed" | "automation" | "agent" | "approval";
+        NotificationKind: "assigned" | "mentioned" | "commented" | "status_changed" | "automation" | "agent" | "approval" | "approved";
         Notification: {
             /** Format: uuid */
             id: string;
@@ -6042,6 +6098,16 @@ export interface components {
         };
         /** @enum {string} */
         IssueRelationKind: "blocks" | "blocked-by" | "relates" | "duplicates" | "duplicated-by";
+        IssueApproval: {
+            /** Format: uuid */
+            userId: string;
+            displayName: string;
+            /** Format: date-time */
+            approvedAt: string;
+        };
+        IssueApprovalList: {
+            items: components["schemas"]["IssueApproval"][];
+        };
         IssueRelationCreate: {
             kind: components["schemas"]["IssueRelationKind"];
             /** Format: uuid */
@@ -13353,6 +13419,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkflowTransitionPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listIssueApprovals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueApprovalList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    approveIssue: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Approvals of the current status. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueApprovalList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    withdrawIssueApproval: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Approvals of the current status. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueApprovalList"];
                 };
             };
             default: components["responses"]["Problem"];
