@@ -680,6 +680,10 @@ func describeFailure(err error) string {
 		return "not allowed or not found."
 	case errors.Is(err, ErrBudgetExceeded):
 		return "a budget would be exceeded."
+	case errors.Is(err, ErrAgentRunActive):
+		return "the issue already has an unfinished run of this pipeline by this agent."
+	case errors.Is(err, ErrBudgetCurrency):
+		return "a budget that applies is in another currency than the run."
 	}
 	return "unexpected error."
 }

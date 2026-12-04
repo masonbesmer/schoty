@@ -233,12 +233,21 @@ func TestTokenRevocationAndImportedServiceUsers(t *testing.T) {
 
 	bot, _ := issueRequest(t, owner, 201, "POST", org+"/service-identities", fieldObject{"name": "Import bot"}, "", "")
 	botID := bot["id"].(string)
+	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO project_grants (org_id, project_id, user_id, role)
+		SELECT org_id, id, $2, 'contributor' FROM projects WHERE org_id = $1 LIMIT 1`, strings.TrimPrefix(org, "/api/v1/orgs/"), botID); err != nil {
+		t.Fatal(err)
+	}
 	code, archive := rawRequest(t, owner, "GET", org+"/export?format=archive", "", nil)
 	if code != 200 {
 		t.Fatalf("export: %d", code)
 	}
-	if code, body := rawRequest(t, owner, "POST", "/api/v1/orgs/import?slug=copy&name=Copy", "application/zip", archive); code != 201 {
-		t.Fatalf("import: %d %s", code, body)
+	// As on another instance (V4-8 L7): no account has the service user's address.
+	if _, err := d.Owner.Exec(t.Context(), `UPDATE users SET email = 'moved-' || email, email_normalized = 'moved-' || email_normalized WHERE id = $1`, botID); err != nil {
+		t.Fatal(err)
+	}
+	code, imported := rawRequest(t, owner, "POST", "/api/v1/orgs/import?slug=copy&name=Copy", "application/zip", archive)
+	if code != 201 || strings.Contains(string(imported), "service.invalid") || strings.Contains(string(imported), "Import bot") {
+		t.Fatalf("import: %d %s", code, imported)
 	}
 	var copyID string
 	if err := d.Owner.QueryRow(t.Context(), `SELECT id FROM organizations WHERE slug = 'copy'`).Scan(&copyID); err != nil {
@@ -247,8 +256,10 @@ func TestTokenRevocationAndImportedServiceUsers(t *testing.T) {
 	if n := count(t, d, `SELECT count(*) FROM org_memberships WHERE org_id = $1 AND user_id = $2`, copyID, botID); n != 0 {
 		t.Fatal("the service identity became a member of the imported organization")
 	}
-	if n := count(t, d, `SELECT count(*) FROM org_memberships m JOIN users u ON u.id = m.user_id
-		WHERE m.org_id = $1 AND u.display_name = 'Import bot' AND u.kind = 'person' AND u.status = 'disabled'`, copyID); n != 1 {
+	// A disabled placeholder holding no membership, grant or role, like a former member.
+	if n := count(t, d, `SELECT count(*) FROM users u WHERE u.display_name = 'Import bot' AND u.kind = 'person' AND u.status = 'disabled'
+		AND u.email LIKE 'former-%@import.invalid' AND NOT EXISTS (SELECT 1 FROM org_memberships m WHERE m.user_id = u.id)
+		AND NOT EXISTS (SELECT 1 FROM project_grants g WHERE g.user_id = u.id)`); n != 1 {
 		t.Fatalf("placeholder for the service identity: %d", n)
 	}
 

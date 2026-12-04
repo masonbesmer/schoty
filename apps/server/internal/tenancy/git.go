@@ -781,7 +781,7 @@ func upsertLink(ctx context.Context, q *tenantTx, org, issue, repository uuid.UU
 	}
 	// A pull request reaching a new state triggers automation (ADR 0043).
 	if l.Kind == "pull_request" && newState != nil && (oldState == nil || *oldState != *newState) {
-		err = matchAutomations(ctx, q, org, automation.GitPullRequest, issue, *newState)
+		err = matchAutomations(ctx, q, org, nil, automation.GitPullRequest, issue, *newState)
 	}
 	return id, err
 }

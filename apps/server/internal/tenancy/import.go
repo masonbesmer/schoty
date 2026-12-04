@@ -170,6 +170,11 @@ func (a archive) lines(fn func(exportLine) error) error {
 	return nil
 }
 
+// importMembership lists the tables whose user_id rows give a member access or work: they
+// are not imported for service identity placeholders.
+var importMembership = map[string]bool{"org_memberships": true, "team_memberships": true, "project_grants": true,
+	"issue_assignees": true, "issue_field_user_values": true}
+
 func importable(table string) bool {
 	if table == "members" || table == "people" {
 		return true
@@ -304,6 +309,8 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 			return err
 		}
 		// People: existing accounts by email; everyone else becomes a disabled account.
+		// placeholders are the new accounts of service identities, which get no access.
+		placeholders := map[string]bool{}
 		for _, p := range people {
 			if _, done := ids[p.ID.String()]; done {
 				continue
@@ -322,14 +329,16 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 			}
 			var existing uuid.UUID
 			var kind string
+			noAccess := false
 			err = tx.QueryRow(ctx, `SELECT id, kind FROM users WHERE email_normalized = $1`, normalized).Scan(&existing, &kind)
-			if err == nil && kind != "person" {
+			if strings.HasSuffix(normalized, "@service.invalid") || err == nil && kind != "person" {
 				// A service identity belongs to its own organization (ADR 0044): never attach
-				// it here; the archive's member becomes a disabled placeholder instead.
+				// it here or create an account for it; the archive's member becomes a disabled
+				// placeholder without memberships, grants or assignments (V4-8 L7).
 				if display, normalized, err = emailaddr.Normalize("former-" + p.ID.String() + "@import.invalid"); err != nil {
 					return err
 				}
-				p.Email, err = "", pgx.ErrNoRows
+				p.Email, err, noAccess = "", pgx.ErrNoRows, true
 			}
 			switch {
 			case err == nil:
@@ -344,6 +353,7 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 					return err
 				}
 				ids[p.ID.String()] = u.ID.String()
+				placeholders[u.ID.String()] = noAccess
 				if p.Email != "" {
 					result.CreatedAccounts = append(result.CreatedAccounts, ImportedAccount{Email: display, DisplayName: label})
 				}
@@ -384,6 +394,12 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 			row := map[string]json.RawMessage{}
 			if err := json.Unmarshal(rewrite(line.Row), &row); err != nil {
 				return archiveError("a %s row is malformed", line.Table)
+			}
+			if importMembership[line.Table] {
+				var user *string
+				if json.Unmarshal(row["user_id"], &user) == nil && user != nil && placeholders[*user] {
+					return nil // a service identity's membership, grant or assignment
+				}
 			}
 			for _, c := range userColumns[line.Table] {
 				var id *string

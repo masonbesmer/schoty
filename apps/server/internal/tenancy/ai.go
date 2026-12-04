@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -264,6 +265,7 @@ func (s *Service) UpdateModelProvider(ctx context.Context, actor, org, id uuid.U
 				*dst = *v
 			}
 		}
+		oldOrigin := urlOrigin(p.BaseUrl)
 		set(&p.Name, in.Name)
 		set(&p.BaseUrl, in.BaseUrl)
 		set(&p.Model, in.Model)
@@ -303,6 +305,11 @@ func (s *Service) UpdateModelProvider(ctx context.Context, actor, org, id uuid.U
 			}
 			keyChanged = true
 		}
+		// The stored key was given for its host: moving the provider to another scheme, host
+		// or port needs the key again (or clearing it), so it cannot be sent somewhere new.
+		if p.key != nil && in.ApiKey == nil && urlOrigin(p.BaseUrl) != oldOrigin {
+			return IssueFieldError{Field: "apiKey", Code: "required"}
+		}
 		fields, err := s.validProvider(&p)
 		if err != nil {
 			return err
@@ -322,6 +329,15 @@ func (s *Service) UpdateModelProvider(ctx context.Context, actor, org, id uuid.U
 		return err
 	})
 	return out, err
+}
+
+// urlOrigin is the scheme, host and port of raw, lower-cased ("" if it does not parse).
+func urlOrigin(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(u.Scheme + "://" + u.Host)
 }
 
 func (s *Service) DeleteModelProvider(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string) error {

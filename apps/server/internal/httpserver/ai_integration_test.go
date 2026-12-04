@@ -147,6 +147,14 @@ func TestModelProvidersBudgetsAndAssist(t *testing.T) {
 	issueRequest(t, owner, 200, "PATCH", org+"/model-providers/"+providerID, fieldObject{"priceVersion": "2026-12b"}, `"1"`, "")
 	orgRequest(t, owner, 204, "POST", "/api/v1/auth/reauthenticate", map[string]string{"password": orgFixturePassword}, sameOrigin)
 
+	// V4-8 L1: the sealed key stays with its host; another scheme, host or port needs it again.
+	moved := strings.Replace(fakeSrv.URL, ":"+fakeSrv.URL[strings.LastIndex(fakeSrv.URL, ":")+1:], ":1", 1)
+	if out, _ := issueRequest(t, owner, 422, "PATCH", org+"/model-providers/"+providerID, fieldObject{"baseUrl": moved}, `"2"`, ""); !strings.Contains(mustJSON(t, out), "apiKey") {
+		t.Fatalf("moved without a key: %v", out)
+	}
+	issueRequest(t, owner, 200, "PATCH", org+"/model-providers/"+providerID, fieldObject{"baseUrl": moved, "apiKey": "sk-moved-key-123"}, `"2"`, "")
+	issueRequest(t, owner, 200, "PATCH", org+"/model-providers/"+providerID, fieldObject{"baseUrl": fakeSrv.URL, "apiKey": apiKey}, `"3"`, "")
+
 	assist, _ := issueRequest(t, member, 200, "GET", org+"/assist-providers", nil, "", "")
 	if items := assist["items"].([]any); len(items) != 1 || items[0].(map[string]any)["id"] != providerID || strings.Contains(mustJSON(t, assist), fakeSrv.URL) {
 		t.Fatalf("assist providers: %v", assist)

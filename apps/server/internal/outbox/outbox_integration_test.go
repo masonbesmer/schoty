@@ -536,3 +536,46 @@ func TestRelationOutboxRedactsBothEndpointsAfterMoveAndRevocation(t *testing.T) 
 	check(t, err)
 	assertRelationEvents(viewer)
 }
+
+// V4-8 L8: organization.agent_profiles_changed reaches only members who may list agent
+// profiles, never guests.
+func TestAgentProfilesEventSkipsGuests(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := t.Context()
+	ids := identity.New(d.App)
+	ws := bootstrap(t, d, ids)
+	join := func(email, role string) outbox.Recipient {
+		_, token, err := ids.CreateOrganizationInvite(ctx, identity.Meta{}, ws.owner, ws.org, email, role)
+		check(t, err)
+		name, pw := role, testPassword
+		session, _, err := ids.RedeemOrganizationInvite(ctx, identity.Meta{}, nil, ws.org, token, &name, &pw)
+		check(t, err)
+		p, err := ids.Authenticate(ctx, session.Secret)
+		check(t, err)
+		return recipient(p)
+	}
+	guest, member := join("guest@example.test", "guest"), join("member@example.test", "member")
+	writer := outbox.NewWriter()
+	check(t, db.InOrgTx(ctx, d.App, ws.org, func(tx pgx.Tx) error {
+		return writer.Append(ctx, tx, sqlcdb.AppendTenantEventParams{OrgID: ws.org, Type: "organization.agent_profiles_changed",
+			ResourceType: "organization", ResourceID: ws.org})
+	}))
+	var id uuid.UUID
+	check(t, d.Owner.QueryRow(ctx, `SELECT event_id FROM outbox_events WHERE org_id = $1 AND type = 'organization.agent_profiles_changed'`, ws.org).Scan(&id))
+	runQueue(t, d)
+	waitFor(t, "the event to stage", func() bool {
+		var n int
+		check(t, d.Owner.QueryRow(ctx, `SELECT count(*) FROM outbox_dispatches d JOIN outbox_events e ON (e.org_id, e.seq) = (d.org_id, d.event_seq) WHERE e.event_id = $1`, id).Scan(&n))
+		return n > 0
+	})
+	_, events, err := collect(t, d, ws.org, member, 0)
+	check(t, err)
+	if !containsID(events, id) {
+		t.Fatal("a member did not receive the agent profiles event")
+	}
+	_, events, err = collect(t, d, ws.org, guest, 0)
+	check(t, err)
+	if containsID(events, id) {
+		t.Fatal("a guest received the agent profiles event")
+	}
+}

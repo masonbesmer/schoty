@@ -30,6 +30,7 @@ var (
 	ErrApprovalExpired      = errors.New("agent: the approval expired")
 	ErrApprovalPending      = errors.New("agent: the run already waits for an approval")
 	ErrAgentProfileDisabled = errors.New("agent: the profile is disabled")
+	ErrAgentRunActive       = errors.New("agent: the issue already has an unfinished run of this pipeline by this profile")
 )
 
 // Lease timing defaults (docs/08): agents heartbeat every minute and lose a lease after
@@ -262,6 +263,16 @@ func (m issueMutation) planAgentRun(ctx context.Context, issue, pipeline, profil
 // budget, snapshots the pipeline version, and asks for a start approval when the profile
 // requires one. It returns the run id.
 func (m issueMutation) queueAgentRun(ctx context.Context, plan queuePlan, automationRun *uuid.UUID, meta AuditMeta) (uuid.UUID, error) {
+	// One unfinished run per issue, profile and pipeline, so an agent's own writes cannot
+	// queue it again in a loop (the issue row is locked by planAgentRun). Unknown counts as
+	// unfinished: its adapter may still be working.
+	var active bool
+	if err := m.q.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM agent_runs WHERE org_id = $1 AND issue_id = $2 AND profile_id = $3 AND pipeline_id = $4
+		AND state NOT IN ('succeeded', 'failed', 'canceled'))`, m.org, plan.issue.ID, plan.profile.Id, plan.pipelineID).Scan(&active); err != nil {
+		return uuid.Nil, err
+	} else if active {
+		return uuid.Nil, ErrAgentRunActive
+	}
 	agent := plan.profile.ServiceIdentityId
 	scopes := BudgetScopes{Project: &plan.project.ID, User: &m.actor, Agent: &agent}
 	currency := "USD"

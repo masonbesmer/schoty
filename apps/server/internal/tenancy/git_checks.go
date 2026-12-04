@@ -85,7 +85,7 @@ func storeChecks(ctx context.Context, q *tenantTx, org, repository uuid.UUID, sh
 	for _, id := range issues {
 		changed[id] = combined
 		if combined != "" {
-			if err := matchAutomations(ctx, q, org, automation.GitCI, id, combined); err != nil {
+			if err := matchAutomations(ctx, q, org, nil, automation.GitCI, id, combined); err != nil {
 				return nil, err
 			}
 		}

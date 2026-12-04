@@ -80,5 +80,9 @@ ALTER TABLE automation_rules ADD CONSTRAINT automation_rules_disabled_reason_che
 ALTER TABLE automation_rules DROP COLUMN run_as;
 DROP FUNCTION api_token_principal(bytea);
 DROP TABLE api_tokens, service_identities;
+-- Service users keep no access: deleting their memberships cascades to team memberships,
+-- project grants and other per-member rows, so after another upgrade (kind 'person' by
+-- default) they cannot reappear as disabled person members holding roles (V4-8 L6).
+DELETE FROM org_memberships WHERE user_id IN (SELECT id FROM users WHERE kind = 'service');
 UPDATE users SET status = 'disabled' WHERE kind = 'service';
 ALTER TABLE users DROP COLUMN kind;

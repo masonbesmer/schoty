@@ -102,7 +102,9 @@ func EstimateTokens(r Request) int64 {
 }
 
 // ParseSubtasks reads {"subtasks": [...]} strictly (a Markdown code fence around it is
-// tolerated) and returns up to MaxSubtasks valid titles.
+// tolerated) and returns up to MaxSubtasks valid titles. Titles with control or Unicode
+// format characters (bidi overrides, zero-width characters) are dropped: they can make a
+// suggestion read differently from what is stored.
 func ParseSubtasks(text string) ([]string, error) {
 	s := strings.TrimSpace(text)
 	if strings.HasPrefix(s, "```") {
@@ -120,7 +122,7 @@ func ParseSubtasks(text string) ([]string, error) {
 	titles := []string{}
 	for _, t := range out.Subtasks {
 		t = strings.TrimSpace(t)
-		if t == "" || utf8.RuneCountInString(t) > 500 || strings.ContainsFunc(t, unicode.IsControl) {
+		if t == "" || utf8.RuneCountInString(t) > 500 || strings.ContainsFunc(t, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }) {
 			continue
 		}
 		if titles = append(titles, t); len(titles) == MaxSubtasks {
