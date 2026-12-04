@@ -22,7 +22,7 @@ struct CommentsSection: View {
 
     var body: some View {
         Section(titled: "Comments") {
-            if comments.isEmpty { Text("No comments yet.").foregroundStyle(.readableSecondary) }
+            if comments.isEmpty { Text("No comments yet.").foregroundStyle(.readableSecondary).accessibilityIdentifier("noComments") }
             ForEach(comments) { comment in
                 row(comment)
                 if let thread = replies[comment.id] {
@@ -38,7 +38,7 @@ struct CommentsSection: View {
                 Button("Cancel \(editing != nil ? "editing" : "reply")") { reset() }.font(.footnote)
             }
             EditorField(controller: composer, label: "Comment")
-            if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).accessibilityIdentifier("commentError") }
+            if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed).accessibilityIdentifier("commentError") }
             Button(editing != nil ? "Save comment" : "Send comment", systemImage: "paperplane") { send() }
                 .disabled(busy).accessibilityIdentifier("sendComment")
         }

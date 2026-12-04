@@ -12,18 +12,36 @@ final class AccessibilityUITests: XCTestCase {
     override func tearDown() async throws {
         guard let server else { return }
         defer { server.close() }
-        for path in created.reversed() {
-            let (body, _) = try await server.send("GET", path)
-            let version = try XCTUnwrap(body["version"] as? Int, "\(path): \(body)")
-            let (_, status) = try await server.send("DELETE", path, headers: ["If-Match": "\"\(version)\"", "Idempotency-Key": UUID().uuidString])
-            XCTAssertTrue([200, 204].contains(status), "\(path) not removed: \(status)")
+        // Plugins first: an installed plugin would add its links to every later issue detail.
+        // One failed removal does not keep the others.
+        let plugins = created.filter { $0.contains("/plugins/") }
+        for path in plugins + created.reversed().filter({ !plugins.contains($0) }) {
+            do {
+                let (body, _) = try await server.send("GET", path)
+                let version = try XCTUnwrap(body["version"] as? Int, "\(path): \(body)")
+                let (_, status) = try await server.send("DELETE", path, headers: ["If-Match": "\"\(version)\"", "Idempotency-Key": UUID().uuidString])
+                XCTAssertTrue([200, 204].contains(status), "\(path) not removed: \(status)")
+            } catch {
+                XCTFail("\(path) not removed: \(error)")
+            }
         }
     }
 
+    /// Elements the audit reported as Dynamic Type "partially unsupported" (exclusion 5), per
+    /// screen; testTextGrowsWithDynamicType measures that they grow.
+    typealias Match = @MainActor (XCUIElement) -> Bool
+    private static let text: Match = { $0.elementType == .staticText }
+    private static let transition: Match = { $0.identifier.hasPrefix("transition-") }
+    /// Issue detail scrolled to its plugin link: also rows below the transitions.
+    private static let scrolledDetail: Match = { transition($0) || ["addPhoto", "noComments"].contains($0.identifier) }
+
     /// Runs every audit type on what is on screen. Each issue fails the test unless it is one of
     /// the narrow exclusions below, which are listed with their reasons in docs/STATUS.md.
+    /// `partiallyUnsupported` and `elementless` enable exclusions 5 and 6 for the screens where
+    /// they were seen.
     @MainActor
-    private func audit(_ app: XCUIApplication, _ screen: String) throws {
+    private func audit(_ app: XCUIApplication, _ screen: String, partiallyUnsupported: @escaping Match = { _ in false },
+                       elementless: Bool = false) throws {
         // System chrome over the app: navigation bars (glass over scrolled content) and the
         // status bar items, which on the iPhone Duo sit in a pill over the content.
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -31,20 +49,27 @@ final class AccessibilityUITests: XCTestCase {
             .map(\.frame).filter { $0.width > 0 && $0.width < 100 }
         let chrome = app.navigationBars.allElementsBoundByIndex.map(\.frame)
             + statusItems.map { $0.insetBy(dx: -12, dy: -12) }
-        try app.performAccessibilityAudit(for: .all) { issue in
-            guard let reason = Self.exclusion(issue, chrome: chrome) else { return false }
+        let handler: (XCUIAccessibilityAuditIssue) -> Bool = { issue in
+            guard let reason = Self.exclusion(issue, chrome: chrome, partiallyUnsupported: partiallyUnsupported,
+                                              elementless: elementless) else { return false }
             XCTContext.runActivity(named: "Excluded on \(screen): \(issue.compactDescription) (\(reason))") { _ in }
             return true
         }
+        // Contrast first, on the screen as it stands: the Dynamic Type audit changes the size in
+        // place, and on a scrolled form contrast measured after it reported text with 6:1 contrast
+        // (secondary text and headers) as failing.
+        try app.performAccessibilityAudit(for: .contrast, handler)
+        try app.performAccessibilityAudit(for: XCUIAccessibilityAuditType.all.subtracting(.contrast), handler)
     }
 
     /// The reason an issue is not the app's to fix, or nil. Keep in step with docs/STATUS.md (V6-6).
     @MainActor
-    private static func exclusion(_ issue: XCUIAccessibilityAuditIssue, chrome: [CGRect]) -> String? {
-        // Only on scrolled screens (issue detail scrolled to its plugin link): a section header
-        // cut off by the scroll edge has no element the audit can resolve.
+    private static func exclusion(_ issue: XCUIAccessibilityAuditIssue, chrome: [CGRect], partiallyUnsupported: Match,
+                                  elementless: Bool) -> String? {
+        // Only issue detail scrolled to its plugin link: a section header cut off by the scroll
+        // edge has no element the audit can resolve.
         guard let element = issue.element else {
-            return [.dynamicType, .textClipped].contains(issue.auditType) ? "no element: cut off at the scroll edge" : nil
+            return elementless && [.dynamicType, .textClipped].contains(issue.auditType) ? "no element: cut off at the scroll edge" : nil
         }
         // WCAG 1.4.3 exempts inactive controls; the system dims a disabled button.
         if issue.auditType == .contrast && !element.isEnabled { return "disabled control" }
@@ -57,11 +82,14 @@ final class AccessibilityUITests: XCTestCase {
         if issue.auditType == .contrast, chrome.contains(where: { $0.intersects(element.frame) }) { return "under system glass" }
         // The app uses text styles only; testTextGrowsWithDynamicType checks that rows grow. The audit's
         // in-place size change reports lazily re-rendered list rows as "partially unsupported".
-        if issue.auditType == .dynamicType && issue.compactDescription == "Dynamic Type font sizes are partially unsupported" {
+        if issue.auditType == .dynamicType && issue.compactDescription == "Dynamic Type font sizes are partially unsupported",
+           partiallyUnsupported(element) {
             return "partially unsupported in a re-rendered row"
         }
         // A single-line text field scrolls its text sideways and its row grows with Dynamic Type.
-        if issue.auditType == .textClipped && element.elementType == .textField { return "single-line text field" }
+        if issue.auditType == .textClipped, element.elementType == .textField, ["serverAddress", "quickAdd"].contains(element.identifier) {
+            return "single-line text field"
+        }
         return nil
     }
 
@@ -132,7 +160,7 @@ final class AccessibilityUITests: XCTestCase {
         let app = try await signedIn(try await product())
         // Dashboards load after the projects and can push them below the fold.
         ready("project-", "dashboard-", in: app)
-        try audit(app, "sidebar")
+        try audit(app, "sidebar", partiallyUnsupported: Self.text)
     }
 
     @MainActor
@@ -148,7 +176,7 @@ final class AccessibilityUITests: XCTestCase {
         open("issue-\(key)", in: app)
         XCTAssertTrue(app.navigationBars[key].waitForExistence(timeout: 15), "issue did not open")
         ready("saveIssue", in: app)
-        try audit(app, "issue detail")
+        try audit(app, "issue detail", partiallyUnsupported: Self.transition)
     }
 
     /// An installed plugin's link on issue detail: the URL the server built from IDs, opened in
@@ -185,7 +213,7 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertTrue(link.waitForExistence(timeout: 15), "plugin link not shown")
         XCTAssertTrue(link.label.contains("Open in Links test"), link.label)
         XCTAssertEqual(link.value as? String, "\(origin)/orgs/\(org)/projects/\(project)/issues/\(issueID)")
-        try audit(app, "issue detail with plugin link")
+        try audit(app, "issue detail with plugin link", partiallyUnsupported: Self.scrolledDetail, elementless: true)
 
         link.tap()
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
@@ -207,7 +235,7 @@ final class AccessibilityUITests: XCTestCase {
         let app = try await signedIn(server)
         open("board-\(board)", in: app)
         ready("move-", in: app)
-        try audit(app, "board")
+        try audit(app, "board", partiallyUnsupported: Self.text)
     }
 
     @MainActor
@@ -222,7 +250,7 @@ final class AccessibilityUITests: XCTestCase {
         let app = try await signedIn(server)
         open("scheduleSection", in: app)
         ready("agenda-", in: app)
-        try audit(app, "schedule agenda")
+        try audit(app, "schedule agenda", partiallyUnsupported: Self.text)
         let layout = app.segmentedControls["scheduleLayout"]
         for _ in 0..<8 where !(layout.exists && layout.isHittable) { app.swipeDown() }
         layout.buttons["Timeline"].tap()
@@ -256,30 +284,124 @@ final class AccessibilityUITests: XCTestCase {
         try audit(app, "dashboard")
     }
 
-    /// Text grows with Dynamic Type: the rows the audit reports as "partially unsupported" are
-    /// taller at the largest accessibility size.
+    /// Text grows with Dynamic Type: the elements the audit reports as "partially unsupported"
+    /// (sidebar and account rows, an agenda day and row, a status transition, Add photo, the
+    /// empty comments text) are taller at the
+    /// largest accessibility size.
     @MainActor
     func testTextGrowsWithDynamicType() async throws {
         let server = try await product()
-        func heights(_ arguments: [String]) async throws -> [CGFloat] {
-            let app = try await signedIn(server, arguments: arguments)
-            let myWork = app.buttons["myWorkSection"].frame.height
-            let project = app.buttons["project-START"]
-            reveal(project, in: app)
-            let rows = [myWork, app.buttons["project-START"].frame.height]
-            app.buttons["accounts"].firstMatch.tap()
-            let starter = app.staticTexts["Starter"].firstMatch
-            reveal(starter, in: app)
-            XCTAssertTrue(starter.waitForExistence(timeout: 10), "account screen did not list the project")
-            let all = rows + [starter.frame.height]
-            app.terminate()
-            return all
+        let org = try await server.organization()
+        let project = try await server.project(org, key: "START")
+        let day = Date.ISO8601FormatStyle(timeZone: .current).year().month().day()
+        let first = Calendar.current.dateInterval(of: .month, for: .now)!.start
+        let key = try await createIssue(server, org, project, "Grows \(UUID().uuidString.prefix(6))",
+                                        start: first.formatted(day), due: Calendar.current.date(byAdding: .day, value: 20, to: first)!.formatted(day))
+        func height(_ element: XCUIElement, _ app: XCUIApplication) -> CGFloat {
+            reveal(element, in: app)
+            XCTAssertTrue(element.waitForExistence(timeout: 15), "\(element) not shown")
+            return element.frame.height
         }
-        let regular = try await heights([])
-        let largest = try await heights(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
-        for (small, large) in zip(regular, largest) {
-            XCTAssertGreaterThan(large, small * 1.5, "row did not grow: \(regular) → \(largest)")
+        let screens: [(String, @MainActor (XCUIApplication) -> [CGFloat])] = [
+            ("sidebar and account", { app in
+                let rows = [height(app.buttons["myWorkSection"], app), height(app.buttons["project-START"], app)]
+                app.buttons["accounts"].firstMatch.tap()
+                return rows + [height(app.staticTexts["Starter"].firstMatch, app)]
+            }),
+            ("agenda", { app in
+                self.open("scheduleSection", in: app)
+                return [height(app.staticTexts[first.formatted(date: .complete, time: .omitted)].firstMatch, app),
+                        height(app.descendants(matching: .any)["agenda-\(key)-start"].firstMatch, app)]
+            }),
+            ("issue detail", { app in
+                self.open("project-START", in: app)
+                self.open("issue-\(key)", in: app)
+                return [height(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'transition-'")).firstMatch, app),
+                        height(app.buttons["addPhoto"], app), height(app.staticTexts["noComments"], app)]
+            }),
+        ]
+        for (name, measure) in screens {
+            func heights(_ arguments: [String]) async throws -> [CGFloat] {
+                let app = try await signedIn(server, arguments: arguments)
+                let all = measure(app)
+                app.terminate()
+                return all
+            }
+            let regular = try await heights([])
+            let largest = try await heights(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+            for (small, large) in zip(regular, largest) {
+                XCTAssertGreaterThan(large, small * 1.5, "\(name): did not grow: \(regular) → \(largest)")
+            }
         }
+    }
+
+    /// Dark mode: the accent, secondary, red and warning colors have their own dark values.
+    @MainActor
+    func testDarkMode() async throws {
+        let server = try await product()
+        let org = try await server.organization()
+        let project = try await server.project(org, key: "START")
+        let key = try await createIssue(server, org, project, "Dark \(UUID().uuidString.prefix(6))")
+        XCUIDevice.shared.appearance = .dark
+        defer { XCUIDevice.shared.appearance = .light }
+        let app = try await signedIn(server)
+        ready("project-", "dashboard-", in: app)
+        try audit(app, "dark sidebar", partiallyUnsupported: Self.text)
+        open("project-START", in: app)
+        open("issue-\(key)", in: app)
+        XCTAssertTrue(app.navigationBars[key].waitForExistence(timeout: 15), "issue did not open")
+        ready("saveIssue", in: app)
+        try audit(app, "dark issue detail", partiallyUnsupported: Self.transition)
+        backToRoot(app)
+        app.buttons["accounts"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Sign out on this device"].waitForExistence(timeout: 10), "account screen did not open")
+        try audit(app, "dark account", partiallyUnsupported: Self.text)
+    }
+
+    /// Inbox with an unread and a read notification from another member.
+    @MainActor
+    func testInbox() async throws {
+        let server = try await product()
+        let org = try await server.organization()
+        let project = try await server.project(org, key: "START")
+        let (me, _) = try await server.send("GET", "me")
+        let myID = try XCTUnwrap(me["id"] as? String)
+        let (invite, invited) = try await server.send("POST", "orgs/\(org)/invites",
+                                                      ["email": "inbox-\(UUID().uuidString.prefix(6).lowercased())@example.test", "role": "member"])
+        XCTAssertEqual(invited, 201, "\(invite)")
+        let other = try await Server(server.address, signUp: (org: org, token: try XCTUnwrap(invite["token"] as? String)))
+        defer { other.close() }
+        let (projectRow, _) = try await server.send("GET", "orgs/\(org)/projects/\(project)")
+        let (otherMe, _) = try await other.send("GET", "me")
+        let (_, granted) = try await server.send("POST", "orgs/\(org)/projects/\(project)/grants",
+                                                 ["userId": try XCTUnwrap(otherMe["id"] as? String), "role": "contributor"],
+                                                 headers: ["If-Match": "\"\(try XCTUnwrap(projectRow["version"] as? Int))\""])
+        XCTAssertEqual(granted, 201)
+        var keys: [String] = []
+        for title in ["Unread", "Read"] {
+            let (issue, status) = try await other.send("POST", "orgs/\(org)/issues", [
+                "projectId": project, "title": "\(title) notification \(UUID().uuidString.prefix(6)) with a title long enough to wrap onto more than two lines",
+                "assigneeIds": [myID],
+            ], headers: ["Idempotency-Key": UUID().uuidString])
+            XCTAssertEqual(status, 201, "\(issue)")
+            created.append("orgs/\(org)/issues/\(try XCTUnwrap(issue["id"] as? String))")
+            keys.append(try XCTUnwrap(issue["key"] as? String))
+        }
+        let (page, _) = try await server.send("GET", "orgs/\(org)/notifications?unread=true")
+        let read = try XCTUnwrap((page["items"] as? [[String: Any]])?.first { $0["issueKey"] as? String == keys[1] }?["id"] as? String)
+        let (_, marked) = try await server.send("PUT", "orgs/\(org)/notifications/\(read)", ["read": true])
+        XCTAssertEqual(marked, 200)
+
+        let app = try await signedIn(server)
+        open("inboxSection", in: app)
+        let unreadOnly = app.switches["unreadOnly"]
+        XCTAssertTrue(unreadOnly.waitForExistence(timeout: 15), "inbox did not open")
+        // The switch inside the row takes the tap; the row itself may not.
+        let toggle = unreadOnly.switches.firstMatch
+        (toggle.exists ? toggle : unreadOnly).tap()
+        XCTAssertTrue(app.buttons["notification-\(keys[1])-assigned"].waitForExistence(timeout: 15), "read notification not shown")
+        XCTAssertTrue(app.buttons["notification-\(keys[0])-assigned"].exists, "unread notification not shown")
+        try audit(app, "inbox")
     }
 
     @MainActor
@@ -287,6 +409,6 @@ final class AccessibilityUITests: XCTestCase {
         let app = try await signedIn(try await product())
         app.buttons["accounts"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Sign out on this device"].waitForExistence(timeout: 10), "account screen did not open")
-        try audit(app, "account")
+        try audit(app, "account", partiallyUnsupported: Self.text)
     }
 }
