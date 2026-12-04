@@ -1252,6 +1252,700 @@ extension Components {
                 case secret
             }
         }
+        /// - Remark: Generated from `#/components/schemas/ModelProviderKind`.
+        @frozen public enum ModelProviderKind: String, Codable, Hashable, Sendable, CaseIterable {
+            case openai = "openai"
+            case anthropic = "anthropic"
+            case gemini = "gemini"
+            case ollama = "ollama"
+            case openaiCompatible = "openai_compatible"
+        }
+        /// - Remark: Generated from `#/components/schemas/AssistField`.
+        @frozen public enum AssistField: String, Codable, Hashable, Sendable, CaseIterable {
+            case title = "title"
+            case description = "description"
+            case labels = "labels"
+            case status = "status"
+            case comments = "comments"
+        }
+        /// - Remark: Generated from `#/components/schemas/ModelProvider`.
+        public struct ModelProvider: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ModelProvider/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ModelProvider/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ModelProvider/kind`.
+            public var kind: Components.Schemas.ModelProviderKind
+            /// API root; Schoty appends /v1/chat/completions, /v1/messages or /v1beta/models/{model}:generateContent.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ModelProvider/baseUrl`.
+            public var baseUrl: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ModelProvider/model`.
+            public var model: Swift.String
+            /// Whether an API key is stored. The key itself is never returned.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ModelProvider/hasKey`.
+            public var hasKey: Swift.Bool
+            /// Price per million input tokens in minor units of currency.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ModelProvider/inputPriceMinor`.
+            public var inputPriceMinor: Swift.Int64
+            /// Price per million output tokens in minor units of currency.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ModelProvider/outputPriceMinor`.
+            public var outputPriceMinor: Swift.Int64
+            /// ISO 4217 code.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ModelProvider/currency`.
+            public var currency: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ModelProvider/priceVersion`.
+            public var priceVersion: Swift.String
+            /// Issue fields that may be sent to this provider.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ModelProvider/allowedFields`.
+            public var allowedFields: [Components.Schemas.AssistField]
+            /// - Remark: Generated from `#/components/schemas/ModelProvider/enabled`.
+            public var enabled: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/ModelProvider/createdBy`.
+            public var createdBy: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ModelProvider/createdAt`.
+            public var createdAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/ModelProvider/updatedAt`.
+            public var updatedAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/ModelProvider/version`.
+            public var version: Swift.Int64
+            /// Creates a new `ModelProvider`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - name:
+            ///   - kind:
+            ///   - baseUrl: API root; Schoty appends /v1/chat/completions, /v1/messages or /v1beta/models/{model}:generateContent.
+            ///   - model:
+            ///   - hasKey: Whether an API key is stored. The key itself is never returned.
+            ///   - inputPriceMinor: Price per million input tokens in minor units of currency.
+            ///   - outputPriceMinor: Price per million output tokens in minor units of currency.
+            ///   - currency: ISO 4217 code.
+            ///   - priceVersion:
+            ///   - allowedFields: Issue fields that may be sent to this provider.
+            ///   - enabled:
+            ///   - createdBy:
+            ///   - createdAt:
+            ///   - updatedAt:
+            ///   - version:
+            public init(
+                id: Swift.String,
+                name: Swift.String,
+                kind: Components.Schemas.ModelProviderKind,
+                baseUrl: Swift.String,
+                model: Swift.String,
+                hasKey: Swift.Bool,
+                inputPriceMinor: Swift.Int64,
+                outputPriceMinor: Swift.Int64,
+                currency: Swift.String,
+                priceVersion: Swift.String,
+                allowedFields: [Components.Schemas.AssistField],
+                enabled: Swift.Bool,
+                createdBy: Swift.String,
+                createdAt: Foundation.Date,
+                updatedAt: Foundation.Date,
+                version: Swift.Int64
+            ) {
+                self.id = id
+                self.name = name
+                self.kind = kind
+                self.baseUrl = baseUrl
+                self.model = model
+                self.hasKey = hasKey
+                self.inputPriceMinor = inputPriceMinor
+                self.outputPriceMinor = outputPriceMinor
+                self.currency = currency
+                self.priceVersion = priceVersion
+                self.allowedFields = allowedFields
+                self.enabled = enabled
+                self.createdBy = createdBy
+                self.createdAt = createdAt
+                self.updatedAt = updatedAt
+                self.version = version
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case kind
+                case baseUrl
+                case model
+                case hasKey
+                case inputPriceMinor
+                case outputPriceMinor
+                case currency
+                case priceVersion
+                case allowedFields
+                case enabled
+                case createdBy
+                case createdAt
+                case updatedAt
+                case version
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ModelProviderList`.
+        public struct ModelProviderList: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ModelProviderList/items`.
+            public var items: [Components.Schemas.ModelProvider]
+            /// Creates a new `ModelProviderList`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            public init(items: [Components.Schemas.ModelProvider]) {
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ModelProviderInput`.
+        public struct ModelProviderInput: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ModelProviderInput/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ModelProviderInput/kind`.
+            public var kind: Components.Schemas.ModelProviderKind
+            /// - Remark: Generated from `#/components/schemas/ModelProviderInput/baseUrl`.
+            public var baseUrl: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ModelProviderInput/model`.
+            public var model: Swift.String
+            /// Required except for ollama and openai_compatible.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ModelProviderInput/apiKey`.
+            public var apiKey: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/ModelProviderInput/inputPriceMinor`.
+            public var inputPriceMinor: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/ModelProviderInput/outputPriceMinor`.
+            public var outputPriceMinor: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/ModelProviderInput/currency`.
+            public var currency: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ModelProviderInput/priceVersion`.
+            public var priceVersion: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/ModelProviderInput/allowedFields`.
+            public var allowedFields: [Components.Schemas.AssistField]?
+            /// - Remark: Generated from `#/components/schemas/ModelProviderInput/enabled`.
+            public var enabled: Swift.Bool?
+            /// Creates a new `ModelProviderInput`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - kind:
+            ///   - baseUrl:
+            ///   - model:
+            ///   - apiKey: Required except for ollama and openai_compatible.
+            ///   - inputPriceMinor:
+            ///   - outputPriceMinor:
+            ///   - currency:
+            ///   - priceVersion:
+            ///   - allowedFields:
+            ///   - enabled:
+            public init(
+                name: Swift.String,
+                kind: Components.Schemas.ModelProviderKind,
+                baseUrl: Swift.String,
+                model: Swift.String,
+                apiKey: Swift.String? = nil,
+                inputPriceMinor: Swift.Int64,
+                outputPriceMinor: Swift.Int64,
+                currency: Swift.String,
+                priceVersion: Swift.String? = nil,
+                allowedFields: [Components.Schemas.AssistField]? = nil,
+                enabled: Swift.Bool? = nil
+            ) {
+                self.name = name
+                self.kind = kind
+                self.baseUrl = baseUrl
+                self.model = model
+                self.apiKey = apiKey
+                self.inputPriceMinor = inputPriceMinor
+                self.outputPriceMinor = outputPriceMinor
+                self.currency = currency
+                self.priceVersion = priceVersion
+                self.allowedFields = allowedFields
+                self.enabled = enabled
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case kind
+                case baseUrl
+                case model
+                case apiKey
+                case inputPriceMinor
+                case outputPriceMinor
+                case currency
+                case priceVersion
+                case allowedFields
+                case enabled
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ModelProviderUpdate`.
+        public struct ModelProviderUpdate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ModelProviderUpdate/name`.
+            public var name: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/ModelProviderUpdate/baseUrl`.
+            public var baseUrl: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/ModelProviderUpdate/model`.
+            public var model: Swift.String?
+            /// Replaces the stored key.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ModelProviderUpdate/apiKey`.
+            public var apiKey: Swift.String?
+            /// Removes the stored key (ollama and openai_compatible only).
+            ///
+            /// - Remark: Generated from `#/components/schemas/ModelProviderUpdate/clearApiKey`.
+            public var clearApiKey: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/ModelProviderUpdate/inputPriceMinor`.
+            public var inputPriceMinor: Swift.Int64?
+            /// - Remark: Generated from `#/components/schemas/ModelProviderUpdate/outputPriceMinor`.
+            public var outputPriceMinor: Swift.Int64?
+            /// - Remark: Generated from `#/components/schemas/ModelProviderUpdate/currency`.
+            public var currency: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/ModelProviderUpdate/priceVersion`.
+            public var priceVersion: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/ModelProviderUpdate/allowedFields`.
+            public var allowedFields: [Components.Schemas.AssistField]?
+            /// - Remark: Generated from `#/components/schemas/ModelProviderUpdate/enabled`.
+            public var enabled: Swift.Bool?
+            /// Creates a new `ModelProviderUpdate`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - baseUrl:
+            ///   - model:
+            ///   - apiKey: Replaces the stored key.
+            ///   - clearApiKey: Removes the stored key (ollama and openai_compatible only).
+            ///   - inputPriceMinor:
+            ///   - outputPriceMinor:
+            ///   - currency:
+            ///   - priceVersion:
+            ///   - allowedFields:
+            ///   - enabled:
+            public init(
+                name: Swift.String? = nil,
+                baseUrl: Swift.String? = nil,
+                model: Swift.String? = nil,
+                apiKey: Swift.String? = nil,
+                clearApiKey: Swift.Bool? = nil,
+                inputPriceMinor: Swift.Int64? = nil,
+                outputPriceMinor: Swift.Int64? = nil,
+                currency: Swift.String? = nil,
+                priceVersion: Swift.String? = nil,
+                allowedFields: [Components.Schemas.AssistField]? = nil,
+                enabled: Swift.Bool? = nil
+            ) {
+                self.name = name
+                self.baseUrl = baseUrl
+                self.model = model
+                self.apiKey = apiKey
+                self.clearApiKey = clearApiKey
+                self.inputPriceMinor = inputPriceMinor
+                self.outputPriceMinor = outputPriceMinor
+                self.currency = currency
+                self.priceVersion = priceVersion
+                self.allowedFields = allowedFields
+                self.enabled = enabled
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case baseUrl
+                case model
+                case apiKey
+                case clearApiKey
+                case inputPriceMinor
+                case outputPriceMinor
+                case currency
+                case priceVersion
+                case allowedFields
+                case enabled
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AssistProvider`.
+        public struct AssistProvider: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AssistProvider/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AssistProvider/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AssistProvider/kind`.
+            public var kind: Components.Schemas.ModelProviderKind
+            /// - Remark: Generated from `#/components/schemas/AssistProvider/model`.
+            public var model: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AssistProvider/allowedFields`.
+            public var allowedFields: [Components.Schemas.AssistField]
+            /// Creates a new `AssistProvider`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - name:
+            ///   - kind:
+            ///   - model:
+            ///   - allowedFields:
+            public init(
+                id: Swift.String,
+                name: Swift.String,
+                kind: Components.Schemas.ModelProviderKind,
+                model: Swift.String,
+                allowedFields: [Components.Schemas.AssistField]
+            ) {
+                self.id = id
+                self.name = name
+                self.kind = kind
+                self.model = model
+                self.allowedFields = allowedFields
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case kind
+                case model
+                case allowedFields
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AssistProviderList`.
+        public struct AssistProviderList: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AssistProviderList/items`.
+            public var items: [Components.Schemas.AssistProvider]
+            /// Creates a new `AssistProviderList`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            public init(items: [Components.Schemas.AssistProvider]) {
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/BudgetScope`.
+        @frozen public enum BudgetScope: String, Codable, Hashable, Sendable, CaseIterable {
+            case org = "org"
+            case project = "project"
+            case user = "user"
+            case agent = "agent"
+        }
+        /// - Remark: Generated from `#/components/schemas/Budget`.
+        public struct Budget: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Budget/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Budget/scope`.
+            public var scope: Components.Schemas.BudgetScope
+            /// The project, user, or agent (service identity) id; absent for org.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Budget/scopeId`.
+            public var scopeId: Swift.String?
+            /// Monthly budgets count from the first of the current month (UTC).
+            ///
+            /// - Remark: Generated from `#/components/schemas/Budget/period`.
+            @frozen public enum PeriodPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case monthly = "monthly"
+                case total = "total"
+            }
+            /// Monthly budgets count from the first of the current month (UTC).
+            ///
+            /// - Remark: Generated from `#/components/schemas/Budget/period`.
+            public var period: Components.Schemas.Budget.PeriodPayload
+            /// Limit in minor units of currency.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Budget/limitMinor`.
+            public var limitMinor: Swift.Int64?
+            /// - Remark: Generated from `#/components/schemas/Budget/limitTokens`.
+            public var limitTokens: Swift.Int64?
+            /// - Remark: Generated from `#/components/schemas/Budget/currency`.
+            public var currency: Swift.String
+            /// Settled cost plus open reservations in the period; unknown costs count their estimate.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Budget/spentMinor`.
+            public var spentMinor: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/Budget/spentTokens`.
+            public var spentTokens: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/Budget/createdAt`.
+            public var createdAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/Budget/updatedAt`.
+            public var updatedAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/Budget/version`.
+            public var version: Swift.Int64
+            /// Creates a new `Budget`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - scope:
+            ///   - scopeId: The project, user, or agent (service identity) id; absent for org.
+            ///   - period: Monthly budgets count from the first of the current month (UTC).
+            ///   - limitMinor: Limit in minor units of currency.
+            ///   - limitTokens:
+            ///   - currency:
+            ///   - spentMinor: Settled cost plus open reservations in the period; unknown costs count their estimate.
+            ///   - spentTokens:
+            ///   - createdAt:
+            ///   - updatedAt:
+            ///   - version:
+            public init(
+                id: Swift.String,
+                scope: Components.Schemas.BudgetScope,
+                scopeId: Swift.String? = nil,
+                period: Components.Schemas.Budget.PeriodPayload,
+                limitMinor: Swift.Int64? = nil,
+                limitTokens: Swift.Int64? = nil,
+                currency: Swift.String,
+                spentMinor: Swift.Int64,
+                spentTokens: Swift.Int64,
+                createdAt: Foundation.Date,
+                updatedAt: Foundation.Date,
+                version: Swift.Int64
+            ) {
+                self.id = id
+                self.scope = scope
+                self.scopeId = scopeId
+                self.period = period
+                self.limitMinor = limitMinor
+                self.limitTokens = limitTokens
+                self.currency = currency
+                self.spentMinor = spentMinor
+                self.spentTokens = spentTokens
+                self.createdAt = createdAt
+                self.updatedAt = updatedAt
+                self.version = version
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case scope
+                case scopeId
+                case period
+                case limitMinor
+                case limitTokens
+                case currency
+                case spentMinor
+                case spentTokens
+                case createdAt
+                case updatedAt
+                case version
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/BudgetList`.
+        public struct BudgetList: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/BudgetList/items`.
+            public var items: [Components.Schemas.Budget]
+            /// Creates a new `BudgetList`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            public init(items: [Components.Schemas.Budget]) {
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+            }
+        }
+        /// At least one of limitMinor and limitTokens.
+        ///
+        /// - Remark: Generated from `#/components/schemas/BudgetLimits`.
+        public struct BudgetLimits: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/BudgetLimits/limitMinor`.
+            public var limitMinor: Swift.Int64?
+            /// - Remark: Generated from `#/components/schemas/BudgetLimits/limitTokens`.
+            public var limitTokens: Swift.Int64?
+            /// - Remark: Generated from `#/components/schemas/BudgetLimits/currency`.
+            public var currency: Swift.String
+            /// Creates a new `BudgetLimits`.
+            ///
+            /// - Parameters:
+            ///   - limitMinor:
+            ///   - limitTokens:
+            ///   - currency:
+            public init(
+                limitMinor: Swift.Int64? = nil,
+                limitTokens: Swift.Int64? = nil,
+                currency: Swift.String
+            ) {
+                self.limitMinor = limitMinor
+                self.limitTokens = limitTokens
+                self.currency = currency
+            }
+            public enum CodingKeys: String, CodingKey {
+                case limitMinor
+                case limitTokens
+                case currency
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/BudgetInput`.
+        public struct BudgetInput: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/BudgetInput/value1`.
+            public var value1: Components.Schemas.BudgetLimits
+            /// - Remark: Generated from `#/components/schemas/BudgetInput/value2`.
+            public struct Value2Payload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/BudgetInput/value2/scope`.
+                public var scope: Components.Schemas.BudgetScope
+                /// - Remark: Generated from `#/components/schemas/BudgetInput/value2/scopeId`.
+                public var scopeId: Swift.String?
+                /// - Remark: Generated from `#/components/schemas/BudgetInput/value2/period`.
+                @frozen public enum PeriodPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                    case monthly = "monthly"
+                    case total = "total"
+                }
+                /// - Remark: Generated from `#/components/schemas/BudgetInput/value2/period`.
+                public var period: Components.Schemas.BudgetInput.Value2Payload.PeriodPayload
+                /// Creates a new `Value2Payload`.
+                ///
+                /// - Parameters:
+                ///   - scope:
+                ///   - scopeId:
+                ///   - period:
+                public init(
+                    scope: Components.Schemas.BudgetScope,
+                    scopeId: Swift.String? = nil,
+                    period: Components.Schemas.BudgetInput.Value2Payload.PeriodPayload
+                ) {
+                    self.scope = scope
+                    self.scopeId = scopeId
+                    self.period = period
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case scope
+                    case scopeId
+                    case period
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/BudgetInput/value2`.
+            public var value2: Components.Schemas.BudgetInput.Value2Payload
+            /// Creates a new `BudgetInput`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.BudgetLimits,
+                value2: Components.Schemas.BudgetInput.Value2Payload
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                self.value1 = try .init(from: decoder)
+                self.value2 = try .init(from: decoder)
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try self.value1.encode(to: encoder)
+                try self.value2.encode(to: encoder)
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AssistInput`.
+        public struct AssistInput: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AssistInput/providerId`.
+            public var providerId: Swift.String
+            /// Issue fields to send; each must be allowed by the provider.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AssistInput/fields`.
+            public var fields: [Components.Schemas.AssistField]
+            /// Creates a new `AssistInput`.
+            ///
+            /// - Parameters:
+            ///   - providerId:
+            ///   - fields: Issue fields to send; each must be allowed by the provider.
+            public init(
+                providerId: Swift.String,
+                fields: [Components.Schemas.AssistField]
+            ) {
+                self.providerId = providerId
+                self.fields = fields
+            }
+            public enum CodingKeys: String, CodingKey {
+                case providerId
+                case fields
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AssistUsage`.
+        public struct AssistUsage: Codable, Hashable, Sendable {
+            /// Absent when the provider did not report usage.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AssistUsage/inputTokens`.
+            public var inputTokens: Swift.Int64?
+            /// - Remark: Generated from `#/components/schemas/AssistUsage/outputTokens`.
+            public var outputTokens: Swift.Int64?
+            /// Absent when unknown.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AssistUsage/costMinor`.
+            public var costMinor: Swift.Int64?
+            /// - Remark: Generated from `#/components/schemas/AssistUsage/currency`.
+            public var currency: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AssistUsage/priceVersion`.
+            public var priceVersion: Swift.String
+            /// Creates a new `AssistUsage`.
+            ///
+            /// - Parameters:
+            ///   - inputTokens: Absent when the provider did not report usage.
+            ///   - outputTokens:
+            ///   - costMinor: Absent when unknown.
+            ///   - currency:
+            ///   - priceVersion:
+            public init(
+                inputTokens: Swift.Int64? = nil,
+                outputTokens: Swift.Int64? = nil,
+                costMinor: Swift.Int64? = nil,
+                currency: Swift.String,
+                priceVersion: Swift.String
+            ) {
+                self.inputTokens = inputTokens
+                self.outputTokens = outputTokens
+                self.costMinor = costMinor
+                self.currency = currency
+                self.priceVersion = priceVersion
+            }
+            public enum CodingKeys: String, CodingKey {
+                case inputTokens
+                case outputTokens
+                case costMinor
+                case currency
+                case priceVersion
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AssistSummary`.
+        public struct AssistSummary: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AssistSummary/summary`.
+            public var summary: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AssistSummary/usage`.
+            public var usage: Components.Schemas.AssistUsage
+            /// Creates a new `AssistSummary`.
+            ///
+            /// - Parameters:
+            ///   - summary:
+            ///   - usage:
+            public init(
+                summary: Swift.String,
+                usage: Components.Schemas.AssistUsage
+            ) {
+                self.summary = summary
+                self.usage = usage
+            }
+            public enum CodingKeys: String, CodingKey {
+                case summary
+                case usage
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AssistSubtasks`.
+        public struct AssistSubtasks: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AssistSubtasks/subtasks`.
+            public var subtasks: [Swift.String]
+            /// - Remark: Generated from `#/components/schemas/AssistSubtasks/usage`.
+            public var usage: Components.Schemas.AssistUsage
+            /// Creates a new `AssistSubtasks`.
+            ///
+            /// - Parameters:
+            ///   - subtasks:
+            ///   - usage:
+            public init(
+                subtasks: [Swift.String],
+                usage: Components.Schemas.AssistUsage
+            ) {
+                self.subtasks = subtasks
+                self.usage = usage
+            }
+            public enum CodingKeys: String, CodingKey {
+                case subtasks
+                case usage
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/LoginResult`.
         public struct LoginResult: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/LoginResult/mfaRequired`.
@@ -3059,6 +3753,10 @@ extension Components {
             public var requestId: Swift.String
             /// - Remark: Generated from `#/components/schemas/Problem/currentVersion`.
             public var currentVersion: Swift.Int64?
+            /// With budget_exceeded: the budget that would be exceeded.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Problem/budgetId`.
+            public var budgetId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/Problem/warnings`.
             public var warnings: [Swift.String]?
             /// - Remark: Generated from `#/components/schemas/Problem/fieldErrors`.
@@ -3075,6 +3773,7 @@ extension Components {
             ///   - detail:
             ///   - requestId:
             ///   - currentVersion:
+            ///   - budgetId: With budget_exceeded: the budget that would be exceeded.
             ///   - warnings:
             ///   - fieldErrors:
             ///   - transitions:
@@ -3086,6 +3785,7 @@ extension Components {
                 detail: Swift.String? = nil,
                 requestId: Swift.String,
                 currentVersion: Swift.Int64? = nil,
+                budgetId: Swift.String? = nil,
                 warnings: [Swift.String]? = nil,
                 fieldErrors: [Components.Schemas.FieldError]? = nil,
                 transitions: [Components.Schemas.AvailableTransition]? = nil
@@ -3097,6 +3797,7 @@ extension Components {
                 self.detail = detail
                 self.requestId = requestId
                 self.currentVersion = currentVersion
+                self.budgetId = budgetId
                 self.warnings = warnings
                 self.fieldErrors = fieldErrors
                 self.transitions = transitions
@@ -3109,6 +3810,7 @@ extension Components {
                 case detail
                 case requestId
                 case currentVersion
+                case budgetId
                 case warnings
                 case fieldErrors
                 case transitions

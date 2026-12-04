@@ -930,6 +930,146 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/model-providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        /** @description Model providers of the organization. Organization owners and admins only. Keys are never returned. */
+        get: operations["listModelProviders"];
+        put?: never;
+        /** @description Adds a model provider. The base URL must be https, or http for a host the server operator lists in SCHOTY_AI_PRIVATE_HOSTS. The API key is sealed with the instance master key and never returned. Organization owners and admins only; requires recent authentication. */
+        post: operations["createModelProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/model-providers/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                provider: components["parameters"]["ModelProviderID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Deletes a provider and its sealed key. Requires recent authentication. Usage records keep their numbers. */
+        delete: operations["deleteModelProvider"];
+        options?: never;
+        head?: never;
+        /** @description Changes a provider. Changing the base URL or the key requires recent authentication. */
+        patch: operations["updateModelProvider"];
+        trace?: never;
+    };
+    "/orgs/{org}/assist-providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        /** @description Enabled providers any organization member may use for AI assist, with the issue fields each may receive. */
+        get: operations["listAssistProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/budgets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        /** @description AI budgets with current spend. Organization owners and admins only. */
+        get: operations["listBudgets"];
+        put?: never;
+        /** @description Adds a budget for the organization, a project, a member (user) or an agent (service identity). Every model call and agent run reserves an estimate against all applicable budgets first and is refused (402 budget_exceeded) if any would be exceeded. One budget per scope and period. */
+        post: operations["createBudget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/budgets/{budget}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                budget: components["parameters"]["BudgetID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Replaces the budget's limits and currency; scope and period are fixed. */
+        put: operations["updateBudget"];
+        post?: never;
+        delete: operations["deleteBudget"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issues/{issue}/ai/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Sends the chosen fields of a readable issue to the provider and returns a summary. The fields must be allowed by the provider. Nothing is stored except usage. A budget estimate is reserved first (402 budget_exceeded when a budget would be exceeded). Not available to API tokens. */
+        post: operations["summarizeIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issues/{issue}/ai/subtasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Like the summary, but returns up to 10 suggested subtask titles. Suggestions are not stored; create the ones you want as child issues with the ordinary create operation. */
+        post: operations["suggestSubtasks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/invites": {
         parameters: {
             query?: never;
@@ -2987,6 +3127,178 @@ export interface components {
             /** @description The bearer token (schoty_pat_…), shown once. */
             secret: string;
         };
+        /** @enum {string} */
+        ModelProviderKind: "openai" | "anthropic" | "gemini" | "ollama" | "openai_compatible";
+        /** @enum {string} */
+        AssistField: "title" | "description" | "labels" | "status" | "comments";
+        ModelProvider: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            kind: components["schemas"]["ModelProviderKind"];
+            /** @description API root; Schoty appends /v1/chat/completions, /v1/messages or /v1beta/models/{model}:generateContent. */
+            baseUrl: string;
+            model: string;
+            /** @description Whether an API key is stored. The key itself is never returned. */
+            hasKey: boolean;
+            /**
+             * Format: int64
+             * @description Price per million input tokens in minor units of currency.
+             */
+            inputPriceMinor: number;
+            /**
+             * Format: int64
+             * @description Price per million output tokens in minor units of currency.
+             */
+            outputPriceMinor: number;
+            /** @description ISO 4217 code. */
+            currency: string;
+            priceVersion: string;
+            /** @description Issue fields that may be sent to this provider. */
+            allowedFields: components["schemas"]["AssistField"][];
+            enabled: boolean;
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: int64 */
+            version: number;
+        };
+        ModelProviderList: {
+            items: components["schemas"]["ModelProvider"][];
+        };
+        ModelProviderInput: {
+            name: string;
+            kind: components["schemas"]["ModelProviderKind"];
+            baseUrl: string;
+            model: string;
+            /** @description Required except for ollama and openai_compatible. */
+            apiKey?: string;
+            /** Format: int64 */
+            inputPriceMinor: number;
+            /** Format: int64 */
+            outputPriceMinor: number;
+            currency: string;
+            priceVersion?: string;
+            allowedFields?: components["schemas"]["AssistField"][];
+            enabled?: boolean;
+        };
+        ModelProviderUpdate: {
+            name?: string;
+            baseUrl?: string;
+            model?: string;
+            /** @description Replaces the stored key. */
+            apiKey?: string;
+            /** @description Removes the stored key (ollama and openai_compatible only). */
+            clearApiKey?: boolean;
+            /** Format: int64 */
+            inputPriceMinor?: number;
+            /** Format: int64 */
+            outputPriceMinor?: number;
+            currency?: string;
+            priceVersion?: string;
+            allowedFields?: components["schemas"]["AssistField"][];
+            enabled?: boolean;
+        };
+        AssistProvider: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            kind: components["schemas"]["ModelProviderKind"];
+            model: string;
+            allowedFields: components["schemas"]["AssistField"][];
+        };
+        AssistProviderList: {
+            items: components["schemas"]["AssistProvider"][];
+        };
+        /** @enum {string} */
+        BudgetScope: "org" | "project" | "user" | "agent";
+        Budget: {
+            /** Format: uuid */
+            id: string;
+            scope: components["schemas"]["BudgetScope"];
+            /**
+             * Format: uuid
+             * @description The project, user, or agent (service identity) id; absent for org.
+             */
+            scopeId?: string;
+            /**
+             * @description Monthly budgets count from the first of the current month (UTC).
+             * @enum {string}
+             */
+            period: "monthly" | "total";
+            /**
+             * Format: int64
+             * @description Limit in minor units of currency.
+             */
+            limitMinor?: number;
+            /** Format: int64 */
+            limitTokens?: number;
+            currency: string;
+            /**
+             * Format: int64
+             * @description Settled cost plus open reservations in the period; unknown costs count their estimate.
+             */
+            spentMinor: number;
+            /** Format: int64 */
+            spentTokens: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: int64 */
+            version: number;
+        };
+        BudgetList: {
+            items: components["schemas"]["Budget"][];
+        };
+        /** @description At least one of limitMinor and limitTokens. */
+        BudgetLimits: {
+            /** Format: int64 */
+            limitMinor?: number;
+            /** Format: int64 */
+            limitTokens?: number;
+            currency: string;
+        };
+        BudgetInput: components["schemas"]["BudgetLimits"] & {
+            scope: components["schemas"]["BudgetScope"];
+            /** Format: uuid */
+            scopeId?: string;
+            /** @enum {string} */
+            period: "monthly" | "total";
+        };
+        AssistInput: {
+            /** Format: uuid */
+            providerId: string;
+            /** @description Issue fields to send; each must be allowed by the provider. */
+            fields: components["schemas"]["AssistField"][];
+        };
+        AssistUsage: {
+            /**
+             * Format: int64
+             * @description Absent when the provider did not report usage.
+             */
+            inputTokens?: number;
+            /** Format: int64 */
+            outputTokens?: number;
+            /**
+             * Format: int64
+             * @description Absent when unknown.
+             */
+            costMinor?: number;
+            currency: string;
+            priceVersion: string;
+        };
+        AssistSummary: {
+            summary: string;
+            usage: components["schemas"]["AssistUsage"];
+        };
+        AssistSubtasks: {
+            subtasks: string[];
+            usage: components["schemas"]["AssistUsage"];
+        };
         LoginResult: {
             mfaRequired: boolean;
             user?: components["schemas"]["Me"];
@@ -3392,6 +3704,11 @@ export interface components {
             requestId: string;
             /** Format: int64 */
             currentVersion?: number;
+            /**
+             * Format: uuid
+             * @description With budget_exceeded: the budget that would be exceeded.
+             */
+            budgetId?: string;
             warnings?: string[];
             fieldErrors?: components["schemas"]["FieldError"][];
             transitions?: components["schemas"]["AvailableTransition"][];
@@ -4608,6 +4925,8 @@ export interface components {
         /** @description The service identity's user id. */
         ServiceIdentityID: string;
         APITokenID: string;
+        ModelProviderID: string;
+        BudgetID: string;
         TeamID: string;
         TeamUserID: string;
         ProjectID: string;
@@ -6326,6 +6645,301 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listModelProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelProviderList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createModelProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelProviderInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelProvider"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteModelProvider: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                provider: components["parameters"]["ModelProviderID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateModelProvider: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                provider: components["parameters"]["ModelProviderID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelProviderUpdate"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelProvider"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listAssistProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistProviderList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listBudgets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Budget"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateBudget: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                budget: components["parameters"]["BudgetID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetLimits"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Budget"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteBudget: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                budget: components["parameters"]["BudgetID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    summarizeIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistSummary"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    suggestSubtasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistSubtasks"];
+                };
             };
             default: components["responses"]["Problem"];
         };

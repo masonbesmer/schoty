@@ -43,6 +43,7 @@ type Deps struct {
 	Attachments  *attachment.Store
 	Backups      *backup.Admin      // nil disables the backup admin endpoints
 	Git          *tenancy.GitConfig // nil disables the GitHub integration
+	AI           *tenancy.AIConfig  // nil disables model providers and AI assist
 	OIDCName     string             // provider display name for the login page
 	// Hub receives staging wake-ups and holds presence. New creates one when nil.
 	Hub *realtime.Hub
@@ -81,6 +82,9 @@ func New(d Deps) http.Handler {
 	}
 	if d.Git != nil {
 		service.EnableGit(*d.Git)
+	}
+	if d.AI != nil {
+		service.EnableAI(*d.AI)
 	}
 	service.SetBaseURL(d.Sec.BaseURL)
 	events, err := realtime.NewHandler(realtime.Handler{Log: d.Log, Hub: d.Hub, Delivery: outbox.NewDelivery(d.Pool), Tenancy: service,

@@ -11,7 +11,7 @@ SWIFT_SDK := packages/sdk-swift
 IOS := apps/ios
 
 .PHONY: bootstrap generate generate-go generate-sqlc generate-ts generate-swift generate-editor check-generated lint \
-        test-unit test-integration test-contract test-e2e test-ios test-ios-product build compose-smoke test-restore test-upgrade test-perf test-github-live test-github-app-live test-e2e-github test-ios-github test-oidc scan verify
+        test-unit test-integration test-contract test-e2e test-ios test-ios-product build compose-smoke test-restore test-upgrade test-perf test-github-live test-github-app-live test-ollama-live test-e2e-github test-ios-github test-oidc scan verify
 
 bootstrap:
 	command -v pnpm >/dev/null || npm install -g pnpm@11.10.0
@@ -80,6 +80,11 @@ test-github-app-live:
 	cd $(SERVER) && SCHOTY_TEST_DATABASE_URL='postgres://schoty_test:schoty-test-only@127.0.0.1:55432/schoty_test?sslmode=disable' \
 	  SCHOTY_LIVE_GITHUB_APP_DIR=$(GITHUB_APP_DIR) SCHOTY_LIVE_GITHUB_REPO=$(GITHUB_FIXTURE_REPO) \
 	  go test -tags 'integration live' -count=1 -v -run TestGitHubLive ./internal/httpserver/; status=$$?; cd ../.. && $(TEST_COMPOSE) down; exit $$status
+
+# Both AI assist prompts against a local Ollama (V4-2): SCHOTY_LIVE_OLLAMA_URL (default
+# http://127.0.0.1:11434) and SCHOTY_LIVE_OLLAMA_MODEL (default gemma3:12b).
+test-ollama-live:
+	cd $(SERVER) && go test -tags live -count=1 -v -run TestOllamaLive ./internal/ai/
 
 test-e2e:
 	./deploy/test-client-auth.sh browser

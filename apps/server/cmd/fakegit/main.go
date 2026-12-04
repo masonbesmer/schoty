@@ -24,7 +24,10 @@ import (
 	"time"
 )
 
-const token = "fakegit-token"
+const (
+	token = "fakegit-token"
+	aiKey = "fake-ai-key"
+)
 
 type state struct {
 	mu       sync.Mutex
@@ -81,6 +84,27 @@ func (s *state) api() http.Handler {
 	repo := func() map[string]any {
 		return map[string]any{"id": 42, "full_name": "acme/widgets", "html_url": s.origin + "/acme/widgets", "default_branch": "main"}
 	}
+	// An OpenAI-compatible model for the AI assist journey (V4-2): it answers the summary
+	// and subtask prompts with fixed text and reports usage.
+	mux.HandleFunc("POST /v1/chat/completions", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+aiKey {
+			w.WriteHeader(401)
+			return
+		}
+		var in struct {
+			Messages []struct{ Content string } `json:"messages"`
+		}
+		if json.NewDecoder(r.Body).Decode(&in) != nil || len(in.Messages) != 2 {
+			w.WriteHeader(400)
+			return
+		}
+		answer := "The issue describes a defect; fix it and add a test."
+		if strings.Contains(in.Messages[0].Content, `"subtasks"`) {
+			answer = `{"subtasks": ["Reproduce the defect", "Write a regression test"]}`
+		}
+		write(w, map[string]any{"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "content": answer}}},
+			"usage": map[string]any{"prompt_tokens": 1200, "completion_tokens": 300}})
+	})
 	mux.HandleFunc("GET /rate_limit", func(w http.ResponseWriter, _ *http.Request) { write(w, map[string]any{}) })
 	mux.HandleFunc("GET /repos/acme/widgets", func(w http.ResponseWriter, _ *http.Request) { write(w, repo()) })
 	mux.HandleFunc("GET /repositories/42", func(w http.ResponseWriter, _ *http.Request) { write(w, repo()) })
@@ -124,7 +148,7 @@ func (s *state) api() http.Handler {
 		write(w, map[string]any{"ref": in.Ref, "object": map[string]any{"sha": in.SHA}})
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer "+token {
+		if r.Header.Get("Authorization") != "Bearer "+token && r.URL.Path != "/v1/chat/completions" { // the model checks its own key
 			w.WriteHeader(401)
 			return
 		}

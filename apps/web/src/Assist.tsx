@@ -1,0 +1,103 @@
+import type { components } from "@schoty/sdk";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { Dialog } from "./Dialog.tsx";
+import { api, data, requestKey } from "./api.ts";
+import { assistFields, money } from "./admin/AI.tsx";
+import { Alert, useAction } from "./forms.tsx";
+import { useKey, useRefresh, useScope, type Issue } from "./issues.ts";
+
+type Field = components["schemas"]["AssistField"];
+type Usage = components["schemas"]["AssistUsage"];
+type Mode = "summary" | "subtasks";
+
+/** Issue AI assist: summary and subtask suggestions from the fields the user chooses (ADR 0045). */
+export function Assist({ issue }: { issue: Issue }) {
+  const { org } = useScope();
+  const key = useKey();
+  const [mode, setMode] = useState<Mode>();
+  const providers = useQuery({
+    queryKey: key("assist-providers"),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/assist-providers", { params: { path: { org } }, signal })).items,
+  });
+  const usable = (providers.data ?? []).filter((p) => p.allowedFields.length > 0);
+  if (usable.length === 0) return null;
+  return <section aria-labelledby="assist-title">
+    <h3 id="assist-title">AI assist</h3>
+    <div className="actions">
+      <button type="button" className="secondary" onClick={() => { setMode("summary"); }}>Summarize</button>
+      <button type="button" className="secondary" onClick={() => { setMode("subtasks"); }}>Suggest subtasks</button>
+    </div>
+    {mode && <AssistDialog issue={issue} mode={mode} providers={usable} onClose={() => { setMode(undefined); }} />}
+  </section>;
+}
+
+function AssistDialog({ issue, mode, providers, onClose }: {
+  issue: Issue; mode: Mode; providers: components["schemas"]["AssistProvider"][]; onClose: () => void;
+}) {
+  const { org } = useScope();
+  const refresh = useRefresh();
+  const action = useAction();
+  const create = useAction();
+  const [providerId, setProviderId] = useState(providers[0]?.id ?? "");
+  const [fields, setFields] = useState<Field[]>(["title"]);
+  const [result, setResult] = useState<{ summary?: string; subtasks?: string[]; usage: Usage }>();
+  const [created, setCreated] = useState<Record<string, string>>({});
+  const provider = providers.find((p) => p.id === providerId);
+  const allowed = assistFields.filter((f) => provider?.allowedFields.includes(f.id));
+  const chosen = fields.filter((f) => provider?.allowedFields.includes(f));
+  const path = { org, issue: issue.id };
+
+  return <Dialog title={mode === "summary" ? "Summarize issue" : "Suggest subtasks"} onClose={onClose}>
+    <form onSubmit={(event) => {
+      event.preventDefault();
+      setResult(undefined);
+      void action.run(async () => {
+        const body = { providerId, fields: chosen };
+        setResult(mode === "summary"
+          ? data(await api.POST("/orgs/{org}/issues/{issue}/ai/summary", { params: { path }, body }))
+          : data(await api.POST("/orgs/{org}/issues/{issue}/ai/subtasks", { params: { path }, body })));
+      });
+    }}>
+      <fieldset disabled={action.busy}>
+        <label className="field"><span>Provider</span>
+          <select value={providerId} onChange={(event) => { setProviderId(event.target.value); }} data-autofocus>
+            {providers.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.model})</option>)}
+          </select>
+        </label>
+        <fieldset className="checks" aria-describedby="assist-fields-note">
+          <legend>Fields to send</legend>
+          <p id="assist-fields-note" className="muted">Only the fields you check leave this server, and only to the chosen provider.</p>
+          <div className="check-row">{allowed.map((f) => <label key={f.id} className="check">
+            <input type="checkbox" checked={fields.includes(f.id)}
+              onChange={(event) => { setFields(event.target.checked ? [...fields, f.id] : fields.filter((x) => x !== f.id)); }} /> {f.label}
+          </label>)}</div>
+        </fieldset>
+        <Alert>{action.error}</Alert>
+        <button type="submit" disabled={chosen.length === 0}>{action.busy ? "Asking…" : mode === "summary" ? "Summarize" : "Suggest subtasks"}</button>
+      </fieldset>
+    </form>
+    {result && <div role="status" aria-label="Result">
+      {result.summary !== undefined && <p className="assist-summary">{result.summary}</p>}
+      {result.subtasks && <ul className="records" aria-label="Suggested subtasks">{result.subtasks.map((title) => <li key={title} className="trash-row">
+        <span>{title}</span>
+        {created[title]
+          ? <span className="muted">Created {created[title]}</span>
+          : <button type="button" className="secondary" disabled={create.busy} onClick={() => void create.run(async () => {
+            const child = data(await api.POST("/orgs/{org}/issues", {
+              params: { path: { org }, header: { "Idempotency-Key": requestKey() } }, body: { projectId: issue.projectId, parentId: issue.id, title },
+            }));
+            setCreated((c) => ({ ...c, [title]: child.key }));
+            await refresh();
+          })}>Create<span className="visually-hidden"> subtask {title}</span></button>}
+      </li>)}</ul>}
+      <Alert>{create.error}</Alert>
+      <p className="muted">Generated by a model; check it before relying on it. {usageText(result.usage)}</p>
+    </div>}
+  </Dialog>;
+}
+
+function usageText(u: Usage) {
+  const tokens = u.inputTokens !== undefined && u.outputTokens !== undefined ? `${(u.inputTokens + u.outputTokens).toLocaleString()} tokens` : "Tokens not reported";
+  return `${tokens}; cost ${u.costMinor !== undefined ? money(u.costMinor, u.currency) : "unknown"}.`;
+}

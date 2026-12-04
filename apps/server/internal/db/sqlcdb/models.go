@@ -12,6 +12,39 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AiBudget struct {
+	OrgID       uuid.UUID
+	ID          uuid.UUID
+	Scope       string
+	ScopeID     *uuid.UUID
+	Period      string
+	LimitMinor  *int64
+	LimitTokens *int64
+	Currency    string
+	CreatedBy   uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	Version     int64
+}
+
+type AiReservation struct {
+	OrgID          uuid.UUID
+	ID             uuid.UUID
+	SubjectKind    string
+	SubjectID      uuid.UUID
+	ProjectID      *uuid.UUID
+	UserID         *uuid.UUID
+	AgentID        *uuid.UUID
+	Currency       string
+	EstimateMinor  int64
+	EstimateTokens int64
+	ActualMinor    *int64
+	ActualTokens   *int64
+	Status         string
+	CreatedAt      time.Time
+	SettledAt      *time.Time
+}
+
 type ApiToken struct {
 	OrgID      uuid.UUID
 	ID         uuid.UUID
@@ -488,6 +521,43 @@ type Milestone struct {
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	Version     int64
+}
+
+type ModelInvocation struct {
+	OrgID        uuid.UUID
+	ID           uuid.UUID
+	ProviderID   *uuid.UUID
+	UserID       uuid.UUID
+	IssueID      uuid.UUID
+	Purpose      string
+	InputTokens  *int64
+	OutputTokens *int64
+	CostMinor    *int64
+	Currency     string
+	PriceVersion string
+	Status       string
+	ErrorCode    *string
+	CreatedAt    time.Time
+}
+
+type ModelProvider struct {
+	OrgID            uuid.UUID
+	ID               uuid.UUID
+	Name             string
+	Kind             string
+	BaseUrl          string
+	ApiKey           []byte
+	Model            string
+	InputPriceMinor  int64
+	OutputPriceMinor int64
+	Currency         string
+	PriceVersion     string
+	AllowedFields    []string
+	Enabled          bool
+	CreatedBy        uuid.UUID
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	Version          int64
 }
 
 type NativeAccessToken struct {

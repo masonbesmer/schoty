@@ -1027,6 +1027,200 @@ paths:
       responses:
         "204": { description: Revoked. }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/model-providers:
+    parameters:
+      - $ref: "#/components/parameters/Org"
+    get:
+      operationId: listModelProviders
+      tags: [ai]
+      description: Model providers of the organization. Organization owners and admins only. Keys are never returned.
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModelProviderList" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createModelProvider
+      tags: [ai]
+      description: >-
+        Adds a model provider. The base URL must be https, or http for a host the server operator
+        lists in SCHOTY_AI_PRIVATE_HOSTS. The API key is sealed with the instance master key and never
+        returned. Organization owners and admins only; requires recent authentication.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ModelProviderInput" }
+      responses:
+        "201":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModelProvider" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/model-providers/{provider}:
+    parameters:
+      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/ModelProviderID"
+    patch:
+      operationId: updateModelProvider
+      tags: [ai]
+      description: Changes a provider. Changing the base URL or the key requires recent authentication.
+      parameters:
+        - $ref: "#/components/parameters/VersionPrecondition"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ModelProviderUpdate" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModelProvider" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteModelProvider
+      tags: [ai]
+      description: Deletes a provider and its sealed key. Requires recent authentication. Usage records keep their numbers.
+      parameters:
+        - $ref: "#/components/parameters/VersionPrecondition"
+      responses:
+        "204": { description: Deleted. }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/assist-providers:
+    parameters:
+      - $ref: "#/components/parameters/Org"
+    get:
+      operationId: listAssistProviders
+      tags: [ai]
+      description: Enabled providers any organization member may use for AI assist, with the issue fields each may receive.
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssistProviderList" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/budgets:
+    parameters:
+      - $ref: "#/components/parameters/Org"
+    get:
+      operationId: listBudgets
+      tags: [ai]
+      description: AI budgets with current spend. Organization owners and admins only.
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BudgetList" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createBudget
+      tags: [ai]
+      description: >-
+        Adds a budget for the organization, a project, a member (user) or an agent (service identity).
+        Every model call and agent run reserves an estimate against all applicable budgets first and is
+        refused (402 budget_exceeded) if any would be exceeded. One budget per scope and period.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BudgetInput" }
+      responses:
+        "201":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Budget" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/budgets/{budget}:
+    parameters:
+      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/BudgetID"
+    put:
+      operationId: updateBudget
+      tags: [ai]
+      description: Replaces the budget's limits and currency; scope and period are fixed.
+      parameters:
+        - $ref: "#/components/parameters/VersionPrecondition"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BudgetLimits" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Budget" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteBudget
+      tags: [ai]
+      parameters:
+        - $ref: "#/components/parameters/VersionPrecondition"
+      responses:
+        "204": { description: Deleted. }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/ai/summary:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+    post:
+      operationId: summarizeIssue
+      tags: [ai]
+      description: >-
+        Sends the chosen fields of a readable issue to the provider and returns a summary. The fields
+        must be allowed by the provider. Nothing is stored except usage. A budget estimate is reserved
+        first (402 budget_exceeded when a budget would be exceeded). Not available to API tokens.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssistInput" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssistSummary" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/ai/subtasks:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+    post:
+      operationId: suggestSubtasks
+      tags: [ai]
+      description: >-
+        Like the summary, but returns up to 10 suggested subtask titles. Suggestions are not stored;
+        create the ones you want as child issues with the ordinary create operation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssistInput" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssistSubtasks" }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/invites:
     parameters:
       - $ref: "#/components/parameters/Org"
@@ -3458,6 +3652,16 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    ModelProviderID:
+      name: provider
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    BudgetID:
+      name: budget
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     TeamID:
       name: team
       in: path
@@ -3964,6 +4168,148 @@ components:
       properties:
         token: { $ref: "#/components/schemas/APIToken" }
         secret: { type: string, description: "The bearer token (schoty_pat_…), shown once." }
+    ModelProviderKind:
+      type: string
+      enum: [openai, anthropic, gemini, ollama, openai_compatible]
+    AssistField:
+      type: string
+      enum: [title, description, labels, status, comments]
+    ModelProvider:
+      type: object
+      required: [id, name, kind, baseUrl, model, hasKey, inputPriceMinor, outputPriceMinor, currency, priceVersion, allowedFields, enabled, createdBy, createdAt, updatedAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        kind: { $ref: "#/components/schemas/ModelProviderKind" }
+        baseUrl: { type: string, description: "API root; Schoty appends /v1/chat/completions, /v1/messages or /v1beta/models/{model}:generateContent." }
+        model: { type: string }
+        hasKey: { type: boolean, description: Whether an API key is stored. The key itself is never returned. }
+        inputPriceMinor: { type: integer, format: int64, description: Price per million input tokens in minor units of currency. }
+        outputPriceMinor: { type: integer, format: int64, description: Price per million output tokens in minor units of currency. }
+        currency: { type: string, description: ISO 4217 code. }
+        priceVersion: { type: string }
+        allowedFields: { type: array, items: { $ref: "#/components/schemas/AssistField" }, description: Issue fields that may be sent to this provider. }
+        enabled: { type: boolean }
+        createdBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        version: { type: integer, format: int64 }
+    ModelProviderList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ModelProvider" } }
+    ModelProviderInput:
+      type: object
+      required: [name, kind, baseUrl, model, inputPriceMinor, outputPriceMinor, currency]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        kind: { $ref: "#/components/schemas/ModelProviderKind" }
+        baseUrl: { type: string, maxLength: 2000 }
+        model: { type: string, minLength: 1, maxLength: 200 }
+        apiKey: { type: string, maxLength: 4000, writeOnly: true, description: Required except for ollama and openai_compatible. }
+        inputPriceMinor: { type: integer, format: int64, minimum: 0, maximum: 1000000000 }
+        outputPriceMinor: { type: integer, format: int64, minimum: 0, maximum: 1000000000 }
+        currency: { type: string, pattern: "^[A-Z]{3}$" }
+        priceVersion: { type: string, maxLength: 100 }
+        allowedFields: { type: array, maxItems: 5, items: { $ref: "#/components/schemas/AssistField" } }
+        enabled: { type: boolean }
+    ModelProviderUpdate:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        baseUrl: { type: string, maxLength: 2000 }
+        model: { type: string, minLength: 1, maxLength: 200 }
+        apiKey: { type: string, maxLength: 4000, writeOnly: true, description: Replaces the stored key. }
+        clearApiKey: { type: boolean, description: Removes the stored key (ollama and openai_compatible only). }
+        inputPriceMinor: { type: integer, format: int64, minimum: 0, maximum: 1000000000 }
+        outputPriceMinor: { type: integer, format: int64, minimum: 0, maximum: 1000000000 }
+        currency: { type: string, pattern: "^[A-Z]{3}$" }
+        priceVersion: { type: string, maxLength: 100 }
+        allowedFields: { type: array, maxItems: 5, items: { $ref: "#/components/schemas/AssistField" } }
+        enabled: { type: boolean }
+    AssistProvider:
+      type: object
+      required: [id, name, kind, model, allowedFields]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        kind: { $ref: "#/components/schemas/ModelProviderKind" }
+        model: { type: string }
+        allowedFields: { type: array, items: { $ref: "#/components/schemas/AssistField" } }
+    AssistProviderList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AssistProvider" } }
+    BudgetScope:
+      type: string
+      enum: [org, project, user, agent]
+    Budget:
+      type: object
+      required: [id, scope, period, currency, spentMinor, spentTokens, createdAt, updatedAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        scope: { $ref: "#/components/schemas/BudgetScope" }
+        scopeId: { type: string, format: uuid, description: "The project, user, or agent (service identity) id; absent for org." }
+        period: { type: string, enum: [monthly, total], description: Monthly budgets count from the first of the current month (UTC). }
+        limitMinor: { type: integer, format: int64, description: Limit in minor units of currency. }
+        limitTokens: { type: integer, format: int64 }
+        currency: { type: string }
+        spentMinor: { type: integer, format: int64, description: Settled cost plus open reservations in the period; unknown costs count their estimate. }
+        spentTokens: { type: integer, format: int64 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        version: { type: integer, format: int64 }
+    BudgetList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Budget" } }
+    BudgetLimits:
+      type: object
+      required: [currency]
+      description: At least one of limitMinor and limitTokens.
+      properties:
+        limitMinor: { type: integer, format: int64, minimum: 0 }
+        limitTokens: { type: integer, format: int64, minimum: 0 }
+        currency: { type: string, pattern: "^[A-Z]{3}$" }
+    BudgetInput:
+      allOf:
+        - $ref: "#/components/schemas/BudgetLimits"
+        - type: object
+          required: [scope, period]
+          properties:
+            scope: { $ref: "#/components/schemas/BudgetScope" }
+            scopeId: { type: string, format: uuid }
+            period: { type: string, enum: [monthly, total] }
+    AssistInput:
+      type: object
+      required: [providerId, fields]
+      properties:
+        providerId: { type: string, format: uuid }
+        fields: { type: array, minItems: 1, maxItems: 5, items: { $ref: "#/components/schemas/AssistField" }, description: Issue fields to send; each must be allowed by the provider. }
+    AssistUsage:
+      type: object
+      required: [currency, priceVersion]
+      properties:
+        inputTokens: { type: integer, format: int64, description: Absent when the provider did not report usage. }
+        outputTokens: { type: integer, format: int64 }
+        costMinor: { type: integer, format: int64, description: Absent when unknown. }
+        currency: { type: string }
+        priceVersion: { type: string }
+    AssistSummary:
+      type: object
+      required: [summary, usage]
+      properties:
+        summary: { type: string }
+        usage: { $ref: "#/components/schemas/AssistUsage" }
+    AssistSubtasks:
+      type: object
+      required: [subtasks, usage]
+      properties:
+        subtasks: { type: array, maxItems: 10, items: { type: string } }
+        usage: { $ref: "#/components/schemas/AssistUsage" }
     LoginResult:
       type: object
       required: [mfaRequired]
@@ -4369,6 +4715,7 @@ components:
         detail: { type: string }
         requestId: { type: string }
         currentVersion: { type: integer, format: int64 }
+        budgetId: { type: string, format: uuid, description: "With budget_exceeded: the budget that would be exceeded." }
         warnings:
           type: array
           items: { type: string }

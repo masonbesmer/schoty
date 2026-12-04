@@ -44,6 +44,8 @@ services:
       SCHOTY_DB_APP_PASSWORD_FILE: /run/secrets/db_app_password
       SCHOTY_MASTER_KEY_FILE: /run/secrets/master_key
       SCHOTY_METRICS_TOKEN_FILE: /run/secrets/metrics_token
+      # Model provider hosts allowed over http/private addresses (docs/INSTALL.md "AI providers").
+      SCHOTY_AI_PRIVATE_HOSTS: ${SCHOTY_AI_PRIVATE_HOSTS:-}
       # Daily archives on the backup-data volume (docs/INSTALL.md "Backups").
       SCHOTY_BACKUP_TARGET: ${SCHOTY_BACKUP_TARGET:-/var/lib/schoty-backups}
       SCHOTY_BACKUP_SCHEDULE: ${SCHOTY_BACKUP_SCHEDULE:-daily@02:00}

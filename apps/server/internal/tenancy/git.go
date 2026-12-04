@@ -80,10 +80,26 @@ func (g *gitState) webhookClient() *http.Client {
 }
 
 func (g *gitState) seal(plain []byte, aad string) ([]byte, error) {
-	if g == nil || len(g.MasterKey) != 32 {
+	if g == nil {
 		return nil, ErrGitUnavailable
 	}
-	block, _ := aes.NewCipher(g.MasterKey)
+	return sealSecret(g.MasterKey, plain, aad, ErrGitUnavailable)
+}
+
+func (g *gitState) open(sealed []byte, aad string) ([]byte, error) {
+	if g == nil {
+		return nil, ErrGitUnavailable
+	}
+	return openSecret(g.MasterKey, sealed, aad, ErrGitUnavailable)
+}
+
+// sealSecret encrypts plain with the instance master key (AES-256-GCM, random nonce,
+// aad binding it to its row); missing is returned without a 32-byte key.
+func sealSecret(key, plain []byte, aad string, missing error) ([]byte, error) {
+	if len(key) != 32 {
+		return nil, missing
+	}
+	block, _ := aes.NewCipher(key)
 	gcm, err := cipher.NewGCM(block)
 	if err != nil {
 		return nil, err
@@ -93,14 +109,14 @@ func (g *gitState) seal(plain []byte, aad string) ([]byte, error) {
 	return gcm.Seal(nonce, nonce, plain, []byte(aad)), nil
 }
 
-func (g *gitState) open(sealed []byte, aad string) ([]byte, error) {
-	if g == nil || len(g.MasterKey) != 32 {
-		return nil, ErrGitUnavailable
+func openSecret(key, sealed []byte, aad string, missing error) ([]byte, error) {
+	if len(key) != 32 {
+		return nil, missing
 	}
-	block, _ := aes.NewCipher(g.MasterKey)
+	block, _ := aes.NewCipher(key)
 	gcm, err := cipher.NewGCM(block)
 	if err != nil || len(sealed) < gcm.NonceSize() {
-		return nil, errors.New("git: corrupt sealed value")
+		return nil, errors.New("tenancy: corrupt sealed value")
 	}
 	return gcm.Open(nil, sealed[:gcm.NonceSize()], sealed[gcm.NonceSize():], []byte(aad))
 }
