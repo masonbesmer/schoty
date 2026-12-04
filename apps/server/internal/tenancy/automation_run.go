@@ -52,25 +52,22 @@ func (automationRunArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{Queue: automationQueue, MaxAttempts: 5}
 }
 
-var (
-	automationInserterOnce sync.Once
-	automationInserter     *river.Client[pgx.Tx]
-)
+// inserter is an insert-only River client for jobs queued in the caller's transaction.
+var inserter = sync.OnceValue(func() *river.Client[pgx.Tx] {
+	c, err := river.NewClient(riverpgxv5.New(nil), &river.Config{})
+	if err != nil {
+		panic(fmt.Errorf("job inserter: %w", err))
+	}
+	return c
+})
 
 // enqueueRun inserts the run's job in the caller's transaction (at a time, for delays).
 func enqueueRun(ctx context.Context, tx pgx.Tx, org, run uuid.UUID, at *time.Time) error {
-	automationInserterOnce.Do(func() {
-		c, err := river.NewClient(riverpgxv5.New(nil), &river.Config{})
-		if err != nil {
-			panic(fmt.Errorf("automation job inserter: %w", err))
-		}
-		automationInserter = c
-	})
 	opts := &river.InsertOpts{}
 	if at != nil {
 		opts.ScheduledAt = *at
 	}
-	_, err := automationInserter.InsertTx(ctx, tx, automationRunArgs{Org: org, Run: run}, opts)
+	_, err := inserter().InsertTx(ctx, tx, automationRunArgs{Org: org, Run: run}, opts)
 	return err
 }
 

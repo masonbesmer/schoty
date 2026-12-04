@@ -16608,6 +16608,271 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// Registers an APNs device token for the caller's session (browser or native, not API tokens). A token is unique on the instance: registering one another user holds moves it to the caller. It is removed when that session ends or the account is disabled. 409 `push_not_configured` when the server has no APNs credentials.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/me/push-devices`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/push-devices/post(registerPushDevice)`.
+    public func registerPushDevice(_ input: Operations.RegisterPushDevice.Input) async throws -> Operations.RegisterPushDevice.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.RegisterPushDevice.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/orgs/{}/me/push-devices",
+                    parameters: [
+                        input.path.org
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .post
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                let body: OpenAPIRuntime.HTTPBody?
+                switch input.body {
+                case let .json(value):
+                    body = try converter.setRequiredRequestBodyAsJSON(
+                        value,
+                        headerFields: &request.headerFields,
+                        contentType: "application/json; charset=utf-8"
+                    )
+                }
+                return (request, body)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 204:
+                    return .noContent(.init())
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses.Problem.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/problem+json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/problem+json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.Problem.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .applicationProblemJson(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
+    /// Removes one of the caller's device tokens; another user's token is not found.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/me/push-devices`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/push-devices/delete(removePushDevice)`.
+    public func removePushDevice(_ input: Operations.RemovePushDevice.Input) async throws -> Operations.RemovePushDevice.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.RemovePushDevice.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/orgs/{}/me/push-devices",
+                    parameters: [
+                        input.path.org
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .delete
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                let body: OpenAPIRuntime.HTTPBody?
+                switch input.body {
+                case let .json(value):
+                    body = try converter.setRequiredRequestBodyAsJSON(
+                        value,
+                        headerFields: &request.headerFields,
+                        contentType: "application/json; charset=utf-8"
+                    )
+                }
+                return (request, body)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 204:
+                    return .noContent(.init())
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses.Problem.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/problem+json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/problem+json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.Problem.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .applicationProblemJson(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
+    /// Registers an ActivityKit push token for the run's Live Activity; the caller must be able to read the run, which must not have finished. The topic is the app's bundle ID. State changes are pushed until the run ends. 409 `push_not_configured` without APNs credentials.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/agent-runs/{agentRun}/live-activity`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/agent-runs/{agentRun}/live-activity/post(registerLiveActivity)`.
+    public func registerLiveActivity(_ input: Operations.RegisterLiveActivity.Input) async throws -> Operations.RegisterLiveActivity.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.RegisterLiveActivity.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/orgs/{}/agent-runs/{}/live-activity",
+                    parameters: [
+                        input.path.org,
+                        input.path.agentRun
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .post
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                let body: OpenAPIRuntime.HTTPBody?
+                switch input.body {
+                case let .json(value):
+                    body = try converter.setRequiredRequestBodyAsJSON(
+                        value,
+                        headerFields: &request.headerFields,
+                        contentType: "application/json; charset=utf-8"
+                    )
+                }
+                return (request, body)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 204:
+                    return .noContent(.init())
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses.Problem.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/problem+json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/problem+json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.Problem.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .applicationProblemJson(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
+    /// Removes the caller's Live Activity tokens for the run.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/agent-runs/{agentRun}/live-activity`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/agent-runs/{agentRun}/live-activity/delete(removeLiveActivity)`.
+    public func removeLiveActivity(_ input: Operations.RemoveLiveActivity.Input) async throws -> Operations.RemoveLiveActivity.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.RemoveLiveActivity.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/orgs/{}/agent-runs/{}/live-activity",
+                    parameters: [
+                        input.path.org,
+                        input.path.agentRun
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .delete
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 204:
+                    return .noContent(.init())
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses.Problem.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/problem+json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/problem+json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.Problem.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .applicationProblemJson(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
     /// Copies a view the caller can read into a new personal view owned by the caller, with the same query and display. Board columns are not copied. Fails with 409 when the caller cannot inspect every reference in the view's filter.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/views/{view}/duplicate`.

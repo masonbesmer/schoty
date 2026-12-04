@@ -15,11 +15,28 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Notification kinds and their defaults (ADR 0037). Email starts on only for things
-// addressed to the person directly.
-var notificationDefaults = map[string]struct{ inApp, email bool }{
-	"assigned": {true, true}, "mentioned": {true, true}, "commented": {true, false}, "status_changed": {true, false},
-	"automation": {true, false}, "agent": {true, false}, "approval": {true, true},
+type channels struct{ inApp, email, push bool }
+
+// Notification kinds and their defaults (ADR 0037, ADR 0051). Email and push start on only
+// for things addressed to the person directly.
+var notificationDefaults = map[string]channels{
+	"assigned": {true, true, true}, "mentioned": {true, true, true}, "commented": {true, false, false}, "status_changed": {true, false, false},
+	"automation": {true, false, false}, "agent": {true, false, false}, "approval": {true, true, true},
+}
+
+// preference is the user's channels for a kind, the defaults where unset.
+func preference(ctx context.Context, q *tenantTx, org, user uuid.UUID, kind string) (channels, error) {
+	c := notificationDefaults[kind]
+	var push *bool
+	err := q.tx.QueryRow(ctx, `SELECT in_app, email, push FROM notification_preferences WHERE org_id = $1 AND user_id = $2 AND kind = $3`,
+		org, user, kind).Scan(&c.inApp, &c.email, &push)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return c, nil
+	}
+	if push != nil {
+		c.push = *push
+	}
+	return c, err
 }
 
 var NotificationKinds = []string{"assigned", "mentioned", "commented", "status_changed", "automation", "agent", "approval"}
@@ -69,13 +86,8 @@ func (m issueMutation) notifyWith(ctx context.Context, kind string, issue, proje
 		if !ok {
 			continue
 		}
-		pref := notificationDefaults[kind]
-		var inApp, email bool
-		err = m.q.tx.QueryRow(ctx, `SELECT in_app, email FROM notification_preferences WHERE org_id = $1 AND user_id = $2 AND kind = $3`,
-			m.org, r, kind).Scan(&inApp, &email)
-		if err == nil {
-			pref.inApp, pref.email = inApp, email
-		} else if !errors.Is(err, pgx.ErrNoRows) {
+		pref, err := preference(ctx, m.q, m.org, r, kind)
+		if err != nil {
 			return err
 		}
 		emailState := "none"
@@ -89,7 +101,13 @@ func (m issueMutation) notifyWith(ctx context.Context, kind string, issue, proje
 				emailState = "pending"
 			}
 		}
-		if !pref.inApp && emailState == "none" {
+		var devices []uuid.UUID
+		if pref.push {
+			if devices, err = pushDevices(ctx, m.q, r); err != nil {
+				return err
+			}
+		}
+		if !pref.inApp && emailState == "none" && len(devices) == 0 {
 			continue
 		}
 		var id uuid.UUID
@@ -100,6 +118,9 @@ func (m issueMutation) notifyWith(ctx context.Context, kind string, issue, proje
 			continue
 		}
 		if err != nil {
+			return err
+		}
+		if err := enqueuePush(ctx, m.q, m.org, id, devices); err != nil {
 			return err
 		}
 		if pref.inApp {
@@ -252,13 +273,11 @@ func (s *Service) NotificationPreferences(ctx context.Context, actor, org uuid.U
 	out := make([]api.NotificationPreference, len(NotificationKinds))
 	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, _ Organization) error {
 		for i, kind := range NotificationKinds {
-			d := notificationDefaults[kind]
-			out[i] = api.NotificationPreference{Kind: api.NotificationKind(kind), InApp: d.inApp, Email: d.email}
-			err := q.tx.QueryRow(ctx, `SELECT in_app, email FROM notification_preferences WHERE org_id = $1 AND user_id = $2 AND kind = $3`,
-				org, actor, kind).Scan(&out[i].InApp, &out[i].Email)
-			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			c, err := preference(ctx, q, org, actor, kind)
+			if err != nil {
 				return err
 			}
+			out[i] = api.NotificationPreference{Kind: api.NotificationKind(kind), InApp: c.inApp, Email: c.email, Push: &c.push}
 		}
 		return nil
 	})
@@ -275,9 +294,11 @@ func (s *Service) SetNotificationPreferences(ctx context.Context, actor, org uui
 	}
 	err := s.inOrganization(ctx, actor, org, true, getOrganization, func(q *tenantTx, _ Organization) error {
 		for _, p := range prefs {
-			if _, err := q.tx.Exec(ctx, `INSERT INTO notification_preferences (org_id, user_id, kind, in_app, email) VALUES ($1, $2, $3, $4, $5)
-				ON CONFLICT (org_id, user_id, kind) DO UPDATE SET in_app = EXCLUDED.in_app, email = EXCLUDED.email, updated_at = statement_timestamp()`,
-				org, actor, string(p.Kind), p.InApp, p.Email); err != nil {
+			// An omitted push keeps the current setting.
+			if _, err := q.tx.Exec(ctx, `INSERT INTO notification_preferences (org_id, user_id, kind, in_app, email, push) VALUES ($1, $2, $3, $4, $5, $6)
+				ON CONFLICT (org_id, user_id, kind) DO UPDATE SET in_app = EXCLUDED.in_app, email = EXCLUDED.email,
+				push = COALESCE(EXCLUDED.push, notification_preferences.push), updated_at = statement_timestamp()`,
+				org, actor, string(p.Kind), p.InApp, p.Email, p.Push); err != nil {
 				return err
 			}
 		}

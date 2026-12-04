@@ -87,6 +87,10 @@ func agentCall[T any](h *handlers, ctx context.Context, who int, fn func(uuid.UU
 		return conflict("approval_required", "Request and obtain the stage's approval first.")
 	case errors.Is(err, tenancy.ErrStagesIncomplete):
 		return conflict("stages_incomplete", "A run succeeds only when every stage succeeded.")
+	case errors.Is(err, tenancy.ErrPushNotConfigured):
+		return conflict("push_not_configured", "Push notifications are not configured on this server.")
+	case errors.Is(err, tenancy.ErrPushSession):
+		return fail(403, h.prob(ctx, 403, "session_required", "Register push tokens from a signed-in app or browser session.")), nil
 	}
 	if code, pb := h.fieldProblem(ctx, err); code != 0 {
 		return fail(code, pb), nil

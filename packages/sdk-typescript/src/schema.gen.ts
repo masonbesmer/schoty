@@ -2697,6 +2697,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/me/push-devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Registers an APNs device token for the caller's session (browser or native, not API tokens). A token is unique on the instance: registering one another user holds moves it to the caller. It is removed when that session ends or the account is disabled. 409 `push_not_configured` when the server has no APNs credentials. */
+        post: operations["registerPushDevice"];
+        /** @description Removes one of the caller's device tokens; another user's token is not found. */
+        delete: operations["removePushDevice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/agent-runs/{agentRun}/live-activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                agentRun: components["parameters"]["AgentRunID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Registers an ActivityKit push token for the run's Live Activity; the caller must be able to read the run, which must not have finished. The topic is the app's bundle ID. State changes are pushed until the run ends. 409 `push_not_configured` without APNs credentials. */
+        post: operations["registerLiveActivity"];
+        /** @description Removes the caller's Live Activity tokens for the run. */
+        delete: operations["removeLiveActivity"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/views/{view}/duplicate": {
         parameters: {
             query?: never;
@@ -3588,6 +3629,8 @@ export interface components {
             setupRequired: boolean;
             version: string;
             passkeysAvailable: boolean;
+            /** @description The server has APNs credentials and accepts push and Live Activity tokens. Always sent since v0.5 (optional so clients still read older servers). */
+            pushEnabled?: boolean;
             /** @description Display name of the configured single sign-on provider, if any. */
             oidcProvider?: string;
         };
@@ -5348,11 +5391,26 @@ export interface components {
             kind: components["schemas"]["NotificationKind"];
             inApp: boolean;
             email: boolean;
+            /** @description Always present in responses; omitted in a request keeps the current setting. */
+            push?: boolean;
         };
         NotificationPreferences: {
             items: components["schemas"]["NotificationPreference"][];
             /** @description False when the server has no SMTP configuration; email settings are kept but nothing is sent. */
             emailAvailable: boolean;
+            /** @description False when the server has no APNs credentials; push settings are kept but nothing is sent. Always sent since v0.5 (optional so clients still read older servers). */
+            pushAvailable?: boolean;
+        };
+        PushTokenInput: {
+            /** @description The APNs token in hex. */
+            token: string;
+            /**
+             * @description The APNs environment the app build uses.
+             * @enum {string}
+             */
+            environment: "sandbox" | "production";
+            /** @description The app's bundle ID. */
+            topic: string;
         };
         PersonalDashboard: {
             /**
@@ -11330,6 +11388,106 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    registerPushDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushTokenInput"];
+            };
+        };
+        responses: {
+            /** @description Registered. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    removePushDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    registerLiveActivity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                agentRun: components["parameters"]["AgentRunID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushTokenInput"];
+            };
+        };
+        responses: {
+            /** @description Registered. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    removeLiveActivity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                agentRun: components["parameters"]["AgentRunID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
             204: {
                 headers: {
                     [name: string]: unknown;

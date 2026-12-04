@@ -21,6 +21,7 @@ import (
 	"schoty/internal/db"
 	"schoty/internal/identity"
 	"schoty/internal/outbox"
+	"schoty/internal/push"
 	"schoty/internal/realtime"
 	"schoty/internal/tenancy"
 
@@ -51,6 +52,8 @@ type Deps struct {
 	EventHeartbeat time.Duration
 	// Mail, when set, queues notification email for people who want it.
 	Mail tenancy.Mailer
+	// Push, when set, accepts device and Live Activity tokens and queues pushes (V5-3).
+	Push *push.Sender
 	// ImportMaxBytes bounds an uploaded organization archive; 0 means DefaultImportMaxBytes.
 	ImportMaxBytes int64
 	// AgentHeartbeat and AgentLease time the agent protocol; zero means 60 s and 3 min.
@@ -84,6 +87,9 @@ func New(d Deps) http.Handler {
 	service := tenancy.NewWithAttachments(d.Pool, d.Attachments)
 	if d.Mail != nil {
 		service.EnableEmail(d.Mail, d.Sec.BaseURL)
+	}
+	if d.Push != nil {
+		service.EnablePush(d.Push)
 	}
 	if d.Git != nil {
 		service.EnableGit(*d.Git)

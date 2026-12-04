@@ -34,6 +34,7 @@ import (
 	"schoty/internal/identity"
 	"schoty/internal/mail"
 	"schoty/internal/outbox"
+	"schoty/internal/push"
 	"schoty/internal/realtime"
 	"schoty/internal/tenancy"
 	"schoty/internal/web"
@@ -172,6 +173,10 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		}
 		mailer = sender
 	}
+	var pusher *push.Sender
+	if cfg.APNs.Enabled() {
+		pusher = push.New(cfg.APNs.Key, cfg.APNs.KeyID, cfg.APNs.TeamID)
+	}
 	queue, err := outbox.NewNotifyingQueue(pool, log, hub.Notify, func(rc *river.Config) {
 		storage.Register(pool, rc)
 		jobs := tenancy.NewWithAttachments(pool, storage)
@@ -179,12 +184,19 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 			jobs.EnableEmail(mailer, cfg.BaseURL)
 			jobs.RegisterNotificationEmail(rc)
 		}
+		if pusher != nil {
+			jobs.EnablePush(pusher)
+			jobs.RegisterPush(rc)
+		}
 		jobs.RegisterRecurrences(rc)
 		jobs.RegisterAIReconciliation(rc)
 		jobs.RegisterAgentReaper(rc)
 		auto := tenancy.NewWithAttachments(pool, storage)
 		if mailer != nil {
 			auto.EnableEmail(mailer, cfg.BaseURL)
+		}
+		if pusher != nil {
+			auto.EnablePush(pusher)
 		}
 		if gitConfig != nil {
 			auto.EnableGit(*gitConfig)
@@ -194,6 +206,9 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		if gitConfig != nil {
 			poller := tenancy.NewWithAttachments(pool, storage)
 			poller.EnableGit(*gitConfig)
+			if pusher != nil {
+				poller.EnablePush(pusher)
+			}
 			poller.RegisterGitPolling(rc)
 		}
 		if backups.Job != nil {
@@ -222,7 +237,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 			Identity: identity.New(pool, identity.WithMasterKey(cfg.MasterKey), identity.WithWebAuthn(cfg.BaseURL),
 				identity.WithOIDC(identity.OIDCConfig{Issuer: cfg.OIDC.Issuer, ClientID: cfg.OIDC.ClientID, ClientSecret: cfg.OIDC.ClientSecret,
 					RedirectURL: cfg.BaseURL.String() + "/api/v1/auth/oidc/callback"})),
-			OIDCName: cfg.OIDC.DisplayName, Hub: hub, Mail: mailer, ImportMaxBytes: cfg.ImportMaxBytes,
+			OIDCName: cfg.OIDC.DisplayName, Hub: hub, Mail: mailer, Push: pusher, ImportMaxBytes: cfg.ImportMaxBytes,
 			AgentHeartbeat: cfg.AgentHeartbeat, AgentLease: cfg.AgentLease, Shutdown: shutdown, Sec: httpserver.Security{BaseURL: cfg.BaseURL, TrustedProxies: cfg.TrustedProxies}}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,

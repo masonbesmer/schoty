@@ -3345,6 +3345,67 @@ paths:
       responses:
         "204": { description: Revoked. }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/me/push-devices:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    post:
+      operationId: registerPushDevice
+      tags: [notifications]
+      description: >-
+        Registers an APNs device token for the caller's session (browser or native, not API
+        tokens). A token is unique on the instance: registering one another user holds moves
+        it to the caller. It is removed when that session ends or the account is disabled.
+        409 `push_not_configured` when the server has no APNs credentials.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PushTokenInput" }
+      responses:
+        "204": { description: Registered. }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: removePushDevice
+      tags: [notifications]
+      description: Removes one of the caller's device tokens; another user's token is not found.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        "204": { description: Removed. }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/agent-runs/{agentRun}/live-activity:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/AgentRunID" }
+    post:
+      operationId: registerLiveActivity
+      tags: [agents]
+      description: >-
+        Registers an ActivityKit push token for the run's Live Activity; the caller must be able
+        to read the run, which must not have finished. The topic is the app's bundle ID. State
+        changes are pushed until the run ends. 409 `push_not_configured` without APNs credentials.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PushTokenInput" }
+      responses:
+        "204": { description: Registered. }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: removeLiveActivity
+      tags: [agents]
+      description: Removes the caller's Live Activity tokens for the run.
+      responses:
+        "204": { description: Removed. }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/views/{view}/duplicate:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -4804,6 +4865,7 @@ components:
         setupRequired: { type: boolean }
         version: { type: string }
         passkeysAvailable: { type: boolean }
+        pushEnabled: { type: boolean, description: "The server has APNs credentials and accepts push and Live Activity tokens. Always sent since v0.5 (optional so clients still read older servers)." }
         oidcProvider:
           description: Display name of the configured single sign-on provider, if any.
           type: string
@@ -6650,6 +6712,7 @@ components:
         kind: { $ref: "#/components/schemas/NotificationKind" }
         inApp: { type: boolean }
         email: { type: boolean }
+        push: { type: boolean, description: Always present in responses; omitted in a request keeps the current setting. }
     NotificationPreferences:
       type: object
       required: [items, emailAvailable]
@@ -6658,6 +6721,14 @@ components:
           type: array
           items: { $ref: "#/components/schemas/NotificationPreference" }
         emailAvailable: { type: boolean, description: False when the server has no SMTP configuration; email settings are kept but nothing is sent. }
+        pushAvailable: { type: boolean, description: "False when the server has no APNs credentials; push settings are kept but nothing is sent. Always sent since v0.5 (optional so clients still read older servers)." }
+    PushTokenInput:
+      type: object
+      required: [token, environment, topic]
+      properties:
+        token: { type: string, minLength: 1, maxLength: 200, pattern: "^[0-9A-Fa-f]+$", description: The APNs token in hex. }
+        environment: { type: string, enum: [sandbox, production], description: The APNs environment the app build uses. }
+        topic: { type: string, minLength: 1, maxLength: 155, description: The app's bundle ID. }
     PersonalDashboard:
       type: object
       required: [today, overdue, dueToday, upcoming, later, createdByMe, unreadNotifications]

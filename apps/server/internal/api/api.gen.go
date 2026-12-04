@@ -1713,6 +1713,24 @@ func (e ProjectVisibility) Valid() bool {
 	}
 }
 
+// Defines values for PushTokenInputEnvironment.
+const (
+	Production PushTokenInputEnvironment = "production"
+	Sandbox    PushTokenInputEnvironment = "sandbox"
+)
+
+// Valid indicates whether the value is a known member of the PushTokenInputEnvironment enum.
+func (e PushTokenInputEnvironment) Valid() bool {
+	switch e {
+	case Production:
+		return true
+	case Sandbox:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReadinessStatus.
 const (
 	ReadinessStatusNotReady ReadinessStatus = "not_ready"
@@ -3853,8 +3871,11 @@ type Instance struct {
 	// OidcProvider Display name of the configured single sign-on provider, if any.
 	OidcProvider      *string `json:"oidcProvider,omitempty"`
 	PasskeysAvailable bool    `json:"passkeysAvailable"`
-	SetupRequired     bool    `json:"setupRequired"`
-	Version           string  `json:"version"`
+
+	// PushEnabled The server has APNs credentials and accepts push and Live Activity tokens. Always sent since v0.5 (optional so clients still read older servers).
+	PushEnabled   *bool  `json:"pushEnabled,omitempty"`
+	SetupRequired bool   `json:"setupRequired"`
+	Version       string `json:"version"`
 }
 
 // Invite defines model for Invite.
@@ -4425,6 +4446,9 @@ type NotificationPreference struct {
 	Email bool             `json:"email"`
 	InApp bool             `json:"inApp"`
 	Kind  NotificationKind `json:"kind"`
+
+	// Push Always present in responses; omitted in a request keeps the current setting.
+	Push *bool `json:"push,omitempty"`
 }
 
 // NotificationPreferences defines model for NotificationPreferences.
@@ -4432,6 +4456,9 @@ type NotificationPreferences struct {
 	// EmailAvailable False when the server has no SMTP configuration; email settings are kept but nothing is sent.
 	EmailAvailable bool                     `json:"emailAvailable"`
 	Items          []NotificationPreference `json:"items"`
+
+	// PushAvailable False when the server has no APNs credentials; push settings are kept but nothing is sent. Always sent since v0.5 (optional so clients still read older servers).
+	PushAvailable *bool `json:"pushAvailable,omitempty"`
 }
 
 // NullableDateUpdate Presence of this wrapper means "set". A missing or null `value` clears the field (Swift's synthesized Codable omits nil, so both must mean null).
@@ -4845,6 +4872,21 @@ type ProjectUpdate struct {
 
 // ProjectVisibility defines model for ProjectVisibility.
 type ProjectVisibility string
+
+// PushTokenInput defines model for PushTokenInput.
+type PushTokenInput struct {
+	// Environment The APNs environment the app build uses.
+	Environment PushTokenInputEnvironment `json:"environment"`
+
+	// Token The APNs token in hex.
+	Token string `json:"token"`
+
+	// Topic The app's bundle ID.
+	Topic string `json:"topic"`
+}
+
+// PushTokenInputEnvironment The APNs environment the app build uses.
+type PushTokenInputEnvironment string
 
 // Readiness defines model for Readiness.
 type Readiness struct {
@@ -5979,6 +6021,11 @@ type GetPersonalDashboardParams struct {
 	TimeZone string `form:"timeZone" json:"timeZone"`
 }
 
+// RemovePushDeviceJSONBody defines body for RemovePushDevice for application/json ContentType.
+type RemovePushDeviceJSONBody struct {
+	Token string `json:"token"`
+}
+
 // ListOrganizationMembersParams defines parameters for ListOrganizationMembers.
 type ListOrganizationMembersParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -6439,6 +6486,9 @@ type ReportAgentRunEventJSONRequestBody = AgentEventInput
 // HeartbeatAgentRunJSONRequestBody defines body for HeartbeatAgentRun for application/json ContentType.
 type HeartbeatAgentRunJSONRequestBody = AgentLeaseProof
 
+// RegisterLiveActivityJSONRequestBody defines body for RegisterLiveActivity for application/json ContentType.
+type RegisterLiveActivityJSONRequestBody = PushTokenInput
+
 // ReportAgentRunUsageJSONRequestBody defines body for ReportAgentRunUsage for application/json ContentType.
 type ReportAgentRunUsageJSONRequestBody = AgentUsageInput
 
@@ -6546,6 +6596,12 @@ type CreateIssueLabelJSONRequestBody = IssueLabelCreate
 
 // CreateMyAPITokenJSONRequestBody defines body for CreateMyAPIToken for application/json ContentType.
 type CreateMyAPITokenJSONRequestBody = APITokenInput
+
+// RemovePushDeviceJSONRequestBody defines body for RemovePushDevice for application/json ContentType.
+type RemovePushDeviceJSONRequestBody RemovePushDeviceJSONBody
+
+// RegisterPushDeviceJSONRequestBody defines body for RegisterPushDevice for application/json ContentType.
+type RegisterPushDeviceJSONRequestBody = PushTokenInput
 
 // UpdateOrganizationMemberJSONRequestBody defines body for UpdateOrganizationMember for application/json ContentType.
 type UpdateOrganizationMemberJSONRequestBody = OrgMemberUpdate
@@ -6841,6 +6897,12 @@ type ServerInterface interface {
 	// (POST /orgs/{org}/agent-runs/{agentRun}/heartbeat)
 	HeartbeatAgentRun(w http.ResponseWriter, r *http.Request, org Org, agentRun AgentRunID)
 
+	// (DELETE /orgs/{org}/agent-runs/{agentRun}/live-activity)
+	RemoveLiveActivity(w http.ResponseWriter, r *http.Request, org Org, agentRun AgentRunID)
+
+	// (POST /orgs/{org}/agent-runs/{agentRun}/live-activity)
+	RegisterLiveActivity(w http.ResponseWriter, r *http.Request, org Org, agentRun AgentRunID)
+
 	// (GET /orgs/{org}/agent-runs/{agentRun}/pipeline)
 	GetAgentRunPipeline(w http.ResponseWriter, r *http.Request, org Org, agentRun AgentRunID)
 
@@ -7092,6 +7154,12 @@ type ServerInterface interface {
 
 	// (GET /orgs/{org}/me/dashboard)
 	GetPersonalDashboard(w http.ResponseWriter, r *http.Request, org Org, params GetPersonalDashboardParams)
+
+	// (DELETE /orgs/{org}/me/push-devices)
+	RemovePushDevice(w http.ResponseWriter, r *http.Request, org Org)
+
+	// (POST /orgs/{org}/me/push-devices)
+	RegisterPushDevice(w http.ResponseWriter, r *http.Request, org Org)
 
 	// (GET /orgs/{org}/members)
 	ListOrganizationMembers(w http.ResponseWriter, r *http.Request, org Org, params ListOrganizationMembersParams)
@@ -7688,6 +7756,16 @@ func (_ Unimplemented) HeartbeatAgentRun(w http.ResponseWriter, r *http.Request,
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (DELETE /orgs/{org}/agent-runs/{agentRun}/live-activity)
+func (_ Unimplemented) RemoveLiveActivity(w http.ResponseWriter, r *http.Request, org Org, agentRun AgentRunID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/agent-runs/{agentRun}/live-activity)
+func (_ Unimplemented) RegisterLiveActivity(w http.ResponseWriter, r *http.Request, org Org, agentRun AgentRunID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /orgs/{org}/agent-runs/{agentRun}/pipeline)
 func (_ Unimplemented) GetAgentRunPipeline(w http.ResponseWriter, r *http.Request, org Org, agentRun AgentRunID) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -8105,6 +8183,16 @@ func (_ Unimplemented) RevokeMyAPIToken(w http.ResponseWriter, r *http.Request, 
 
 // (GET /orgs/{org}/me/dashboard)
 func (_ Unimplemented) GetPersonalDashboard(w http.ResponseWriter, r *http.Request, org Org, params GetPersonalDashboardParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /orgs/{org}/me/push-devices)
+func (_ Unimplemented) RemovePushDevice(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/me/push-devices)
+func (_ Unimplemented) RegisterPushDevice(w http.ResponseWriter, r *http.Request, org Org) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -10111,6 +10199,76 @@ func (siw *ServerInterfaceWrapper) HeartbeatAgentRun(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.HeartbeatAgentRun(w, r, org, agentRun)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveLiveActivity operation middleware
+func (siw *ServerInterfaceWrapper) RemoveLiveActivity(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "agentRun" -------------
+	var agentRun AgentRunID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agentRun", chi.URLParam(r, "agentRun"), &agentRun, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agentRun", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveLiveActivity(w, r, org, agentRun)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RegisterLiveActivity operation middleware
+func (siw *ServerInterfaceWrapper) RegisterLiveActivity(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "agentRun" -------------
+	var agentRun AgentRunID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agentRun", chi.URLParam(r, "agentRun"), &agentRun, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agentRun", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RegisterLiveActivity(w, r, org, agentRun)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14217,6 +14375,58 @@ func (siw *ServerInterfaceWrapper) GetPersonalDashboard(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetPersonalDashboard(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemovePushDevice operation middleware
+func (siw *ServerInterfaceWrapper) RemovePushDevice(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemovePushDevice(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RegisterPushDevice operation middleware
+func (siw *ServerInterfaceWrapper) RegisterPushDevice(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RegisterPushDevice(w, r, org)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -20533,6 +20743,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Delete(options.BaseURL+"/orgs/{org}/me/api-tokens/{token}", wrapper.RevokeMyAPIToken)
 	})
 	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/orgs/{org}/me/push-devices", wrapper.RemovePushDevice)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/me/push-devices", wrapper.RegisterPushDevice)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/orgs/{org}/agent-runs/{agentRun}/live-activity", wrapper.RemoveLiveActivity)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/agent-runs/{agentRun}/live-activity", wrapper.RegisterLiveActivity)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/orgs/{org}/views/{view}/duplicate", wrapper.DuplicateSavedView)
 	})
 	r.Group(func(r chi.Router) {
@@ -22883,6 +23105,75 @@ type HeartbeatAgentRundefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response HeartbeatAgentRundefaultApplicationProblemPlusJSONResponse) VisitHeartbeatAgentRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveLiveActivityRequestObject struct {
+	Org      Org        `json:"org"`
+	AgentRun AgentRunID `json:"agentRun"`
+}
+
+type RemoveLiveActivityResponseObject interface {
+	VisitRemoveLiveActivityResponse(w http.ResponseWriter) error
+}
+
+type RemoveLiveActivity204Response struct {
+}
+
+func (response RemoveLiveActivity204Response) VisitRemoveLiveActivityResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveLiveActivitydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RemoveLiveActivitydefaultApplicationProblemPlusJSONResponse) VisitRemoveLiveActivityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterLiveActivityRequestObject struct {
+	Org      Org        `json:"org"`
+	AgentRun AgentRunID `json:"agentRun"`
+	Body     *RegisterLiveActivityJSONRequestBody
+}
+
+type RegisterLiveActivityResponseObject interface {
+	VisitRegisterLiveActivityResponse(w http.ResponseWriter) error
+}
+
+type RegisterLiveActivity204Response struct {
+}
+
+func (response RegisterLiveActivity204Response) VisitRegisterLiveActivityResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RegisterLiveActivitydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RegisterLiveActivitydefaultApplicationProblemPlusJSONResponse) VisitRegisterLiveActivityResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -26868,6 +27159,74 @@ type GetPersonalDashboarddefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetPersonalDashboarddefaultApplicationProblemPlusJSONResponse) VisitGetPersonalDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemovePushDeviceRequestObject struct {
+	Org  Org `json:"org"`
+	Body *RemovePushDeviceJSONRequestBody
+}
+
+type RemovePushDeviceResponseObject interface {
+	VisitRemovePushDeviceResponse(w http.ResponseWriter) error
+}
+
+type RemovePushDevice204Response struct {
+}
+
+func (response RemovePushDevice204Response) VisitRemovePushDeviceResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemovePushDevicedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RemovePushDevicedefaultApplicationProblemPlusJSONResponse) VisitRemovePushDeviceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterPushDeviceRequestObject struct {
+	Org  Org `json:"org"`
+	Body *RegisterPushDeviceJSONRequestBody
+}
+
+type RegisterPushDeviceResponseObject interface {
+	VisitRegisterPushDeviceResponse(w http.ResponseWriter) error
+}
+
+type RegisterPushDevice204Response struct {
+}
+
+func (response RegisterPushDevice204Response) VisitRegisterPushDeviceResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RegisterPushDevicedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RegisterPushDevicedefaultApplicationProblemPlusJSONResponse) VisitRegisterPushDeviceResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -32323,6 +32682,12 @@ type StrictServerInterface interface {
 	// (POST /orgs/{org}/agent-runs/{agentRun}/heartbeat)
 	HeartbeatAgentRun(ctx context.Context, request HeartbeatAgentRunRequestObject) (HeartbeatAgentRunResponseObject, error)
 
+	// (DELETE /orgs/{org}/agent-runs/{agentRun}/live-activity)
+	RemoveLiveActivity(ctx context.Context, request RemoveLiveActivityRequestObject) (RemoveLiveActivityResponseObject, error)
+
+	// (POST /orgs/{org}/agent-runs/{agentRun}/live-activity)
+	RegisterLiveActivity(ctx context.Context, request RegisterLiveActivityRequestObject) (RegisterLiveActivityResponseObject, error)
+
 	// (GET /orgs/{org}/agent-runs/{agentRun}/pipeline)
 	GetAgentRunPipeline(ctx context.Context, request GetAgentRunPipelineRequestObject) (GetAgentRunPipelineResponseObject, error)
 
@@ -32574,6 +32939,12 @@ type StrictServerInterface interface {
 
 	// (GET /orgs/{org}/me/dashboard)
 	GetPersonalDashboard(ctx context.Context, request GetPersonalDashboardRequestObject) (GetPersonalDashboardResponseObject, error)
+
+	// (DELETE /orgs/{org}/me/push-devices)
+	RemovePushDevice(ctx context.Context, request RemovePushDeviceRequestObject) (RemovePushDeviceResponseObject, error)
+
+	// (POST /orgs/{org}/me/push-devices)
+	RegisterPushDevice(ctx context.Context, request RegisterPushDeviceRequestObject) (RegisterPushDeviceResponseObject, error)
 
 	// (GET /orgs/{org}/members)
 	ListOrganizationMembers(ctx context.Context, request ListOrganizationMembersRequestObject) (ListOrganizationMembersResponseObject, error)
@@ -34440,6 +34811,67 @@ func (sh *strictHandler) HeartbeatAgentRun(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(HeartbeatAgentRunResponseObject); ok {
 		if err := validResponse.VisitHeartbeatAgentRunResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveLiveActivity operation middleware
+func (sh *strictHandler) RemoveLiveActivity(w http.ResponseWriter, r *http.Request, org Org, agentRun AgentRunID) {
+	var request RemoveLiveActivityRequestObject
+
+	request.Org = org
+	request.AgentRun = agentRun
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemoveLiveActivity(ctx, request.(RemoveLiveActivityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveLiveActivity")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveLiveActivityResponseObject); ok {
+		if err := validResponse.VisitRemoveLiveActivityResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RegisterLiveActivity operation middleware
+func (sh *strictHandler) RegisterLiveActivity(w http.ResponseWriter, r *http.Request, org Org, agentRun AgentRunID) {
+	var request RegisterLiveActivityRequestObject
+
+	request.Org = org
+	request.AgentRun = agentRun
+
+	var body RegisterLiveActivityJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RegisterLiveActivity(ctx, request.(RegisterLiveActivityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RegisterLiveActivity")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RegisterLiveActivityResponseObject); ok {
+		if err := validResponse.VisitRegisterLiveActivityResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -36985,6 +37417,72 @@ func (sh *strictHandler) GetPersonalDashboard(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetPersonalDashboardResponseObject); ok {
 		if err := validResponse.VisitGetPersonalDashboardResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemovePushDevice operation middleware
+func (sh *strictHandler) RemovePushDevice(w http.ResponseWriter, r *http.Request, org Org) {
+	var request RemovePushDeviceRequestObject
+
+	request.Org = org
+
+	var body RemovePushDeviceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemovePushDevice(ctx, request.(RemovePushDeviceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemovePushDevice")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemovePushDeviceResponseObject); ok {
+		if err := validResponse.VisitRemovePushDeviceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RegisterPushDevice operation middleware
+func (sh *strictHandler) RegisterPushDevice(w http.ResponseWriter, r *http.Request, org Org) {
+	var request RegisterPushDeviceRequestObject
+
+	request.Org = org
+
+	var body RegisterPushDeviceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RegisterPushDevice(ctx, request.(RegisterPushDeviceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RegisterPushDevice")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RegisterPushDeviceResponseObject); ok {
+		if err := validResponse.VisitRegisterPushDeviceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

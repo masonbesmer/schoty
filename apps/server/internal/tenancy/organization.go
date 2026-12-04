@@ -19,6 +19,7 @@ import (
 	"schoty/internal/db"
 	"schoty/internal/db/sqlcdb"
 	"schoty/internal/outbox"
+	"schoty/internal/push"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -83,6 +84,7 @@ type Service struct {
 	ai          *aiState
 	mail        bool
 	mailer      Mailer
+	push        *push.Sender // nil: push disabled (V5-3)
 	baseURL     *url.URL
 	// Agent lease timing (V4-3); zero means the defaults.
 	agentHeartbeat, agentLease time.Duration
@@ -104,10 +106,11 @@ type tenantTx struct {
 	tx     pgx.Tx
 	writer *outbox.Writer
 	mail   bool // email notifications are delivered (V2-5)
+	push   bool // push notifications are delivered (V5-3)
 }
 
 func (s *Service) tenantTx(tx pgx.Tx) *tenantTx {
-	return &tenantTx{Queries: sqlcdb.New(tx), tx: tx, writer: s.writer, mail: s.mail}
+	return &tenantTx{Queries: sqlcdb.New(tx), tx: tx, writer: s.writer, mail: s.mail, push: s.push != nil}
 }
 
 func (s *Service) ListOrganizations(ctx context.Context, user uuid.UUID, cursor *string, limit int32) (OrganizationPage, error) {

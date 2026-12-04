@@ -877,6 +877,26 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /orgs/{org}/me/api-tokens/{token}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/me/api-tokens/{token}/delete(revokeMyAPIToken)`.
     func revokeMyAPIToken(_ input: Operations.RevokeMyAPIToken.Input) async throws -> Operations.RevokeMyAPIToken.Output
+    /// Registers an APNs device token for the caller's session (browser or native, not API tokens). A token is unique on the instance: registering one another user holds moves it to the caller. It is removed when that session ends or the account is disabled. 409 `push_not_configured` when the server has no APNs credentials.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/me/push-devices`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/push-devices/post(registerPushDevice)`.
+    func registerPushDevice(_ input: Operations.RegisterPushDevice.Input) async throws -> Operations.RegisterPushDevice.Output
+    /// Removes one of the caller's device tokens; another user's token is not found.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/me/push-devices`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/push-devices/delete(removePushDevice)`.
+    func removePushDevice(_ input: Operations.RemovePushDevice.Input) async throws -> Operations.RemovePushDevice.Output
+    /// Registers an ActivityKit push token for the run's Live Activity; the caller must be able to read the run, which must not have finished. The topic is the app's bundle ID. State changes are pushed until the run ends. 409 `push_not_configured` without APNs credentials.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/agent-runs/{agentRun}/live-activity`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/agent-runs/{agentRun}/live-activity/post(registerLiveActivity)`.
+    func registerLiveActivity(_ input: Operations.RegisterLiveActivity.Input) async throws -> Operations.RegisterLiveActivity.Output
+    /// Removes the caller's Live Activity tokens for the run.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/agent-runs/{agentRun}/live-activity`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/agent-runs/{agentRun}/live-activity/delete(removeLiveActivity)`.
+    func removeLiveActivity(_ input: Operations.RemoveLiveActivity.Input) async throws -> Operations.RemoveLiveActivity.Output
     /// Copies a view the caller can read into a new personal view owned by the caller, with the same query and display. Board columns are not copied. Fails with 409 when the caller cannot inspect every reference in the view's filter.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/views/{view}/duplicate`.
@@ -3516,6 +3536,64 @@ extension APIProtocol {
         headers: Operations.RevokeMyAPIToken.Input.Headers = .init()
     ) async throws -> Operations.RevokeMyAPIToken.Output {
         try await revokeMyAPIToken(Operations.RevokeMyAPIToken.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Registers an APNs device token for the caller's session (browser or native, not API tokens). A token is unique on the instance: registering one another user holds moves it to the caller. It is removed when that session ends or the account is disabled. 409 `push_not_configured` when the server has no APNs credentials.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/me/push-devices`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/push-devices/post(registerPushDevice)`.
+    public func registerPushDevice(
+        path: Operations.RegisterPushDevice.Input.Path,
+        headers: Operations.RegisterPushDevice.Input.Headers = .init(),
+        body: Operations.RegisterPushDevice.Input.Body
+    ) async throws -> Operations.RegisterPushDevice.Output {
+        try await registerPushDevice(Operations.RegisterPushDevice.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Removes one of the caller's device tokens; another user's token is not found.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/me/push-devices`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/push-devices/delete(removePushDevice)`.
+    public func removePushDevice(
+        path: Operations.RemovePushDevice.Input.Path,
+        headers: Operations.RemovePushDevice.Input.Headers = .init(),
+        body: Operations.RemovePushDevice.Input.Body
+    ) async throws -> Operations.RemovePushDevice.Output {
+        try await removePushDevice(Operations.RemovePushDevice.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Registers an ActivityKit push token for the run's Live Activity; the caller must be able to read the run, which must not have finished. The topic is the app's bundle ID. State changes are pushed until the run ends. 409 `push_not_configured` without APNs credentials.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/agent-runs/{agentRun}/live-activity`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/agent-runs/{agentRun}/live-activity/post(registerLiveActivity)`.
+    public func registerLiveActivity(
+        path: Operations.RegisterLiveActivity.Input.Path,
+        headers: Operations.RegisterLiveActivity.Input.Headers = .init(),
+        body: Operations.RegisterLiveActivity.Input.Body
+    ) async throws -> Operations.RegisterLiveActivity.Output {
+        try await registerLiveActivity(Operations.RegisterLiveActivity.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Removes the caller's Live Activity tokens for the run.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/agent-runs/{agentRun}/live-activity`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/agent-runs/{agentRun}/live-activity/delete(removeLiveActivity)`.
+    public func removeLiveActivity(
+        path: Operations.RemoveLiveActivity.Input.Path,
+        headers: Operations.RemoveLiveActivity.Input.Headers = .init()
+    ) async throws -> Operations.RemoveLiveActivity.Output {
+        try await removeLiveActivity(Operations.RemoveLiveActivity.Input(
             path: path,
             headers: headers
         ))

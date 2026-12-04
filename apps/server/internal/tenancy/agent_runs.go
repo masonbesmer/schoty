@@ -127,6 +127,9 @@ func moveRun(ctx context.Context, q *tenantTx, org uuid.UUID, r *agentRun, to, r
 		return err
 	}
 	r.State = to
+	if err := runPushed(ctx, q, org, r.ID); err != nil {
+		return err
+	}
 	if cancelApprovals {
 		if err := cancelPendingApprovals(ctx, q, org, r.ID); err != nil {
 			return err
@@ -713,6 +716,9 @@ func (s *Service) RequeueAgentRun(ctx context.Context, actor, org, id uuid.UUID,
 			return err
 		}
 		if err := cancelPendingApprovals(ctx, q, org, id); err != nil {
+			return err
+		}
+		if err := runPushed(ctx, q, org, id); err != nil {
 			return err
 		}
 		if _, err := q.tx.Exec(ctx, `UPDATE agent_run_stages SET state = 'pending', attempts = 0, started_at = NULL, finished_at = NULL

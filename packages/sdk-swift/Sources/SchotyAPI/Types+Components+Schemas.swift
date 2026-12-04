@@ -878,6 +878,10 @@ extension Components {
             public var version: Swift.String
             /// - Remark: Generated from `#/components/schemas/Instance/passkeysAvailable`.
             public var passkeysAvailable: Swift.Bool
+            /// The server has APNs credentials and accepts push and Live Activity tokens. Always sent since v0.5 (optional so clients still read older servers).
+            ///
+            /// - Remark: Generated from `#/components/schemas/Instance/pushEnabled`.
+            public var pushEnabled: Swift.Bool?
             /// Display name of the configured single sign-on provider, if any.
             ///
             /// - Remark: Generated from `#/components/schemas/Instance/oidcProvider`.
@@ -889,18 +893,21 @@ extension Components {
             ///   - setupRequired:
             ///   - version:
             ///   - passkeysAvailable:
+            ///   - pushEnabled: The server has APNs credentials and accepts push and Live Activity tokens. Always sent since v0.5 (optional so clients still read older servers).
             ///   - oidcProvider: Display name of the configured single sign-on provider, if any.
             public init(
                 instanceId: Swift.String,
                 setupRequired: Swift.Bool,
                 version: Swift.String,
                 passkeysAvailable: Swift.Bool,
+                pushEnabled: Swift.Bool? = nil,
                 oidcProvider: Swift.String? = nil
             ) {
                 self.instanceId = instanceId
                 self.setupRequired = setupRequired
                 self.version = version
                 self.passkeysAvailable = passkeysAvailable
+                self.pushEnabled = pushEnabled
                 self.oidcProvider = oidcProvider
             }
             public enum CodingKeys: String, CodingKey {
@@ -908,6 +915,7 @@ extension Components {
                 case setupRequired
                 case version
                 case passkeysAvailable
+                case pushEnabled
                 case oidcProvider
             }
         }
@@ -8749,25 +8757,33 @@ extension Components {
             public var inApp: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/NotificationPreference/email`.
             public var email: Swift.Bool
+            /// Always present in responses; omitted in a request keeps the current setting.
+            ///
+            /// - Remark: Generated from `#/components/schemas/NotificationPreference/push`.
+            public var push: Swift.Bool?
             /// Creates a new `NotificationPreference`.
             ///
             /// - Parameters:
             ///   - kind:
             ///   - inApp:
             ///   - email:
+            ///   - push: Always present in responses; omitted in a request keeps the current setting.
             public init(
                 kind: Components.Schemas.NotificationKind,
                 inApp: Swift.Bool,
-                email: Swift.Bool
+                email: Swift.Bool,
+                push: Swift.Bool? = nil
             ) {
                 self.kind = kind
                 self.inApp = inApp
                 self.email = email
+                self.push = push
             }
             public enum CodingKeys: String, CodingKey {
                 case kind
                 case inApp
                 case email
+                case push
             }
         }
         /// - Remark: Generated from `#/components/schemas/NotificationPreferences`.
@@ -8778,21 +8794,71 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/NotificationPreferences/emailAvailable`.
             public var emailAvailable: Swift.Bool
+            /// False when the server has no APNs credentials; push settings are kept but nothing is sent. Always sent since v0.5 (optional so clients still read older servers).
+            ///
+            /// - Remark: Generated from `#/components/schemas/NotificationPreferences/pushAvailable`.
+            public var pushAvailable: Swift.Bool?
             /// Creates a new `NotificationPreferences`.
             ///
             /// - Parameters:
             ///   - items:
             ///   - emailAvailable: False when the server has no SMTP configuration; email settings are kept but nothing is sent.
+            ///   - pushAvailable: False when the server has no APNs credentials; push settings are kept but nothing is sent. Always sent since v0.5 (optional so clients still read older servers).
             public init(
                 items: [Components.Schemas.NotificationPreference],
-                emailAvailable: Swift.Bool
+                emailAvailable: Swift.Bool,
+                pushAvailable: Swift.Bool? = nil
             ) {
                 self.items = items
                 self.emailAvailable = emailAvailable
+                self.pushAvailable = pushAvailable
             }
             public enum CodingKeys: String, CodingKey {
                 case items
                 case emailAvailable
+                case pushAvailable
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PushTokenInput`.
+        public struct PushTokenInput: Codable, Hashable, Sendable {
+            /// The APNs token in hex.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PushTokenInput/token`.
+            public var token: Swift.String
+            /// The APNs environment the app build uses.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PushTokenInput/environment`.
+            @frozen public enum EnvironmentPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case sandbox = "sandbox"
+                case production = "production"
+            }
+            /// The APNs environment the app build uses.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PushTokenInput/environment`.
+            public var environment: Components.Schemas.PushTokenInput.EnvironmentPayload
+            /// The app's bundle ID.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PushTokenInput/topic`.
+            public var topic: Swift.String
+            /// Creates a new `PushTokenInput`.
+            ///
+            /// - Parameters:
+            ///   - token: The APNs token in hex.
+            ///   - environment: The APNs environment the app build uses.
+            ///   - topic: The app's bundle ID.
+            public init(
+                token: Swift.String,
+                environment: Components.Schemas.PushTokenInput.EnvironmentPayload,
+                topic: Swift.String
+            ) {
+                self.token = token
+                self.environment = environment
+                self.topic = topic
+            }
+            public enum CodingKeys: String, CodingKey {
+                case token
+                case environment
+                case topic
             }
         }
         /// - Remark: Generated from `#/components/schemas/PersonalDashboard`.

@@ -97,6 +97,18 @@ type AgentRunEvent struct {
 	CreatedAt   time.Time
 }
 
+type AgentRunLiveActivity struct {
+	OrgID       uuid.UUID
+	ID          uuid.UUID
+	RunID       uuid.UUID
+	Token       string
+	UserID      uuid.UUID
+	SessionID   uuid.UUID
+	Environment string
+	Topic       string
+	CreatedAt   time.Time
+}
+
 type AgentRunStage struct {
 	OrgID      uuid.UUID
 	RunID      uuid.UUID
@@ -721,6 +733,7 @@ type NotificationPreference struct {
 	InApp     bool
 	Email     bool
 	UpdatedAt time.Time
+	Push      *bool
 }
 
 type OidcIdentity struct {
@@ -875,6 +888,17 @@ type ProjectTypeConfig struct {
 	Active          bool
 	WorkflowID      *uuid.UUID
 	WorkflowVersion *int64
+}
+
+type PushDevice struct {
+	ID          uuid.UUID
+	Token       string
+	UserID      uuid.UUID
+	SessionID   uuid.UUID
+	Environment string
+	Topic       string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 type RecoveryCode struct {

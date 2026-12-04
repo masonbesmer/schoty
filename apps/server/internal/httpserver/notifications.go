@@ -75,7 +75,7 @@ func (h *handlers) GetNotificationPreferences(ctx context.Context, req api.GetNo
 	} else if err != nil {
 		return nil, err
 	}
-	return api.GetNotificationPreferences200JSONResponse{Items: items, EmailAvailable: h.tenancy.EmailEnabled()}, nil
+	return api.GetNotificationPreferences200JSONResponse{Items: items, EmailAvailable: h.tenancy.EmailEnabled(), PushAvailable: new(h.tenancy.PushEnabled())}, nil
 }
 
 func (h *handlers) SetNotificationPreferences(ctx context.Context, req api.SetNotificationPreferencesRequestObject) (api.SetNotificationPreferencesResponseObject, error) {
@@ -89,5 +89,5 @@ func (h *handlers) SetNotificationPreferences(ctx context.Context, req api.SetNo
 	} else if err != nil {
 		return nil, err
 	}
-	return api.SetNotificationPreferences200JSONResponse{Items: items, EmailAvailable: h.tenancy.EmailEnabled()}, nil
+	return api.SetNotificationPreferences200JSONResponse{Items: items, EmailAvailable: h.tenancy.EmailEnabled(), PushAvailable: new(h.tenancy.PushEnabled())}, nil
 }
