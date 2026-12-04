@@ -9,12 +9,14 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -26,6 +28,7 @@ import (
 	"schoty/internal/push"
 	"schoty/internal/tenancy"
 
+	"github.com/google/uuid"
 	"github.com/riverqueue/river"
 )
 
@@ -84,16 +87,27 @@ func (f *fakeAPNs) take() []apnsPush {
 	return out
 }
 
-// testSender signs with a fresh key and trusts the fake server's certificate through a CA
-// file, as an operator's private CA would be configured; verification stays on.
-func testSender(t *testing.T, f *fakeAPNs) *push.Sender {
+func (f *fakeAPNs) answer(token string, a ...apnsAnswer) {
+	f.mu.Lock()
+	f.answers[token] = a
+	f.mu.Unlock()
+}
+
+// testSender signs with a fresh key and sends sandbox tokens to one fake and production
+// tokens to another, trusting both through a CA file, as an operator's private CA would
+// be configured; verification stays on.
+func testSender(t *testing.T, sandbox, production *fakeAPNs) *push.Sender {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := push.New(key, "KEY1234567", "TEAM123456")
 	caFile := filepath.Join(t.TempDir(), "apns-test-ca.pem")
-	if err := os.WriteFile(caFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: f.Certificate().Raw}), 0o600); err != nil {
+	var bundle []byte
+	for _, f := range []*fakeAPNs{sandbox, production} {
+		bundle = append(bundle, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: f.Certificate().Raw})...)
+	}
+	if err := os.WriteFile(caFile, bundle, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := os.ReadFile(caFile)
@@ -102,16 +116,19 @@ func testSender(t *testing.T, f *fakeAPNs) *push.Sender {
 		t.Fatal("test CA")
 	}
 	s.Client.Transport.(*http.Transport).TLSClientConfig.RootCAs = roots
-	s.ProductionURL, s.SandboxURL = f.URL, f.URL
+	s.SandboxURL, s.ProductionURL = sandbox.URL, production.URL
 	return s
 }
 
 // deliverPushes runs the push workers until no push job is left to run (retries included).
+// A nil sender runs them as a server without push.
 func deliverPushes(t *testing.T, d *dbtest.DB, sender *push.Sender) {
 	t.Helper()
 	queue, err := outbox.NewQueue(d.App, slog.New(slog.DiscardHandler), func(rc *river.Config) {
 		jobs := tenancy.New(d.App)
-		jobs.EnablePush(sender)
+		if sender != nil {
+			jobs.EnablePush(sender)
+		}
 		jobs.RegisterPush(rc)
 	})
 	if err != nil {
@@ -122,7 +139,7 @@ func deliverPushes(t *testing.T, d *dbtest.DB, sender *push.Sender) {
 	}
 	defer func() { _ = queue.Stop(t.Context()) }()
 	deadline := time.Now().Add(30 * time.Second)
-	for count(t, d, `SELECT count(*) FROM river_job WHERE kind LIKE 'schoty_push_%' AND state NOT IN ('completed', 'cancelled', 'discarded')`) > 0 {
+	for pendingPushJobs(t, d) > 0 {
 		if time.Now().After(deadline) {
 			t.Fatal("push jobs did not finish")
 		}
@@ -130,7 +147,14 @@ func deliverPushes(t *testing.T, d *dbtest.DB, sender *push.Sender) {
 	}
 }
 
+func pendingPushJobs(t *testing.T, d *dbtest.DB) int {
+	return count(t, d, `SELECT count(*) FROM river_job WHERE kind LIKE 'schoty_push_%' AND state NOT IN ('completed', 'cancelled', 'discarded')`)
+}
+
 func hexToken(b byte) string { return strings.Repeat(string("0123456789abcdef"[b%16]), 64) }
+
+// numberedToken is a distinct token per n.
+func numberedToken(n int) string { return fmt.Sprintf("%064x", n+1000) }
 
 const testTopic = "app.schoty.test"
 
@@ -138,31 +162,48 @@ func pushBody(token, env string) fieldObject {
 	return fieldObject{"token": token, "environment": env, "topic": testTopic}
 }
 
-// Push devices, notification pushes and Live Activities against a fake APNs (V5-3, D04).
-func TestPush(t *testing.T) {
-	apns := startFakeAPNs(t)
-	sender := testSender(t, apns)
-	d, owner, org, orgB, _ := bootServer(t, httpserver.Deps{Push: sender})
+// loginAs opens another session for an invited member.
+func loginAs(t *testing.T, srv *client, email string) *client {
+	t.Helper()
+	c := &client{t: t, srv: srv.srv}
+	body, _ := json.Marshal(map[string]string{"email": email, "password": orgFixturePassword})
+	code, _, res := c.do("POST", "/api/v1/auth/login", string(body), sameOrigin)
+	if code != 200 {
+		t.Fatalf("login %s: %d", email, code)
+	}
+	c.cookie = strings.SplitN(res.Header.Get("Set-Cookie"), ";", 2)[0]
+	return c
+}
+
+func tokenCount(t *testing.T, d *dbtest.DB, where string, args ...any) int {
+	return count(t, d, `SELECT count(*) FROM push_devices WHERE `+where, args...)
+}
+
+// Device registration, ownership, session lifecycle and caps (V5-3, D04).
+func TestPushDevices(t *testing.T) {
+	sandbox, production := startFakeAPNs(t), startFakeAPNs(t)
+	d, owner, org, orgB, _ := bootServer(t, httpserver.Deps{Push: testSender(t, sandbox, production)})
 	if inst, _ := orgRequest(t, owner, 200, "GET", "/api/v1/instance", nil, nil); inst["pushEnabled"] != true {
 		t.Fatalf("instance: %v", inst)
 	}
-	team := createTeamFixture(t, owner, org, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
 	member, memberID := registerOrgMember(t, owner, org, "member@example.com", "member")
 	other, otherID := registerOrgMember(t, owner, org, "other@example.com", "member")
-	leaver, leaverID := registerOrgMember(t, owner, org, "leaver@example.com", "member")
-	outsider, _ := registerOrgMember(t, owner, org, "outsider@example.com", "member")
-	for _, id := range []string{memberID, otherID, leaverID} {
-		putTeamFixture(t, owner, org, team, id, "member")
-	}
+	third, thirdID := registerOrgMember(t, owner, org, "third@example.com", "member")
 	devices := org + "/me/push-devices"
 	prefs, _ := issueRequest(t, member, 200, "GET", org+"/notification-preferences", nil, "", "")
 	if prefs["pushAvailable"] != true || prefs["items"].([]any)[0].(map[string]any)["push"] != true {
 		t.Fatalf("preferences: %v", prefs)
 	}
+	// All seven kinds in one request (the contract's maxItems).
+	var all []any
+	for _, kind := range tenancy.NotificationKinds {
+		all = append(all, fieldObject{"kind": kind, "inApp": true, "email": false, "push": true})
+	}
+	if out, _ := issueRequest(t, member, 200, "PUT", org+"/notification-preferences", fieldObject{"items": all}, "", ""); len(out["items"].([]any)) != 7 {
+		t.Fatalf("seven kinds: %v", out)
+	}
 
-	// Registration: validated, scoped to the caller's organization and session.
-	tokA, tokA2, tokB, tokL := hexToken(1), hexToken(2), hexToken(3), hexToken(4)
+	tokA, tokB, tokC := hexToken(1), hexToken(2), hexToken(3)
 	for _, bad := range []fieldObject{pushBody("xyz", "sandbox"), pushBody(strings.Repeat("a", 201), "sandbox"), pushBody(tokA, "staging"),
 		{"token": tokA, "environment": "sandbox", "topic": "bad topic"}, {"token": tokA, "environment": "sandbox", "topic": testTopic + ".push-type.liveactivity"}} {
 		issueRequest(t, member, 422, "POST", devices, bad, "", "")
@@ -173,33 +214,131 @@ func TestPush(t *testing.T) {
 		t.Fatalf("API token: %v", out)
 	}
 	issueRequest(t, member, 204, "POST", devices, pushBody(strings.ToUpper(tokA), "sandbox"), "", "")
-	issueRequest(t, member, 204, "POST", devices, pushBody(tokA2, "production"), "", "")
-	// Another user cannot remove it; registering it moves it, and the first owner then can't.
+	if tokenCount(t, d, `token = $1 AND user_id = $2`, tokA, memberID) != 1 {
+		t.Fatal("token not stored lower-case for the caller")
+	}
+	// Another user cannot remove it.
 	issueRequest(t, other, 404, "DELETE", devices, fieldObject{"token": tokA}, "", "")
-	issueRequest(t, other, 204, "POST", devices, pushBody(tokB, "sandbox"), "", "")
-	issueRequest(t, other, 204, "POST", devices, pushBody(tokB, "sandbox"), "", "")
-	issueRequest(t, leaver, 204, "POST", devices, pushBody(tokB, "sandbox"), "", "")
-	if n := count(t, d, `SELECT count(*) FROM push_devices WHERE token = $1 AND user_id = $2`, tokB, leaverID); n != 1 {
-		t.Fatal("re-registration did not move the token")
+	if tokenCount(t, d, `token = $1`, tokA) != 1 {
+		t.Fatal("another user's delete removed the token")
+	}
+
+	// Ownership moves with the session: the old owner's logout keeps the new owner's token.
+	otherSecond := loginAs(t, owner, "other@example.com")
+	issueRequest(t, otherSecond, 204, "POST", devices, pushBody(tokB, "sandbox"), "", "")
+	issueRequest(t, third, 204, "POST", devices, pushBody(tokB, "production"), "", "")
+	if tokenCount(t, d, `token = $1 AND user_id = $2 AND environment = 'production'
+		AND session_id = (SELECT session_id FROM push_devices WHERE token = $1) AND session_id IN (SELECT id FROM sessions WHERE user_id = $2)`, tokB, thirdID) != 1 {
+		t.Fatal("re-registration did not move owner and session")
 	}
 	issueRequest(t, other, 404, "DELETE", devices, fieldObject{"token": tokB}, "", "")
+	orgRequest(t, otherSecond, 204, "POST", "/api/v1/auth/logout", nil, sameOrigin)
+	if tokenCount(t, d, `token = $1`, tokB) != 1 {
+		t.Fatal("old owner's logout removed the moved token")
+	}
 
-	// A notification: one push per device of the recipient, only opaque fields.
-	issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": "SECRET-TITLE", "assigneeIds": []string{memberID}}, "", "p1")
+	// Logout of one session deletes only that session's tokens.
+	memberSecond := loginAs(t, owner, "member@example.com")
+	issueRequest(t, memberSecond, 204, "POST", devices, pushBody(tokC, "sandbox"), "", "")
+	orgRequest(t, memberSecond, 204, "POST", "/api/v1/auth/logout", nil, sameOrigin)
+	if tokenCount(t, d, `token = $1`, tokC) != 0 || tokenCount(t, d, `token = $1`, tokA) != 1 {
+		t.Fatal("logout must delete only its own session's token")
+	}
+	// Revoking a session from the session list deletes its tokens too.
+	memberThird := loginAs(t, owner, "member@example.com")
+	issueRequest(t, memberThird, 204, "POST", devices, pushBody(tokC, "sandbox"), "", "")
+	var session string
+	if err := d.Owner.QueryRow(t.Context(), `SELECT session_id::text FROM push_devices WHERE token = $1`, tokC).Scan(&session); err != nil {
+		t.Fatal(err)
+	}
+	orgRequest(t, member, 204, "DELETE", "/api/v1/me/sessions/"+session, nil, sameOrigin)
+	if tokenCount(t, d, `token = $1`, tokC) != 0 || tokenCount(t, d, `token = $1`, tokA) != 1 {
+		t.Fatal("session revoke must delete only that session's token")
+	}
+
+	// At most 20 devices per user: the oldest registrations are evicted.
+	for i := range 21 {
+		issueRequest(t, other, 204, "POST", devices, pushBody(numberedToken(i), "sandbox"), "", "")
+	}
+	if tokenCount(t, d, `user_id = $1`, otherID) != 20 || tokenCount(t, d, `token = $1`, numberedToken(0)) != 0 || tokenCount(t, d, `token = $1`, numberedToken(20)) != 1 {
+		t.Fatalf("cap: %d", tokenCount(t, d, `user_id = $1`, otherID))
+	}
+
+	// Account disable deletes every token of the user.
+	if _, err := d.Owner.Exec(t.Context(), `UPDATE users SET status = 'disabled' WHERE id = $1`, otherID); err != nil {
+		t.Fatal(err)
+	}
+	if n := tokenCount(t, d, `user_id = $1`, otherID); n != 0 {
+		t.Fatalf("tokens after disable: %d", n)
+	}
+	orgRequest(t, member, 204, "POST", "/api/v1/auth/logout", nil, sameOrigin)
+	if n := tokenCount(t, d, `user_id = $1`, memberID); n != 0 {
+		t.Fatalf("tokens after logout: %d", n)
+	}
+}
+
+// Notification pushes: routing, payload, rechecks at delivery and APNs outcomes.
+func TestPushDelivery(t *testing.T) {
+	sandbox, production := startFakeAPNs(t), startFakeAPNs(t)
+	sender := testSender(t, sandbox, production)
+	const metricsToken = "push-metrics-token-for-tests-only"
+	d, owner, org, _, _ := bootServer(t, httpserver.Deps{Push: sender, MetricsToken: metricsToken})
+	team := createTeamFixture(t, owner, org, "eng", "Engineering")
+	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
+	member, memberID := registerOrgMember(t, owner, org, "member@example.com", "member")
+	leaver, leaverID := registerOrgMember(t, owner, org, "leaver@example.com", "member")
+	idle, idleID := registerOrgMember(t, owner, org, "idle@example.com", "member")
+	for _, id := range []string{memberID, leaverID, idleID} {
+		putTeamFixture(t, owner, org, team, id, "member")
+	}
+	devices := org + "/me/push-devices"
+	tokS, tokP, tokL, tokI := hexToken(1), hexToken(2), hexToken(3), hexToken(4)
+	issueRequest(t, member, 204, "POST", devices, pushBody(tokS, "sandbox"), "", "")
+	issueRequest(t, member, 204, "POST", devices, pushBody(tokP, "production"), "", "")
+	issueRequest(t, leaver, 204, "POST", devices, pushBody(tokL, "sandbox"), "", "")
+	issueRequest(t, idle, 204, "POST", devices, pushBody(tokI, "sandbox"), "", "")
+	n := 0
+	assign := func(user, title string) string {
+		t.Helper()
+		n++
+		issue, _ := issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": title, "assigneeIds": []string{user}}, "", fmt.Sprint("p", n))
+		return issue["id"].(string)
+	}
+	setPref := func(c *client, inApp bool, pushOn *bool) {
+		t.Helper()
+		p := fieldObject{"kind": "assigned", "inApp": inApp, "email": false}
+		if pushOn != nil {
+			p["push"] = *pushOn
+		}
+		issueRequest(t, c, 200, "PUT", org+"/notification-preferences", fieldObject{"items": []any{p}}, "", "")
+	}
+	queued := func() int {
+		return count(t, d, `SELECT count(*) FROM river_job WHERE kind = 'schoty_push_notification' AND state = 'available'`)
+	}
+	nothingSent := func(what string) {
+		t.Helper()
+		deliverPushes(t, d, sender)
+		if got := len(sandbox.take()) + len(production.take()); got != 0 {
+			t.Fatalf("%s: %d pushes", what, got)
+		}
+	}
+
+	// One push per device, each to its environment's host, with only opaque fields.
+	assign(memberID, "SECRET-TITLE")
 	var notification string
 	if err := d.Owner.QueryRow(t.Context(), `SELECT id::text FROM notifications WHERE recipient_id = $1`, memberID).Scan(&notification); err != nil {
 		t.Fatal(err)
 	}
 	deliverPushes(t, d, sender)
-	got := apns.take()
-	if len(got) != 2 || got[0].token == got[1].token {
-		t.Fatalf("pushes: %+v", got)
+	gotS, gotP := sandbox.take(), production.take()
+	if len(gotS) != 1 || gotS[0].token != tokS || len(gotP) != 1 || gotP[0].token != tokP {
+		t.Fatalf("routing: sandbox %+v production %+v", gotS, gotP)
 	}
-	for _, p := range got {
+	for _, p := range append(gotS, gotP...) {
 		h := p.header
-		if p.proto != 2 || (p.token != tokA && p.token != tokA2) || h.Get("apns-topic") != testTopic || h.Get("apns-push-type") != "alert" ||
-			h.Get("apns-collapse-id") != notification || h.Get("apns-expiration") == "" || !strings.HasPrefix(h.Get("authorization"), "bearer ") {
-			t.Fatalf("push request: %d %s %v", p.proto, p.token, h)
+		if p.proto != 2 || h.Get("apns-topic") != testTopic || h.Get("apns-push-type") != "alert" || h.Get("apns-collapse-id") != notification ||
+			h.Get("apns-expiration") == "" || !strings.HasPrefix(h.Get("authorization"), "bearer ") {
+			t.Fatalf("push request: %d %v", p.proto, h)
 		}
 		aps, schoty := p.body["aps"].(map[string]any), p.body["schoty"].(map[string]any)
 		if len(p.body) != 2 || len(aps) != 3 || aps["badge"] != 1.0 || aps["thread-id"] != leafID(org) ||
@@ -212,122 +351,247 @@ func TestPush(t *testing.T) {
 		}
 	}
 
-	// Preference off: nothing is queued; the in-app notification stays.
-	issueRequest(t, member, 200, "PUT", org+"/notification-preferences", fieldObject{"items": []any{fieldObject{"kind": "assigned", "inApp": true, "email": false, "push": false}}}, "", "")
-	issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": "Quiet", "assigneeIds": []string{memberID}}, "", "p2")
-	if n := count(t, d, `SELECT count(*) FROM river_job WHERE kind = 'schoty_push_notification' AND state = 'available'`); n != 0 {
-		t.Fatalf("queued despite preference: %d", n)
+	// Push off: nothing queued; omitting push keeps it off. In-app off: no push either,
+	// since the app could not fetch what the push names.
+	setPref(member, true, new(false))
+	assign(memberID, "Quiet")
+	if queued() != 0 {
+		t.Fatal("queued despite push off")
 	}
-	deliverPushes(t, d, sender)
-	if got := apns.take(); len(got) != 0 {
-		t.Fatalf("pushed despite preference: %d", len(got))
+	setPref(member, true, nil)
+	assign(memberID, "Still quiet")
+	if queued() != 0 {
+		t.Fatal("omitted push turned it back on")
 	}
-	// Omitting push keeps it off.
-	issueRequest(t, member, 200, "PUT", org+"/notification-preferences", fieldObject{"items": []any{fieldObject{"kind": "assigned", "inApp": true, "email": false}}}, "", "")
-	issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": "Still quiet", "assigneeIds": []string{memberID}}, "", "p3")
-	deliverPushes(t, d, sender)
-	if got := apns.take(); len(got) != 0 {
-		t.Fatal("omitted push turned the channel back on")
+	setPref(member, false, new(true))
+	assign(memberID, "No inbox")
+	if queued() != 0 {
+		t.Fatal("queued with in-app off")
 	}
+	nothingSent("preferences off")
 
-	// Access lost between the notification and delivery: nothing is sent.
-	issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": "Leaving", "assigneeIds": []string{leaverID}}, "", "p4")
-	if n := count(t, d, `SELECT count(*) FROM river_job WHERE kind = 'schoty_push_notification' AND state = 'available'`); n != 1 {
-		t.Fatalf("queued pushes for the leaver: %d", n)
+	// Rechecked at delivery: push turned off, in-app turned off, issue deleted, access lost.
+	setPref(member, true, new(true))
+	assign(memberID, "Turned off later")
+	if queued() != 2 {
+		t.Fatalf("queued: %d", queued())
+	}
+	setPref(member, true, new(false))
+	nothingSent("push turned off after queueing")
+	setPref(member, true, new(true))
+	assign(memberID, "Inbox off later")
+	setPref(member, false, new(true))
+	nothingSent("in-app turned off after queueing")
+	setPref(member, true, new(true))
+	deleted := assign(memberID, "Deleted later")
+	if _, err := d.Owner.Exec(t.Context(), `UPDATE issues SET deleted_at = now() WHERE id = $1`, deleted); err != nil {
+		t.Fatal(err)
+	}
+	nothingSent("issue deleted after queueing")
+	assign(leaverID, "Leaving")
+	if queued() != 1 {
+		t.Fatal("no push queued for the leaver")
 	}
 	orgRequest(t, owner, 204, "DELETE", org+"/teams/"+team+"/members/"+leaverID, nil, orgPrecondition(orgVersion(t, owner, org+"/teams/"+team)))
+	nothingSent("access revoked after queueing")
+
+	// Expired sessions: not queued, and a device whose session expires after queueing is
+	// deleted at delivery.
+	assign(idleID, "Before expiry")
+	if _, err := d.Owner.Exec(t.Context(), `UPDATE sessions SET idle_expires_at = now() - interval '1 second'
+		WHERE id = (SELECT session_id FROM push_devices WHERE token = $1)`, tokI); err != nil {
+		t.Fatal(err)
+	}
+	nothingSent("session expired after queueing")
+	if tokenCount(t, d, `token = $1`, tokI) != 0 {
+		t.Fatal("device of an expired session kept")
+	}
+	issueRequest(t, idle, 401, "GET", org+"/notification-preferences", nil, "", "")
+
+	// 410 deletes; 503 retries; 403 provider auth retries, keeps the token and is reported.
+	sandbox.answer(tokS, apnsAnswer{410, "Unregistered"})
+	production.answer(tokP, apnsAnswer{503, "ServiceUnavailable"})
+	assign(memberID, "Outcomes")
 	deliverPushes(t, d, sender)
-	if got := apns.take(); len(got) != 0 {
-		t.Fatal("pushed after access was revoked")
+	if s, p := len(sandbox.take()), len(production.take()); s != 1 || p != 2 {
+		t.Fatalf("attempts: sandbox %d production %d", s, p)
+	}
+	production.answer(tokP, apnsAnswer{403, "InvalidProviderToken"})
+	assign(memberID, "Provider auth")
+	deliverPushes(t, d, sender)
+	if p := len(production.take()); p != 2 {
+		t.Fatalf("provider auth attempts: %d", p)
+	}
+	if tokenCount(t, d, `token = $1`, tokS) != 0 || tokenCount(t, d, `token = $1`, tokP) != 1 {
+		t.Fatal("410 must delete, 503 and 403 must keep")
+	}
+	req, _ := http.NewRequest("GET", owner.srv.URL+"/metrics", nil)
+	req.Header.Set("Authorization", "Bearer "+metricsToken)
+	resp, err := owner.srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	metrics, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !strings.Contains(string(metrics), `schoty_push_provider_auth_failure_timestamp_seconds{reason="InvalidProviderToken"}`) {
+		t.Fatal("provider auth failure not in /metrics")
 	}
 
-	// Unregistered (410) deletes the token; 503 is retried with backoff; another 4xx is dropped.
-	issueRequest(t, member, 200, "PUT", org+"/notification-preferences", fieldObject{"items": []any{fieldObject{"kind": "assigned", "inApp": true, "email": false, "push": true}}}, "", "")
-	apns.mu.Lock()
-	apns.answers[tokA] = []apnsAnswer{{410, "Unregistered"}}
-	apns.answers[tokA2] = []apnsAnswer{{503, "ServiceUnavailable"}}
-	apns.mu.Unlock()
-	issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": "Retry", "assigneeIds": []string{memberID}}, "", "p5")
+	// Invalid tokens (BadDeviceToken, topic errors) delete the registration; another 4xx is dropped.
+	for i, reason := range []string{"BadDeviceToken", "DeviceTokenNotForTopic", "BadTopic", "TopicDisallowed", "BadCollapseId"} {
+		tok := numberedToken(i)
+		issueRequest(t, member, 204, "POST", devices, pushBody(tok, "production"), "", "")
+		production.answer(tok, apnsAnswer{400, reason})
+	}
+	production.answer(tokP, apnsAnswer{200, ""})
+	assign(memberID, "Invalid tokens")
 	deliverPushes(t, d, sender)
-	got = apns.take()
-	perToken := map[string]int{}
-	for _, p := range got {
-		perToken[p.token]++
+	if got := len(production.take()); got != 6 {
+		t.Fatalf("attempts: %d", got)
 	}
-	if perToken[tokA] != 1 || perToken[tokA2] != 2 {
-		t.Fatalf("deliveries per token: %v", perToken)
+	for i := range 4 {
+		if tokenCount(t, d, `token = $1`, numberedToken(i)) != 0 {
+			t.Fatalf("token %d kept", i)
+		}
 	}
-	if n := count(t, d, `SELECT count(*) FROM push_devices WHERE token = $1`, tokA); n != 0 {
-		t.Fatal("unregistered token kept")
-	}
-	apns.mu.Lock()
-	apns.answers[tokA2] = []apnsAnswer{{400, "BadTopic"}}
-	apns.mu.Unlock()
-	issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": "Refused", "assigneeIds": []string{memberID}}, "", "p6")
-	deliverPushes(t, d, sender)
-	if got := apns.take(); len(got) != 1 || count(t, d, `SELECT count(*) FROM push_devices WHERE token = $1`, tokA2) != 1 ||
+	if tokenCount(t, d, `token = $1`, numberedToken(4)) != 1 ||
 		count(t, d, `SELECT count(*) FROM river_job WHERE kind = 'schoty_push_notification' AND state = 'cancelled'`) != 1 {
-		t.Fatalf("refused push: %d", len(got))
+		t.Fatal("BadCollapseId must drop the push and keep the token")
 	}
+}
 
-	// Live Activities: only for a run the caller can read and that has not finished.
+// Live Activity tokens and run state pushes.
+func TestLiveActivityPush(t *testing.T) {
+	sandbox, production := startFakeAPNs(t), startFakeAPNs(t)
+	sender := testSender(t, sandbox, production)
+	d, owner, org, _, _ := bootServer(t, httpserver.Deps{Push: sender})
+	svc := tenancy.New(d.App)
+	svc.EnablePush(sender)
+	team := createTeamFixture(t, owner, org, "eng", "Engineering")
+	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
+	member, memberID := registerOrgMember(t, owner, org, "member@example.com", "member")
+	watcher, watcherID := registerOrgMember(t, owner, org, "watcher@example.com", "member")
+	quitter, quitterID := registerOrgMember(t, owner, org, "quitter@example.com", "member")
+	outsider, _ := registerOrgMember(t, owner, org, "outsider@example.com", "member")
+	for _, id := range []string{memberID, watcherID, quitterID} {
+		putTeamFixture(t, owner, org, team, id, "member")
+	}
 	agentID, agent := agentToken(t, owner, org, "Triager", []string{"agent"}, eng)
 	profile, _ := issueRequest(t, owner, 201, "POST", org+"/agent-profiles", fieldObject{"serviceIdentityId": agentID, "displayName": "Triager",
 		"avatarColor": "#993366", "capabilities": []string{"planning"}, "startApproval": false}, "", "")
 	pipeline := publishedPipeline(t, owner, eng, "Triage", pipelineDef(stage("triage", "planning", nil, false, nil, nil)))
-	runIssue, _ := issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": "Agent work"}, "", "p7")
-	run, _ := issueRequest(t, member, 201, "POST", org+"/issues/"+runIssue["id"].(string)+"/agent-runs", fieldObject{"pipelineId": pipeline, "agentProfileId": profile["id"]}, "", "")
-	runPath := org + "/agent-runs/" + run["id"].(string)
+	newRun := func(key string) (string, string) {
+		issue, _ := issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": "Agent work"}, "", key)
+		run, _ := issueRequest(t, member, 201, "POST", org+"/issues/"+issue["id"].(string)+"/agent-runs", fieldObject{"pipelineId": pipeline, "agentProfileId": profile["id"]}, "", "")
+		return run["id"].(string), org + "/agent-runs/" + run["id"].(string)
+	}
+	activities := func(where string, args ...any) int {
+		return count(t, d, `SELECT count(*) FROM agent_run_live_activities WHERE `+where, args...)
+	}
+	runID, runPath := newRun("r1")
 	live := runPath + "/live-activity"
-	issueRequest(t, outsider, 404, "POST", live, pushBody(tokL, "sandbox"), "", "")
-	issueRequest(t, member, 422, "POST", live, pushBody("nothex", "sandbox"), "", "")
-	issueRequest(t, member, 204, "POST", live, pushBody(tokL, "sandbox"), "", "")
-	l := claim(t, agent, org, run["id"].(string))
-	deliverPushes(t, d, sender)
-	got = apns.take()
-	if len(got) != 1 || got[0].token != tokL || got[0].header.Get("apns-push-type") != "liveactivity" ||
-		got[0].header.Get("apns-topic") != testTopic+".push-type.liveactivity" {
-		t.Fatalf("live activity push: %+v", got)
-	}
-	aps := got[0].body["aps"].(map[string]any)
-	state := aps["content-state"].(map[string]any)
-	if len(got[0].body) != 1 || aps["event"] != "update" || state["state"] != "leased" || state["stagesDone"] != 0.0 || state["stagesTotal"] != 1.0 ||
-		state["updatedAt"] == nil || len(state) != 4 || aps["dismissal-date"] != nil {
-		t.Fatalf("update payload: %s", got[0].raw)
-	}
-	issueRequest(t, agent, 200, "POST", runPath+"/complete", l.with(fieldObject{"outcome": "canceled"}), "", "")
-	deliverPushes(t, d, sender)
-	got = apns.take()
-	if len(got) != 1 {
-		t.Fatalf("end pushes: %d", len(got))
-	}
-	aps = got[0].body["aps"].(map[string]any)
-	if aps["event"] != "end" || aps["content-state"].(map[string]any)["state"] != "canceled" || aps["dismissal-date"] == nil {
-		t.Fatalf("end payload: %s", got[0].raw)
-	}
-	if n := count(t, d, `SELECT count(*) FROM agent_run_live_activities`); n != 0 {
-		t.Fatal("ended activity token kept")
-	}
-	issueRequest(t, member, 409, "POST", live, pushBody(tokL, "sandbox"), "", "")
-	issueRequest(t, member, 204, "DELETE", live, nil, "", "")
+	tokM, tokW, tokQ := hexToken(1), hexToken(2), hexToken(3)
 
-	// Logout of the registering session and account disable remove the tokens.
-	issueRequest(t, other, 204, "POST", devices, pushBody(hexToken(5), "sandbox"), "", "")
-	issueRequest(t, member, 204, "POST", devices, pushBody(hexToken(6), "sandbox"), "", "")
-	orgRequest(t, member, 204, "POST", "/api/v1/auth/logout", nil, sameOrigin)
-	if n := count(t, d, `SELECT count(*) FROM push_devices WHERE user_id = $1`, memberID); n != 0 {
-		t.Fatalf("tokens after logout: %d", n)
+	// Registration: readable runs only; at most two tokens per run and user (oldest evicted).
+	issueRequest(t, outsider, 404, "POST", live, pushBody(tokM, "sandbox"), "", "")
+	issueRequest(t, member, 422, "POST", live, pushBody("nothex", "sandbox"), "", "")
+	for i := range 3 {
+		issueRequest(t, member, 204, "POST", live, pushBody(numberedToken(i), "sandbox"), "", "")
 	}
-	if _, err := d.Owner.Exec(t.Context(), `UPDATE users SET status = 'disabled' WHERE id = $1`, otherID); err != nil {
+	if activities(`user_id = $1`, memberID) != 2 || activities(`token = $1`, numberedToken(0)) != 0 {
+		t.Fatalf("cap: %d", activities(`user_id = $1`, memberID))
+	}
+	issueRequest(t, member, 204, "DELETE", live, nil, "", "")
+	issueRequest(t, member, 204, "POST", live, pushBody(tokM, "sandbox"), "", "")
+	issueRequest(t, watcher, 204, "POST", live, pushBody(tokW, "production"), "", "")
+	// Another user's DELETE removes only their own tokens.
+	issueRequest(t, quitter, 204, "DELETE", live, nil, "", "")
+	if activities(`run_id = $1`, runID) != 2 {
+		t.Fatal("another user's DELETE removed someone's token")
+	}
+
+	// Every transition pushes the current state to each token's host.
+	expect := func(state, event string, tokens ...string) {
+		t.Helper()
+		deliverPushes(t, d, sender)
+		got := append(sandbox.take(), production.take()...)
+		if len(got) != len(tokens) {
+			t.Fatalf("%s: %d pushes, want %d", state, len(got), len(tokens))
+		}
+		for _, p := range got {
+			aps := p.body["aps"].(map[string]any)
+			cs := aps["content-state"].(map[string]any)
+			if !slices.Contains(tokens, p.token) || p.header.Get("apns-push-type") != "liveactivity" || p.header.Get("apns-topic") != testTopic+".push-type.liveactivity" ||
+				len(p.body) != 1 || aps["event"] != event || cs["state"] != state || cs["stagesTotal"] != 1.0 || cs["stagesDone"] != 0.0 || len(cs) != 4 ||
+				(event == "end") != (aps["dismissal-date"] != nil) {
+				t.Fatalf("%s push: %s %s", state, p.token, p.raw)
+			}
+			// updatedAt is seconds since 2001-01-01 (Foundation's reference date).
+			if at := time.Unix(int64(cs["updatedAt"].(float64))+978307200, 0); time.Since(at) > time.Minute || time.Since(at) < -time.Minute {
+				t.Fatalf("updatedAt %v", at)
+			}
+		}
+	}
+	l := claim(t, agent, org, runID)
+	expect("leased", "update", tokM, tokW)
+
+	// The watcher loses read access: no push for them, and their token is deleted.
+	orgRequest(t, owner, 204, "DELETE", org+"/teams/"+team+"/members/"+watcherID, nil, orgPrecondition(orgVersion(t, owner, org+"/teams/"+team)))
+	if _, err := d.Owner.Exec(t.Context(), `UPDATE agent_runs SET lease_expires_at = now() - interval '1 second' WHERE id = $1`, runID); err != nil {
 		t.Fatal(err)
 	}
-	if n := count(t, d, `SELECT count(*) FROM push_devices WHERE user_id = $1`, otherID); n != 0 {
-		t.Fatalf("tokens after disable: %d", n)
+	if err := svc.ReapAgentRuns(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	expect("unknown", "update", tokM)
+	if activities(`token = $1`, tokW) != 0 {
+		t.Fatal("token of a holder without access kept")
+	}
+	issueRequest(t, member, 200, "POST", runPath+"/requeue", nil, "", "")
+	expect("ready", "update", tokM)
+	l = claim(t, agent, org, runID)
+	expect("leased", "update", tokM)
+	issueRequest(t, member, 200, "POST", runPath+"/cancel", nil, "", "")
+	expect("cancel_requested", "update", tokM)
+	issueRequest(t, agent, 200, "POST", runPath+"/complete", l.with(fieldObject{"outcome": "canceled"}), "", "")
+	expect("canceled", "end", tokM)
+	if activities(`run_id = $1`, runID) != 0 {
+		t.Fatal("tokens of an ended run kept")
+	}
+	issueRequest(t, member, 409, "POST", live, pushBody(tokM, "sandbox"), "", "")
+
+	// An end push that fails still deletes the token.
+	run2, path2 := newRun("r2")
+	issueRequest(t, member, 204, "POST", path2+"/live-activity", pushBody(tokM, "sandbox"), "", "")
+	l2 := claim(t, agent, org, run2)
+	expect("leased", "update", tokM)
+	sandbox.answer(tokM, apnsAnswer{503, "ServiceUnavailable"})
+	issueRequest(t, agent, 200, "POST", path2+"/complete", l2.with(fieldObject{"outcome": "canceled"}), "", "")
+	deliverPushes(t, d, sender)
+	if got := len(sandbox.take()); got != 1 || activities(`run_id = $1`, run2) != 0 {
+		t.Fatalf("failed end: %d attempts, %d tokens", got, activities(`run_id = $1`, run2))
+	}
+
+	// Logout and account disable delete tokens of a run that is still going.
+	run3, path3 := newRun("r3")
+	memberSecond := loginAs(t, owner, "member@example.com")
+	issueRequest(t, memberSecond, 204, "POST", path3+"/live-activity", pushBody(tokM, "sandbox"), "", "")
+	issueRequest(t, quitter, 204, "POST", path3+"/live-activity", pushBody(tokQ, "sandbox"), "", "")
+	issueRequest(t, member, 204, "POST", path3+"/live-activity", pushBody(hexToken(5), "sandbox"), "", "")
+	orgRequest(t, memberSecond, 204, "POST", "/api/v1/auth/logout", nil, sameOrigin)
+	if activities(`token = $1`, tokM) != 0 || activities(`token = $1`, hexToken(5)) != 1 {
+		t.Fatal("logout must delete only that session's live activity tokens")
+	}
+	if _, err := d.Owner.Exec(t.Context(), `UPDATE users SET status = 'disabled' WHERE id = $1`, quitterID); err != nil {
+		t.Fatal(err)
+	}
+	if activities(`run_id = $1 AND user_id = $2`, run3, quitterID) != 0 {
+		t.Fatal("disabled account kept its live activity token")
 	}
 }
 
-// Without APNs credentials registration is refused with a clear problem and the instance
-// says push is off.
+// Without APNs credentials registration is refused with a clear problem, the instance
+// says push is off, and leftover push jobs are cancelled.
 func TestPushDisabled(t *testing.T) {
 	d, owner, org, _, _ := bootServer(t, httpserver.Deps{})
 	if inst, _ := orgRequest(t, owner, 200, "GET", "/api/v1/instance", nil, nil); inst["pushEnabled"] != false {
@@ -336,10 +600,23 @@ func TestPushDisabled(t *testing.T) {
 	if out, _ := issueRequest(t, owner, 409, "POST", org+"/me/push-devices", pushBody(hexToken(1), "sandbox"), "", ""); out["code"] != "push_not_configured" {
 		t.Fatalf("registration: %v", out)
 	}
+	if out, _ := issueRequest(t, owner, 409, "POST", org+"/agent-runs/"+uuid.NewString()+"/live-activity", pushBody(hexToken(1), "sandbox"), "", ""); out["code"] != "push_not_configured" {
+		t.Fatalf("live activity registration: %v", out)
+	}
 	if prefs, _ := issueRequest(t, owner, 200, "GET", org+"/notification-preferences", nil, "", ""); prefs["pushAvailable"] != false {
 		t.Fatalf("preferences: %v", prefs)
 	}
 	if n := count(t, d, `SELECT count(*) FROM push_devices`); n != 0 {
 		t.Fatal("token stored without push")
+	}
+	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO river_job (args, kind, max_attempts, queue, state, scheduled_at) VALUES
+		('{"org":"00000000-0000-0000-0000-000000000001","notification":"00000000-0000-0000-0000-000000000002","device":"00000000-0000-0000-0000-000000000003"}',
+		 'schoty_push_notification', 8, 'push', 'available', now()),
+		('{"org":"00000000-0000-0000-0000-000000000001","activity":"00000000-0000-0000-0000-000000000004"}', 'schoty_push_live_activity', 8, 'push', 'available', now())`); err != nil {
+		t.Fatal(err)
+	}
+	deliverPushes(t, d, nil)
+	if n := count(t, d, `SELECT count(*) FROM river_job WHERE kind LIKE 'schoty_push_%' AND state = 'cancelled'`); n != 2 {
+		t.Fatalf("leftover push jobs cancelled: %d", n)
 	}
 }
