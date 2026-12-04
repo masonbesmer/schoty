@@ -3408,6 +3408,95 @@ extension Components {
                 case isInstanceAdmin
             }
         }
+        /// Accent color of the web and iOS interface; each has light and dark values meeting WCAG AA.
+        ///
+        /// - Remark: Generated from `#/components/schemas/Accent`.
+        @frozen public enum Accent: String, Codable, Hashable, Sendable, CaseIterable {
+            case blue = "blue"
+            case purple = "purple"
+            case pink = "pink"
+            case red = "red"
+            case orange = "orange"
+            case green = "green"
+            case teal = "teal"
+            case graphite = "graphite"
+        }
+        /// - Remark: Generated from `#/components/schemas/UserPreferences`.
+        public struct UserPreferences: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/UserPreferences/accent`.
+            public var accent: Components.Schemas.Accent
+            /// Creates a new `UserPreferences`.
+            ///
+            /// - Parameters:
+            ///   - accent:
+            public init(accent: Components.Schemas.Accent) {
+                self.accent = accent
+            }
+            public enum CodingKeys: String, CodingKey {
+                case accent
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/UserPreferencesPatch`.
+        public struct UserPreferencesPatch: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/UserPreferencesPatch/accent`.
+            public var accent: Components.Schemas.Accent?
+            /// Creates a new `UserPreferencesPatch`.
+            ///
+            /// - Parameters:
+            ///   - accent:
+            public init(accent: Components.Schemas.Accent? = nil) {
+                self.accent = accent
+            }
+            public enum CodingKeys: String, CodingKey {
+                case accent
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AssignableUser`.
+        public struct AssignableUser: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AssignableUser/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AssignableUser/displayName`.
+            public var displayName: Swift.String
+            /// Creates a new `AssignableUser`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - displayName:
+            public init(
+                id: Swift.String,
+                displayName: Swift.String
+            ) {
+                self.id = id
+                self.displayName = displayName
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case displayName
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AssignableUserPage`.
+        public struct AssignableUserPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AssignableUserPage/items`.
+            public var items: [Components.Schemas.AssignableUser]
+            /// - Remark: Generated from `#/components/schemas/AssignableUserPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `AssignableUserPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.AssignableUser],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/SessionList`.
         public struct SessionList: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/SessionList/items`.
@@ -6224,7 +6313,7 @@ extension Components {
                 case display
             }
         }
-        /// How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees or labels appears under each, and under "none" when it has none.
+        /// How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees, labels or values of a multi-valued field appears under each, and under "none" when it has none.
         ///
         /// - Remark: Generated from `#/components/schemas/ViewDisplay`.
         public struct ViewDisplay: Codable, Hashable, Sendable {
@@ -6243,9 +6332,14 @@ extension Components {
                 case priority = "priority"
                 case project = "project"
                 case label = "label"
+                case field = "field"
             }
             /// - Remark: Generated from `#/components/schemas/ViewDisplay/grouping`.
             public var grouping: Components.Schemas.ViewDisplay.GroupingPayload
+            /// Required when grouping is `field`, forbidden otherwise. A single-select, multi-select, user, multi-user or boolean field, active and applicable in at least one project the view's author can read when saved. A field deactivated or unbound later stays stored; clients then show the view ungrouped (ADR 0059).
+            ///
+            /// - Remark: Generated from `#/components/schemas/ViewDisplay/groupFieldId`.
+            public var groupFieldId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/ViewDisplay/ColumnsPayload`.
             @frozen public enum ColumnsPayloadPayload: String, Codable, Hashable, Sendable, CaseIterable {
                 case key = "key"
@@ -6274,22 +6368,26 @@ extension Components {
             /// - Parameters:
             ///   - layout:
             ///   - grouping:
+            ///   - groupFieldId: Required when grouping is `field`, forbidden otherwise. A single-select, multi-select, user, multi-user or boolean field, active and applicable in at least one project the view's author can read when saved. A field deactivated or unbound later stays stored; clients then show the view ungrouped (ADR 0059).
             ///   - columns: List columns in order. Empty means the default set.
             ///   - background:
             public init(
                 layout: Components.Schemas.ViewDisplay.LayoutPayload,
                 grouping: Components.Schemas.ViewDisplay.GroupingPayload,
+                groupFieldId: Swift.String? = nil,
                 columns: Components.Schemas.ViewDisplay.ColumnsPayload,
                 background: Components.Schemas.ViewBackground? = nil
             ) {
                 self.layout = layout
                 self.grouping = grouping
+                self.groupFieldId = groupFieldId
                 self.columns = columns
                 self.background = background
             }
             public enum CodingKeys: String, CodingKey {
                 case layout
                 case grouping
+                case groupFieldId
                 case columns
                 case background
             }
@@ -6731,6 +6829,10 @@ extension Components {
             public var parentId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/IssueComment/authorId`.
             public var authorId: Swift.String?
+            /// The author's display name while they are a member of the organization, else "Former member"; present with authorId. Never an email address.
+            ///
+            /// - Remark: Generated from `#/components/schemas/IssueComment/authorName`.
+            public var authorName: Swift.String?
             /// - Remark: Generated from `#/components/schemas/IssueComment/body`.
             public var body: Components.Schemas.RichTextDoc?
             /// - Remark: Generated from `#/components/schemas/IssueComment/version`.
@@ -6747,6 +6849,7 @@ extension Components {
             ///   - id:
             ///   - parentId:
             ///   - authorId:
+            ///   - authorName: The author's display name while they are a member of the organization, else "Former member"; present with authorId. Never an email address.
             ///   - body:
             ///   - version:
             ///   - createdAt:
@@ -6756,6 +6859,7 @@ extension Components {
                 id: Swift.String,
                 parentId: Swift.String? = nil,
                 authorId: Swift.String? = nil,
+                authorName: Swift.String? = nil,
                 body: Components.Schemas.RichTextDoc? = nil,
                 version: Swift.Int64,
                 createdAt: Foundation.Date,
@@ -6765,6 +6869,7 @@ extension Components {
                 self.id = id
                 self.parentId = parentId
                 self.authorId = authorId
+                self.authorName = authorName
                 self.body = body
                 self.version = version
                 self.createdAt = createdAt
@@ -6775,6 +6880,7 @@ extension Components {
                 case id
                 case parentId
                 case authorId
+                case authorName
                 case body
                 case version
                 case createdAt

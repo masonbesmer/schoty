@@ -80,17 +80,26 @@ func (m issueMutation) validateAssignees(ctx context.Context, project uuid.UUID,
 		if err != nil {
 			return err
 		}
-		if !member.Active || member.Role == string(access.Guest) {
-			return invalid
-		}
-		policy := access.Organization{Active: true, Role: access.OrgRole(member.Role)}
-		if _, err := getProject(ctx, m.q, id, m.org, project, policy); errors.Is(err, ErrNotFound) {
-			return invalid
-		} else if err != nil {
+		if ok, err := m.assignable(ctx, project, member); err != nil {
 			return err
+		} else if !ok {
+			return invalid
 		}
 	}
 	return nil
+}
+
+// assignable is the assignee rule: an active member, not a guest, who can read the project.
+func (m issueMutation) assignable(ctx context.Context, project uuid.UUID, member sqlcdb.GetOrgMemberRow) (bool, error) {
+	if !member.Active || member.Role == string(access.Guest) {
+		return false, nil
+	}
+	policy := access.Organization{Active: true, Role: access.OrgRole(member.Role)}
+	_, err := getProject(ctx, m.q, member.UserID, m.org, project, policy)
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func (m issueMutation) validateLabels(ctx context.Context, project uuid.UUID, ids []uuid.UUID) error {

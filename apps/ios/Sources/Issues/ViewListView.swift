@@ -49,7 +49,7 @@ struct ViewListView: View {
             case .label:
                 if issue.labelIds.isEmpty { add("none", "No label", "\u{FFFF}", issue) }
                 for id in issue.labelIds { add(id, "Label …\(id.suffix(4))", id, issue) }
-            case .none: add("all", "", "", issue)
+            case .none, .field: add("all", "", "", issue) // field grouping: V7-7
             }
         }
         return groups.values.sorted { $0.order < $1.order }

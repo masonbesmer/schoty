@@ -42,6 +42,16 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /me`.
     /// - Remark: Generated from `#/paths//me/get(getMe)`.
     func getMe(_ input: Operations.GetMe.Input) async throws -> Operations.GetMe.Output
+    /// The signed-in account's appearance preferences. API tokens cannot call it.
+    ///
+    /// - Remark: HTTP `GET /me/preferences`.
+    /// - Remark: Generated from `#/paths//me/preferences/get(getMyPreferences)`.
+    func getMyPreferences(_ input: Operations.GetMyPreferences.Input) async throws -> Operations.GetMyPreferences.Output
+    /// Changes the listed preferences; omitted ones keep their value.
+    ///
+    /// - Remark: HTTP `PATCH /me/preferences`.
+    /// - Remark: Generated from `#/paths//me/preferences/patch(updateMyPreferences)`.
+    func updateMyPreferences(_ input: Operations.UpdateMyPreferences.Input) async throws -> Operations.UpdateMyPreferences.Output
     /// The signed-in account's single sign-on link, if any.
     ///
     /// - Remark: HTTP `GET /me/sso`.
@@ -776,6 +786,11 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/publications/{publication}/rotate-token`.
     /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/{publication}/rotate-token/post(rotatePublicationToken)`.
     func rotatePublicationToken(_ input: Operations.RotatePublicationToken.Input) async throws -> Operations.RotatePublicationToken.Output
+    /// People who may be assigned issues of a readable project (active organization members, not guests, who can read the project), in id order. Contributors and managers of the project see all of them; anyone with a lower project role, every guest included, sees at most themselves (ADR 0059).
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/assignable-users`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/assignable-users/get(listAssignableUsers)`.
+    func listAssignableUsers(_ input: Operations.ListAssignableUsers.Input) async throws -> Operations.ListAssignableUsers.Output
     /// Milestones of a readable project, open first by target date, with progress counted over issues that are not in the trash.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/milestones`.
@@ -1295,6 +1310,26 @@ extension APIProtocol {
     /// - Remark: Generated from `#/paths//me/get(getMe)`.
     public func getMe(headers: Operations.GetMe.Input.Headers = .init()) async throws -> Operations.GetMe.Output {
         try await getMe(Operations.GetMe.Input(headers: headers))
+    }
+    /// The signed-in account's appearance preferences. API tokens cannot call it.
+    ///
+    /// - Remark: HTTP `GET /me/preferences`.
+    /// - Remark: Generated from `#/paths//me/preferences/get(getMyPreferences)`.
+    public func getMyPreferences(headers: Operations.GetMyPreferences.Input.Headers = .init()) async throws -> Operations.GetMyPreferences.Output {
+        try await getMyPreferences(Operations.GetMyPreferences.Input(headers: headers))
+    }
+    /// Changes the listed preferences; omitted ones keep their value.
+    ///
+    /// - Remark: HTTP `PATCH /me/preferences`.
+    /// - Remark: Generated from `#/paths//me/preferences/patch(updateMyPreferences)`.
+    public func updateMyPreferences(
+        headers: Operations.UpdateMyPreferences.Input.Headers = .init(),
+        body: Operations.UpdateMyPreferences.Input.Body
+    ) async throws -> Operations.UpdateMyPreferences.Output {
+        try await updateMyPreferences(Operations.UpdateMyPreferences.Input(
+            headers: headers,
+            body: body
+        ))
     }
     /// The signed-in account's single sign-on link, if any.
     ///
@@ -3383,6 +3418,21 @@ extension APIProtocol {
     ) async throws -> Operations.RotatePublicationToken.Output {
         try await rotatePublicationToken(Operations.RotatePublicationToken.Input(
             path: path,
+            headers: headers
+        ))
+    }
+    /// People who may be assigned issues of a readable project (active organization members, not guests, who can read the project), in id order. Contributors and managers of the project see all of them; anyone with a lower project role, every guest included, sees at most themselves (ADR 0059).
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/assignable-users`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/assignable-users/get(listAssignableUsers)`.
+    public func listAssignableUsers(
+        path: Operations.ListAssignableUsers.Input.Path,
+        query: Operations.ListAssignableUsers.Input.Query = .init(),
+        headers: Operations.ListAssignableUsers.Input.Headers = .init()
+    ) async throws -> Operations.ListAssignableUsers.Output {
+        try await listAssignableUsers(Operations.ListAssignableUsers.Input(
+            path: path,
+            query: query,
             headers: headers
         ))
     }

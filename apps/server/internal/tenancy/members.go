@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"schoty/internal/access"
+	"schoty/internal/api"
 	"schoty/internal/db/sqlcdb"
 
 	"github.com/google/uuid"
@@ -166,4 +167,58 @@ func recordMembershipChange(ctx context.Context, q *tenantTx, actor uuid.UUID, m
 		return 0, err
 	}
 	return version, record(ctx, q, actor, meta, org, action, "organization_membership", user, version)
+}
+
+// ListAssignableUsers lists the people who may be assigned issues of a readable project,
+// in id order. Below contributor (every guest included) the caller sees at most themselves.
+func (s *Service) ListAssignableUsers(ctx context.Context, actor, org, project uuid.UUID, cursor *string, limit int32) (api.AssignableUserPage, error) {
+	page := api.AssignableUserPage{Items: []api.AssignableUser{}}
+	after, err := pageStart(cursor, limit)
+	if err != nil {
+		return page, err
+	}
+	err = s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
+		p, err := getProject(ctx, q, actor, org, project, current.policy())
+		if err != nil {
+			return err
+		}
+		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+		if role := p.Policy.EffectiveRole(); role != access.Manager && role != access.Contributor {
+			self, err := q.GetOrgMember(ctx, sqlcdb.GetOrgMemberParams{OrgID: org, UserID: actor})
+			if err != nil {
+				return err
+			}
+			if ok, err := m.assignable(ctx, project, self); ok {
+				page.Items = append(page.Items, api.AssignableUser{Id: actor, DisplayName: self.DisplayName})
+			} else if err != nil {
+				return err
+			}
+			return nil
+		}
+		for {
+			rows, err := q.ListOrgMembers(ctx, sqlcdb.ListOrgMembersParams{OrgID: org, AfterID: after, PageSize: 100})
+			if err != nil {
+				return err
+			}
+			for _, row := range rows {
+				ok, err := m.assignable(ctx, project, sqlcdb.GetOrgMemberRow(row))
+				if err != nil {
+					return err
+				}
+				if !ok {
+					continue
+				}
+				if len(page.Items) == int(limit) {
+					page.NextCursor = encodeCursor(page.Items[limit-1].Id)
+					return nil
+				}
+				page.Items = append(page.Items, api.AssignableUser{Id: row.UserID, DisplayName: row.DisplayName})
+			}
+			if len(rows) < 100 {
+				return nil
+			}
+			after = rows[len(rows)-1].UserID
+		}
+	})
+	return page, err
 }

@@ -43,6 +43,42 @@ func (e APITokenScope) Valid() bool {
 	}
 }
 
+// Defines values for Accent.
+const (
+	Blue     Accent = "blue"
+	Graphite Accent = "graphite"
+	Green    Accent = "green"
+	Orange   Accent = "orange"
+	Pink     Accent = "pink"
+	Purple   Accent = "purple"
+	Red      Accent = "red"
+	Teal     Accent = "teal"
+)
+
+// Valid indicates whether the value is a known member of the Accent enum.
+func (e Accent) Valid() bool {
+	switch e {
+	case Blue:
+		return true
+	case Graphite:
+		return true
+	case Green:
+		return true
+	case Orange:
+		return true
+	case Pink:
+		return true
+	case Purple:
+		return true
+	case Red:
+		return true
+	case Teal:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AgentApprovalRequestKind.
 const (
 	AgentApprovalRequestKindCustom AgentApprovalRequestKind = "custom"
@@ -2467,6 +2503,7 @@ func (e ViewDisplayColumns) Valid() bool {
 // Defines values for ViewDisplayGrouping.
 const (
 	ViewDisplayGroupingAssignee ViewDisplayGrouping = "assignee"
+	ViewDisplayGroupingField    ViewDisplayGrouping = "field"
 	ViewDisplayGroupingLabel    ViewDisplayGrouping = "label"
 	ViewDisplayGroupingNone     ViewDisplayGrouping = "none"
 	ViewDisplayGroupingPriority ViewDisplayGrouping = "priority"
@@ -2478,6 +2515,8 @@ const (
 func (e ViewDisplayGrouping) Valid() bool {
 	switch e {
 	case ViewDisplayGroupingAssignee:
+		return true
+	case ViewDisplayGroupingField:
 		return true
 	case ViewDisplayGroupingLabel:
 		return true
@@ -2816,6 +2855,9 @@ type APITokenList struct {
 
 // APITokenScope defines model for APITokenScope.
 type APITokenScope string
+
+// Accent Accent color of the web and iOS interface; each has light and dark values meeting WCAG AA.
+type Accent string
 
 // AgentApprovalRequest defines model for AgentApprovalRequest.
 type AgentApprovalRequest struct {
@@ -3208,6 +3250,18 @@ type ApprovalDecision struct {
 // ApprovalList defines model for ApprovalList.
 type ApprovalList struct {
 	Items []Approval `json:"items"`
+}
+
+// AssignableUser defines model for AssignableUser.
+type AssignableUser struct {
+	DisplayName string             `json:"displayName"`
+	Id          openapi_types.UUID `json:"id"`
+}
+
+// AssignableUserPage defines model for AssignableUserPage.
+type AssignableUserPage struct {
+	Items      []AssignableUser `json:"items"`
+	NextCursor *string          `json:"nextCursor,omitempty"`
 }
 
 // AssistField defines model for AssistField.
@@ -4482,14 +4536,17 @@ type IssueBulkResult struct {
 
 // IssueComment defines model for IssueComment.
 type IssueComment struct {
-	AuthorId  *openapi_types.UUID `json:"authorId,omitempty"`
-	Body      *RichTextDoc        `json:"body,omitempty"`
-	CreatedAt time.Time           `json:"createdAt"`
-	DeletedAt *time.Time          `json:"deletedAt,omitempty"`
-	Id        openapi_types.UUID  `json:"id"`
-	ParentId  *openapi_types.UUID `json:"parentId,omitempty"`
-	UpdatedAt time.Time           `json:"updatedAt"`
-	Version   int64               `json:"version"`
+	AuthorId *openapi_types.UUID `json:"authorId,omitempty"`
+
+	// AuthorName The author's display name while they are a member of the organization, else "Former member"; present with authorId. Never an email address.
+	AuthorName *string             `json:"authorName,omitempty"`
+	Body       *RichTextDoc        `json:"body,omitempty"`
+	CreatedAt  time.Time           `json:"createdAt"`
+	DeletedAt  *time.Time          `json:"deletedAt,omitempty"`
+	Id         openapi_types.UUID  `json:"id"`
+	ParentId   *openapi_types.UUID `json:"parentId,omitempty"`
+	UpdatedAt  time.Time           `json:"updatedAt"`
+	Version    int64               `json:"version"`
 }
 
 // IssueCreate Quick create defaults to Task, Backlog, and no priority. The description accepts paragraphs, text, and hard breaks.
@@ -5903,7 +5960,7 @@ type SSOLink struct {
 type SavedView struct {
 	CanEdit bool `json:"canEdit"`
 
-	// Display How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees or labels appears under each, and under "none" when it has none.
+	// Display How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees, labels or values of a multi-valued field appears under each, and under "none" when it has none.
 	Display ViewDisplay        `json:"display"`
 	Id      openapi_types.UUID `json:"id"`
 	Name    string             `json:"name"`
@@ -5918,7 +5975,7 @@ type SavedView struct {
 
 // SavedViewInput defines model for SavedViewInput.
 type SavedViewInput struct {
-	// Display How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees or labels appears under each, and under "none" when it has none.
+	// Display How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees, labels or values of a multi-valued field appears under each, and under "none" when it has none.
 	Display *ViewDisplay   `json:"display,omitempty"`
 	Name    string         `json:"name"`
 	Query   IssueQuery     `json:"query"`
@@ -6149,18 +6206,33 @@ type TotpStatus struct {
 	Enabled bool `json:"enabled"`
 }
 
+// UserPreferences defines model for UserPreferences.
+type UserPreferences struct {
+	// Accent Accent color of the web and iOS interface; each has light and dark values meeting WCAG AA.
+	Accent Accent `json:"accent"`
+}
+
+// UserPreferencesPatch defines model for UserPreferencesPatch.
+type UserPreferencesPatch struct {
+	// Accent Accent color of the web and iOS interface; each has light and dark values meeting WCAG AA.
+	Accent *Accent `json:"accent,omitempty"`
+}
+
 // ViewBackground Board background preset (ADR 0050 lists the colors, chosen to keep card and header text contrast). Absent means the default surface.
 type ViewBackground string
 
-// ViewDisplay How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees or labels appears under each, and under "none" when it has none.
+// ViewDisplay How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees, labels or values of a multi-valued field appears under each, and under "none" when it has none.
 type ViewDisplay struct {
 	// Background Board background preset (ADR 0050 lists the colors, chosen to keep card and header text contrast). Absent means the default surface.
 	Background *ViewBackground `json:"background,omitempty"`
 
 	// Columns List columns in order. Empty means the default set.
-	Columns  []ViewDisplayColumns `json:"columns"`
-	Grouping ViewDisplayGrouping  `json:"grouping"`
-	Layout   ViewDisplayLayout    `json:"layout"`
+	Columns []ViewDisplayColumns `json:"columns"`
+
+	// GroupFieldId Required when grouping is `field`, forbidden otherwise. A single-select, multi-select, user, multi-user or boolean field, active and applicable in at least one project the view's author can read when saved. A field deactivated or unbound later stays stored; clients then show the view ungrouped (ADR 0059).
+	GroupFieldId *openapi_types.UUID `json:"groupFieldId,omitempty"`
+	Grouping     ViewDisplayGrouping `json:"grouping"`
+	Layout       ViewDisplayLayout   `json:"layout"`
 }
 
 // ViewDisplayColumns defines model for ViewDisplay.Columns.
@@ -6996,6 +7068,12 @@ type ArchiveProjectParams struct {
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
 
+// ListAssignableUsersParams defines parameters for ListAssignableUsers.
+type ListAssignableUsersParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // DeleteAutomationParams defines parameters for DeleteAutomation.
 type DeleteAutomationParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
@@ -7392,6 +7470,9 @@ type RedeemInviteJSONRequestBody = RedeemInviteRequest
 // RegisterPasskeyJSONRequestBody defines body for RegisterPasskey for application/json ContentType.
 type RegisterPasskeyJSONRequestBody = PasskeyRegistration
 
+// UpdateMyPreferencesJSONRequestBody defines body for UpdateMyPreferences for application/json ContentType.
+type UpdateMyPreferencesJSONRequestBody = UserPreferencesPatch
+
 // ConfirmTotpJSONRequestBody defines body for ConfirmTotp for application/json ContentType.
 type ConfirmTotpJSONRequestBody = CodeRequest
 
@@ -7778,6 +7859,12 @@ type ServerInterface interface {
 
 	// (DELETE /me/passkeys/{passkey})
 	DeleteMyPasskey(w http.ResponseWriter, r *http.Request, passkey string)
+
+	// (GET /me/preferences)
+	GetMyPreferences(w http.ResponseWriter, r *http.Request)
+
+	// (PATCH /me/preferences)
+	UpdateMyPreferences(w http.ResponseWriter, r *http.Request)
 
 	// (GET /me/sessions)
 	ListMySessions(w http.ResponseWriter, r *http.Request)
@@ -8235,6 +8322,9 @@ type ServerInterface interface {
 	// (POST /orgs/{org}/projects/{project}/archive)
 	ArchiveProject(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ArchiveProjectParams)
 
+	// (GET /orgs/{org}/projects/{project}/assignable-users)
+	ListAssignableUsers(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ListAssignableUsersParams)
+
 	// (GET /orgs/{org}/projects/{project}/automations)
 	ListAutomations(w http.ResponseWriter, r *http.Request, org Org, project ProjectID)
 
@@ -8684,6 +8774,16 @@ func (_ Unimplemented) PasskeyRegistrationOptions(w http.ResponseWriter, r *http
 
 // (DELETE /me/passkeys/{passkey})
 func (_ Unimplemented) DeleteMyPasskey(w http.ResponseWriter, r *http.Request, passkey string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /me/preferences)
+func (_ Unimplemented) GetMyPreferences(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PATCH /me/preferences)
+func (_ Unimplemented) UpdateMyPreferences(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -9444,6 +9544,11 @@ func (_ Unimplemented) UpdateProject(w http.ResponseWriter, r *http.Request, org
 
 // (POST /orgs/{org}/projects/{project}/archive)
 func (_ Unimplemented) ArchiveProject(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ArchiveProjectParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/projects/{project}/assignable-users)
+func (_ Unimplemented) ListAssignableUsers(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ListAssignableUsersParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -10639,6 +10744,34 @@ func (siw *ServerInterfaceWrapper) DeleteMyPasskey(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteMyPasskey(w, r, passkey)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMyPreferences operation middleware
+func (siw *ServerInterfaceWrapper) GetMyPreferences(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyPreferences(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateMyPreferences operation middleware
+func (siw *ServerInterfaceWrapper) UpdateMyPreferences(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateMyPreferences(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -17447,6 +17580,70 @@ func (siw *ServerInterfaceWrapper) ArchiveProject(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListAssignableUsers operation middleware
+func (siw *ServerInterfaceWrapper) ListAssignableUsers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAssignableUsersParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAssignableUsers(w, r, org, project, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListAutomations operation middleware
 func (siw *ServerInterfaceWrapper) ListAutomations(w http.ResponseWriter, r *http.Request) {
 
@@ -22947,6 +23144,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/me", wrapper.GetMe)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/me/preferences", wrapper.GetMyPreferences)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/me/preferences", wrapper.UpdateMyPreferences)
+	})
+	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/me/sso", wrapper.UnlinkSSO)
 	})
 	r.Group(func(r chi.Router) {
@@ -23431,6 +23634,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/orgs/{org}/projects/{project}/publications/{publication}/rotate-token", wrapper.RotatePublicationToken)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/assignable-users", wrapper.ListAssignableUsers)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/milestones", wrapper.ListMilestones)
@@ -24915,6 +25121,83 @@ type DeleteMyPasskeydefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response DeleteMyPasskeydefaultApplicationProblemPlusJSONResponse) VisitDeleteMyPasskeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyPreferencesRequestObject struct {
+}
+
+type GetMyPreferencesResponseObject interface {
+	VisitGetMyPreferencesResponse(w http.ResponseWriter) error
+}
+
+type GetMyPreferences200JSONResponse UserPreferences
+
+func (response GetMyPreferences200JSONResponse) VisitGetMyPreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyPreferencesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetMyPreferencesdefaultApplicationProblemPlusJSONResponse) VisitGetMyPreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyPreferencesRequestObject struct {
+	Body *UpdateMyPreferencesJSONRequestBody
+}
+
+type UpdateMyPreferencesResponseObject interface {
+	VisitUpdateMyPreferencesResponse(w http.ResponseWriter) error
+}
+
+type UpdateMyPreferences200JSONResponse UserPreferences
+
+func (response UpdateMyPreferences200JSONResponse) VisitUpdateMyPreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyPreferencesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateMyPreferencesdefaultApplicationProblemPlusJSONResponse) VisitUpdateMyPreferencesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -31882,6 +32165,47 @@ func (response ArchiveProjectdefaultApplicationProblemPlusJSONResponse) VisitArc
 	return err
 }
 
+type ListAssignableUsersRequestObject struct {
+	Org     Org       `json:"org"`
+	Project ProjectID `json:"project"`
+	Params  ListAssignableUsersParams
+}
+
+type ListAssignableUsersResponseObject interface {
+	VisitListAssignableUsersResponse(w http.ResponseWriter) error
+}
+
+type ListAssignableUsers200JSONResponse AssignableUserPage
+
+func (response ListAssignableUsers200JSONResponse) VisitListAssignableUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAssignableUsersdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListAssignableUsersdefaultApplicationProblemPlusJSONResponse) VisitListAssignableUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListAutomationsRequestObject struct {
 	Org     Org       `json:"org"`
 	Project ProjectID `json:"project"`
@@ -37003,6 +37327,12 @@ type StrictServerInterface interface {
 	// (DELETE /me/passkeys/{passkey})
 	DeleteMyPasskey(ctx context.Context, request DeleteMyPasskeyRequestObject) (DeleteMyPasskeyResponseObject, error)
 
+	// (GET /me/preferences)
+	GetMyPreferences(ctx context.Context, request GetMyPreferencesRequestObject) (GetMyPreferencesResponseObject, error)
+
+	// (PATCH /me/preferences)
+	UpdateMyPreferences(ctx context.Context, request UpdateMyPreferencesRequestObject) (UpdateMyPreferencesResponseObject, error)
+
 	// (GET /me/sessions)
 	ListMySessions(ctx context.Context, request ListMySessionsRequestObject) (ListMySessionsResponseObject, error)
 
@@ -37458,6 +37788,9 @@ type StrictServerInterface interface {
 
 	// (POST /orgs/{org}/projects/{project}/archive)
 	ArchiveProject(ctx context.Context, request ArchiveProjectRequestObject) (ArchiveProjectResponseObject, error)
+
+	// (GET /orgs/{org}/projects/{project}/assignable-users)
+	ListAssignableUsers(ctx context.Context, request ListAssignableUsersRequestObject) (ListAssignableUsersResponseObject, error)
 
 	// (GET /orgs/{org}/projects/{project}/automations)
 	ListAutomations(ctx context.Context, request ListAutomationsRequestObject) (ListAutomationsResponseObject, error)
@@ -38592,6 +38925,61 @@ func (sh *strictHandler) DeleteMyPasskey(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeleteMyPasskeyResponseObject); ok {
 		if err := validResponse.VisitDeleteMyPasskeyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMyPreferences operation middleware
+func (sh *strictHandler) GetMyPreferences(w http.ResponseWriter, r *http.Request) {
+	var request GetMyPreferencesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMyPreferences(ctx, request.(GetMyPreferencesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyPreferences")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyPreferencesResponseObject); ok {
+		if err := validResponse.VisitGetMyPreferencesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateMyPreferences operation middleware
+func (sh *strictHandler) UpdateMyPreferences(w http.ResponseWriter, r *http.Request) {
+	var request UpdateMyPreferencesRequestObject
+
+	var body UpdateMyPreferencesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateMyPreferences(ctx, request.(UpdateMyPreferencesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateMyPreferences")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateMyPreferencesResponseObject); ok {
+		if err := validResponse.VisitUpdateMyPreferencesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -43107,6 +43495,34 @@ func (sh *strictHandler) ArchiveProject(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ArchiveProjectResponseObject); ok {
 		if err := validResponse.VisitArchiveProjectResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAssignableUsers operation middleware
+func (sh *strictHandler) ListAssignableUsers(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ListAssignableUsersParams) {
+	var request ListAssignableUsersRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAssignableUsers(ctx, request.(ListAssignableUsersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAssignableUsers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAssignableUsersResponseObject); ok {
+		if err := validResponse.VisitListAssignableUsersResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

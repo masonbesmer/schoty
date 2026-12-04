@@ -154,6 +154,34 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Me" }
         default: { $ref: "#/components/responses/Problem" }
+  /me/preferences:
+    get:
+      operationId: getMyPreferences
+      tags: [auth]
+      description: The signed-in account's appearance preferences. API tokens cannot call it.
+      responses:
+        "200":
+          description: Preferences; defaults when never set.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserPreferences" }
+        default: { $ref: "#/components/responses/Problem" }
+    patch:
+      operationId: updateMyPreferences
+      tags: [auth]
+      description: Changes the listed preferences; omitted ones keep their value.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserPreferencesPatch" }
+      responses:
+        "200":
+          description: Preferences after the change.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserPreferences" }
+        default: { $ref: "#/components/responses/Problem" }
   /me/sso:
     get:
       operationId: getSSOLink
@@ -2963,6 +2991,28 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PublicationCreated" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/assignable-users:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+    get:
+      operationId: listAssignableUsers
+      tags: [projects]
+      description: >-
+        People who may be assigned issues of a readable project (active organization members,
+        not guests, who can read the project), in id order. Contributors and managers of the
+        project see all of them; anyone with a lower project role, every guest included, sees
+        at most themselves (ADR 0059).
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssignableUserPage" }
         default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/projects/{project}/milestones:
     parameters:
@@ -6089,6 +6139,33 @@ components:
         email: { type: string }
         displayName: { type: string }
         isInstanceAdmin: { type: boolean }
+    Accent:
+      type: string
+      description: Accent color of the web and iOS interface; each has light and dark values meeting WCAG AA.
+      enum: [blue, purple, pink, red, orange, green, teal, graphite]
+    UserPreferences:
+      type: object
+      required: [accent]
+      properties:
+        accent: { $ref: "#/components/schemas/Accent" }
+    UserPreferencesPatch:
+      type: object
+      properties:
+        accent: { $ref: "#/components/schemas/Accent" }
+    AssignableUser:
+      type: object
+      required: [id, displayName]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+    AssignableUserPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AssignableUser" }
+        nextCursor: { type: string }
     SessionList:
       type: object
       required: [items]
@@ -6784,12 +6861,21 @@ components:
     ViewDisplay:
       description: >-
         How clients show the view. Grouping applies to the view's sorted results; an issue
-        with several assignees or labels appears under each, and under "none" when it has none.
+        with several assignees, labels or values of a multi-valued field appears under each,
+        and under "none" when it has none.
       type: object
       required: [layout, grouping, columns]
       properties:
         layout: { type: string, enum: [board, list] }
-        grouping: { type: string, enum: [none, status, assignee, priority, project, label] }
+        grouping: { type: string, enum: [none, status, assignee, priority, project, label, field] }
+        groupFieldId:
+          type: string
+          format: uuid
+          description: >-
+            Required when grouping is `field`, forbidden otherwise. A single-select, multi-select,
+            user, multi-user or boolean field, active and applicable in at least one project the
+            view's author can read when saved. A field deactivated or unbound later stays stored;
+            clients then show the view ungrouped (ADR 0059).
         columns:
           type: array
           maxItems: 10
@@ -6921,6 +7007,11 @@ components:
         id: { type: string, format: uuid }
         parentId: { type: string, format: uuid }
         authorId: { type: string, format: uuid }
+        authorName:
+          type: string
+          description: >-
+            The author's display name while they are a member of the organization, else
+            "Former member"; present with authorId. Never an email address.
         body: { $ref: "#/components/schemas/RichTextDoc" }
         version: { type: integer, format: int64 }
         createdAt: { type: string, format: date-time }

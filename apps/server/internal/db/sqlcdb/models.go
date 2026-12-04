@@ -1128,6 +1128,12 @@ type User struct {
 	Kind            string
 }
 
+type UserPreference struct {
+	UserID    uuid.UUID
+	Accent    string
+	UpdatedAt time.Time
+}
+
 type ViewCreationReceipt struct {
 	OrgID      uuid.UUID
 	ActorID    uuid.UUID

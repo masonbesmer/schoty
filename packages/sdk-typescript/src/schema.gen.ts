@@ -155,6 +155,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The signed-in account's appearance preferences. API tokens cannot call it. */
+        get: operations["getMyPreferences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Changes the listed preferences; omitted ones keep their value. */
+        patch: operations["updateMyPreferences"];
+        trace?: never;
+    };
     "/me/sso": {
         parameters: {
             query?: never;
@@ -2347,6 +2365,26 @@ export interface paths {
         put?: never;
         /** @description Replaces the token; the old URL stops working at once. The new URL is returned once. The caller becomes the publisher. Requires recent authentication (403 `recent_auth_required`). */
         post: operations["rotatePublicationToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/assignable-users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        /** @description People who may be assigned issues of a readable project (active organization members, not guests, who can read the project), in id order. Contributors and managers of the project see all of them; anyone with a lower project role, every guest included, sees at most themselves (ADR 0059). */
+        get: operations["listAssignableUsers"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4654,6 +4692,26 @@ export interface components {
             displayName: string;
             isInstanceAdmin: boolean;
         };
+        /**
+         * @description Accent color of the web and iOS interface; each has light and dark values meeting WCAG AA.
+         * @enum {string}
+         */
+        Accent: "blue" | "purple" | "pink" | "red" | "orange" | "green" | "teal" | "graphite";
+        UserPreferences: {
+            accent: components["schemas"]["Accent"];
+        };
+        UserPreferencesPatch: {
+            accent?: components["schemas"]["Accent"];
+        };
+        AssignableUser: {
+            /** Format: uuid */
+            id: string;
+            displayName: string;
+        };
+        AssignableUserPage: {
+            items: components["schemas"]["AssignableUser"][];
+            nextCursor?: string;
+        };
         SessionList: {
             items: components["schemas"]["SessionInfo"][];
         };
@@ -5268,12 +5326,17 @@ export interface components {
             query: components["schemas"]["IssueQuery"];
             display?: components["schemas"]["ViewDisplay"];
         };
-        /** @description How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees or labels appears under each, and under "none" when it has none. */
+        /** @description How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees, labels or values of a multi-valued field appears under each, and under "none" when it has none. */
         ViewDisplay: {
             /** @enum {string} */
             layout: "board" | "list";
             /** @enum {string} */
-            grouping: "none" | "status" | "assignee" | "priority" | "project" | "label";
+            grouping: "none" | "status" | "assignee" | "priority" | "project" | "label" | "field";
+            /**
+             * Format: uuid
+             * @description Required when grouping is `field`, forbidden otherwise. A single-select, multi-select, user, multi-user or boolean field, active and applicable in at least one project the view's author can read when saved. A field deactivated or unbound later stays stored; clients then show the view ungrouped (ADR 0059).
+             */
+            groupFieldId?: string;
             /** @description List columns in order. Empty means the default set. */
             columns: ("key" | "title" | "type" | "status" | "priority" | "assignees" | "labels" | "start-date" | "due-date" | "updated-at")[];
             background?: components["schemas"]["ViewBackground"];
@@ -5383,6 +5446,8 @@ export interface components {
             parentId?: string;
             /** Format: uuid */
             authorId?: string;
+            /** @description The author's display name while they are a member of the organization, else "Former member"; present with authorId. Never an email address. */
+            authorName?: string;
             body?: components["schemas"]["RichTextDoc"];
             /** Format: int64 */
             version: number;
@@ -7341,6 +7406,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getMyPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Preferences; defaults when never set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPreferences"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateMyPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserPreferencesPatch"];
+            };
+        };
+        responses: {
+            /** @description Preferences after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPreferences"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -11609,6 +11720,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicationCreated"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listAssignableUsers: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignableUserPage"];
                 };
             };
             default: components["responses"]["Problem"];

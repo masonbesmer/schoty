@@ -337,3 +337,38 @@ func (h *handlers) RevokeMySession(ctx context.Context, req api.RevokeMySessionR
 	}
 	return api.RevokeMySession204Response{}, nil
 }
+
+func (h *handlers) GetMyPreferences(ctx context.Context, _ api.GetMyPreferencesRequestObject) (api.GetMyPreferencesResponseObject, error) {
+	p, pr, code := h.signedIn(ctx)
+	if pr != nil {
+		return api.GetMyPreferencesdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: *pr}, nil
+	}
+	accent, err := h.Identity.Accent(ctx, p.UserID)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetMyPreferences200JSONResponse{Accent: api.Accent(accent)}, nil
+}
+
+func (h *handlers) UpdateMyPreferences(ctx context.Context, req api.UpdateMyPreferencesRequestObject) (api.UpdateMyPreferencesResponseObject, error) {
+	p, pr, code := h.signedIn(ctx)
+	if pr != nil {
+		return api.UpdateMyPreferencesdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: *pr}, nil
+	}
+	var accent string
+	var err error
+	switch {
+	case req.Body.Accent == nil:
+		accent, err = h.Identity.Accent(ctx, p.UserID)
+	case !req.Body.Accent.Valid():
+		msg := "Choose one of the listed accents."
+		return api.UpdateMyPreferencesdefaultApplicationProblemPlusJSONResponse{StatusCode: 422,
+			Body: h.prob(ctx, 422, "validation_failed", "Invalid input.", api.FieldError{Field: "accent", Code: "invalid", Message: &msg})}, nil
+	default:
+		accent, err = h.Identity.SetAccent(ctx, p.UserID, string(*req.Body.Accent))
+	}
+	if err != nil {
+		return nil, err
+	}
+	return api.UpdateMyPreferences200JSONResponse{Accent: api.Accent(accent)}, nil
+}
