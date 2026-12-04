@@ -35,3 +35,22 @@ export function usePipelines(project: string | undefined, enabled = true) {
     queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/projects/{project}/pipelines", { params: { path: { org, project: project ?? "" } }, signal })).items,
   });
 }
+
+export const stageStateLabel: Record<NonNullable<AgentRun["stages"]>[number]["state"], string> = {
+  pending: "Pending", running: "Running", succeeded: "Succeeded", failed: "Failed", canceled: "Canceled",
+};
+
+/** Agents report links; only https ones become links (ADR 0046). */
+export function isHttps(url: string | undefined): url is string {
+  try { return url !== undefined && new URL(url).protocol === "https:"; } catch { return false; }
+}
+
+/** Pending approvals in projects where the person contributes; shared by the page and the navigation badge. */
+export function usePendingApprovals() {
+  const { org } = useScope();
+  const key = useKey();
+  return useQuery({
+    queryKey: key("approvals", "pending"),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/approvals", { params: { path: { org }, query: { state: "pending" } }, signal })).items,
+  });
+}

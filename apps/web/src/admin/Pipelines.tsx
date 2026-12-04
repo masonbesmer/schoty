@@ -4,6 +4,7 @@ import { useState } from "react";
 import { usePipelines, type Pipeline } from "../agents.ts";
 import { api, data, message, versionTag } from "../api.ts";
 import { Alert } from "../forms.tsx";
+import { StageGraph } from "../StageGraph.tsx";
 import { useKey, useRefresh, useScope, type Project } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
 
@@ -90,6 +91,7 @@ function PipelineEditor({ project, pipeline, manage }: { project: Project; pipel
     <fieldset disabled={!manage || action.busy}>
       <legend className="visually-hidden">Pipeline</legend>
       <label className="field"><span>Pipeline name</span><input value={name} maxLength={100} onChange={(e) => { setName(e.target.value); }} /></label>
+      {def.stages.length > 0 && <StageGraph stages={def.stages} caption="Preview of the stages and their needs (read-only); the forms below have the same content." />}
       <ol className="stages">{def.stages.map((stage, i) => <li key={i}>
         <StageForm stage={stage} index={i} stages={def.stages} onChange={(s) => { setStage(i, s); }}
           onRemove={() => { setDef({ ...def, stages: def.stages.filter((_, j) => j !== i) }); }} />

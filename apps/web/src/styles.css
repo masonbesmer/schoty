@@ -230,3 +230,18 @@ details.checks ul { list-style: none; padding-left: 0; margin: .25rem 0; }
 .agent-run { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .35rem 0; }
 .stages { list-style: none; padding: 0; display: grid; gap: 1rem; }
 .stage { border: 1px solid var(--line); border-radius: 8px; padding: .75rem 1rem; }
+.badge.warn { margin-inline-start: 0; background: var(--danger); color: var(--panel); }
+.run-state { font-weight: 600; }
+.filters { flex-wrap: wrap; gap: 1rem; }
+.table-scroll { overflow-x: auto; }
+table.runs, table.events { width: 100%; border-collapse: collapse; }
+table.runs th, table.runs td, table.events th, table.events td { text-align: start; padding: .35rem .5rem; border-block-end: 1px solid var(--line); vertical-align: top; }
+table.events td.message { white-space: pre-wrap; overflow-wrap: anywhere; }
+.run-facts { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
+.run-facts dt { font-weight: 600; }
+.stage-graph { margin: 0 0 1rem; }
+.stage-canvas { height: 16rem; border: 1px solid var(--line); border-radius: 6px; }
+.stage-node.react-flow__node { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; font-size: .85rem; }
+.stage-node.stage-running { border: 2px solid var(--accent); }
+.stage-node.stage-succeeded { border: 2px solid var(--accent); font-weight: 600; }
+.stage-node.stage-failed, .stage-node.stage-canceled { border: 2px dashed var(--danger); }

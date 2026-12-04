@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { api, check, data, message, versionTag } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
 import { useMilestones } from "../Milestones.tsx";
-import { priorities, priorityLabel, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Project } from "../issues.ts";
+import { isOrgAdmin, priorities, priorityLabel, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Project } from "../issues.ts";
 import { useAgentProfiles, usePipelines } from "../agents.ts";
 import { useAdminAction } from "./common.tsx";
 
@@ -159,9 +159,10 @@ function RuleEditor({ project, rule, onClose }: { project: Project; rule: Rule; 
   const action = useAdminAction();
   const [name, setName] = useState(rule.name);
   const [def, setDef] = useState<Definition>(rule.draft);
+  const [runAs, setRunAs] = useState(rule.runAs ?? "");
   const [selected, setSelected] = useState<string>("trigger");
   const [secret, setSecret] = useState<string>();
-  const dirty = name !== rule.name || JSON.stringify(def) !== JSON.stringify(rule.draft);
+  const dirty = name !== rule.name || runAs !== (rule.runAs ?? "") || JSON.stringify(def) !== JSON.stringify(rule.draft);
   const path = { org, project: project.id, automation: rule.id };
   const header = { "If-Match": versionTag(rule.version) };
   const problems = useMemo(() => new Map(rule.draftProblems.filter((p) => p.nodeId).map((p) => [p.nodeId ?? "", p.message])), [rule.draftProblems]);
@@ -192,10 +193,11 @@ function RuleEditor({ project, rule, onClose }: { project: Project; rule: Rule; 
     {action.dialog}
     <div className="section-head">
       <label className="field"><span>Rule name</span><input value={name} maxLength={100} onChange={(e) => { setName(e.target.value); }} /></label>
+      <RunAs value={runAs} onChange={setRunAs} />
       <div className="actions">
         <button disabled={action.busy || !dirty} onClick={() => {
           action.run(async () => {
-            data(await api.PUT("/orgs/{org}/projects/{project}/automations/{automation}", { params: { path, header }, body: { name: name.trim(), draft: def, ...(rule.runAs && { runAs: rule.runAs }) } }));
+            data(await api.PUT("/orgs/{org}/projects/{project}/automations/{automation}", { params: { path, header }, body: { name: name.trim(), draft: def, ...(runAs && { runAs }) } }));
             await refresh();
           });
         }}>Save draft</button>
@@ -285,6 +287,24 @@ function RuleEditor({ project, rule, onClose }: { project: Project; rule: Rule; 
     <DryRun project={project} rule={rule} />
     <Runs project={project} rule={rule} />
   </div>;
+}
+
+/**
+ * Who the rule acts as (V4-1): its publisher, or a service identity. Only
+ * organization admins can list identities; others keep the stored choice.
+ */
+function RunAs({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const { org, role } = useScope();
+  const identities = useQuery({
+    queryKey: useKey()("admin", "service-identities"), enabled: isOrgAdmin(role),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/service-identities", { params: { path: { org } }, signal })).items,
+  });
+  if (!isOrgAdmin(role)) return value ? <p className="muted">Runs as a service identity. An organization admin can change it.</p> : null;
+  const options = (identities.data ?? []).filter((i) => i.active || i.id === value);
+  return <label className="field"><span>Run as</span><select value={value} onChange={(e) => { onChange(e.target.value); }}>
+    <option value="">The person who publishes or enables it</option>
+    {options.map((i) => <option key={i.id} value={i.id}>{i.name}{i.active ? "" : " (disabled)"}</option>)}
+  </select></label>;
 }
 
 /** Outgoing connections of a step, editable without a pointer. */
