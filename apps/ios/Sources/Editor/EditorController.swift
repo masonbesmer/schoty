@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import WebKit
 
 /// Owns the bundled rich-text editor WKWebView. The web view loads only the bundled
@@ -6,6 +7,7 @@ import WebKit
 /// session tokens; attachments/mentions are resolved natively and passed in as references.
 @MainActor
 final class EditorController: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
+    nonisolated static let log = Logger(subsystem: "dev.schoty", category: "editor")
     let webView: WKWebView
     var onChange: ((Data) -> Void)?
     var onHeight: ((Double) -> Void)?
@@ -22,6 +24,10 @@ final class EditorController: NSObject, WKScriptMessageHandler, WKNavigationDele
     private let attachments = AttachmentSchemeHandler()
     private var readyWaiters: [CheckedContinuation<Void, Never>] = []
     private var counter = 0
+    /// What the page held, so a reload after its web content process ends restores it.
+    private var document: Data?
+    private var editable: Bool?
+    private var reloading = false
 
     /// `loadAttachment` serves `schoty-attachment:<uuid>` images natively, through the
     /// account session. The page only ever holds the reference.
@@ -56,6 +62,7 @@ final class EditorController: NSObject, WKScriptMessageHandler, WKNavigationDele
     func setDocument(_ doc: Data) async throws {
         let obj = try JSONSerialization.jsonObject(with: doc)
         _ = try await send("setDocument", ["doc": obj])
+        document = doc
     }
 
     func document() async throws -> Data {
@@ -65,7 +72,10 @@ final class EditorController: NSObject, WKScriptMessageHandler, WKNavigationDele
 
     func focus() async throws { _ = try await send("focus") }
     func format(_ format: String) async throws { _ = try await send("format", ["format": format]) }
-    func setEditable(_ editable: Bool) async throws { _ = try await send("setEditable", ["editable": editable]) }
+    func setEditable(_ editable: Bool) async throws {
+        _ = try await send("setEditable", ["editable": editable])
+        self.editable = editable
+    }
     func insertMention(userID: String, label: String) async throws { _ = try await send("insertMention", ["userId": userID, "label": label]) }
     func insertIssueRef(id: String, key: String) async throws { _ = try await send("insertIssueRef", ["issueId": id, "key": key]) }
     func insertImage(attachmentID: String, alt: String) async throws { _ = try await send("insertImage", ["attachmentId": attachmentID, "alt": alt]) }
@@ -73,6 +83,11 @@ final class EditorController: NSObject, WKScriptMessageHandler, WKNavigationDele
     @discardableResult
     private func send(_ cmd: String, _ fields: [String: Any] = [:]) async throws -> Data? {
         await waitUntilReady()
+        return try await call(cmd, fields)
+    }
+
+    /// Sends without waiting for `ready`; only for restoring the page before it counts as ready.
+    private func call(_ cmd: String, _ fields: [String: Any] = [:]) async throws -> Data? {
         counter += 1
         let id = "n\(counter)"
         let message = try EditorBridge.request(id: id, cmd: cmd, fields: fields)
@@ -90,18 +105,47 @@ final class EditorController: NSObject, WKScriptMessageHandler, WKNavigationDele
         else { return }
         switch event {
         case .ready:
-            isReady = true
-            readyWaiters.forEach { $0.resume() }
-            readyWaiters.removeAll()
-            onReady?()
-        case .change(let doc): onChange?(doc)
+            guard reloading else { return markReady() }
+            Task { await restore() }
+        case .change(let doc):
+            document = doc
+            onChange?(doc)
         case .height(let px): onHeight?(px)
         case .openLink(let url): onOpenLink?(url)
         case .focus(let focused): onFocus?(focused)
         }
     }
 
+    private func markReady() {
+        isReady = true
+        readyWaiters.forEach { $0.resume() }
+        readyWaiters.removeAll()
+        onReady?()
+    }
+
+    /// Puts the last document and editable state back into a reloaded page, then lets
+    /// queued commands run. A failure leaves the page as loaded and is logged, never silent.
+    private func restore() async {
+        reloading = false
+        do {
+            if let document { _ = try await call("setDocument", ["doc": try JSONSerialization.jsonObject(with: document)]) }
+            if let editable { _ = try await call("setEditable", ["editable": editable]) }
+        } catch {
+            EditorController.log.error("editor not restored after reload: \(error.localizedDescription, privacy: .public)")
+        }
+        markReady()
+    }
+
     // MARK: WKNavigationDelegate — only the bundled page may ever load.
+
+    /// The system ended the page's process (memory pressure, a crash): the page is blank and
+    /// would never report `ready` again. Reload it and restore what it held.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        EditorController.log.error("editor web content process ended; reloading")
+        isReady = false
+        reloading = true
+        webView.loadFileURL(indexURL, allowingReadAccessTo: indexURL.deletingLastPathComponent())
+    }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard action.targetFrame?.isMainFrame == true, action.request.url?.standardizedFileURL == indexURL.standardizedFileURL else {
