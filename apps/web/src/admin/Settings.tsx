@@ -14,6 +14,7 @@ import { Projects } from "./Projects.tsx";
 import { ServiceIdentities } from "./ServiceIdentities.tsx";
 import { Workflows } from "./Workflows.tsx";
 import { Preferences, ProjectLevels } from "../Personal.tsx";
+import { TwoFactorPolicy } from "../TwoFactor.tsx";
 
 const sections = [
   { id: "projects", label: "Projects", admin: false },
@@ -40,7 +41,7 @@ export function Settings({ section }: { section: string }) {
   const visible = sections.filter((item) => !item.admin && !("instance" in item) || item.admin && isOrgAdmin(role) || "instance" in item && instanceAdmin);
   let content;
   switch (section) {
-    case "organization": content = <OrganizationSettings />; break;
+    case "organization": content = <><OrganizationSettings /><TwoFactorPolicy /></>; break;
     case "plugins": content = <Plugins />; break;
     case "audit": content = <AuditLog />; break;
     case "members": content = <Members />; break;

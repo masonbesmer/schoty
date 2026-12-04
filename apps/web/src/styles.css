@@ -332,3 +332,4 @@ button[aria-disabled="true"] { opacity: .62; cursor: not-allowed; }
 .options li { padding: .5rem .6rem; border-radius: 6px; cursor: pointer; }
 .options li[aria-selected="true"]::before { content: "\2713  "; }
 .options li.active { outline: 2px solid var(--focus); outline-offset: -2px; }
+a.button { display: inline-flex; align-items: center; min-height: 44px; padding: .6rem 1rem; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-weight: 620; text-decoration: none; }

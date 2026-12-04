@@ -20,6 +20,7 @@ import { Resizer } from "./Resizer.tsx";
 import { applyTheme, usePreference, type Theme } from "./prefs.ts";
 import { APIError, api, check, data, message, pages } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
+import { TwoFactorRequired } from "./TwoFactor.tsx";
 import { ScopeContext, useKey, useScope, useViews, type Scope } from "./issues.ts";
 import { href, navigate, useRoute } from "./route.ts";
 
@@ -162,12 +163,17 @@ function WorkspaceContents({ user, org, layout }: { user: Me; org: Org; layout: 
 
 export function Workspace({ user }: { user: Me }) {
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true } } }));
-  const [orgs, setOrgs] = useState<Org[]>();
-  const [error, setError] = useState("");
-  const [reload, setReload] = useState(0);
+  // A query, so organization and access events refresh the caller's role and two-factor state (realtime.tsx).
+  const orgList = useQuery({
+    queryKey: ["schoty", user.id, "orgs"],
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs", { params: { query: cursor ? { cursor } : {} }, signal }))),
+  }, client);
+  const orgs = orgList.data;
+  const error = orgList.error && !orgs ? message(orgList.error) : "";
   const action = useAction();
   const route = useRoute();
   const org = route.org ? orgs?.find((item) => item.id === route.org) : orgs?.[0];
+  const refused = org?.requireTwoFactor === true && org.callerCompliant === false;
   const [theme, setTheme] = usePreference("theme", "system");
   const [sidebar, setSidebar] = usePreference("sidebar-width", "240");
   // The narrow-screen menu stays open only on the page where it was opened.
@@ -178,17 +184,6 @@ export function Workspace({ user }: { user: Me }) {
   const openPalette = useCallback(() => { setPalette(true); }, []);
   usePaletteShortcut(openPalette);
   useEffect(() => { applyTheme(theme); }, [theme]);
-  useEffect(() => {
-    const request = new AbortController();
-    void pages(async (cursor) => data(await api.GET("/orgs", {
-      params: { query: cursor ? { cursor } : {} }, signal: request.signal,
-    }))).then((next) => {
-      if (!request.signal.aborted) setOrgs(next);
-    }, (reason: unknown) => {
-      if (!request.signal.aborted) setError(message(reason));
-    });
-    return () => { request.abort(); };
-  }, [reload]);
 
   const shell = <div className="shell">
     <header className="toolbar">
@@ -203,7 +198,7 @@ export function Workspace({ user }: { user: Me }) {
       </label>}
       {org && <ScopeContext value={{ user: user.id, org: org.id, role: org.role, projects: [] }}><SearchBox key={org.id} /></ScopeContext>}
       <nav aria-label="Account" className="toolbar-actions">
-        {org && <StreamIndicator />}
+        {org && !refused && <StreamIndicator />}
         {org && <button className="quiet" aria-keyshortcuts="Control+K Meta+K" onClick={openPalette}>Commands <kbd>{/Mac|iPhone|iPad/u.test(navigator.userAgent) ? "⌘K" : "Ctrl K"}</kbd></button>}
         <label className="switcher theme"><span className="visually-hidden">Theme</span>
           <select aria-label="Theme" value={theme} onChange={(event) => { setTheme(event.target.value); }}>
@@ -220,12 +215,12 @@ export function Workspace({ user }: { user: Me }) {
     </header>
     <Alert>{action.error}</Alert>
     <div className="workspace-layout" style={{ "--sidebar": `${sidebar}px` } as CSSProperties}>
-      {org ? <WorkspaceContents key={`${user.id}:${org.id}`} user={user} org={org}
+      {org && refused ? <TwoFactorRequired user={user.id} org={org} recheck={() => orgList.refetch()} /> : org ? <WorkspaceContents key={`${user.id}:${org.id}`} user={user} org={org}
         layout={{ navOpen, palette, closePalette: () => { setPalette(false); }, setTheme, sidebar: Number(sidebar), setSidebar: (next) => { setSidebar(String(next)); } }} /> :
         <article className="workspace-main" id="main-content">
           <h1>Workspace</h1>
           <Alert>{error}</Alert>
-          {error ? <button onClick={() => { setError(""); setReload(reload + 1); }}>Retry</button> :
+          {error ? <button onClick={() => void orgList.refetch()}>Retry</button> :
             !orgs ? <p role="status">Loading organizations…</p> :
             orgs.length === 0 ? <p>You haven’t joined an organization. <a href="/invite">Accept an invitation</a></p> :
               <p>This organization is unavailable. Choose another organization to continue.</p>}
@@ -233,6 +228,6 @@ export function Workspace({ user }: { user: Me }) {
     </div>
   </div>;
   return <QueryClientProvider client={client}>
-    {org ? <RealtimeProvider key={`${user.id}:${org.id}`} user={user.id} org={org.id}>{shell}</RealtimeProvider> : shell}
+    {org && !refused ? <RealtimeProvider key={`${user.id}:${org.id}`} user={user.id} org={org.id}>{shell}</RealtimeProvider> : shell}
   </QueryClientProvider>;
 }

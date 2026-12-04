@@ -105,6 +105,11 @@ class Stream {
     invalidateScope(this.client, this.key(), segments);
   }
 
+  /** The organization list carries the caller's role and two-factor state; Workspace reads them from it. */
+  private refreshOrganizations() {
+    void this.client.invalidateQueries({ queryKey: ["schoty", this.user, "orgs"] });
+  }
+
   private revoke() {
     this.closed = true;
     this.client.removeQueries({ queryKey: this.key() });
@@ -133,6 +138,7 @@ class Stream {
           // drop it everywhere and refetch what is on screen.
           this.presence.clear();
           this.watch(this.watching);
+          this.refreshOrganizations();
           void this.client.resetQueries({ queryKey: this.key() });
           return;
         }
@@ -140,6 +146,7 @@ class Stream {
         return;
       case "permission_revoked":
         this.revoke();
+        this.refreshOrganizations();
         return;
       case "presence":
         if (m.issueId) {
@@ -157,6 +164,7 @@ class Stream {
           if (known !== undefined && known >= m.version) return;
           this.versions.set(m.resourceId, m.version);
         }
+        if (m.resourceType === "organization") this.refreshOrganizations();
         this.invalidate(m.resourceType === "issue" ? issueKeys : m.resourceType === "view" ? viewKeys
           : m.resourceType === "notification" ? notificationKeys : m.resourceType === "agent_run" ? agentRunKeys : undefined);
         return;
