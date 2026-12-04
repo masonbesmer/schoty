@@ -424,7 +424,7 @@ func (s *Service) ReportAgentRunUsage(ctx context.Context, actor, org, id uuid.U
 		}
 		var tokens int64
 		var minor *int64
-		if err := q.tx.QueryRow(ctx, `SELECT LEAST(coalesce(sum(input_tokens + output_tokens), 0), 4611686018427387903)::bigint, LEAST(sum(cost_minor), 4611686018427387903)::bigint
+		if err := q.tx.QueryRow(ctx, `SELECT LEAST(coalesce(sum(input_tokens + output_tokens), 0), 4611686018427387903)::bigint, CASE WHEN sum(cost_minor) IS NOT NULL THEN LEAST(sum(cost_minor), 4611686018427387903) END::bigint
 			FROM agent_run_usage WHERE org_id = $1 AND run_id = $2 AND reservation_id = $3`, org, id, *r.Reservation).Scan(&tokens, &minor); err != nil {
 			return err
 		}

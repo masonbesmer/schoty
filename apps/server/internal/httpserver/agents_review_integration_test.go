@@ -167,6 +167,11 @@ func TestAgentRunReviewFixes(t *testing.T) {
 	lc := claim(t, triagerAgent, org, cr)
 	issueRequest(t, triagerAgent, 422, "POST", runs+cr+"/usage", lc.with(fieldObject{"usageId": "u1", "inputTokens": big, "outputTokens": 0}), "", "")
 	issueRequest(t, triagerAgent, 422, "POST", runs+cr+"/usage", lc.with(fieldObject{"usageId": "u1", "inputTokens": 1, "outputTokens": 0, "costMinor": big, "currency": "USD"}), "", "")
+	// Usage with an unknown cost leaves the money estimate as it is (LEAST ignores NULL).
+	issueRequest(t, triagerAgent, 200, "POST", runs+cr+"/usage", lc.with(fieldObject{"usageId": "u0", "inputTokens": 10, "outputTokens": 5}), "", "")
+	if n := count(t, d, `SELECT count(*) FROM ai_reservations r JOIN agent_runs a ON a.reservation_id = r.id WHERE a.id = $1 AND r.estimate_minor = 0`, cr); n != 1 {
+		t.Fatal("unknown cost grew the money estimate")
+	}
 	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO agent_run_usage (org_id, run_id, usage_id, reservation_id, input_tokens, output_tokens)
 		SELECT $1, $2, 'x', reservation_id, $3, 0 FROM agent_runs WHERE id = $2`,
 		leafID(org), cr, big); err == nil || !strings.Contains(err.Error(), "agent_run_usage_cap") {
