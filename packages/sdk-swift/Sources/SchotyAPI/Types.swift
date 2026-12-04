@@ -1207,12 +1207,12 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /orgs/{org}/views/{view}/export.csv`.
     /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/export.csv/get(exportSavedViewCsv)`.
     func exportSavedViewCsv(_ input: Operations.ExportSavedViewCsv.Input) async throws -> Operations.ExportSavedViewCsv.Output
-    /// Checks a CSV file against the project as `importCsv` would and reports every row's outcome without writing anything. Contributors and above (viewer 403). One import or preview runs per organization at a time (409 `import_in_progress`). At most 60 requests a minute per caller.
+    /// Checks a CSV file against the project as `importCsv` would and reports every row's outcome without writing anything. Contributors and above (viewer 403). One import or preview runs per organization at a time (409 `import_in_progress`). At most 60 requests a minute per caller, and 6 previews and imports together a minute per organization (429 `rate_limited` with `Retry-After`).
     ///
     /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/imports/csv/preview`.
     /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/imports/csv/preview/post(previewCsvImport)`.
     func previewCsvImport(_ input: Operations.PreviewCsvImport.Input) async throws -> Operations.PreviewCsvImport.Output
-    /// Creates one issue per CSV row through the normal create and transition rules, all or nothing in one transaction (ADR 0058). When any row fails, nothing is created and `committed` is false. A repeat with the same Idempotency-Key and file returns the first committed result; the same key with another file or project is 409 `idempotency_conflict`; a repeat lists only rows whose issues the caller can still read, with their current keys. One import or preview runs per organization at a time (409 `import_in_progress`). Contributors and above (viewer 403). The file is not stored. At most 60 requests a minute per caller.
+    /// Creates one issue per CSV row through the normal create and transition rules, all or nothing in one transaction (ADR 0058). When any row fails, nothing is created and `committed` is false. A repeat with the same Idempotency-Key and file returns the first committed result; the same key with another file or project is 409 `idempotency_conflict`; a repeat lists only rows whose issues the caller can still read, with their current keys. One import or preview runs per organization at a time (409 `import_in_progress`). Contributors and above (viewer 403). The file is not stored. At most 60 requests a minute per caller, and 6 previews and imports together a minute per organization (429 `rate_limited` with `Retry-After`).
     ///
     /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/imports/csv`.
     /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/imports/csv/post(importCsv)`.
@@ -4804,7 +4804,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Checks a CSV file against the project as `importCsv` would and reports every row's outcome without writing anything. Contributors and above (viewer 403). One import or preview runs per organization at a time (409 `import_in_progress`). At most 60 requests a minute per caller.
+    /// Checks a CSV file against the project as `importCsv` would and reports every row's outcome without writing anything. Contributors and above (viewer 403). One import or preview runs per organization at a time (409 `import_in_progress`). At most 60 requests a minute per caller, and 6 previews and imports together a minute per organization (429 `rate_limited` with `Retry-After`).
     ///
     /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/imports/csv/preview`.
     /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/imports/csv/preview/post(previewCsvImport)`.
@@ -4819,7 +4819,7 @@ extension APIProtocol {
             body: body
         ))
     }
-    /// Creates one issue per CSV row through the normal create and transition rules, all or nothing in one transaction (ADR 0058). When any row fails, nothing is created and `committed` is false. A repeat with the same Idempotency-Key and file returns the first committed result; the same key with another file or project is 409 `idempotency_conflict`; a repeat lists only rows whose issues the caller can still read, with their current keys. One import or preview runs per organization at a time (409 `import_in_progress`). Contributors and above (viewer 403). The file is not stored. At most 60 requests a minute per caller.
+    /// Creates one issue per CSV row through the normal create and transition rules, all or nothing in one transaction (ADR 0058). When any row fails, nothing is created and `committed` is false. A repeat with the same Idempotency-Key and file returns the first committed result; the same key with another file or project is 409 `idempotency_conflict`; a repeat lists only rows whose issues the caller can still read, with their current keys. One import or preview runs per organization at a time (409 `import_in_progress`). Contributors and above (viewer 403). The file is not stored. At most 60 requests a minute per caller, and 6 previews and imports together a minute per organization (429 `rate_limited` with `Retry-After`).
     ///
     /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/imports/csv`.
     /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/imports/csv/post(importCsv)`.
