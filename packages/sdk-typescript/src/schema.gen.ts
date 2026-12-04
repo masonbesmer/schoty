@@ -304,6 +304,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/audit-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Instance-level audit events (those not belonging to an organization), as stored. Instance administrators with a session only; API tokens get 403 token_not_allowed. A bad cursor, limit or filter is 422 invalid_audit_query. */
+        get: operations["listInstanceAuditEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/invites/redeem": {
         parameters: {
             query?: never;
@@ -840,6 +857,25 @@ export interface paths {
         post?: never;
         /** @description Removes the link in Schoty only; the pull request or commit is not changed. An issue key still present on GitHub links it again on the next update. */
         delete: operations["deleteIssueGitLink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/audit-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        /** @description The organization's audit events, as stored (already redacted). Organization owners and admins with a session only; API tokens get 403 token_not_allowed. The actor's display name is included while the actor is a member. A bad cursor, limit or filter is 422 invalid_audit_query. */
+        get: operations["listOrganizationAuditEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3719,6 +3755,28 @@ export interface components {
              * @enum {string}
              */
             kind: "person" | "service";
+        };
+        AuditEvent: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /** Format: uuid */
+            actorId?: string;
+            /** @description Present while the caller can see the actor. */
+            actorDisplayName?: string;
+            action: string;
+            targetType?: string;
+            targetId?: string;
+            clientIp?: string;
+            requestId?: string;
+            details: {
+                [key: string]: unknown;
+            };
+        };
+        AuditEventPage: {
+            items: components["schemas"]["AuditEvent"][];
+            nextCursor?: string;
         };
         OrgMemberPage: {
             items: components["schemas"]["OrgMember"][];
@@ -6770,6 +6828,16 @@ export interface components {
         ViewID: string;
         SearchQuery: string;
         SearchKind: components["schemas"]["SearchResultKind"];
+        /** @description Only events by this user. */
+        AuditActor: string;
+        /** @description Only events whose action starts with this text, such as `plugin.` or `member.role_changed`. */
+        AuditActionPrefix: string;
+        AuditTargetType: string;
+        /** @description Only events at or after this time. */
+        AuditFrom: string;
+        /** @description Only events before this time. */
+        AuditTo: string;
+        AuditLimit: number;
         Cursor: string;
         Limit: number;
         GitConnectionID: string;
@@ -7237,6 +7305,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BackupRun"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listInstanceAuditEvents: {
+        parameters: {
+            query?: {
+                /** @description Only events by this user. */
+                actor?: components["parameters"]["AuditActor"];
+                /** @description Only events whose action starts with this text, such as `plugin.` or `member.role_changed`. */
+                action?: components["parameters"]["AuditActionPrefix"];
+                targetType?: components["parameters"]["AuditTargetType"];
+                /** @description Only events at or after this time. */
+                from?: components["parameters"]["AuditFrom"];
+                /** @description Only events before this time. */
+                to?: components["parameters"]["AuditTo"];
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["AuditLimit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Audit events, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEventPage"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -8255,6 +8356,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listOrganizationAuditEvents: {
+        parameters: {
+            query?: {
+                /** @description Only events by this user. */
+                actor?: components["parameters"]["AuditActor"];
+                /** @description Only events whose action starts with this text, such as `plugin.` or `member.role_changed`. */
+                action?: components["parameters"]["AuditActionPrefix"];
+                targetType?: components["parameters"]["AuditTargetType"];
+                /** @description Only events at or after this time. */
+                from?: components["parameters"]["AuditFrom"];
+                /** @description Only events before this time. */
+                to?: components["parameters"]["AuditTo"];
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["AuditLimit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Audit events, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEventPage"];
+                };
             };
             default: components["responses"]["Problem"];
         };

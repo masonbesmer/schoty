@@ -2804,6 +2804,199 @@ public enum Operations {
             }
         }
     }
+    /// Instance-level audit events (those not belonging to an organization), as stored. Instance administrators with a session only; API tokens get 403 token_not_allowed. A bad cursor, limit or filter is 422 invalid_audit_query.
+    ///
+    /// - Remark: HTTP `GET /admin/audit-events`.
+    /// - Remark: Generated from `#/paths//admin/audit-events/get(listInstanceAuditEvents)`.
+    public enum ListInstanceAuditEvents {
+        public static let id: Swift.String = "listInstanceAuditEvents"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/admin/audit-events/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// Only events by this user.
+                ///
+                /// - Remark: Generated from `#/paths/admin/audit-events/GET/query/actor`.
+                public var actor: Components.Parameters.AuditActor?
+                /// Only events whose action starts with this text, such as `plugin.` or `member.role_changed`.
+                ///
+                /// - Remark: Generated from `#/paths/admin/audit-events/GET/query/action`.
+                public var action: Components.Parameters.AuditActionPrefix?
+                /// - Remark: Generated from `#/paths/admin/audit-events/GET/query/targetType`.
+                public var targetType: Components.Parameters.AuditTargetType?
+                /// Only events at or after this time.
+                ///
+                /// - Remark: Generated from `#/paths/admin/audit-events/GET/query/from`.
+                public var from: Components.Parameters.AuditFrom?
+                /// Only events before this time.
+                ///
+                /// - Remark: Generated from `#/paths/admin/audit-events/GET/query/to`.
+                public var to: Components.Parameters.AuditTo?
+                /// - Remark: Generated from `#/paths/admin/audit-events/GET/query/cursor`.
+                public var cursor: Components.Parameters.Cursor?
+                /// - Remark: Generated from `#/paths/admin/audit-events/GET/query/limit`.
+                public var limit: Components.Parameters.AuditLimit?
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - actor: Only events by this user.
+                ///   - action: Only events whose action starts with this text, such as `plugin.` or `member.role_changed`.
+                ///   - targetType:
+                ///   - from: Only events at or after this time.
+                ///   - to: Only events before this time.
+                ///   - cursor:
+                ///   - limit:
+                public init(
+                    actor: Components.Parameters.AuditActor? = nil,
+                    action: Components.Parameters.AuditActionPrefix? = nil,
+                    targetType: Components.Parameters.AuditTargetType? = nil,
+                    from: Components.Parameters.AuditFrom? = nil,
+                    to: Components.Parameters.AuditTo? = nil,
+                    cursor: Components.Parameters.Cursor? = nil,
+                    limit: Components.Parameters.AuditLimit? = nil
+                ) {
+                    self.actor = actor
+                    self.action = action
+                    self.targetType = targetType
+                    self.from = from
+                    self.to = to
+                    self.cursor = cursor
+                    self.limit = limit
+                }
+            }
+            public var query: Operations.ListInstanceAuditEvents.Input.Query
+            /// - Remark: Generated from `#/paths/admin/audit-events/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListInstanceAuditEvents.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListInstanceAuditEvents.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.ListInstanceAuditEvents.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - query:
+            ///   - headers:
+            public init(
+                query: Operations.ListInstanceAuditEvents.Input.Query = .init(),
+                headers: Operations.ListInstanceAuditEvents.Input.Headers = .init()
+            ) {
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/admin/audit-events/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/admin/audit-events/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.AuditEventPage)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.AuditEventPage {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.ListInstanceAuditEvents.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.ListInstanceAuditEvents.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Audit events, newest first.
+            ///
+            /// - Remark: Generated from `#/paths//admin/audit-events/get(listInstanceAuditEvents)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.ListInstanceAuditEvents.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.ListInstanceAuditEvents.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//admin/audit-events/get(listInstanceAuditEvents)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
     /// - Remark: HTTP `POST /invites/redeem`.
     /// - Remark: Generated from `#/paths//invites/redeem/post(redeemInvite)`.
     public enum RedeemInvite {
@@ -9103,6 +9296,215 @@ public enum Operations {
             }
             public static var allCases: [Self] {
                 [
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
+    /// The organization's audit events, as stored (already redacted). Organization owners and admins with a session only; API tokens get 403 token_not_allowed. The actor's display name is included while the actor is a member. A bad cursor, limit or filter is 422 invalid_audit_query.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/audit-events`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/audit-events/get(listOrganizationAuditEvents)`.
+    public enum ListOrganizationAuditEvents {
+        public static let id: Swift.String = "listOrganizationAuditEvents"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/orgs/{org}/audit-events/GET/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/audit-events/GET/path/org`.
+                public var org: Components.Parameters.Org
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - org:
+                public init(org: Components.Parameters.Org) {
+                    self.org = org
+                }
+            }
+            public var path: Operations.ListOrganizationAuditEvents.Input.Path
+            /// - Remark: Generated from `#/paths/orgs/{org}/audit-events/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// Only events by this user.
+                ///
+                /// - Remark: Generated from `#/paths/orgs/{org}/audit-events/GET/query/actor`.
+                public var actor: Components.Parameters.AuditActor?
+                /// Only events whose action starts with this text, such as `plugin.` or `member.role_changed`.
+                ///
+                /// - Remark: Generated from `#/paths/orgs/{org}/audit-events/GET/query/action`.
+                public var action: Components.Parameters.AuditActionPrefix?
+                /// - Remark: Generated from `#/paths/orgs/{org}/audit-events/GET/query/targetType`.
+                public var targetType: Components.Parameters.AuditTargetType?
+                /// Only events at or after this time.
+                ///
+                /// - Remark: Generated from `#/paths/orgs/{org}/audit-events/GET/query/from`.
+                public var from: Components.Parameters.AuditFrom?
+                /// Only events before this time.
+                ///
+                /// - Remark: Generated from `#/paths/orgs/{org}/audit-events/GET/query/to`.
+                public var to: Components.Parameters.AuditTo?
+                /// - Remark: Generated from `#/paths/orgs/{org}/audit-events/GET/query/cursor`.
+                public var cursor: Components.Parameters.Cursor?
+                /// - Remark: Generated from `#/paths/orgs/{org}/audit-events/GET/query/limit`.
+                public var limit: Components.Parameters.AuditLimit?
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - actor: Only events by this user.
+                ///   - action: Only events whose action starts with this text, such as `plugin.` or `member.role_changed`.
+                ///   - targetType:
+                ///   - from: Only events at or after this time.
+                ///   - to: Only events before this time.
+                ///   - cursor:
+                ///   - limit:
+                public init(
+                    actor: Components.Parameters.AuditActor? = nil,
+                    action: Components.Parameters.AuditActionPrefix? = nil,
+                    targetType: Components.Parameters.AuditTargetType? = nil,
+                    from: Components.Parameters.AuditFrom? = nil,
+                    to: Components.Parameters.AuditTo? = nil,
+                    cursor: Components.Parameters.Cursor? = nil,
+                    limit: Components.Parameters.AuditLimit? = nil
+                ) {
+                    self.actor = actor
+                    self.action = action
+                    self.targetType = targetType
+                    self.from = from
+                    self.to = to
+                    self.cursor = cursor
+                    self.limit = limit
+                }
+            }
+            public var query: Operations.ListOrganizationAuditEvents.Input.Query
+            /// - Remark: Generated from `#/paths/orgs/{org}/audit-events/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListOrganizationAuditEvents.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListOrganizationAuditEvents.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.ListOrganizationAuditEvents.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - query:
+            ///   - headers:
+            public init(
+                path: Operations.ListOrganizationAuditEvents.Input.Path,
+                query: Operations.ListOrganizationAuditEvents.Input.Query = .init(),
+                headers: Operations.ListOrganizationAuditEvents.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/audit-events/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/orgs/{org}/audit-events/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.AuditEventPage)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.AuditEventPage {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.ListOrganizationAuditEvents.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.ListOrganizationAuditEvents.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Audit events, newest first.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/audit-events/get(listOrganizationAuditEvents)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.ListOrganizationAuditEvents.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.ListOrganizationAuditEvents.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/audit-events/get(listOrganizationAuditEvents)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
                     .applicationProblemJson
                 ]
             }

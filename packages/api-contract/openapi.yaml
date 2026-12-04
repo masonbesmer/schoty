@@ -291,6 +291,26 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/BackupRun" }
         default: { $ref: "#/components/responses/Problem" }
+  /admin/audit-events:
+    get:
+      operationId: listInstanceAuditEvents
+      tags: [admin]
+      description: Instance-level audit events (those not belonging to an organization), as stored. Instance administrators with a session only; API tokens get 403 token_not_allowed. A bad cursor, limit or filter is 422 invalid_audit_query.
+      parameters:
+        - $ref: "#/components/parameters/AuditActor"
+        - $ref: "#/components/parameters/AuditActionPrefix"
+        - $ref: "#/components/parameters/AuditTargetType"
+        - $ref: "#/components/parameters/AuditFrom"
+        - $ref: "#/components/parameters/AuditTo"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/AuditLimit"
+      responses:
+        "200":
+          description: Audit events, newest first.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditEventPage" }
+        default: { $ref: "#/components/responses/Problem" }
   /invites/redeem:
     post:
       operationId: redeemInvite
@@ -914,6 +934,28 @@ paths:
       description: Removes the link in Schoty only; the pull request or commit is not changed. An issue key still present on GitHub links it again on the next update.
       responses:
         "204": { description: Removed. }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/audit-events:
+    parameters:
+      - $ref: "#/components/parameters/Org"
+    get:
+      operationId: listOrganizationAuditEvents
+      tags: [organizations]
+      description: The organization's audit events, as stored (already redacted). Organization owners and admins with a session only; API tokens get 403 token_not_allowed. The actor's display name is included while the actor is a member. A bad cursor, limit or filter is 422 invalid_audit_query.
+      parameters:
+        - $ref: "#/components/parameters/AuditActor"
+        - $ref: "#/components/parameters/AuditActionPrefix"
+        - $ref: "#/components/parameters/AuditTargetType"
+        - $ref: "#/components/parameters/AuditFrom"
+        - $ref: "#/components/parameters/AuditTo"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/AuditLimit"
+      responses:
+        "200":
+          description: Audit events, newest first.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditEventPage" }
         default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/members:
     parameters:
@@ -4958,6 +5000,35 @@ components:
       name: kind
       in: query
       schema: { $ref: "#/components/schemas/SearchResultKind" }
+    AuditActor:
+      name: actor
+      in: query
+      description: Only events by this user.
+      schema: { type: string, format: uuid }
+    AuditActionPrefix:
+      name: action
+      in: query
+      description: Only events whose action starts with this text, such as `plugin.` or `member.role_changed`.
+      schema: { type: string, minLength: 1, maxLength: 100 }
+    AuditTargetType:
+      name: targetType
+      in: query
+      schema: { type: string, minLength: 1, maxLength: 100 }
+    AuditFrom:
+      name: from
+      in: query
+      description: Only events at or after this time.
+      schema: { type: string, format: date-time }
+    AuditTo:
+      name: to
+      in: query
+      description: Only events before this time.
+      schema: { type: string, format: date-time }
+    AuditLimit:
+      name: limit
+      in: query
+      required: false
+      schema: { type: integer, format: int32, minimum: 1, maximum: 200, default: 50 }
     Cursor:
       name: cursor
       in: query
@@ -5025,6 +5096,28 @@ components:
         role: { $ref: "#/components/schemas/OrgRole" }
         active: { type: boolean }
         kind: { type: string, enum: [person, service], description: Service identities cannot sign in; their role and membership are fixed. }
+    AuditEvent:
+      type: object
+      required: [id, occurredAt, action, details]
+      properties:
+        id: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+        actorId: { type: string, format: uuid }
+        actorDisplayName: { type: string, description: Present while the caller can see the actor. }
+        action: { type: string }
+        targetType: { type: string }
+        targetId: { type: string }
+        clientIp: { type: string }
+        requestId: { type: string }
+        details:
+          type: object
+          additionalProperties: true
+    AuditEventPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AuditEvent" } }
+        nextCursor: { type: string }
     OrgMemberPage:
       type: object
       required: [items]

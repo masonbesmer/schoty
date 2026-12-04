@@ -41,6 +41,8 @@ func (h *handlers) tenancyProblem(ctx context.Context, err error) (int, api.Prob
 		status, code, message = http.StatusForbidden, "forbidden", "You don't have permission to do that."
 	case errors.Is(err, identity.ErrRecentAuthRequired):
 		status, code, message = http.StatusForbidden, "recent_auth_required", "Confirm your password again to continue."
+	case errors.Is(err, tenancy.ErrInvalidAuditQuery):
+		status, code, message = http.StatusUnprocessableEntity, "invalid_audit_query", "Use a valid cursor, a limit from 1 to 200, and filters of 1 to 100 characters."
 	case errors.Is(err, tenancy.ErrInvalidPage):
 		status, code, message = http.StatusBadRequest, "invalid_page", "Use a valid cursor and a limit from 1 to 100."
 	case errors.Is(err, tenancy.ErrInvalidName):

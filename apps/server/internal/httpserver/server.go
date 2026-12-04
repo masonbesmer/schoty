@@ -198,11 +198,13 @@ func limitJSONBody(next http.Handler) http.Handler {
 }
 
 // costlyReads are operations whose one request can read thousands of issues (V5-6
-// review, V56-3); each caller may make costlyReadsPerMinute of each.
+// review, V56-3), and audit pages (V6-3); each caller may make costlyReadsPerMinute of each.
 var costlyReads = map[string]bool{
 	"GET /api/v1/orgs/{org}/schedule":                           true,
 	"GET /api/v1/orgs/{org}/dashboards/{dashboard}/data":        true,
 	"POST /api/v1/orgs/{org}/issues/{issue}/reschedule-preview": true,
+	"GET /api/v1/orgs/{org}/audit-events":                       true,
+	"GET /api/v1/admin/audit-events":                            true,
 }
 
 const costlyReadsPerMinute = 60

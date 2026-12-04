@@ -73,6 +73,120 @@ extension Components {
                 case kind
             }
         }
+        /// - Remark: Generated from `#/components/schemas/AuditEvent`.
+        public struct AuditEvent: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AuditEvent/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AuditEvent/occurredAt`.
+            public var occurredAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/AuditEvent/actorId`.
+            public var actorId: Swift.String?
+            /// Present while the caller can see the actor.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AuditEvent/actorDisplayName`.
+            public var actorDisplayName: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/AuditEvent/action`.
+            public var action: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AuditEvent/targetType`.
+            public var targetType: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/AuditEvent/targetId`.
+            public var targetId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/AuditEvent/clientIp`.
+            public var clientIp: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/AuditEvent/requestId`.
+            public var requestId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/AuditEvent/details`.
+            public struct DetailsPayload: Codable, Hashable, Sendable {
+                /// A container of undocumented properties.
+                public var additionalProperties: OpenAPIRuntime.OpenAPIObjectContainer
+                /// Creates a new `DetailsPayload`.
+                ///
+                /// - Parameters:
+                ///   - additionalProperties: A container of undocumented properties.
+                public init(additionalProperties: OpenAPIRuntime.OpenAPIObjectContainer = .init()) {
+                    self.additionalProperties = additionalProperties
+                }
+                public init(from decoder: any Swift.Decoder) throws {
+                    additionalProperties = try decoder.decodeAdditionalProperties(knownKeys: [])
+                }
+                public func encode(to encoder: any Swift.Encoder) throws {
+                    try encoder.encodeAdditionalProperties(additionalProperties)
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/AuditEvent/details`.
+            public var details: Components.Schemas.AuditEvent.DetailsPayload
+            /// Creates a new `AuditEvent`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - occurredAt:
+            ///   - actorId:
+            ///   - actorDisplayName: Present while the caller can see the actor.
+            ///   - action:
+            ///   - targetType:
+            ///   - targetId:
+            ///   - clientIp:
+            ///   - requestId:
+            ///   - details:
+            public init(
+                id: Swift.String,
+                occurredAt: Foundation.Date,
+                actorId: Swift.String? = nil,
+                actorDisplayName: Swift.String? = nil,
+                action: Swift.String,
+                targetType: Swift.String? = nil,
+                targetId: Swift.String? = nil,
+                clientIp: Swift.String? = nil,
+                requestId: Swift.String? = nil,
+                details: Components.Schemas.AuditEvent.DetailsPayload
+            ) {
+                self.id = id
+                self.occurredAt = occurredAt
+                self.actorId = actorId
+                self.actorDisplayName = actorDisplayName
+                self.action = action
+                self.targetType = targetType
+                self.targetId = targetId
+                self.clientIp = clientIp
+                self.requestId = requestId
+                self.details = details
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case occurredAt
+                case actorId
+                case actorDisplayName
+                case action
+                case targetType
+                case targetId
+                case clientIp
+                case requestId
+                case details
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AuditEventPage`.
+        public struct AuditEventPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AuditEventPage/items`.
+            public var items: [Components.Schemas.AuditEvent]
+            /// - Remark: Generated from `#/components/schemas/AuditEventPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `AuditEventPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.AuditEvent],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/OrgMemberPage`.
         public struct OrgMemberPage: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/OrgMemberPage/items`.

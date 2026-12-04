@@ -85,6 +85,11 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /admin/backups/runs`.
     /// - Remark: Generated from `#/paths//admin/backups/runs/post(startBackup)`.
     func startBackup(_ input: Operations.StartBackup.Input) async throws -> Operations.StartBackup.Output
+    /// Instance-level audit events (those not belonging to an organization), as stored. Instance administrators with a session only; API tokens get 403 token_not_allowed. A bad cursor, limit or filter is 422 invalid_audit_query.
+    ///
+    /// - Remark: HTTP `GET /admin/audit-events`.
+    /// - Remark: Generated from `#/paths//admin/audit-events/get(listInstanceAuditEvents)`.
+    func listInstanceAuditEvents(_ input: Operations.ListInstanceAuditEvents.Input) async throws -> Operations.ListInstanceAuditEvents.Output
     /// - Remark: HTTP `POST /invites/redeem`.
     /// - Remark: Generated from `#/paths//invites/redeem/post(redeemInvite)`.
     func redeemInvite(_ input: Operations.RedeemInvite.Input) async throws -> Operations.RedeemInvite.Output
@@ -261,6 +266,11 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/git-links/{link}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/git-links/{link}/delete(deleteIssueGitLink)`.
     func deleteIssueGitLink(_ input: Operations.DeleteIssueGitLink.Input) async throws -> Operations.DeleteIssueGitLink.Output
+    /// The organization's audit events, as stored (already redacted). Organization owners and admins with a session only; API tokens get 403 token_not_allowed. The actor's display name is included while the actor is a member. A bad cursor, limit or filter is 422 invalid_audit_query.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/audit-events`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/audit-events/get(listOrganizationAuditEvents)`.
+    func listOrganizationAuditEvents(_ input: Operations.ListOrganizationAuditEvents.Input) async throws -> Operations.ListOrganizationAuditEvents.Output
     /// Lists members for an organization owner or admin.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/members`.
@@ -1321,6 +1331,19 @@ extension APIProtocol {
     public func startBackup(headers: Operations.StartBackup.Input.Headers = .init()) async throws -> Operations.StartBackup.Output {
         try await startBackup(Operations.StartBackup.Input(headers: headers))
     }
+    /// Instance-level audit events (those not belonging to an organization), as stored. Instance administrators with a session only; API tokens get 403 token_not_allowed. A bad cursor, limit or filter is 422 invalid_audit_query.
+    ///
+    /// - Remark: HTTP `GET /admin/audit-events`.
+    /// - Remark: Generated from `#/paths//admin/audit-events/get(listInstanceAuditEvents)`.
+    public func listInstanceAuditEvents(
+        query: Operations.ListInstanceAuditEvents.Input.Query = .init(),
+        headers: Operations.ListInstanceAuditEvents.Input.Headers = .init()
+    ) async throws -> Operations.ListInstanceAuditEvents.Output {
+        try await listInstanceAuditEvents(Operations.ListInstanceAuditEvents.Input(
+            query: query,
+            headers: headers
+        ))
+    }
     /// - Remark: HTTP `POST /invites/redeem`.
     /// - Remark: Generated from `#/paths//invites/redeem/post(redeemInvite)`.
     public func redeemInvite(
@@ -1798,6 +1821,21 @@ extension APIProtocol {
     ) async throws -> Operations.DeleteIssueGitLink.Output {
         try await deleteIssueGitLink(Operations.DeleteIssueGitLink.Input(
             path: path,
+            headers: headers
+        ))
+    }
+    /// The organization's audit events, as stored (already redacted). Organization owners and admins with a session only; API tokens get 403 token_not_allowed. The actor's display name is included while the actor is a member. A bad cursor, limit or filter is 422 invalid_audit_query.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/audit-events`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/audit-events/get(listOrganizationAuditEvents)`.
+    public func listOrganizationAuditEvents(
+        path: Operations.ListOrganizationAuditEvents.Input.Path,
+        query: Operations.ListOrganizationAuditEvents.Input.Query = .init(),
+        headers: Operations.ListOrganizationAuditEvents.Input.Headers = .init()
+    ) async throws -> Operations.ListOrganizationAuditEvents.Output {
+        try await listOrganizationAuditEvents(Operations.ListOrganizationAuditEvents.Input(
+            path: path,
+            query: query,
             headers: headers
         ))
     }
