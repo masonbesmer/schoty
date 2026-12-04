@@ -8,7 +8,7 @@ struct AssistSection: View {
     @State private var summarizing = false
 
     var body: some View {
-        Section("AI assist") {
+        Section(titled: "AI assist") {
             Button("Summarize", systemImage: "text.badge.star") { summarizing = true }
                 .accessibilityIdentifier("summarizeIssue")
         }
@@ -36,7 +36,7 @@ private struct SummarizeView: View {
         Form {
             if let providers {
                 if providers.isEmpty {
-                    Text("No AI provider is available. An administrator can add one on the web.").foregroundStyle(.secondary)
+                    Text("No AI provider is available. An administrator can add one on the web.").foregroundStyle(.readableSecondary)
                 } else {
                     Section {
                         Picker("Provider", selection: $providerID) {
@@ -52,20 +52,20 @@ private struct SummarizeView: View {
                                 .accessibilityIdentifier("assistField-\(field.rawValue)")
                         }
                     } header: {
-                        Text("Send to the provider")
+                        Text("Send to the provider").foregroundStyle(.readableSecondary)
                     } footer: {
-                        Text("Only these fields leave the server. Nothing but usage is stored.")
+                        Text("Only these fields leave the server. Nothing but usage is stored.").foregroundStyle(.readableSecondary)
                     }
                 }
             } else if error == nil {
                 ProgressView()
             }
-            if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).accessibilityIdentifier("assistError") } }
+            if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed).accessibilityIdentifier("assistError") } }
             if let result {
-                Section("Summary") {
+                Section(titled: "Summary") {
                     Text(verbatim: result.summary).textSelection(.enabled).accessibilityIdentifier("assistSummary")
                     if let input = result.usage.inputTokens, let output = result.usage.outputTokens {
-                        Text("\(input + output) tokens").font(.caption).foregroundStyle(.secondary)
+                        Text("\(input + output) tokens").font(.caption).foregroundStyle(.readableSecondary)
                     }
                 }
             }

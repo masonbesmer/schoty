@@ -5,6 +5,8 @@ import (
 	"os"
 	"reflect"
 	"testing"
+
+	"github.com/google/jsonschema-go/jsonschema"
 )
 
 // Round-trips shared contract fixtures through generated Go models.
@@ -105,5 +107,71 @@ func TestPushTokenFixtureRoundTrip(t *testing.T) {
 	in := roundTrip[PushTokenInput](t, "push-token.json")
 	if in.Environment != Sandbox || in.Topic != "app.schoty.ios" || len(in.Token) != 64 {
 		t.Fatalf("push token: %+v", in)
+	}
+}
+
+func TestPublicBoardFixtureRoundTrip(t *testing.T) {
+	board := roundTrip[PublicBoard](t, "public-board.json")
+	if board.Layout != PublicationLayoutBoard || board.OrganizationName != "Acme" || len(board.Issues) != 2 || board.Issues[0].Status.Category != "active" ||
+		board.Issues[1].DueDate != nil || len(*board.Issues[1].Labels) != 0 || board.Issues[0].StartDate != nil {
+		t.Fatalf("public board: %+v", board)
+	}
+}
+
+// The plugin manifest JSON Schema accepts the valid fixtures and rejects every invalid
+// one it can express (the rest are marked serverOnly and checked by internal/plugin).
+func TestPluginManifestSchema(t *testing.T) {
+	raw, err := os.ReadFile("../../../../packages/api-contract/plugin-manifest.schema.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema jsonschema.Schema
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := schema.Resolve(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases struct {
+		Valid []struct {
+			Name     string
+			Manifest any
+		}
+		Invalid []struct {
+			Name       string
+			ServerOnly bool
+			Manifest   any
+		}
+	}
+	raw, err = os.ReadFile("../../../../packages/api-contract/fixtures/plugin-manifests.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases.Valid {
+		if err := resolved.Validate(c.Manifest); err != nil {
+			t.Errorf("%s: %v", c.Name, err)
+		}
+		// Normalized manifests are what the API returns as PluginManifest.
+		var m PluginManifest
+		b, _ := json.Marshal(c.Manifest)
+		if err := json.Unmarshal(b, &m); err != nil || m.Id == "" {
+			t.Errorf("%s: %v", c.Name, err)
+		}
+	}
+	for _, c := range cases.Invalid {
+		if err := resolved.Validate(c.Manifest); (err == nil) != c.ServerOnly {
+			t.Errorf("%s: schema error %v, serverOnly %v", c.Name, err, c.ServerOnly)
+		}
+	}
+}
+
+func TestPluginSelfFixtureRoundTrip(t *testing.T) {
+	self := roundTrip[PluginSelf](t, "plugin-self.json")
+	if self.Manifest.ConfigSchema.Properties["tone"].Enum == nil || self.Grant != PluginGrantContributor || self.Config["enabled"] != true {
+		t.Fatalf("%+v", self)
 	}
 }

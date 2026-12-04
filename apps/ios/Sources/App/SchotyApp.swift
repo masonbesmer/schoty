@@ -93,8 +93,8 @@ struct LayoutProofView: View {
     var body: some View {
         AdaptivePanes(showSecondary: $showDetail) {
             List {
-                Section("Server") { HealthSection(model: health) }
-                Section("Layout proof (sample rows)") {
+                Section(titled: "Server") { HealthSection(model: health) }
+                Section(titled: "Layout proof (sample rows)") {
                     ForEach(1...20, id: \.self) { n in
                         Button("Sample item \(n)") { select(n) }
                             .accessibilityIdentifier("sample-\(n)")
@@ -106,18 +106,18 @@ struct LayoutProofView: View {
             Group {
                 if let selection {
                     Form {
-                        Section("Sample item \(selection)") {
+                        Section(titled: "Sample item \(selection)") {
                             TextField("Unsaved draft", text: Binding(
                                 get: { drafts[selection, default: ""] },
                                 set: { drafts[selection] = $0 }
                             ), axis: .vertical)
                             .accessibilityIdentifier("draftField")
                         }
-                        Section("Description (bundled editor)") {
+                        Section(titled: "Description (bundled editor)") {
                             if let editor = editors[selection] {
                                 RichTextEditor(controller: editor)
                             } else {
-                                Text("Editor resources missing from app bundle.").foregroundStyle(.red)
+                                Text("Editor resources missing from app bundle.").foregroundStyle(.readableRed)
                             }
                         }
                     }
@@ -157,7 +157,7 @@ struct HealthSection: View {
         case .idle: EmptyView()
         case .checking: ProgressView()
         case .ok(let version): Label("Connected · \(version)", systemImage: "checkmark.circle").accessibilityIdentifier("healthOK")
-        case .failed(let message): Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.red).accessibilityIdentifier("healthError")
+        case .failed(let message): Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed).accessibilityIdentifier("healthError")
         }
     }
 }

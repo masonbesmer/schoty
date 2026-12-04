@@ -26,6 +26,12 @@ func TestProjectPermissions(t *testing.T) {
 		{"guest viewer", Project{Organization: org(Guest), UserGrant: Viewer}, [4]bool{true, false, false, false}},
 		{"guest commenter", Project{Organization: org(Guest), UserGrant: GuestCommenter}, [4]bool{true, false, false, true}},
 		{"archived", Project{Organization: org(Owner), Archived: true}, [4]bool{true, true, false, false}},
+		// A plugin's identity: only its direct viewer or contributor grant counts (ADR 0053).
+		{"plugin without grant", Project{Organization: org(Member), GrantsOnly: true, OrganizationVisible: true, OwningTeamRole: "lead",
+			TeamGrants: []ProjectRole{Manager}}, [4]bool{}},
+		{"plugin viewer", Project{Organization: org(Member), GrantsOnly: true, UserGrant: Viewer, TeamGrants: []ProjectRole{Manager}}, [4]bool{true, false, false, false}},
+		{"plugin contributor", Project{Organization: org(Member), GrantsOnly: true, UserGrant: Contributor}, [4]bool{true, false, true, true}},
+		{"plugin with a manager grant", Project{Organization: org(Member), GrantsOnly: true, UserGrant: Manager}, [4]bool{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -54,6 +60,31 @@ func TestOrganizationRoleAdministration(t *testing.T) {
 			if tt.actor.CanManageRole(target) != tt.want[i] {
 				t.Errorf("actor %+v cannot manage %q as expected", tt.actor, target)
 			}
+		}
+	}
+}
+
+func TestProjectPublishing(t *testing.T) {
+	org := func(role OrgRole) Organization { return Organization{Active: true, Role: role} }
+	tests := []struct {
+		name    string
+		project Project
+		want    [3]bool // off, admins, managers
+	}{
+		{"org owner", Project{Organization: org(Owner)}, [3]bool{false, true, true}},
+		{"org admin", Project{Organization: org(Admin)}, [3]bool{false, true, true}},
+		{"disabled admin", Project{Organization: Organization{Role: Admin}}, [3]bool{}},
+		{"project manager", Project{Organization: org(Member), UserGrant: Manager}, [3]bool{false, false, true}},
+		{"owning team lead", Project{Organization: org(Member), OwningTeamRole: "lead"}, [3]bool{false, false, true}},
+		{"contributor", Project{Organization: org(Member), UserGrant: Contributor}, [3]bool{}},
+		{"viewer", Project{Organization: org(Member), OrganizationVisible: true}, [3]bool{}},
+		{"guest", Project{Organization: org(Guest), UserGrant: Viewer}, [3]bool{}},
+		{"guest with stale manager grant", Project{Organization: org(Guest), UserGrant: Manager}, [3]bool{}},
+	}
+	for _, tt := range tests {
+		got := [3]bool{tt.project.CanPublish("off"), tt.project.CanPublish("admins"), tt.project.CanPublish("managers")}
+		if got != tt.want || tt.project.CanPublish("everyone") {
+			t.Fatalf("%s: off/admins/managers = %v, want %v", tt.name, got, tt.want)
 		}
 	}
 }

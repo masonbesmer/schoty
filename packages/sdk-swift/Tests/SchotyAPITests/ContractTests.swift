@@ -270,3 +270,27 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     #expect(value.state == "running" && value.stagesDone == 1 && value.stagesTotal == 3)
     #expect(value.updatedAt == ISO8601DateFormatter().date(from: "2027-01-15T12:00:00Z"))
 }
+
+@Test func publicBoardFixtureRoundTrips() async throws {
+    let transport = FixtureTransport(try fixture("public-board"))
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
+    let response = try await client.getPublicBoard(path: .init(token: "t0k"))
+    let value = try response.ok.body.json
+    #expect(value.layout == .board)
+    #expect(value.issues.first?.status?.name == "In progress")
+    #expect(value.issues[1].dueDate == nil)
+    #expect(try json(JSONEncoder().encode(value)) == json(fixture("public-board")))
+    #expect(transport.sent?.0.path?.hasSuffix("/public/boards/t0k") == true)
+}
+
+@Test func pluginSelfDecodes() async throws {
+    let transport = FixtureTransport(try fixture("plugin-self"))
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
+    let response = try await client.getPluginSelf(path: .init(org: "0193a1b2-0000-7000-8000-00000000000a"))
+    let value = try response.ok.body.json
+    #expect(value.grant == .contributor)
+    #expect(value.manifest.configSchema.properties.additionalProperties["tone"]?._enum == ["formal", "casual"])
+    #expect(value.manifest.links.first?.url.contains("{issue}") == true)
+    #expect(try json(JSONEncoder().encode(value)) == json(fixture("plugin-self")))
+    #expect(transport.sent?.0.path?.hasSuffix("/plugins/self") == true)
+}

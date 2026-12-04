@@ -116,7 +116,7 @@ textarea { resize: vertical; }
 .suggestions { position: absolute; z-index: 4; inset: calc(100% + 4px) 0 auto; list-style: none; margin: 0; padding: .3rem; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / .14); }
 .suggestions button { width: 100%; text-align: start; color: var(--ink); font-weight: 500; }
 .section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 1.5rem; }
-.tabs { display: flex; gap: 1rem; }
+.tabs { display: flex; flex-wrap: wrap; gap: 0 1rem; }
 .tabs a { min-height: 44px; display: inline-flex; align-items: center; }
 .tabs a[aria-current] { font-weight: 700; text-decoration-thickness: 2px; }
 .quick-create { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; margin-block: 1rem; }
@@ -308,3 +308,14 @@ table.events td.message { white-space: pre-wrap; overflow-wrap: anywhere; }
 .widget-settings .actions { margin-block: 0; }
 @media (max-width: 650px) { .dash-grid { grid-template-columns: 1fr; grid-auto-rows: auto; } .dash-grid > * { grid-column: auto; grid-row: auto; } }
 button[aria-disabled="true"] { opacity: .62; cursor: not-allowed; }
+.public-page { max-width: 80rem; margin-inline: auto; padding: clamp(1rem, 4vw, 3rem); }
+.public-page .column h2 { display: flex; justify-content: space-between; margin: 0 0 .6rem; font-size: 1rem; }
+.public-card { cursor: default; }
+.public-card .card-meta { margin-block-end: 0; }
+.public-card .card-meta dd { margin: 0; }
+.public-foot { margin-block-start: 2rem; }
+.details { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85rem; }
+.publication-issues { max-height: 20rem; overflow-y: auto; }
+.plugin-facts { grid-template-columns: minmax(0, 1fr); margin-block: 1rem; }
+.plugin-facts ul { margin: 0; padding-inline-start: 1.1rem; }
+.danger-zone { margin-block-start: 1.5rem; }

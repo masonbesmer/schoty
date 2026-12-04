@@ -196,6 +196,24 @@ func Restore(ctx context.Context, open Opener, t Target) (*Manifest, error) {
 				return fmt.Errorf("pause git connections: %w", err)
 			}
 		}
+		// Plugins and public boards reach outside the installation: restored installs stay
+		// disabled until an administrator enables them, their queued deliveries are
+		// dropped, and publications stay revoked until a publisher reactivates them (same
+		// URL). Archives older than schema 40 have neither table (V6-7 F3).
+		if _, ok := byName["plugin_installs"]; ok {
+			if _, err := tx.Exec(ctx, `UPDATE users u SET status = 'disabled', updated_at = now() FROM plugin_installs p
+					WHERE u.id = p.user_id AND p.enabled;
+				UPDATE plugin_installs SET enabled = false, version = version + 1, updated_at = now() WHERE enabled;
+				UPDATE plugin_deliveries SET status = 'dropped', updated_at = now() WHERE status IN ('pending', 'retrying');
+				DELETE FROM river_job WHERE kind = 'schoty_plugin_webhook'`); err != nil {
+				return fmt.Errorf("disable plugins: %w", err)
+			}
+		}
+		if _, ok := byName["publications"]; ok {
+			if _, err := tx.Exec(ctx, `UPDATE publications SET active = false, version = version + 1, updated_at = now() WHERE active`); err != nil {
+				return fmt.Errorf("revoke publications: %w", err)
+			}
+		}
 		// The archive was written while its own run (and possibly a queued one) was active.
 		// Archives older than schema 15 have no run history; the table appears later.
 		if _, ok := byName["backup_runs"]; ok {

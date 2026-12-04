@@ -43,10 +43,11 @@ type Deps struct {
 	Identity     *identity.Service
 	Sec          Security
 	Attachments  *attachment.Store
-	Backups      *backup.Admin      // nil disables the backup admin endpoints
-	Git          *tenancy.GitConfig // nil disables the GitHub integration
-	AI           *tenancy.AIConfig  // nil disables model providers and AI assist
-	OIDCName     string             // provider display name for the login page
+	Backups      *backup.Admin         // nil disables the backup admin endpoints
+	Git          *tenancy.GitConfig    // nil disables the GitHub integration
+	AI           *tenancy.AIConfig     // nil disables model providers and AI assist
+	Plugins      *tenancy.PluginConfig // nil (no master key) refuses plugin installs (V6-2)
+	OIDCName     string                // provider display name for the login page
 	// Hub receives staging wake-ups and holds presence. New creates one when nil.
 	Hub *realtime.Hub
 	// EventHeartbeat overrides the 20-second stream heartbeat (tests).
@@ -55,6 +56,8 @@ type Deps struct {
 	Mail tenancy.Mailer
 	// Push, when set, accepts device and Live Activity tokens and queues pushes (V5-3).
 	Push *push.Sender
+	// PublicBoards allows public boards on this instance (SCHOTY_PUBLIC_BOARDS, V6-1).
+	PublicBoards bool
 	// ImportMaxBytes bounds an uploaded organization archive; 0 means DefaultImportMaxBytes.
 	ImportMaxBytes int64
 	// AgentHeartbeat and AgentLease time the agent protocol; zero means 60 s and 3 min.
@@ -98,6 +101,12 @@ func New(d Deps) http.Handler {
 	if d.AI != nil {
 		service.EnableAI(*d.AI)
 	}
+	if d.Plugins != nil {
+		service.EnablePlugins(*d.Plugins)
+	}
+	if d.PublicBoards {
+		service.EnablePublicBoards()
+	}
 	service.SetBaseURL(d.Sec.BaseURL)
 	service.SetAgentLease(d.AgentHeartbeat, d.AgentLease)
 	events, err := realtime.NewHandler(realtime.Handler{Log: d.Log, Hub: d.Hub, Delivery: outbox.NewDelivery(d.Pool), Tenancy: service,
@@ -119,14 +128,21 @@ func New(d Deps) http.Handler {
 			problem(w, r, 500, "internal", "Internal error.")
 		},
 	})
+	// One limit for the public API and the public web pages (/p/…), per client address.
+	publicLimit := ratelimit.New(publicBoardsPerMinute, time.Minute)
 	r.Group(func(g chi.Router) {
 		g.Use(admitToken) // runs once the route is matched, before parameters are parsed
 		api.HandlerWithOptions(strict, api.ChiServerOptions{BaseRouter: g, BaseURL: "/api/v1",
-			Middlewares: []api.MiddlewareFunc{limitJSONBody, limitCostlyReads(ratelimit.New(costlyReadsPerMinute, time.Minute))}, ErrorHandlerFunc: requestProblem})
+			Middlewares: []api.MiddlewareFunc{limitJSONBody, limitCostlyReads(ratelimit.New(costlyReadsPerMinute, time.Minute)),
+				publicBoardHeaders(publicLimit)}, ErrorHandlerFunc: requestProblem})
 	})
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
 		if strings.HasPrefix(req.URL.Path, "/api/") {
 			problem(w, req, 404, "not_found", "Not found.")
+			return
+		}
+		if strings.HasPrefix(req.URL.Path, "/p/") {
+			h.servePublicPage(w, req, publicLimit)
 			return
 		}
 		serveWeb(d.Web, w, req)
@@ -188,11 +204,13 @@ func limitJSONBody(next http.Handler) http.Handler {
 }
 
 // costlyReads are operations whose one request can read thousands of issues (V5-6
-// review, V56-3); each caller may make costlyReadsPerMinute of each.
+// review, V56-3), and audit pages (V6-3); each caller may make costlyReadsPerMinute of each.
 var costlyReads = map[string]bool{
 	"GET /api/v1/orgs/{org}/schedule":                           true,
 	"GET /api/v1/orgs/{org}/dashboards/{dashboard}/data":        true,
 	"POST /api/v1/orgs/{org}/issues/{issue}/reschedule-preview": true,
+	"GET /api/v1/orgs/{org}/audit-events":                       true,
+	"GET /api/v1/admin/audit-events":                            true,
 }
 
 const costlyReadsPerMinute = 60
@@ -334,7 +352,9 @@ func serveWeb(web fs.FS, w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 	name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
 	if f, err := fs.Stat(web, name); name == "" || err != nil || f.IsDir() {
-		w.Header().Set("Cache-Control", "no-cache")
+		if w.Header().Get("Cache-Control") == "" {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
 		http.ServeFileFS(w, r, web, "index.html")
 		return
 	}

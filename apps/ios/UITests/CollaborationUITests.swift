@@ -9,6 +9,9 @@ import XCTest
 /// load them back into the web editor (packages/editor/test/roundtrip.test.ts).
 final class CollaborationUITests: XCTestCase {
     private var server: Server!
+    /// A run normally takes 1.5–2.5 min. When the app stops going idle every query waits
+    /// 60 s, and a run once took 28 min and outlived its access token; fail early instead.
+    private var deadline = Date.distantFuture
 
     override func setUp() async throws {
         continueAfterFailure = false
@@ -70,9 +73,12 @@ final class CollaborationUITests: XCTestCase {
             "SCHOTY_UITEST_SERVER": server.address, "SCHOTY_UITEST_CODE": code, "SCHOTY_UITEST_VERIFIER": verifier,
             "SCHOTY_UITEST_KEYCHAIN": "schoty.uitest.\(UUID())",
         ]
+        deadline = .now.addingTimeInterval(6 * 60)
         app.launch()
         let projectRow = app.buttons["project-START"]
-        XCTAssertTrue(projectRow.waitForExistence(timeout: 20), "workspace did not open")
+        // The scripted sign-in once took over 20 s on a busy simulator.
+        XCTAssertTrue(projectRow.waitForExistence(timeout: 60),
+                      "workspace did not open; screen shows: \(app.staticTexts.allElementsBoundByIndex.map(\.label))")
         projectRow.tap()
         let row = app.descendants(matching: .any)["issue-\(key)"]
         reveal(row, in: app)
@@ -90,7 +96,7 @@ final class CollaborationUITests: XCTestCase {
         try await eventually { picture.frame.height > 60 }
 
         // Type at the end of the last paragraph, then mention through the native picker.
-        scrollIntoView(end, in: app)
+        try scrollIntoView(end, in: app)
         end.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5)).tap()
         app.typeText(" Edited on iOS ")
         app.buttons["descriptionEditor-mention"].tap()
@@ -98,6 +104,7 @@ final class CollaborationUITests: XCTestCase {
         // The navigation bar scrolls away with the long form; scroll back to Save.
         let save = app.buttons["saveIssue"]
         for _ in 0..<12 where !save.exists {
+            try checkDeadline()
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
                 .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
         }
@@ -120,11 +127,12 @@ final class CollaborationUITests: XCTestCase {
         let comment = app.webViews["commentEditor"]
         // The form is lazy: scroll until the composer exists, then onto the screen.
         for _ in 0..<15 where !comment.exists {
+            try checkDeadline()
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
                 .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)))
         }
         XCTAssertTrue(comment.waitForExistence(timeout: 5), "comment composer not reachable")
-        scrollIntoView(comment, in: app)
+        try scrollIntoView(comment, in: app)
         comment.tap()
         app.typeText("Looks good ")
         app.buttons["commentEditor-mention"].tap()
@@ -145,6 +153,7 @@ final class CollaborationUITests: XCTestCase {
         let shown = app.descendants(matching: .any)["comment-\(commentID)"]
         // Comments sit above the composer in the lazy form.
         for _ in 0..<15 where !shown.waitForExistence(timeout: 1) {
+            try checkDeadline()
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
                 .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)))
         }
@@ -160,14 +169,23 @@ final class CollaborationUITests: XCTestCase {
     }
 
     /// Web content reports itself hittable even off screen, so scroll by position.
-    @MainActor private func scrollIntoView(_ element: XCUIElement, in app: XCUIApplication) {
+    @MainActor private func scrollIntoView(_ element: XCUIElement, in app: XCUIApplication) throws {
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
         // Short drags so the element stops mid-screen on any height, not under the navigation bar.
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
         for _ in 0..<40 where element.frame.midY > app.frame.height * 0.55 {
+            try checkDeadline()
             start.press(forDuration: 0.05, thenDragTo: end)
         }
         Thread.sleep(forTimeInterval: 1)
+    }
+
+    /// Stops a run whose UI steps have slowed to the idle timeout, before its token expires.
+    private func checkDeadline() throws {
+        struct Stalled: Error, CustomStringConvertible {
+            var description: String { "over 6 minutes: the app has likely stopped going idle (each UI step waits 60 s)" }
+        }
+        guard Date.now < deadline else { throw Stalled() }
     }
 
     @MainActor private func pickMention(_ app: XCUIApplication) throws {

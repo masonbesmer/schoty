@@ -69,6 +69,24 @@ struct EditorWebKitRoundTripTests {
         }
         #expect(try object(try await editor.document()) == object(doc))
     }
+
+    /// The system ending the page's process leaves a blank page that never reports ready;
+    /// the controller reloads it and restores the document and read-only state.
+    @Test func reloadsAndRestoresAfterWebContentProcessEnds() async throws {
+        let editor = try #require(EditorController(bundle: Bundle(for: BundleToken.self).bundleForEditor))
+        let doc = try fixture("rich")
+        try await editor.setDocument(doc)
+        try await editor.setEditable(false)
+        _ = try await editor.webView.evaluateJavaScript("window.beforeReload = true")
+        editor.webViewWebContentProcessDidTerminate(editor.webView)
+        #expect(!editor.isReady)
+        #expect(try object(try await editor.document()) == object(doc))
+        #expect(editor.isReady)
+        let fresh = try await editor.webView.evaluateJavaScript("window.beforeReload === undefined") as? Bool
+        #expect(fresh == true, "page was not reloaded")
+        let editable = try await editor.webView.evaluateJavaScript("document.querySelector('[contenteditable]').getAttribute('contenteditable')") as? String
+        #expect(editable == "false")
+    }
 }
 
 /// Images reach the page only through the native scheme handler; the page itself has

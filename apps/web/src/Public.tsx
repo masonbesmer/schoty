@@ -1,0 +1,100 @@
+import type { components } from "@schoty/sdk";
+import { useEffect, useState } from "react";
+import { priorityLabel } from "./issues.ts";
+
+type Board = components["schemas"]["PublicBoard"];
+type PublicIssue = components["schemas"]["PublicIssue"];
+type State = { kind: "loading" } | { kind: "ok"; board: Board } | { kind: "not-found" } | { kind: "rate-limited" } | { kind: "error" };
+
+/** API path of a public page (`/p/{token}`, `/p/s/{slug}`), or undefined for anything else. */
+export function publicSource(path: string): string | undefined {
+  const slug = /^\/p\/s\/([a-z0-9-]{3,40})$/u.exec(path)?.[1];
+  if (slug) return `/api/v1/public/boards/s/${slug}`;
+  const token = /^\/p\/([A-Za-z0-9_-]{1,100})$/u.exec(path)?.[1];
+  return token ? `/api/v1/public/boards/${token}` : undefined;
+}
+
+/**
+ * Anonymous public board (ADR 0052). No app shell, session, realtime or cookies:
+ * the only request is the public projection, sent without credentials.
+ */
+export function PublicBoardPage({ source }: { source: string | undefined }) {
+  const [state, setState] = useState<State>(source ? { kind: "loading" } : { kind: "not-found" });
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!source) return;
+    const request = new AbortController();
+    fetch(source, { credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer", signal: request.signal }).then(async (response) => {
+      // Read every body: an unread one keeps the request open in the browser.
+      if (!response.ok) await response.text();
+      if (response.status === 404) setState({ kind: "not-found" });
+      else if (response.status === 429) setState({ kind: "rate-limited" });
+      else if (!response.ok) setState({ kind: "error" });
+      else setState({ kind: "ok", board: await response.json() as Board });
+    }).catch(() => { if (!request.signal.aborted) setState({ kind: "error" }); });
+    return () => { request.abort(); };
+  }, [source, retry]);
+  useEffect(() => { document.title = state.kind === "ok" ? `${state.board.name} · Schoty` : "Schoty"; }, [state]);
+
+  let content;
+  switch (state.kind) {
+    case "loading": content = <><h1>Public board</h1><p role="status">Loading…</p></>; break;
+    case "not-found": content = <><h1>Board not found</h1><p>This public board does not exist or is no longer shared.</p></>; break;
+    case "rate-limited": content = <><h1>Slow down</h1><p role="alert">Too many requests from your network. Wait a minute, then try again.</p>
+      <button onClick={() => { setState({ kind: "loading" }); setRetry(retry + 1); }}>Try again</button></>; break;
+    case "error": content = <><h1>Public board</h1><p role="alert">The board could not be loaded. Check your connection and try again.</p>
+      <button onClick={() => { setState({ kind: "loading" }); setRetry(retry + 1); }}>Try again</button></>; break;
+    case "ok": content = <>
+      <h1>{state.board.name}</h1>
+      <p className="muted">Published by {state.board.organizationName}</p>
+      {state.board.issues.length === 0 ? <p>No issues are shared on this board.</p> :
+        state.board.layout === "board" ? <Columns board={state.board} /> : <List board={state.board} />}
+    </>;
+  }
+  return <main className="public-page" id="main-content">{content}<p className="muted public-foot">Shared read-only with Schoty.</p></main>;
+}
+
+const label: Record<string, string> = { key: "Key", status: "Status", priority: "Priority", labels: "Labels", startDate: "Start", dueDate: "Due", assignees: "Assignees" };
+
+function value(issue: PublicIssue, field: components["schemas"]["PublicationField"]): string {
+  switch (field) {
+    case "key": return issue.key ?? "";
+    case "status": return issue.status?.name ?? "";
+    case "priority": return issue.priority ? priorityLabel[issue.priority] ?? issue.priority : "";
+    case "labels": return (issue.labels ?? []).join(", ");
+    case "startDate": return issue.startDate ?? "";
+    case "dueDate": return issue.dueDate ?? "";
+    case "assignees": return (issue.assignees ?? []).join(", ");
+  }
+}
+
+function List({ board }: { board: Board }) {
+  const fields = board.fields;
+  return <table className="issues">
+    <caption className="visually-hidden">{board.name}</caption>
+    <thead><tr><th scope="col">Title</th>{fields.map((field) => <th key={field} scope="col">{label[field]}</th>)}</tr></thead>
+    <tbody>{board.issues.map((issue, index) => <tr key={index}>
+      <td>{issue.title}</td>{fields.map((field) => <td key={field}>{value(issue, field)}</td>)}
+    </tr>)}</tbody>
+  </table>;
+}
+
+function Columns({ board }: { board: Board }) {
+  const columns = new Map<string, { name: string; issues: PublicIssue[] }>();
+  for (const issue of board.issues) {
+    const name = issue.status?.name ?? "No status";
+    const column = columns.get(name) ?? { name, issues: [] };
+    column.issues.push(issue);
+    columns.set(name, column);
+  }
+  const fields = board.fields.filter((field) => field !== "status");
+  return <div className="board">{[...columns.values()].map((column) =>
+    <section key={column.name} className="column" aria-label={`${column.name} ${String(column.issues.length)} issues`}>
+      <h2 className="column-title">{column.name} <span className="muted">{column.issues.length}</span></h2>
+      <ul className="cards">{column.issues.map((issue, index) => <li key={index} className="card public-card">
+        <span className="card-title">{issue.title}</span>
+        {fields.length > 0 && <dl className="card-meta">{fields.map((field) => value(issue, field) &&
+          <div key={field}><dt className="visually-hidden">{label[field]}</dt><dd>{value(issue, field)}</dd></div>)}</dl>}
+      </li>)}</ul>
+    </section>)}</div>;
+}

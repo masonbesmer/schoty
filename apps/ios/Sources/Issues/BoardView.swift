@@ -52,7 +52,7 @@ struct BoardView: View {
         .navigationBarTitleDisplayMode(.inline) // Columns need the height more than a large title.
         .safeAreaInset(edge: .bottom) {
             if let error, board != nil {
-                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).padding().background(.bar)
+                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed).padding().background(.bar)
                     .accessibilityIdentifier("boardError")
             }
         }
@@ -94,11 +94,11 @@ struct BoardView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(name).font(.headline)
-                Text("\(items.count)").font(.subheadline).foregroundStyle(.secondary)
+                Text("\(items.count)").font(.subheadline).foregroundStyle(.readableSecondary)
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
-            if id == nil { Text("These issues match the board but their status has no column.").font(.caption).foregroundStyle(.secondary) }
+            if id == nil { Text("These issues match the board but their status has no column.").font(.caption).foregroundStyle(.readableSecondary) }
             LazyVStack(spacing: 8) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, issue in
                     card(issue, column: id, index: index, board: board)

@@ -11,6 +11,7 @@ import { Recurrences } from "./Recurrences.tsx";
 import { Milestones } from "../Milestones.tsx";
 import { Automations } from "./Automations.tsx";
 import { Pipelines } from "./Pipelines.tsx";
+import { Publications } from "./Publications.tsx";
 import { Templates } from "./Templates.tsx";
 
 type ProjectType = components["schemas"]["ProjectIssueType"];
@@ -285,5 +286,7 @@ export function Projects() {
       <Automations project={selected} />
       <Pipelines project={selected} />
     </div>}
+    {/* Keyed by project only: a project refetch must not drop a public URL shown once. */}
+    {selected && <Publications key={selected.id} project={selected} />}
   </>;
 }

@@ -1,0 +1,30 @@
+# Test-only overlay for make test-plugin (V6-4): runs examples/plugin-hello on a private
+# address behind a throwaway CA, trusted by the app through SCHOTY_PLUGIN_PRIVATE_HOSTS and
+# SCHOTY_GIT_CA_FILE (TLS stays verified). Used by deploy/test-plugin.sh; never for production.
+services:
+  plugin:
+    image: ${NODE_TEST_IMAGE:-node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5}
+    working_dir: /src/examples/plugin-hello
+    command: ["node", "src/main.ts"]
+    environment:
+      SCHOTY_URL: http://app:8080
+      PLUGIN_PUBLIC_URL: https://plugin:8443
+      PLUGIN_TOKEN_FILE: /run/plugin/token
+      PLUGIN_WEBHOOK_SECRET_FILE: /run/plugin/webhook_secret
+      TLS_CERT_FILE: /run/tls/plugin.pem
+      TLS_KEY_FILE: /run/tls/plugin.key
+    volumes:
+      - .:/src:ro
+      - ${SCHOTY_PLUGIN_TEST_DIR:?}/tls:/run/tls:ro
+      - ${SCHOTY_PLUGIN_TEST_DIR:?}/credentials:/run/plugin:ro
+    ports: ["127.0.0.1:${SCHOTY_PLUGIN_PORT:-18283}:8443"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(8443, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  app:
+    environment:
+      SCHOTY_PLUGIN_PRIVATE_HOSTS: plugin
+      SCHOTY_GIT_CA_FILE: /run/plugin-ca/ca.pem
+    volumes: ["${SCHOTY_PLUGIN_TEST_DIR:?}/tls/ca.pem:/run/plugin-ca/ca.pem:ro"]

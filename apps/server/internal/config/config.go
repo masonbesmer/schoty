@@ -51,6 +51,9 @@ type Config struct {
 	// and resolve to private or loopback addresses (SCHOTY_AI_PRIVATE_HOSTS, ADR 0045).
 	// Every other provider must be https on a public address; GitRoots applies.
 	AIPrivateHosts []string
+	// PluginPrivateHosts are plugin endpoint hosts that may resolve to private or loopback
+	// addresses (SCHOTY_PLUGIN_PRIVATE_HOSTS, V6-2, ADR 0053); still https only.
+	PluginPrivateHosts []string
 	// AgentHeartbeat and AgentLease time the agent protocol (V4-3, ADR 0046):
 	// SCHOTY_AGENT_HEARTBEAT_SECONDS (default 60) and SCHOTY_AGENT_LEASE_SECONDS (default 180).
 	AgentHeartbeat, AgentLease time.Duration
@@ -59,6 +62,8 @@ type Config struct {
 	SMTP                       SMTP   // optional notification email
 	APNs                       APNs   // optional direct push (V5-3, ADR 0051)
 	MetricsToken               string // bearer token for /metrics; empty disables the endpoint
+	// PublicBoards allows anonymous public boards (SCHOTY_PUBLIC_BOARDS, default false; V6-1, ADR 0052).
+	PublicBoards bool
 }
 
 // OIDC configures one optional OpenID Connect provider (e.g. Authentik). Discovery and
@@ -105,6 +110,9 @@ type DB struct {
 	Host, Port, Name, SSLMode string
 	AppUser, AppPassword      string
 	OwnerUser, OwnerPassword  string // migrations only; empty disables migrate-on-start
+	// MaxConns sizes the server's app-role pool (SCHOTY_DB_MAX_CONNS, default 50): the
+	// background workers (26, each holding at most one connection) plus room for requests.
+	MaxConns int32
 }
 
 // Getenv is replaceable in tests.
@@ -210,6 +218,14 @@ func Load(env Getenv) (*Config, error) {
 		}
 	}
 
+	switch get("SCHOTY_PUBLIC_BOARDS", "false") {
+	case "true":
+		c.PublicBoards = true
+	case "false":
+	default:
+		bad("SCHOTY_PUBLIC_BOARDS", "true or false")
+	}
+
 	if err := c.LogLevel.UnmarshalText([]byte(get("SCHOTY_LOG_LEVEL", "info"))); err != nil {
 		bad("SCHOTY_LOG_LEVEL", "debug|info|warn|error")
 	}
@@ -222,6 +238,11 @@ func Load(env Getenv) (*Config, error) {
 	}
 	if c.DB.OwnerUser != "" {
 		c.DB.OwnerPassword = secret("SCHOTY_DB_OWNER_PASSWORD_FILE", true)
+	}
+	if n, err := strconv.ParseInt(get("SCHOTY_DB_MAX_CONNS", "50"), 10, 32); err != nil || n < 1 || n > 1000 {
+		bad("SCHOTY_DB_MAX_CONNS", "must be a connection count from 1 to 1000")
+	} else {
+		c.DB.MaxConns = int32(n)
 	}
 	switch c.DB.SSLMode {
 	case "disable", "require", "verify-ca", "verify-full":
@@ -281,6 +302,15 @@ func Load(env Getenv) (*Config, error) {
 				break
 			}
 			c.AIPrivateHosts = append(c.AIPrivateHosts, strings.ToLower(h))
+		}
+	}
+	for _, h := range strings.Split(get("SCHOTY_PLUGIN_PRIVATE_HOSTS", ""), ",") {
+		if h = strings.TrimSpace(h); h != "" {
+			if strings.ContainsAny(h, "/:@ ") && net.ParseIP(h) == nil {
+				bad("SCHOTY_PLUGIN_PRIVATE_HOSTS", "comma-separated host names or IP addresses, without scheme or port")
+				break
+			}
+			c.PluginPrivateHosts = append(c.PluginPrivateHosts, strings.ToLower(h))
 		}
 	}
 	heartbeat, herr := strconv.Atoi(get("SCHOTY_AGENT_HEARTBEAT_SECONDS", "60"))
@@ -390,17 +420,18 @@ func (c *Config) Redacted() map[string]string {
 		"base_url": c.BaseURL.String(), "listen": c.Listen, "tls": set(c.TLSCertFile),
 		"trusted_proxies": strings.Join(proxies, ","), "log_level": c.LogLevel.String(),
 		"db":              fmt.Sprintf("%s@%s:%s/%s sslmode=%s", c.DB.AppUser, c.DB.Host, c.DB.Port, c.DB.Name, c.DB.SSLMode),
-		"db_app_password": set(c.DB.AppPassword), "migrate_on_start": strconv.FormatBool(c.DB.OwnerUser != ""),
+		"db_app_password": set(c.DB.AppPassword), "db_max_conns": strconv.Itoa(int(c.DB.MaxConns)), "migrate_on_start": strconv.FormatBool(c.DB.OwnerUser != ""),
 		"master_key": set(string(c.MasterKey)), "metrics": set(c.MetricsToken),
 		"oidc_issuer": c.OIDC.Issuer, "oidc_client_secret": set(c.OIDC.ClientSecret),
 		"backup_target": c.Backup.Target, "backup_schedule": backupSchedule(c.Backup),
 		"backup_keep":       fmt.Sprintf("%d daily, %d weekly", c.Backup.KeepDaily, c.Backup.KeepWeekly),
 		"backup_encryption": fmt.Sprintf("%d age recipients", len(c.Backup.Recipients)),
 		"git_private_hosts": strings.Join(c.GitPrivateHosts, ","), "git_ca_file": c.gitCAFile,
-		"ai_private_hosts": strings.Join(c.AIPrivateHosts, ","),
-		"agent_lease":      fmt.Sprintf("heartbeat %s, lease %s", c.AgentHeartbeat, c.AgentLease),
-		"smtp_url":         c.SMTP.URL, "smtp_from": c.SMTP.From, "smtp_password": set(c.SMTP.Password),
-		"apns": set(c.APNs.KeyID), "apns_key_id": c.APNs.KeyID, "apns_topics": strings.Join(c.APNs.Topics, ","),
+		"ai_private_hosts": strings.Join(c.AIPrivateHosts, ","), "plugin_private_hosts": strings.Join(c.PluginPrivateHosts, ","),
+		"agent_lease": fmt.Sprintf("heartbeat %s, lease %s", c.AgentHeartbeat, c.AgentLease),
+		"smtp_url":    c.SMTP.URL, "smtp_from": c.SMTP.From, "smtp_password": set(c.SMTP.Password),
+		"public_boards": strconv.FormatBool(c.PublicBoards),
+		"apns":          set(c.APNs.KeyID), "apns_key_id": c.APNs.KeyID, "apns_topics": strings.Join(c.APNs.Topics, ","),
 	}
 }
 

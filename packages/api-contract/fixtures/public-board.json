@@ -1,0 +1,18 @@
+{
+  "name": "Public roadmap",
+  "organizationName": "Acme",
+  "layout": "board",
+  "fields": ["key", "status", "priority", "labels", "dueDate", "assignees"],
+  "issues": [
+    {
+      "title": "Ship public boards",
+      "key": "ENG-12",
+      "status": { "id": "active", "name": "In progress", "category": "active", "color": "#2563eb" },
+      "priority": "high",
+      "labels": ["Roadmap"],
+      "dueDate": "2027-01-15",
+      "assignees": ["Ada Lovelace"]
+    },
+    { "title": "Plan v0.7", "key": "ENG-13", "status": { "id": "backlog", "name": "Backlog", "category": "backlog", "color": "#64748b" }, "priority": "none", "labels": [], "assignees": [] }
+  ]
+}

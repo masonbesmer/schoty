@@ -773,11 +773,12 @@ type OrgMembership struct {
 }
 
 type Organization struct {
-	ID        uuid.UUID
-	Slug      string
-	Name      string
-	CreatedAt time.Time
-	Version   int64
+	ID           uuid.UUID
+	Slug         string
+	Name         string
+	CreatedAt    time.Time
+	Version      int64
+	PublicBoards string
 }
 
 type OutboxDispatch struct {
@@ -844,6 +845,45 @@ type PipelineVersion struct {
 	PublishedAt time.Time
 }
 
+type PluginDelivery struct {
+	OrgID        uuid.UUID
+	ID           uuid.UUID
+	InstallID    uuid.UUID
+	EventType    string
+	EventID      uuid.UUID
+	OccurredAt   time.Time
+	ProjectID    *uuid.UUID
+	IssueID      *uuid.UUID
+	CommentID    *uuid.UUID
+	Status       string
+	Attempts     int32
+	ResponseCode *int32
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	DropReason   *string
+}
+
+type PluginInstall struct {
+	OrgID         uuid.UUID
+	ID            uuid.UUID
+	PluginID      string
+	Manifest      []byte
+	Scopes        []string
+	Events        []string
+	GrantRole     string
+	Config        []byte
+	UserID        uuid.UUID
+	TokenID       uuid.UUID
+	Secret        []byte
+	Enabled       bool
+	Version       int64
+	CreatedBy     uuid.UUID
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	UninstalledAt *time.Time
+	BacklogFullAt *time.Time
+}
+
 type Project struct {
 	OrgID        uuid.UUID
 	ID           uuid.UUID
@@ -888,6 +928,25 @@ type ProjectTypeConfig struct {
 	Active          bool
 	WorkflowID      *uuid.UUID
 	WorkflowVersion *int64
+}
+
+type Publication struct {
+	OrgID       uuid.UUID
+	ID          uuid.UUID
+	ProjectID   uuid.UUID
+	Name        string
+	Layout      string
+	Fields      []string
+	IssueIds    []uuid.UUID
+	TokenHash   []byte
+	Slug        *string
+	Indexable   bool
+	PublisherID uuid.UUID
+	Active      bool
+	Version     int64
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	DeletedAt   *time.Time
 }
 
 type PushDevice struct {

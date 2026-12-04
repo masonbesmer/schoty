@@ -13,11 +13,11 @@ struct DashboardView: View {
 
     var body: some View {
         List(selection: $selection) {
-            if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
+            if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed) } }
             if let data {
-                if data.widgets.isEmpty { Text("This dashboard has no widgets.").foregroundStyle(.secondary) }
+                if data.widgets.isEmpty { Text("This dashboard has no widgets.").foregroundStyle(.readableSecondary) }
                 ForEach(Array(data.widgets.enumerated()), id: \.offset) { index, widget in
-                    Section(title(index, widget.kind)) { content(widget) }
+                    Section(titled: title(index, widget.kind)) { content(widget) }
                 }
             } else if error == nil {
                 ProgressView()
@@ -42,23 +42,23 @@ struct DashboardView: View {
     @ViewBuilder private func content(_ widget: Components.Schemas.DashboardWidgetData) -> some View {
         switch widget.status {
         case .forbidden:
-            Label("You cannot see this widget’s view.", systemImage: "lock").foregroundStyle(.secondary)
+            Label("You cannot see this widget’s view.", systemImage: "lock").foregroundStyle(.readableSecondary)
                 .accessibilityIdentifier("widgetForbidden")
         case .error:
             Label(widget.reason == .invalidFilter ? "This widget’s view has an invalid filter." : "This widget is not valid.",
-                  systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                  systemImage: "exclamationmark.triangle").foregroundStyle(.readableWarning)
                 .accessibilityIdentifier("widgetError")
         case .ok:
             if let list = widget.list {
                 issues(list.items)
-                if list.truncated { Text("\(list.total) issues in total").font(.caption).foregroundStyle(.secondary) }
+                if list.truncated { Text("\(list.total) issues in total").font(.caption).foregroundStyle(.readableSecondary) }
                 redacted(list.filterRedacted)
             } else if let count = widget.count {
                 LabeledContent("Issues", value: "\(count.total)").accessibilityIdentifier("widgetCount")
                 ForEach(count.groups ?? [], id: \.key) { group in LabeledContent(group.key, value: "\(group.count)") }
                 redacted(count.filterRedacted)
             } else if let calendar = widget.calendar {
-                if calendar.issues.isEmpty { Text("Nothing due in this period.").foregroundStyle(.secondary) }
+                if calendar.issues.isEmpty { Text("Nothing due in this period.").foregroundStyle(.readableSecondary) }
                 ForEach(calendar.issues, id: \.id) { issue in
                     LabeledContent {
                         Text(verbatim: issue.dueDate ?? issue.startDate ?? "")
@@ -85,7 +85,7 @@ struct DashboardView: View {
     }
 
     @ViewBuilder private func redacted(_ value: Bool) -> some View {
-        if value { Text("Parts of this view’s filter refer to things you cannot see.").font(.caption).foregroundStyle(.secondary) }
+        if value { Text("Parts of this view’s filter refer to things you cannot see.").font(.caption).foregroundStyle(.readableSecondary) }
     }
 
     private func load() async {

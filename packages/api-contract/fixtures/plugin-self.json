@@ -1,0 +1,79 @@
+{
+  "installId": "0193a1b2-0000-7000-8000-0000000000f1",
+  "manifest": {
+    "manifestVersion": 1,
+    "id": "dev.schoty.hello",
+    "name": "Hello",
+    "publisher": "Schoty examples",
+    "version": "1.0.0",
+    "description": "Comments on new issues.",
+    "apiVersion": 1,
+    "endpoint": "https://hello.example.com/webhook",
+    "scopes": [
+      "issues:read",
+      "issues:write"
+    ],
+    "events": [
+      "issue.created",
+      "comment.created"
+    ],
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "greeting": {
+          "type": "string",
+          "title": "Greeting",
+          "maxLength": 200
+        },
+        "tone": {
+          "type": "string",
+          "title": "Tone",
+          "enum": [
+            "formal",
+            "casual"
+          ]
+        },
+        "delaySeconds": {
+          "type": "number",
+          "title": "Delay (seconds)",
+          "minimum": 0,
+          "maximum": 3600
+        },
+        "enabled": {
+          "type": "boolean",
+          "title": "Comment on new issues"
+        }
+      },
+      "required": [
+        "greeting"
+      ]
+    },
+    "links": [
+      {
+        "label": "Open in Hello",
+        "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+      }
+    ]
+  },
+  "scopes": [
+    "issues:read",
+    "issues:write"
+  ],
+  "events": [
+    "comment.created",
+    "issue.created"
+  ],
+  "projects": [
+    {
+      "id": "0193a1b2-0000-7000-8000-00000000000b",
+      "key": "ENG",
+      "name": "Engineering"
+    }
+  ],
+  "grant": "contributor",
+  "config": {
+    "greeting": "Hello",
+    "delaySeconds": 30,
+    "enabled": true
+  }
+}

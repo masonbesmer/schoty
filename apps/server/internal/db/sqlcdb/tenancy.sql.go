@@ -59,7 +59,7 @@ func (q *Queries) CreateOrgMembership(ctx context.Context, arg CreateOrgMembersh
 }
 
 const createOrganization = `-- name: CreateOrganization :one
-INSERT INTO organizations (id, slug, name) VALUES ($1, $2, $3) RETURNING id, slug, name, created_at, version
+INSERT INTO organizations (id, slug, name) VALUES ($1, $2, $3) RETURNING id, slug, name, created_at, version, public_boards
 `
 
 type CreateOrganizationParams struct {
@@ -77,6 +77,7 @@ func (q *Queries) CreateOrganization(ctx context.Context, arg CreateOrganization
 		&i.Name,
 		&i.CreatedAt,
 		&i.Version,
+		&i.PublicBoards,
 	)
 	return i, err
 }
@@ -222,7 +223,7 @@ func (q *Queries) DeleteOrgMemberTeamMemberships(ctx context.Context, arg Delete
 }
 
 const getMyOrganization = `-- name: GetMyOrganization :one
-SELECT o.id, o.slug, o.name, o.version, m.role
+SELECT o.id, o.slug, o.name, o.version, m.role, o.public_boards
 FROM organizations o
 JOIN org_memberships m ON m.org_id = o.id
 JOIN users u ON u.id = m.user_id AND u.status = 'active'
@@ -235,11 +236,12 @@ type GetMyOrganizationParams struct {
 }
 
 type GetMyOrganizationRow struct {
-	ID      uuid.UUID
-	Slug    string
-	Name    string
-	Version int64
-	Role    string
+	ID           uuid.UUID
+	Slug         string
+	Name         string
+	Version      int64
+	Role         string
+	PublicBoards string
 }
 
 func (q *Queries) GetMyOrganization(ctx context.Context, arg GetMyOrganizationParams) (GetMyOrganizationRow, error) {
@@ -251,6 +253,7 @@ func (q *Queries) GetMyOrganization(ctx context.Context, arg GetMyOrganizationPa
 		&i.Name,
 		&i.Version,
 		&i.Role,
+		&i.PublicBoards,
 	)
 	return i, err
 }
@@ -420,7 +423,7 @@ func (q *Queries) IsOrgMemberByEmail(ctx context.Context, arg IsOrgMemberByEmail
 }
 
 const listMyOrganizations = `-- name: ListMyOrganizations :many
-SELECT o.id, o.slug, o.name, o.version, m.role
+SELECT o.id, o.slug, o.name, o.version, m.role, o.public_boards
 FROM organizations o
 JOIN org_memberships m ON m.org_id = o.id
 JOIN users u ON u.id = m.user_id AND u.status = 'active'
@@ -436,11 +439,12 @@ type ListMyOrganizationsParams struct {
 }
 
 type ListMyOrganizationsRow struct {
-	ID      uuid.UUID
-	Slug    string
-	Name    string
-	Version int64
-	Role    string
+	ID           uuid.UUID
+	Slug         string
+	Name         string
+	Version      int64
+	Role         string
+	PublicBoards string
 }
 
 func (q *Queries) ListMyOrganizations(ctx context.Context, arg ListMyOrganizationsParams) ([]ListMyOrganizationsRow, error) {
@@ -458,6 +462,7 @@ func (q *Queries) ListMyOrganizations(ctx context.Context, arg ListMyOrganizatio
 			&i.Name,
 			&i.Version,
 			&i.Role,
+			&i.PublicBoards,
 		); err != nil {
 			return nil, err
 		}
@@ -680,17 +685,18 @@ func (q *Queries) UpdateOrgMemberRole(ctx context.Context, arg UpdateOrgMemberRo
 	return err
 }
 
-const updateOrganizationName = `-- name: UpdateOrganizationName :one
-UPDATE organizations SET name = $2, version = version + 1 WHERE id = $1 RETURNING id, slug, name, created_at, version
+const updateOrganization = `-- name: UpdateOrganization :one
+UPDATE organizations SET name = $2, public_boards = $3, version = version + 1 WHERE id = $1 RETURNING id, slug, name, created_at, version, public_boards
 `
 
-type UpdateOrganizationNameParams struct {
-	ID   uuid.UUID
-	Name string
+type UpdateOrganizationParams struct {
+	ID           uuid.UUID
+	Name         string
+	PublicBoards string
 }
 
-func (q *Queries) UpdateOrganizationName(ctx context.Context, arg UpdateOrganizationNameParams) (Organization, error) {
-	row := q.db.QueryRow(ctx, updateOrganizationName, arg.ID, arg.Name)
+func (q *Queries) UpdateOrganization(ctx context.Context, arg UpdateOrganizationParams) (Organization, error) {
+	row := q.db.QueryRow(ctx, updateOrganization, arg.ID, arg.Name, arg.PublicBoards)
 	var i Organization
 	err := row.Scan(
 		&i.ID,
@@ -698,6 +704,7 @@ func (q *Queries) UpdateOrganizationName(ctx context.Context, arg UpdateOrganiza
 		&i.Name,
 		&i.CreatedAt,
 		&i.Version,
+		&i.PublicBoards,
 	)
 	return i, err
 }

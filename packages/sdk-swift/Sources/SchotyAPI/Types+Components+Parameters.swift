@@ -12,6 +12,8 @@ extension Components {
     public enum Parameters {
         /// - Remark: Generated from `#/components/parameters/Org`.
         public typealias Org = Swift.String
+        /// - Remark: Generated from `#/components/parameters/PluginInstallID`.
+        public typealias PluginInstallID = Swift.String
         /// The service identity's user id.
         ///
         /// - Remark: Generated from `#/components/parameters/ServiceIdentityID`.
@@ -105,12 +107,34 @@ extension Components {
         public typealias InlineAttachment = Swift.Bool
         /// - Remark: Generated from `#/components/parameters/DashboardID`.
         public typealias DashboardID = Swift.String
+        /// - Remark: Generated from `#/components/parameters/PublicationID`.
+        public typealias PublicationID = Swift.String
         /// - Remark: Generated from `#/components/parameters/ViewID`.
         public typealias ViewID = Swift.String
         /// - Remark: Generated from `#/components/parameters/SearchQuery`.
         public typealias SearchQuery = Swift.String
         /// - Remark: Generated from `#/components/parameters/SearchKind`.
         public typealias SearchKind = Components.Schemas.SearchResultKind
+        /// Only events by this user.
+        ///
+        /// - Remark: Generated from `#/components/parameters/AuditActor`.
+        public typealias AuditActor = Swift.String
+        /// Only events whose action starts with this text, such as `plugin.` or `member.role_changed`.
+        ///
+        /// - Remark: Generated from `#/components/parameters/AuditActionPrefix`.
+        public typealias AuditActionPrefix = Swift.String
+        /// - Remark: Generated from `#/components/parameters/AuditTargetType`.
+        public typealias AuditTargetType = Swift.String
+        /// Only events at or after this time.
+        ///
+        /// - Remark: Generated from `#/components/parameters/AuditFrom`.
+        public typealias AuditFrom = Foundation.Date
+        /// Only events before this time.
+        ///
+        /// - Remark: Generated from `#/components/parameters/AuditTo`.
+        public typealias AuditTo = Foundation.Date
+        /// - Remark: Generated from `#/components/parameters/AuditLimit`.
+        public typealias AuditLimit = Swift.Int32
         /// - Remark: Generated from `#/components/parameters/Cursor`.
         public typealias Cursor = Swift.String
         /// - Remark: Generated from `#/components/parameters/Limit`.

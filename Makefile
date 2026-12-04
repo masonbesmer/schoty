@@ -12,7 +12,7 @@ SWIFT_SDK := packages/sdk-swift
 IOS := apps/ios
 
 .PHONY: bootstrap generate generate-go generate-sqlc generate-ts generate-swift generate-editor check-generated lint \
-        test-unit test-integration test-agent test-contract test-e2e test-ios test-ios-product build compose-smoke test-restore test-upgrade test-perf test-github-live test-github-app-live test-mcp-client test-ollama-live test-e2e-github test-ios-github test-oidc scan verify
+        test-unit test-integration test-agent test-contract test-e2e test-plugin test-ios test-ios-product build compose-smoke test-restore test-upgrade test-perf test-github-live test-github-app-live test-mcp-client test-ollama-live test-e2e-github test-ios-github test-oidc scan verify
 
 bootstrap:
 	command -v pnpm >/dev/null || npm install -g pnpm@11.10.0
@@ -102,6 +102,12 @@ test-ollama-live:
 
 test-e2e:
 	./deploy/test-client-auth.sh browser
+
+# The example plugin installed against a real server stack (V6-4): manifest review and
+# install, a comment on a new issue, unsigned/replayed webhooks refused, uninstall.
+# SCHOTY_PLUGIN_TEST_PORT / SCHOTY_PLUGIN_TEST_PLUGIN_PORT (default 18281/18283) move it.
+test-plugin:
+	./deploy/test-plugin.sh
 
 # Claude Code as an external MCP client against a disposable stack (V4-4, C06). Needs a
 # logged-in claude CLI; SCHOTY_MCP_CLIENT_MODEL picks the model (default haiku).

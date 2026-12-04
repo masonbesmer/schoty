@@ -69,16 +69,16 @@ struct InboxView: View {
                 Toggle("Unread only", isOn: $unreadOnly).accessibilityIdentifier("unreadOnly")
             }
             if let error {
-                Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
+                Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed) }
             }
             Section {
                 ForEach(items, id: \.id) { n in
                     Button { open(n) } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("\(n.actorName) \(n.kind.verb) \(n.issueKey)").font(.subheadline.weight(n.readAt == nil ? .semibold : .regular))
-                            Text(n.issueTitle).lineLimit(2).foregroundStyle(n.readAt == nil ? .primary : .secondary)
-                            if let message = n.message { Text(message).font(.caption).foregroundStyle(.secondary) }
-                            Text(n.createdAt, style: .relative).font(.caption).foregroundStyle(.secondary)
+                            Text(n.issueTitle).foregroundStyle(n.readAt == nil ? Color.primary : Color.readableSecondary)
+                            if let message = n.message { Text(message).font(.caption).foregroundStyle(.readableSecondary) }
+                            Text(n.createdAt, style: .relative).font(.caption).foregroundStyle(.readableSecondary)
                         }
                     }
                     .accessibilityIdentifier("notification-\(n.issueKey)-\(n.kind.rawValue)")
@@ -87,11 +87,11 @@ struct InboxView: View {
                     }
                 }
             } header: {
-                Text(loading && items.isEmpty ? "Loading…" : "\(unread) unread")
+                Text(loading && items.isEmpty ? "Loading…" : "\(unread) unread").foregroundStyle(.readableSecondary)
             }
             if !loading && items.isEmpty && error == nil {
                 Text(unreadOnly ? "You’re all caught up." : "No notifications yet.")
-                    .foregroundStyle(.secondary).accessibilityIdentifier("inboxEmpty")
+                    .foregroundStyle(.readableSecondary).accessibilityIdentifier("inboxEmpty")
             }
         }
         .navigationTitle("Inbox")
@@ -143,7 +143,7 @@ struct MyWorkView: View {
     var body: some View {
         List(selection: $selection) {
             if let error {
-                Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
+                Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed) }
             }
             if let d = dashboard {
                 bucket("Overdue", d.overdue)
@@ -161,7 +161,7 @@ struct MyWorkView: View {
     }
 
     @ViewBuilder private func bucket(_ title: String, _ issues: [Issue]) -> some View {
-        Section("\(title) (\(issues.count))") {
+        Section(titled: "\(title) (\(issues.count))") {
             ForEach(issues, id: \.id) { issue in
                 IssueRow(issue: issue, types: store.cachedTypes(issue.projectId)).tag(issue.key)
                     .accessibilityIdentifier("mywork-\(issue.key)")

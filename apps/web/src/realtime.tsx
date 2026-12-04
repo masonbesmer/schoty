@@ -1,4 +1,4 @@
-import { useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { useQueryClient, type Query, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
 export type StreamStatus = "connecting" | "live" | "offline" | "revoked";
@@ -15,6 +15,22 @@ const issueKeys = new Set(["issues", "board", "search", "trash", "issue", "home"
 const viewKeys = new Set(["views", "view", "board", "schedule", "dashboard"]);
 const notificationKeys = new Set(["notifications", "home"]);
 const agentRunKeys = new Set(["agent-runs", "approvals"]);
+
+const loadingMore = (query: Query) => query.state.fetchStatus === "fetching" && query.state.fetchMeta?.fetchMore !== undefined;
+
+/**
+ * Refetches the queries under `scope` (only the given key segments, if any). A refetch
+ * cancels a fetch in flight, so a "Load more" in flight is refetched after it lands
+ * instead; otherwise the requested page would be dropped.
+ */
+export function invalidateScope(client: QueryClient, scope: QueryKey, segments?: Set<string>) {
+  const matches = (query: Query) => !segments || segments.has(String(query.queryKey[3]));
+  for (const query of client.getQueryCache().findAll({ queryKey: scope, predicate: (query) => matches(query) && loadingMore(query) })) {
+    const refetch = () => client.invalidateQueries({ queryKey: query.queryKey, exact: true });
+    void query.promise?.then(refetch, refetch);
+  }
+  void client.invalidateQueries({ queryKey: scope, predicate: (query) => matches(query) && !loadingMore(query) });
+}
 
 /**
  * One WebSocket per signed-in workspace. It subscribes to the current
@@ -86,10 +102,7 @@ class Stream {
   private key(...parts: unknown[]): QueryKey { return ["schoty", this.user, this.org, ...parts]; }
 
   private invalidate(segments?: Set<string>) {
-    void this.client.invalidateQueries({
-      queryKey: this.key(),
-      ...(segments && { predicate: (query) => segments.has(String(query.queryKey[3])) }),
-    });
+    invalidateScope(this.client, this.key(), segments);
   }
 
   private revoke() {

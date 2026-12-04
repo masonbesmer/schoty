@@ -39,10 +39,19 @@ type Project struct {
 	OwningTeamRole      string
 	UserGrant           ProjectRole
 	TeamGrants          []ProjectRole
+	// GrantsOnly limits a plugin's service identity to its direct project grants: no
+	// organization visibility, owning team or team grants (ADR 0053).
+	GrantsOnly bool
 }
 
 func (p Project) EffectiveRole() ProjectRole {
 	if !p.Organization.CanRead() {
+		return ""
+	}
+	if p.GrantsOnly {
+		if p.UserGrant == Viewer || p.UserGrant == Contributor {
+			return p.UserGrant
+		}
 		return ""
 	}
 	if p.Organization.Role == Guest {
@@ -91,6 +100,19 @@ func projectRank(role ProjectRole) int {
 func (p Project) CanRead() bool { return p.EffectiveRole() != "" }
 
 func (p Project) CanAdminister() bool { return p.EffectiveRole() == Manager }
+
+// CanPublish decides "Public publish" (docs/03) under the organization's publicBoards
+// setting: owners and admins when it is admins or managers, project managers only when it
+// is managers. Archived projects are checked by the caller.
+func (p Project) CanPublish(setting string) bool {
+	switch setting {
+	case "admins":
+		return p.Organization.CanManage()
+	case "managers":
+		return p.CanAdminister()
+	}
+	return false
+}
 
 func (p Project) CanMutateIssues() bool {
 	role := p.EffectiveRole()

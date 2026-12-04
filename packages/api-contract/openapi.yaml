@@ -49,6 +49,51 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Instance" }
+  /public/boards/{token}:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        schema: { type: string, maxLength: 64 }
+    get:
+      operationId: getPublicBoard
+      tags: [publications]
+      security: []
+      description: >-
+        Anonymous, read-only projection of an active publication, built on every request from its issue and field
+        allowlists. 404 when the token is unknown, the publication is revoked or deleted, its publisher may no
+        longer publish, the organization setting is `off`, the project is archived, or the instance does not allow
+        public boards. Issues that left the project or were trashed are omitted. Cookies are neither read nor set.
+        At most 60 requests a minute per client address, then 429 `rate_limited` with `Retry-After`.
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            X-Robots-Tag: { $ref: "#/components/headers/XRobotsTag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicBoard" }
+        default: { $ref: "#/components/responses/Problem" }
+  /public/boards/s/{slug}:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema: { type: string, maxLength: 64 }
+    get:
+      operationId: getPublicBoardBySlug
+      tags: [publications]
+      security: []
+      description: The same projection as `getPublicBoard`, found by the publication's slug.
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            X-Robots-Tag: { $ref: "#/components/headers/XRobotsTag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicBoard" }
+        default: { $ref: "#/components/responses/Problem" }
   /setup:
     post:
       operationId: completeSetup
@@ -245,6 +290,26 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/BackupRun" }
+        default: { $ref: "#/components/responses/Problem" }
+  /admin/audit-events:
+    get:
+      operationId: listInstanceAuditEvents
+      tags: [admin]
+      description: Instance-level audit events (those not belonging to an organization), as stored. Instance administrators with a session only; API tokens get 403 token_not_allowed. A bad cursor, limit or filter is 422 invalid_audit_query.
+      parameters:
+        - $ref: "#/components/parameters/AuditActor"
+        - $ref: "#/components/parameters/AuditActionPrefix"
+        - $ref: "#/components/parameters/AuditTargetType"
+        - $ref: "#/components/parameters/AuditFrom"
+        - $ref: "#/components/parameters/AuditTo"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/AuditLimit"
+      responses:
+        "200":
+          description: Audit events, newest first.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditEventPage" }
         default: { $ref: "#/components/responses/Problem" }
   /invites/redeem:
     post:
@@ -585,7 +650,7 @@ paths:
     patch:
       operationId: updateOrganization
       tags: [organizations]
-      description: Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428.
+      description: Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` → `managers`) requires recent authentication (403 `recent_auth_required`).
       parameters:
         - $ref: "#/components/parameters/VersionPrecondition"
       requestBody:
@@ -870,6 +935,28 @@ paths:
       responses:
         "204": { description: Removed. }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/audit-events:
+    parameters:
+      - $ref: "#/components/parameters/Org"
+    get:
+      operationId: listOrganizationAuditEvents
+      tags: [organizations]
+      description: The organization's audit events, as stored (already redacted). Organization owners and admins with a session only; API tokens get 403 token_not_allowed. Client addresses are omitted. The actor's display name is included while the actor is a member. A bad cursor, limit or filter is 422 invalid_audit_query.
+      parameters:
+        - $ref: "#/components/parameters/AuditActor"
+        - $ref: "#/components/parameters/AuditActionPrefix"
+        - $ref: "#/components/parameters/AuditTargetType"
+        - $ref: "#/components/parameters/AuditFrom"
+        - $ref: "#/components/parameters/AuditTo"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/AuditLimit"
+      responses:
+        "200":
+          description: Audit events, newest first.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditEventPage" }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/members:
     parameters:
       - $ref: "#/components/parameters/Org"
@@ -927,6 +1014,182 @@ paths:
           description: Membership removed and organization version advanced.
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/plugins/review:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    post:
+      operationId: reviewPlugin
+      tags: [plugins]
+      description: >-
+        Validates a pasted plugin manifest (`packages/api-contract/plugin-manifest.schema.json`) and returns what an
+        install would grant: publisher, endpoint host, scopes, events, links and the projects that can be granted.
+        Nothing is stored and nothing is fetched. Organization owners and admins only; API tokens cannot manage
+        plugins. 422 `invalid_manifest` with field errors.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PluginManifestInput" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PluginReview" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/plugins:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      operationId: listPlugins
+      tags: [plugins]
+      description: Installed plugins, oldest first. Organization owners and admins only.
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PluginInstallList" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: installPlugin
+      tags: [plugins]
+      description: >-
+        Installs a reviewed manifest. `scopes` and `events` must equal the manifest's exactly (else 422
+        `review_mismatch`). Creates the install's service identity with a `viewer` or `contributor` grant on each
+        listed project, an API token limited to the scopes and those projects, and a webhook secret; the token and
+        the secret are returned only in this response. Requires an organization owner or admin who authenticated
+        recently. 409 `plugin_installed` when the plugin id is already installed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PluginInstallInput" }
+      responses:
+        "201":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PluginInstallCreated" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/plugins/self:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      operationId: getPluginSelf
+      tags: [plugins]
+      description: >-
+        The calling install's manifest, configuration and granted projects. Only an install's own API token may
+        call it (any scope); other callers get 403 `plugin_token_required`.
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PluginSelf" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/plugins/{install}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/PluginInstallID" }
+    get:
+      operationId: getPlugin
+      tags: [plugins]
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PluginInstall" }
+        default: { $ref: "#/components/responses/Problem" }
+    patch:
+      operationId: updatePlugin
+      tags: [plugins]
+      description: >-
+        Enables or disables the install, replaces its configuration (validated against the manifest's
+        `configSchema`), or replaces its granted projects and grant level. Disabling stops webhooks and suspends the
+        token at once; enabling resumes both. Absent members keep their values.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PluginInstallPatch" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PluginInstall" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: uninstallPlugin
+      tags: [plugins]
+      description: >-
+        Revokes the token, deactivates the service identity and removes its grants, deletes the webhook secret,
+        configuration and delivery log, and drops pending deliveries.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      responses:
+        "204":
+          description: Operation completed.
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/plugins/{install}/rotate-secret:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/PluginInstallID" }
+    post:
+      operationId: rotatePluginSecret
+      tags: [plugins]
+      description: Replaces the webhook secret; deliveries sent from now on use the new one, returned only in this response.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PluginSecret" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/plugins/{install}/ping:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/PluginInstallID" }
+    post:
+      operationId: pingPlugin
+      tags: [plugins]
+      description: Queues a signed `plugin.ping` delivery. 409 `plugin_disabled` for a disabled install.
+      responses:
+        "202":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PluginDelivery" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/plugins/{install}/deliveries:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/PluginInstallID" }
+    get:
+      operationId: listPluginDeliveries
+      tags: [plugins]
+      description: The install's last 100 webhook deliveries, newest first (status, attempts, response code; no bodies).
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PluginDeliveryList" }
         default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/service-identities:
     parameters:
@@ -2573,6 +2836,123 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IssueTemplate" }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/publications:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+    get:
+      operationId: listPublications
+      tags: [publications]
+      description: >-
+        Public board publications of the project, ordered by id. Organization owners and admins may always list,
+        read, revoke (`active: false`) and delete publications. Everyone else needs the right to publish in the
+        project (organization setting `publicBoards`: `admins` for organization owners and admins, `managers` also
+        for project managers) and gets 409 `public_boards_disabled` when the instance does not allow public boards.
+        Creating, updating to active and rotating always need the publish right, the instance setting (else 409)
+        and an unarchived project.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicationPage" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createPublication
+      tags: [publications]
+      description: >-
+        Publishes the listed issues of this project with the listed fields. Every issue must be in the project and
+        not trashed (else 422 `invalid_publication` with one `issueIds` field error per offending issue, its id in
+        `message`). The caller becomes the publisher. The response carries the
+        public URL once; only a hash of its token is stored. Requires recent authentication (403 `recent_auth_required`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PublicationInput" }
+      responses:
+        "201":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicationCreated" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/publications/{publication}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/PublicationID" }
+    get:
+      operationId: getPublication
+      tags: [publications]
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Publication" }
+        default: { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: updatePublication
+      tags: [publications]
+      description: >-
+        Replaces every value; `active: false` revokes the public URLs until it is set again. Issues already listed
+        may stay even if they were trashed since; newly listed issues are checked as on create. An issue moved to
+        another project is removed from the list. The caller becomes the publisher. The token is unchanged.
+        Reactivating (`active` false → true) or turning `indexable` on requires recent authentication
+        (403 `recent_auth_required`); revoking does not.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PublicationInput" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Publication" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deletePublication
+      tags: [publications]
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      responses:
+        "204":
+          description: Operation completed.
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/publications/{publication}/rotate-token:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/PublicationID" }
+    post:
+      operationId: rotatePublicationToken
+      tags: [publications]
+      description: Replaces the token; the old URL stops working at once. The new URL is returned once. The caller becomes the publisher. Requires recent authentication (403 `recent_auth_required`).
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicationCreated" }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/projects/{project}/milestones:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -3996,6 +4376,23 @@ paths:
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/plugin-links:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+    get:
+      operationId: listIssuePluginLinks
+      tags: [plugins]
+      description: >-
+        Issue-detail links of enabled plugins granted the issue's project, for anyone who can read the issue. URLs are
+        on the plugin endpoint's origin with `{org}`, `{project}` and `{issue}` replaced by ids.
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PluginIssueLinkList" }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/issues/{issue}/activity:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -4403,6 +4800,11 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    PluginInstallID:
+      name: install
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     ServiceIdentityID:
       name: serviceIdentity
       in: path
@@ -4581,6 +4983,11 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    PublicationID:
+      name: publication
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     ViewID:
       name: view
       in: path
@@ -4595,6 +5002,35 @@ components:
       name: kind
       in: query
       schema: { $ref: "#/components/schemas/SearchResultKind" }
+    AuditActor:
+      name: actor
+      in: query
+      description: Only events by this user.
+      schema: { type: string, format: uuid }
+    AuditActionPrefix:
+      name: action
+      in: query
+      description: Only events whose action starts with this text, such as `plugin.` or `member.role_changed`.
+      schema: { type: string, minLength: 1, maxLength: 100 }
+    AuditTargetType:
+      name: targetType
+      in: query
+      schema: { type: string, minLength: 1, maxLength: 100 }
+    AuditFrom:
+      name: from
+      in: query
+      description: Only events at or after this time.
+      schema: { type: string, format: date-time }
+    AuditTo:
+      name: to
+      in: query
+      description: Only events before this time.
+      schema: { type: string, format: date-time }
+    AuditLimit:
+      name: limit
+      in: query
+      required: false
+      schema: { type: integer, format: int32, minimum: 1, maximum: 200, default: 50 }
     Cursor:
       name: cursor
       in: query
@@ -4639,6 +5075,9 @@ components:
     ETag:
       description: Strong version tag, e.g. "17".
       schema: { type: string }
+    XRobotsTag:
+      description: "`noindex, nofollow` unless the publication is indexable, then `all`."
+      schema: { type: string }
   responses:
     Problem:
       description: RFC 9457 problem details.
@@ -4659,6 +5098,28 @@ components:
         role: { $ref: "#/components/schemas/OrgRole" }
         active: { type: boolean }
         kind: { type: string, enum: [person, service], description: Service identities cannot sign in; their role and membership are fixed. }
+    AuditEvent:
+      type: object
+      required: [id, occurredAt, action, details]
+      properties:
+        id: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+        actorId: { type: string, format: uuid }
+        actorDisplayName: { type: string, description: Present while the caller can see the actor. }
+        action: { type: string }
+        targetType: { type: string }
+        targetId: { type: string }
+        clientIp: { type: string, description: Instance route only; the organization route omits client addresses. }
+        requestId: { type: string }
+        details:
+          type: object
+          additionalProperties: true
+    AuditEventPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AuditEvent" } }
+        nextCursor: { type: string }
     OrgMemberPage:
       type: object
       required: [items]
@@ -4726,6 +5187,92 @@ components:
         name: { type: string }
         role: { $ref: "#/components/schemas/OrgRole" }
         version: { type: integer, format: int64 }
+        publicBoards: { $ref: "#/components/schemas/PublicBoardsSetting" }
+    PublicBoardsSetting:
+      description: Who may publish public boards in the organization (docs/03 "Public publish").
+      type: string
+      enum: ["off", admins, managers]
+    PublicationLayout:
+      type: string
+      enum: [board, list]
+    PublicationField:
+      type: string
+      enum: [key, status, priority, labels, startDate, dueDate, assignees]
+    PublicationInput:
+      type: object
+      required: [name, layout, fields, issueIds]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        layout: { $ref: "#/components/schemas/PublicationLayout" }
+        fields:
+          description: Shown besides the title. The `board` layout needs `status`.
+          type: array
+          maxItems: 7
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/PublicationField" }
+        issueIds:
+          description: Issues of this project, in display order.
+          type: array
+          maxItems: 500
+          uniqueItems: true
+          items: { type: string, format: uuid }
+        slug:
+          description: Optional public slug, unique on the instance (`/p/s/{slug}`); absent or null clears it.
+          type: [string, "null"]
+          pattern: '^[a-z0-9-]{3,40}$'
+        indexable: { type: boolean, default: false, description: "Allow search engines (no `X-Robots-Tag: noindex`)." }
+        active: { type: boolean, default: true, description: "False revokes the public URLs." }
+    Publication:
+      type: object
+      required: [id, projectId, name, layout, fields, issueIds, indexable, active, publisherId, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        name: { type: string }
+        layout: { $ref: "#/components/schemas/PublicationLayout" }
+        fields: { type: array, items: { $ref: "#/components/schemas/PublicationField" } }
+        issueIds: { type: array, items: { type: string, format: uuid } }
+        slug: { type: string }
+        indexable: { type: boolean }
+        active: { type: boolean }
+        publisherId: { type: string, format: uuid }
+        version: { type: integer, format: int64 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    PublicationPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Publication" } }
+        nextCursor: { type: string }
+    PublicationCreated:
+      type: object
+      required: [publication, url]
+      properties:
+        publication: { $ref: "#/components/schemas/Publication" }
+        url: { type: string, description: "The public URL `{base}/p/{token}`. Shown only in this response." }
+    PublicBoard:
+      description: Public projection. Only the title and the publication's allowlisted fields of its listed issues.
+      type: object
+      required: [name, organizationName, layout, fields, issues]
+      properties:
+        name: { type: string }
+        organizationName: { type: string, description: "Display name of the organization that published the board." }
+        layout: { $ref: "#/components/schemas/PublicationLayout" }
+        fields: { type: array, items: { $ref: "#/components/schemas/PublicationField" } }
+        issues: { type: array, items: { $ref: "#/components/schemas/PublicIssue" } }
+    PublicIssue:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string }
+        key: { type: string }
+        status: { $ref: "#/components/schemas/WorkflowStatus" }
+        priority: { $ref: "#/components/schemas/Priority" }
+        labels: { type: array, items: { type: string } }
+        startDate: { type: string, format: date }
+        dueDate: { type: string, format: date }
+        assignees: { type: array, description: Display names., items: { type: string } }
     OrganizationPage:
       type: object
       required: [items]
@@ -4745,6 +5292,7 @@ components:
       required: [name]
       properties:
         name: { type: string, minLength: 1, maxLength: 200 }
+        publicBoards: { $ref: "#/components/schemas/PublicBoardsSetting" }
     TeamRole:
       type: string
       enum: [lead, member]
@@ -4875,6 +5423,7 @@ components:
         version: { type: string }
         passkeysAvailable: { type: boolean }
         pushEnabled: { type: boolean, description: "The server has APNs credentials and accepts push and Live Activity tokens. Always sent since v0.5 (optional so clients still read older servers)." }
+        publicBoardsEnabled: { type: boolean, description: "The instance allows public boards (SCHOTY_PUBLIC_BOARDS). Always sent since v0.6 (optional so clients still read older servers)." }
         oidcProvider:
           description: Display name of the configured single sign-on provider, if any.
           type: string
@@ -4922,6 +5471,189 @@ components:
         name: { type: string, minLength: 1, maxLength: 100 }
         description: { type: string, maxLength: 1000 }
         active: { type: boolean, description: false disables the identity and revokes its tokens. }
+    PluginEvent:
+      type: string
+      enum: [issue.created, issue.updated, issue.transitioned, issue.deleted, comment.created, plugin.ping]
+    PluginGrant:
+      description: Project role given to the install's service identity on each granted project.
+      type: string
+      enum: [viewer, contributor]
+    PluginConfigProperty:
+      type: object
+      required: [type, title]
+      properties:
+        type: { type: string, enum: [string, number, boolean] }
+        title: { type: string }
+        description: { type: string }
+        enum: { type: array, description: Allowed values of a string property., items: { type: string } }
+        minLength: { type: integer }
+        maxLength: { type: integer }
+        minimum: { type: number, format: double }
+        maximum: { type: number, format: double }
+    PluginConfigSchema:
+      type: object
+      required: [type, properties]
+      properties:
+        type: { type: string, enum: [object] }
+        properties:
+          type: object
+          additionalProperties: { $ref: "#/components/schemas/PluginConfigProperty" }
+        required: { type: array, items: { type: string } }
+    PluginLink:
+      type: object
+      required: [label, url]
+      properties:
+        label: { type: string }
+        url: { type: string, description: "On the endpoint's origin; may contain `{org}`, `{project}` and `{issue}`." }
+    PluginManifest:
+      description: A validated plugin manifest (`packages/api-contract/plugin-manifest.schema.json`).
+      type: object
+      required: [manifestVersion, id, name, publisher, version, description, apiVersion, endpoint, scopes, events, configSchema, links]
+      properties:
+        manifestVersion: { type: integer }
+        id: { type: string, description: Reverse-DNS plugin id. }
+        name: { type: string }
+        publisher: { type: string }
+        version: { type: string }
+        description: { type: string }
+        apiVersion: { type: integer }
+        endpoint: { type: string, description: HTTPS URL that receives webhooks. }
+        scopes: { type: array, items: { $ref: "#/components/schemas/APITokenScope" } }
+        events: { type: array, items: { $ref: "#/components/schemas/PluginEvent" } }
+        configSchema: { $ref: "#/components/schemas/PluginConfigSchema" }
+        links: { type: array, items: { $ref: "#/components/schemas/PluginLink" } }
+    PluginManifestInput:
+      type: object
+      required: [manifest]
+      properties:
+        manifest:
+          description: The pasted manifest, validated by the server.
+          type: object
+          additionalProperties: true
+    PluginProject:
+      type: object
+      required: [id, key, name]
+      properties:
+        id: { type: string, format: uuid }
+        key: { type: string }
+        name: { type: string }
+    PluginReview:
+      type: object
+      required: [manifest, endpointHost, projects]
+      properties:
+        manifest: { $ref: "#/components/schemas/PluginManifest" }
+        endpointHost: { type: string }
+        projects: { type: array, description: Projects that can be granted., items: { $ref: "#/components/schemas/PluginProject" } }
+    PluginInstallInput:
+      type: object
+      required: [manifest, scopes, events, projects, grant]
+      properties:
+        manifest:
+          type: object
+          additionalProperties: true
+        scopes: { type: array, maxItems: 4, items: { $ref: "#/components/schemas/APITokenScope" } }
+        events: { type: array, maxItems: 6, items: { $ref: "#/components/schemas/PluginEvent" } }
+        projects: { type: array, maxItems: 100, uniqueItems: true, items: { type: string, format: uuid } }
+        grant: { $ref: "#/components/schemas/PluginGrant" }
+        config:
+          description: Values for the manifest's `configSchema`; absent means empty.
+          type: object
+          additionalProperties: true
+    PluginInstallPatch:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        config:
+          type: object
+          additionalProperties: true
+        projects: { type: array, maxItems: 100, uniqueItems: true, items: { type: string, format: uuid } }
+        grant: { $ref: "#/components/schemas/PluginGrant" }
+    PluginInstall:
+      type: object
+      required: [id, pluginId, manifest, scopes, events, projects, grant, config, enabled, serviceIdentityId, tokenPrefix, createdBy, createdAt, updatedAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        pluginId: { type: string }
+        manifest: { $ref: "#/components/schemas/PluginManifest" }
+        scopes: { type: array, items: { $ref: "#/components/schemas/APITokenScope" } }
+        events: { type: array, items: { $ref: "#/components/schemas/PluginEvent" } }
+        projects: { type: array, items: { $ref: "#/components/schemas/PluginProject" } }
+        grant: { $ref: "#/components/schemas/PluginGrant" }
+        config:
+          type: object
+          additionalProperties: true
+        enabled: { type: boolean }
+        serviceIdentityId: { type: string, format: uuid }
+        tokenPrefix: { type: string }
+        createdBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        version: { type: integer, format: int64 }
+    PluginInstallList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/PluginInstall" } }
+    PluginInstallCreated:
+      type: object
+      required: [install, token, webhookSecret]
+      properties:
+        install: { $ref: "#/components/schemas/PluginInstall" }
+        token: { type: string, description: The install's API token. Shown only in this response. }
+        webhookSecret: { type: string, description: HMAC key of the webhook signatures. Shown only in this response. }
+    PluginSecret:
+      type: object
+      required: [install, webhookSecret]
+      properties:
+        install: { $ref: "#/components/schemas/PluginInstall" }
+        webhookSecret: { type: string, description: Shown only in this response. }
+    PluginDelivery:
+      type: object
+      required: [id, eventType, status, attempts, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid, description: "The `Schoty-Webhook-Id`, the same on every attempt." }
+        eventType: { $ref: "#/components/schemas/PluginEvent" }
+        status: { type: string, enum: [pending, retrying, delivered, failed, dropped, skipped] }
+        dropReason:
+          type: string
+          enum: [backlog_full]
+          description: "Why a `dropped` delivery was never sent: `backlog_full` when the install already had 1,000 pending or retrying deliveries."
+        attempts: { type: integer, format: int32 }
+        responseCode: { type: integer, format: int32 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    PluginDeliveryList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/PluginDelivery" } }
+    PluginSelf:
+      type: object
+      required: [installId, manifest, scopes, events, projects, grant, config]
+      properties:
+        installId: { type: string, format: uuid }
+        manifest: { $ref: "#/components/schemas/PluginManifest" }
+        scopes: { type: array, items: { $ref: "#/components/schemas/APITokenScope" } }
+        events: { type: array, items: { $ref: "#/components/schemas/PluginEvent" } }
+        projects: { type: array, items: { $ref: "#/components/schemas/PluginProject" } }
+        grant: { $ref: "#/components/schemas/PluginGrant" }
+        config:
+          type: object
+          additionalProperties: true
+    PluginIssueLink:
+      type: object
+      required: [installId, pluginId, pluginName, label, url]
+      properties:
+        installId: { type: string, format: uuid }
+        pluginId: { type: string }
+        pluginName: { type: string }
+        label: { type: string }
+        url: { type: string }
+    PluginIssueLinkList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/PluginIssueLink" } }
     APITokenScope:
       type: string
       enum: ["issues:read", "issues:write", agent, mcp]

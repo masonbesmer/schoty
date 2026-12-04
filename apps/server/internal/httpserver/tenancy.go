@@ -14,7 +14,8 @@ import (
 )
 
 func organizationValue(org tenancy.Organization) api.Organization {
-	return api.Organization{Id: org.ID, Slug: org.Slug, Name: org.Name, Role: api.OrgRole(org.Role), Version: org.Version}
+	return api.Organization{Id: org.ID, Slug: org.Slug, Name: org.Name, Role: api.OrgRole(org.Role), Version: org.Version,
+		PublicBoards: new(api.PublicBoardsSetting(org.PublicBoards))}
 }
 
 func versionTag(v int64) *string {
@@ -40,12 +41,16 @@ func (h *handlers) tenancyProblem(ctx context.Context, err error) (int, api.Prob
 		status, code, message = http.StatusForbidden, "forbidden", "You don't have permission to do that."
 	case errors.Is(err, identity.ErrRecentAuthRequired):
 		status, code, message = http.StatusForbidden, "recent_auth_required", "Confirm your password again to continue."
+	case errors.Is(err, tenancy.ErrInvalidAuditQuery):
+		status, code, message = http.StatusUnprocessableEntity, "invalid_audit_query", "Use a valid cursor, a limit from 1 to 200, and filters of 1 to 100 characters."
 	case errors.Is(err, tenancy.ErrInvalidPage):
 		status, code, message = http.StatusBadRequest, "invalid_page", "Use a valid cursor and a limit from 1 to 100."
 	case errors.Is(err, tenancy.ErrInvalidName):
 		status, code, message = http.StatusUnprocessableEntity, "invalid_name", "Enter a name of 1 to 200 characters."
 	case errors.Is(err, tenancy.ErrInvalidSlug):
 		status, code, message = http.StatusUnprocessableEntity, "invalid_slug", "Use 2 to 63 lowercase letters, digits, or hyphens. Start with a letter or digit."
+	case errors.Is(err, tenancy.ErrInvalidPublicBoards):
+		status, code, message = http.StatusUnprocessableEntity, "invalid_public_boards", "Choose off, admins or managers."
 	case errors.Is(err, tenancy.ErrSlugTaken):
 		status, code, message = http.StatusConflict, "slug_taken", "That slug is already in use."
 	case errors.Is(err, tenancy.ErrVersionMissing):
@@ -64,6 +69,8 @@ func (h *handlers) tenancyProblem(ctx context.Context, err error) (int, api.Prob
 		status, code, message = http.StatusUnprocessableEntity, "invalid_visibility", "Choose private or organization visibility."
 	case errors.Is(err, tenancy.ErrEmptyProjectPatch):
 		status, code, message = http.StatusUnprocessableEntity, "empty_project_patch", "Provide at least one project setting."
+	case errors.Is(err, tenancy.ErrPluginManaged):
+		status, code, message = http.StatusConflict, "managed_by_plugin", "This service identity belongs to a plugin install. Manage it under Plugins."
 	case errors.Is(err, tenancy.ErrIneligibleMember):
 		status, code, message = http.StatusUnprocessableEntity, "ineligible_member", "That member cannot receive this access."
 	case errors.Is(err, tenancy.ErrGrantTarget):
@@ -147,7 +154,8 @@ func (h *handlers) UpdateOrganization(ctx context.Context, req api.UpdateOrganiz
 	if problem != nil {
 		return api.UpdateOrganizationdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	org, err := h.tenancy.UpdateOrganization(ctx, p.UserID, req.Org, tenancyMeta(ctx), req.Body.Name, req.Params.IfMatch)
+	org, err := h.tenancy.UpdateOrganization(ctx, p.UserID, req.Org, tenancyMeta(ctx), req.Body.Name, (*string)(req.Body.PublicBoards), req.Params.IfMatch,
+		h.Identity.RequireRecentAuth(p))
 	if code, problem := h.tenancyProblem(ctx, err); code != 0 {
 		return api.UpdateOrganizationdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {

@@ -34,6 +34,7 @@ import (
 	"schoty/internal/identity"
 	"schoty/internal/mail"
 	"schoty/internal/outbox"
+	"schoty/internal/plugin"
 	"schoty/internal/push"
 	"schoty/internal/realtime"
 	"schoty/internal/tenancy"
@@ -131,7 +132,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 			return err
 		}
 	}
-	pool, err := db.Connect(ctx, cfg.DB.Host, cfg.DB.Port, cfg.DB.Name, cfg.DB.SSLMode, cfg.DB.AppUser, cfg.DB.AppPassword, 0)
+	pool, err := db.Connect(ctx, cfg.DB.Host, cfg.DB.Port, cfg.DB.Name, cfg.DB.SSLMode, cfg.DB.AppUser, cfg.DB.AppPassword, cfg.DB.MaxConns)
 	if err != nil {
 		return err
 	}
@@ -165,6 +166,10 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	if len(cfg.MasterKey) == 32 {
 		aiConfig = &tenancy.AIConfig{MasterKey: cfg.MasterKey, HTTP: ai.HTTPClient(cfg.AIPrivateHosts, cfg.GitRoots), PrivateHosts: cfg.AIPrivateHosts}
 	}
+	var plugins *tenancy.PluginConfig
+	if len(cfg.MasterKey) == 32 {
+		plugins = &tenancy.PluginConfig{MasterKey: cfg.MasterKey, HTTP: plugin.HTTPClient(cfg.PluginPrivateHosts, cfg.GitRoots), PrivateHosts: cfg.PluginPrivateHosts}
+	}
 	var mailer tenancy.Mailer
 	if cfg.SMTP.Enabled() {
 		sender, err := mail.New(cfg.SMTP.URL, cfg.SMTP.Password, cfg.SMTP.From)
@@ -188,6 +193,10 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 			jobs.EnablePush(pusher)
 		}
 		jobs.RegisterPush(rc) // without push, cancels leftover push jobs
+		if plugins != nil {
+			jobs.EnablePlugins(*plugins)
+		}
+		jobs.RegisterPlugins(rc) // without a master key, cancels leftover webhook jobs
 		jobs.RegisterRecurrences(rc)
 		jobs.RegisterAIReconciliation(rc)
 		jobs.RegisterAgentReaper(rc)
@@ -233,11 +242,11 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	defer endStreams()
 	srv := &http.Server{
 		Addr: cfg.Listen,
-		Handler: httpserver.New(httpserver.Deps{Log: log, Pool: pool, Version: version, MetricsToken: cfg.MetricsToken, Web: web.FS(), Attachments: storage, Backups: backups, Git: gitConfig, AI: aiConfig,
+		Handler: httpserver.New(httpserver.Deps{Log: log, Pool: pool, Version: version, MetricsToken: cfg.MetricsToken, Web: web.FS(), Attachments: storage, Backups: backups, Git: gitConfig, AI: aiConfig, Plugins: plugins,
 			Identity: identity.New(pool, identity.WithMasterKey(cfg.MasterKey), identity.WithWebAuthn(cfg.BaseURL),
 				identity.WithOIDC(identity.OIDCConfig{Issuer: cfg.OIDC.Issuer, ClientID: cfg.OIDC.ClientID, ClientSecret: cfg.OIDC.ClientSecret,
 					RedirectURL: cfg.BaseURL.String() + "/api/v1/auth/oidc/callback"})),
-			OIDCName: cfg.OIDC.DisplayName, Hub: hub, Mail: mailer, Push: pusher, ImportMaxBytes: cfg.ImportMaxBytes,
+			OIDCName: cfg.OIDC.DisplayName, Hub: hub, Mail: mailer, Push: pusher, PublicBoards: cfg.PublicBoards, ImportMaxBytes: cfg.ImportMaxBytes,
 			AgentHeartbeat: cfg.AgentHeartbeat, AgentLease: cfg.AgentLease, Shutdown: shutdown, Sec: httpserver.Security{BaseURL: cfg.BaseURL, TrustedProxies: cfg.TrustedProxies}}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,

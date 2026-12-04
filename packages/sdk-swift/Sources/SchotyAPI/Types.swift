@@ -18,6 +18,16 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /instance`.
     /// - Remark: Generated from `#/paths//instance/get(getInstance)`.
     func getInstance(_ input: Operations.GetInstance.Input) async throws -> Operations.GetInstance.Output
+    /// Anonymous, read-only projection of an active publication, built on every request from its issue and field allowlists. 404 when the token is unknown, the publication is revoked or deleted, its publisher may no longer publish, the organization setting is `off`, the project is archived, or the instance does not allow public boards. Issues that left the project or were trashed are omitted. Cookies are neither read nor set. At most 60 requests a minute per client address, then 429 `rate_limited` with `Retry-After`.
+    ///
+    /// - Remark: HTTP `GET /public/boards/{token}`.
+    /// - Remark: Generated from `#/paths//public/boards/{token}/get(getPublicBoard)`.
+    func getPublicBoard(_ input: Operations.GetPublicBoard.Input) async throws -> Operations.GetPublicBoard.Output
+    /// The same projection as `getPublicBoard`, found by the publication's slug.
+    ///
+    /// - Remark: HTTP `GET /public/boards/s/{slug}`.
+    /// - Remark: Generated from `#/paths//public/boards/s/{slug}/get(getPublicBoardBySlug)`.
+    func getPublicBoardBySlug(_ input: Operations.GetPublicBoardBySlug.Input) async throws -> Operations.GetPublicBoardBySlug.Output
     /// Creates the first instance administrator, organization, team, and private project with a one-time token from `schoty admin setup-token`.
     ///
     /// - Remark: HTTP `POST /setup`.
@@ -75,6 +85,11 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /admin/backups/runs`.
     /// - Remark: Generated from `#/paths//admin/backups/runs/post(startBackup)`.
     func startBackup(_ input: Operations.StartBackup.Input) async throws -> Operations.StartBackup.Output
+    /// Instance-level audit events (those not belonging to an organization), as stored. Instance administrators with a session only; API tokens get 403 token_not_allowed. A bad cursor, limit or filter is 422 invalid_audit_query.
+    ///
+    /// - Remark: HTTP `GET /admin/audit-events`.
+    /// - Remark: Generated from `#/paths//admin/audit-events/get(listInstanceAuditEvents)`.
+    func listInstanceAuditEvents(_ input: Operations.ListInstanceAuditEvents.Input) async throws -> Operations.ListInstanceAuditEvents.Output
     /// - Remark: HTTP `POST /invites/redeem`.
     /// - Remark: Generated from `#/paths//invites/redeem/post(redeemInvite)`.
     func redeemInvite(_ input: Operations.RedeemInvite.Input) async throws -> Operations.RedeemInvite.Output
@@ -156,7 +171,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /orgs/{org}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/get(getOrganization)`.
     func getOrganization(_ input: Operations.GetOrganization.Input) async throws -> Operations.GetOrganization.Output
-    /// Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428.
+    /// Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` → `managers`) requires recent authentication (403 `recent_auth_required`).
     ///
     /// - Remark: HTTP `PATCH /orgs/{org}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/patch(updateOrganization)`.
@@ -251,6 +266,11 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/git-links/{link}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/git-links/{link}/delete(deleteIssueGitLink)`.
     func deleteIssueGitLink(_ input: Operations.DeleteIssueGitLink.Input) async throws -> Operations.DeleteIssueGitLink.Output
+    /// The organization's audit events, as stored (already redacted). Organization owners and admins with a session only; API tokens get 403 token_not_allowed. Client addresses are omitted. The actor's display name is included while the actor is a member. A bad cursor, limit or filter is 422 invalid_audit_query.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/audit-events`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/audit-events/get(listOrganizationAuditEvents)`.
+    func listOrganizationAuditEvents(_ input: Operations.ListOrganizationAuditEvents.Input) async throws -> Operations.ListOrganizationAuditEvents.Output
     /// Lists members for an organization owner or admin.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/members`.
@@ -266,6 +286,54 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /orgs/{org}/members/{user}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/members/{user}/delete(removeOrganizationMember)`.
     func removeOrganizationMember(_ input: Operations.RemoveOrganizationMember.Input) async throws -> Operations.RemoveOrganizationMember.Output
+    /// Validates a pasted plugin manifest (`packages/api-contract/plugin-manifest.schema.json`) and returns what an install would grant: publisher, endpoint host, scopes, events, links and the projects that can be granted. Nothing is stored and nothing is fetched. Organization owners and admins only; API tokens cannot manage plugins. 422 `invalid_manifest` with field errors.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/plugins/review`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/review/post(reviewPlugin)`.
+    func reviewPlugin(_ input: Operations.ReviewPlugin.Input) async throws -> Operations.ReviewPlugin.Output
+    /// Installed plugins, oldest first. Organization owners and admins only.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/plugins`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/get(listPlugins)`.
+    func listPlugins(_ input: Operations.ListPlugins.Input) async throws -> Operations.ListPlugins.Output
+    /// Installs a reviewed manifest. `scopes` and `events` must equal the manifest's exactly (else 422 `review_mismatch`). Creates the install's service identity with a `viewer` or `contributor` grant on each listed project, an API token limited to the scopes and those projects, and a webhook secret; the token and the secret are returned only in this response. Requires an organization owner or admin who authenticated recently. 409 `plugin_installed` when the plugin id is already installed.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/plugins`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/post(installPlugin)`.
+    func installPlugin(_ input: Operations.InstallPlugin.Input) async throws -> Operations.InstallPlugin.Output
+    /// The calling install's manifest, configuration and granted projects. Only an install's own API token may call it (any scope); other callers get 403 `plugin_token_required`.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/plugins/self`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/self/get(getPluginSelf)`.
+    func getPluginSelf(_ input: Operations.GetPluginSelf.Input) async throws -> Operations.GetPluginSelf.Output
+    /// - Remark: HTTP `GET /orgs/{org}/plugins/{install}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/{install}/get(getPlugin)`.
+    func getPlugin(_ input: Operations.GetPlugin.Input) async throws -> Operations.GetPlugin.Output
+    /// Enables or disables the install, replaces its configuration (validated against the manifest's `configSchema`), or replaces its granted projects and grant level. Disabling stops webhooks and suspends the token at once; enabling resumes both. Absent members keep their values.
+    ///
+    /// - Remark: HTTP `PATCH /orgs/{org}/plugins/{install}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/{install}/patch(updatePlugin)`.
+    func updatePlugin(_ input: Operations.UpdatePlugin.Input) async throws -> Operations.UpdatePlugin.Output
+    /// Revokes the token, deactivates the service identity and removes its grants, deletes the webhook secret, configuration and delivery log, and drops pending deliveries.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/plugins/{install}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/{install}/delete(uninstallPlugin)`.
+    func uninstallPlugin(_ input: Operations.UninstallPlugin.Input) async throws -> Operations.UninstallPlugin.Output
+    /// Replaces the webhook secret; deliveries sent from now on use the new one, returned only in this response.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/plugins/{install}/rotate-secret`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/{install}/rotate-secret/post(rotatePluginSecret)`.
+    func rotatePluginSecret(_ input: Operations.RotatePluginSecret.Input) async throws -> Operations.RotatePluginSecret.Output
+    /// Queues a signed `plugin.ping` delivery. 409 `plugin_disabled` for a disabled install.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/plugins/{install}/ping`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/{install}/ping/post(pingPlugin)`.
+    func pingPlugin(_ input: Operations.PingPlugin.Input) async throws -> Operations.PingPlugin.Output
+    /// The install's last 100 webhook deliveries, newest first (status, attempts, response code; no bodies).
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/plugins/{install}/deliveries`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/{install}/deliveries/get(listPluginDeliveries)`.
+    func listPluginDeliveries(_ input: Operations.ListPluginDeliveries.Input) async throws -> Operations.ListPluginDeliveries.Output
     /// Service identities of the organization. Organization owners and admins only.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/service-identities`.
@@ -682,6 +750,32 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/templates`.
     /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/templates/post(createIssueTemplate)`.
     func createIssueTemplate(_ input: Operations.CreateIssueTemplate.Input) async throws -> Operations.CreateIssueTemplate.Output
+    /// Public board publications of the project, ordered by id. Organization owners and admins may always list, read, revoke (`active: false`) and delete publications. Everyone else needs the right to publish in the project (organization setting `publicBoards`: `admins` for organization owners and admins, `managers` also for project managers) and gets 409 `public_boards_disabled` when the instance does not allow public boards. Creating, updating to active and rotating always need the publish right, the instance setting (else 409) and an unarchived project.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/publications`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/get(listPublications)`.
+    func listPublications(_ input: Operations.ListPublications.Input) async throws -> Operations.ListPublications.Output
+    /// Publishes the listed issues of this project with the listed fields. Every issue must be in the project and not trashed (else 422 `invalid_publication` with one `issueIds` field error per offending issue, its id in `message`). The caller becomes the publisher. The response carries the public URL once; only a hash of its token is stored. Requires recent authentication (403 `recent_auth_required`).
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/publications`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/post(createPublication)`.
+    func createPublication(_ input: Operations.CreatePublication.Input) async throws -> Operations.CreatePublication.Output
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/publications/{publication}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/{publication}/get(getPublication)`.
+    func getPublication(_ input: Operations.GetPublication.Input) async throws -> Operations.GetPublication.Output
+    /// Replaces every value; `active: false` revokes the public URLs until it is set again. Issues already listed may stay even if they were trashed since; newly listed issues are checked as on create. An issue moved to another project is removed from the list. The caller becomes the publisher. The token is unchanged. Reactivating (`active` false → true) or turning `indexable` on requires recent authentication (403 `recent_auth_required`); revoking does not.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/publications/{publication}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/{publication}/put(updatePublication)`.
+    func updatePublication(_ input: Operations.UpdatePublication.Input) async throws -> Operations.UpdatePublication.Output
+    /// - Remark: HTTP `DELETE /orgs/{org}/projects/{project}/publications/{publication}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/{publication}/delete(deletePublication)`.
+    func deletePublication(_ input: Operations.DeletePublication.Input) async throws -> Operations.DeletePublication.Output
+    /// Replaces the token; the old URL stops working at once. The new URL is returned once. The caller becomes the publisher. Requires recent authentication (403 `recent_auth_required`).
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/publications/{publication}/rotate-token`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/{publication}/rotate-token/post(rotatePublicationToken)`.
+    func rotatePublicationToken(_ input: Operations.RotatePublicationToken.Input) async throws -> Operations.RotatePublicationToken.Output
     /// Milestones of a readable project, open first by target date, with progress counted over issues that are not in the trash.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/milestones`.
@@ -995,6 +1089,11 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/comments/{comment}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/comments/{comment}/delete(deleteIssueComment)`.
     func deleteIssueComment(_ input: Operations.DeleteIssueComment.Input) async throws -> Operations.DeleteIssueComment.Output
+    /// Issue-detail links of enabled plugins granted the issue's project, for anyone who can read the issue. URLs are on the plugin endpoint's origin with `{org}`, `{project}` and `{issue}` replaced by ids.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/plugin-links`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/plugin-links/get(listIssuePluginLinks)`.
+    func listIssuePluginLinks(_ input: Operations.ListIssuePluginLinks.Input) async throws -> Operations.ListIssuePluginLinks.Output
     /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/activity`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/activity/get(listIssueActivity)`.
     func listIssueActivity(_ input: Operations.ListIssueActivity.Input) async throws -> Operations.ListIssueActivity.Output
@@ -1076,6 +1175,32 @@ extension APIProtocol {
     /// - Remark: Generated from `#/paths//instance/get(getInstance)`.
     public func getInstance(headers: Operations.GetInstance.Input.Headers = .init()) async throws -> Operations.GetInstance.Output {
         try await getInstance(Operations.GetInstance.Input(headers: headers))
+    }
+    /// Anonymous, read-only projection of an active publication, built on every request from its issue and field allowlists. 404 when the token is unknown, the publication is revoked or deleted, its publisher may no longer publish, the organization setting is `off`, the project is archived, or the instance does not allow public boards. Issues that left the project or were trashed are omitted. Cookies are neither read nor set. At most 60 requests a minute per client address, then 429 `rate_limited` with `Retry-After`.
+    ///
+    /// - Remark: HTTP `GET /public/boards/{token}`.
+    /// - Remark: Generated from `#/paths//public/boards/{token}/get(getPublicBoard)`.
+    public func getPublicBoard(
+        path: Operations.GetPublicBoard.Input.Path,
+        headers: Operations.GetPublicBoard.Input.Headers = .init()
+    ) async throws -> Operations.GetPublicBoard.Output {
+        try await getPublicBoard(Operations.GetPublicBoard.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// The same projection as `getPublicBoard`, found by the publication's slug.
+    ///
+    /// - Remark: HTTP `GET /public/boards/s/{slug}`.
+    /// - Remark: Generated from `#/paths//public/boards/s/{slug}/get(getPublicBoardBySlug)`.
+    public func getPublicBoardBySlug(
+        path: Operations.GetPublicBoardBySlug.Input.Path,
+        headers: Operations.GetPublicBoardBySlug.Input.Headers = .init()
+    ) async throws -> Operations.GetPublicBoardBySlug.Output {
+        try await getPublicBoardBySlug(Operations.GetPublicBoardBySlug.Input(
+            path: path,
+            headers: headers
+        ))
     }
     /// Creates the first instance administrator, organization, team, and private project with a one-time token from `schoty admin setup-token`.
     ///
@@ -1205,6 +1330,19 @@ extension APIProtocol {
     /// - Remark: Generated from `#/paths//admin/backups/runs/post(startBackup)`.
     public func startBackup(headers: Operations.StartBackup.Input.Headers = .init()) async throws -> Operations.StartBackup.Output {
         try await startBackup(Operations.StartBackup.Input(headers: headers))
+    }
+    /// Instance-level audit events (those not belonging to an organization), as stored. Instance administrators with a session only; API tokens get 403 token_not_allowed. A bad cursor, limit or filter is 422 invalid_audit_query.
+    ///
+    /// - Remark: HTTP `GET /admin/audit-events`.
+    /// - Remark: Generated from `#/paths//admin/audit-events/get(listInstanceAuditEvents)`.
+    public func listInstanceAuditEvents(
+        query: Operations.ListInstanceAuditEvents.Input.Query = .init(),
+        headers: Operations.ListInstanceAuditEvents.Input.Headers = .init()
+    ) async throws -> Operations.ListInstanceAuditEvents.Output {
+        try await listInstanceAuditEvents(Operations.ListInstanceAuditEvents.Input(
+            query: query,
+            headers: headers
+        ))
     }
     /// - Remark: HTTP `POST /invites/redeem`.
     /// - Remark: Generated from `#/paths//invites/redeem/post(redeemInvite)`.
@@ -1423,7 +1561,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428.
+    /// Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` → `managers`) requires recent authentication (403 `recent_auth_required`).
     ///
     /// - Remark: HTTP `PATCH /orgs/{org}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/patch(updateOrganization)`.
@@ -1686,6 +1824,21 @@ extension APIProtocol {
             headers: headers
         ))
     }
+    /// The organization's audit events, as stored (already redacted). Organization owners and admins with a session only; API tokens get 403 token_not_allowed. Client addresses are omitted. The actor's display name is included while the actor is a member. A bad cursor, limit or filter is 422 invalid_audit_query.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/audit-events`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/audit-events/get(listOrganizationAuditEvents)`.
+    public func listOrganizationAuditEvents(
+        path: Operations.ListOrganizationAuditEvents.Input.Path,
+        query: Operations.ListOrganizationAuditEvents.Input.Query = .init(),
+        headers: Operations.ListOrganizationAuditEvents.Input.Headers = .init()
+    ) async throws -> Operations.ListOrganizationAuditEvents.Output {
+        try await listOrganizationAuditEvents(Operations.ListOrganizationAuditEvents.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
     /// Lists members for an organization owner or admin.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/members`.
@@ -1725,6 +1878,140 @@ extension APIProtocol {
         headers: Operations.RemoveOrganizationMember.Input.Headers = .init()
     ) async throws -> Operations.RemoveOrganizationMember.Output {
         try await removeOrganizationMember(Operations.RemoveOrganizationMember.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Validates a pasted plugin manifest (`packages/api-contract/plugin-manifest.schema.json`) and returns what an install would grant: publisher, endpoint host, scopes, events, links and the projects that can be granted. Nothing is stored and nothing is fetched. Organization owners and admins only; API tokens cannot manage plugins. 422 `invalid_manifest` with field errors.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/plugins/review`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/review/post(reviewPlugin)`.
+    public func reviewPlugin(
+        path: Operations.ReviewPlugin.Input.Path,
+        headers: Operations.ReviewPlugin.Input.Headers = .init(),
+        body: Operations.ReviewPlugin.Input.Body
+    ) async throws -> Operations.ReviewPlugin.Output {
+        try await reviewPlugin(Operations.ReviewPlugin.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Installed plugins, oldest first. Organization owners and admins only.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/plugins`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/get(listPlugins)`.
+    public func listPlugins(
+        path: Operations.ListPlugins.Input.Path,
+        headers: Operations.ListPlugins.Input.Headers = .init()
+    ) async throws -> Operations.ListPlugins.Output {
+        try await listPlugins(Operations.ListPlugins.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Installs a reviewed manifest. `scopes` and `events` must equal the manifest's exactly (else 422 `review_mismatch`). Creates the install's service identity with a `viewer` or `contributor` grant on each listed project, an API token limited to the scopes and those projects, and a webhook secret; the token and the secret are returned only in this response. Requires an organization owner or admin who authenticated recently. 409 `plugin_installed` when the plugin id is already installed.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/plugins`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/post(installPlugin)`.
+    public func installPlugin(
+        path: Operations.InstallPlugin.Input.Path,
+        headers: Operations.InstallPlugin.Input.Headers = .init(),
+        body: Operations.InstallPlugin.Input.Body
+    ) async throws -> Operations.InstallPlugin.Output {
+        try await installPlugin(Operations.InstallPlugin.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// The calling install's manifest, configuration and granted projects. Only an install's own API token may call it (any scope); other callers get 403 `plugin_token_required`.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/plugins/self`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/self/get(getPluginSelf)`.
+    public func getPluginSelf(
+        path: Operations.GetPluginSelf.Input.Path,
+        headers: Operations.GetPluginSelf.Input.Headers = .init()
+    ) async throws -> Operations.GetPluginSelf.Output {
+        try await getPluginSelf(Operations.GetPluginSelf.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/plugins/{install}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/{install}/get(getPlugin)`.
+    public func getPlugin(
+        path: Operations.GetPlugin.Input.Path,
+        headers: Operations.GetPlugin.Input.Headers = .init()
+    ) async throws -> Operations.GetPlugin.Output {
+        try await getPlugin(Operations.GetPlugin.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Enables or disables the install, replaces its configuration (validated against the manifest's `configSchema`), or replaces its granted projects and grant level. Disabling stops webhooks and suspends the token at once; enabling resumes both. Absent members keep their values.
+    ///
+    /// - Remark: HTTP `PATCH /orgs/{org}/plugins/{install}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/{install}/patch(updatePlugin)`.
+    public func updatePlugin(
+        path: Operations.UpdatePlugin.Input.Path,
+        headers: Operations.UpdatePlugin.Input.Headers = .init(),
+        body: Operations.UpdatePlugin.Input.Body
+    ) async throws -> Operations.UpdatePlugin.Output {
+        try await updatePlugin(Operations.UpdatePlugin.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Revokes the token, deactivates the service identity and removes its grants, deletes the webhook secret, configuration and delivery log, and drops pending deliveries.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/plugins/{install}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/{install}/delete(uninstallPlugin)`.
+    public func uninstallPlugin(
+        path: Operations.UninstallPlugin.Input.Path,
+        headers: Operations.UninstallPlugin.Input.Headers = .init()
+    ) async throws -> Operations.UninstallPlugin.Output {
+        try await uninstallPlugin(Operations.UninstallPlugin.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Replaces the webhook secret; deliveries sent from now on use the new one, returned only in this response.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/plugins/{install}/rotate-secret`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/{install}/rotate-secret/post(rotatePluginSecret)`.
+    public func rotatePluginSecret(
+        path: Operations.RotatePluginSecret.Input.Path,
+        headers: Operations.RotatePluginSecret.Input.Headers = .init()
+    ) async throws -> Operations.RotatePluginSecret.Output {
+        try await rotatePluginSecret(Operations.RotatePluginSecret.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Queues a signed `plugin.ping` delivery. 409 `plugin_disabled` for a disabled install.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/plugins/{install}/ping`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/{install}/ping/post(pingPlugin)`.
+    public func pingPlugin(
+        path: Operations.PingPlugin.Input.Path,
+        headers: Operations.PingPlugin.Input.Headers = .init()
+    ) async throws -> Operations.PingPlugin.Output {
+        try await pingPlugin(Operations.PingPlugin.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// The install's last 100 webhook deliveries, newest first (status, attempts, response code; no bodies).
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/plugins/{install}/deliveries`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/{install}/deliveries/get(listPluginDeliveries)`.
+    public func listPluginDeliveries(
+        path: Operations.ListPluginDeliveries.Input.Path,
+        headers: Operations.ListPluginDeliveries.Input.Headers = .init()
+    ) async throws -> Operations.ListPluginDeliveries.Output {
+        try await listPluginDeliveries(Operations.ListPluginDeliveries.Input(
             path: path,
             headers: headers
         ))
@@ -2959,6 +3246,86 @@ extension APIProtocol {
             body: body
         ))
     }
+    /// Public board publications of the project, ordered by id. Organization owners and admins may always list, read, revoke (`active: false`) and delete publications. Everyone else needs the right to publish in the project (organization setting `publicBoards`: `admins` for organization owners and admins, `managers` also for project managers) and gets 409 `public_boards_disabled` when the instance does not allow public boards. Creating, updating to active and rotating always need the publish right, the instance setting (else 409) and an unarchived project.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/publications`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/get(listPublications)`.
+    public func listPublications(
+        path: Operations.ListPublications.Input.Path,
+        query: Operations.ListPublications.Input.Query = .init(),
+        headers: Operations.ListPublications.Input.Headers = .init()
+    ) async throws -> Operations.ListPublications.Output {
+        try await listPublications(Operations.ListPublications.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Publishes the listed issues of this project with the listed fields. Every issue must be in the project and not trashed (else 422 `invalid_publication` with one `issueIds` field error per offending issue, its id in `message`). The caller becomes the publisher. The response carries the public URL once; only a hash of its token is stored. Requires recent authentication (403 `recent_auth_required`).
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/publications`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/post(createPublication)`.
+    public func createPublication(
+        path: Operations.CreatePublication.Input.Path,
+        headers: Operations.CreatePublication.Input.Headers = .init(),
+        body: Operations.CreatePublication.Input.Body
+    ) async throws -> Operations.CreatePublication.Output {
+        try await createPublication(Operations.CreatePublication.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/publications/{publication}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/{publication}/get(getPublication)`.
+    public func getPublication(
+        path: Operations.GetPublication.Input.Path,
+        headers: Operations.GetPublication.Input.Headers = .init()
+    ) async throws -> Operations.GetPublication.Output {
+        try await getPublication(Operations.GetPublication.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Replaces every value; `active: false` revokes the public URLs until it is set again. Issues already listed may stay even if they were trashed since; newly listed issues are checked as on create. An issue moved to another project is removed from the list. The caller becomes the publisher. The token is unchanged. Reactivating (`active` false → true) or turning `indexable` on requires recent authentication (403 `recent_auth_required`); revoking does not.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/publications/{publication}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/{publication}/put(updatePublication)`.
+    public func updatePublication(
+        path: Operations.UpdatePublication.Input.Path,
+        headers: Operations.UpdatePublication.Input.Headers = .init(),
+        body: Operations.UpdatePublication.Input.Body
+    ) async throws -> Operations.UpdatePublication.Output {
+        try await updatePublication(Operations.UpdatePublication.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `DELETE /orgs/{org}/projects/{project}/publications/{publication}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/{publication}/delete(deletePublication)`.
+    public func deletePublication(
+        path: Operations.DeletePublication.Input.Path,
+        headers: Operations.DeletePublication.Input.Headers = .init()
+    ) async throws -> Operations.DeletePublication.Output {
+        try await deletePublication(Operations.DeletePublication.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Replaces the token; the old URL stops working at once. The new URL is returned once. The caller becomes the publisher. Requires recent authentication (403 `recent_auth_required`).
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/publications/{publication}/rotate-token`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/{publication}/rotate-token/post(rotatePublicationToken)`.
+    public func rotatePublicationToken(
+        path: Operations.RotatePublicationToken.Input.Path,
+        headers: Operations.RotatePublicationToken.Input.Headers = .init()
+    ) async throws -> Operations.RotatePublicationToken.Output {
+        try await rotatePublicationToken(Operations.RotatePublicationToken.Input(
+            path: path,
+            headers: headers
+        ))
+    }
     /// Milestones of a readable project, open first by target date, with progress counted over issues that are not in the trash.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/milestones`.
@@ -3978,6 +4345,19 @@ extension APIProtocol {
         headers: Operations.DeleteIssueComment.Input.Headers = .init()
     ) async throws -> Operations.DeleteIssueComment.Output {
         try await deleteIssueComment(Operations.DeleteIssueComment.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Issue-detail links of enabled plugins granted the issue's project, for anyone who can read the issue. URLs are on the plugin endpoint's origin with `{org}`, `{project}` and `{issue}` replaced by ids.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/plugin-links`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/plugin-links/get(listIssuePluginLinks)`.
+    public func listIssuePluginLinks(
+        path: Operations.ListIssuePluginLinks.Input.Path,
+        headers: Operations.ListIssuePluginLinks.Input.Headers = .init()
+    ) async throws -> Operations.ListIssuePluginLinks.Output {
+        try await listIssuePluginLinks(Operations.ListIssuePluginLinks.Input(
             path: path,
             headers: headers
         ))

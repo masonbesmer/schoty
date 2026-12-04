@@ -149,10 +149,15 @@ func Connect(ctx context.Context, host, port, name, sslmode, user, password stri
 // ErrNoOrg is returned when a tenant transaction is requested without an organization.
 var ErrNoOrg = errors.New("db: organization scope required")
 
+// Beginner starts transactions: a pool, or one connection a caller holds.
+type Beginner interface {
+	Begin(context.Context) (pgx.Tx, error)
+}
+
 // InOrgTx runs fn in a transaction whose row-level-security scope is org. The scope
 // is transaction-local (set_config is_local=true), so it cannot leak to the next
 // user of a pooled connection.
-func InOrgTx(ctx context.Context, pool *pgxpool.Pool, org uuid.UUID, fn func(pgx.Tx) error) error {
+func InOrgTx(ctx context.Context, pool Beginner, org uuid.UUID, fn func(pgx.Tx) error) error {
 	if org == uuid.Nil {
 		return ErrNoOrg
 	}

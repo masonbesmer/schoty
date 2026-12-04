@@ -42,10 +42,16 @@ services:
       SCHOTY_DB_OWNER_USER: schoty_owner
       SCHOTY_DB_OWNER_PASSWORD_FILE: /run/secrets/db_owner_password
       SCHOTY_DB_APP_PASSWORD_FILE: /run/secrets/db_app_password
+      # Database connections of the server (docs/INSTALL.md); PostgreSQL allows 100 by default.
+      SCHOTY_DB_MAX_CONNS: ${SCHOTY_DB_MAX_CONNS:-50}
       SCHOTY_MASTER_KEY_FILE: /run/secrets/master_key
       SCHOTY_METRICS_TOKEN_FILE: /run/secrets/metrics_token
       # Model provider hosts allowed over http/private addresses (docs/INSTALL.md "AI providers").
       SCHOTY_AI_PRIVATE_HOSTS: ${SCHOTY_AI_PRIVATE_HOSTS:-}
+      # Plugin endpoint hosts allowed on private addresses (docs/INSTALL.md "Plugins").
+      SCHOTY_PLUGIN_PRIVATE_HOSTS: ${SCHOTY_PLUGIN_PRIVATE_HOSTS:-}
+      # Anonymous public boards, off unless true (docs/INSTALL.md "Public boards").
+      SCHOTY_PUBLIC_BOARDS: ${SCHOTY_PUBLIC_BOARDS:-false}
       SCHOTY_AGENT_HEARTBEAT_SECONDS: ${SCHOTY_AGENT_HEARTBEAT_SECONDS:-60}
       SCHOTY_AGENT_LEASE_SECONDS: ${SCHOTY_AGENT_LEASE_SECONDS:-180}
       # Daily archives on the backup-data volume (docs/INSTALL.md "Backups").

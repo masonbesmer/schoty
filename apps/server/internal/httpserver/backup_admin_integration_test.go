@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -20,6 +21,8 @@ import (
 	"schoty/internal/backup"
 	"schoty/internal/db/dbtest"
 	"schoty/internal/httpserver"
+	"schoty/internal/identity"
+	"schoty/internal/tenancy"
 )
 
 func backupAdminRequest(t *testing.T, c *client, want int, method, path, body string) map[string]any {
@@ -169,9 +172,34 @@ func TestBackupAdministration(t *testing.T) {
 }
 
 // A backup's own run is active in its snapshot; after restore it must not block new runs,
-// and GitHub connections stay paused until an administrator resumes them.
+// and GitHub connections stay paused until an administrator resumes them. Plugin installs
+// are disabled with their pending deliveries and jobs dropped, and publications revoked
+// (V6-7 F3).
 func TestRestoreClosesActiveBackupRuns(t *testing.T) {
 	f := seedBackupFixture(t)
+	// A plugin with a pending delivery and a live publication, through a server that
+	// allows both on the same database.
+	srv := httptest.NewServer(httpserver.New(httpserver.Deps{Log: slog.New(slog.DiscardHandler), Pool: f.d.App, Version: "t",
+		Identity: identity.New(f.d.App), Sec: httpserver.Security{BaseURL: mustURL(origin)}, PublicBoards: true,
+		Plugins: &tenancy.PluginConfig{MasterKey: pluginMasterKey, HTTP: http.DefaultClient}}))
+	t.Cleanup(srv.Close)
+	owner := &client{t: t, srv: srv, cookie: f.owner.cookie}
+	org := f.issuePath[:strings.Index(f.issuePath, "/issues/")]
+	issue, _ := issueRequest(t, owner, 200, "GET", f.issuePath, nil, "", "")
+	project := org + "/projects/" + issue["projectId"].(string)
+	issueRequest(t, owner, 201, "POST", org+"/plugins", fieldObject{"manifest": testManifest("https://hooks.example.com/hook", []string{"issues:read"}, []string{"issue.created"}),
+		"scopes": []string{"issues:read"}, "events": []string{"issue.created"}, "projects": []string{issue["projectId"].(string)}, "grant": "viewer",
+		"config": fieldObject{"greeting": "hi"}}, "", "")
+	createGraphIssue(t, owner, org, project, "Queued-webhook", nil)
+	orgRequest(t, owner, 200, "PATCH", org, map[string]string{"name": "Workspace", "publicBoards": "admins"}, orgPrecondition(orgVersion(t, owner, org)))
+	issueRequest(t, owner, 201, "POST", project+"/publications", fieldObject{"name": "Shared", "layout": "list", "fields": []string{},
+		"issueIds": []string{issue["id"].(string)}}, "", "")
+	for _, check := range []string{`SELECT count(*) FROM plugin_deliveries WHERE status = 'pending'`, `SELECT count(*) FROM river_job WHERE kind = 'schoty_plugin_webhook'`,
+		`SELECT count(*) FROM plugin_installs WHERE enabled`, `SELECT count(*) FROM publications WHERE active`} {
+		if n := count(t, f.d, check); n != 1 {
+			t.Fatalf("fixture %s: %d", check, n)
+		}
+	}
 	if _, err := f.d.Owner.Exec(t.Context(), `INSERT INTO backup_runs (trigger, state, started_at, heartbeat_at) VALUES ('manual', 'running', now(), now())`); err != nil {
 		t.Fatal(err)
 	}
@@ -192,6 +220,19 @@ func TestRestoreClosesActiveBackupRuns(t *testing.T) {
 	var paused bool
 	if err := target.QueryRow(t.Context(), `SELECT paused FROM git_connections`).Scan(&paused); err != nil || !paused {
 		t.Fatalf("restored GitHub connection must be paused: %v %v", paused, err)
+	}
+	for check, want := range map[string]int{
+		`SELECT count(*) FROM plugin_installs WHERE NOT enabled AND version = 2`:                              1,
+		`SELECT count(*) FROM users u JOIN plugin_installs p ON p.user_id = u.id WHERE u.status = 'disabled'`: 1,
+		`SELECT count(*) FROM plugin_deliveries WHERE status IN ('pending', 'retrying')`:                      0,
+		`SELECT count(*) FROM plugin_deliveries WHERE status = 'dropped'`:                                     1,
+		`SELECT count(*) FROM river_job WHERE kind = 'schoty_plugin_webhook'`:                                 0,
+		`SELECT count(*) FROM publications WHERE NOT active AND version = 2 AND deleted_at IS NULL`:           1,
+	} {
+		var n int
+		if err := target.QueryRow(t.Context(), check).Scan(&n); err != nil || n != want {
+			t.Errorf("after restore %s: %d, want %d (%v)", check, n, want, err)
+		}
 	}
 }
 

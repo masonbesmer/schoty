@@ -146,6 +146,10 @@ func authenticate(sec Security, ids *identity.Service) func(http.Handler) http.H
 			}
 			// Session-scoped API responses must never survive a revocation or an account switch.
 			w.Header().Set("Cache-Control", "no-store")
+			if isPublicBoard(r) { // anonymous by design: no cookie or credential is read (V6-1)
+				next.ServeHTTP(w, r.WithContext(ctx))
+				return
+			}
 			if c, err := r.Cookie(sec.oidcCookieName()); err == nil {
 				ctx = context.WithValue(ctx, oidcBindingKey{}, c.Value)
 			}
@@ -241,7 +245,7 @@ func (h *handlers) GetInstance(ctx context.Context, _ api.GetInstanceRequestObje
 	if err != nil {
 		return nil, err
 	}
-	out := api.GetInstance200JSONResponse{InstanceId: id, SetupRequired: required, Version: h.Version, PasskeysAvailable: h.Identity.PasskeysAvailable(), PushEnabled: new(h.Push != nil)}
+	out := api.GetInstance200JSONResponse{InstanceId: id, SetupRequired: required, Version: h.Version, PasskeysAvailable: h.Identity.PasskeysAvailable(), PushEnabled: new(h.Push != nil), PublicBoardsEnabled: new(h.PublicBoards)}
 	if h.Identity.OIDCEnabled() && h.OIDCName != "" {
 		out.OidcProvider = &h.OIDCName
 	}

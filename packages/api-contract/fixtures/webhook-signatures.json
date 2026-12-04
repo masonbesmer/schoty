@@ -1,0 +1,37 @@
+{
+  "description": "Schoty-Webhook-Signature vectors: v1= + base64(HMAC-SHA256(secret, id + '.' + timestamp + '.' + body)); the key is the secret's UTF-8 bytes and body is the exact raw request body.",
+  "vectors": [
+    {
+      "name": "issue.created",
+      "secret": "test-secret-one",
+      "id": "0193a1b2-0000-7000-8000-000000000001",
+      "timestamp": "1764835200",
+      "body": "{\"id\":\"0193a1b2-0000-7000-8000-000000000001\",\"type\":\"issue.created\",\"occurredAt\":\"2025-12-04T08:00:00Z\",\"org\":\"0193a1b2-0000-7000-8000-00000000000a\",\"project\":\"0193a1b2-0000-7000-8000-00000000000b\",\"issue\":\"0193a1b2-0000-7000-8000-00000000000c\",\"comment\":null}",
+      "signature": "v1=AJU22OZM7ZhAFSJHH2ahZOxc3jaAX+zsE1W2bEkSoaU="
+    },
+    {
+      "name": "ping",
+      "secret": "test-secret-two",
+      "id": "0193a1b2-0000-7000-8000-000000000002",
+      "timestamp": "1764835260",
+      "body": "{\"id\":\"0193a1b2-0000-7000-8000-000000000002\",\"type\":\"plugin.ping\",\"occurredAt\":\"2025-12-04T08:01:00Z\",\"org\":\"0193a1b2-0000-7000-8000-00000000000a\",\"project\":null,\"issue\":null,\"comment\":null}",
+      "signature": "v1=2glVt8nwUUDXc68ZXEbU0vVjsvWXT5lT/HLWb8DlgHA="
+    },
+    {
+      "name": "unicode body",
+      "secret": "test-secret-three",
+      "id": "0193a1b2-0000-7000-8000-000000000003",
+      "timestamp": "0",
+      "body": "{\"note\":\"café ✓\"}",
+      "signature": "v1=bqUKbCNWzy+zHIa4V5MRQIFge3l8WyNNnS19AadZICc="
+    },
+    {
+      "name": "empty body",
+      "secret": "test-secret-four",
+      "id": "id",
+      "timestamp": "1764835200",
+      "body": "",
+      "signature": "v1=qfXbkiig01jDHACzi0JSr+3qp3E/NoJDEL/g3ZTAPf4="
+    }
+  ]
+}

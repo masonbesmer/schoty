@@ -30,6 +30,11 @@ export function val(fields: FormData, key: string) {
   const value = fields.get(key);
   return typeof value === "string" ? value : "";
 }
+/** Focuses the element with this id once React has rendered, e.g. after a panel closes. */
+export function focusSoon(id: string) {
+  requestAnimationFrame(() => { document.getElementById(id)?.focus(); });
+}
+
 export function Alert({ children }: { children: ReactNode }) {
   return children ? <p className="notice error" role="alert">{children}</p> : null;
 }

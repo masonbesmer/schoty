@@ -148,6 +148,8 @@ func TestStageTransitions(t *testing.T) {
 func TestRedact(t *testing.T) {
 	secrets := []string{
 		"schoty_pat_AbCdEf0123456789-_xyz",
+		"schoty_whs_AbCdEf0123456789-_xyz",
+		"schoty_pub_h8g02zTL2zSoqeddfid8e7orCyf1Cr7Aw_x7r0rVTLs",
 		"ghp_" + strings.Repeat("a1", 18),
 		"github_pat_" + strings.Repeat("B2", 15),
 		"glpat-" + strings.Repeat("x", 20),

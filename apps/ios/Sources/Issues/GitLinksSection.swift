@@ -60,7 +60,7 @@ struct GitLinksSection: View {
             if links.isEmpty {
                 Text(hasRepositories ? "Mention \(issue.key) in a pull request or commit to link it here."
                                      : "No Git repository is linked to this project.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.readableSecondary)
             }
             ForEach(links) { link in row(link) }
             if hasRepositories && canEdit {
@@ -71,10 +71,10 @@ struct GitLinksSection: View {
                     .accessibilityIdentifier(repositories.count == 1 ? "createBranch" : "createBranch-\(repo.fullName)")
                 }
             }
-            if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).accessibilityIdentifier("gitError") }
+            if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed).accessibilityIdentifier("gitError") }
         } header: {
             HStack {
-                Text("Git")
+                Text("Git").foregroundStyle(.readableSecondary)
                 Spacer()
                 if !links.isEmpty {
                     Button(refreshing ? "Refreshing…" : "Refresh") { refresh() }
@@ -102,11 +102,11 @@ struct GitLinksSection: View {
                     if let state = link.state { Text("· \(state.rawValue.capitalized)") }
                     if let ci = link.ciStatus { ciLabel(ci) }
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(.readableSecondary)
                 Text("Checked \(link.refreshedAt, format: .relative(presentation: .named))")
-                    .font(.caption2).foregroundStyle(.secondary)
+                    .font(.caption2).foregroundStyle(.readableSecondary)
                 if link.ciStale {
-                    Label("CI may be out of date", systemImage: "exclamationmark.triangle").font(.caption2).foregroundStyle(.orange)
+                    Label("CI may be out of date", systemImage: "exclamationmark.triangle").font(.caption2).foregroundStyle(.readableWarning)
                 }
             }
         }
@@ -126,7 +126,7 @@ struct GitLinksSection: View {
     @ViewBuilder private func checkIcon(_ status: Components.Schemas.GitCheck.StatusPayload) -> some View {
         switch status {
         case .success: Label("Passed", systemImage: "checkmark.circle.fill").labelStyle(.iconOnly).foregroundStyle(.green)
-        case .failure: Label("Failed", systemImage: "xmark.circle.fill").labelStyle(.iconOnly).foregroundStyle(.red)
+        case .failure: Label("Failed", systemImage: "xmark.circle.fill").labelStyle(.iconOnly).foregroundStyle(.readableRed)
         case .pending: Label("Running", systemImage: "clock").labelStyle(.iconOnly)
         }
     }
@@ -134,7 +134,7 @@ struct GitLinksSection: View {
     @ViewBuilder private func ciLabel(_ ci: GitLink.CiStatusPayload) -> some View {
         switch ci {
         case .success: Label("CI passed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-        case .failure: Label("CI failed", systemImage: "xmark.circle.fill").foregroundStyle(.red)
+        case .failure: Label("CI failed", systemImage: "xmark.circle.fill").foregroundStyle(.readableRed)
         case .pending: Label("CI running", systemImage: "clock")
         }
     }
@@ -177,7 +177,7 @@ private struct BranchSheet: View {
                 Section(repository.fullName) {
                     switch enabled {
                     case nil: ProgressView()
-                    case false?: Text("An administrator has not turned on branch creation for this repository's connection.").foregroundStyle(.secondary)
+                    case false?: Text("An administrator has not turned on branch creation for this repository's connection.").foregroundStyle(.readableSecondary)
                     case true?:
                         TextField("Branch name", text: $name)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -185,7 +185,7 @@ private struct BranchSheet: View {
                             .accessibilityIdentifier("branchName")
                     }
                 }
-                if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).accessibilityIdentifier("branchError") }
+                if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed).accessibilityIdentifier("branchError") }
             }
             .navigationTitle("Create branch")
             .navigationBarTitleDisplayMode(.inline)

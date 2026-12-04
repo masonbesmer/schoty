@@ -53,6 +53,7 @@ struct IssueDetailView: View {
     @State private var confirmTrash = false
     @State private var confirmDetach = false
     @State private var picking: Picking?
+    @State private var pluginLinks: [PluginLinkItem] = []
     /// Draft, base version and editors live in the store's edit session, so a fold or
     /// rotation that rebuilds this view keeps them. Editors are created once per opened
     /// issue, outside `body` (ADR 0005).
@@ -94,6 +95,17 @@ struct IssueDetailView: View {
             if let new { store.stream.watch(new) } else if let old { store.stream.unwatch(old) }
         }
         .onDisappear { if let id = issue?.id { store.stream.unwatch(id) } }
+    }
+
+    private func loadPluginLinks(_ id: String) {
+        Task {
+            let links: [PluginLinkItem]
+            do { links = PluginLinkItem.openable(try await store.api.pluginLinks(id)) } catch {
+                PluginLinksSection.log.error("plugin links not loaded: \(describe(error), privacy: .public)")
+                links = []
+            }
+            if issue?.id == id { pluginLinks = links }
+        }
     }
 
     /// Falls back to the issue the form shows: SwiftUI can read this binding once more
@@ -138,7 +150,7 @@ struct IssueDetailView: View {
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("conflict")
                     Button("Save my edits over theirs") { save(version: conflictVersion) }
-                    Button("Discard my edits", role: .destructive) { reloadDiscarding() }
+                    Button(role: .destructive) { reloadDiscarding() } label: { Text("Discard my edits").foregroundStyle(.readableRed) }
                 }
             }
             Section {
@@ -147,7 +159,7 @@ struct IssueDetailView: View {
                 LabeledContent("Status", value: types.statusName(issue)).accessibilityIdentifier("issueStatus")
             }
             transitionSection(issue)
-            Section("Details") {
+            Section(titled: "Details") {
                 TextField("Title", text: draftBinding(issue).title, axis: .vertical)
                     .focused($editingTitle)
                     .accessibilityIdentifier("editTitle")
@@ -169,9 +181,9 @@ struct IssueDetailView: View {
                 }
             }
             FieldInputs(config: config, current: current, edits: draftBinding(issue).fields)
-            Section("Description") {
+            Section(titled: "Description") {
                 if let descriptionEditor { EditorField(controller: descriptionEditor, label: "Description") }
-                else { Text("The editor is unavailable.").foregroundStyle(.secondary) }
+                else { Text("The editor is unavailable.").foregroundStyle(.readableSecondary) }
             }
             // After the description, so the editor keeps its place near the top of the form.
             if store.project(issue.projectId)?.capabilities.mutateIssues ?? false {
@@ -180,23 +192,28 @@ struct IssueDetailView: View {
                         .accessibilityIdentifier("reschedule")
                 }
             }
-            if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
+            if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed) } }
             if changes != nil {
-                Section("Unsaved changes") {
-                    Button("Discard edits", role: .destructive) { draft = IssueDraft(issue); show(issue) }
+                Section(titled: "Unsaved changes") {
+                    Button(role: .destructive) { draft = IssueDraft(issue); show(issue) } label: { Text("Discard edits").foregroundStyle(.readableRed) }
                 }
             }
             hierarchySection(issue)
             AttachmentsSection(store: store, issue: issue) { insertImage($0) }
             GitLinksSection(store: store, issue: issue)
+            PluginLinksSection(links: pluginLinks)
             AgentRunsSection(store: store, issue: issue)
             AssistSection(store: store, issue: issue)
             if let composer { CommentsSection(store: store, issue: issue, composer: composer) }
             Section {
-                Button("Move to trash", role: .destructive) { confirmTrash = true }.disabled(busy)
+                Button(role: .destructive) { confirmTrash = true } label: { Text("Move to trash").foregroundStyle(.readableRed) }.disabled(busy)
             }
         }
         .disabled(busy)
+        // An unstructured task, like the issue load: a cancelled `.task` would drop the links.
+        // Fetched again on every change, which also retries after a failure.
+        .onChange(of: issue.id, initial: true) { loadPluginLinks(issue.id) }
+        .onChange(of: store.revision) { loadPluginLinks(issue.id) }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) {
             if let activeEditor {
@@ -237,8 +254,8 @@ struct IssueDetailView: View {
 
     @ViewBuilder private func transitionSection(_ issue: Issue) -> some View {
         if let transitions {
-            Section("Change status") {
-                if transitions.items.isEmpty { Text("No transitions are available to you.").foregroundStyle(.secondary) }
+            Section(titled: "Change status") {
+                if transitions.items.isEmpty { Text("No transitions are available to you.").foregroundStyle(.readableSecondary) }
                 let warned = transitions.warnings.contains("blocked")
                 ForEach(transitions.items, id: \.id) { item in
                     Button(item.name) { transition(issue, item.id, acknowledge: warned) }
@@ -251,7 +268,7 @@ struct IssueDetailView: View {
     }
 
     @ViewBuilder private func hierarchySection(_ issue: Issue) -> some View {
-        Section("Hierarchy") {
+        Section(titled: "Hierarchy") {
             if let parent {
                 Button { selection = parent.key } label: { LabeledContent("Parent", value: "\(parent.key) \(parent.title)") }
                     .accessibilityIdentifier("parentIssue")

@@ -22,15 +22,15 @@ struct IssueRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(issue.key).font(.caption.monospaced()).foregroundStyle(.secondary)
-                Text(issue.title).lineLimit(2)
+                Text(issue.key).font(.caption.monospaced()).foregroundStyle(.readableSecondary)
+                Text(issue.title)
             }
             HStack(spacing: 8) {
                 Text(types.statusName(issue))
                 if issue.priority != .none { Text(issue.priority.label) }
                 if let due = issue.dueDate { Text("Due \(due)") }
             }
-            .font(.caption).foregroundStyle(.secondary)
+            .font(.caption).foregroundStyle(.readableSecondary)
         }
         .accessibilityElement(children: .combine)
     }
@@ -73,7 +73,7 @@ struct IssueListView: View {
             }
             if let error {
                 Section {
-                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed)
                     Button("Try again") { Task { await load(more: false) } }.accessibilityIdentifier("retryIssues")
                 }
             }
@@ -86,10 +86,10 @@ struct IssueListView: View {
                     Button("Load more") { Task { await load(more: true) } }.disabled(loading)
                 }
             } header: {
-                Text(loading && items.isEmpty ? "Loading issues…" : "\(total) issues")
+                Text(loading && items.isEmpty ? "Loading issues…" : "\(total) issues").foregroundStyle(.readableSecondary)
             }
             if !loading && items.isEmpty && error == nil {
-                Text("No issues yet. Add one above.").foregroundStyle(.secondary)
+                Text("No issues yet. Add one above.").foregroundStyle(.readableSecondary)
             }
         }
         .environment(\.editMode, .constant(selecting ? .active : .inactive))

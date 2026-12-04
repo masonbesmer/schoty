@@ -39,14 +39,18 @@ WITH request AS (
   WHERE r.kind IN ('','user') AND (lower(account.display_name)%r.text OR lower(account.display_name) LIKE r.pattern ESCAPE '!')
     AND EXISTS (
       SELECT FROM projects allowed WHERE allowed.org_id=r.org AND allowed.id=ANY(r.projects)
-      AND (member.role IN ('owner','admin') OR allowed.visibility='organization'
+      AND CASE WHEN EXISTS (SELECT FROM plugin_installs pi WHERE pi.org_id=r.org AND pi.user_id=member.user_id)
+        -- A plugin's service identity reaches only projects granted to it directly (ADR 0053).
+        THEN EXISTS (SELECT FROM project_grants g WHERE g.org_id=r.org AND g.project_id=allowed.id
+          AND g.user_id=member.user_id AND g.role IN ('viewer','contributor'))
+        ELSE (member.role IN ('owner','admin') OR allowed.visibility='organization'
         OR EXISTS (SELECT FROM team_memberships tm WHERE tm.org_id=r.org AND tm.team_id=allowed.owning_team_id AND tm.user_id=member.user_id)
         OR EXISTS (SELECT FROM project_grants g WHERE g.org_id=r.org AND g.project_id=allowed.id
           AND (g.user_id=member.user_id OR EXISTS (
             SELECT FROM team_memberships tm WHERE tm.org_id=r.org AND tm.team_id=g.team_id AND tm.user_id=member.user_id
           ))
-        )
-      )
+        ))
+      END
     )
 ), page AS (
   SELECT * FROM matches m

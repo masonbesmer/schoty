@@ -20,14 +20,14 @@ struct AttachmentsSection: View {
     @State private var error: String?
 
     var body: some View {
-        Section("Attachments") {
-            if items.isEmpty && uploading == nil { Text("No attachments.").foregroundStyle(.secondary) }
+        Section(titled: "Attachments") {
+            if items.isEmpty && uploading == nil { Text("No attachments.").foregroundStyle(.readableSecondary) }
             ForEach(items) { item in
                 HStack {
                     Button { open(item) } label: {
                         VStack(alignment: .leading) {
                             Text(item.name)
-                            Text(ByteCountFormatter.string(fromByteCount: item.byteSize, countStyle: .file)).font(.caption).foregroundStyle(.secondary)
+                            Text(ByteCountFormatter.string(fromByteCount: item.byteSize, countStyle: .file)).font(.caption).foregroundStyle(.readableSecondary)
                         }
                     }
                     .accessibilityIdentifier("attachment-\(item.name)")
@@ -42,7 +42,7 @@ struct AttachmentsSection: View {
                 .contextMenu { Button("Delete", systemImage: "trash", role: .destructive) { deleting = item } }
             }
             if let uploading { ProgressView("Uploading \(uploading)…") }
-            if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).accessibilityIdentifier("attachmentError") }
+            if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed).accessibilityIdentifier("attachmentError") }
             PhotosPicker("Add photo", selection: $photo, matching: .images).accessibilityIdentifier("addPhoto")
             Button("Add file", systemImage: "paperclip") { importing = true }.accessibilityIdentifier("addFile")
         }

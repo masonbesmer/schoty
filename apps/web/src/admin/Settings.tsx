@@ -2,6 +2,9 @@ import { isOrgAdmin, useScope } from "../issues.ts";
 import { href, navigate, useRoute } from "../route.ts";
 import { AgentProfiles } from "./AgentProfiles.tsx";
 import { AIProviders, Budgets } from "./AI.tsx";
+import { AuditLog } from "./Audit.tsx";
+import { Plugins } from "./Plugins.tsx";
+import { OrganizationSettings } from "./Publications.tsx";
 import { Members, Teams } from "./Access.tsx";
 import { Backups } from "./Backups.tsx";
 import { Export, Import, Storage } from "./Export.tsx";
@@ -16,6 +19,7 @@ const sections = [
   { id: "projects", label: "Projects", admin: false },
   { id: "teams", label: "Teams", admin: false },
   { id: "notifications", label: "Notifications", admin: false },
+  { id: "organization", label: "Organization", admin: true },
   { id: "members", label: "Members", admin: true },
   { id: "service-identities", label: "Service identities", admin: true },
   { id: "ai-providers", label: "AI providers", admin: true },
@@ -24,16 +28,21 @@ const sections = [
   { id: "fields", label: "Types and fields", admin: true },
   { id: "workflows", label: "Workflows", admin: true },
   { id: "github", label: "Git", admin: true },
+  { id: "plugins", label: "Plugins", admin: true },
   { id: "data", label: "Data", admin: true },
+  { id: "audit", label: "Audit log", admin: true, instance: true },
   { id: "backups", label: "Backups and import", admin: false, instance: true },
 ] as const;
 
 export function Settings({ section }: { section: string }) {
   const { org, role, instanceAdmin } = useScope();
   const route = useRoute();
-  const visible = sections.filter((item) => "instance" in item ? instanceAdmin : !item.admin || isOrgAdmin(role));
+  const visible = sections.filter((item) => !item.admin && !("instance" in item) || item.admin && isOrgAdmin(role) || "instance" in item && instanceAdmin);
   let content;
   switch (section) {
+    case "organization": content = <OrganizationSettings />; break;
+    case "plugins": content = <Plugins />; break;
+    case "audit": content = <AuditLog />; break;
     case "members": content = <Members />; break;
     case "service-identities": content = <ServiceIdentities />; break;
     case "ai-providers": content = <AIProviders />; break;

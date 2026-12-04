@@ -104,7 +104,9 @@ SELECT p.org_id, p.id, p.key, p.name, p.created_at, p.owning_team_id, p.slug, p.
   COALESCE(direct.role, '') AS user_grant,
   ARRAY(SELECT g.role FROM project_grants g
         JOIN team_memberships tm ON tm.org_id = g.org_id AND tm.team_id = g.team_id
-        WHERE g.org_id = p.org_id AND g.project_id = p.id AND tm.user_id = $1)::text[] AS team_grants
+        WHERE g.org_id = p.org_id AND g.project_id = p.id AND tm.user_id = $1)::text[] AS team_grants,
+  -- A plugin's service identity reaches only projects granted to it directly (ADR 0053).
+  EXISTS (SELECT FROM plugin_installs pi WHERE pi.org_id = p.org_id AND pi.user_id = $1) AS grants_only
 FROM projects p
 LEFT JOIN team_memberships own ON own.org_id = p.org_id AND own.team_id = p.owning_team_id
   AND own.user_id = $1
@@ -130,6 +132,7 @@ type ListProjectAccessRow struct {
 	OwningTeamRole string
 	UserGrant      string
 	TeamGrants     []string
+	GrantsOnly     bool
 }
 
 func (q *Queries) ListProjectAccess(ctx context.Context, arg ListProjectAccessParams) ([]ListProjectAccessRow, error) {
@@ -162,6 +165,7 @@ func (q *Queries) ListProjectAccess(ctx context.Context, arg ListProjectAccessPa
 			&i.OwningTeamRole,
 			&i.UserGrant,
 			&i.TeamGrants,
+			&i.GrantsOnly,
 		); err != nil {
 			return nil, err
 		}

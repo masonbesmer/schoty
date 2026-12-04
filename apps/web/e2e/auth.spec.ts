@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
 import { base, login, ownerEmail, ownerPassword, post, requiredEnv } from "./helpers.ts";
 
 const secondary = "second browser fixture only";
@@ -7,9 +8,17 @@ let org: string;
 
 test.describe.configure({ mode: "serial" });
 
+// WCAG 2.2 AA (docs/18 E05) on the pages only this spec reaches: first-run setup and native consent.
+async function noViolations(page: Page) {
+  const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+}
+
 test("guarded setup, organization switch, and password sign-in", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/setup$/);
+  await expect(page.getByLabel("Setup token")).toBeVisible();
+  await noViolations(page);
   await page.getByLabel("Setup token").fill(requiredEnv("SCHOTY_E2E_SETUP_TOKEN"));
   await page.getByLabel("Display name").fill("Workspace Owner");
   await page.getByLabel("Email").fill(ownerEmail);
@@ -97,6 +106,7 @@ test("native consent issues a product PKCE grant only after approval", async ({ 
   await login(page);
   await expect(page.getByRole("heading", { name: "Connect Schoty for iOS" })).toBeVisible();
   await expect(page.getByText(ownerEmail, { exact: false })).toBeVisible();
+  await noViolations(page);
   const response = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/v1/auth/authorize"));
   await page.getByRole("button", { name: "Allow sign-in" }).click();
   const { redirectTo } = await (await response).json() as { redirectTo: string };

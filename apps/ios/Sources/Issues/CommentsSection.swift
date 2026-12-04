@@ -21,8 +21,8 @@ struct CommentsSection: View {
     private var me: String { store.api.session.account.userID }
 
     var body: some View {
-        Section("Comments") {
-            if comments.isEmpty { Text("No comments yet.").foregroundStyle(.secondary) }
+        Section(titled: "Comments") {
+            if comments.isEmpty { Text("No comments yet.").foregroundStyle(.readableSecondary).accessibilityIdentifier("noComments") }
             ForEach(comments) { comment in
                 row(comment)
                 if let thread = replies[comment.id] {
@@ -38,7 +38,7 @@ struct CommentsSection: View {
                 Button("Cancel \(editing != nil ? "editing" : "reply")") { reset() }.font(.footnote)
             }
             EditorField(controller: composer, label: "Comment")
-            if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).accessibilityIdentifier("commentError") }
+            if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed).accessibilityIdentifier("commentError") }
             Button(editing != nil ? "Save comment" : "Send comment", systemImage: "paperplane") { send() }
                 .disabled(busy).accessibilityIdentifier("sendComment")
         }
@@ -52,7 +52,7 @@ struct CommentsSection: View {
     @ViewBuilder private func row(_ comment: IssueComment) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             if comment.deletedAt != nil {
-                Text("Deleted comment").italic().foregroundStyle(.secondary)
+                Text("Deleted comment").italic().foregroundStyle(.readableSecondary)
             } else if let body = comment.body {
                 Text(RichText.attributed(body)).textSelection(.enabled)
             }
@@ -61,7 +61,7 @@ struct CommentsSection: View {
                 Text(comment.createdAt, format: .dateTime.day().month().hour().minute())
                 if comment.updatedAt > comment.createdAt && comment.deletedAt == nil { Text("edited") }
             }
-            .font(.caption).foregroundStyle(.secondary)
+            .font(.caption).foregroundStyle(.readableSecondary)
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("comment-\(comment.id)")
