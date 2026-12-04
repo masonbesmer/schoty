@@ -865,3 +865,7 @@ Plan: `docs/16-v0.4.md` (tasks V4-1…V4-8, gates C01–C09). Scope from docs/10
 
 - On `release/0.4.0`: `make verify` 0 (integration 252 passed, E2E 30, iOS 31 passed/19 skipped, adapter tests), `make test-ios-product` 0 (46 passed, 0 failed, 4 skipped), `SCHOTY_UPGRADE_FROM=v0.3.0 make test-upgrade` 0 (schema 28 → 34), `make compose-smoke` 0, `make test-restore` 0, `make scan` 0 (server and adapter).
 - Release report: `docs/evidence/v0.4/release-report.md`. ADRs in v0.4: 0044–0048. Not pushed; no tag created.
+
+## v0.5
+
+Plan: `docs/17-v0.5.md` (tasks V5-1…V5-6, gates D01–D06). Scope from docs/10 "Later releases"; design from docs/05, docs/07 and docs/08. APNs relay stays deferred (docs/12); push is direct APNs only.
