@@ -26,8 +26,30 @@ import (
 // Public boards (V6-1, ADR 0052).
 
 var (
-	ErrInvalidPublication  = errors.New("tenancy: invalid publication")
-	ErrInvalidPublicBoards = errors.New("tenancy: invalid public boards setting")
+	ErrInvalidPublication   = errors.New("tenancy: invalid publication")
+	ErrInvalidPublicBoards  = errors.New("tenancy: invalid public boards setting")
+	ErrPublicBoardsDisabled = errors.New("tenancy: public boards disabled")
+)
+
+// PublicationIssuesError names newly listed issues that are not in the project or trashed.
+type PublicationIssuesError struct{ IDs []uuid.UUID }
+
+func (e PublicationIssuesError) Error() string { return ErrInvalidPublication.Error() }
+func (e PublicationIssuesError) Unwrap() error { return ErrInvalidPublication }
+
+// EnablePublicBoards allows publishing on this instance (SCHOTY_PUBLIC_BOARDS).
+func (s *Service) EnablePublicBoards() { s.publicBoards = true }
+
+// What a publication operation needs (ADR 0052): reading and withdrawing (list, get,
+// revoke, delete) are open to organization owners and admins whatever the settings;
+// publishing (create, update to active, rotate) needs the publish right, the instance
+// setting and an unarchived project.
+type publicationOp int
+
+const (
+	publicationRead publicationOp = iota
+	publicationWithdraw
+	publicationPublish
 )
 
 const publicationMaxIssues = 500
@@ -55,22 +77,27 @@ func newPublicationToken() (string, []byte, error) {
 	return token, sum[:], nil
 }
 
-// publishing loads the project and requires the caller's right to publish in it; writes
-// also need an unarchived project. Unreadable projects are 404.
-func publishing(ctx context.Context, q *tenantTx, actor, org, project uuid.UUID, current Organization, write bool) error {
+// publishing loads the project (unreadable: 404) and checks op for the caller.
+func (s *Service) publishing(ctx context.Context, q *tenantTx, actor, org, project uuid.UUID, current Organization, op publicationOp) error {
 	p, err := getProject(ctx, q, actor, org, project, current.policy())
 	if err != nil {
 		return err
 	}
-	if !p.Policy.CanPublish(current.PublicBoards) || write && p.Policy.Archived {
+	if op != publicationPublish && p.Policy.Organization.CanManage() {
+		return nil
+	}
+	if !s.publicBoards {
+		return ErrPublicBoardsDisabled
+	}
+	if !p.Policy.CanPublish(current.PublicBoards) || op == publicationPublish && p.Policy.Archived {
 		return ErrForbidden
 	}
 	return nil
 }
 
-func (s *Service) inPublishing(ctx context.Context, actor, org, project uuid.UUID, write bool, fn func(*tenantTx) error) error {
-	return s.inOrganization(ctx, actor, org, write, getOrganization, func(q *tenantTx, current Organization) error {
-		if err := publishing(ctx, q, actor, org, project, current, write); err != nil {
+func (s *Service) inPublishing(ctx context.Context, actor, org, project uuid.UUID, op publicationOp, fn func(*tenantTx) error) error {
+	return s.inOrganization(ctx, actor, org, op != publicationRead, getOrganization, func(q *tenantTx, current Organization) error {
+		if err := s.publishing(ctx, q, actor, org, project, current, op); err != nil {
 			return err
 		}
 		return fn(q)
@@ -85,8 +112,10 @@ func publicationRow(ctx context.Context, q *tenantTx, org, project, id uuid.UUID
 	return row, err
 }
 
-// proposedPublication validates input: every issue must be in the project and not trashed.
-func proposedPublication(ctx context.Context, q *tenantTx, org, project uuid.UUID, in api.PublicationInput) (sqlcdb.Publication, error) {
+// proposedPublication validates input. Issues not already stored must be in the project
+// and not trashed; stored ones may stay (the projection skips them), so a publication
+// whose issue was trashed can still be renamed or revoked.
+func proposedPublication(ctx context.Context, q *tenantTx, org, project uuid.UUID, in api.PublicationInput, stored []uuid.UUID) (sqlcdb.Publication, error) {
 	row := sqlcdb.Publication{OrgID: org, ProjectID: project, Name: strings.TrimSpace(in.Name), Layout: string(in.Layout),
 		Fields: []string{}, IssueIds: in.IssueIds, Active: in.Active == nil || *in.Active, Indexable: in.Indexable != nil && *in.Indexable}
 	if slug, err := in.Slug.Get(); err == nil {
@@ -109,18 +138,31 @@ func proposedPublication(ctx context.Context, q *tenantTx, org, project uuid.UUI
 		row.IssueIds = []uuid.UUID{}
 	}
 	seen := map[uuid.UUID]bool{}
+	var added []uuid.UUID
 	for _, id := range row.IssueIds {
 		if seen[id] {
 			return row, ErrInvalidPublication
 		}
 		seen[id] = true
+		if !slices.Contains(stored, id) {
+			added = append(added, id)
+		}
 	}
-	n, err := q.CountPublishableIssues(ctx, sqlcdb.CountPublishableIssuesParams{OrgID: org, ProjectID: project, Ids: row.IssueIds})
+	if len(added) == 0 {
+		return row, nil
+	}
+	ok, err := q.ListPublishableIssues(ctx, sqlcdb.ListPublishableIssuesParams{OrgID: org, ProjectID: project, Ids: added})
 	if err != nil {
 		return row, err
 	}
-	if n != int64(len(row.IssueIds)) {
-		return row, ErrInvalidPublication
+	var bad []uuid.UUID
+	for _, id := range added {
+		if !slices.Contains(ok, id) {
+			bad = append(bad, id)
+		}
+	}
+	if bad != nil {
+		return row, PublicationIssuesError{IDs: bad}
 	}
 	return row, nil
 }
@@ -139,7 +181,7 @@ func (s *Service) ListPublications(ctx context.Context, actor, org, project uuid
 	if err != nil {
 		return page, err
 	}
-	err = s.inPublishing(ctx, actor, org, project, false, func(q *tenantTx) error {
+	err = s.inPublishing(ctx, actor, org, project, publicationRead, func(q *tenantTx) error {
 		rows, err := q.ListPublications(ctx, sqlcdb.ListPublicationsParams{OrgID: org, ProjectID: project, AfterID: after, PageSize: limit + 1})
 		if err != nil {
 			return err
@@ -158,7 +200,7 @@ func (s *Service) ListPublications(ctx context.Context, actor, org, project uuid
 
 func (s *Service) GetPublication(ctx context.Context, actor, org, project, id uuid.UUID) (api.Publication, error) {
 	var value api.Publication
-	err := s.inPublishing(ctx, actor, org, project, false, func(q *tenantTx) error {
+	err := s.inPublishing(ctx, actor, org, project, publicationRead, func(q *tenantTx) error {
 		row, err := publicationRow(ctx, q, org, project, id)
 		value = publicationValue(row)
 		return err
@@ -173,8 +215,8 @@ func (s *Service) CreatePublication(ctx context.Context, actor, org, project uui
 	if err != nil {
 		return value, "", err
 	}
-	err = s.inPublishing(ctx, actor, org, project, true, func(q *tenantTx) error {
-		p, err := proposedPublication(ctx, q, org, project, in)
+	err = s.inPublishing(ctx, actor, org, project, publicationPublish, func(q *tenantTx) error {
+		p, err := proposedPublication(ctx, q, org, project, in, nil)
 		if err != nil {
 			return err
 		}
@@ -193,7 +235,11 @@ func (s *Service) CreatePublication(ctx context.Context, actor, org, project uui
 // becomes the publisher.
 func (s *Service) ChangePublication(ctx context.Context, actor, org, project, id uuid.UUID, meta AuditMeta, tag *string, in *api.PublicationInput) (api.Publication, error) {
 	var value api.Publication
-	err := s.inPublishing(ctx, actor, org, project, true, func(q *tenantTx) error {
+	op := publicationWithdraw
+	if in != nil && (in.Active == nil || *in.Active) {
+		op = publicationPublish
+	}
+	err := s.inPublishing(ctx, actor, org, project, op, func(q *tenantTx) error {
 		row, err := publicationRow(ctx, q, org, project, id)
 		if err != nil {
 			return err
@@ -206,7 +252,7 @@ func (s *Service) ChangePublication(ctx context.Context, actor, org, project, id
 			row, err = q.DeletePublication(ctx, sqlcdb.DeletePublicationParams{OrgID: org, ID: id})
 		} else {
 			var p sqlcdb.Publication
-			if p, err = proposedPublication(ctx, q, org, project, *in); err != nil {
+			if p, err = proposedPublication(ctx, q, org, project, *in, row.IssueIds); err != nil {
 				return err
 			}
 			action = "publication.updated"
@@ -229,7 +275,7 @@ func (s *Service) RotatePublicationToken(ctx context.Context, actor, org, projec
 	if err != nil {
 		return value, "", err
 	}
-	err = s.inPublishing(ctx, actor, org, project, true, func(q *tenantTx) error {
+	err = s.inPublishing(ctx, actor, org, project, publicationPublish, func(q *tenantTx) error {
 		row, err := publicationRow(ctx, q, org, project, id)
 		if err != nil {
 			return err
@@ -244,6 +290,21 @@ func (s *Service) RotatePublicationToken(ctx context.Context, actor, org, projec
 		return record(ctx, q, actor, meta, org, "publication.token_rotated", "publication", id, row.Version)
 	})
 	return value, token, err
+}
+
+// unpublishMovedIssue removes an issue that moves to another project from that project's
+// publications, so it does not reappear if it moves back.
+func (m issueMutation) unpublishMovedIssue(ctx context.Context, issue, from uuid.UUID, meta AuditMeta) error {
+	rows, err := m.q.UnlistPublishedIssue(ctx, sqlcdb.UnlistPublishedIssueParams{OrgID: m.org, ProjectID: from, IssueID: issue})
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		if err := record(ctx, m.q, m.actor, meta, m.org, "publication.updated", "publication", row.ID, row.Version); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // PublicBoard builds the anonymous projection of the publication named by token or slug.

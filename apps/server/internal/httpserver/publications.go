@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/netip"
 	"strings"
 
 	"schoty/internal/api"
@@ -40,7 +41,7 @@ func publicBoardHeaders(limit *ratelimit.Limiter) api.MiddlewareFunc {
 			h.Set("Referrer-Policy", "no-referrer")
 			h.Set("X-Content-Type-Options", "nosniff")
 			h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
-			if !limit.Allow("public " + metaFrom(r.Context()).IP.String()) {
+			if !limit.Allow("public " + clientKey(metaFrom(r.Context()).IP)) {
 				h.Set("Retry-After", "60")
 				problem(w, r, http.StatusTooManyRequests, "rate_limited", "Too many requests. Try again in a minute.")
 				return
@@ -50,8 +51,27 @@ func publicBoardHeaders(limit *ratelimit.Limiter) api.MiddlewareFunc {
 	}
 }
 
+// clientKey is the rate-limit key for an address: IPv6 clients by their /64, which one
+// client usually controls whole.
+func clientKey(ip netip.Addr) string {
+	if ip.Is6() {
+		prefix, _ := ip.Prefix(64)
+		return prefix.String()
+	}
+	return ip.String()
+}
+
 func (h *handlers) publicationProblem(ctx context.Context, err error) (int, api.Problem) {
+	var issues tenancy.PublicationIssuesError
 	switch {
+	case errors.Is(err, tenancy.ErrPublicBoardsDisabled):
+		return 409, h.prob(ctx, 409, "public_boards_disabled", "Public boards are not enabled on this server.")
+	case errors.As(err, &issues):
+		fields := make([]api.FieldError, len(issues.IDs))
+		for i, id := range issues.IDs {
+			fields[i] = api.FieldError{Field: "issueIds", Code: "not_publishable", Message: new(id.String())}
+		}
+		return 422, h.prob(ctx, 422, "invalid_publication", "These issues are not in this project or are trashed.", fields...)
 	case errors.Is(err, tenancy.ErrInvalidPublication):
 		return 422, h.prob(ctx, 422, "invalid_publication", "Provide a name, a layout, distinct fields (status for a board), up to 500 issues of this project that are not trashed, and a slug of 3 to 40 lowercase letters, digits or hyphens.")
 	case errors.Is(err, tenancy.ErrSlugTaken):
@@ -64,14 +84,11 @@ func (h *handlers) publicationProblem(ctx context.Context, err error) (int, api.
 	return h.tenancyProblem(ctx, err)
 }
 
-// publicationCall checks the session and the instance setting, runs fn and maps errors.
+// publicationCall checks the session, runs fn and maps errors.
 func publicationCall[T any](h *handlers, ctx context.Context, fn func(user uuid.UUID) (T, error), fail func(int, api.Problem) T) (T, error) {
 	p, pr, code := h.signedIn(ctx)
 	if pr != nil {
 		return fail(code, *pr), nil
-	}
-	if !h.PublicBoards {
-		return fail(409, h.prob(ctx, 409, "public_boards_disabled", "Public boards are not enabled on this server.")), nil
 	}
 	out, err := fn(p.UserID)
 	if code, pb := h.publicationProblem(ctx, err); code != 0 {

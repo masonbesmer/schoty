@@ -692,12 +692,12 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/templates`.
     /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/templates/post(createIssueTemplate)`.
     func createIssueTemplate(_ input: Operations.CreateIssueTemplate.Input) async throws -> Operations.CreateIssueTemplate.Output
-    /// Public board publications of the project, ordered by id. Requires the right to publish in the project (organization setting `publicBoards`: `admins` for organization owners and admins, `managers` also for project managers). 409 `public_boards_disabled` when the instance does not allow public boards.
+    /// Public board publications of the project, ordered by id. Organization owners and admins may always list, read, revoke (`active: false`) and delete publications. Everyone else needs the right to publish in the project (organization setting `publicBoards`: `admins` for organization owners and admins, `managers` also for project managers) and gets 409 `public_boards_disabled` when the instance does not allow public boards. Creating, updating to active and rotating always need the publish right, the instance setting (else 409) and an unarchived project.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/publications`.
     /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/get(listPublications)`.
     func listPublications(_ input: Operations.ListPublications.Input) async throws -> Operations.ListPublications.Output
-    /// Publishes the listed issues of this project with the listed fields. Every issue must be in the project and not trashed (else 422 `invalid_publication`). The caller becomes the publisher. The response carries the public URL once; only a hash of its token is stored.
+    /// Publishes the listed issues of this project with the listed fields. Every issue must be in the project and not trashed (else 422 `invalid_publication` with one `issueIds` field error per offending issue, its id in `message`). The caller becomes the publisher. The response carries the public URL once; only a hash of its token is stored.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/publications`.
     /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/post(createPublication)`.
@@ -705,7 +705,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/publications/{publication}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/{publication}/get(getPublication)`.
     func getPublication(_ input: Operations.GetPublication.Input) async throws -> Operations.GetPublication.Output
-    /// Replaces every value; `active: false` revokes the public URLs until it is set again. The caller becomes the publisher. The token is unchanged.
+    /// Replaces every value; `active: false` revokes the public URLs until it is set again. Issues already listed may stay even if they were trashed since; newly listed issues are checked as on create. An issue moved to another project is removed from the list. The caller becomes the publisher. The token is unchanged.
     ///
     /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/publications/{publication}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/{publication}/put(updatePublication)`.
@@ -3021,7 +3021,7 @@ extension APIProtocol {
             body: body
         ))
     }
-    /// Public board publications of the project, ordered by id. Requires the right to publish in the project (organization setting `publicBoards`: `admins` for organization owners and admins, `managers` also for project managers). 409 `public_boards_disabled` when the instance does not allow public boards.
+    /// Public board publications of the project, ordered by id. Organization owners and admins may always list, read, revoke (`active: false`) and delete publications. Everyone else needs the right to publish in the project (organization setting `publicBoards`: `admins` for organization owners and admins, `managers` also for project managers) and gets 409 `public_boards_disabled` when the instance does not allow public boards. Creating, updating to active and rotating always need the publish right, the instance setting (else 409) and an unarchived project.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/publications`.
     /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/get(listPublications)`.
@@ -3036,7 +3036,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Publishes the listed issues of this project with the listed fields. Every issue must be in the project and not trashed (else 422 `invalid_publication`). The caller becomes the publisher. The response carries the public URL once; only a hash of its token is stored.
+    /// Publishes the listed issues of this project with the listed fields. Every issue must be in the project and not trashed (else 422 `invalid_publication` with one `issueIds` field error per offending issue, its id in `message`). The caller becomes the publisher. The response carries the public URL once; only a hash of its token is stored.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/publications`.
     /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/post(createPublication)`.
@@ -3062,7 +3062,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Replaces every value; `active: false` revokes the public URLs until it is set again. The caller becomes the publisher. The token is unchanged.
+    /// Replaces every value; `active: false` revokes the public URLs until it is set again. Issues already listed may stay even if they were trashed since; newly listed issues are checked as on create. An issue moved to another project is removed from the list. The caller becomes the publisher. The token is unchanged.
     ///
     /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/publications/{publication}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/{publication}/put(updatePublication)`.

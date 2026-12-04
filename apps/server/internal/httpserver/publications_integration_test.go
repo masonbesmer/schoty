@@ -17,7 +17,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 
+	"schoty/internal/attachment"
 	"schoty/internal/httpserver"
 	"schoty/internal/identity"
 )
@@ -70,8 +72,14 @@ func publicTitles(body map[string]any) []string {
 func TestPublicBoards(t *testing.T) {
 	logs := &lockedBuffer{}
 	loopback := []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128")}
+	storage, err := attachment.Open(t.TempDir(), 1<<20, 10<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = storage.Close() })
+	web := fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>Schoty</title>")}}
 	d, owner, a, b, ownerID := bootServer(t, httpserver.Deps{PublicBoards: true, Log: slog.New(slog.NewTextHandler(logs, nil)),
-		Sec: httpserver.Security{TrustedProxies: loopback}})
+		Sec: httpserver.Security{TrustedProxies: loopback}, Attachments: storage, Web: web})
 	srv := owner.srv
 	admin, _ := registerOrgMember(t, owner, a, "admin@example.test", "admin")
 	manager, managerID := registerOrgMember(t, owner, a, "manager@example.test", "member")
@@ -101,8 +109,26 @@ func TestPublicBoards(t *testing.T) {
 	hidden := create(eng, "Unpublished sibling", fieldObject{})
 	elsewhere := create(other, "Other project issue", fieldObject{})
 	issueRequest(t, owner, 201, "POST", a+"/issues/"+one+"/comments", fieldObject{"body": document(paragraph(richText("SECRET-COMMENT")))}, `"1"`, "c1")
-	_, res := issueRequest(t, owner, 200, "GET", a+"/issues/"+one, nil, "", "")
-	issueRequest(t, owner, 201, "POST", a+"/issues/"+one+"/relations", fieldObject{"issueId": hidden, "kind": "blocks"}, res.Header.Get("ETag"), "r1")
+	issueTag := func(id string) string {
+		_, res := issueRequest(t, owner, 200, "GET", a+"/issues/"+id, nil, "", "")
+		return res.Header.Get("ETag")
+	}
+	issueRequest(t, owner, 201, "POST", a+"/issues/"+one+"/relations", fieldObject{"issueId": hidden, "kind": "blocks"}, issueTag(one), "r1")
+	// An attachment and a custom field value on a published issue.
+	file := []byte("SECRET-ATTACHMENT-CONTENT")
+	asset, _ := issueRequest(t, owner, 201, "POST", a+"/issues/"+one+"/attachments/initiate", attachmentInput("SECRET-ATTACHMENT.txt", file), issueTag(one), "att")
+	assetPath := a + "/issues/" + one + "/attachments/" + asset["id"].(string)
+	uploadFixture(t, owner, assetPath, `"1"`, file, 200)
+	issueRequest(t, owner, 200, "POST", assetPath+"/complete", nil, `"2"`, "complete")
+	secretField := createFieldFixture(t, owner, a, fieldObject{"name": "SECRET-FIELD-NAME", "kind": "short-text", "active": true, "maxLength": 100})
+	setProjectType(t, owner, eng, "task", true, fieldObject{"fieldId": secretField, "required": false})
+	issueRequest(t, owner, 200, "PATCH", a+"/issues/"+one, fieldObject{"customFields": []fieldObject{
+		{"fieldId": secretField, "value": fieldObject{"text": "SECRET-FIELD-VALUE"}}}}, issueTag(one), "")
+	if row, _ := issueRequest(t, owner, 200, "GET", a+"/issues/"+one, nil, "", ""); issueField(row, secretField)["text"] != "SECRET-FIELD-VALUE" {
+		t.Fatalf("custom field fixture: %v", row)
+	}
+	trashed := create(eng, "Trashed issue", fieldObject{})
+	issueRequest(t, owner, 204, "DELETE", a+"/issues/"+trashed, nil, `"1"`, "trash-fixture")
 
 	pubs := eng + "/publications"
 	input := func(fields []string, ids ...string) fieldObject {
@@ -142,6 +168,11 @@ func TestPublicBoards(t *testing.T) {
 		if code, body, _ := admin.do("POST", pubs, mustJSON(t, bad), sameOrigin); code != 422 || body["code"] != "invalid_publication" {
 			t.Fatalf("invalid input %v: %d %v", bad, code, body)
 		}
+	}
+	// A trashed issue cannot be published; the problem names it.
+	if code, body, _ := admin.do("POST", pubs, mustJSON(t, input([]string{"status"}, one, trashed)), sameOrigin); code != 422 ||
+		body["code"] != "invalid_publication" || mustJSON(t, body["fieldErrors"]) != mustJSON(t, []fieldObject{{"field": "issueIds", "code": "not_publishable", "message": trashed}}) {
+		t.Fatalf("trashed issue: %d %v", code, body)
 	}
 	tooMany := make([]string, 501)
 	for i := range tooMany {
@@ -210,7 +241,7 @@ func TestPublicBoards(t *testing.T) {
 		t.Fatalf("public issue: %v", first)
 	}
 	for _, secret := range []string{"SECRET", "Unpublished", "Other project", "Confidential", "example.test", one, two, hidden, leafID(eng), leafID(a),
-		ownerID, managerID, pub["id"].(string), "Roadmap", "high", "2026-12"} {
+		ownerID, managerID, pub["id"].(string), "Roadmap", "high", "2026-12", asset["id"].(string), secretField, "Invitee"} {
 		if strings.Contains(raw, secret) {
 			t.Fatalf("public board leaks %q: %s", secret, raw)
 		}
@@ -237,7 +268,13 @@ func TestPublicBoards(t *testing.T) {
 	}
 
 	// Delegated to managers: the manager edits and becomes the publisher; all fields shown.
+	// A guest holding a (stale) manager grant still may not.
 	setPublicBoards("managers")
+	if _, err := d.Owner.Exec(t.Context(), `UPDATE project_grants SET role = 'manager' WHERE user_id = $1`, guestID); err != nil {
+		t.Fatal(err)
+	}
+	issueRequest(t, guest, 404, "POST", pubs, input([]string{"status"}, one), "", "")
+	issueRequest(t, guest, 404, "GET", path, nil, "", "")
 	all := []string{"key", "status", "priority", "labels", "startDate", "dueDate", "assignees"}
 	listInput := fieldObject{"name": "Public roadmap", "layout": "list", "fields": all, "issueIds": []string{one, two, three}, "slug": "eng-roadmap"}
 	issueRequest(t, manager, 428, "PUT", path, listInput, "", "")
@@ -256,23 +293,40 @@ func TestPublicBoards(t *testing.T) {
 		t.Fatalf("empty fields: %v", second)
 	}
 	_, _, raw, _ = publicGet(t, srv, board, addr, "")
-	for _, secret := range []string{"SECRET", "example.test", managerID, "Unpublished"} {
+	for _, secret := range []string{"SECRET", "example.test", managerID, "Unpublished", asset["id"].(string), secretField} {
 		if strings.Contains(raw, secret) {
 			t.Fatalf("all-field board leaks %q: %s", secret, raw)
 		}
 	}
 
 	// Removed from the list, moved to another project, trashed: gone on the next request.
+	tagOf := func() string {
+		_, res := issueRequest(t, owner, 200, "GET", path, nil, "", "")
+		return res.Header.Get("ETag")
+	}
 	listInput["issueIds"] = []string{one, two}
 	issueRequest(t, manager, 200, "PUT", path, listInput, `"2"`, "")
 	expect(board, "Published one", "Published two")
-	_, res = issueRequest(t, owner, 200, "GET", a+"/issues/"+two, nil, "", "")
-	issueRequest(t, owner, 200, "POST", a+"/issues/"+two+"/move", fieldObject{"projectId": leafID(other)}, res.Header.Get("ETag"), "mv")
+	issueRequest(t, owner, 200, "POST", a+"/issues/"+two+"/move", fieldObject{"projectId": leafID(other)}, issueTag(two), "mv")
 	expect(board, "Published one")
-	_, res = issueRequest(t, owner, 200, "GET", a+"/issues/"+one, nil, "", "")
-	version, _ := strconv.Atoi(strings.Trim(res.Header.Get("ETag"), `"`))
-	issueRequest(t, owner, 204, "DELETE", a+"/issues/"+one, nil, res.Header.Get("ETag"), "trash")
+	// The move took the issue off the list, so moving it back does not republish it.
+	if got, _ := issueRequest(t, owner, 200, "GET", path, nil, "", ""); mustJSON(t, got["issueIds"]) != mustJSON(t, []string{one}) {
+		t.Fatalf("moved issue still listed: %v", got)
+	}
+	issueRequest(t, owner, 200, "POST", a+"/issues/"+two+"/move", fieldObject{"projectId": leafID(eng)}, issueTag(two), "mv-back")
+	expect(board, "Published one")
+	listInput["issueIds"] = []string{one}
+	trashTag := issueTag(one)
+	version, _ := strconv.Atoi(strings.Trim(trashTag, `"`))
+	issueRequest(t, owner, 204, "DELETE", a+"/issues/"+one, nil, trashTag, "trash")
 	expect(board, []string{}...) // still published, no issue left
+	// A listed issue that was trashed does not block renaming, revoking or reactivating.
+	listInput["name"], listInput["active"] = "Renamed roadmap", false
+	issueRequest(t, manager, 200, "PUT", path, listInput, tagOf(), "")
+	expect(board)
+	listInput["name"], listInput["active"] = "Public roadmap", true
+	issueRequest(t, manager, 200, "PUT", path, listInput, tagOf(), "")
+	expect(board, []string{}...)
 	issueRequest(t, owner, 200, "POST", a+"/issues/"+one+"/restore", nil, strconv.Quote(strconv.Itoa(version+1)), "restore")
 	expect(board, "Published one")
 
@@ -285,31 +339,45 @@ func TestPublicBoards(t *testing.T) {
 	orgRequest(t, owner, 204, "DELETE", eng+"/grants/"+managerGrant, nil, orgPrecondition(orgVersion(t, owner, eng)))
 	expect(board)
 	issueRequest(t, manager, 404, "GET", path, nil, "", "")
-	issueRequest(t, owner, 422, "PUT", path, listInput, `"3"`, "") // the moved issue cannot be listed again
+	listInput["issueIds"] = []string{one, elsewhere}
+	issueRequest(t, owner, 422, "PUT", path, listInput, tagOf(), "") // another project's issue cannot be added
 	listInput["issueIds"] = []string{one}
-	issueRequest(t, owner, 200, "PUT", path, listInput, `"3"`, "") // the owner republishes
+	issueRequest(t, owner, 200, "PUT", path, listInput, tagOf(), "") // the owner republishes
 	expect(board, "Published one")
+
+	// Setting off: nothing is public; owners and admins still list, read, revoke and delete,
+	// but cannot publish.
 	setPublicBoards("off")
 	expect(board)
-	issueRequest(t, owner, 403, "GET", path, nil, "", "")
+	issueRequest(t, owner, 200, "GET", path, nil, "", "")
+	issueRequest(t, admin, 200, "GET", pubs, nil, "", "")
+	issueRequest(t, owner, 403, "PUT", path, listInput, tagOf(), "")
+	issueRequest(t, owner, 403, "POST", path+"/rotate-token", nil, tagOf(), "")
+	issueRequest(t, owner, 403, "POST", pubs, input([]string{"status"}, three), "", "")
+	listInput["active"] = false
+	issueRequest(t, admin, 200, "PUT", path, listInput, tagOf(), "")
 	setPublicBoards("admins")
+	expect(board)
+	listInput["active"] = true
+	issueRequest(t, owner, 200, "PUT", path, listInput, tagOf(), "")
 	expect(board, "Published one")
 
 	// Revoke, then reactivate; indexable changes X-Robots-Tag.
 	listInput["active"] = false
-	issueRequest(t, owner, 200, "PUT", path, listInput, `"4"`, "")
+	issueRequest(t, owner, 200, "PUT", path, listInput, tagOf(), "")
 	expect(board)
 	expect(bySlug)
 	listInput["active"], listInput["indexable"] = true, true
-	issueRequest(t, owner, 200, "PUT", path, listInput, `"5"`, "")
+	issueRequest(t, owner, 200, "PUT", path, listInput, tagOf(), "")
 	if _, _, _, header := publicGet(t, srv, bySlug, addr, ""); header.Get("X-Robots-Tag") != "all" {
 		t.Fatalf("indexable robots: %v", header)
 	}
 
 	// Rotate: the old URL stops working at once.
-	rotated, res := issueRequest(t, owner, 200, "POST", path+"/rotate-token", nil, `"6"`, "")
+	before := tagOf()
+	rotated, res := issueRequest(t, owner, 200, "POST", path+"/rotate-token", nil, before, "")
 	newToken := strings.TrimPrefix(rotated["url"].(string), origin+"/p/")
-	if newToken == token || len(newToken) != 43 || res.Header.Get("ETag") != `"7"` || rotated["publication"].(map[string]any)["publisherId"] != ownerID {
+	if newToken == token || len(newToken) != 43 || res.Header.Get("ETag") == before || rotated["publication"].(map[string]any)["publisherId"] != ownerID {
 		t.Fatalf("rotate: %v", rotated)
 	}
 	issueRequest(t, owner, 428, "POST", path+"/rotate-token", nil, "", "")
@@ -320,20 +388,33 @@ func TestPublicBoards(t *testing.T) {
 	// Archived project: 404, and no edits.
 	orgRequest(t, owner, 200, "POST", eng+"/archive", nil, orgPrecondition(orgVersion(t, owner, eng)))
 	expect(newBoard)
-	issueRequest(t, owner, 403, "PUT", path, listInput, `"7"`, "")
+	issueRequest(t, owner, 403, "PUT", path, listInput, tagOf(), "")
 	orgRequest(t, owner, 200, "POST", eng+"/restore", nil, orgPrecondition(orgVersion(t, owner, eng)))
 	expect(newBoard, "Published one")
 
-	// Instance setting off (same database): 409 for publication routes, 404 for public URLs.
+	// Instance setting off (same database): publishing 409 and public URLs 404; owners and
+	// admins still list, read, revoke and delete, others get 409.
 	disabled := httptest.NewServer(httpserver.New(httpserver.Deps{Log: slog.New(slog.DiscardHandler), Pool: d.App, Version: "t",
 		Identity: identity.New(d.App), Sec: httpserver.Security{BaseURL: mustURL(origin), TrustedProxies: loopback}}))
 	t.Cleanup(disabled.Close)
 	off := &client{t: t, srv: disabled, cookie: owner.cookie}
-	for _, call := range []struct{ method, path string }{{"GET", pubs}, {"POST", pubs}, {"GET", path}, {"PUT", path}, {"DELETE", path}, {"POST", path + "/rotate-token"}} {
-		if code, body, _ := off.do(call.method, call.path, mustJSON(t, listInput), map[string]string{"Origin": origin, "If-Match": `"7"`}); code != 409 || body["code"] != "public_boards_disabled" {
+	offContributor := &client{t: t, srv: disabled, cookie: contributor.cookie}
+	for _, call := range []struct {
+		c            *client
+		method, path string
+	}{{off, "POST", pubs}, {off, "PUT", path}, {off, "POST", path + "/rotate-token"}, {offContributor, "GET", pubs}, {offContributor, "GET", path}} {
+		if code, body, _ := call.c.do(call.method, call.path, mustJSON(t, listInput), map[string]string{"Origin": origin, "If-Match": tagOf()}); code != 409 || body["code"] != "public_boards_disabled" {
 			t.Fatalf("%s %s with the instance setting off: %d %v", call.method, call.path, code, body)
 		}
 	}
+	issueRequest(t, off, 200, "GET", pubs, nil, "", "")
+	issueRequest(t, off, 200, "GET", path, nil, "", "")
+	listInput["active"] = false
+	issueRequest(t, off, 200, "PUT", path, listInput, tagOf(), "")
+	expect(newBoard)
+	listInput["active"] = true
+	issueRequest(t, owner, 200, "PUT", path, listInput, tagOf(), "")
+	expect(newBoard, "Published one")
 	for _, p := range []string{newBoard, bySlug} {
 		if code, _, _, _ := publicGet(t, disabled, p, addr, ""); code != 404 {
 			t.Fatalf("public board with the instance setting off: %d", code)
@@ -348,7 +429,7 @@ func TestPublicBoards(t *testing.T) {
 
 	// Delete: both URLs 404, the publication is gone and its slug is free again.
 	issueRequest(t, owner, 412, "DELETE", path, nil, `"1"`, "")
-	issueRequest(t, owner, 204, "DELETE", path, nil, `"7"`, "")
+	issueRequest(t, off, 204, "DELETE", path, nil, tagOf(), "") // deleting works with the instance setting off
 	expect(newBoard)
 	expect(bySlug)
 	issueRequest(t, owner, 404, "GET", path, nil, "", "")
@@ -372,20 +453,24 @@ func TestPublicBoards(t *testing.T) {
 		t.Fatalf("limit counts every public request: %d", code)
 	}
 	expect(bySlug, "Published three") // another address is unaffected
+	// IPv6 clients share one limit per /64.
+	for i := range 60 {
+		addr := []string{"2001:db8::1", "2001:db8::ffff:2"}[i%2]
+		if code, _, _, _ := publicGet(t, srv, bySlug, addr, ""); code != 200 {
+			t.Fatalf("IPv6 request %d: %d", i+1, code)
+		}
+	}
+	if code, _, _, _ := publicGet(t, srv, bySlug, "2001:db8::abcd", ""); code != 429 {
+		t.Fatalf("same /64: %d", code)
+	}
+	expect(bySlug, "Published three")
+	if code, _, _, _ := publicGet(t, srv, bySlug, "2001:db8:0:1::1", ""); code != 200 {
+		t.Fatalf("another /64: %d", code)
+	}
 
 	// One audit entry and one outbox event per change.
 	id := pub["id"].(string)
-	want := map[string][]string{
-		"publication.created":       {id, again["publication"].(map[string]any)["id"].(string)},
-		"publication.updated":       {id, id, id, id, id},
-		"publication.token_rotated": {id},
-		"publication.deleted":       {id},
-	}
-	slices.Sort(want["publication.created"])
-	for _, sql := range []string{
-		`SELECT action, target_id FROM audit_events WHERE action LIKE 'publication.%' AND target_type = 'publication' ORDER BY 1, 2`,
-		`SELECT type, resource_id::text FROM outbox_events WHERE type LIKE 'publication.%' AND resource_type = 'publication' ORDER BY 1, 2`,
-	} {
+	grouped := func(sql string) map[string][]string {
 		rows, err := d.Owner.Query(t.Context(), sql)
 		if err != nil {
 			t.Fatal(err)
@@ -398,14 +483,27 @@ func TestPublicBoards(t *testing.T) {
 			}
 			got[action] = append(got[action], target)
 		}
-		if !maps.EqualFunc(got, want, slices.Equal) {
-			t.Fatalf("%s: %v, want %v", sql, got, want)
-		}
+		return got
+	}
+	audits := grouped(`SELECT action, target_id FROM audit_events WHERE action LIKE 'publication.%' AND target_type = 'publication' ORDER BY 1, 2`)
+	events := grouped(`SELECT type, resource_id::text FROM outbox_events WHERE type LIKE 'publication.%' AND resource_type = 'publication' ORDER BY 1, 2`)
+	createdIDs := []string{id, again["publication"].(map[string]any)["id"].(string)}
+	slices.Sort(createdIDs)
+	if !maps.EqualFunc(audits, events, slices.Equal) || !slices.Equal(audits["publication.created"], createdIDs) ||
+		!slices.Equal(audits["publication.token_rotated"], []string{id}) || !slices.Equal(audits["publication.deleted"], []string{id}) ||
+		len(audits["publication.updated"]) != 12 {
+		t.Fatalf("audit %v\nevents %v", audits, events)
 	}
 
-	// Request logs never hold the token or slug, also for the web route /p/{token}.
-	if code, _, _, _ := publicGet(t, srv, "/p/"+newToken, addr, ""); code != 404 && code != 503 && code != 200 {
-		t.Fatalf("web route: %d", code)
+	// The web page /p/{token}: noindex, not stored, no referrer. Request logs never hold the
+	// token or slug.
+	if code, _, raw, header := publicGet(t, srv, "/p/"+newToken, addr, owner.cookie); code != 200 || !strings.Contains(raw, "<title>Schoty") ||
+		header.Get("X-Robots-Tag") != "noindex, nofollow" || header.Get("Cache-Control") != "no-store" ||
+		header.Get("Referrer-Policy") != "no-referrer" || header.Get("Set-Cookie") != "" {
+		t.Fatalf("web route: %d %v", code, header)
+	}
+	if _, _, _, header := publicGet(t, srv, "/", addr, ""); header.Get("X-Robots-Tag") != "" || header.Get("Cache-Control") != "no-cache" {
+		t.Fatalf("app shell headers changed: %v", header)
 	}
 	logged := logs.String()
 	for _, secret := range []string{token, newToken, "eng-roadmap"} {

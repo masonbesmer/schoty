@@ -188,7 +188,8 @@ func canDeliver(ctx context.Context, q *sqlcdb.Queries, org, user uuid.UUID, cur
 		read, _, err := access.DashboardPermissions(ctx, q, user, current, row)
 		return read, err
 	case "publication.created", "publication.updated", "publication.deleted", "publication.token_rotated":
-		// Publications concern only those who can administer the project (V6-1, ADR 0052).
+		// Publications concern those who may read them: organization owners and admins, and
+		// whoever may publish in the project under the current setting (V6-1, ADR 0052).
 		if event.ResourceType != "publication" {
 			return false, nil
 		}
@@ -199,8 +200,17 @@ func canDeliver(ctx context.Context, q *sqlcdb.Queries, org, user uuid.UUID, cur
 		if err != nil || (row.DeletedAt != nil) != (event.Type == "publication.deleted") {
 			return false, err
 		}
+		if current.CanManage() {
+			return true, nil
+		}
+		setting, err := q.GetMyOrganization(ctx, sqlcdb.GetMyOrganizationParams{OrgID: org, UserID: user})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		} else if err != nil {
+			return false, err
+		}
 		policy, err := deliveryProject(ctx, q, org, user, row.ProjectID, current)
-		return policy.CanAdminister(), err
+		return policy.CanPublish(setting.PublicBoards), err
 	case "workflow.created", "workflow.draft_updated", "workflow.draft_cloned", "workflow.published":
 		return event.ResourceType == "workflow" && current.CanManage(), nil
 	case "field.created", "field.updated":

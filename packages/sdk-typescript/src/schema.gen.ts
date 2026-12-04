@@ -2125,10 +2125,10 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Public board publications of the project, ordered by id. Requires the right to publish in the project (organization setting `publicBoards`: `admins` for organization owners and admins, `managers` also for project managers). 409 `public_boards_disabled` when the instance does not allow public boards. */
+        /** @description Public board publications of the project, ordered by id. Organization owners and admins may always list, read, revoke (`active: false`) and delete publications. Everyone else needs the right to publish in the project (organization setting `publicBoards`: `admins` for organization owners and admins, `managers` also for project managers) and gets 409 `public_boards_disabled` when the instance does not allow public boards. Creating, updating to active and rotating always need the publish right, the instance setting (else 409) and an unarchived project. */
         get: operations["listPublications"];
         put?: never;
-        /** @description Publishes the listed issues of this project with the listed fields. Every issue must be in the project and not trashed (else 422 `invalid_publication`). The caller becomes the publisher. The response carries the public URL once; only a hash of its token is stored. */
+        /** @description Publishes the listed issues of this project with the listed fields. Every issue must be in the project and not trashed (else 422 `invalid_publication` with one `issueIds` field error per offending issue, its id in `message`). The caller becomes the publisher. The response carries the public URL once; only a hash of its token is stored. */
         post: operations["createPublication"];
         delete?: never;
         options?: never;
@@ -2148,7 +2148,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getPublication"];
-        /** @description Replaces every value; `active: false` revokes the public URLs until it is set again. The caller becomes the publisher. The token is unchanged. */
+        /** @description Replaces every value; `active: false` revokes the public URLs until it is set again. Issues already listed may stay even if they were trashed since; newly listed issues are checked as on create. An issue moved to another project is removed from the list. The caller becomes the publisher. The token is unchanged. */
         put: operations["updatePublication"];
         post?: never;
         delete: operations["deletePublication"];

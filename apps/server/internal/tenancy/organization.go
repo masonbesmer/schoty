@@ -79,15 +79,16 @@ type OrganizationPage struct {
 }
 
 type Service struct {
-	pool        *pgxpool.Pool
-	writer      *outbox.Writer
-	attachments *attachment.Store
-	git         *gitState
-	ai          *aiState
-	mail        bool
-	mailer      Mailer
-	push        *push.Sender // nil: push disabled (V5-3)
-	baseURL     *url.URL
+	pool         *pgxpool.Pool
+	writer       *outbox.Writer
+	attachments  *attachment.Store
+	git          *gitState
+	ai           *aiState
+	mail         bool
+	mailer       Mailer
+	push         *push.Sender // nil: push disabled (V5-3)
+	publicBoards bool         // SCHOTY_PUBLIC_BOARDS allows publishing (V6-1)
+	baseURL      *url.URL
 	// Agent lease timing (V4-3); zero means the defaults.
 	agentHeartbeat, agentLease time.Duration
 }

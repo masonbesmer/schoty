@@ -650,7 +650,8 @@ func TestDashboardEventFollowsScope(t *testing.T) {
 	}
 }
 
-// Publication events reach only people who can administer the project (V6-1).
+// Publication events reach organization owners and admins and whoever may publish in the
+// project under the current setting (V6-1).
 func TestPublicationEventFollowsProjectAdministration(t *testing.T) {
 	d := dbtest.New(t)
 	ctx := t.Context()
@@ -703,22 +704,28 @@ func TestPublicationEventFollowsProjectAdministration(t *testing.T) {
 			WHERE e.event_id = ANY($1)`, all).Scan(&n))
 		return n == len(all)
 	})
-	administrators := []string{"created", "rotated", "deleted"}
-	for name, c := range map[string]struct {
+	all3 := []string{"created", "rotated", "deleted"}
+	expectDelivery := func(setting string, want map[string]struct {
 		who  outbox.Recipient
-		want []string
-	}{
-		"manager":     {manager, administrators},
-		"owner":       {recipient(ws.owner), administrators},
-		"contributor": {contributor, nil},
-		"stranger":    {stranger, nil},
-	} {
-		_, got, err := collect(t, d, ws.org, c.who, 0)
-		check(t, err)
-		for key, id := range events {
-			if containsID(got, id) != slices.Contains(c.want, key) {
-				t.Errorf("%s: %s event delivered %v, want %v", name, key, containsID(got, id), slices.Contains(c.want, key))
+		keys []string
+	}) {
+		t.Helper()
+		exec(`UPDATE organizations SET public_boards = $2 WHERE id = $1`, ws.org, setting)
+		for name, c := range want {
+			_, got, err := collect(t, d, ws.org, c.who, 0)
+			check(t, err)
+			for key, id := range events {
+				if containsID(got, id) != slices.Contains(c.keys, key) {
+					t.Errorf("%s (%s): %s event delivered %v, want %v", name, setting, key, containsID(got, id), slices.Contains(c.keys, key))
+				}
 			}
 		}
 	}
+	type who = struct {
+		who  outbox.Recipient
+		keys []string
+	}
+	expectDelivery("managers", map[string]who{"manager": {manager, all3}, "owner": {recipient(ws.owner), all3}, "contributor": {contributor, nil}, "stranger": {stranger, nil}})
+	expectDelivery("admins", map[string]who{"manager": {manager, nil}, "owner": {recipient(ws.owner), all3}, "contributor": {contributor, nil}})
+	expectDelivery("off", map[string]who{"manager": {manager, nil}, "owner": {recipient(ws.owner), all3}})
 }

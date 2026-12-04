@@ -23,7 +23,10 @@ WHERE org_id=$1 AND id=$2 RETURNING *;
 UPDATE publications SET deleted_at=now(),active=false,version=version+1,updated_at=now()
 WHERE org_id=$1 AND id=$2 RETURNING *;
 
--- name: CountPublishableIssues :one
-SELECT count(*) FROM issues
+-- name: ListPublishableIssues :many
+SELECT id FROM issues
 WHERE org_id=$1 AND project_id=$2 AND id=ANY(sqlc.arg(ids)::uuid[]) AND deleted_at IS NULL;
 
+-- name: UnlistPublishedIssue :many
+UPDATE publications SET issue_ids=array_remove(issue_ids, sqlc.arg(issue_id)::uuid),version=version+1,updated_at=now()
+WHERE org_id=$1 AND project_id=$2 AND sqlc.arg(issue_id)::uuid=ANY(issue_ids) RETURNING id, version;
