@@ -109,13 +109,24 @@ async function webhook(req: IncomingMessage, res: ServerResponse): Promise<void>
     console.warn(`webhook refused: ${e.reason}`);
     return void res.writeHead(401).end();
   }
-  if (!guard.check(id)) {
-    console.warn(`webhook refused: replayed ${id}`);
-    return void res.writeHead(401).end();
+  const state = guard.begin(id);
+  if (state !== "new") {
+    // In progress: 503 so the server retries after this attempt finishes. Done: replay.
+    console.warn(`webhook ${id} refused: ${state}`);
+    return void res.writeHead(state === "in_progress" ? 503 : 401).end();
+  }
+  let event: WebhookEvent;
+  try {
+    event = parseWebhookEvent(body);
+  } catch {
+    // Signed but not an event this plugin understands: retrying will not help.
+    guard.complete(id);
+    console.warn(`webhook ${id} refused: unexpected body`);
+    return void res.writeHead(400).end();
   }
   try {
-    const event = parseWebhookEvent(body);
     await comment(event, token);
+    guard.complete(id);
     console.info(`webhook ${id} ${event.type} handled`);
     res.writeHead(204).end();
   } catch (e) {
@@ -126,7 +137,8 @@ async function webhook(req: IncomingMessage, res: ServerResponse): Promise<void>
   }
 }
 
-const server = createServer({ cert: readFileSync(required("TLS_CERT_FILE")), key: readFileSync(required("TLS_KEY_FILE")) }, (req, res) => {
+const tls = { cert: readFileSync(required("TLS_CERT_FILE")), key: readFileSync(required("TLS_KEY_FILE")) };
+const server = createServer({ ...tls, requestTimeout: 15_000, headersTimeout: 10_000 }, (req, res) => {
   const route = `${req.method ?? ""} ${req.url ?? ""}`;
   if (route === "GET /manifest.json") {
     res.writeHead(200, { "Content-Type": "application/json" }).end(manifestJSON);

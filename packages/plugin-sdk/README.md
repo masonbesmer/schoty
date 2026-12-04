@@ -7,7 +7,7 @@ A Schoty plugin is an external HTTPS service. Schoty never loads or runs plugin 
 - `validateManifest(jsonTextOrValue)` and `validateConfig(schema, values)`: the server's validation rules. Both return `{ ok: true, value }` or `{ ok: false, field, code }`, where `field` names the first invalid member (`links[0].url`).
 - `verifyWebhook({ secret, headers, body })`, `signWebhook(...)` and `WebhookVerificationError`.
 - `parseWebhookEvent(body)` and the `WebhookEvent` union (`IssueEvent | CommentEvent | PingEvent`).
-- `ReplayGuard`: remembers delivery IDs with a TTL.
+- `ReplayGuard`: tracks delivery IDs (in progress or done) with a TTL.
 - `createPluginClient({ baseUrl, token })`: the typed API client, authenticated with the install token.
 - Types: `PluginManifest`, `PluginManifestInput`, `ConfigSchema`, `Scope`, `EventType`, `SCOPES`, `EVENT_TYPES`.
 
@@ -87,18 +87,34 @@ import { parseWebhookEvent, ReplayGuard, verifyWebhook, WebhookVerificationError
 const guard = new ReplayGuard();
 
 // body: the raw request bytes, read before any JSON parsing
+let id;
 try {
-  const { id } = verifyWebhook({ secret, headers: req.headers, body });
-  if (!guard.check(id)) return reply(401); // replayed
-  const event = parseWebhookEvent(body);
-  // ... handle; on failure call guard.forget(id) and answer 5xx so Schoty retries
+  ({ id } = verifyWebhook({ secret, headers: req.headers, body }));
 } catch (e) {
   if (e instanceof WebhookVerificationError) return reply(401);
   throw e;
 }
+const state = guard.begin(id);
+if (state === "in_progress") return reply(503); // Schoty retries later
+if (state === "done") return reply(401); // replayed
+let event;
+try {
+  event = parseWebhookEvent(body);
+} catch {
+  guard.complete(id);
+  return reply(400); // signed, but not an event you understand: not retried
+}
+try {
+  await handle(event);
+  guard.complete(id);
+  reply(204);
+} catch {
+  guard.forget(id);
+  reply(500); // Schoty retries with the same id
+}
 ```
 
-`verifyWebhook` compares in constant time (`crypto.timingSafeEqual`). It refuses a timestamp more than 5 minutes from your clock, in either direction (`toleranceSeconds`). It accepts the delivery if any of several space- or comma-separated `v1=` values matches. Verify the exact bytes you received: re-serialized JSON will not match. Keep the secret out of logs. The shared vectors are in `packages/api-contract/fixtures/webhook-signatures.json`.
+`verifyWebhook` compares in constant time (`crypto.timingSafeEqual`). It refuses a timestamp more than 5 minutes from your clock, in either direction (`toleranceSeconds`); a non-finite clock or tolerance throws `RangeError`. It accepts the delivery if any of several space- or comma-separated `v1=` values matches; values are compared as canonical base64 text. Verify the exact bytes you received: re-serialized JSON will not match. Keep the secret out of logs. The shared vectors are in `packages/api-contract/fixtures/webhook-signatures.json`.
 
 ## Retries and deduplication
 
@@ -107,7 +123,7 @@ try {
 - Any other status, including redirects, drops the delivery.
 - Schoty waits at most 10 s for an answer and sends at most one delivery per install at a time. Answer quickly and do slow work in the background.
 
-Delivery is at least once, so deduplicate by `Schoty-Webhook-Id`. `ReplayGuard` keeps IDs for 10 minutes by default (twice the timestamp tolerance, the window in which a captured delivery could still verify). It refuses a repeated ID, and `forget(id)` lets Schoty's retry through after your own failure. The guard is in memory: when you run several instances, record IDs in shared storage (for example, a unique key in your database) instead. Admins see the last 100 deliveries (status, attempts, response code) on the plugin's page.
+Delivery is at least once, so deduplicate by `Schoty-Webhook-Id`. `ReplayGuard` keeps IDs for 10 minutes by default (twice the timestamp tolerance, the window in which a captured delivery could still verify). `begin(id)` answers `new` (now in progress), `in_progress` (answer 503 so Schoty retries after the first attempt finishes) or `done` (refuse the replay); `complete(id)` marks it done, and `forget(id)` lets Schoty's retry through after your own failure. The guard is in memory: when you run several instances, record IDs in shared storage (for example, a unique key in your database) instead. Admins see the last 100 deliveries (status, attempts, response code) on the plugin's page.
 
 ## Endpoint rules (SSRF policy)
 
@@ -118,13 +134,13 @@ Delivery is at least once, so deduplicate by `Schoty-Webhook-Id`. `ReplayGuard` 
 
 ## Disable, rotate, uninstall
 
-- **Disable** stops webhooks, and the token answers 401 at once. **Enable** resumes both.
+- **Disable** stops webhooks, and the token answers 401 at once. A request already in flight (at most 10 s) is not recalled. Deliveries pending at disable are recorded `skipped` and are not sent after **Enable**, which resumes the token and new webhooks.
 - **Rotate secret** shows a new secret once and signs later attempts with it. `plugin-hello` reads its secret file on every request, so a rotation applies without a restart.
 - **Uninstall** revokes the token (401), disables the identity, drops pending deliveries, and deletes the secret, configuration and delivery log. Installing again creates a new identity, token and secret.
 
 ## Example and tests
 
-`examples/plugin-hello` serves its manifest at `/manifest.json` and verifies webhooks. It refuses unsigned, mis-signed, stale and replayed deliveries with 401, and on `issue.created` comments "Hello from plugin-hello" through the API. It is configured through environment variables, listed at the top of `src/main.ts`; secrets come from `*_FILE` paths or variables and are never logged.
+`examples/plugin-hello` serves its manifest at `/manifest.json` and verifies webhooks. It refuses unsigned, mis-signed, stale and replayed deliveries with 401, answers 503 to a delivery that is still being handled and 400 to a signed body that is not an event, and on `issue.created` comments "Hello from plugin-hello" through the API. It is configured through environment variables, listed at the top of `src/main.ts`; secrets come from `*_FILE` paths or variables and are never logged.
 
 - `make test-unit` runs this package's unit tests: the shared manifest, configuration and signature fixtures, the replay guard and the client.
-- `make test-plugin` starts a disposable server stack, installs the example through the real review and install API behind a throwaway CA, and checks the comment. It also checks that unsigned, mis-signed, stale and replayed webhooks get 401 and that the token gets 401 after uninstall.
+- `make test-plugin` starts a disposable server stack, installs the example through the real review and install API behind a throwaway CA, and checks the comment. It also checks that unsigned, mis-signed, stale and replayed webhooks get 401, a signed malformed body gets 400, and that the token gets 401 after uninstall.

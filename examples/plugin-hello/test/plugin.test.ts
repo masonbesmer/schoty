@@ -106,7 +106,7 @@ await eventually("the delivery recorded as delivered", async () => {
   return items.some((d) => d.eventType === "issue.created" && d.status === "delivered") ? true : undefined;
 }, 15);
 
-step("refuse unsigned, mis-signed, stale and replayed webhooks");
+step("refuse unsigned, mis-signed, stale, replayed and malformed webhooks");
 const id = randomUUID();
 const body = JSON.stringify({ id, type: "plugin.ping", occurredAt: new Date().toISOString(), org, project: null, issue: null, comment: null });
 const signed = (timestamp: number, secret = webhookSecret) => ({
@@ -122,6 +122,10 @@ assert.equal((await plugin("POST", "/webhook", body, signed(now - 600))).status,
 const fresh = signed(now);
 assert.equal((await plugin("POST", "/webhook", body, fresh)).status, 204, "valid delivery accepted");
 assert.equal((await plugin("POST", "/webhook", body, fresh)).status, 401, "replayed delivery");
+const oddId = randomUUID();
+const odd = JSON.stringify({ id: oddId, type: "issue.exploded" });
+const oddHeaders = { "Content-Type": "application/json", "Schoty-Webhook-Id": oddId, "Schoty-Webhook-Timestamp": String(now), "Schoty-Webhook-Signature": signWebhook(webhookSecret, oddId, String(now), odd) };
+assert.equal((await plugin("POST", "/webhook", odd, oddHeaders)).status, 400, "signed body of the wrong shape");
 
 step("uninstall and check the token is refused");
 const current = await api("GET", `/orgs/${org}/plugins/${installId}`);
