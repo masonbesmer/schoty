@@ -193,6 +193,7 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     let value = try response.ok.body.json
     #expect(value.canEdit == false)
     #expect(value.query?.filter?.children?.last?.value == "2.5")
+    #expect(value.display.background == .dawn)
     #expect(try json(JSONEncoder().encode(value)) == json(fixture("saved-view")))
 }
 
@@ -230,4 +231,19 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     encoder.dateEncodingStrategy = .iso8601
     #expect(try json(encoder.encode(value)) == json(fixture("reschedule-preview")))
     #expect(try json(#require(transport.sent?.1)) == ["dueDate": "2027-01-10"])
+}
+
+@Test func dashboardDataFixtureRoundTrips() async throws {
+    let transport = FixtureTransport(try fixture("dashboard-data"))
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
+    let response = try await client.getDashboardData(path: .init(org: "o", dashboard: "d"), query: .init(timeZone: "Europe/Berlin"))
+    let value = try response.ok.body.json
+    #expect(value.widgets.first?.status == .forbidden)
+    #expect(value.widgets.first?.list == nil)
+    #expect(value.widgets[1].count?.groups?.first?.count == 2)
+    #expect(value.widgets[2].list?.filterRedacted == true)
+    #expect(value.widgets[3].calendar?.to == "2027-01-10")
+    #expect(value.widgets[4].myWork?.unreadNotifications == 2)
+    #expect(try json(JSONEncoder().encode(value)) == json(fixture("dashboard-data")))
+    #expect(transport.sent?.0.path?.hasSuffix("/dashboards/d/data?timeZone=Europe%2FBerlin") == true)
 }

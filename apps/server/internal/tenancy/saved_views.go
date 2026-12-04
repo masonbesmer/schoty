@@ -112,7 +112,7 @@ func (m issueMutation) proposedView(ctx context.Context, owner uuid.UUID, input 
 	display := api.ViewDisplay{Layout: "board", Grouping: "none", Columns: []api.ViewDisplayColumns{}}
 	if input.Display != nil {
 		display = *input.Display
-		if !display.Layout.Valid() || !display.Grouping.Valid() || len(display.Columns) > 10 {
+		if !display.Layout.Valid() || !display.Grouping.Valid() || len(display.Columns) > 10 || display.Background != nil && !display.Background.Valid() {
 			return row, ErrInvalidView
 		}
 		seen := map[api.ViewDisplayColumns]bool{}
@@ -141,6 +141,9 @@ func viewDisplay(raw []byte) api.ViewDisplay {
 	}
 	if d.Columns == nil {
 		d.Columns = []api.ViewDisplayColumns{}
+	}
+	if d.Background != nil && !d.Background.Valid() {
+		d.Background = nil
 	}
 	return d
 }

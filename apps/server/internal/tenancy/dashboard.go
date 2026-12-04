@@ -55,46 +55,59 @@ func (m issueMutation) dashboardIssues(ctx context.Context, prefixes map[uuid.UU
 	return m.loadIssues(ctx, ordered, prefixes)
 }
 
+// zoneToday is today's date (UTC midnight) in the IANA time zone.
+func zoneToday(zone string) (time.Time, error) {
+	loc, err := time.LoadLocation(zone)
+	if err != nil || zone == "" || zone == "Local" || len(zone) > 64 {
+		return time.Time{}, IssueFieldError{Field: "timeZone", Code: "invalid_time_zone"}
+	}
+	now := time.Now().In(loc)
+	return time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC), nil
+}
+
 // PersonalDashboard buckets open issues assigned to the caller by due date in their time
 // zone: overdue, today, the next seven days, and the rest (later or no due date).
 func (s *Service) PersonalDashboard(ctx context.Context, actor, org uuid.UUID, zone string) (Dashboard, error) {
-	loc, err := time.LoadLocation(zone)
-	if err != nil || zone == "" || zone == "Local" || len(zone) > 64 {
-		return Dashboard{}, IssueFieldError{Field: "timeZone", Code: "invalid_time_zone"}
+	today, err := zoneToday(zone)
+	if err != nil {
+		return Dashboard{}, err
 	}
-	now := time.Now().In(loc)
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
-	d := Dashboard{Today: today, Overdue: []Issue{}, DueToday: []Issue{}, Upcoming: []Issue{}, Rest: []Issue{}}
+	var d Dashboard
 	err = s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, actor: actor, org: org, policy: current.policy()}
-		projects, prefixes, err := issueProjects(ctx, q, actor, org, current.policy(), nil, false)
-		if err != nil {
-			return err
-		}
-		assigned, err := m.dashboardIssues(ctx, prefixes, openIssues+`EXISTS (SELECT FROM issue_assignees a
-			WHERE (a.org_id, a.issue_id, a.user_id) = (i.org_id, i.id, $3)) ORDER BY i.due_date NULLS LAST, i.id LIMIT $4`,
-			org, projects, actor, dashboardAssignedLimit)
-		if err != nil {
-			return err
-		}
-		for _, issue := range assigned {
-			due := issue.DueDate
-			switch {
-			case !due.Valid || due.Time.After(today.AddDate(0, 0, 7)):
-				d.Rest = append(d.Rest, issue)
-			case due.Time.Before(today):
-				d.Overdue = append(d.Overdue, issue)
-			case due.Time.Equal(today):
-				d.DueToday = append(d.DueToday, issue)
-			default:
-				d.Upcoming = append(d.Upcoming, issue)
-			}
-		}
-		if d.CreatedByMe, err = m.dashboardIssues(ctx, prefixes, openIssues+`i.creator_id = $3 ORDER BY i.id DESC LIMIT $4`,
-			org, projects, actor, dashboardCreatedLimit); err != nil {
-			return err
-		}
-		return q.tx.QueryRow(ctx, `SELECT count(*) `+notificationVisible+` AND n.read_at IS NULL`, org, actor, projects).Scan(&d.Unread)
+		d, err = issueMutation{q: q, actor: actor, org: org, policy: current.policy()}.personalDashboard(ctx, today)
+		return err
 	})
 	return d, err
+}
+
+func (m issueMutation) personalDashboard(ctx context.Context, today time.Time) (Dashboard, error) {
+	d := Dashboard{Today: today, Overdue: []Issue{}, DueToday: []Issue{}, Upcoming: []Issue{}, Rest: []Issue{}}
+	projects, prefixes, err := issueProjects(ctx, m.q, m.actor, m.org, m.policy, nil, false)
+	if err != nil {
+		return d, err
+	}
+	assigned, err := m.dashboardIssues(ctx, prefixes, openIssues+`EXISTS (SELECT FROM issue_assignees a
+		WHERE (a.org_id, a.issue_id, a.user_id) = (i.org_id, i.id, $3)) ORDER BY i.due_date NULLS LAST, i.id LIMIT $4`,
+		m.org, projects, m.actor, dashboardAssignedLimit)
+	if err != nil {
+		return d, err
+	}
+	for _, issue := range assigned {
+		due := issue.DueDate
+		switch {
+		case !due.Valid || due.Time.After(today.AddDate(0, 0, 7)):
+			d.Rest = append(d.Rest, issue)
+		case due.Time.Before(today):
+			d.Overdue = append(d.Overdue, issue)
+		case due.Time.Equal(today):
+			d.DueToday = append(d.DueToday, issue)
+		default:
+			d.Upcoming = append(d.Upcoming, issue)
+		}
+	}
+	if d.CreatedByMe, err = m.dashboardIssues(ctx, prefixes, openIssues+`i.creator_id = $3 ORDER BY i.id DESC LIMIT $4`,
+		m.org, projects, m.actor, dashboardCreatedLimit); err != nil {
+		return d, err
+	}
+	return d, m.q.tx.QueryRow(ctx, `SELECT count(*) `+notificationVisible+` AND n.read_at IS NULL`, m.org, m.actor, projects).Scan(&d.Unread)
 }

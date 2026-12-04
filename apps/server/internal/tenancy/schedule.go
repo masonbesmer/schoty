@@ -49,6 +49,7 @@ type ScheduleIssue struct {
 }
 
 type Schedule struct {
+	From, To     time.Time
 	Issues       []ScheduleIssue
 	Milestones   []Milestone
 	Dependencies [][2]uuid.UUID
@@ -114,93 +115,100 @@ func (s *Service) Schedule(ctx context.Context, actor, org uuid.UUID, in Schedul
 	if in.ViewID != nil && in.Filter != nil {
 		return Schedule{}, IssueFieldError{Field: "filter", Code: "filter_and_view"}
 	}
-	out := Schedule{Issues: []ScheduleIssue{}, Milestones: []Milestone{}, Dependencies: [][2]uuid.UUID{}}
+	var out Schedule
 	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
-		filter := in.Filter
-		if in.ViewID != nil {
-			row, _, err := m.visibleView(ctx, *in.ViewID)
-			if err != nil {
-				return err
-			}
-			var query api.IssueQuery
-			if err := json.Unmarshal(row.Query, &query); err != nil {
-				return err
-			}
-			filter = query.Filter
-		}
-		b, err := m.queryBuilder(ctx, in.ViewID != nil)
-		if err != nil {
-			return err
-		}
-		where, err := b.filter(ctx, filter, 0)
-		if err != nil {
-			return err
-		}
-		out.FilterRedacted = b.redacted
-		from, to := b.arg(dateArg(in.From), "date"), b.arg(dateArg(in.To), "date")
-		rows, err := m.scheduleRows(ctx, `WHERE i.org_id = $1 AND i.project_id = ANY($2::uuid[]) AND i.deleted_at IS NULL
-			AND COALESCE(i.start_date, i.due_date) <= `+to+` AND COALESCE(i.due_date, i.start_date) >= `+from+` AND (`+where+`)
-			ORDER BY COALESCE(i.start_date, i.due_date), i.id LIMIT `+b.arg(scheduleMaxIssues+1, "int"), b.args...)
-		if err != nil {
-			return err
-		}
-		if len(rows) > scheduleMaxIssues {
-			rows, out.Truncated = rows[:scheduleMaxIssues], true
-		}
-		ids := make([]uuid.UUID, len(rows))
-		index := make(map[uuid.UUID]int, len(rows))
-		// Milestones come from every readable project, or with a filter or view from
-		// the projects of the returned issues.
-		narrow := in.Filter != nil || in.ViewID != nil
-		projects := b.args[1].([]uuid.UUID)
-		if narrow {
-			projects = nil
-		}
-		seen := map[uuid.UUID]bool{}
-		for i, r := range rows {
-			ids[i], index[r.ID] = r.ID, i
-			out.Issues = append(out.Issues, ScheduleIssue{ID: r.ID, ProjectID: r.ProjectID, Key: b.prefixes[r.ProjectID] + "-" + strconv.FormatInt(r.Number, 10),
-				Title: r.Title, Category: r.Category, StartDate: r.StartDate, DueDate: r.DueDate, AssigneeIDs: []uuid.UUID{}, Version: r.Version})
-			if narrow && !seen[r.ProjectID] {
-				seen[r.ProjectID] = true
-				projects = append(projects, r.ProjectID)
-			}
-		}
-		assignees, err := q.ListIssueAssignments(ctx, sqlcdb.ListIssueAssignmentsParams{OrgID: org, IssueIds: ids})
-		if err != nil {
-			return err
-		}
-		for _, a := range assignees {
-			i := index[a.IssueID]
-			out.Issues[i].AssigneeIDs = append(out.Issues[i].AssigneeIDs, a.UserID)
-		}
-		edges, err := q.tx.Query(ctx, `SELECT from_issue_id, to_issue_id FROM issue_relations WHERE org_id = $1 AND kind = 'blocks'
-			AND removed_at IS NULL AND from_issue_id = ANY($2) AND to_issue_id = ANY($2) ORDER BY from_issue_id, to_issue_id`, org, ids)
-		if err != nil {
-			return err
-		}
-		if out.Dependencies, err = pgx.CollectRows(edges, func(r pgx.CollectableRow) ([2]uuid.UUID, error) {
-			var e [2]uuid.UUID
-			return e, r.Scan(&e[0], &e[1])
-		}); err != nil {
-			return err
-		}
-		milestones, err := q.tx.Query(ctx, milestoneQuery+` WHERE m.org_id = $1 AND m.project_id = ANY($2)
-			AND COALESCE(m.start_date, m.target_date) <= $4 AND COALESCE(m.target_date, m.start_date) >= $3
-			ORDER BY COALESCE(m.start_date, m.target_date), m.id LIMIT $5`, org, projects, dateArg(in.From), dateArg(in.To), scheduleMaxMilestones+1)
-		if err != nil {
-			return err
-		}
-		if out.Milestones, err = pgx.CollectRows(milestones, func(r pgx.CollectableRow) (Milestone, error) { return scanMilestone(r) }); err != nil {
-			return err
-		}
-		if len(out.Milestones) > scheduleMaxMilestones {
-			out.Milestones, out.MilestonesTruncated = out.Milestones[:scheduleMaxMilestones], true
-		}
-		return nil
+		var err error
+		out, err = issueMutation{q: q, org: org, actor: actor, policy: current.policy()}.schedule(ctx, in)
+		return err
 	})
 	return out, err
+}
+
+func (m issueMutation) schedule(ctx context.Context, in ScheduleQuery) (Schedule, error) {
+	out := Schedule{From: in.From, To: in.To, Issues: []ScheduleIssue{}, Milestones: []Milestone{}, Dependencies: [][2]uuid.UUID{}}
+	q, org := m.q, m.org
+	filter := in.Filter
+	if in.ViewID != nil {
+		row, _, err := m.visibleView(ctx, *in.ViewID)
+		if err != nil {
+			return out, err
+		}
+		var query api.IssueQuery
+		if err := json.Unmarshal(row.Query, &query); err != nil {
+			return out, err
+		}
+		filter = query.Filter
+	}
+	b, err := m.queryBuilder(ctx, in.ViewID != nil)
+	if err != nil {
+		return out, err
+	}
+	where, err := b.filter(ctx, filter, 0)
+	if err != nil {
+		return out, err
+	}
+	out.FilterRedacted = b.redacted
+	from, to := b.arg(dateArg(in.From), "date"), b.arg(dateArg(in.To), "date")
+	rows, err := m.scheduleRows(ctx, `WHERE i.org_id = $1 AND i.project_id = ANY($2::uuid[]) AND i.deleted_at IS NULL
+		AND COALESCE(i.start_date, i.due_date) <= `+to+` AND COALESCE(i.due_date, i.start_date) >= `+from+` AND (`+where+`)
+		ORDER BY COALESCE(i.start_date, i.due_date), i.id LIMIT `+b.arg(scheduleMaxIssues+1, "int"), b.args...)
+	if err != nil {
+		return out, err
+	}
+	if len(rows) > scheduleMaxIssues {
+		rows, out.Truncated = rows[:scheduleMaxIssues], true
+	}
+	ids := make([]uuid.UUID, len(rows))
+	index := make(map[uuid.UUID]int, len(rows))
+	// Milestones come from every readable project, or with a filter or view from
+	// the projects of the returned issues.
+	narrow := in.Filter != nil || in.ViewID != nil
+	projects := b.args[1].([]uuid.UUID)
+	if narrow {
+		projects = nil
+	}
+	seen := map[uuid.UUID]bool{}
+	for i, r := range rows {
+		ids[i], index[r.ID] = r.ID, i
+		out.Issues = append(out.Issues, ScheduleIssue{ID: r.ID, ProjectID: r.ProjectID, Key: b.prefixes[r.ProjectID] + "-" + strconv.FormatInt(r.Number, 10),
+			Title: r.Title, Category: r.Category, StartDate: r.StartDate, DueDate: r.DueDate, AssigneeIDs: []uuid.UUID{}, Version: r.Version})
+		if narrow && !seen[r.ProjectID] {
+			seen[r.ProjectID] = true
+			projects = append(projects, r.ProjectID)
+		}
+	}
+	assignees, err := q.ListIssueAssignments(ctx, sqlcdb.ListIssueAssignmentsParams{OrgID: org, IssueIds: ids})
+	if err != nil {
+		return out, err
+	}
+	for _, a := range assignees {
+		i := index[a.IssueID]
+		out.Issues[i].AssigneeIDs = append(out.Issues[i].AssigneeIDs, a.UserID)
+	}
+	edges, err := q.tx.Query(ctx, `SELECT from_issue_id, to_issue_id FROM issue_relations WHERE org_id = $1 AND kind = 'blocks'
+		AND removed_at IS NULL AND from_issue_id = ANY($2) AND to_issue_id = ANY($2) ORDER BY from_issue_id, to_issue_id`, org, ids)
+	if err != nil {
+		return out, err
+	}
+	if out.Dependencies, err = pgx.CollectRows(edges, func(r pgx.CollectableRow) ([2]uuid.UUID, error) {
+		var e [2]uuid.UUID
+		return e, r.Scan(&e[0], &e[1])
+	}); err != nil {
+		return out, err
+	}
+	milestones, err := q.tx.Query(ctx, milestoneQuery+` WHERE m.org_id = $1 AND m.project_id = ANY($2)
+		AND COALESCE(m.start_date, m.target_date) <= $4 AND COALESCE(m.target_date, m.start_date) >= $3
+		ORDER BY COALESCE(m.start_date, m.target_date), m.id LIMIT $5`, org, projects, dateArg(in.From), dateArg(in.To), scheduleMaxMilestones+1)
+	if err != nil {
+		return out, err
+	}
+	if out.Milestones, err = pgx.CollectRows(milestones, func(r pgx.CollectableRow) (Milestone, error) { return scanMilestone(r) }); err != nil {
+		return out, err
+	}
+	if len(out.Milestones) > scheduleMaxMilestones {
+		out.Milestones, out.MilestonesTruncated = out.Milestones[:scheduleMaxMilestones], true
+	}
+	return out, nil
 }
 
 // rescheduleNode is an issue reached from the rescheduled one through blocks relations.

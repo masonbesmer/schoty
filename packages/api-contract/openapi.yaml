@@ -2187,6 +2187,113 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Schedule" }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/dashboards:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      operationId: listDashboards
+      tags: [views]
+      description: Dashboards the caller can read, ordered by id.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DashboardPage" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createDashboard
+      tags: [views]
+      description: >-
+        Creates a dashboard owned by the caller. Edit rights follow saved views: personal for
+        its owner, project for project managers, org for organization admins. Every widget's
+        saved view must be readable by the caller.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DashboardInput" }
+      responses:
+        "201":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Dashboard" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/dashboards/{dashboard}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/DashboardID" }
+    get:
+      operationId: getDashboard
+      tags: [views]
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Dashboard" }
+        default: { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: updateDashboard
+      tags: [views]
+      description: >-
+        Replaces name, scope and widgets. A widget may keep a saved view the caller cannot
+        read only if the dashboard already referred to it.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DashboardInput" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Dashboard" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteDashboard
+      tags: [views]
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      responses:
+        "204": { description: Deleted. }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/dashboards/{dashboard}/data:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/DashboardID" }
+    get:
+      operationId: getDashboardData
+      tags: [views]
+      description: >-
+        Evaluates every widget, in the dashboard's order, with the caller's authorization. A
+        widget whose saved view the caller cannot read (or that no longer exists) has
+        status `forbidden` and no data. `today` and the calendar range use `timeZone`.
+      parameters:
+        - name: timeZone
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DashboardData" }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/issues/{issue}/reschedule-preview:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -4395,6 +4502,11 @@ components:
       in: query
       description: Render a verified raster image inline. Other types are always downloads.
       schema: { type: boolean, default: false }
+    DashboardID:
+      name: dashboard
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     ViewID:
       name: view
       in: path
@@ -5623,6 +5735,7 @@ components:
           uniqueItems: true
           description: List columns in order. Empty means the default set.
           items: { type: string, enum: [key, title, type, status, priority, assignees, labels, start-date, due-date, updated-at] }
+        background: { $ref: "#/components/schemas/ViewBackground" }
     SavedView:
       type: object
       required: [id, name, ownerId, scope, version, canEdit, display]
@@ -6600,6 +6713,124 @@ components:
       properties:
         kind: { $ref: "#/components/schemas/IssueRelationKind" }
         issueId: { type: string, format: uuid }
+    DashboardScope:
+      type: string
+      enum: [personal, project, org]
+    DashboardWidgetKind:
+      type: string
+      enum: [view_list, view_count, calendar, my_work]
+    DashboardWidget:
+      description: >-
+        A widget on a 12-column grid: `x + w` ≤ 12; widgets may not overlap. `viewId` is
+        required for every kind except `my_work`, which has none. `limit` (1–50) is
+        required for `view_list`, `days` (1–60, starting today) for `calendar`; `groupBy`
+        is optional for `view_count`. Other kinds do not take these fields.
+      type: object
+      required: [kind, x, y, w, h]
+      properties:
+        kind: { $ref: "#/components/schemas/DashboardWidgetKind" }
+        viewId: { type: string, format: uuid }
+        x: { type: integer, format: int32, minimum: 0, maximum: 11 }
+        y: { type: integer, format: int32, minimum: 0, maximum: 999 }
+        w: { type: integer, format: int32, minimum: 1, maximum: 12 }
+        h: { type: integer, format: int32, minimum: 1, maximum: 12 }
+        limit: { type: integer, format: int32, minimum: 1, maximum: 50 }
+        groupBy: { type: string, enum: [status_category, assignee, priority] }
+        days: { type: integer, format: int32, minimum: 1, maximum: 60 }
+    DashboardInput:
+      type: object
+      required: [name, scope, widgets]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        scope: { $ref: "#/components/schemas/DashboardScope" }
+        scopeId:
+          type: string
+          format: uuid
+          description: The project, required for project scope only.
+        widgets:
+          type: array
+          maxItems: 24
+          items: { $ref: "#/components/schemas/DashboardWidget" }
+    Dashboard:
+      type: object
+      required: [id, name, ownerId, scope, version, canEdit, widgets]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        ownerId: { type: string, format: uuid }
+        scope: { $ref: "#/components/schemas/DashboardScope" }
+        scopeId: { type: string, format: uuid }
+        version: { type: integer, format: int64 }
+        canEdit: { type: boolean }
+        widgets: { type: array, items: { $ref: "#/components/schemas/DashboardWidget" } }
+    DashboardPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Dashboard" } }
+        nextCursor: { type: string }
+    DashboardListData:
+      type: object
+      required: [items, total, truncated, filterRedacted]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Issue" } }
+        total: { type: integer, format: int64, description: All issues the view matches for the caller. }
+        truncated: { type: boolean, description: More issues match than the widget's limit. }
+        filterRedacted:
+          type: boolean
+          description: >-
+            The view's filter refers to things the caller cannot see; those conditions match
+            nothing for them.
+    DashboardCountGroup:
+      type: object
+      required: [key, count]
+      properties:
+        key:
+          type: string
+          description: >-
+            A status category, a priority, a user id, or `none` for issues without an
+            assignee. An issue with several assignees counts under each.
+        count: { type: integer, format: int64 }
+    DashboardCountData:
+      type: object
+      required: [total, filterRedacted]
+      properties:
+        total: { type: integer, format: int64, description: Equals a list widget's total for the same view. }
+        filterRedacted: { type: boolean }
+        groups:
+          type: array
+          description: Present when the widget has `groupBy`; largest first.
+          items: { $ref: "#/components/schemas/DashboardCountGroup" }
+    DashboardWidgetData:
+      type: object
+      required: [kind, status]
+      properties:
+        kind: { $ref: "#/components/schemas/DashboardWidgetKind" }
+        status:
+          type: string
+          enum: [ok, forbidden]
+          description: "`forbidden`: the caller cannot read the widget's saved view; no data is returned."
+        list: { $ref: "#/components/schemas/DashboardListData" }
+        count: { $ref: "#/components/schemas/DashboardCountData" }
+        calendar: { $ref: "#/components/schemas/Schedule" }
+        myWork: { $ref: "#/components/schemas/PersonalDashboard" }
+    DashboardData:
+      type: object
+      required: [dashboardId, version, today, widgets]
+      properties:
+        dashboardId: { type: string, format: uuid }
+        version: { type: integer, format: int64 }
+        today: { type: string, format: date, description: Today in the requested time zone. }
+        widgets:
+          type: array
+          description: One entry per widget, in the dashboard's order.
+          items: { $ref: "#/components/schemas/DashboardWidgetData" }
+    ViewBackground:
+      type: string
+      description: >-
+        Board background preset (ADR 0050 lists the colors, chosen to keep card and header
+        text contrast). Absent means the default surface.
+      enum: [slate, sand, sage, sky, lavender, rose, dawn, lagoon, meadow, dusk]
     ScheduleIssue:
       type: object
       required: [id, projectId, key, title, statusCategory, assigneeIds, version]

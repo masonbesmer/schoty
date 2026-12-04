@@ -54,7 +54,11 @@ func (h *handlers) GetSchedule(ctx context.Context, req api.GetScheduleRequestOb
 	} else if err != nil {
 		return nil, err
 	}
-	out := api.Schedule{From: req.Params.From, To: req.Params.To, Truncated: s.Truncated,
+	return api.GetSchedule200JSONResponse(scheduleValue(s)), nil
+}
+
+func scheduleValue(s tenancy.Schedule) api.Schedule {
+	out := api.Schedule{From: openapi.Date{Time: s.From}, To: openapi.Date{Time: s.To}, Truncated: s.Truncated,
 		MilestonesTruncated: s.MilestonesTruncated, FilterRedacted: s.FilterRedacted, Issues: make([]api.ScheduleIssue, len(s.Issues)),
 		Milestones: make([]api.Milestone, len(s.Milestones)), Dependencies: make([]api.ScheduleDependency, len(s.Dependencies))}
 	for i, r := range s.Issues {
@@ -67,7 +71,7 @@ func (h *handlers) GetSchedule(ctx context.Context, req api.GetScheduleRequestOb
 	for i, d := range s.Dependencies {
 		out.Dependencies[i] = api.ScheduleDependency{FromIssueId: d[0], ToIssueId: d[1]}
 	}
-	return api.GetSchedule200JSONResponse(out), nil
+	return out
 }
 
 func (h *handlers) PreviewReschedule(ctx context.Context, req api.PreviewRescheduleRequestObject) (api.PreviewRescheduleResponseObject, error) {

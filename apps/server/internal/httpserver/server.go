@@ -186,7 +186,7 @@ type handlers struct {
 }
 
 func (h *handlers) GetHealth(context.Context, api.GetHealthRequestObject) (api.GetHealthResponseObject, error) {
-	return api.GetHealth200JSONResponse{Status: api.Ok, Version: h.Version}, nil
+	return api.GetHealth200JSONResponse{Status: api.HealthStatusOk, Version: h.Version}, nil
 }
 
 func (h *handlers) GetReadiness(ctx context.Context, _ api.GetReadinessRequestObject) (api.GetReadinessResponseObject, error) {

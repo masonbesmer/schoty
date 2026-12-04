@@ -170,6 +170,7 @@ it("reads saved view permissions and a recursive query through the generated cli
   });
   expect(data).toEqual(view);
   expect(data?.query?.filter?.children?.[1]?.value).toBe("2.5");
+  expect(data?.display.background).toBe("dawn");
   expect(response.headers.get("etag")).toBe('"4"');
 });
 
@@ -216,4 +217,23 @@ it("sends a JSON filter to the schedule and reads a reschedule preview through t
   });
   expect(data).toEqual(plan);
   expect(data?.conflicts[0]?.reason).toBe("other_project");
+});
+
+it("reads dashboard data with a forbidden widget through the generated client", async () => {
+  const body = fixture("dashboard-data.json");
+  const client = createSchotyClient({
+    baseUrl: "http://test/api/v1",
+    fetch: async (req: Request) => {
+      const url = new URL(req.url);
+      expect(url.pathname).toBe("/api/v1/orgs/o/dashboards/d/data");
+      expect(url.searchParams.get("timeZone")).toBe("Europe/Berlin");
+      return Response.json(body);
+    },
+  });
+  const { data } = await client.GET("/orgs/{org}/dashboards/{dashboard}/data", {
+    params: { path: { org: "o", dashboard: "d" }, query: { timeZone: "Europe/Berlin" } },
+  });
+  expect(data).toEqual(body);
+  expect(data?.widgets[0]).toEqual({ kind: "view_list", status: "forbidden" });
+  expect(data?.widgets[1]?.count?.groups?.[0]).toEqual({ key: "high", count: 2 });
 });

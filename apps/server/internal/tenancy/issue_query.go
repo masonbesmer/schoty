@@ -30,6 +30,8 @@ type QueryIssuePage struct {
 	Items      []Issue
 	Total      int64
 	NextCursor *string
+	// FilterRedacted: a saved view's filter or sort refers to things the caller cannot see.
+	FilterRedacted bool
 }
 
 type issueQueryBuilder struct {
@@ -387,6 +389,7 @@ func (m issueMutation) queryIssues(ctx context.Context, input api.IssueQuery, vi
 	if err != nil {
 		return page, err
 	}
+	page.FilterRedacted = b.redacted
 	if board != nil {
 		filter = "(" + filter + ") AND " + b.columnCondition(view, board.Column)
 		if board.Column != nil && input.Sort == nil {

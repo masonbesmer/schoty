@@ -592,6 +592,32 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /orgs/{org}/schedule`.
     /// - Remark: Generated from `#/paths//orgs/{org}/schedule/get(getSchedule)`.
     func getSchedule(_ input: Operations.GetSchedule.Input) async throws -> Operations.GetSchedule.Output
+    /// Dashboards the caller can read, ordered by id.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/dashboards`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/get(listDashboards)`.
+    func listDashboards(_ input: Operations.ListDashboards.Input) async throws -> Operations.ListDashboards.Output
+    /// Creates a dashboard owned by the caller. Edit rights follow saved views: personal for its owner, project for project managers, org for organization admins. Every widget's saved view must be readable by the caller.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/dashboards`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/post(createDashboard)`.
+    func createDashboard(_ input: Operations.CreateDashboard.Input) async throws -> Operations.CreateDashboard.Output
+    /// - Remark: HTTP `GET /orgs/{org}/dashboards/{dashboard}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/{dashboard}/get(getDashboard)`.
+    func getDashboard(_ input: Operations.GetDashboard.Input) async throws -> Operations.GetDashboard.Output
+    /// Replaces name, scope and widgets. A widget may keep a saved view the caller cannot read only if the dashboard already referred to it.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/dashboards/{dashboard}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/{dashboard}/put(updateDashboard)`.
+    func updateDashboard(_ input: Operations.UpdateDashboard.Input) async throws -> Operations.UpdateDashboard.Output
+    /// - Remark: HTTP `DELETE /orgs/{org}/dashboards/{dashboard}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/{dashboard}/delete(deleteDashboard)`.
+    func deleteDashboard(_ input: Operations.DeleteDashboard.Input) async throws -> Operations.DeleteDashboard.Output
+    /// Evaluates every widget, in the dashboard's order, with the caller's authorization. A widget whose saved view the caller cannot read (or that no longer exists) has status `forbidden` and no data. `today` and the calendar range use `timeZone`.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/dashboards/{dashboard}/data`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/{dashboard}/data/get(getDashboardData)`.
+    func getDashboardData(_ input: Operations.GetDashboardData.Input) async throws -> Operations.GetDashboardData.Output
     /// Plans new dates for the issue and walks its `blocks` successors (at most 500 issues): a successor that would start on or before its latest predecessor's due date moves to start the day after, keeping its length. Issues in another project, in a done or canceled status, without both dates, or on a cycle are reported as conflicts and never moved. Writes nothing to issues; returns a plan token for the caller that expires after 10 minutes.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/reschedule-preview`.
@@ -2628,6 +2654,88 @@ extension APIProtocol {
         headers: Operations.GetSchedule.Input.Headers = .init()
     ) async throws -> Operations.GetSchedule.Output {
         try await getSchedule(Operations.GetSchedule.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Dashboards the caller can read, ordered by id.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/dashboards`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/get(listDashboards)`.
+    public func listDashboards(
+        path: Operations.ListDashboards.Input.Path,
+        query: Operations.ListDashboards.Input.Query = .init(),
+        headers: Operations.ListDashboards.Input.Headers = .init()
+    ) async throws -> Operations.ListDashboards.Output {
+        try await listDashboards(Operations.ListDashboards.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Creates a dashboard owned by the caller. Edit rights follow saved views: personal for its owner, project for project managers, org for organization admins. Every widget's saved view must be readable by the caller.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/dashboards`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/post(createDashboard)`.
+    public func createDashboard(
+        path: Operations.CreateDashboard.Input.Path,
+        headers: Operations.CreateDashboard.Input.Headers = .init(),
+        body: Operations.CreateDashboard.Input.Body
+    ) async throws -> Operations.CreateDashboard.Output {
+        try await createDashboard(Operations.CreateDashboard.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/dashboards/{dashboard}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/{dashboard}/get(getDashboard)`.
+    public func getDashboard(
+        path: Operations.GetDashboard.Input.Path,
+        headers: Operations.GetDashboard.Input.Headers = .init()
+    ) async throws -> Operations.GetDashboard.Output {
+        try await getDashboard(Operations.GetDashboard.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Replaces name, scope and widgets. A widget may keep a saved view the caller cannot read only if the dashboard already referred to it.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/dashboards/{dashboard}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/{dashboard}/put(updateDashboard)`.
+    public func updateDashboard(
+        path: Operations.UpdateDashboard.Input.Path,
+        headers: Operations.UpdateDashboard.Input.Headers = .init(),
+        body: Operations.UpdateDashboard.Input.Body
+    ) async throws -> Operations.UpdateDashboard.Output {
+        try await updateDashboard(Operations.UpdateDashboard.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `DELETE /orgs/{org}/dashboards/{dashboard}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/{dashboard}/delete(deleteDashboard)`.
+    public func deleteDashboard(
+        path: Operations.DeleteDashboard.Input.Path,
+        headers: Operations.DeleteDashboard.Input.Headers = .init()
+    ) async throws -> Operations.DeleteDashboard.Output {
+        try await deleteDashboard(Operations.DeleteDashboard.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Evaluates every widget, in the dashboard's order, with the caller's authorization. A widget whose saved view the caller cannot read (or that no longer exists) has status `forbidden` and no data. `today` and the calendar range use `timeZone`.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/dashboards/{dashboard}/data`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/{dashboard}/data/get(getDashboardData)`.
+    public func getDashboardData(
+        path: Operations.GetDashboardData.Input.Path,
+        query: Operations.GetDashboardData.Input.Query,
+        headers: Operations.GetDashboardData.Input.Headers = .init()
+    ) async throws -> Operations.GetDashboardData.Output {
+        try await getDashboardData(Operations.GetDashboardData.Input(
             path: path,
             query: query,
             headers: headers

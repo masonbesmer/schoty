@@ -4835,25 +4835,31 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/ViewDisplay/columns`.
             public var columns: Components.Schemas.ViewDisplay.ColumnsPayload
+            /// - Remark: Generated from `#/components/schemas/ViewDisplay/background`.
+            public var background: Components.Schemas.ViewBackground?
             /// Creates a new `ViewDisplay`.
             ///
             /// - Parameters:
             ///   - layout:
             ///   - grouping:
             ///   - columns: List columns in order. Empty means the default set.
+            ///   - background:
             public init(
                 layout: Components.Schemas.ViewDisplay.LayoutPayload,
                 grouping: Components.Schemas.ViewDisplay.GroupingPayload,
-                columns: Components.Schemas.ViewDisplay.ColumnsPayload
+                columns: Components.Schemas.ViewDisplay.ColumnsPayload,
+                background: Components.Schemas.ViewBackground? = nil
             ) {
                 self.layout = layout
                 self.grouping = grouping
                 self.columns = columns
+                self.background = background
             }
             public enum CodingKeys: String, CodingKey {
                 case layout
                 case grouping
                 case columns
+                case background
             }
         }
         /// - Remark: Generated from `#/components/schemas/SavedView`.
@@ -9037,6 +9043,420 @@ extension Components {
                 case kind
                 case issueId
             }
+        }
+        /// - Remark: Generated from `#/components/schemas/DashboardScope`.
+        @frozen public enum DashboardScope: String, Codable, Hashable, Sendable, CaseIterable {
+            case personal = "personal"
+            case project = "project"
+            case org = "org"
+        }
+        /// - Remark: Generated from `#/components/schemas/DashboardWidgetKind`.
+        @frozen public enum DashboardWidgetKind: String, Codable, Hashable, Sendable, CaseIterable {
+            case viewList = "view_list"
+            case viewCount = "view_count"
+            case calendar = "calendar"
+            case myWork = "my_work"
+        }
+        /// A widget on a 12-column grid: `x + w` ≤ 12; widgets may not overlap. `viewId` is required for every kind except `my_work`, which has none. `limit` (1–50) is required for `view_list`, `days` (1–60, starting today) for `calendar`; `groupBy` is optional for `view_count`. Other kinds do not take these fields.
+        ///
+        /// - Remark: Generated from `#/components/schemas/DashboardWidget`.
+        public struct DashboardWidget: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/DashboardWidget/kind`.
+            public var kind: Components.Schemas.DashboardWidgetKind
+            /// - Remark: Generated from `#/components/schemas/DashboardWidget/viewId`.
+            public var viewId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/DashboardWidget/x`.
+            public var x: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/DashboardWidget/y`.
+            public var y: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/DashboardWidget/w`.
+            public var w: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/DashboardWidget/h`.
+            public var h: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/DashboardWidget/limit`.
+            public var limit: Swift.Int32?
+            /// - Remark: Generated from `#/components/schemas/DashboardWidget/groupBy`.
+            @frozen public enum GroupByPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case statusCategory = "status_category"
+                case assignee = "assignee"
+                case priority = "priority"
+            }
+            /// - Remark: Generated from `#/components/schemas/DashboardWidget/groupBy`.
+            public var groupBy: Components.Schemas.DashboardWidget.GroupByPayload?
+            /// - Remark: Generated from `#/components/schemas/DashboardWidget/days`.
+            public var days: Swift.Int32?
+            /// Creates a new `DashboardWidget`.
+            ///
+            /// - Parameters:
+            ///   - kind:
+            ///   - viewId:
+            ///   - x:
+            ///   - y:
+            ///   - w:
+            ///   - h:
+            ///   - limit:
+            ///   - groupBy:
+            ///   - days:
+            public init(
+                kind: Components.Schemas.DashboardWidgetKind,
+                viewId: Swift.String? = nil,
+                x: Swift.Int32,
+                y: Swift.Int32,
+                w: Swift.Int32,
+                h: Swift.Int32,
+                limit: Swift.Int32? = nil,
+                groupBy: Components.Schemas.DashboardWidget.GroupByPayload? = nil,
+                days: Swift.Int32? = nil
+            ) {
+                self.kind = kind
+                self.viewId = viewId
+                self.x = x
+                self.y = y
+                self.w = w
+                self.h = h
+                self.limit = limit
+                self.groupBy = groupBy
+                self.days = days
+            }
+            public enum CodingKeys: String, CodingKey {
+                case kind
+                case viewId
+                case x
+                case y
+                case w
+                case h
+                case limit
+                case groupBy
+                case days
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/DashboardInput`.
+        public struct DashboardInput: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/DashboardInput/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/DashboardInput/scope`.
+            public var scope: Components.Schemas.DashboardScope
+            /// The project, required for project scope only.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DashboardInput/scopeId`.
+            public var scopeId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/DashboardInput/widgets`.
+            public var widgets: [Components.Schemas.DashboardWidget]
+            /// Creates a new `DashboardInput`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - scope:
+            ///   - scopeId: The project, required for project scope only.
+            ///   - widgets:
+            public init(
+                name: Swift.String,
+                scope: Components.Schemas.DashboardScope,
+                scopeId: Swift.String? = nil,
+                widgets: [Components.Schemas.DashboardWidget]
+            ) {
+                self.name = name
+                self.scope = scope
+                self.scopeId = scopeId
+                self.widgets = widgets
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case scope
+                case scopeId
+                case widgets
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/Dashboard`.
+        public struct Dashboard: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Dashboard/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Dashboard/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Dashboard/ownerId`.
+            public var ownerId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Dashboard/scope`.
+            public var scope: Components.Schemas.DashboardScope
+            /// - Remark: Generated from `#/components/schemas/Dashboard/scopeId`.
+            public var scopeId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/Dashboard/version`.
+            public var version: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/Dashboard/canEdit`.
+            public var canEdit: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/Dashboard/widgets`.
+            public var widgets: [Components.Schemas.DashboardWidget]
+            /// Creates a new `Dashboard`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - name:
+            ///   - ownerId:
+            ///   - scope:
+            ///   - scopeId:
+            ///   - version:
+            ///   - canEdit:
+            ///   - widgets:
+            public init(
+                id: Swift.String,
+                name: Swift.String,
+                ownerId: Swift.String,
+                scope: Components.Schemas.DashboardScope,
+                scopeId: Swift.String? = nil,
+                version: Swift.Int64,
+                canEdit: Swift.Bool,
+                widgets: [Components.Schemas.DashboardWidget]
+            ) {
+                self.id = id
+                self.name = name
+                self.ownerId = ownerId
+                self.scope = scope
+                self.scopeId = scopeId
+                self.version = version
+                self.canEdit = canEdit
+                self.widgets = widgets
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case ownerId
+                case scope
+                case scopeId
+                case version
+                case canEdit
+                case widgets
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/DashboardPage`.
+        public struct DashboardPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/DashboardPage/items`.
+            public var items: [Components.Schemas.Dashboard]
+            /// - Remark: Generated from `#/components/schemas/DashboardPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `DashboardPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.Dashboard],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/DashboardListData`.
+        public struct DashboardListData: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/DashboardListData/items`.
+            public var items: [Components.Schemas.Issue]
+            /// All issues the view matches for the caller.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DashboardListData/total`.
+            public var total: Swift.Int64
+            /// More issues match than the widget's limit.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DashboardListData/truncated`.
+            public var truncated: Swift.Bool
+            /// The view's filter refers to things the caller cannot see; those conditions match nothing for them.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DashboardListData/filterRedacted`.
+            public var filterRedacted: Swift.Bool
+            /// Creates a new `DashboardListData`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - total: All issues the view matches for the caller.
+            ///   - truncated: More issues match than the widget's limit.
+            ///   - filterRedacted: The view's filter refers to things the caller cannot see; those conditions match nothing for them.
+            public init(
+                items: [Components.Schemas.Issue],
+                total: Swift.Int64,
+                truncated: Swift.Bool,
+                filterRedacted: Swift.Bool
+            ) {
+                self.items = items
+                self.total = total
+                self.truncated = truncated
+                self.filterRedacted = filterRedacted
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case total
+                case truncated
+                case filterRedacted
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/DashboardCountGroup`.
+        public struct DashboardCountGroup: Codable, Hashable, Sendable {
+            /// A status category, a priority, a user id, or `none` for issues without an assignee. An issue with several assignees counts under each.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DashboardCountGroup/key`.
+            public var key: Swift.String
+            /// - Remark: Generated from `#/components/schemas/DashboardCountGroup/count`.
+            public var count: Swift.Int64
+            /// Creates a new `DashboardCountGroup`.
+            ///
+            /// - Parameters:
+            ///   - key: A status category, a priority, a user id, or `none` for issues without an assignee. An issue with several assignees counts under each.
+            ///   - count:
+            public init(
+                key: Swift.String,
+                count: Swift.Int64
+            ) {
+                self.key = key
+                self.count = count
+            }
+            public enum CodingKeys: String, CodingKey {
+                case key
+                case count
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/DashboardCountData`.
+        public struct DashboardCountData: Codable, Hashable, Sendable {
+            /// Equals a list widget's total for the same view.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DashboardCountData/total`.
+            public var total: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/DashboardCountData/filterRedacted`.
+            public var filterRedacted: Swift.Bool
+            /// Present when the widget has `groupBy`; largest first.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DashboardCountData/groups`.
+            public var groups: [Components.Schemas.DashboardCountGroup]?
+            /// Creates a new `DashboardCountData`.
+            ///
+            /// - Parameters:
+            ///   - total: Equals a list widget's total for the same view.
+            ///   - filterRedacted:
+            ///   - groups: Present when the widget has `groupBy`; largest first.
+            public init(
+                total: Swift.Int64,
+                filterRedacted: Swift.Bool,
+                groups: [Components.Schemas.DashboardCountGroup]? = nil
+            ) {
+                self.total = total
+                self.filterRedacted = filterRedacted
+                self.groups = groups
+            }
+            public enum CodingKeys: String, CodingKey {
+                case total
+                case filterRedacted
+                case groups
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/DashboardWidgetData`.
+        public struct DashboardWidgetData: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/DashboardWidgetData/kind`.
+            public var kind: Components.Schemas.DashboardWidgetKind
+            /// `forbidden`: the caller cannot read the widget's saved view; no data is returned.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DashboardWidgetData/status`.
+            @frozen public enum StatusPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case ok = "ok"
+                case forbidden = "forbidden"
+            }
+            /// `forbidden`: the caller cannot read the widget's saved view; no data is returned.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DashboardWidgetData/status`.
+            public var status: Components.Schemas.DashboardWidgetData.StatusPayload
+            /// - Remark: Generated from `#/components/schemas/DashboardWidgetData/list`.
+            public var list: Components.Schemas.DashboardListData?
+            /// - Remark: Generated from `#/components/schemas/DashboardWidgetData/count`.
+            public var count: Components.Schemas.DashboardCountData?
+            /// - Remark: Generated from `#/components/schemas/DashboardWidgetData/calendar`.
+            public var calendar: Components.Schemas.Schedule?
+            /// - Remark: Generated from `#/components/schemas/DashboardWidgetData/myWork`.
+            public var myWork: Components.Schemas.PersonalDashboard?
+            /// Creates a new `DashboardWidgetData`.
+            ///
+            /// - Parameters:
+            ///   - kind:
+            ///   - status: `forbidden`: the caller cannot read the widget's saved view; no data is returned.
+            ///   - list:
+            ///   - count:
+            ///   - calendar:
+            ///   - myWork:
+            public init(
+                kind: Components.Schemas.DashboardWidgetKind,
+                status: Components.Schemas.DashboardWidgetData.StatusPayload,
+                list: Components.Schemas.DashboardListData? = nil,
+                count: Components.Schemas.DashboardCountData? = nil,
+                calendar: Components.Schemas.Schedule? = nil,
+                myWork: Components.Schemas.PersonalDashboard? = nil
+            ) {
+                self.kind = kind
+                self.status = status
+                self.list = list
+                self.count = count
+                self.calendar = calendar
+                self.myWork = myWork
+            }
+            public enum CodingKeys: String, CodingKey {
+                case kind
+                case status
+                case list
+                case count
+                case calendar
+                case myWork
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/DashboardData`.
+        public struct DashboardData: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/DashboardData/dashboardId`.
+            public var dashboardId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/DashboardData/version`.
+            public var version: Swift.Int64
+            /// Today in the requested time zone.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DashboardData/today`.
+            public var today: Swift.String
+            /// One entry per widget, in the dashboard's order.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DashboardData/widgets`.
+            public var widgets: [Components.Schemas.DashboardWidgetData]
+            /// Creates a new `DashboardData`.
+            ///
+            /// - Parameters:
+            ///   - dashboardId:
+            ///   - version:
+            ///   - today: Today in the requested time zone.
+            ///   - widgets: One entry per widget, in the dashboard's order.
+            public init(
+                dashboardId: Swift.String,
+                version: Swift.Int64,
+                today: Swift.String,
+                widgets: [Components.Schemas.DashboardWidgetData]
+            ) {
+                self.dashboardId = dashboardId
+                self.version = version
+                self.today = today
+                self.widgets = widgets
+            }
+            public enum CodingKeys: String, CodingKey {
+                case dashboardId
+                case version
+                case today
+                case widgets
+            }
+        }
+        /// Board background preset (ADR 0050 lists the colors, chosen to keep card and header text contrast). Absent means the default surface.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ViewBackground`.
+        @frozen public enum ViewBackground: String, Codable, Hashable, Sendable, CaseIterable {
+            case slate = "slate"
+            case sand = "sand"
+            case sage = "sage"
+            case sky = "sky"
+            case lavender = "lavender"
+            case rose = "rose"
+            case dawn = "dawn"
+            case lagoon = "lagoon"
+            case meadow = "meadow"
+            case dusk = "dusk"
         }
         /// - Remark: Generated from `#/components/schemas/ScheduleIssue`.
         public struct ScheduleIssue: Codable, Hashable, Sendable {

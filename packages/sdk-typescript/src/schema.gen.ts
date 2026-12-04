@@ -1815,6 +1815,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/dashboards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        /** @description Dashboards the caller can read, ordered by id. */
+        get: operations["listDashboards"];
+        put?: never;
+        /** @description Creates a dashboard owned by the caller. Edit rights follow saved views: personal for its owner, project for project managers, org for organization admins. Every widget's saved view must be readable by the caller. */
+        post: operations["createDashboard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/dashboards/{dashboard}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                dashboard: components["parameters"]["DashboardID"];
+            };
+            cookie?: never;
+        };
+        get: operations["getDashboard"];
+        /** @description Replaces name, scope and widgets. A widget may keep a saved view the caller cannot read only if the dashboard already referred to it. */
+        put: operations["updateDashboard"];
+        post?: never;
+        delete: operations["deleteDashboard"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/dashboards/{dashboard}/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                dashboard: components["parameters"]["DashboardID"];
+            };
+            cookie?: never;
+        };
+        /** @description Evaluates every widget, in the dashboard's order, with the caller's authorization. A widget whose saved view the caller cannot read (or that no longer exists) has status `forbidden` and no data. `today` and the calendar range use `timeZone`. */
+        get: operations["getDashboardData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/issues/{issue}/reschedule-preview": {
         parameters: {
             query?: never;
@@ -4406,6 +4466,7 @@ export interface components {
             grouping: "none" | "status" | "assignee" | "priority" | "project" | "label";
             /** @description List columns in order. Empty means the default set. */
             columns: ("key" | "title" | "type" | "status" | "priority" | "assignees" | "labels" | "start-date" | "due-date" | "updated-at")[];
+            background?: components["schemas"]["ViewBackground"];
         };
         SavedView: {
             /** Format: uuid */
@@ -5344,6 +5405,116 @@ export interface components {
             /** Format: uuid */
             issueId: string;
         };
+        /** @enum {string} */
+        DashboardScope: "personal" | "project" | "org";
+        /** @enum {string} */
+        DashboardWidgetKind: "view_list" | "view_count" | "calendar" | "my_work";
+        /** @description A widget on a 12-column grid: `x + w` ≤ 12; widgets may not overlap. `viewId` is required for every kind except `my_work`, which has none. `limit` (1–50) is required for `view_list`, `days` (1–60, starting today) for `calendar`; `groupBy` is optional for `view_count`. Other kinds do not take these fields. */
+        DashboardWidget: {
+            kind: components["schemas"]["DashboardWidgetKind"];
+            /** Format: uuid */
+            viewId?: string;
+            /** Format: int32 */
+            x: number;
+            /** Format: int32 */
+            y: number;
+            /** Format: int32 */
+            w: number;
+            /** Format: int32 */
+            h: number;
+            /** Format: int32 */
+            limit?: number;
+            /** @enum {string} */
+            groupBy?: "status_category" | "assignee" | "priority";
+            /** Format: int32 */
+            days?: number;
+        };
+        DashboardInput: {
+            name: string;
+            scope: components["schemas"]["DashboardScope"];
+            /**
+             * Format: uuid
+             * @description The project, required for project scope only.
+             */
+            scopeId?: string;
+            widgets: components["schemas"]["DashboardWidget"][];
+        };
+        Dashboard: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            ownerId: string;
+            scope: components["schemas"]["DashboardScope"];
+            /** Format: uuid */
+            scopeId?: string;
+            /** Format: int64 */
+            version: number;
+            canEdit: boolean;
+            widgets: components["schemas"]["DashboardWidget"][];
+        };
+        DashboardPage: {
+            items: components["schemas"]["Dashboard"][];
+            nextCursor?: string;
+        };
+        DashboardListData: {
+            items: components["schemas"]["Issue"][];
+            /**
+             * Format: int64
+             * @description All issues the view matches for the caller.
+             */
+            total: number;
+            /** @description More issues match than the widget's limit. */
+            truncated: boolean;
+            /** @description The view's filter refers to things the caller cannot see; those conditions match nothing for them. */
+            filterRedacted: boolean;
+        };
+        DashboardCountGroup: {
+            /** @description A status category, a priority, a user id, or `none` for issues without an assignee. An issue with several assignees counts under each. */
+            key: string;
+            /** Format: int64 */
+            count: number;
+        };
+        DashboardCountData: {
+            /**
+             * Format: int64
+             * @description Equals a list widget's total for the same view.
+             */
+            total: number;
+            filterRedacted: boolean;
+            /** @description Present when the widget has `groupBy`; largest first. */
+            groups?: components["schemas"]["DashboardCountGroup"][];
+        };
+        DashboardWidgetData: {
+            kind: components["schemas"]["DashboardWidgetKind"];
+            /**
+             * @description `forbidden`: the caller cannot read the widget's saved view; no data is returned.
+             * @enum {string}
+             */
+            status: "ok" | "forbidden";
+            list?: components["schemas"]["DashboardListData"];
+            count?: components["schemas"]["DashboardCountData"];
+            calendar?: components["schemas"]["Schedule"];
+            myWork?: components["schemas"]["PersonalDashboard"];
+        };
+        DashboardData: {
+            /** Format: uuid */
+            dashboardId: string;
+            /** Format: int64 */
+            version: number;
+            /**
+             * Format: date
+             * @description Today in the requested time zone.
+             */
+            today: string;
+            /** @description One entry per widget, in the dashboard's order. */
+            widgets: components["schemas"]["DashboardWidgetData"][];
+        };
+        /**
+         * @description Board background preset (ADR 0050 lists the colors, chosen to keep card and header text contrast). Absent means the default surface.
+         * @enum {string}
+         */
+        ViewBackground: "slate" | "sand" | "sage" | "sky" | "lavender" | "rose" | "dawn" | "lagoon" | "meadow" | "dusk";
         ScheduleIssue: {
             /** Format: uuid */
             id: string;
@@ -6011,6 +6182,7 @@ export interface components {
         AttachmentID: string;
         /** @description Render a verified raster image inline. Other types are always downloads. */
         InlineAttachment: boolean;
+        DashboardID: string;
         ViewID: string;
         SearchQuery: string;
         SearchKind: components["schemas"]["SearchResultKind"];
@@ -9395,6 +9567,168 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listDashboards: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DashboardInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dashboard"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                dashboard: components["parameters"]["DashboardID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dashboard"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateDashboard: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                dashboard: components["parameters"]["DashboardID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DashboardInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dashboard"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteDashboard: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                dashboard: components["parameters"]["DashboardID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getDashboardData: {
+        parameters: {
+            query: {
+                timeZone: string;
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                dashboard: components["parameters"]["DashboardID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardData"];
                 };
             };
             default: components["responses"]["Problem"];

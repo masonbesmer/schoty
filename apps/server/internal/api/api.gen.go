@@ -903,6 +903,90 @@ func (e BudgetScope) Valid() bool {
 	}
 }
 
+// Defines values for DashboardScope.
+const (
+	DashboardScopeOrg      DashboardScope = "org"
+	DashboardScopePersonal DashboardScope = "personal"
+	DashboardScopeProject  DashboardScope = "project"
+)
+
+// Valid indicates whether the value is a known member of the DashboardScope enum.
+func (e DashboardScope) Valid() bool {
+	switch e {
+	case DashboardScopeOrg:
+		return true
+	case DashboardScopePersonal:
+		return true
+	case DashboardScopeProject:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DashboardWidgetGroupBy.
+const (
+	DashboardWidgetGroupByAssignee       DashboardWidgetGroupBy = "assignee"
+	DashboardWidgetGroupByPriority       DashboardWidgetGroupBy = "priority"
+	DashboardWidgetGroupByStatusCategory DashboardWidgetGroupBy = "status_category"
+)
+
+// Valid indicates whether the value is a known member of the DashboardWidgetGroupBy enum.
+func (e DashboardWidgetGroupBy) Valid() bool {
+	switch e {
+	case DashboardWidgetGroupByAssignee:
+		return true
+	case DashboardWidgetGroupByPriority:
+		return true
+	case DashboardWidgetGroupByStatusCategory:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DashboardWidgetDataStatus.
+const (
+	DashboardWidgetDataStatusForbidden DashboardWidgetDataStatus = "forbidden"
+	DashboardWidgetDataStatusOk        DashboardWidgetDataStatus = "ok"
+)
+
+// Valid indicates whether the value is a known member of the DashboardWidgetDataStatus enum.
+func (e DashboardWidgetDataStatus) Valid() bool {
+	switch e {
+	case DashboardWidgetDataStatusForbidden:
+		return true
+	case DashboardWidgetDataStatusOk:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DashboardWidgetKind.
+const (
+	Calendar  DashboardWidgetKind = "calendar"
+	MyWork    DashboardWidgetKind = "my_work"
+	ViewCount DashboardWidgetKind = "view_count"
+	ViewList  DashboardWidgetKind = "view_list"
+)
+
+// Valid indicates whether the value is a known member of the DashboardWidgetKind enum.
+func (e DashboardWidgetKind) Valid() bool {
+	switch e {
+	case Calendar:
+		return true
+	case MyWork:
+		return true
+	case ViewCount:
+		return true
+	case ViewList:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FieldKind.
 const (
 	FieldKindBoolean      FieldKind = "boolean"
@@ -1112,13 +1196,13 @@ func (e GitProvider) Valid() bool {
 
 // Defines values for HealthStatus.
 const (
-	Ok HealthStatus = "ok"
+	HealthStatusOk HealthStatus = "ok"
 )
 
 // Valid indicates whether the value is a known member of the HealthStatus enum.
 func (e HealthStatus) Valid() bool {
 	switch e {
-	case Ok:
+	case HealthStatusOk:
 		return true
 	default:
 		return false
@@ -1923,6 +2007,48 @@ const (
 func (e TokenResponseTokenType) Valid() bool {
 	switch e {
 	case Bearer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ViewBackground.
+const (
+	Dawn     ViewBackground = "dawn"
+	Dusk     ViewBackground = "dusk"
+	Lagoon   ViewBackground = "lagoon"
+	Lavender ViewBackground = "lavender"
+	Meadow   ViewBackground = "meadow"
+	Rose     ViewBackground = "rose"
+	Sage     ViewBackground = "sage"
+	Sand     ViewBackground = "sand"
+	Sky      ViewBackground = "sky"
+	Slate    ViewBackground = "slate"
+)
+
+// Valid indicates whether the value is a known member of the ViewBackground enum.
+func (e ViewBackground) Valid() bool {
+	switch e {
+	case Dawn:
+		return true
+	case Dusk:
+		return true
+	case Lagoon:
+		return true
+	case Lavender:
+		return true
+	case Meadow:
+		return true
+	case Rose:
+		return true
+	case Sage:
+		return true
+	case Sand:
+		return true
+	case Sky:
+		return true
+	case Slate:
 		return true
 	default:
 		return false
@@ -3288,6 +3414,115 @@ type CreatedInvite struct {
 	Invite Invite `json:"invite"`
 	Token  string `json:"token"`
 }
+
+// Dashboard defines model for Dashboard.
+type Dashboard struct {
+	CanEdit bool                `json:"canEdit"`
+	Id      openapi_types.UUID  `json:"id"`
+	Name    string              `json:"name"`
+	OwnerId openapi_types.UUID  `json:"ownerId"`
+	Scope   DashboardScope      `json:"scope"`
+	ScopeId *openapi_types.UUID `json:"scopeId,omitempty"`
+	Version int64               `json:"version"`
+	Widgets []DashboardWidget   `json:"widgets"`
+}
+
+// DashboardCountData defines model for DashboardCountData.
+type DashboardCountData struct {
+	FilterRedacted bool `json:"filterRedacted"`
+
+	// Groups Present when the widget has `groupBy`; largest first.
+	Groups *[]DashboardCountGroup `json:"groups,omitempty"`
+
+	// Total Equals a list widget's total for the same view.
+	Total int64 `json:"total"`
+}
+
+// DashboardCountGroup defines model for DashboardCountGroup.
+type DashboardCountGroup struct {
+	Count int64 `json:"count"`
+
+	// Key A status category, a priority, a user id, or `none` for issues without an assignee. An issue with several assignees counts under each.
+	Key string `json:"key"`
+}
+
+// DashboardData defines model for DashboardData.
+type DashboardData struct {
+	DashboardId openapi_types.UUID `json:"dashboardId"`
+
+	// Today Today in the requested time zone.
+	Today   openapi_types.Date `json:"today"`
+	Version int64              `json:"version"`
+
+	// Widgets One entry per widget, in the dashboard's order.
+	Widgets []DashboardWidgetData `json:"widgets"`
+}
+
+// DashboardInput defines model for DashboardInput.
+type DashboardInput struct {
+	Name  string         `json:"name"`
+	Scope DashboardScope `json:"scope"`
+
+	// ScopeId The project, required for project scope only.
+	ScopeId *openapi_types.UUID `json:"scopeId,omitempty"`
+	Widgets []DashboardWidget   `json:"widgets"`
+}
+
+// DashboardListData defines model for DashboardListData.
+type DashboardListData struct {
+	// FilterRedacted The view's filter refers to things the caller cannot see; those conditions match nothing for them.
+	FilterRedacted bool    `json:"filterRedacted"`
+	Items          []Issue `json:"items"`
+
+	// Total All issues the view matches for the caller.
+	Total int64 `json:"total"`
+
+	// Truncated More issues match than the widget's limit.
+	Truncated bool `json:"truncated"`
+}
+
+// DashboardPage defines model for DashboardPage.
+type DashboardPage struct {
+	Items      []Dashboard `json:"items"`
+	NextCursor *string     `json:"nextCursor,omitempty"`
+}
+
+// DashboardScope defines model for DashboardScope.
+type DashboardScope string
+
+// DashboardWidget A widget on a 12-column grid: `x + w` ≤ 12; widgets may not overlap. `viewId` is required for every kind except `my_work`, which has none. `limit` (1–50) is required for `view_list`, `days` (1–60, starting today) for `calendar`; `groupBy` is optional for `view_count`. Other kinds do not take these fields.
+type DashboardWidget struct {
+	Days    *int32                  `json:"days,omitempty"`
+	GroupBy *DashboardWidgetGroupBy `json:"groupBy,omitempty"`
+	H       int32                   `json:"h"`
+	Kind    DashboardWidgetKind     `json:"kind"`
+	Limit   *int32                  `json:"limit,omitempty"`
+	ViewId  *openapi_types.UUID     `json:"viewId,omitempty"`
+	W       int32                   `json:"w"`
+	X       int32                   `json:"x"`
+	Y       int32                   `json:"y"`
+}
+
+// DashboardWidgetGroupBy defines model for DashboardWidget.GroupBy.
+type DashboardWidgetGroupBy string
+
+// DashboardWidgetData defines model for DashboardWidgetData.
+type DashboardWidgetData struct {
+	Calendar *Schedule           `json:"calendar,omitempty"`
+	Count    *DashboardCountData `json:"count,omitempty"`
+	Kind     DashboardWidgetKind `json:"kind"`
+	List     *DashboardListData  `json:"list,omitempty"`
+	MyWork   *PersonalDashboard  `json:"myWork,omitempty"`
+
+	// Status `forbidden`: the caller cannot read the widget's saved view; no data is returned.
+	Status DashboardWidgetDataStatus `json:"status"`
+}
+
+// DashboardWidgetDataStatus `forbidden`: the caller cannot read the widget's saved view; no data is returned.
+type DashboardWidgetDataStatus string
+
+// DashboardWidgetKind defines model for DashboardWidgetKind.
+type DashboardWidgetKind string
 
 // FieldBindingInput defines model for FieldBindingInput.
 type FieldBindingInput struct {
@@ -5046,8 +5281,14 @@ type TotpStatus struct {
 	Enabled bool `json:"enabled"`
 }
 
+// ViewBackground Board background preset (ADR 0050 lists the colors, chosen to keep card and header text contrast). Absent means the default surface.
+type ViewBackground string
+
 // ViewDisplay How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees or labels appears under each, and under "none" when it has none.
 type ViewDisplay struct {
+	// Background Board background preset (ADR 0050 lists the colors, chosen to keep card and header text contrast). Absent means the default surface.
+	Background *ViewBackground `json:"background,omitempty"`
+
 	// Columns List columns in order. Empty means the default set.
 	Columns  []ViewDisplayColumns `json:"columns"`
 	Grouping ViewDisplayGrouping  `json:"grouping"`
@@ -5232,6 +5473,9 @@ type CommentParent = openapi_types.UUID
 
 // Cursor defines model for Cursor.
 type Cursor = string
+
+// DashboardID defines model for DashboardID.
+type DashboardID = openapi_types.UUID
 
 // DetachIssueChildren defines model for DetachIssueChildren.
 type DetachIssueChildren = bool
@@ -5431,6 +5675,29 @@ type DeleteBudgetParams struct {
 type UpdateBudgetParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// ListDashboardsParams defines parameters for ListDashboards.
+type ListDashboardsParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// DeleteDashboardParams defines parameters for DeleteDashboard.
+type DeleteDashboardParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// UpdateDashboardParams defines parameters for UpdateDashboard.
+type UpdateDashboardParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// GetDashboardDataParams defines parameters for GetDashboardData.
+type GetDashboardDataParams struct {
+	TimeZone string `form:"timeZone" json:"timeZone"`
 }
 
 // ExportOrganizationParams defines parameters for ExportOrganization.
@@ -6158,6 +6425,12 @@ type CreateBudgetJSONRequestBody = BudgetInput
 // UpdateBudgetJSONRequestBody defines body for UpdateBudget for application/json ContentType.
 type UpdateBudgetJSONRequestBody = BudgetLimits
 
+// CreateDashboardJSONRequestBody defines body for CreateDashboard for application/json ContentType.
+type CreateDashboardJSONRequestBody = DashboardInput
+
+// UpdateDashboardJSONRequestBody defines body for UpdateDashboard for application/json ContentType.
+type UpdateDashboardJSONRequestBody = DashboardInput
+
 // CreateFieldDefinitionJSONRequestBody defines body for CreateFieldDefinition for application/json ContentType.
 type CreateFieldDefinitionJSONRequestBody = FieldDefinitionInput
 
@@ -6571,6 +6844,24 @@ type ServerInterface interface {
 
 	// (PUT /orgs/{org}/budgets/{budget})
 	UpdateBudget(w http.ResponseWriter, r *http.Request, org Org, budget BudgetID, params UpdateBudgetParams)
+
+	// (GET /orgs/{org}/dashboards)
+	ListDashboards(w http.ResponseWriter, r *http.Request, org Org, params ListDashboardsParams)
+
+	// (POST /orgs/{org}/dashboards)
+	CreateDashboard(w http.ResponseWriter, r *http.Request, org Org)
+
+	// (DELETE /orgs/{org}/dashboards/{dashboard})
+	DeleteDashboard(w http.ResponseWriter, r *http.Request, org Org, dashboard DashboardID, params DeleteDashboardParams)
+
+	// (GET /orgs/{org}/dashboards/{dashboard})
+	GetDashboard(w http.ResponseWriter, r *http.Request, org Org, dashboard DashboardID)
+
+	// (PUT /orgs/{org}/dashboards/{dashboard})
+	UpdateDashboard(w http.ResponseWriter, r *http.Request, org Org, dashboard DashboardID, params UpdateDashboardParams)
+
+	// (GET /orgs/{org}/dashboards/{dashboard}/data)
+	GetDashboardData(w http.ResponseWriter, r *http.Request, org Org, dashboard DashboardID, params GetDashboardDataParams)
 
 	// (GET /orgs/{org}/export)
 	ExportOrganization(w http.ResponseWriter, r *http.Request, org Org, params ExportOrganizationParams)
@@ -7420,6 +7711,36 @@ func (_ Unimplemented) DeleteBudget(w http.ResponseWriter, r *http.Request, org 
 
 // (PUT /orgs/{org}/budgets/{budget})
 func (_ Unimplemented) UpdateBudget(w http.ResponseWriter, r *http.Request, org Org, budget BudgetID, params UpdateBudgetParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/dashboards)
+func (_ Unimplemented) ListDashboards(w http.ResponseWriter, r *http.Request, org Org, params ListDashboardsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/dashboards)
+func (_ Unimplemented) CreateDashboard(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /orgs/{org}/dashboards/{dashboard})
+func (_ Unimplemented) DeleteDashboard(w http.ResponseWriter, r *http.Request, org Org, dashboard DashboardID, params DeleteDashboardParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/dashboards/{dashboard})
+func (_ Unimplemented) GetDashboard(w http.ResponseWriter, r *http.Request, org Org, dashboard DashboardID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /orgs/{org}/dashboards/{dashboard})
+func (_ Unimplemented) UpdateDashboard(w http.ResponseWriter, r *http.Request, org Org, dashboard DashboardID, params UpdateDashboardParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/dashboards/{dashboard}/data)
+func (_ Unimplemented) GetDashboardData(w http.ResponseWriter, r *http.Request, org Org, dashboard DashboardID, params GetDashboardDataParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -10187,6 +10508,291 @@ func (siw *ServerInterfaceWrapper) UpdateBudget(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateBudget(w, r, org, budget, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListDashboards operation middleware
+func (siw *ServerInterfaceWrapper) ListDashboards(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListDashboardsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDashboards(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateDashboard operation middleware
+func (siw *ServerInterfaceWrapper) CreateDashboard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateDashboard(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteDashboard operation middleware
+func (siw *ServerInterfaceWrapper) DeleteDashboard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "dashboard" -------------
+	var dashboard DashboardID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "dashboard", chi.URLParam(r, "dashboard"), &dashboard, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "dashboard", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteDashboardParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteDashboard(w, r, org, dashboard, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDashboard operation middleware
+func (siw *ServerInterfaceWrapper) GetDashboard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "dashboard" -------------
+	var dashboard DashboardID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "dashboard", chi.URLParam(r, "dashboard"), &dashboard, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "dashboard", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDashboard(w, r, org, dashboard)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateDashboard operation middleware
+func (siw *ServerInterfaceWrapper) UpdateDashboard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "dashboard" -------------
+	var dashboard DashboardID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "dashboard", chi.URLParam(r, "dashboard"), &dashboard, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "dashboard", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateDashboardParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateDashboard(w, r, org, dashboard, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDashboardData operation middleware
+func (siw *ServerInterfaceWrapper) GetDashboardData(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "dashboard" -------------
+	var dashboard DashboardID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "dashboard", chi.URLParam(r, "dashboard"), &dashboard, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "dashboard", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetDashboardDataParams
+
+	// ------------- Required query parameter "timeZone" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "timeZone", r.URL.Query(), &params.TimeZone, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "timeZone"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "timeZone", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDashboardData(w, r, org, dashboard, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -19709,6 +20315,24 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/orgs/{org}/schedule", wrapper.GetSchedule)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/dashboards", wrapper.ListDashboards)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/dashboards", wrapper.CreateDashboard)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/orgs/{org}/dashboards/{dashboard}", wrapper.DeleteDashboard)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/dashboards/{dashboard}", wrapper.GetDashboard)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/orgs/{org}/dashboards/{dashboard}", wrapper.UpdateDashboard)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/dashboards/{dashboard}/data", wrapper.GetDashboardData)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/orgs/{org}/issues/{issue}/reschedule-preview", wrapper.PreviewReschedule)
 	})
 	r.Group(func(r chi.Router) {
@@ -22700,6 +23324,292 @@ type UpdateBudgetdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response UpdateBudgetdefaultApplicationProblemPlusJSONResponse) VisitUpdateBudgetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDashboardsRequestObject struct {
+	Org    Org `json:"org"`
+	Params ListDashboardsParams
+}
+
+type ListDashboardsResponseObject interface {
+	VisitListDashboardsResponse(w http.ResponseWriter) error
+}
+
+type ListDashboards200JSONResponse DashboardPage
+
+func (response ListDashboards200JSONResponse) VisitListDashboardsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDashboardsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListDashboardsdefaultApplicationProblemPlusJSONResponse) VisitListDashboardsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDashboardRequestObject struct {
+	Org  Org `json:"org"`
+	Body *CreateDashboardJSONRequestBody
+}
+
+type CreateDashboardResponseObject interface {
+	VisitCreateDashboardResponse(w http.ResponseWriter) error
+}
+
+type CreateDashboard201ResponseHeaders struct {
+	ETag *string
+}
+
+type CreateDashboard201JSONResponse struct {
+	Body    Dashboard
+	Headers CreateDashboard201ResponseHeaders
+}
+
+func (response CreateDashboard201JSONResponse) VisitCreateDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDashboarddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateDashboarddefaultApplicationProblemPlusJSONResponse) VisitCreateDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteDashboardRequestObject struct {
+	Org       Org         `json:"org"`
+	Dashboard DashboardID `json:"dashboard"`
+	Params    DeleteDashboardParams
+}
+
+type DeleteDashboardResponseObject interface {
+	VisitDeleteDashboardResponse(w http.ResponseWriter) error
+}
+
+type DeleteDashboard204Response struct {
+}
+
+func (response DeleteDashboard204Response) VisitDeleteDashboardResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteDashboarddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteDashboarddefaultApplicationProblemPlusJSONResponse) VisitDeleteDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDashboardRequestObject struct {
+	Org       Org         `json:"org"`
+	Dashboard DashboardID `json:"dashboard"`
+}
+
+type GetDashboardResponseObject interface {
+	VisitGetDashboardResponse(w http.ResponseWriter) error
+}
+
+type GetDashboard200ResponseHeaders struct {
+	ETag *string
+}
+
+type GetDashboard200JSONResponse struct {
+	Body    Dashboard
+	Headers GetDashboard200ResponseHeaders
+}
+
+func (response GetDashboard200JSONResponse) VisitGetDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDashboarddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetDashboarddefaultApplicationProblemPlusJSONResponse) VisitGetDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDashboardRequestObject struct {
+	Org       Org         `json:"org"`
+	Dashboard DashboardID `json:"dashboard"`
+	Params    UpdateDashboardParams
+	Body      *UpdateDashboardJSONRequestBody
+}
+
+type UpdateDashboardResponseObject interface {
+	VisitUpdateDashboardResponse(w http.ResponseWriter) error
+}
+
+type UpdateDashboard200ResponseHeaders struct {
+	ETag *string
+}
+
+type UpdateDashboard200JSONResponse struct {
+	Body    Dashboard
+	Headers UpdateDashboard200ResponseHeaders
+}
+
+func (response UpdateDashboard200JSONResponse) VisitUpdateDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDashboarddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateDashboarddefaultApplicationProblemPlusJSONResponse) VisitUpdateDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDashboardDataRequestObject struct {
+	Org       Org         `json:"org"`
+	Dashboard DashboardID `json:"dashboard"`
+	Params    GetDashboardDataParams
+}
+
+type GetDashboardDataResponseObject interface {
+	VisitGetDashboardDataResponse(w http.ResponseWriter) error
+}
+
+type GetDashboardData200JSONResponse DashboardData
+
+func (response GetDashboardData200JSONResponse) VisitGetDashboardDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDashboardDatadefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetDashboardDatadefaultApplicationProblemPlusJSONResponse) VisitGetDashboardDataResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -31417,6 +32327,24 @@ type StrictServerInterface interface {
 	// (PUT /orgs/{org}/budgets/{budget})
 	UpdateBudget(ctx context.Context, request UpdateBudgetRequestObject) (UpdateBudgetResponseObject, error)
 
+	// (GET /orgs/{org}/dashboards)
+	ListDashboards(ctx context.Context, request ListDashboardsRequestObject) (ListDashboardsResponseObject, error)
+
+	// (POST /orgs/{org}/dashboards)
+	CreateDashboard(ctx context.Context, request CreateDashboardRequestObject) (CreateDashboardResponseObject, error)
+
+	// (DELETE /orgs/{org}/dashboards/{dashboard})
+	DeleteDashboard(ctx context.Context, request DeleteDashboardRequestObject) (DeleteDashboardResponseObject, error)
+
+	// (GET /orgs/{org}/dashboards/{dashboard})
+	GetDashboard(ctx context.Context, request GetDashboardRequestObject) (GetDashboardResponseObject, error)
+
+	// (PUT /orgs/{org}/dashboards/{dashboard})
+	UpdateDashboard(ctx context.Context, request UpdateDashboardRequestObject) (UpdateDashboardResponseObject, error)
+
+	// (GET /orgs/{org}/dashboards/{dashboard}/data)
+	GetDashboardData(ctx context.Context, request GetDashboardDataRequestObject) (GetDashboardDataResponseObject, error)
+
 	// (GET /orgs/{org}/export)
 	ExportOrganization(ctx context.Context, request ExportOrganizationRequestObject) (ExportOrganizationResponseObject, error)
 
@@ -33814,6 +34742,184 @@ func (sh *strictHandler) UpdateBudget(w http.ResponseWriter, r *http.Request, or
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateBudgetResponseObject); ok {
 		if err := validResponse.VisitUpdateBudgetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListDashboards operation middleware
+func (sh *strictHandler) ListDashboards(w http.ResponseWriter, r *http.Request, org Org, params ListDashboardsParams) {
+	var request ListDashboardsRequestObject
+
+	request.Org = org
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListDashboards(ctx, request.(ListDashboardsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDashboards")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDashboardsResponseObject); ok {
+		if err := validResponse.VisitListDashboardsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateDashboard operation middleware
+func (sh *strictHandler) CreateDashboard(w http.ResponseWriter, r *http.Request, org Org) {
+	var request CreateDashboardRequestObject
+
+	request.Org = org
+
+	var body CreateDashboardJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateDashboard(ctx, request.(CreateDashboardRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateDashboard")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateDashboardResponseObject); ok {
+		if err := validResponse.VisitCreateDashboardResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteDashboard operation middleware
+func (sh *strictHandler) DeleteDashboard(w http.ResponseWriter, r *http.Request, org Org, dashboard DashboardID, params DeleteDashboardParams) {
+	var request DeleteDashboardRequestObject
+
+	request.Org = org
+	request.Dashboard = dashboard
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteDashboard(ctx, request.(DeleteDashboardRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteDashboard")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteDashboardResponseObject); ok {
+		if err := validResponse.VisitDeleteDashboardResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDashboard operation middleware
+func (sh *strictHandler) GetDashboard(w http.ResponseWriter, r *http.Request, org Org, dashboard DashboardID) {
+	var request GetDashboardRequestObject
+
+	request.Org = org
+	request.Dashboard = dashboard
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDashboard(ctx, request.(GetDashboardRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDashboard")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDashboardResponseObject); ok {
+		if err := validResponse.VisitGetDashboardResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateDashboard operation middleware
+func (sh *strictHandler) UpdateDashboard(w http.ResponseWriter, r *http.Request, org Org, dashboard DashboardID, params UpdateDashboardParams) {
+	var request UpdateDashboardRequestObject
+
+	request.Org = org
+	request.Dashboard = dashboard
+	request.Params = params
+
+	var body UpdateDashboardJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateDashboard(ctx, request.(UpdateDashboardRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateDashboard")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateDashboardResponseObject); ok {
+		if err := validResponse.VisitUpdateDashboardResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDashboardData operation middleware
+func (sh *strictHandler) GetDashboardData(w http.ResponseWriter, r *http.Request, org Org, dashboard DashboardID, params GetDashboardDataParams) {
+	var request GetDashboardDataRequestObject
+
+	request.Org = org
+	request.Dashboard = dashboard
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDashboardData(ctx, request.(GetDashboardDataRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDashboardData")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDashboardDataResponseObject); ok {
+		if err := validResponse.VisitGetDashboardDataResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
