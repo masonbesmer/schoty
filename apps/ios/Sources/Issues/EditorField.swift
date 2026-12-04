@@ -72,7 +72,7 @@ struct ReferencePicker: View {
         NavigationStack {
             List {
                 if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
-                if !text.isEmpty && results.isEmpty && error == nil { Text("No matches you can access.").foregroundStyle(.secondary) }
+                if !text.isEmpty && results.isEmpty && error == nil { Text("No matches you can access.").foregroundStyle(.readableSecondary) }
                 ForEach(results, id: \.id) { item in
                     Button { done(item) } label: {
                         HStack {

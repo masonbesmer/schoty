@@ -60,7 +60,7 @@ struct GitLinksSection: View {
             if links.isEmpty {
                 Text(hasRepositories ? "Mention \(issue.key) in a pull request or commit to link it here."
                                      : "No Git repository is linked to this project.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.readableSecondary)
             }
             ForEach(links) { link in row(link) }
             if hasRepositories && canEdit {
@@ -74,7 +74,7 @@ struct GitLinksSection: View {
             if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).accessibilityIdentifier("gitError") }
         } header: {
             HStack {
-                Text("Git")
+                Text("Git").foregroundStyle(.readableSecondary)
                 Spacer()
                 if !links.isEmpty {
                     Button(refreshing ? "Refreshing…" : "Refresh") { refresh() }
@@ -102,9 +102,9 @@ struct GitLinksSection: View {
                     if let state = link.state { Text("· \(state.rawValue.capitalized)") }
                     if let ci = link.ciStatus { ciLabel(ci) }
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(.readableSecondary)
                 Text("Checked \(link.refreshedAt, format: .relative(presentation: .named))")
-                    .font(.caption2).foregroundStyle(.secondary)
+                    .font(.caption2).foregroundStyle(.readableSecondary)
                 if link.ciStale {
                     Label("CI may be out of date", systemImage: "exclamationmark.triangle").font(.caption2).foregroundStyle(.orange)
                 }
@@ -177,7 +177,7 @@ private struct BranchSheet: View {
                 Section(repository.fullName) {
                     switch enabled {
                     case nil: ProgressView()
-                    case false?: Text("An administrator has not turned on branch creation for this repository's connection.").foregroundStyle(.secondary)
+                    case false?: Text("An administrator has not turned on branch creation for this repository's connection.").foregroundStyle(.readableSecondary)
                     case true?:
                         TextField("Branch name", text: $name)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()

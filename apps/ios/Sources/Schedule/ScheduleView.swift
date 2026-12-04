@@ -28,18 +28,18 @@ struct ScheduleView: View {
                 }
                 .accessibilityIdentifier("scheduleView")
                 HStack {
-                    Button("Previous month", systemImage: "chevron.left") { shift(-1) }.labelStyle(.iconOnly)
+                    Button { shift(-1) } label: { Label("Previous month", systemImage: "chevron.left").labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
                     Spacer()
                     Text(month, format: .dateTime.month(.wide).year()).font(.headline)
                     Spacer()
-                    Button("Next month", systemImage: "chevron.right") { shift(1) }.labelStyle(.iconOnly)
+                    Button { shift(1) } label: { Label("Next month", systemImage: "chevron.right").labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
                 }
                 .buttonStyle(.borderless)
             }
             if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
             if let schedule {
-                if schedule.truncated { Text("Only the first 2,000 issues are shown.").foregroundStyle(.secondary) }
-                if schedule.filterRedacted { Text("Parts of this view’s filter refer to things you cannot see.").foregroundStyle(.secondary) }
+                if schedule.truncated { Text("Only the first 2,000 issues are shown.").foregroundStyle(.readableSecondary) }
+                if schedule.filterRedacted { Text("Parts of this view’s filter refer to things you cannot see.").foregroundStyle(.readableSecondary) }
                 if timeline { TimelineRows(schedule: schedule) } else { agenda(schedule) }
             } else if error == nil {
                 ProgressView()
@@ -72,9 +72,9 @@ struct ScheduleView: View {
     @ViewBuilder private func agenda(_ schedule: Schedule) -> some View {
         let (days, milestones) = entries(schedule)
         let dates = Set(days.keys).union(milestones.keys).sorted()
-        if dates.isEmpty { Text("Nothing is scheduled this month.").foregroundStyle(.secondary).accessibilityIdentifier("agendaEmpty") }
+        if dates.isEmpty { Text("Nothing is scheduled this month.").foregroundStyle(.readableSecondary).accessibilityIdentifier("agendaEmpty") }
         ForEach(dates, id: \.self) { day in
-            Section(dayTitle(day)) {
+            Section(titled: dayTitle(day)) {
                 ForEach(milestones[day] ?? [], id: \.id) { m in
                     Label { Text(verbatim: m.name) } icon: { Image(systemName: "flag") }
                         .accessibilityLabel("Milestone \(m.name) target")
@@ -82,7 +82,7 @@ struct ScheduleView: View {
                 ForEach(days[day] ?? []) { entry in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: entry.issue.title)
-                        Text(verbatim: "\(entry.issue.key) · \(entry.due ? "Due" : "Starts")").font(.caption).foregroundStyle(.secondary)
+                        Text(verbatim: "\(entry.issue.key) · \(entry.due ? "Due" : "Starts")").font(.caption).foregroundStyle(.readableSecondary)
                     }
                     .accessibilityElement(children: .combine)
                     .tag(entry.issue.key)
@@ -120,7 +120,7 @@ private struct TimelineRows: View {
         let to = (try? apiDate.parse(schedule.to)) ?? .now
         let span = Double(max(days(from, to) + 1, 1))
         let keys = Dictionary(schedule.issues.map { ($0.id, $0.key) }) { a, _ in a }
-        if schedule.issues.isEmpty { Text("Nothing is scheduled this month.").foregroundStyle(.secondary) }
+        if schedule.issues.isEmpty { Text("Nothing is scheduled this month.").foregroundStyle(.readableSecondary) }
         ForEach(schedule.issues, id: \.id) { issue in
             // Clamped to the range: issues spanning it start or end at its edges.
             let start = min(max((issue.startDate ?? issue.dueDate).flatMap { try? apiDate.parse($0) } ?? from, from), to)
@@ -129,7 +129,7 @@ private struct TimelineRows: View {
             let length = Double(days(start, end) + 1) / span
             let blockers = schedule.dependencies.filter { $0.toIssueId == issue.id }.compactMap { keys[$0.fromIssueId] }
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: "\(issue.key) \(issue.title)").font(.subheadline).lineLimit(2)
+                Text(verbatim: "\(issue.key) \(issue.title)").font(.subheadline)
                 GeometryReader { geo in
                     Capsule().fill(.tint)
                         .frame(width: max(geo.size.width * length, 6))
@@ -137,7 +137,7 @@ private struct TimelineRows: View {
                 }
                 .frame(height: 8)
                 .accessibilityHidden(true)
-                if !blockers.isEmpty { Text("After \(blockers.joined(separator: ", "))").font(.caption).foregroundStyle(.secondary) }
+                if !blockers.isEmpty { Text("After \(blockers.joined(separator: ", "))").font(.caption).foregroundStyle(.readableSecondary) }
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(issue.key) \(issue.title), \(issue.startDate ?? "no start") to \(issue.dueDate ?? "no due date")"

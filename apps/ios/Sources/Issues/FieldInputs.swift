@@ -16,7 +16,7 @@ struct FieldInputs: View {
 
     var body: some View {
         if let config, !config.fields.isEmpty {
-            Section("Fields") {
+            Section(titled: "Fields") {
                 ForEach(config.fields, id: \.fieldId) { binding in
                     if let field = config.definitions.first(where: { $0.id == binding.fieldId }) {
                         FieldInput(field: field, required: binding.required, value: Binding(

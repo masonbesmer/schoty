@@ -147,7 +147,7 @@ struct IssueDetailView: View {
                 LabeledContent("Status", value: types.statusName(issue)).accessibilityIdentifier("issueStatus")
             }
             transitionSection(issue)
-            Section("Details") {
+            Section(titled: "Details") {
                 TextField("Title", text: draftBinding(issue).title, axis: .vertical)
                     .focused($editingTitle)
                     .accessibilityIdentifier("editTitle")
@@ -169,9 +169,9 @@ struct IssueDetailView: View {
                 }
             }
             FieldInputs(config: config, current: current, edits: draftBinding(issue).fields)
-            Section("Description") {
+            Section(titled: "Description") {
                 if let descriptionEditor { EditorField(controller: descriptionEditor, label: "Description") }
-                else { Text("The editor is unavailable.").foregroundStyle(.secondary) }
+                else { Text("The editor is unavailable.").foregroundStyle(.readableSecondary) }
             }
             // After the description, so the editor keeps its place near the top of the form.
             if store.project(issue.projectId)?.capabilities.mutateIssues ?? false {
@@ -182,7 +182,7 @@ struct IssueDetailView: View {
             }
             if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
             if changes != nil {
-                Section("Unsaved changes") {
+                Section(titled: "Unsaved changes") {
                     Button("Discard edits", role: .destructive) { draft = IssueDraft(issue); show(issue) }
                 }
             }
@@ -237,8 +237,8 @@ struct IssueDetailView: View {
 
     @ViewBuilder private func transitionSection(_ issue: Issue) -> some View {
         if let transitions {
-            Section("Change status") {
-                if transitions.items.isEmpty { Text("No transitions are available to you.").foregroundStyle(.secondary) }
+            Section(titled: "Change status") {
+                if transitions.items.isEmpty { Text("No transitions are available to you.").foregroundStyle(.readableSecondary) }
                 let warned = transitions.warnings.contains("blocked")
                 ForEach(transitions.items, id: \.id) { item in
                     Button(item.name) { transition(issue, item.id, acknowledge: warned) }
@@ -251,7 +251,7 @@ struct IssueDetailView: View {
     }
 
     @ViewBuilder private func hierarchySection(_ issue: Issue) -> some View {
-        Section("Hierarchy") {
+        Section(titled: "Hierarchy") {
             if let parent {
                 Button { selection = parent.key } label: { LabeledContent("Parent", value: "\(parent.key) \(parent.title)") }
                     .accessibilityIdentifier("parentIssue")

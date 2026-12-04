@@ -12,9 +12,9 @@ struct AgentRunsSection: View {
 
     var body: some View {
         // Always present: lifecycle modifiers never run on empty content.
-        Section("Agent runs") {
+        Section(titled: "Agent runs") {
             if runs.isEmpty && error == nil {
-                Text("No agent has run on this issue.").foregroundStyle(.secondary)
+                Text("No agent has run on this issue.").foregroundStyle(.readableSecondary)
             }
             ForEach(runs, id: \.id) { run in
                 NavigationLink {
@@ -53,7 +53,7 @@ private struct AgentRunSummary: View {
                 Text(run.state.label)
                 if let stage = run.currentStage { Text(verbatim: "· \(stage.name)") }
             }
-            .font(.caption).foregroundStyle(.secondary)
+            .font(.caption).foregroundStyle(.readableSecondary)
             if run.stale {
                 Label("No heartbeat within the lease", systemImage: "exclamationmark.triangle").font(.caption2).foregroundStyle(.orange)
             }
@@ -118,7 +118,7 @@ struct AgentRunDetailView: View {
             if let url = httpsURL(run.pullRequestUrl) { PullRequestLink(url: url, number: run.pullRequestNumber) }
         }
         if let stages = run.stages, !stages.isEmpty {
-            Section("Stages") {
+            Section(titled: "Stages") {
                 ForEach(stages, id: \.id) { stage in
                     LabeledContent {
                         Text(stage.state.rawValue.capitalized)
@@ -133,14 +133,14 @@ struct AgentRunDetailView: View {
             }
         }
         if let approvals = run.approvals, !approvals.isEmpty {
-            Section("Approvals") {
+            Section(titled: "Approvals") {
                 ForEach(approvals, id: \.id) { a in
                     LabeledContent(a.kind.label, value: a.state.rawValue.capitalized).accessibilityElement(children: .combine)
                 }
             }
         }
-        Section("Recent events") {
-            if events.isEmpty { Text("No events yet.").foregroundStyle(.secondary) }
+        Section(titled: "Recent events") {
+            if events.isEmpty { Text("No events yet.").foregroundStyle(.readableSecondary) }
             ForEach(events.reversed(), id: \.seq) { event in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: event.message)
@@ -148,7 +148,7 @@ struct AgentRunDetailView: View {
                         if let stage = event.stageId { Text(verbatim: [stage, event.stageState?.rawValue].compactMap { $0 }.joined(separator: " ")) }
                         Text(event.createdAt, format: .relative(presentation: .named))
                     }
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.readableSecondary)
                 }
                 .accessibilityElement(children: .combine)
                 ForEach(event.artifacts, id: \.url) { artifact in
@@ -179,7 +179,7 @@ struct AgentRunDetailView: View {
 
     @ViewBuilder private func liveActivitySection(_ run: AgentRun) -> some View {
         if let activityState {
-            Section("Live Activity") {
+            Section(titled: "Live Activity") {
                 Label(activityState == .active ? "Following on the Lock Screen" : "Live Activity ended",
                       systemImage: activityState == .active ? "dot.radiowaves.left.and.right" : "checkmark.circle")
                     .accessibilityIdentifier("liveActivityState")

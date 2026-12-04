@@ -67,11 +67,11 @@ struct ViewListView: View {
                             .accessibilityIdentifier("view-issue-\(issue.key)")
                     }
                 } header: {
-                    if !group.title.isEmpty { Text("\(group.title) (\(group.issues.count))").accessibilityIdentifier("group-\(group.title)") }
+                    if !group.title.isEmpty { Text("\(group.title) (\(group.issues.count))").foregroundStyle(.readableSecondary).accessibilityIdentifier("group-\(group.title)") }
                 }
             }
             if !loading && items.isEmpty && error == nil {
-                Text("No issues match this view.").foregroundStyle(.secondary)
+                Text("No issues match this view.").foregroundStyle(.readableSecondary)
             }
         }
         .navigationTitle(view.name)

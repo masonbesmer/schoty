@@ -30,7 +30,7 @@ struct ApprovalsView: View {
             if loading && items.isEmpty {
                 ProgressView()
             } else if items.isEmpty && error == nil {
-                Text("Nothing waits for your approval.").foregroundStyle(.secondary).accessibilityIdentifier("approvalsEmpty")
+                Text("Nothing waits for your approval.").foregroundStyle(.readableSecondary).accessibilityIdentifier("approvalsEmpty")
             }
         }
         .navigationTitle("Approvals")
@@ -80,9 +80,9 @@ private struct ApprovalRow: View {
                 .accessibilityIdentifier("approvalIssue-\(approval.id)")
                 Text(verbatim: [approval.agentName, run.map { "\($0.pipelineName) v\($0.pipelineVersion)" }, approval.stageId.map { "stage \($0)" }]
                     .compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.readableSecondary)
                 Text("Expires \(approval.expiresAt, format: .relative(presentation: .named))")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.readableSecondary)
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("approval-\(approval.id)")
@@ -92,7 +92,7 @@ private struct ApprovalRow: View {
                     .font(.footnote.monospaced())
                     .textSelection(.enabled)
                     .accessibilityIdentifier("approvalPayload-\(approval.id)")
-                Text(verbatim: "SHA-256 \(approval.payloadHash)").font(.caption2.monospaced()).foregroundStyle(.secondary)
+                Text(verbatim: "SHA-256 \(approval.payloadHash)").font(.caption2.monospaced()).foregroundStyle(.readableSecondary)
             }
             TextField("Comment (optional)", text: $comment, axis: .vertical)
                 .accessibilityIdentifier("approvalComment-\(approval.id)")
@@ -108,7 +108,7 @@ private struct ApprovalRow: View {
             }
             .disabled(busy)
         } header: {
-            Text(approval.kind.label)
+            Text(approval.kind.label).foregroundStyle(.readableSecondary)
         }
     }
 

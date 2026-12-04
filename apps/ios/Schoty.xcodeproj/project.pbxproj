@@ -16,6 +16,7 @@
 		1A4EE1DB3E88126EE217B18D /* IssueDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F52227F37EFAD01736EFDD05 /* IssueDetailView.swift */; };
 		26F87B30B9BE5F303B786D32 /* RealtimeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2E2A0F1F36EE97077E5F412 /* RealtimeUITests.swift */; };
 		27FF37D0578848EE4CBA1643 /* IssueCreateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64ECC64A055FEFACD150F700 /* IssueCreateView.swift */; };
+		28D710CA46F5AD0F5A9164EB /* Accessibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D9A37A970FB0A69425866FA /* Accessibility.swift */; };
 		292BD4C1E59592540238D23F /* APISession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F4E8978493D75F15CEE0ED3 /* APISession.swift */; };
 		2CF8A065A3C45D70EA2DB293 /* EditorBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = C48EED33A0BFB2BB5B929D8B /* EditorBridge.swift */; };
 		2D5A8B54C32540FB64BB1726 /* CollaborationUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7841918E9C2DF89B02D70E64 /* CollaborationUITests.swift */; };
@@ -122,6 +123,7 @@
 		078AA9AA5135E68983C3D6AF /* EditorField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorField.swift; sourceTree = "<group>"; };
 		07F9DAB9E3CD52E45E0C4D70 /* AgentAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentAPI.swift; sourceTree = "<group>"; };
 		0C05042832E1E4A2152D7BDD /* CollaborationAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollaborationAPI.swift; sourceTree = "<group>"; };
+		0D9A37A970FB0A69425866FA /* Accessibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Accessibility.swift; sourceTree = "<group>"; };
 		102F61D1CC6E3DD54DD1832B /* ViewListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewListView.swift; sourceTree = "<group>"; };
 		16962A63092D003300268161 /* ScheduleAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleAPI.swift; sourceTree = "<group>"; };
 		194F3CC228F700BF388D055A /* fixtures */ = {isa = PBXFileReference; lastKnownFileType = folder; name = fixtures; path = ../../packages/editor/fixtures; sourceTree = SOURCE_ROOT; };
@@ -333,6 +335,7 @@
 		AB0E381D12AFA5A08B57A263 /* App */ = {
 			isa = PBXGroup;
 			children = (
+				0D9A37A970FB0A69425866FA /* Accessibility.swift */,
 				C6CCE64CE3F7324E488D60E5 /* DeviceData.swift */,
 				64E24D06166220648D8B2481 /* Push.swift */,
 				4E03AD2B31C0A542A87D0973 /* SchotyApp.swift */,
@@ -601,6 +604,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				292BD4C1E59592540238D23F /* APISession.swift in Sources */,
+				28D710CA46F5AD0F5A9164EB /* Accessibility.swift in Sources */,
 				407C5539749DECE62C78F3D9 /* AccountScreen.swift in Sources */,
 				CECD4221BF9437A271922512 /* AccountStore.swift in Sources */,
 				FCDB13DA8C2B39AB372EE72F /* Accounts.swift in Sources */,
@@ -814,6 +818,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Config/Schoty.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CURRENT_PROJECT_VERSION = 1;
@@ -869,6 +874,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Config/Schoty.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CURRENT_PROJECT_VERSION = 1;

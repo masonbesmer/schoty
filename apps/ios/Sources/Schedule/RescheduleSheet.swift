@@ -32,9 +32,9 @@ struct RescheduleSheet: View {
                     OptionalDate(name: "Start date", text: $startDate)
                     OptionalDate(name: "Due date", text: $dueDate)
                 } header: {
-                    Text("New dates for \(issue.key)")
+                    Text("New dates for \(issue.key)").foregroundStyle(.readableSecondary)
                 } footer: {
-                    Text("Dependent issues in this project move to start after the issues that block them. Clear dates in the issue’s own fields.")
+                    Text("Dependent issues in this project move to start after the issues that block them. Clear dates in the issue’s own fields.").foregroundStyle(.readableSecondary)
                 }
                 Section {
                     Button("Preview changes") { load() }
@@ -61,8 +61,8 @@ struct RescheduleSheet: View {
     }
 
     @ViewBuilder private func plan(_ preview: ReschedulePreview) -> some View {
-        Section("Changes (\(preview.changes.count))") {
-            if preview.changes.isEmpty { Text("No issue needs new dates.").foregroundStyle(.secondary) }
+        Section(titled: "Changes (\(preview.changes.count))") {
+            if preview.changes.isEmpty { Text("No issue needs new dates.").foregroundStyle(.readableSecondary) }
             ForEach(preview.changes, id: \.issue.id) { change in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: "\(change.issue.key) \(change.issue.title)")
@@ -74,11 +74,11 @@ struct RescheduleSheet: View {
             }
         }
         if !preview.conflicts.isEmpty {
-            Section("Not moved (\(preview.conflicts.count))") {
+            Section(titled: "Not moved (\(preview.conflicts.count))") {
                 ForEach(preview.conflicts, id: \.issue.id) { conflict in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: "\(conflict.issue.key) \(conflict.issue.title)")
-                        Text(reason(conflict.reason)).font(.caption).foregroundStyle(.secondary)
+                        Text(reason(conflict.reason)).font(.caption).foregroundStyle(.readableSecondary)
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("rescheduleConflict-\(conflict.issue.key)")
@@ -87,7 +87,7 @@ struct RescheduleSheet: View {
         }
         Section {
             Text("This preview can be applied until \(preview.expiresAt.formatted(date: .omitted, time: .shortened)).")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(.readableSecondary)
         }
     }
 

@@ -17,7 +17,7 @@ struct SearchView: View {
     var body: some View {
         List {
             if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
-            if !searched.isEmpty && results.isEmpty && error == nil { Text("No matches you can access.").foregroundStyle(.secondary) }
+            if !searched.isEmpty && results.isEmpty && error == nil { Text("No matches you can access.").foregroundStyle(.readableSecondary) }
             ForEach(Self.groups, id: \.0) { kind, title in
                 let items = results.filter { $0.kind == kind }
                 if !items.isEmpty {
@@ -51,10 +51,10 @@ struct SearchView: View {
     private func label(_ item: SearchResult) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                if let key = item.key { Text(key).font(.caption.monospaced()).foregroundStyle(.secondary) }
+                if let key = item.key { Text(key).font(.caption.monospaced()).foregroundStyle(.readableSecondary) }
                 Text(item.name)
             }
-            if let snippet = item.snippet { Text(snippet).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+            if let snippet = item.snippet { Text(snippet).font(.caption).foregroundStyle(.readableSecondary).lineLimit(2) }
         }
         .accessibilityElement(children: .combine)
     }

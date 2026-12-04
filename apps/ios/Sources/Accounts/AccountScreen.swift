@@ -378,7 +378,7 @@ struct AccountScreen: View {
                             .accessibilityIdentifier("signInAgain")
                     }
                 }
-                Section("Server") {
+                Section(titled: "Server") {
                     HealthSection(model: health)
                     Button("Sign in with browser") { Task { await model.signIn(health.address) } }
                         .disabled(model.authenticationBusy)
@@ -386,16 +386,23 @@ struct AccountScreen: View {
                     if model.authenticationBusy { ProgressView("Working…") }
                 }
                 if !model.profiles.isEmpty {
-                    Section("Accounts") {
+                    Section(titled: "Accounts") {
                         ForEach(model.profiles) { account in
                             Button {
                                 model.select(account)
                             } label: {
+                                // Primary text: the tint faded to secondary had too little contrast.
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Label(account.name, systemImage: model.active?.id == account.id ? "checkmark.circle.fill" : "person.crop.circle")
+                                    Label {
+                                        Text(account.name)
+                                    } icon: {
+                                        Image(systemName: model.active?.id == account.id ? "checkmark.circle.fill" : "person.crop.circle").foregroundStyle(.tint)
+                                    }
+                                    .labelStyle(WrappingLabelStyle())
                                     Text(account.email).font(.subheadline)
-                                    Text(account.id.server.absoluteString).font(.footnote).foregroundStyle(.secondary)
+                                    Text(account.id.server.absoluteString).font(.footnote).foregroundStyle(.readableSecondary)
                                 }
+                                .foregroundStyle(Color.primary)
                             }
                             .disabled(model.authenticationBusy)
                             .contextMenu {
@@ -405,7 +412,7 @@ struct AccountScreen: View {
                     }
                 }
                 if let account = model.active {
-                    Section("Workspace · \(account.id.server.host() ?? "")") {
+                    Section(titled: "Workspace · \(account.id.server.host() ?? "")") {
                         if !model.organizations.isEmpty {
                             Picker("Organization", selection: Binding(
                                 get: { model.organization?.id ?? "" },
@@ -417,11 +424,11 @@ struct AccountScreen: View {
                             }
                         }
                         if model.busy { ProgressView("Loading workspace…") }
-                        else if model.projects.isEmpty && model.error == nil { Text("No projects are available.").foregroundStyle(.secondary) }
+                        else if model.projects.isEmpty && model.error == nil { Text("No projects are available.").foregroundStyle(.readableSecondary) }
                         ForEach(model.projects, id: \.id) { project in
                             VStack(alignment: .leading) {
                                 Text(project.name)
-                                Text(project.key).font(.caption.monospaced()).foregroundStyle(.secondary)
+                                Text(project.key).font(.caption.monospaced()).foregroundStyle(.readableSecondary)
                             }
                         }
                     }
@@ -433,19 +440,22 @@ struct AccountScreen: View {
                         Section {
                             Button("Turn on push notifications") { Task { await model.enablePush() } }
                                 .accessibilityIdentifier("enablePush")
-                            if let message = model.pushMessage { Text(message).font(.footnote).foregroundStyle(.secondary) }
+                            if let message = model.pushMessage { Text(message).font(.footnote).foregroundStyle(.readableSecondary) }
                             if let failure = PushCenter.shared.registrationError {
                                 Label("Apple push registration failed: \(failure)", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                                 Button("Try again") { PushCenter.shared.register() }
                             }
                         } header: {
-                            Text("Notifications")
+                            Text("Notifications").foregroundStyle(.readableSecondary)
                         } footer: {
-                            Text("Pushes name only the kind of notification; Schoty fetches the details from this server.")
+                            Text("Pushes name only the kind of notification; Schoty fetches the details from this server.").foregroundStyle(.readableSecondary)
                         }
                     }
                     Section {
-                        Button("Sign out on this device", role: .destructive) { Task { await model.remove(account, locally: false) } }
+                        Button(role: .destructive) { Task { await model.remove(account, locally: false) } } label: {
+                            // System red is 3.6:1 on white; this red passes 4.5:1.
+                            Text("Sign out on this device").foregroundStyle(.readableRed)
+                        }
                             .disabled(model.authenticationBusy)
                     }
                 }

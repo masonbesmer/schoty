@@ -310,7 +310,7 @@ struct WorkspaceView: View {
                     .accessibilityIdentifier("scheduleSection")
             }
             if !dashboards.isEmpty || dashboardsError != nil {
-                Section("Dashboards") {
+                Section(titled: "Dashboards") {
                     if let dashboardsError {
                         Text(dashboardsError).foregroundStyle(.red)
                         Button("Retry") { store.changed() }.accessibilityIdentifier("retryDashboards")
@@ -321,17 +321,23 @@ struct WorkspaceView: View {
                     }
                 }
             }
-            Section("Projects") {
+            Section(titled: "Projects") {
                 ForEach(store.projects, id: \.id) { project in
                     NavigationLink(value: WorkspaceSection.project(project.id)) {
-                        Label { Text(project.name) } icon: { Text(project.key).font(.caption2.monospaced()) }
+                        // The key as text beside the name: in the fixed-width icon slot it was truncated.
+                        Label {
+                            HStack {
+                                Text(project.name)
+                                Text(project.key).font(.caption.monospaced()).foregroundStyle(.readableSecondary)
+                            }
+                        } icon: { Image(systemName: "folder") }
                     }
                     .accessibilityIdentifier("project-\(project.key)")
                 }
             }
-            Section("Boards") {
+            Section(titled: "Boards") {
                 if let viewsError { Text(viewsError).foregroundStyle(.red) }
-                if views.isEmpty && viewsError == nil { Text("No boards yet. Create boards on the web.").foregroundStyle(.secondary) }
+                if views.isEmpty && viewsError == nil { Text("No boards yet. Create boards on the web.").foregroundStyle(.readableSecondary) }
                 ForEach(views, id: \.id) { view in
                     NavigationLink(value: WorkspaceSection.board(view)) { Label(view.name, systemImage: "rectangle.split.3x1") }
                         .accessibilityIdentifier("board-\(view.name)")
@@ -341,6 +347,7 @@ struct WorkspaceView: View {
                 .accessibilityIdentifier("searchSection")
             Section { StreamStatusLabel(status: store.stream.status) }
         }
+        .labelStyle(WrappingLabelStyle())
         .navigationTitle(organization.name)
         .toolbar {
             Button("Accounts", systemImage: "person.crop.circle", action: onAccounts).accessibilityIdentifier("accounts")
