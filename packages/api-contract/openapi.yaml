@@ -3658,7 +3658,7 @@ paths:
               properties:
                 items:
                   type: array
-                  maxItems: 8
+                  maxItems: 9
                   items: { $ref: "#/components/schemas/NotificationPreference" }
       responses:
         "200":
@@ -3666,6 +3666,95 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/NotificationPreferences" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/me/notification-rules:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      operationId: listNotificationRules
+      tags: [notifications]
+      description: >-
+        The caller's notification levels for projects they can read now, where set. A project without a
+        rule is `participating`.
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationRuleList" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/me/notification-rules/projects/{project}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+    put:
+      operationId: setNotificationRule
+      tags: [notifications]
+      description: >-
+        Sets the caller's level for a project they can read. `participating`: assignments, mentions, and comments and
+        status changes on issues they are assigned to, created or watch. `all`: also `created`, `commented` and
+        `status_changed` on every issue of the project. `mute`: only `mentioned` and `assigned`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [level]
+              properties:
+                level: { $ref: "#/components/schemas/NotificationLevel" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationRule" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteNotificationRule
+      tags: [notifications]
+      description: Removes the caller's rule for a project they can read; the level returns to `participating`.
+      responses:
+        "204": { description: "Removed, or there was no rule." }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/watch:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+    get:
+      operationId: getIssueWatch
+      tags: [notifications]
+      description: Whether the caller watches the issue (404 when they cannot read it).
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueWatch" }
+        default: { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: watchIssue
+      tags: [notifications]
+      description: >-
+        Watches an issue the caller can read: they get `commented`, `status_changed` and `approved` notifications for it
+        unless their level for its project is `mute`. Watching again changes nothing.
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueWatch" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: unwatchIssue
+      tags: [notifications]
+      description: Stops watching an issue the caller can read, if they did.
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueWatch" }
         default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/me/dashboard:
     parameters:
@@ -7483,7 +7572,7 @@ components:
           items: { $ref: "#/components/schemas/IssueBulkItemResult" }
     NotificationKind:
       type: string
-      enum: [assigned, mentioned, commented, status_changed, automation, agent, approval, approved]
+      enum: [assigned, mentioned, commented, status_changed, automation, agent, approval, approved, created]
     Notification:
       type: object
       required: [id, kind, issueId, issueKey, issueTitle, actorId, actorName, createdAt]
@@ -7525,6 +7614,27 @@ components:
           items: { $ref: "#/components/schemas/NotificationPreference" }
         emailAvailable: { type: boolean, description: False when the server has no SMTP configuration; email settings are kept but nothing is sent. }
         pushAvailable: { type: boolean, description: "False when the server has no APNs credentials; push settings are kept but nothing is sent. Always sent since v0.5 (optional so clients still read older servers)." }
+    NotificationLevel:
+      type: string
+      enum: [participating, all, mute]
+    NotificationRule:
+      type: object
+      required: [projectId, level]
+      properties:
+        projectId: { type: string, format: uuid }
+        level: { $ref: "#/components/schemas/NotificationLevel" }
+    NotificationRuleList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/NotificationRule" }
+    IssueWatch:
+      type: object
+      required: [watching]
+      properties:
+        watching: { type: boolean }
     PushTokenInput:
       type: object
       required: [token, environment, topic]

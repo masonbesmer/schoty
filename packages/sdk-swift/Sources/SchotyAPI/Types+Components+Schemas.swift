@@ -10043,6 +10043,7 @@ extension Components {
             case agent = "agent"
             case approval = "approval"
             case approved = "approved"
+            case created = "created"
         }
         /// - Remark: Generated from `#/components/schemas/Notification`.
         public struct Notification: Codable, Hashable, Sendable {
@@ -10220,6 +10221,65 @@ extension Components {
                 case items
                 case emailAvailable
                 case pushAvailable
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/NotificationLevel`.
+        @frozen public enum NotificationLevel: String, Codable, Hashable, Sendable, CaseIterable {
+            case participating = "participating"
+            case all = "all"
+            case mute = "mute"
+        }
+        /// - Remark: Generated from `#/components/schemas/NotificationRule`.
+        public struct NotificationRule: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/NotificationRule/projectId`.
+            public var projectId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/NotificationRule/level`.
+            public var level: Components.Schemas.NotificationLevel
+            /// Creates a new `NotificationRule`.
+            ///
+            /// - Parameters:
+            ///   - projectId:
+            ///   - level:
+            public init(
+                projectId: Swift.String,
+                level: Components.Schemas.NotificationLevel
+            ) {
+                self.projectId = projectId
+                self.level = level
+            }
+            public enum CodingKeys: String, CodingKey {
+                case projectId
+                case level
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/NotificationRuleList`.
+        public struct NotificationRuleList: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/NotificationRuleList/items`.
+            public var items: [Components.Schemas.NotificationRule]
+            /// Creates a new `NotificationRuleList`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            public init(items: [Components.Schemas.NotificationRule]) {
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueWatch`.
+        public struct IssueWatch: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueWatch/watching`.
+            public var watching: Swift.Bool
+            /// Creates a new `IssueWatch`.
+            ///
+            /// - Parameters:
+            ///   - watching:
+            public init(watching: Swift.Bool) {
+                self.watching = watching
+            }
+            public enum CodingKeys: String, CodingKey {
+                case watching
             }
         }
         /// - Remark: Generated from `#/components/schemas/PushTokenInput`.

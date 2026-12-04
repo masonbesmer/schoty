@@ -953,6 +953,36 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `PUT /orgs/{org}/notification-preferences`.
     /// - Remark: Generated from `#/paths//orgs/{org}/notification-preferences/put(setNotificationPreferences)`.
     func setNotificationPreferences(_ input: Operations.SetNotificationPreferences.Input) async throws -> Operations.SetNotificationPreferences.Output
+    /// The caller's notification levels for projects they can read now, where set. A project without a rule is `participating`.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/me/notification-rules`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/notification-rules/get(listNotificationRules)`.
+    func listNotificationRules(_ input: Operations.ListNotificationRules.Input) async throws -> Operations.ListNotificationRules.Output
+    /// Sets the caller's level for a project they can read. `participating`: assignments, mentions, and comments and status changes on issues they are assigned to, created or watch. `all`: also `created`, `commented` and `status_changed` on every issue of the project. `mute`: only `mentioned` and `assigned`.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/me/notification-rules/projects/{project}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/notification-rules/projects/{project}/put(setNotificationRule)`.
+    func setNotificationRule(_ input: Operations.SetNotificationRule.Input) async throws -> Operations.SetNotificationRule.Output
+    /// Removes the caller's rule for a project they can read; the level returns to `participating`.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/me/notification-rules/projects/{project}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/notification-rules/projects/{project}/delete(deleteNotificationRule)`.
+    func deleteNotificationRule(_ input: Operations.DeleteNotificationRule.Input) async throws -> Operations.DeleteNotificationRule.Output
+    /// Whether the caller watches the issue (404 when they cannot read it).
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/watch`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/watch/get(getIssueWatch)`.
+    func getIssueWatch(_ input: Operations.GetIssueWatch.Input) async throws -> Operations.GetIssueWatch.Output
+    /// Watches an issue the caller can read: they get `commented`, `status_changed` and `approved` notifications for it unless their level for its project is `mute`. Watching again changes nothing.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/issues/{issue}/watch`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/watch/put(watchIssue)`.
+    func watchIssue(_ input: Operations.WatchIssue.Input) async throws -> Operations.WatchIssue.Output
+    /// Stops watching an issue the caller can read, if they did.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/watch`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/watch/delete(unwatchIssue)`.
+    func unwatchIssue(_ input: Operations.UnwatchIssue.Input) async throws -> Operations.UnwatchIssue.Output
     /// Open issues assigned to the caller in readable projects, grouped by due date in the caller's time zone (at most 100), open issues they created recently, and their unread notification count.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/me/dashboard`.
@@ -3866,6 +3896,86 @@ extension APIProtocol {
             path: path,
             headers: headers,
             body: body
+        ))
+    }
+    /// The caller's notification levels for projects they can read now, where set. A project without a rule is `participating`.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/me/notification-rules`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/notification-rules/get(listNotificationRules)`.
+    public func listNotificationRules(
+        path: Operations.ListNotificationRules.Input.Path,
+        headers: Operations.ListNotificationRules.Input.Headers = .init()
+    ) async throws -> Operations.ListNotificationRules.Output {
+        try await listNotificationRules(Operations.ListNotificationRules.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Sets the caller's level for a project they can read. `participating`: assignments, mentions, and comments and status changes on issues they are assigned to, created or watch. `all`: also `created`, `commented` and `status_changed` on every issue of the project. `mute`: only `mentioned` and `assigned`.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/me/notification-rules/projects/{project}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/notification-rules/projects/{project}/put(setNotificationRule)`.
+    public func setNotificationRule(
+        path: Operations.SetNotificationRule.Input.Path,
+        headers: Operations.SetNotificationRule.Input.Headers = .init(),
+        body: Operations.SetNotificationRule.Input.Body
+    ) async throws -> Operations.SetNotificationRule.Output {
+        try await setNotificationRule(Operations.SetNotificationRule.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Removes the caller's rule for a project they can read; the level returns to `participating`.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/me/notification-rules/projects/{project}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/notification-rules/projects/{project}/delete(deleteNotificationRule)`.
+    public func deleteNotificationRule(
+        path: Operations.DeleteNotificationRule.Input.Path,
+        headers: Operations.DeleteNotificationRule.Input.Headers = .init()
+    ) async throws -> Operations.DeleteNotificationRule.Output {
+        try await deleteNotificationRule(Operations.DeleteNotificationRule.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Whether the caller watches the issue (404 when they cannot read it).
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/watch`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/watch/get(getIssueWatch)`.
+    public func getIssueWatch(
+        path: Operations.GetIssueWatch.Input.Path,
+        headers: Operations.GetIssueWatch.Input.Headers = .init()
+    ) async throws -> Operations.GetIssueWatch.Output {
+        try await getIssueWatch(Operations.GetIssueWatch.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Watches an issue the caller can read: they get `commented`, `status_changed` and `approved` notifications for it unless their level for its project is `mute`. Watching again changes nothing.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/issues/{issue}/watch`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/watch/put(watchIssue)`.
+    public func watchIssue(
+        path: Operations.WatchIssue.Input.Path,
+        headers: Operations.WatchIssue.Input.Headers = .init()
+    ) async throws -> Operations.WatchIssue.Output {
+        try await watchIssue(Operations.WatchIssue.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Stops watching an issue the caller can read, if they did.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/watch`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/watch/delete(unwatchIssue)`.
+    public func unwatchIssue(
+        path: Operations.UnwatchIssue.Input.Path,
+        headers: Operations.UnwatchIssue.Input.Headers = .init()
+    ) async throws -> Operations.UnwatchIssue.Output {
+        try await unwatchIssue(Operations.UnwatchIssue.Input(
+            path: path,
+            headers: headers
         ))
     }
     /// Open issues assigned to the caller in readable projects, grouped by due date in the caller's time zone (at most 100), open issues they created recently, and their unread notification count.

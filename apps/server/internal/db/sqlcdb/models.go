@@ -642,6 +642,13 @@ type IssueType struct {
 	Name string
 }
 
+type IssueWatcher struct {
+	OrgID     uuid.UUID
+	IssueID   uuid.UUID
+	UserID    uuid.UUID
+	CreatedAt time.Time
+}
+
 type Label struct {
 	OrgID     uuid.UUID
 	ID        uuid.UUID
@@ -741,6 +748,14 @@ type NotificationPreference struct {
 	Email     bool
 	UpdatedAt time.Time
 	Push      *bool
+}
+
+type NotificationRule struct {
+	OrgID     uuid.UUID
+	UserID    uuid.UUID
+	ProjectID uuid.UUID
+	Level     string
+	UpdatedAt time.Time
 }
 
 type OidcIdentity struct {

@@ -1535,6 +1535,7 @@ const (
 	NotificationKindAssigned      NotificationKind = "assigned"
 	NotificationKindAutomation    NotificationKind = "automation"
 	NotificationKindCommented     NotificationKind = "commented"
+	NotificationKindCreated       NotificationKind = "created"
 	NotificationKindMentioned     NotificationKind = "mentioned"
 	NotificationKindStatusChanged NotificationKind = "status_changed"
 )
@@ -1554,9 +1555,32 @@ func (e NotificationKind) Valid() bool {
 		return true
 	case NotificationKindCommented:
 		return true
+	case NotificationKindCreated:
+		return true
 	case NotificationKindMentioned:
 		return true
 	case NotificationKindStatusChanged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NotificationLevel.
+const (
+	All           NotificationLevel = "all"
+	Mute          NotificationLevel = "mute"
+	Participating NotificationLevel = "participating"
+)
+
+// Valid indicates whether the value is a known member of the NotificationLevel enum.
+func (e NotificationLevel) Valid() bool {
+	switch e {
+	case All:
+		return true
+	case Mute:
+		return true
+	case Participating:
 		return true
 	default:
 		return false
@@ -4529,6 +4553,11 @@ type IssueTypeSettings struct {
 	Name string `json:"name"`
 }
 
+// IssueWatch defines model for IssueWatch.
+type IssueWatch struct {
+	Watching bool `json:"watching"`
+}
+
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
 	Email    string `json:"email"`
@@ -4704,6 +4733,9 @@ type Notification struct {
 // NotificationKind defines model for NotificationKind.
 type NotificationKind string
 
+// NotificationLevel defines model for NotificationLevel.
+type NotificationLevel string
+
 // NotificationPage defines model for NotificationPage.
 type NotificationPage struct {
 	Items       []Notification `json:"items"`
@@ -4729,6 +4761,17 @@ type NotificationPreferences struct {
 
 	// PushAvailable False when the server has no APNs credentials; push settings are kept but nothing is sent. Always sent since v0.5 (optional so clients still read older servers).
 	PushAvailable *bool `json:"pushAvailable,omitempty"`
+}
+
+// NotificationRule defines model for NotificationRule.
+type NotificationRule struct {
+	Level     NotificationLevel  `json:"level"`
+	ProjectId openapi_types.UUID `json:"projectId"`
+}
+
+// NotificationRuleList defines model for NotificationRuleList.
+type NotificationRuleList struct {
+	Items []NotificationRule `json:"items"`
 }
 
 // NullableDateUpdate Presence of this wrapper means "set". A missing or null `value` clears the field (Swift's synthesized Codable omits nil, so both must mean null).
@@ -6678,6 +6721,11 @@ type GetPersonalDashboardParams struct {
 	TimeZone string `form:"timeZone" json:"timeZone"`
 }
 
+// SetNotificationRuleJSONBody defines body for SetNotificationRule for application/json ContentType.
+type SetNotificationRuleJSONBody struct {
+	Level NotificationLevel `json:"level"`
+}
+
 // RemovePushDeviceJSONBody defines body for RemovePushDevice for application/json ContentType.
 type RemovePushDeviceJSONBody struct {
 	Token string `json:"token"`
@@ -7296,6 +7344,9 @@ type CreateIssueLabelJSONRequestBody = IssueLabelCreate
 // CreateMyAPITokenJSONRequestBody defines body for CreateMyAPIToken for application/json ContentType.
 type CreateMyAPITokenJSONRequestBody = APITokenInput
 
+// SetNotificationRuleJSONRequestBody defines body for SetNotificationRule for application/json ContentType.
+type SetNotificationRuleJSONRequestBody SetNotificationRuleJSONBody
+
 // RemovePushDeviceJSONRequestBody defines body for RemovePushDevice for application/json ContentType.
 type RemovePushDeviceJSONRequestBody RemovePushDeviceJSONBody
 
@@ -7869,6 +7920,15 @@ type ServerInterface interface {
 	// (GET /orgs/{org}/issues/{issue}/transitions)
 	ListIssueTransitions(w http.ResponseWriter, r *http.Request, org Org, issue IssueID)
 
+	// (DELETE /orgs/{org}/issues/{issue}/watch)
+	UnwatchIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID)
+
+	// (GET /orgs/{org}/issues/{issue}/watch)
+	GetIssueWatch(w http.ResponseWriter, r *http.Request, org Org, issue IssueID)
+
+	// (PUT /orgs/{org}/issues/{issue}/watch)
+	WatchIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID)
+
 	// (GET /orgs/{org}/labels)
 	ListIssueLabels(w http.ResponseWriter, r *http.Request, org Org, params ListIssueLabelsParams)
 
@@ -7886,6 +7946,15 @@ type ServerInterface interface {
 
 	// (GET /orgs/{org}/me/dashboard)
 	GetPersonalDashboard(w http.ResponseWriter, r *http.Request, org Org, params GetPersonalDashboardParams)
+
+	// (GET /orgs/{org}/me/notification-rules)
+	ListNotificationRules(w http.ResponseWriter, r *http.Request, org Org)
+
+	// (DELETE /orgs/{org}/me/notification-rules/projects/{project})
+	DeleteNotificationRule(w http.ResponseWriter, r *http.Request, org Org, project ProjectID)
+
+	// (PUT /orgs/{org}/me/notification-rules/projects/{project})
+	SetNotificationRule(w http.ResponseWriter, r *http.Request, org Org, project ProjectID)
 
 	// (DELETE /orgs/{org}/me/push-devices)
 	RemovePushDevice(w http.ResponseWriter, r *http.Request, org Org)
@@ -8972,6 +9041,21 @@ func (_ Unimplemented) ListIssueTransitions(w http.ResponseWriter, r *http.Reque
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (DELETE /orgs/{org}/issues/{issue}/watch)
+func (_ Unimplemented) UnwatchIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/issues/{issue}/watch)
+func (_ Unimplemented) GetIssueWatch(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /orgs/{org}/issues/{issue}/watch)
+func (_ Unimplemented) WatchIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /orgs/{org}/labels)
 func (_ Unimplemented) ListIssueLabels(w http.ResponseWriter, r *http.Request, org Org, params ListIssueLabelsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -8999,6 +9083,21 @@ func (_ Unimplemented) RevokeMyAPIToken(w http.ResponseWriter, r *http.Request, 
 
 // (GET /orgs/{org}/me/dashboard)
 func (_ Unimplemented) GetPersonalDashboard(w http.ResponseWriter, r *http.Request, org Org, params GetPersonalDashboardParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/me/notification-rules)
+func (_ Unimplemented) ListNotificationRules(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /orgs/{org}/me/notification-rules/projects/{project})
+func (_ Unimplemented) DeleteNotificationRule(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /orgs/{org}/me/notification-rules/projects/{project})
+func (_ Unimplemented) SetNotificationRule(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -15486,6 +15585,111 @@ func (siw *ServerInterfaceWrapper) ListIssueTransitions(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// UnwatchIssue operation middleware
+func (siw *ServerInterfaceWrapper) UnwatchIssue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnwatchIssue(w, r, org, issue)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetIssueWatch operation middleware
+func (siw *ServerInterfaceWrapper) GetIssueWatch(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIssueWatch(w, r, org, issue)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// WatchIssue operation middleware
+func (siw *ServerInterfaceWrapper) WatchIssue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.WatchIssue(w, r, org, issue)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListIssueLabels operation middleware
 func (siw *ServerInterfaceWrapper) ListIssueLabels(w http.ResponseWriter, r *http.Request) {
 
@@ -15700,6 +15904,102 @@ func (siw *ServerInterfaceWrapper) GetPersonalDashboard(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetPersonalDashboard(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListNotificationRules operation middleware
+func (siw *ServerInterfaceWrapper) ListNotificationRules(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListNotificationRules(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteNotificationRule operation middleware
+func (siw *ServerInterfaceWrapper) DeleteNotificationRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteNotificationRule(w, r, org, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetNotificationRule operation middleware
+func (siw *ServerInterfaceWrapper) SetNotificationRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetNotificationRule(w, r, org, project)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -22901,6 +23201,24 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Put(options.BaseURL+"/orgs/{org}/notification-preferences", wrapper.SetNotificationPreferences)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/me/notification-rules", wrapper.ListNotificationRules)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/orgs/{org}/me/notification-rules/projects/{project}", wrapper.DeleteNotificationRule)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/orgs/{org}/me/notification-rules/projects/{project}", wrapper.SetNotificationRule)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/orgs/{org}/issues/{issue}/watch", wrapper.UnwatchIssue)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/issues/{issue}/watch", wrapper.GetIssueWatch)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/orgs/{org}/issues/{issue}/watch", wrapper.WatchIssue)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/me/dashboard", wrapper.GetPersonalDashboard)
 	})
 	r.Group(func(r chi.Router) {
@@ -29392,6 +29710,126 @@ func (response ListIssueTransitionsdefaultApplicationProblemPlusJSONResponse) Vi
 	return err
 }
 
+type UnwatchIssueRequestObject struct {
+	Org   Org     `json:"org"`
+	Issue IssueID `json:"issue"`
+}
+
+type UnwatchIssueResponseObject interface {
+	VisitUnwatchIssueResponse(w http.ResponseWriter) error
+}
+
+type UnwatchIssue200JSONResponse IssueWatch
+
+func (response UnwatchIssue200JSONResponse) VisitUnwatchIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnwatchIssuedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UnwatchIssuedefaultApplicationProblemPlusJSONResponse) VisitUnwatchIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIssueWatchRequestObject struct {
+	Org   Org     `json:"org"`
+	Issue IssueID `json:"issue"`
+}
+
+type GetIssueWatchResponseObject interface {
+	VisitGetIssueWatchResponse(w http.ResponseWriter) error
+}
+
+type GetIssueWatch200JSONResponse IssueWatch
+
+func (response GetIssueWatch200JSONResponse) VisitGetIssueWatchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIssueWatchdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetIssueWatchdefaultApplicationProblemPlusJSONResponse) VisitGetIssueWatchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WatchIssueRequestObject struct {
+	Org   Org     `json:"org"`
+	Issue IssueID `json:"issue"`
+}
+
+type WatchIssueResponseObject interface {
+	VisitWatchIssueResponse(w http.ResponseWriter) error
+}
+
+type WatchIssue200JSONResponse IssueWatch
+
+func (response WatchIssue200JSONResponse) VisitWatchIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WatchIssuedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response WatchIssuedefaultApplicationProblemPlusJSONResponse) VisitWatchIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListIssueLabelsRequestObject struct {
 	Org    Org `json:"org"`
 	Params ListIssueLabelsParams
@@ -29614,6 +30052,120 @@ type GetPersonalDashboarddefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetPersonalDashboarddefaultApplicationProblemPlusJSONResponse) VisitGetPersonalDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNotificationRulesRequestObject struct {
+	Org Org `json:"org"`
+}
+
+type ListNotificationRulesResponseObject interface {
+	VisitListNotificationRulesResponse(w http.ResponseWriter) error
+}
+
+type ListNotificationRules200JSONResponse NotificationRuleList
+
+func (response ListNotificationRules200JSONResponse) VisitListNotificationRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNotificationRulesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListNotificationRulesdefaultApplicationProblemPlusJSONResponse) VisitListNotificationRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteNotificationRuleRequestObject struct {
+	Org     Org       `json:"org"`
+	Project ProjectID `json:"project"`
+}
+
+type DeleteNotificationRuleResponseObject interface {
+	VisitDeleteNotificationRuleResponse(w http.ResponseWriter) error
+}
+
+type DeleteNotificationRule204Response struct {
+}
+
+func (response DeleteNotificationRule204Response) VisitDeleteNotificationRuleResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteNotificationRuledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteNotificationRuledefaultApplicationProblemPlusJSONResponse) VisitDeleteNotificationRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetNotificationRuleRequestObject struct {
+	Org     Org       `json:"org"`
+	Project ProjectID `json:"project"`
+	Body    *SetNotificationRuleJSONRequestBody
+}
+
+type SetNotificationRuleResponseObject interface {
+	VisitSetNotificationRuleResponse(w http.ResponseWriter) error
+}
+
+type SetNotificationRule200JSONResponse NotificationRule
+
+func (response SetNotificationRule200JSONResponse) VisitSetNotificationRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetNotificationRuledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetNotificationRuledefaultApplicationProblemPlusJSONResponse) VisitSetNotificationRuleResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -36273,6 +36825,15 @@ type StrictServerInterface interface {
 	// (GET /orgs/{org}/issues/{issue}/transitions)
 	ListIssueTransitions(ctx context.Context, request ListIssueTransitionsRequestObject) (ListIssueTransitionsResponseObject, error)
 
+	// (DELETE /orgs/{org}/issues/{issue}/watch)
+	UnwatchIssue(ctx context.Context, request UnwatchIssueRequestObject) (UnwatchIssueResponseObject, error)
+
+	// (GET /orgs/{org}/issues/{issue}/watch)
+	GetIssueWatch(ctx context.Context, request GetIssueWatchRequestObject) (GetIssueWatchResponseObject, error)
+
+	// (PUT /orgs/{org}/issues/{issue}/watch)
+	WatchIssue(ctx context.Context, request WatchIssueRequestObject) (WatchIssueResponseObject, error)
+
 	// (GET /orgs/{org}/labels)
 	ListIssueLabels(ctx context.Context, request ListIssueLabelsRequestObject) (ListIssueLabelsResponseObject, error)
 
@@ -36290,6 +36851,15 @@ type StrictServerInterface interface {
 
 	// (GET /orgs/{org}/me/dashboard)
 	GetPersonalDashboard(ctx context.Context, request GetPersonalDashboardRequestObject) (GetPersonalDashboardResponseObject, error)
+
+	// (GET /orgs/{org}/me/notification-rules)
+	ListNotificationRules(ctx context.Context, request ListNotificationRulesRequestObject) (ListNotificationRulesResponseObject, error)
+
+	// (DELETE /orgs/{org}/me/notification-rules/projects/{project})
+	DeleteNotificationRule(ctx context.Context, request DeleteNotificationRuleRequestObject) (DeleteNotificationRuleResponseObject, error)
+
+	// (PUT /orgs/{org}/me/notification-rules/projects/{project})
+	SetNotificationRule(ctx context.Context, request SetNotificationRuleRequestObject) (SetNotificationRuleResponseObject, error)
 
 	// (DELETE /orgs/{org}/me/push-devices)
 	RemovePushDevice(ctx context.Context, request RemovePushDeviceRequestObject) (RemovePushDeviceResponseObject, error)
@@ -40819,6 +41389,87 @@ func (sh *strictHandler) ListIssueTransitions(w http.ResponseWriter, r *http.Req
 	}
 }
 
+// UnwatchIssue operation middleware
+func (sh *strictHandler) UnwatchIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	var request UnwatchIssueRequestObject
+
+	request.Org = org
+	request.Issue = issue
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UnwatchIssue(ctx, request.(UnwatchIssueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnwatchIssue")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnwatchIssueResponseObject); ok {
+		if err := validResponse.VisitUnwatchIssueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetIssueWatch operation middleware
+func (sh *strictHandler) GetIssueWatch(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	var request GetIssueWatchRequestObject
+
+	request.Org = org
+	request.Issue = issue
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetIssueWatch(ctx, request.(GetIssueWatchRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIssueWatch")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetIssueWatchResponseObject); ok {
+		if err := validResponse.VisitGetIssueWatchResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// WatchIssue operation middleware
+func (sh *strictHandler) WatchIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	var request WatchIssueRequestObject
+
+	request.Org = org
+	request.Issue = issue
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.WatchIssue(ctx, request.(WatchIssueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "WatchIssue")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(WatchIssueResponseObject); ok {
+		if err := validResponse.VisitWatchIssueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListIssueLabels operation middleware
 func (sh *strictHandler) ListIssueLabels(w http.ResponseWriter, r *http.Request, org Org, params ListIssueLabelsParams) {
 	var request ListIssueLabelsRequestObject
@@ -40985,6 +41636,93 @@ func (sh *strictHandler) GetPersonalDashboard(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetPersonalDashboardResponseObject); ok {
 		if err := validResponse.VisitGetPersonalDashboardResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListNotificationRules operation middleware
+func (sh *strictHandler) ListNotificationRules(w http.ResponseWriter, r *http.Request, org Org) {
+	var request ListNotificationRulesRequestObject
+
+	request.Org = org
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListNotificationRules(ctx, request.(ListNotificationRulesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListNotificationRules")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListNotificationRulesResponseObject); ok {
+		if err := validResponse.VisitListNotificationRulesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteNotificationRule operation middleware
+func (sh *strictHandler) DeleteNotificationRule(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	var request DeleteNotificationRuleRequestObject
+
+	request.Org = org
+	request.Project = project
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteNotificationRule(ctx, request.(DeleteNotificationRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteNotificationRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteNotificationRuleResponseObject); ok {
+		if err := validResponse.VisitDeleteNotificationRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetNotificationRule operation middleware
+func (sh *strictHandler) SetNotificationRule(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	var request SetNotificationRuleRequestObject
+
+	request.Org = org
+	request.Project = project
+
+	var body SetNotificationRuleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetNotificationRule(ctx, request.(SetNotificationRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetNotificationRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetNotificationRuleResponseObject); ok {
+		if err := validResponse.VisitSetNotificationRuleResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

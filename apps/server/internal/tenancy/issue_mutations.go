@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"time"
 
 	"schoty/internal/access"
@@ -208,7 +209,19 @@ func createIssueChange(ctx context.Context, input IssueCreate) func(issueMutatio
 		if err := m.alias(ctx, p, row.Number, row.ID); err != nil {
 			return row, p, p.ID, err
 		}
-		return row, p, p.ID, m.replaceReferences(ctx, row.ID, p.ID, input.Changes.IssueReferences)
+		if err := m.replaceReferences(ctx, row.ID, p.ID, input.Changes.IssueReferences); err != nil {
+			return row, p, p.ID, err
+		}
+		// People whose level for the project is `all` hear of the new issue; assignees and
+		// mentioned people already got their own notification.
+		followers, err := m.followers(ctx, row.ID, p.ID, true)
+		if err != nil {
+			return row, p, p.ID, err
+		}
+		followers = slices.DeleteFunc(followers, func(u uuid.UUID) bool {
+			return slices.Contains(mentions, u) || input.Changes.AssigneeIDs != nil && slices.Contains(*input.Changes.AssigneeIDs, u)
+		})
+		return row, p, p.ID, m.notify(ctx, "created", row.ID, p.ID, nil, followers)
 	}
 }
 

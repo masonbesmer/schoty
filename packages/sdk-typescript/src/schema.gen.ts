@@ -2915,6 +2915,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/me/notification-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        /** @description The caller's notification levels for projects they can read now, where set. A project without a rule is `participating`. */
+        get: operations["listNotificationRules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/me/notification-rules/projects/{project}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Sets the caller's level for a project they can read. `participating`: assignments, mentions, and comments and status changes on issues they are assigned to, created or watch. `all`: also `created`, `commented` and `status_changed` on every issue of the project. `mute`: only `mentioned` and `assigned`. */
+        put: operations["setNotificationRule"];
+        post?: never;
+        /** @description Removes the caller's rule for a project they can read; the level returns to `participating`. */
+        delete: operations["deleteNotificationRule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issues/{issue}/watch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        /** @description Whether the caller watches the issue (404 when they cannot read it). */
+        get: operations["getIssueWatch"];
+        /** @description Watches an issue the caller can read: they get `commented`, `status_changed` and `approved` notifications for it unless their level for its project is `mute`. Watching again changes nothing. */
+        put: operations["watchIssue"];
+        post?: never;
+        /** @description Stops watching an issue the caller can read, if they did. */
+        delete: operations["unwatchIssue"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/me/dashboard": {
         parameters: {
             query?: never;
@@ -5999,7 +6061,7 @@ export interface components {
             results: components["schemas"]["IssueBulkItemResult"][];
         };
         /** @enum {string} */
-        NotificationKind: "assigned" | "mentioned" | "commented" | "status_changed" | "automation" | "agent" | "approval" | "approved";
+        NotificationKind: "assigned" | "mentioned" | "commented" | "status_changed" | "automation" | "agent" | "approval" | "approved" | "created";
         Notification: {
             /** Format: uuid */
             id: string;
@@ -6039,6 +6101,19 @@ export interface components {
             emailAvailable: boolean;
             /** @description False when the server has no APNs credentials; push settings are kept but nothing is sent. Always sent since v0.5 (optional so clients still read older servers). */
             pushAvailable?: boolean;
+        };
+        /** @enum {string} */
+        NotificationLevel: "participating" | "all" | "mute";
+        NotificationRule: {
+            /** Format: uuid */
+            projectId: string;
+            level: components["schemas"]["NotificationLevel"];
+        };
+        NotificationRuleList: {
+            items: components["schemas"]["NotificationRule"][];
+        };
+        IssueWatch: {
+            watching: boolean;
         };
         PushTokenInput: {
             /** @description The APNs token in hex. */
@@ -12503,6 +12578,153 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotificationPreferences"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listNotificationRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationRuleList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    setNotificationRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    level: components["schemas"]["NotificationLevel"];
+                };
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationRule"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteNotificationRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed, or there was no rule. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getIssueWatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueWatch"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    watchIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueWatch"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    unwatchIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueWatch"];
                 };
             };
             default: components["responses"]["Problem"];

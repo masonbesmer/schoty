@@ -87,7 +87,11 @@ func (s *Service) SetIssueApproval(ctx context.Context, actor, org, id uuid.UUID
 				if err != nil {
 					return err
 				}
-				if err := m.notify(ctx, "approved", id, p.ID, nil, assignees); err != nil {
+				watchers, err := m.followers(ctx, id, p.ID, false)
+				if err != nil {
+					return err
+				}
+				if err := m.notify(ctx, "approved", id, p.ID, nil, append(assignees, watchers...)); err != nil {
 					return err
 				}
 			}

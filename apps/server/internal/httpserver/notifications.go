@@ -91,3 +91,87 @@ func (h *handlers) SetNotificationPreferences(ctx context.Context, req api.SetNo
 	}
 	return api.SetNotificationPreferences200JSONResponse{Items: items, EmailAvailable: h.tenancy.EmailEnabled(), PushAvailable: new(h.tenancy.PushEnabled())}, nil
 }
+
+func (h *handlers) ListNotificationRules(ctx context.Context, req api.ListNotificationRulesRequestObject) (api.ListNotificationRulesResponseObject, error) {
+	p, problem, status := h.signedIn(ctx)
+	if problem != nil {
+		return api.ListNotificationRulesdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+	}
+	items, err := h.tenancy.NotificationRules(ctx, p.UserID, req.Org)
+	if code, problem := h.fieldProblem(ctx, err); code != 0 {
+		return api.ListNotificationRulesdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return api.ListNotificationRules200JSONResponse{Items: items}, nil
+}
+
+func (h *handlers) SetNotificationRule(ctx context.Context, req api.SetNotificationRuleRequestObject) (api.SetNotificationRuleResponseObject, error) {
+	p, problem, status := h.signedIn(ctx)
+	if problem != nil {
+		return api.SetNotificationRuledefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+	}
+	err := h.tenancy.SetNotificationRule(ctx, p.UserID, req.Org, req.Project, &req.Body.Level)
+	if code, problem := h.fieldProblem(ctx, err); code != 0 {
+		return api.SetNotificationRuledefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return api.SetNotificationRule200JSONResponse{ProjectId: req.Project, Level: req.Body.Level}, nil
+}
+
+func (h *handlers) DeleteNotificationRule(ctx context.Context, req api.DeleteNotificationRuleRequestObject) (api.DeleteNotificationRuleResponseObject, error) {
+	p, problem, status := h.signedIn(ctx)
+	if problem != nil {
+		return api.DeleteNotificationRuledefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+	}
+	err := h.tenancy.SetNotificationRule(ctx, p.UserID, req.Org, req.Project, nil)
+	if code, problem := h.fieldProblem(ctx, err); code != 0 {
+		return api.DeleteNotificationRuledefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return api.DeleteNotificationRule204Response{}, nil
+}
+
+func (h *handlers) GetIssueWatch(ctx context.Context, req api.GetIssueWatchRequestObject) (api.GetIssueWatchResponseObject, error) {
+	p, problem, status := h.signedIn(ctx)
+	if problem != nil {
+		return api.GetIssueWatchdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+	}
+	watching, err := h.tenancy.IssueWatch(ctx, p.UserID, req.Org, req.Issue, nil)
+	if code, problem := h.fieldProblem(ctx, err); code != 0 {
+		return api.GetIssueWatchdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return api.GetIssueWatch200JSONResponse{Watching: watching}, nil
+}
+
+func (h *handlers) WatchIssue(ctx context.Context, req api.WatchIssueRequestObject) (api.WatchIssueResponseObject, error) {
+	p, problem, status := h.signedIn(ctx)
+	if problem != nil {
+		return api.WatchIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+	}
+	watching, err := h.tenancy.IssueWatch(ctx, p.UserID, req.Org, req.Issue, new(true))
+	if code, problem := h.fieldProblem(ctx, err); code != 0 {
+		return api.WatchIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return api.WatchIssue200JSONResponse{Watching: watching}, nil
+}
+
+func (h *handlers) UnwatchIssue(ctx context.Context, req api.UnwatchIssueRequestObject) (api.UnwatchIssueResponseObject, error) {
+	p, problem, status := h.signedIn(ctx)
+	if problem != nil {
+		return api.UnwatchIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+	}
+	watching, err := h.tenancy.IssueWatch(ctx, p.UserID, req.Org, req.Issue, new(false))
+	if code, problem := h.fieldProblem(ctx, err); code != 0 {
+		return api.UnwatchIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return api.UnwatchIssue200JSONResponse{Watching: watching}, nil
+}

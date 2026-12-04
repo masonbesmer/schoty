@@ -22,6 +22,7 @@ type channels struct{ inApp, email, push bool }
 var notificationDefaults = map[string]channels{
 	"assigned": {true, true, true}, "mentioned": {true, true, true}, "commented": {true, false, false}, "status_changed": {true, false, false},
 	"automation": {true, false, false}, "agent": {true, false, false}, "approval": {true, true, true}, "approved": {true, false, false},
+	"created": {true, false, false},
 }
 
 // preference is the user's channels for a kind, the defaults where unset.
@@ -39,7 +40,7 @@ func preference(ctx context.Context, q *tenantTx, org, user uuid.UUID, kind stri
 	return c, err
 }
 
-var NotificationKinds = []string{"assigned", "mentioned", "commented", "status_changed", "automation", "agent", "approval", "approved"}
+var NotificationKinds = []string{"assigned", "mentioned", "commented", "status_changed", "automation", "agent", "approval", "approved", "created"}
 
 // canRead reports whether user can read the project now, by the same rules as everyone else.
 func (m issueMutation) canRead(ctx context.Context, user, project uuid.UUID) (bool, error) {
@@ -95,6 +96,17 @@ func (m issueMutation) notifyWith(ctx context.Context, kind string, issue, proje
 		if !ok {
 			continue
 		}
+		// A muted project keeps only what is addressed to the person (ADR 0056).
+		if kind != "mentioned" && kind != "assigned" {
+			var muted bool
+			if err := m.q.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM notification_rules WHERE org_id = $1 AND user_id = $2 AND project_id = $3 AND level = 'mute')`,
+				m.org, r, project).Scan(&muted); err != nil {
+				return err
+			}
+			if muted {
+				continue
+			}
+		}
 		pref, err := preference(ctx, m.q, m.org, r, kind)
 		if err != nil {
 			return err
@@ -143,7 +155,8 @@ func (m issueMutation) notifyWith(ctx context.Context, kind string, issue, proje
 	return nil
 }
 
-// watchers are the people an issue's updates concern: its creator and assignees.
+// watchers are the people an issue's updates concern: its creator, assignees and watchers,
+// and everyone whose level for the project is `all` (ADR 0056).
 func (m issueMutation) watchers(ctx context.Context, issue sqlcdb.Issue) ([]uuid.UUID, error) {
 	people, err := m.q.GetStoredIssueAssignees(ctx, sqlcdb.GetStoredIssueAssigneesParams{OrgID: m.org, IssueID: issue.ID})
 	if err != nil {
@@ -152,7 +165,19 @@ func (m issueMutation) watchers(ctx context.Context, issue sqlcdb.Issue) ([]uuid
 	if issue.CreatorID != nil {
 		people = append(people, *issue.CreatorID)
 	}
-	return people, nil
+	followers, err := m.followers(ctx, issue.ID, issue.ProjectID, true)
+	return append(people, followers...), err
+}
+
+// followers are the issue's explicit watchers and, with all, the people whose level for the
+// project is `all`. notify rechecks read access and mute for each of them.
+func (m issueMutation) followers(ctx context.Context, issue, project uuid.UUID, all bool) ([]uuid.UUID, error) {
+	rows, err := m.q.tx.Query(ctx, `SELECT user_id FROM issue_watchers WHERE org_id = $1 AND issue_id = $2
+		UNION SELECT user_id FROM notification_rules WHERE $4 AND org_id = $1 AND project_id = $3 AND level = 'all'`, m.org, issue, project, all)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 }
 
 type Notification struct {
