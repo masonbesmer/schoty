@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"schoty/internal/db/dbtest"
+	"schoty/internal/httpserver"
 )
 
 // csvForm builds a multipart import request from the file and the other parts.
@@ -91,7 +92,7 @@ func countRows(t *testing.T, d *dbtest.DB, query string, args ...any) int {
 }
 
 func TestCSVImport(t *testing.T) {
-	d, owner, a, b, _ := bootMembershipServer(t)
+	d, owner, a, b, _ := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
 	lead, leadID := registerOrgMember(t, owner, a, "lead@example.test", "member")
 	writer, writerID := registerOrgMember(t, owner, a, "writer@example.test", "member")
 	viewer, viewerID := registerOrgMember(t, owner, a, "viewer@example.test", "member")
@@ -277,7 +278,7 @@ func TestCSVImport(t *testing.T) {
 
 // Workflow conditions and validators decide whether a row's status is reachable.
 func TestCSVImportWorkflowRules(t *testing.T) {
-	_, owner, a, _, _ := bootMembershipServer(t)
+	_, owner, a, _, _ := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
 	lead, leadID := registerOrgMember(t, owner, a, "lead@example.test", "member")
 	writer, writerID := registerOrgMember(t, owner, a, "writer@example.test", "member")
 	team := createTeamFixture(t, owner, a, "ops", "Operations")
@@ -323,7 +324,7 @@ func TestCSVImportWorkflowRules(t *testing.T) {
 
 // A 1,000-row import (the limit) commits in one transaction; its duration is logged (ADR 0058).
 func TestCSVImportThousandRows(t *testing.T) {
-	d, owner, a, _, _ := bootMembershipServer(t)
+	d, owner, a, _, _ := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
 	team := createTeamFixture(t, owner, a, "bulk", "Bulk")
 	project := createProjectFixture(t, owner, a, team, "bulk", "BULK", "Bulk")
 	var file strings.Builder
@@ -383,7 +384,7 @@ func csvExport(t *testing.T, c *client, want int, path string) ([][]string, http
 }
 
 func TestCSVExport(t *testing.T) {
-	d, owner, a, b, ownerID := bootMembershipServer(t)
+	d, owner, a, b, ownerID := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
 	member, memberID := registerOrgMember(t, owner, a, "member@example.test", "member")
 	outsider, _ := registerOrgMember(t, owner, b, "outsider@example.test", "member")
 	team := createTeamFixture(t, owner, a, "eng", "Engineering")
@@ -435,4 +436,33 @@ func TestCSVExport(t *testing.T) {
 	if len(records) != 10001 || headers.Get("X-Truncated") != "true" {
 		t.Fatalf("cap: %d rows, truncated %q", len(records)-1, headers.Get("X-Truncated"))
 	}
+}
+
+// V77-F5: each organization has a budget of 6 CSV previews and imports a minute together;
+// non-members do not use it up, and other organizations have their own.
+func TestCSVImportOrganizationBudget(t *testing.T) {
+	_, owner, a, b, _ := bootServer(t, httpserver.Deps{})
+	writer, writerID := registerOrgMember(t, owner, a, "writer@example.test", "member")
+	outsider, _ := registerOrgMember(t, owner, b, "outsider@example.test", "member")
+	team := createTeamFixture(t, owner, a, "eng", "Engineering")
+	project := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
+	putTeamFixture(t, owner, a, team, writerID, "member")
+	teamB := createTeamFixture(t, owner, b, "ops", "Operations")
+	projectB := createProjectFixture(t, owner, b, teamB, "ops", "OPS", "Operations")
+	preview, imports := project+"/imports/csv/preview", project+"/imports/csv"
+	file, jira := "Summary\nFirst\n", map[string]string{"preset": "jira"}
+	for range 3 {
+		csvImport(t, outsider, 404, preview, "", file, jira)
+	}
+	for i := range 3 {
+		csvImport(t, owner, 200, preview, "", file, jira)
+		csvImport(t, writer, 200, imports, fmt.Sprint("budget-", i), file, jira)
+	}
+	body, contentType := csvForm(t, file, jira)
+	code, out, res := writer.do("POST", preview, body, map[string]string{"Origin": origin, "Content-Type": contentType})
+	if code != 429 || out["code"] != "rate_limited" || res.Header.Get("Retry-After") != "60" {
+		t.Fatalf("seventh request: %d %v", code, out)
+	}
+	csvImport(t, owner, 429, imports, "budget-9", file, jira)
+	csvImport(t, owner, 200, projectB+"/imports/csv/preview", "", file, jira)
 }

@@ -3,6 +3,7 @@
 package httpserver
 
 import (
+	"cmp"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
@@ -60,6 +61,9 @@ type Deps struct {
 	PublicBoards bool
 	// ImportMaxBytes bounds an uploaded organization archive; 0 means DefaultImportMaxBytes.
 	ImportMaxBytes int64
+	// CSVImportsPerMinute is each organization's budget of CSV previews and imports; 0 means
+	// csvImportsPerMinute (tests raise it).
+	CSVImportsPerMinute int
 	// AgentHeartbeat and AgentLease time the agent protocol; zero means 60 s and 3 min.
 	AgentHeartbeat, AgentLease time.Duration
 	// Shutdown is canceled when the server begins shutting down; long-lived MCP streams end
@@ -134,7 +138,7 @@ func New(d Deps) http.Handler {
 		g.Use(admitToken, h.enforceTwoFactor) // run once the route is matched, before parameters are parsed
 		api.HandlerWithOptions(strict, api.ChiServerOptions{BaseRouter: g, BaseURL: "/api/v1",
 			Middlewares: []api.MiddlewareFunc{limitJSONBody, limitCostlyReads(ratelimit.New(costlyReadsPerMinute, time.Minute)),
-				publicBoardHeaders(publicLimit)}, ErrorHandlerFunc: requestProblem})
+				h.limitCSVImports(ratelimit.New(cmp.Or(d.CSVImportsPerMinute, csvImportsPerMinute), time.Minute)), publicBoardHeaders(publicLimit)}, ErrorHandlerFunc: requestProblem})
 	})
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
 		if strings.HasPrefix(req.URL.Path, "/api/") {
@@ -233,6 +237,40 @@ func limitCostlyReads(limit *ratelimit.Limiter) api.MiddlewareFunc {
 			if p, ok := principalFrom(r.Context()); ok && costlyReads[route] && !limit.Allow(route+" "+p.UserID.String()) {
 				w.Header().Set("Retry-After", "60")
 				problem(w, r, http.StatusTooManyRequests, "rate_limited", "Too many requests. Try again in a minute.")
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// csvImportsPerMinute is each organization's budget of CSV previews and imports together
+// (V7-8 review, V77-F5): each one holds the organization's import lock and its rows' writes.
+const csvImportsPerMinute = 6
+
+// limitCSVImports counts CSV previews and imports per organization, for its members only,
+// so others cannot use up its budget (they get the route's 404).
+func (h *handlers) limitCSVImports(limit *ratelimit.Limiter) api.MiddlewareFunc {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			route := r.Method + " " + chi.RouteContext(r.Context()).RoutePattern()
+			p, ok := principalFrom(r.Context())
+			org, err := uuid.Parse(chi.URLParam(r, "org"))
+			if !ok || err != nil || route != "POST /api/v1/orgs/{org}/projects/{project}/imports/csv/preview" && route != "POST /api/v1/orgs/{org}/projects/{project}/imports/csv" {
+				next.ServeHTTP(w, r)
+				return
+			}
+			if _, err := h.tenancy.GetOrganization(r.Context(), p.UserID, org); errors.Is(err, tenancy.ErrNotFound) {
+				next.ServeHTTP(w, r)
+				return
+			} else if err != nil {
+				h.Log.Error("csv import limit", "err", err, "request_id", RequestID(r.Context()))
+				problem(w, r, http.StatusInternalServerError, "internal", "Internal error.")
+				return
+			}
+			if !limit.Allow(org.String()) {
+				w.Header().Set("Retry-After", "60")
+				problem(w, r, http.StatusTooManyRequests, "rate_limited", "Too many CSV previews and imports in this organization. Try again in a minute.")
 				return
 			}
 			next.ServeHTTP(w, r)
