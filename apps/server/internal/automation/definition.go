@@ -45,6 +45,7 @@ const (
 	ActionCreate     = "issue.create"
 	ActionNotify     = "notify"
 	ActionWebhook    = "webhook"
+	ActionAgentQueue = "agent.queue" // queue an agent run (V4-3)
 )
 
 type Definition struct {
@@ -128,6 +129,9 @@ type Action struct {
 	UserIDs    []uuid.UUID `json:"userIds,omitempty"`
 	// webhook
 	URL string `json:"url,omitempty"`
+	// agent.queue
+	AgentProfileID *uuid.UUID `json:"agentProfileId,omitempty"`
+	PipelineID     *uuid.UUID `json:"pipelineId,omitempty"`
 }
 
 // Problem is one validation error, tied to a node when it has one.
@@ -163,7 +167,7 @@ func (t Trigger) IssueScoped() bool { return t.Type != Schedule && t.Type != Web
 
 func (a *Action) needsIssue() bool {
 	// Notifications always point at an issue.
-	return a.Type == ActionUpdate || a.Type == ActionTransition || a.Type == ActionComment || a.Type == ActionNotify
+	return a.Type == ActionUpdate || a.Type == ActionTransition || a.Type == ActionComment || a.Type == ActionNotify || a.Type == ActionAgentQueue
 }
 
 // Validate checks structure, limits, and references that need no database. It returns
@@ -390,6 +394,9 @@ func validateAction(a Action) error {
 		}
 		return true
 	}
+	if a.Type != ActionAgentQueue && (a.AgentProfileID != nil || a.PipelineID != nil) {
+		return errors.New("only agent.queue takes an agent profile and a pipeline")
+	}
 	update := a.Priority != nil || a.AddLabelIDs != nil || a.RemoveLabelIDs != nil || a.AddAssigneeIDs != nil || a.RemoveAssigneeIDs != nil ||
 		a.MilestoneID != nil || a.ClearMilestone || a.DueInDays != nil
 	switch a.Type {
@@ -433,6 +440,11 @@ func validateAction(a Action) error {
 			return errors.New("a webhook takes a URL and nothing else")
 		}
 		return ValidWebhookURL(a.URL)
+	case ActionAgentQueue:
+		if update || !empty(a.ToStatus != "", a.TemplateID != nil, a.Recipients != nil, a.UserIDs != nil, a.Text != "", a.URL != "") ||
+			a.AgentProfileID == nil || a.PipelineID == nil || *a.AgentProfileID == uuid.Nil || *a.PipelineID == uuid.Nil {
+			return errors.New("agent.queue takes an agent profile and a pipeline and nothing else")
+		}
 	default:
 		return fmt.Errorf("unknown action %q", a.Type)
 	}

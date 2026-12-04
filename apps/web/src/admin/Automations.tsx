@@ -7,6 +7,7 @@ import { api, check, data, message, versionTag } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
 import { useMilestones } from "../Milestones.tsx";
 import { priorities, priorityLabel, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Project } from "../issues.ts";
+import { useAgentProfiles, usePipelines } from "../agents.ts";
 import { useAdminAction } from "./common.tsx";
 
 type Rule = components["schemas"]["AutomationRule"];
@@ -24,7 +25,7 @@ const triggerLabel: Record<Trigger["type"], string> = {
 };
 const actionLabel: Record<Action["type"], string> = {
   "issue.update": "Update issue", "issue.transition": "Move to status", "issue.comment": "Add comment",
-  "issue.create": "Create issue", notify: "Notify", webhook: "Send webhook",
+  "issue.create": "Create issue", notify: "Notify", webhook: "Send webhook", "agent.queue": "Queue agent run",
 };
 const fieldLabel: Record<NonNullable<Condition["field"]>, string> = {
   priority: "Priority", status: "Status", statusCategory: "Status category", type: "Type", labels: "Labels",
@@ -415,11 +416,14 @@ function useOptions(project: Project): Partial<Record<NonNullable<Condition["fie
 function ActionForm({ project, action: a, onChange }: { project: Project; action: Action; onChange: (a: Action) => void }) {
   const options = useOptions(project);
   const templates = useTemplates(project.id).data ?? [];
+  const profiles = useAgentProfiles().data ?? [];
+  const pipelines = (usePipelines(project.id, a.type === "agent.queue").data ?? []).filter((p) => p.publishedVersion !== undefined);
   return <>
     <label className="field"><span>Action</span><select value={a.type} onChange={(e) => {
       const type = e.target.value as Action["type"];
       onChange(type === "issue.update" ? { type, priority: "high" } : type === "issue.transition" ? { type, toStatus: options.status?.[0]?.[0] ?? "done" }
         : type === "notify" ? { type, recipients: ["assignees"], text: "Please take a look." } : type === "webhook" ? { type, url: "https://" }
+        : type === "agent.queue" ? patch<Action>({ type }, { agentProfileId: profiles[0]?.id, pipelineId: pipelines[0]?.id })
         : { type, text: type === "issue.create" ? "New issue" : "Automated note" });
     }}>{Object.entries(actionLabel).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
     {a.type === "issue.update" && <>
@@ -447,6 +451,12 @@ function ActionForm({ project, action: a, onChange }: { project: Project; action
       <label className="field"><span>Title</span><input value={a.text ?? ""} maxLength={500} onChange={(e) => { onChange({ ...a, text: e.target.value }); }} /></label>
       <label className="field"><span>Template</span><select value={a.templateId ?? ""} onChange={(e) => { onChange(patch(a, { templateId: e.target.value || undefined })); }}>
         <option value="">None</option>{templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+    </>}
+    {a.type === "agent.queue" && <>
+      <label className="field"><span>Agent</span><select value={a.agentProfileId ?? ""} onChange={(e) => { onChange(patch(a, { agentProfileId: e.target.value || undefined })); }}>
+        <option value="">Choose…</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}</select></label>
+      <label className="field"><span>Pipeline</span><select value={a.pipelineId ?? ""} onChange={(e) => { onChange(patch(a, { pipelineId: e.target.value || undefined })); }}>
+        <option value="">Choose…</option>{pipelines.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
     </>}
     {a.type === "webhook" && <label className="field"><span>URL (https)</span><input type="url" value={a.url ?? ""} onChange={(e) => { onChange({ ...a, url: e.target.value }); }} /></label>}
   </>;

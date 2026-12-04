@@ -86,6 +86,14 @@ func withCausation(ctx context.Context, run uuid.UUID, depth int) context.Contex
 	return context.WithValue(ctx, causationKey{}, causation{run, depth})
 }
 
+// automationRunOf is the automation run a step belongs to, if any.
+func automationRunOf(ctx context.Context) *uuid.UUID {
+	if c, ok := ctx.Value(causationKey{}).(causation); ok {
+		return &c.run
+	}
+	return nil
+}
+
 // matchAutomations starts runs of enabled rules in the issue's project whose trigger
 // matches. It runs inside the cause's transaction, so a rolled-back change starts nothing.
 func matchAutomations(ctx context.Context, q *tenantTx, org uuid.UUID, trigger string, issue uuid.UUID, detail string) error {
@@ -310,6 +318,15 @@ func (m issueMutation) describeAction(ctx context.Context, project uuid.UUID, a 
 	case automation.ActionWebhook:
 		u, _ := url.Parse(a.URL)
 		return "Would send a signed POST to " + u.Host + " (not sent in a dry run).", nil
+	case automation.ActionAgentQueue:
+		if s == nil {
+			return "Would queue an agent run on the triggering issue.", ErrNotFound
+		}
+		plan, err := m.planAgentRun(ctx, s.Row.ID, *a.PipelineID, *a.AgentProfileID)
+		if err != nil {
+			return "Would queue an agent run on " + s.Key + ".", err
+		}
+		return "Would queue " + plan.pipelineName + " for " + plan.profile.DisplayName + " on " + s.Key + ".", nil
 	}
 	return "", errors.New("unknown action")
 }
@@ -623,6 +640,15 @@ func (s *Service) applyAction(ctx context.Context, m issueMutation, current Orga
 	case automation.ActionNotify:
 		message := a.Text
 		return m.notifyWith(ctx, "automation", snap.Row.ID, project, nil, automationRecipients{a.Recipients, a.UserIDs}.resolve(*snap), &message)
+	case automation.ActionAgentQueue:
+		// The same checks and queueing as the REST operation, as the rule's identity.
+		plan, err := m.planAgentRun(ctx, snap.Row.ID, *a.PipelineID, *a.AgentProfileID)
+		if err != nil {
+			return err
+		}
+		run := automationRunOf(ctx)
+		_, err = m.queueAgentRun(ctx, plan, run, meta)
+		return err
 	}
 	return errors.New("unknown action")
 }

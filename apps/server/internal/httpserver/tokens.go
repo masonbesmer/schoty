@@ -15,7 +15,8 @@ import (
 // tokenOperations is the complete list of operations an API token may call, with the
 // scope each needs (ADR 0044). Everything else — account, sessions, security, admin,
 // organization management, export/import, the event stream, and token management — is
-// refused. The agent and mcp scopes gain operations in V4-3 and V4-4.
+// refused. The agent scope covers the agent protocol (V4-3, ADR 0046); mcp gains
+// operations in V4-4.
 var tokenOperations = map[string]string{
 	"GET /api/v1/orgs/{org}":                                           tenancy.ScopeIssuesRead,
 	"GET /api/v1/orgs/{org}/projects":                                  tenancy.ScopeIssuesRead,
@@ -41,6 +42,14 @@ var tokenOperations = map[string]string{
 	"POST /api/v1/orgs/{org}/issues/{issue}/transition":                tenancy.ScopeIssuesWrite,
 	"POST /api/v1/orgs/{org}/issues/{issue}/comments":                  tenancy.ScopeIssuesWrite,
 	"PATCH /api/v1/orgs/{org}/issues/{issue}/comments/{comment}":       tenancy.ScopeIssuesWrite,
+	"GET /api/v1/orgs/{org}/agent-runs":                                tenancy.ScopeAgent,
+	"GET /api/v1/orgs/{org}/agent-runs/{agentRun}/pipeline":            tenancy.ScopeAgent,
+	"POST /api/v1/orgs/{org}/agent-runs/{agentRun}/claim":              tenancy.ScopeAgent,
+	"POST /api/v1/orgs/{org}/agent-runs/{agentRun}/heartbeat":          tenancy.ScopeAgent,
+	"POST /api/v1/orgs/{org}/agent-runs/{agentRun}/events":             tenancy.ScopeAgent,
+	"POST /api/v1/orgs/{org}/agent-runs/{agentRun}/usage":              tenancy.ScopeAgent,
+	"POST /api/v1/orgs/{org}/agent-runs/{agentRun}/approval-requests":  tenancy.ScopeAgent,
+	"POST /api/v1/orgs/{org}/agent-runs/{agentRun}/complete":           tenancy.ScopeAgent,
 }
 
 // tokenScope returns the scope an operation needs from an API token; false means tokens

@@ -12,6 +12,114 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AgentApproval struct {
+	OrgID       uuid.UUID
+	ID          uuid.UUID
+	RunID       uuid.UUID
+	ProjectID   uuid.UUID
+	StageID     *string
+	Kind        string
+	Summary     string
+	Payload     []byte
+	PayloadHash []byte
+	RequestedBy uuid.UUID
+	State       string
+	ExpiresAt   time.Time
+	DecidedBy   *uuid.UUID
+	DecidedAt   *time.Time
+	Comment     *string
+	CreatedAt   time.Time
+}
+
+type AgentProfile struct {
+	OrgID             uuid.UUID
+	ID                uuid.UUID
+	ServiceIdentityID uuid.UUID
+	DisplayName       string
+	AvatarColor       string
+	Capabilities      []string
+	Harness           string
+	RepositoryIds     []uuid.UUID
+	Concurrency       int32
+	StartApproval     bool
+	Enabled           bool
+	CreatedBy         uuid.UUID
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	Version           int64
+}
+
+type AgentRun struct {
+	OrgID             uuid.UUID
+	ID                uuid.UUID
+	ProjectID         uuid.UUID
+	IssueID           uuid.UUID
+	ProfileID         uuid.UUID
+	AgentUserID       uuid.UUID
+	PipelineID        uuid.UUID
+	PipelineVersion   int32
+	Definition        []byte
+	RequestedBy       uuid.UUID
+	AutomationRunID   *uuid.UUID
+	State             string
+	Fence             int64
+	LeaseHash         []byte
+	LeaseExpiresAt    *time.Time
+	ClaimedAt         *time.Time
+	HeartbeatAt       *time.Time
+	LastSeq           int64
+	ReservationID     *uuid.UUID
+	Currency          string
+	EstimateMinor     int64
+	EstimateTokens    int64
+	BudgetBreached    bool
+	Outputs           []byte
+	Error             *string
+	PullRequestUrl    *string
+	PullRequestNumber *int32
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	FinishedAt        *time.Time
+	Version           int64
+}
+
+type AgentRunEvent struct {
+	OrgID       uuid.UUID
+	RunID       uuid.UUID
+	Seq         int64
+	Fence       int64
+	StageID     *string
+	StageState  *string
+	Message     string
+	Artifacts   []byte
+	PullRequest []byte
+	PayloadHash []byte
+	CreatedAt   time.Time
+}
+
+type AgentRunStage struct {
+	OrgID      uuid.UUID
+	RunID      uuid.UUID
+	StageID    string
+	Position   int32
+	State      string
+	Attempts   int32
+	StartedAt  *time.Time
+	FinishedAt *time.Time
+}
+
+type AgentRunUsage struct {
+	OrgID         uuid.UUID
+	RunID         uuid.UUID
+	UsageID       string
+	ReservationID uuid.UUID
+	InputTokens   int64
+	OutputTokens  int64
+	CostMinor     *int64
+	Currency      *string
+	CreatedAt     time.Time
+}
+
 type AiBudget struct {
 	OrgID       uuid.UUID
 	ID          uuid.UUID
@@ -686,6 +794,27 @@ type PasswordReset struct {
 	CreatedBy uuid.UUID
 	ExpiresAt time.Time
 	UsedAt    *time.Time
+}
+
+type Pipeline struct {
+	OrgID            uuid.UUID
+	ID               uuid.UUID
+	ProjectID        uuid.UUID
+	Name             string
+	Draft            []byte
+	PublishedVersion *int32
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	Version          int64
+}
+
+type PipelineVersion struct {
+	OrgID       uuid.UUID
+	PipelineID  uuid.UUID
+	Number      int32
+	Definition  []byte
+	PublishedBy uuid.UUID
+	PublishedAt time.Time
 }
 
 type Project struct {

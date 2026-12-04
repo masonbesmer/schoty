@@ -53,6 +53,8 @@ type Deps struct {
 	Mail tenancy.Mailer
 	// ImportMaxBytes bounds an uploaded organization archive; 0 means DefaultImportMaxBytes.
 	ImportMaxBytes int64
+	// AgentHeartbeat and AgentLease time the agent protocol; zero means 60 s and 3 min.
+	AgentHeartbeat, AgentLease time.Duration
 }
 
 // New returns the root handler.
@@ -87,6 +89,7 @@ func New(d Deps) http.Handler {
 		service.EnableAI(*d.AI)
 	}
 	service.SetBaseURL(d.Sec.BaseURL)
+	service.SetAgentLease(d.AgentHeartbeat, d.AgentLease)
 	events, err := realtime.NewHandler(realtime.Handler{Log: d.Log, Hub: d.Hub, Delivery: outbox.NewDelivery(d.Pool), Tenancy: service,
 		Identity: d.Identity, Origin: d.Sec.origin(), Principal: principalFrom, Heartbeat: d.EventHeartbeat})
 	if err != nil {

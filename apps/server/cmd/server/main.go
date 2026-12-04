@@ -181,6 +181,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		}
 		jobs.RegisterRecurrences(rc)
 		jobs.RegisterAIReconciliation(rc)
+		jobs.RegisterAgentReaper(rc)
 		auto := tenancy.NewWithAttachments(pool, storage)
 		if mailer != nil {
 			auto.EnableEmail(mailer, cfg.BaseURL)
@@ -219,7 +220,8 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 			Identity: identity.New(pool, identity.WithMasterKey(cfg.MasterKey), identity.WithWebAuthn(cfg.BaseURL),
 				identity.WithOIDC(identity.OIDCConfig{Issuer: cfg.OIDC.Issuer, ClientID: cfg.OIDC.ClientID, ClientSecret: cfg.OIDC.ClientSecret,
 					RedirectURL: cfg.BaseURL.String() + "/api/v1/auth/oidc/callback"})),
-			OIDCName: cfg.OIDC.DisplayName, Hub: hub, Mail: mailer, ImportMaxBytes: cfg.ImportMaxBytes, Sec: httpserver.Security{BaseURL: cfg.BaseURL, TrustedProxies: cfg.TrustedProxies}}),
+			OIDCName: cfg.OIDC.DisplayName, Hub: hub, Mail: mailer, ImportMaxBytes: cfg.ImportMaxBytes,
+			AgentHeartbeat: cfg.AgentHeartbeat, AgentLease: cfg.AgentLease, Sec: httpserver.Security{BaseURL: cfg.BaseURL, TrustedProxies: cfg.TrustedProxies}}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		IdleTimeout:       120 * time.Second,

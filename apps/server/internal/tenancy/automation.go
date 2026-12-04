@@ -678,6 +678,8 @@ func describeFailure(err error) string {
 		return "no transition leads there from the current status."
 	case errors.Is(err, ErrNotFound), errors.Is(err, ErrForbidden):
 		return "not allowed or not found."
+	case errors.Is(err, ErrBudgetExceeded):
+		return "a budget would be exceeded."
 	}
 	return "unexpected error."
 }

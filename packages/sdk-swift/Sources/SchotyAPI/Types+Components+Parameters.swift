@@ -22,6 +22,14 @@ extension Components {
         public typealias ModelProviderID = Swift.String
         /// - Remark: Generated from `#/components/parameters/BudgetID`.
         public typealias BudgetID = Swift.String
+        /// - Remark: Generated from `#/components/parameters/AgentProfileID`.
+        public typealias AgentProfileID = Swift.String
+        /// - Remark: Generated from `#/components/parameters/PipelineID`.
+        public typealias PipelineID = Swift.String
+        /// - Remark: Generated from `#/components/parameters/AgentRunID`.
+        public typealias AgentRunID = Swift.String
+        /// - Remark: Generated from `#/components/parameters/ApprovalID`.
+        public typealias ApprovalID = Swift.String
         /// - Remark: Generated from `#/components/parameters/TeamID`.
         public typealias TeamID = Swift.String
         /// - Remark: Generated from `#/components/parameters/TeamUserID`.

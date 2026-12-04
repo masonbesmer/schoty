@@ -11,8 +11,10 @@ type Notification = components["schemas"]["Notification"];
 type Kind = components["schemas"]["NotificationKind"];
 type Page = components["schemas"]["NotificationPage"];
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const kindLabel: Record<Kind, string> = { assigned: "Assigned", mentioned: "Mentioned", commented: "Comments", status_changed: "Status changes", automation: "Automations" };
-const verb: Record<Kind, string> = { assigned: "assigned you to", mentioned: "mentioned you on", commented: "commented on", status_changed: "changed the status of", automation: "sent an automated notice about" };
+const kindLabel: Record<Kind, string> = { assigned: "Assigned", mentioned: "Mentioned", commented: "Comments", status_changed: "Status changes", automation: "Automations",
+  agent: "Agent runs", approval: "Approvals" };
+const verb: Record<Kind, string> = { assigned: "assigned you to", mentioned: "mentioned you on", commented: "commented on", status_changed: "changed the status of", automation: "sent an automated notice about",
+  agent: "reported on an agent run for", approval: "asked for an approval on" };
 
 export function useUnread() {
   const { org } = useScope();
