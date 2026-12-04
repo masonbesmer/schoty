@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 	"os"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"schoty/internal/api"
 )
@@ -51,7 +51,7 @@ func TestParseCSV(t *testing.T) {
 			t.Errorf("%s: got %v, want %s", name, err, tc.code)
 		}
 	}
-	if _, records, err := parseCSV(context.Background(), []byte("Title\n" + strings.Repeat("x\n", csvMaxRows))); err != nil || len(records) != csvMaxRows {
+	if _, records, err := parseCSV(context.Background(), []byte("Title\n"+strings.Repeat("x\n", csvMaxRows))); err != nil || len(records) != csvMaxRows {
 		t.Fatalf("1,000 rows: %d %v", len(records), err)
 	}
 }
