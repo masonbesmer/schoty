@@ -11,8 +11,8 @@ type Message = {
 };
 
 // Query key segments (after ["schoty", user, org]) that an issue event can affect.
-const issueKeys = new Set(["issues", "board", "search", "trash", "issue", "home", "notifications"]);
-const viewKeys = new Set(["views", "view", "board"]);
+const issueKeys = new Set(["issues", "board", "search", "trash", "issue", "home", "notifications", "schedule", "dashboard"]);
+const viewKeys = new Set(["views", "view", "board", "schedule", "dashboard"]);
 const notificationKeys = new Set(["notifications", "home"]);
 const agentRunKeys = new Set(["agent-runs", "approvals"]);
 
