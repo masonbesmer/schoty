@@ -38,10 +38,13 @@ private actor FixtureAPI: AccountAPI {
     }
 
     func replaceInstance() { identityOverride = "replacement" }
+    func reportInstance(_ id: String) { identityOverride = id }
+    private(set) var exchanges = 0
     /// Ends every session on one server, as revoking it from the web would.
     func revoke(_ server: URL) { revoked.insert(server) }
 
     func exchange(server: URL, code: String, verifier: String) async throws -> ProductTokens {
+        exchanges += 1
         let user = code == "alternate" ? "other-user" : "shared-user"
         return tokens(user: user, prefix: server == a ? "a" : "b")
     }
@@ -234,6 +237,26 @@ extension DeviceStateTests {
     await #expect(throws: AccountError.differentInstance) { try await Accounts(api: api, store: store).bearer(for: profile.id) }
     let after = (await api.requestCount(), await api.refreshCount())
     #expect(after == before)
+}
+
+@Test func instanceSavedUnderAnotherAddressIsRefused() async throws {
+    let (a, b) = try servers()
+    let api = FixtureAPI(a, b)
+    let store = KeychainAccountStore(service: "schoty.tests.\(UUID())")
+    let accounts = Accounts(api: api, store: store)
+    let onA = try await accounts.completeSignIn(server: a, instanceID: "instance-a", code: "primary", verifier: "fixture")
+    defer { try? store.remove(onA.id) }
+    // Server B now reports instance A (another address for the same installation).
+    await api.reportInstance("instance-a")
+    await #expect(throws: AccountError.instanceSavedElsewhere) {
+        try await accounts.completeSignIn(server: b, instanceID: "instance-a", code: "alternate", verifier: "fixture")
+    }
+    #expect(await api.exchanges == 1) // refused before the code was exchanged
+    #expect(try store.profiles().map(\.id) == [onA.id])
+    // Another user on the same address is still fine.
+    let other = try await accounts.completeSignIn(server: a, instanceID: "instance-a", code: "alternate", verifier: "fixture")
+    defer { try? store.remove(other.id) }
+    #expect(try store.profiles().count == 2)
 }
 
 /// Live tests against disposable Schoty servers started by `make test-ios-product`.

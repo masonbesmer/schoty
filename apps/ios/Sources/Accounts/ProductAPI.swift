@@ -10,6 +10,8 @@ typealias ProductTokens = Components.Schemas.TokenResponse
 
 enum AccountError: Error, Equatable {
     case storage, differentInstance, signInRequired, response(Int)
+    /// The instance is already saved under another server address.
+    case instanceSavedElsewhere
 }
 
 protocol AccountAPI: Sendable {

@@ -345,6 +345,7 @@ final class AccountScreenModel {
         case SignInError.noWindow: return "The sign-in browser could not open. Try again."
         case AccountError.storage: return "Could not access this device’s Keychain."
         case AccountError.differentInstance: return "This address now points to a different Schoty instance. Sign in again to use it."
+        case AccountError.instanceSavedElsewhere: return "This Schoty instance is already saved under another address. Use that account, or forget it before adding this address."
         case AccountError.signInRequired: return "Your session has ended. Sign in again."
         case AccountError.response(403), AccountError.response(404): return "This workspace is no longer available to this account."
         case AccountError.response: return "The server could not complete the request."
