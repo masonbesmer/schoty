@@ -587,7 +587,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /orgs/{org}/issues/bulk`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/bulk/post(bulkEditIssues)`.
     func bulkEditIssues(_ input: Operations.BulkEditIssues.Input) async throws -> Operations.BulkEditIssues.Output
-    /// Dated issues from readable projects whose start or due date falls in or spans the range (at most 400 days), ordered by start (or due) date, at most 2,000 (`truncated` when more match); milestones of those projects with dates in the range; `blocks` relations among the returned issues. Filter with `filter` (a JSON-encoded IssueFilter) or `viewId` (a readable saved view's filter), not both.
+    /// Dated issues from readable projects whose start or due date falls in or spans the range (at most 400 days, both ends included), ordered by start (or due) date, at most 2,000 (`truncated` when more match); milestones with dates in the range, at most 500, from every readable project or, with a filter or view, from the projects of the returned issues; `blocks` relations among the returned issues. Filter with `filter` (a JSON-encoded IssueFilter) or `viewId` (a readable saved view's filter), not both.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/schedule`.
     /// - Remark: Generated from `#/paths//orgs/{org}/schedule/get(getSchedule)`.
@@ -2618,7 +2618,7 @@ extension APIProtocol {
             body: body
         ))
     }
-    /// Dated issues from readable projects whose start or due date falls in or spans the range (at most 400 days), ordered by start (or due) date, at most 2,000 (`truncated` when more match); milestones of those projects with dates in the range; `blocks` relations among the returned issues. Filter with `filter` (a JSON-encoded IssueFilter) or `viewId` (a readable saved view's filter), not both.
+    /// Dated issues from readable projects whose start or due date falls in or spans the range (at most 400 days, both ends included), ordered by start (or due) date, at most 2,000 (`truncated` when more match); milestones with dates in the range, at most 500, from every readable project or, with a filter or view, from the projects of the returned issues; `blocks` relations among the returned issues. Filter with `filter` (a JSON-encoded IssueFilter) or `viewId` (a readable saved view's filter), not both.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/schedule`.
     /// - Remark: Generated from `#/paths//orgs/{org}/schedule/get(getSchedule)`.

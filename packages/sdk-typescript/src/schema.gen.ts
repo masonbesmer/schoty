@@ -1805,7 +1805,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Dated issues from readable projects whose start or due date falls in or spans the range (at most 400 days), ordered by start (or due) date, at most 2,000 (`truncated` when more match); milestones of those projects with dates in the range; `blocks` relations among the returned issues. Filter with `filter` (a JSON-encoded IssueFilter) or `viewId` (a readable saved view's filter), not both. */
+        /** @description Dated issues from readable projects whose start or due date falls in or spans the range (at most 400 days, both ends included), ordered by start (or due) date, at most 2,000 (`truncated` when more match); milestones with dates in the range, at most 500, from every readable project or, with a filter or view, from the projects of the returned issues; `blocks` relations among the returned issues. Filter with `filter` (a JSON-encoded IssueFilter) or `viewId` (a readable saved view's filter), not both. */
         get: operations["getSchedule"];
         put?: never;
         post?: never;
@@ -5377,6 +5377,10 @@ export interface components {
             dependencies: components["schemas"]["ScheduleDependency"][];
             /** @description More than 2,000 issues matched; the earliest 2,000 are returned. */
             truncated: boolean;
+            /** @description More than 500 milestones matched; the earliest 500 are returned. */
+            milestonesTruncated: boolean;
+            /** @description The saved view's filter refers to projects, labels, people or fields the caller cannot see; those conditions match nothing for them. */
+            filterRedacted: boolean;
         };
         /** @description New dates for the issue; at least one. An omitted date keeps its current value. */
         RescheduleInput: {
@@ -5401,11 +5405,11 @@ export interface components {
             /** Format: date */
             dueDate?: string;
         };
-        /** @description An issue the plan does not move although it would need to: `closed` (done or canceled status), `other_project`, `no_dates` (missing start or due date), or `cycle` (on, or after, a `blocks` cycle). */
+        /** @description An issue the plan does not move although it would need to: `closed` (done or canceled status), `other_project`, `no_dates` (missing start or due date), `cycle` (on a `blocks` cycle), or `blocked_by_cycle` (after a cycle, so never evaluated). */
         RescheduleConflict: {
             issue: components["schemas"]["RelatedIssue"];
             /** @enum {string} */
-            reason: "closed" | "other_project" | "no_dates" | "cycle";
+            reason: "closed" | "other_project" | "no_dates" | "cycle" | "blocked_by_cycle";
         };
         ReschedulePreview: {
             /** @description Send to the reschedule operation; valid for this user only. */

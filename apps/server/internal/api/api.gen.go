@@ -1745,15 +1745,18 @@ func (e RecurrenceState) Valid() bool {
 
 // Defines values for RescheduleConflictReason.
 const (
-	RescheduleConflictReasonClosed       RescheduleConflictReason = "closed"
-	RescheduleConflictReasonCycle        RescheduleConflictReason = "cycle"
-	RescheduleConflictReasonNoDates      RescheduleConflictReason = "no_dates"
-	RescheduleConflictReasonOtherProject RescheduleConflictReason = "other_project"
+	RescheduleConflictReasonBlockedByCycle RescheduleConflictReason = "blocked_by_cycle"
+	RescheduleConflictReasonClosed         RescheduleConflictReason = "closed"
+	RescheduleConflictReasonCycle          RescheduleConflictReason = "cycle"
+	RescheduleConflictReasonNoDates        RescheduleConflictReason = "no_dates"
+	RescheduleConflictReasonOtherProject   RescheduleConflictReason = "other_project"
 )
 
 // Valid indicates whether the value is a known member of the RescheduleConflictReason enum.
 func (e RescheduleConflictReason) Valid() bool {
 	switch e {
+	case RescheduleConflictReasonBlockedByCycle:
+		return true
 	case RescheduleConflictReasonClosed:
 		return true
 	case RescheduleConflictReasonCycle:
@@ -4725,7 +4728,7 @@ type RescheduleChange struct {
 	Version int64 `json:"version"`
 }
 
-// RescheduleConflict An issue the plan does not move although it would need to: `closed` (done or canceled status), `other_project`, `no_dates` (missing start or due date), or `cycle` (on, or after, a `blocks` cycle).
+// RescheduleConflict An issue the plan does not move although it would need to: `closed` (done or canceled status), `other_project`, `no_dates` (missing start or due date), `cycle` (on a `blocks` cycle), or `blocked_by_cycle` (after a cycle, so never evaluated).
 type RescheduleConflict struct {
 	Issue  RelatedIssue             `json:"issue"`
 	Reason RescheduleConflictReason `json:"reason"`
@@ -4834,10 +4837,16 @@ type SavedViewScope string
 // Schedule defines model for Schedule.
 type Schedule struct {
 	Dependencies []ScheduleDependency `json:"dependencies"`
-	From         openapi_types.Date   `json:"from"`
-	Issues       []ScheduleIssue      `json:"issues"`
-	Milestones   []Milestone          `json:"milestones"`
-	To           openapi_types.Date   `json:"to"`
+
+	// FilterRedacted The saved view's filter refers to projects, labels, people or fields the caller cannot see; those conditions match nothing for them.
+	FilterRedacted bool               `json:"filterRedacted"`
+	From           openapi_types.Date `json:"from"`
+	Issues         []ScheduleIssue    `json:"issues"`
+	Milestones     []Milestone        `json:"milestones"`
+
+	// MilestonesTruncated More than 500 milestones matched; the earliest 500 are returned.
+	MilestonesTruncated bool               `json:"milestonesTruncated"`
+	To                  openapi_types.Date `json:"to"`
 
 	// Truncated More than 2,000 issues matched; the earliest 2,000 are returned.
 	Truncated bool `json:"truncated"`

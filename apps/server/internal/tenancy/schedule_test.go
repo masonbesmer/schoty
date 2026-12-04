@@ -106,11 +106,11 @@ func TestPlanRescheduleLockedReasons(t *testing.T) {
 }
 
 func TestPlanRescheduleCycles(t *testing.T) {
-	// A → B → C → B (cycle not through the root), C → D.
+	// A → B → C → B (cycle not through the root), C → D: D is only after the cycle.
 	nodes := []rescheduleNode{node("A", "2027-01-01", "2027-01-02"), node("B", "2027-01-03", "2027-01-03"),
 		node("C", "2027-01-04", "2027-01-04"), node("D", "2027-01-05", "2027-01-05")}
 	plan := planReschedule(nodes, [][2]int{{0, 1}, {1, 2}, {2, 1}, {2, 3}}, day("2027-01-01"), day("2027-01-09"))
-	if got := conflicts(plan); len(got) != 3 || got["B"] != "cycle" || got["C"] != "cycle" || got["D"] != "cycle" {
+	if got := conflicts(plan); len(got) != 3 || got["B"] != "cycle" || got["C"] != "cycle" || got["D"] != "blocked_by_cycle" {
 		t.Fatalf("cycle conflicts: %v", got)
 	}
 	if got := changed(plan); len(got) != 1 {

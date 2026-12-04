@@ -2165,10 +2165,12 @@ paths:
       tags: [views]
       description: >-
         Dated issues from readable projects whose start or due date falls in or spans the
-        range (at most 400 days), ordered by start (or due) date, at most 2,000 (`truncated`
-        when more match); milestones of those projects with dates in the range; `blocks`
-        relations among the returned issues. Filter with `filter` (a JSON-encoded
-        IssueFilter) or `viewId` (a readable saved view's filter), not both.
+        range (at most 400 days, both ends included), ordered by start (or due) date, at
+        most 2,000 (`truncated` when more match); milestones with dates in the range, at
+        most 500, from every readable project or, with a filter or view, from the projects
+        of the returned issues; `blocks` relations among the returned issues. Filter with
+        `filter` (a JSON-encoded IssueFilter) or `viewId` (a readable saved view's
+        filter), not both.
       parameters:
         - { name: from, in: query, required: true, schema: { type: string, format: date } }
         - { name: to, in: query, required: true, schema: { type: string, format: date } }
@@ -6620,7 +6622,7 @@ components:
         toIssueId: { type: string, format: uuid }
     Schedule:
       type: object
-      required: [from, to, issues, milestones, dependencies, truncated]
+      required: [from, to, issues, milestones, dependencies, truncated, milestonesTruncated, filterRedacted]
       properties:
         from: { type: string, format: date }
         to: { type: string, format: date }
@@ -6628,6 +6630,12 @@ components:
         milestones: { type: array, items: { $ref: "#/components/schemas/Milestone" } }
         dependencies: { type: array, items: { $ref: "#/components/schemas/ScheduleDependency" } }
         truncated: { type: boolean, description: "More than 2,000 issues matched; the earliest 2,000 are returned." }
+        milestonesTruncated: { type: boolean, description: "More than 500 milestones matched; the earliest 500 are returned." }
+        filterRedacted:
+          type: boolean
+          description: >-
+            The saved view's filter refers to projects, labels, people or fields the caller
+            cannot see; those conditions match nothing for them.
     RescheduleInput:
       type: object
       description: New dates for the issue; at least one. An omitted date keeps its current value.
@@ -6648,12 +6656,12 @@ components:
       type: object
       description: >-
         An issue the plan does not move although it would need to: `closed` (done or
-        canceled status), `other_project`, `no_dates` (missing start or due date), or
-        `cycle` (on, or after, a `blocks` cycle).
+        canceled status), `other_project`, `no_dates` (missing start or due date), `cycle`
+        (on a `blocks` cycle), or `blocked_by_cycle` (after a cycle, so never evaluated).
       required: [issue, reason]
       properties:
         issue: { $ref: "#/components/schemas/RelatedIssue" }
-        reason: { type: string, enum: [closed, other_project, no_dates, cycle] }
+        reason: { type: string, enum: [closed, other_project, no_dates, cycle, blocked_by_cycle] }
     ReschedulePreview:
       type: object
       required: [token, expiresAt, changes, conflicts]

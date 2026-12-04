@@ -9144,6 +9144,14 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/Schedule/truncated`.
             public var truncated: Swift.Bool
+            /// More than 500 milestones matched; the earliest 500 are returned.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Schedule/milestonesTruncated`.
+            public var milestonesTruncated: Swift.Bool
+            /// The saved view's filter refers to projects, labels, people or fields the caller cannot see; those conditions match nothing for them.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Schedule/filterRedacted`.
+            public var filterRedacted: Swift.Bool
             /// Creates a new `Schedule`.
             ///
             /// - Parameters:
@@ -9153,13 +9161,17 @@ extension Components {
             ///   - milestones:
             ///   - dependencies:
             ///   - truncated: More than 2,000 issues matched; the earliest 2,000 are returned.
+            ///   - milestonesTruncated: More than 500 milestones matched; the earliest 500 are returned.
+            ///   - filterRedacted: The saved view's filter refers to projects, labels, people or fields the caller cannot see; those conditions match nothing for them.
             public init(
                 from: Swift.String,
                 to: Swift.String,
                 issues: [Components.Schemas.ScheduleIssue],
                 milestones: [Components.Schemas.Milestone],
                 dependencies: [Components.Schemas.ScheduleDependency],
-                truncated: Swift.Bool
+                truncated: Swift.Bool,
+                milestonesTruncated: Swift.Bool,
+                filterRedacted: Swift.Bool
             ) {
                 self.from = from
                 self.to = to
@@ -9167,6 +9179,8 @@ extension Components {
                 self.milestones = milestones
                 self.dependencies = dependencies
                 self.truncated = truncated
+                self.milestonesTruncated = milestonesTruncated
+                self.filterRedacted = filterRedacted
             }
             public enum CodingKeys: String, CodingKey {
                 case from
@@ -9175,6 +9189,8 @@ extension Components {
                 case milestones
                 case dependencies
                 case truncated
+                case milestonesTruncated
+                case filterRedacted
             }
         }
         /// New dates for the issue; at least one. An omitted date keeps its current value.
@@ -9251,7 +9267,7 @@ extension Components {
                 case dueDate
             }
         }
-        /// An issue the plan does not move although it would need to: `closed` (done or canceled status), `other_project`, `no_dates` (missing start or due date), or `cycle` (on, or after, a `blocks` cycle).
+        /// An issue the plan does not move although it would need to: `closed` (done or canceled status), `other_project`, `no_dates` (missing start or due date), `cycle` (on a `blocks` cycle), or `blocked_by_cycle` (after a cycle, so never evaluated).
         ///
         /// - Remark: Generated from `#/components/schemas/RescheduleConflict`.
         public struct RescheduleConflict: Codable, Hashable, Sendable {
@@ -9263,6 +9279,7 @@ extension Components {
                 case otherProject = "other_project"
                 case noDates = "no_dates"
                 case cycle = "cycle"
+                case blockedByCycle = "blocked_by_cycle"
             }
             /// - Remark: Generated from `#/components/schemas/RescheduleConflict/reason`.
             public var reason: Components.Schemas.RescheduleConflict.ReasonPayload

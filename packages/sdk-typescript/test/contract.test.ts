@@ -199,7 +199,7 @@ it("sends a JSON filter to the schedule and reads a reschedule preview through t
       if (url.pathname.endsWith("/schedule")) {
         expect(url.searchParams.get("from")).toBe("2027-01-01");
         expect(JSON.parse(url.searchParams.get("filter") ?? "")).toEqual(filter);
-        return Response.json({ from: "2027-01-01", to: "2027-01-31", issues: [], milestones: [], dependencies: [], truncated: false });
+        return Response.json({ from: "2027-01-01", to: "2027-01-31", issues: [], milestones: [], dependencies: [], truncated: false, milestonesTruncated: false, filterRedacted: false });
       }
       expect(url.pathname).toBe("/api/v1/orgs/o/issues/i/reschedule-preview");
       expect(await req.json()).toEqual({ dueDate: "2027-01-10" });

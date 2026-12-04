@@ -41,7 +41,7 @@ func (h *handlers) GetSchedule(ctx context.Context, req api.GetScheduleRequestOb
 	var err error
 	if req.Params.Filter != nil {
 		in.Filter = &api.IssueFilter{}
-		if json.Unmarshal([]byte(*req.Params.Filter), in.Filter) != nil {
+		if len(*req.Params.Filter) > 8192 || json.Unmarshal([]byte(*req.Params.Filter), in.Filter) != nil {
 			err = tenancy.ErrInvalidFilter
 		}
 	}
@@ -54,7 +54,8 @@ func (h *handlers) GetSchedule(ctx context.Context, req api.GetScheduleRequestOb
 	} else if err != nil {
 		return nil, err
 	}
-	out := api.Schedule{From: req.Params.From, To: req.Params.To, Truncated: s.Truncated, Issues: make([]api.ScheduleIssue, len(s.Issues)),
+	out := api.Schedule{From: req.Params.From, To: req.Params.To, Truncated: s.Truncated,
+		MilestonesTruncated: s.MilestonesTruncated, FilterRedacted: s.FilterRedacted, Issues: make([]api.ScheduleIssue, len(s.Issues)),
 		Milestones: make([]api.Milestone, len(s.Milestones)), Dependencies: make([]api.ScheduleDependency, len(s.Dependencies))}
 	for i, r := range s.Issues {
 		out.Issues[i] = api.ScheduleIssue{Id: r.ID, ProjectId: r.ProjectID, Key: r.Key, Title: r.Title, StartDate: optionalDate(r.StartDate),

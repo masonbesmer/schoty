@@ -22,9 +22,10 @@ import (
 // Calendar/timeline data and reschedule plans (V5-1, ADR 0049).
 
 const (
-	scheduleMaxDays     = 400
-	scheduleMaxIssues   = 2000
-	rescheduleMaxIssues = 500
+	scheduleMaxDays       = 400
+	scheduleMaxIssues     = 2000
+	scheduleMaxMilestones = 500
+	rescheduleMaxIssues   = 500
 )
 
 var (
@@ -52,6 +53,11 @@ type Schedule struct {
 	Milestones   []Milestone
 	Dependencies [][2]uuid.UUID
 	Truncated    bool
+	// MilestonesTruncated: more than scheduleMaxMilestones milestones matched.
+	MilestonesTruncated bool
+	// FilterRedacted: the view's filter refers to things the caller cannot see; those
+	// conditions match nothing for them.
+	FilterRedacted bool
 }
 
 type RescheduleChange struct {
@@ -101,7 +107,8 @@ func dateArg(t time.Time) pgtype.Date { return pgtype.Date{Time: t, Valid: true}
 // Schedule returns dated issues of readable projects matching the filter or view that
 // overlap [From, To], their projects' milestones in range, and blocks relations among them.
 func (s *Service) Schedule(ctx context.Context, actor, org uuid.UUID, in ScheduleQuery) (Schedule, error) {
-	if in.To.Before(in.From) || in.To.Sub(in.From) > scheduleMaxDays*24*time.Hour {
+	// At most scheduleMaxDays days, both ends included.
+	if in.To.Before(in.From) || in.To.Sub(in.From) >= scheduleMaxDays*24*time.Hour {
 		return Schedule{}, IssueFieldError{Field: "to", Code: "invalid_range"}
 	}
 	if in.ViewID != nil && in.Filter != nil {
@@ -130,6 +137,7 @@ func (s *Service) Schedule(ctx context.Context, actor, org uuid.UUID, in Schedul
 		if err != nil {
 			return err
 		}
+		out.FilterRedacted = b.redacted
 		from, to := b.arg(dateArg(in.From), "date"), b.arg(dateArg(in.To), "date")
 		rows, err := m.scheduleRows(ctx, `WHERE i.org_id = $1 AND i.project_id = ANY($2::uuid[]) AND i.deleted_at IS NULL
 			AND COALESCE(i.start_date, i.due_date) <= `+to+` AND COALESCE(i.due_date, i.start_date) >= `+from+` AND (`+where+`)
@@ -142,8 +150,11 @@ func (s *Service) Schedule(ctx context.Context, actor, org uuid.UUID, in Schedul
 		}
 		ids := make([]uuid.UUID, len(rows))
 		index := make(map[uuid.UUID]int, len(rows))
+		// Milestones come from every readable project, or with a filter or view from
+		// the projects of the returned issues.
+		narrow := in.Filter != nil || in.ViewID != nil
 		projects := b.args[1].([]uuid.UUID)
-		if filter != nil {
+		if narrow {
 			projects = nil
 		}
 		seen := map[uuid.UUID]bool{}
@@ -151,7 +162,7 @@ func (s *Service) Schedule(ctx context.Context, actor, org uuid.UUID, in Schedul
 			ids[i], index[r.ID] = r.ID, i
 			out.Issues = append(out.Issues, ScheduleIssue{ID: r.ID, ProjectID: r.ProjectID, Key: b.prefixes[r.ProjectID] + "-" + strconv.FormatInt(r.Number, 10),
 				Title: r.Title, Category: r.Category, StartDate: r.StartDate, DueDate: r.DueDate, AssigneeIDs: []uuid.UUID{}, Version: r.Version})
-			if filter != nil && !seen[r.ProjectID] {
+			if narrow && !seen[r.ProjectID] {
 				seen[r.ProjectID] = true
 				projects = append(projects, r.ProjectID)
 			}
@@ -177,12 +188,17 @@ func (s *Service) Schedule(ctx context.Context, actor, org uuid.UUID, in Schedul
 		}
 		milestones, err := q.tx.Query(ctx, milestoneQuery+` WHERE m.org_id = $1 AND m.project_id = ANY($2)
 			AND COALESCE(m.start_date, m.target_date) <= $4 AND COALESCE(m.target_date, m.start_date) >= $3
-			ORDER BY COALESCE(m.start_date, m.target_date), m.id LIMIT 500`, org, projects, dateArg(in.From), dateArg(in.To))
+			ORDER BY COALESCE(m.start_date, m.target_date), m.id LIMIT $5`, org, projects, dateArg(in.From), dateArg(in.To), scheduleMaxMilestones+1)
 		if err != nil {
 			return err
 		}
-		out.Milestones, err = pgx.CollectRows(milestones, func(r pgx.CollectableRow) (Milestone, error) { return scanMilestone(r) })
-		return err
+		if out.Milestones, err = pgx.CollectRows(milestones, func(r pgx.CollectableRow) (Milestone, error) { return scanMilestone(r) }); err != nil {
+			return err
+		}
+		if len(out.Milestones) > scheduleMaxMilestones {
+			out.Milestones, out.MilestonesTruncated = out.Milestones[:scheduleMaxMilestones], true
+		}
+		return nil
 	})
 	return out, err
 }
@@ -199,8 +215,8 @@ type rescheduleNode struct {
 // from→to indexes into nodes, every node reachable from nodes[0]). Nodes are evaluated
 // in topological order; a node that starts on or before the latest due date of its
 // predecessors moves to start the day after, keeping its length, unless it is locked.
-// Nodes never reached because of a cycle are conflicts; an edge into the root also
-// means a cycle through it.
+// Nodes never reached are `cycle` conflicts when on a cycle and `blocked_by_cycle` when
+// only after one; an edge into the root also means a cycle through it.
 func planReschedule(nodes []rescheduleNode, edges [][2]int, start, due pgtype.Date) ReschedulePlan {
 	plan := ReschedulePlan{Changes: []RescheduleChange{}, Conflicts: []RescheduleConflict{}}
 	succ, preds, indegree := make([][]int, len(nodes)), make([][]int, len(nodes)), make([]int, len(nodes))
@@ -269,10 +285,32 @@ func planReschedule(nodes []rescheduleNode, edges [][2]int, start, due pgtype.Da
 	}
 	for i := range nodes {
 		if !reached[i] {
-			conflict(i, "cycle")
+			if onCycle(succ, i) {
+				conflict(i, "cycle")
+			} else {
+				conflict(i, "blocked_by_cycle")
+			}
 		}
 	}
 	return plan
+}
+
+// onCycle reports whether node i can reach itself.
+func onCycle(succ [][]int, i int) bool {
+	seen := make([]bool, len(succ))
+	stack := append([]int(nil), succ[i]...)
+	for len(stack) > 0 {
+		u := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if u == i {
+			return true
+		}
+		if !seen[u] {
+			seen[u] = true
+			stack = append(stack, succ[u]...)
+		}
+	}
+	return false
 }
 
 // reschedulePlan authorizes an edit of the issue, applies the requested dates (nil keeps
