@@ -4,6 +4,9 @@ package httpserver_test
 
 import (
 	"encoding/json"
+	"maps"
+	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -34,6 +37,7 @@ func TestDashboards(t *testing.T) {
 	manager, managerID := registerOrgMember(t, owner, a, "manager@example.test", "member")
 	member, memberID := registerOrgMember(t, owner, a, "member@example.test", "member")
 	outsider, _ := registerOrgMember(t, owner, b, "outsider@example.test", "member")
+	stranger, _ := registerOrgMember(t, owner, a, "stranger@example.test", "member") // no grant on any project
 	team := createTeamFixture(t, owner, a, "eng", "Engineering")
 	secretTeam := createTeamFixture(t, owner, a, "secret", "Secret")
 	eng := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
@@ -63,6 +67,7 @@ func TestDashboards(t *testing.T) {
 	engView := view(owner, "Engineering", "organization", "", fieldObject{"kind": "project", "id": leafID(eng)})
 	hiddenView := view(owner, "Confidential roadmap", "project", leafID(hidden), fieldObject{"kind": "project", "id": leafID(hidden)})
 	redactedView := view(owner, "Redacted", "organization", "", fieldObject{"kind": "project", "id": leafID(hidden)})
+	allView := view(owner, "Everything", "organization", "", nil)
 	ownerPrivate := view(owner, "Owner private", "personal", "", nil)
 	ownerPrivate2 := view(owner, "Owner private 2", "personal", "", nil)
 	dashboards := a + "/dashboards"
@@ -77,10 +82,14 @@ func TestDashboards(t *testing.T) {
 		widget("view_count", 4, 4, 4, 2, fieldObject{"viewId": engView, "groupBy": "status_category"}),
 		widget("calendar", 8, 4, 4, 4, fieldObject{"viewId": engView, "days": 7}),
 		widget("view_count", 0, 6, 4, 2, fieldObject{"viewId": redactedView}),
+		widget("view_list", 4, 6, 4, 2, fieldObject{"viewId": engView, "limit": 3}),
+		widget("view_list", 0, 8, 4, 2, fieldObject{"viewId": redactedView, "limit": 5}),
+		widget("calendar", 4, 8, 4, 2, fieldObject{"viewId": redactedView, "days": 7}),
+		widget("view_count", 8, 8, 4, 2, fieldObject{"viewId": allView, "groupBy": "priority"}),
 	}
 	mine, res := issueRequest(t, member, 201, "POST", dashboards, fieldObject{"name": " Mine ", "scope": "personal", "widgets": widgets}, "", "")
 	path := dashboards + "/" + mine["id"].(string)
-	if mine["name"] != "Mine" || mine["canEdit"] != true || mine["ownerId"] != memberID || len(mine["widgets"].([]any)) != 8 || res.Header.Get("ETag") != `"1"` {
+	if mine["name"] != "Mine" || mine["canEdit"] != true || mine["ownerId"] != memberID || len(mine["widgets"].([]any)) != 12 || res.Header.Get("ETag") != `"1"` {
 		t.Fatalf("created dashboard: %v", mine)
 	}
 	issueRequest(t, member, 200, "GET", path, nil, "", "")
@@ -119,8 +128,8 @@ func TestDashboards(t *testing.T) {
 	if groups, _ := groupCounts(t, w(4)); groups[memberID] != 2 || groups[managerID] != 1 || groups["none"] != 1 || len(groups) != 3 {
 		t.Fatalf("assignee groups: %v", groups)
 	}
-	if _, sum := groupCounts(t, w(5)); sum != 3 {
-		t.Fatalf("status category groups: %v", w(5))
+	if groups, _ := groupCounts(t, w(5)); len(groups) != 1 || groups["backlog"] != 3 {
+		t.Fatalf("status category groups: %v", groups)
 	}
 	calendar := w(6)["calendar"].(map[string]any)
 	if issues := calendar["issues"].([]any); calendar["from"] != day(0) || calendar["to"] != day(6) || len(issues) != 1 || issues[0].(map[string]any)["title"] != "Soon" {
@@ -129,16 +138,30 @@ func TestDashboards(t *testing.T) {
 	if count := w(7)["count"].(map[string]any); count["total"] != 0.0 || count["filterRedacted"] != true {
 		t.Fatalf("redacted count: %v", w(7))
 	}
+	if list := w(8)["list"].(map[string]any); len(list["items"].([]any)) != 3 || list["total"] != 3.0 || list["truncated"] != false {
+		t.Fatalf("list with limit = total: %v", w(8))
+	}
+	if list := w(9)["list"].(map[string]any); len(list["items"].([]any)) != 0 || list["filterRedacted"] != true {
+		t.Fatalf("redacted list: %v", w(9))
+	}
+	if cal := w(10)["calendar"].(map[string]any); len(cal["issues"].([]any)) != 0 || cal["filterRedacted"] != true {
+		t.Fatalf("redacted calendar: %v", w(10))
+	}
+	// An unfiltered view counts only readable projects: 3 for the member, 4 for the owner.
+	if groups, sum := groupCounts(t, w(11)); w(11)["count"].(map[string]any)["total"] != 3.0 || sum != 3 || groups["none"] != 0 {
+		t.Fatalf("unfiltered count for the member: %v", w(11))
+	}
 	issueRequest(t, member, 422, "GET", path+"/data?timeZone=Mars/Base", nil, "", "")
 
 	// Hidden view: never readable by the member, per-widget forbidden, never data or name.
 	issueRequest(t, member, 422, "POST", dashboards, fieldObject{"name": "Peek", "scope": "personal",
 		"widgets": []fieldObject{widget("view_list", 0, 0, 4, 4, fieldObject{"viewId": hiddenView, "limit": 5})}}, "", "")
-	issueRequest(t, member, 403, "POST", dashboards, fieldObject{"name": "Org", "scope": "org", "widgets": []any{}}, "", "")
-	shared, _ := issueRequest(t, owner, 201, "POST", dashboards, fieldObject{"name": "Company", "scope": "org", "widgets": []fieldObject{
+	issueRequest(t, member, 403, "POST", dashboards, fieldObject{"name": "Org", "scope": "organization", "widgets": []any{}}, "", "")
+	shared, _ := issueRequest(t, owner, 201, "POST", dashboards, fieldObject{"name": "Company", "scope": "organization", "widgets": []fieldObject{
 		widget("view_list", 0, 0, 6, 4, fieldObject{"viewId": hiddenView, "limit": 10}),
 		widget("view_count", 6, 0, 6, 4, fieldObject{"viewId": engView}),
 		widget("calendar", 0, 4, 6, 4, fieldObject{"viewId": hiddenView, "days": 7}),
+		widget("view_count", 6, 4, 6, 4, fieldObject{"viewId": allView, "groupBy": "priority"}),
 	}}, "", "")
 	sharedPath := dashboards + "/" + shared["id"].(string)
 	data, _ = issueRequest(t, member, 200, "GET", sharedPath+"/data?timeZone=UTC", nil, "", "")
@@ -159,16 +182,36 @@ func TestDashboards(t *testing.T) {
 	if w(0)["status"] != "ok" || w(0)["list"].(map[string]any)["items"].([]any)[0].(map[string]any)["title"] != "Hidden secret issue" {
 		t.Fatalf("owner widget data: %v", w(0))
 	}
+	if groups, sum := groupCounts(t, w(3)); w(3)["count"].(map[string]any)["total"] != 4.0 || sum != 4 || groups["none"] != 1 {
+		t.Fatalf("unfiltered count for the owner: %v", w(3))
+	}
+	data, _ = issueRequest(t, member, 200, "GET", sharedPath+"/data?timeZone=UTC", nil, "", "")
+	if groups, sum := groupCounts(t, w(3)); w(3)["count"].(map[string]any)["total"] != 3.0 || sum != 3 || groups["none"] != 0 {
+		t.Fatalf("unfiltered count for the member: %v", w(3))
+	}
 
 	// Org scope: members read, only admins edit.
 	got, res := issueRequest(t, member, 200, "GET", sharedPath, nil, "", "")
 	if got["canEdit"] != false {
 		t.Fatalf("member can edit an org dashboard: %v", got)
 	}
-	issueRequest(t, member, 403, "PUT", sharedPath, fieldObject{"name": "Mine now", "scope": "org", "widgets": []any{}}, res.Header.Get("ETag"), "")
+	// Without edit rights, ids of views the caller cannot read are not shown.
+	if ws := got["widgets"].([]any); ws[0].(map[string]any)["viewId"] != nil || ws[2].(map[string]any)["viewId"] != nil || ws[1].(map[string]any)["viewId"] != engView {
+		t.Fatalf("view ids for a member: %v", ws)
+	}
+	if got, _ := issueRequest(t, admin, 200, "GET", sharedPath, nil, "", ""); got["widgets"].([]any)[0].(map[string]any)["viewId"] != hiddenView {
+		t.Fatalf("view ids for an editor: %v", got)
+	}
+	issueRequest(t, member, 403, "PUT", sharedPath, fieldObject{"name": "Mine now", "scope": "organization", "widgets": []any{}}, res.Header.Get("ETag"), "")
 	issueRequest(t, member, 403, "DELETE", sharedPath, nil, res.Header.Get("ETag"), "")
-	orgDash, _ := issueRequest(t, admin, 201, "POST", dashboards, fieldObject{"name": "Admins", "scope": "org", "widgets": []any{}}, "", "")
-	issueRequest(t, owner, 201, "POST", dashboards, fieldObject{"name": "Elsewhere", "scope": "personal", "widgets": []any{}}, "", "")
+	orgDash, _ := issueRequest(t, admin, 201, "POST", dashboards, fieldObject{"name": "Admins", "scope": "organization", "widgets": []any{}}, "", "")
+	elsewhere, _ := issueRequest(t, owner, 201, "POST", dashboards, fieldObject{"name": "Elsewhere", "scope": "personal", "widgets": []any{}}, "", "")
+	// An org admin edits an org dashboard someone else created.
+	_, res = issueRequest(t, owner, 200, "GET", sharedPath, nil, "", "")
+	if got, _ := issueRequest(t, admin, 200, "PUT", sharedPath, fieldObject{"name": "Company wide", "scope": "organization",
+		"widgets": shared["widgets"]}, res.Header.Get("ETag"), ""); got["name"] != "Company wide" || got["ownerId"] != shared["ownerId"] {
+		t.Fatalf("admin update: %v", got)
+	}
 
 	// Project scope: readers read, only project managers edit.
 	issueRequest(t, member, 403, "POST", dashboards, fieldObject{"name": "P", "scope": "project", "scopeId": leafID(eng), "widgets": []any{}}, "", "")
@@ -179,6 +222,15 @@ func TestDashboards(t *testing.T) {
 		t.Fatalf("project dashboard for a contributor: %v", got)
 	}
 	issueRequest(t, member, 403, "PUT", projectPath, fieldObject{"name": "x", "scope": "project", "scopeId": leafID(eng), "widgets": []any{}}, `"1"`, "")
+	issueRequest(t, member, 403, "DELETE", projectPath, nil, `"1"`, "")
+	// A member without access to the project does not see its dashboard at all.
+	issueRequest(t, stranger, 404, "GET", projectPath, nil, "", "")
+	issueRequest(t, stranger, 404, "GET", projectPath+"/data?timeZone=UTC", nil, "", "")
+	issueRequest(t, stranger, 404, "PUT", projectPath, fieldObject{"name": "x", "scope": "project", "scopeId": leafID(eng), "widgets": []any{}}, `"1"`, "")
+	issueRequest(t, stranger, 404, "DELETE", projectPath, nil, `"1"`, "")
+	if list, _ := issueRequest(t, stranger, 200, "GET", dashboards, nil, "", ""); len(list["items"].([]any)) != 2 {
+		t.Fatalf("stranger sees only the two org dashboards: %v", list)
+	}
 	// A manager may keep a widget whose view only someone else can read, but not add one.
 	ownerWidget := widget("view_list", 0, 0, 4, 4, fieldObject{"viewId": ownerPrivate, "limit": 5})
 	_, res = issueRequest(t, owner, 200, "PUT", projectPath, fieldObject{"name": "Eng board", "scope": "project", "scopeId": leafID(eng),
@@ -191,20 +243,24 @@ func TestDashboards(t *testing.T) {
 	issueRequest(t, manager, 422, "PUT", projectPath, fieldObject{"name": "Renamed", "scope": "project", "scopeId": leafID(eng),
 		"widgets": []fieldObject{ownerWidget, widget("view_count", 4, 0, 4, 4, fieldObject{"viewId": ownerPrivate2})}}, `"3"`, "")
 	// Moving to org scope needs organization administration.
-	issueRequest(t, manager, 403, "PUT", projectPath, fieldObject{"name": "Renamed", "scope": "org", "widgets": []any{}}, `"3"`, "")
+	issueRequest(t, manager, 403, "PUT", projectPath, fieldObject{"name": "Renamed", "scope": "organization", "widgets": []any{}}, `"3"`, "")
 
 	// Versions: stale If-Match is refused (412 per docs/04), missing is 428.
 	issueRequest(t, manager, 412, "PUT", projectPath, fieldObject{"name": "Stale", "scope": "project", "scopeId": leafID(eng), "widgets": []any{}}, `"2"`, "")
 	issueRequest(t, manager, 428, "PUT", projectPath, fieldObject{"name": "No tag", "scope": "project", "scopeId": leafID(eng), "widgets": []any{}}, "", "")
 	issueRequest(t, manager, 412, "DELETE", projectPath, nil, `"2"`, "")
+	issueRequest(t, manager, 428, "DELETE", projectPath, nil, "", "")
+	if got, res := issueRequest(t, member, 200, "GET", projectPath, nil, "", ""); got["name"] != "Renamed" || res.Header.Get("ETag") != `"3"` {
+		t.Fatalf("refused changes altered the dashboard: %v", got)
+	}
 
 	// Limits and validation.
 	var full []fieldObject
 	for i := range 24 {
 		full = append(full, widget("my_work", i%12, i/12, 1, 1, nil))
 	}
-	issueRequest(t, member, 201, "POST", dashboards, fieldObject{"name": "Full", "scope": "personal", "widgets": full}, "", "")
-	issueRequest(t, member, 201, "POST", dashboards, fieldObject{"name": "Edges", "scope": "personal", "widgets": []fieldObject{
+	fullDash, _ := issueRequest(t, member, 201, "POST", dashboards, fieldObject{"name": "Full", "scope": "personal", "widgets": full}, "", "")
+	edges, _ := issueRequest(t, member, 201, "POST", dashboards, fieldObject{"name": "Edges", "scope": "personal", "widgets": []fieldObject{
 		widget("view_list", 0, 0, 6, 2, fieldObject{"viewId": engView, "limit": 50}),
 		widget("calendar", 6, 0, 6, 2, fieldObject{"viewId": engView, "days": 60}),
 	}}, "", "")
@@ -222,7 +278,7 @@ func TestDashboards(t *testing.T) {
 		"blank name":       {"name": "  ", "scope": "personal", "widgets": []any{}},
 		"project no id":    {"name": "L", "scope": "project", "widgets": []any{}},
 		"personal with id": {"name": "L", "scope": "personal", "scopeId": leafID(eng), "widgets": []any{}},
-		"organization":     {"name": "L", "scope": "organization", "widgets": []any{}},
+		"org scope":        {"name": "L", "scope": "org", "widgets": []any{}},
 	} {
 		if p, _ := issueRequest(t, owner, 422, "POST", dashboards, bad, "", ""); p["code"] != "invalid_dashboard" {
 			t.Fatalf("%s: %v", name, p)
@@ -238,6 +294,32 @@ func TestDashboards(t *testing.T) {
 	issueRequest(t, owner, 422, "POST", b+"/dashboards", fieldObject{"name": "Cross", "scope": "personal",
 		"widgets": []fieldObject{widget("view_count", 0, 0, 4, 4, fieldObject{"viewId": engView})}}, "", "")
 
+	// Paging one at a time returns each readable dashboard once and nobody else's personal one.
+	id := func(row map[string]any) string { return row["id"].(string) }
+	page := func(actor *client) []string {
+		var ids []string
+		query := "?limit=1"
+		for range 20 {
+			body, _ := issueRequest(t, actor, 200, "GET", dashboards+query, nil, "", "")
+			for _, row := range body["items"].([]any) {
+				ids = append(ids, id(row.(map[string]any)))
+			}
+			cursor, ok := body["nextCursor"].(string)
+			if !ok {
+				slices.Sort(ids)
+				return ids
+			}
+			query = "?limit=1&cursor=" + url.QueryEscape(cursor)
+		}
+		t.Fatal("paging did not end")
+		return nil
+	}
+	want := []string{id(mine), id(shared), id(orgDash), id(project), id(fullDash), id(edges)}
+	slices.Sort(want)
+	if got := page(member); !slices.Equal(got, want) {
+		t.Fatalf("member pages %v, want %v", got, want)
+	}
+
 	// A deleted view turns its widgets forbidden; deleting a dashboard hides it.
 	_, res = issueRequest(t, owner, 200, "GET", a+"/views/"+engView, nil, "", "")
 	issueRequest(t, owner, 204, "DELETE", a+"/views/"+engView, nil, res.Header.Get("ETag"), "")
@@ -245,22 +327,45 @@ func TestDashboards(t *testing.T) {
 	if w(0)["status"] != "ok" || w(1)["status"] != "forbidden" || w(6)["status"] != "forbidden" {
 		t.Fatalf("deleted view widgets: %v", data)
 	}
-	_, res = issueRequest(t, admin, 200, "GET", dashboards+"/"+orgDash["id"].(string), nil, "", "")
-	issueRequest(t, admin, 204, "DELETE", dashboards+"/"+orgDash["id"].(string), nil, res.Header.Get("ETag"), "")
-	issueRequest(t, admin, 404, "GET", dashboards+"/"+orgDash["id"].(string), nil, "", "")
-	issueRequest(t, admin, 404, "DELETE", dashboards+"/"+orgDash["id"].(string), nil, `"2"`, "")
+	orgPath := dashboards + "/" + id(orgDash)
+	_, res = issueRequest(t, admin, 200, "GET", orgPath, nil, "", "")
+	issueRequest(t, admin, 204, "DELETE", orgPath, nil, res.Header.Get("ETag"), "")
+	issueRequest(t, admin, 404, "GET", orgPath, nil, "", "")
+	issueRequest(t, member, 404, "GET", orgPath+"/data?timeZone=UTC", nil, "", "")
+	issueRequest(t, admin, 404, "DELETE", orgPath, nil, `"2"`, "")
+	if got := page(member); slices.Contains(got, id(orgDash)) || len(got) != len(want)-1 {
+		t.Fatalf("deleted dashboard still listed: %v", got)
+	}
 
-	// Every change is audited and has an outbox event.
-	var audits, events int
-	if err := d.Owner.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action LIKE 'dashboard.%' AND target_type = 'dashboard'`).Scan(&audits); err != nil {
-		t.Fatal(err)
+	// Each accepted change has one audit entry and one outbox event for its dashboard.
+	grouped := func(sql string) map[string][]string {
+		rows, err := d.Owner.Query(t.Context(), sql)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string][]string{}
+		for rows.Next() {
+			var action, target string
+			if err := rows.Scan(&action, &target); err != nil {
+				t.Fatal(err)
+			}
+			out[action] = append(out[action], target)
+		}
+		for _, ids := range out {
+			slices.Sort(ids)
+		}
+		return out
 	}
-	if err := d.Owner.QueryRow(t.Context(), `SELECT count(*) FROM outbox_events WHERE type LIKE 'dashboard.%' AND resource_type = 'dashboard'`).Scan(&events); err != nil {
-		t.Fatal(err)
+	sorted := func(ids ...string) []string { slices.Sort(ids); return ids }
+	expected := map[string][]string{
+		"dashboard.created": sorted(id(mine), id(shared), id(orgDash), id(elsewhere), id(project), id(fullDash), id(edges)),
+		"dashboard.updated": sorted(id(shared), id(project), id(project)),
+		"dashboard.deleted": {id(orgDash)},
 	}
-	// Created: mine, shared, admins, elsewhere, project, full, edges (7); updated twice; deleted once.
-	if audits != 10 || events != 10 {
-		t.Fatalf("audit %d, events %d, want 10 each", audits, events)
+	audits := grouped(`SELECT action, target_id FROM audit_events WHERE action LIKE 'dashboard.%' AND target_type = 'dashboard'`)
+	events := grouped(`SELECT type, resource_id::text FROM outbox_events WHERE type LIKE 'dashboard.%' AND resource_type = 'dashboard'`)
+	if !maps.EqualFunc(audits, expected, slices.Equal) || !maps.EqualFunc(events, expected, slices.Equal) {
+		t.Fatalf("audit %v\nevents %v\nwant %v", audits, events, expected)
 	}
 }
 
@@ -283,5 +388,58 @@ func TestBoardBackground(t *testing.T) {
 	updated, _ := issueRequest(t, owner, 200, "PUT", path, fieldObject{"name": "Bg", "scope": "personal", "query": fieldObject{}, "display": display}, res.Header.Get("ETag"), "")
 	if _, ok := updated["display"].(map[string]any)["background"]; ok {
 		t.Fatalf("background not cleared: %v", updated)
+	}
+}
+
+// Rows changed outside the API (or by an old import) must not break reads or other widgets.
+func TestDashboardStoredDataRobustness(t *testing.T) {
+	d, owner, a, _, _ := bootMembershipServer(t)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := d.Owner.Exec(t.Context(), sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	good, _ := issueRequest(t, owner, 201, "POST", a+"/views", fieldObject{"name": "Good", "scope": "organization", "query": fieldObject{}}, "", "good")
+	broken, _ := issueRequest(t, owner, 201, "POST", a+"/views", fieldObject{"name": "Broken", "scope": "organization", "query": fieldObject{}}, "", "broken")
+	dash, _ := issueRequest(t, owner, 201, "POST", a+"/dashboards", fieldObject{"name": "D", "scope": "organization", "widgets": []fieldObject{
+		widget("view_count", 0, 0, 4, 2, fieldObject{"viewId": good["id"]}),
+		widget("view_count", 4, 0, 4, 2, fieldObject{"viewId": broken["id"]}),
+	}}, "", "")
+	path := a + "/dashboards/" + dash["id"].(string)
+
+	// A stored filter that no longer parses fails only its widget.
+	exec(`UPDATE saved_views SET query = '{"filter":{"kind":"bogus"}}' WHERE id = $1`, broken["id"])
+	data, _ := issueRequest(t, owner, 200, "GET", path+"/data?timeZone=UTC", nil, "", "")
+	ws := data["widgets"].([]any)
+	if ws[0].(map[string]any)["status"] != "ok" || ws[1].(map[string]any)["status"] != "error" || ws[1].(map[string]any)["reason"] != "invalid_filter" {
+		t.Fatalf("invalid stored filter: %v", ws)
+	}
+
+	// Entries that are not widgets are skipped; a known kind with bad fields is an error widget.
+	exec(`UPDATE dashboards SET widgets = jsonb_build_array(
+		jsonb_build_object('kind', 'view_count', 'viewId', $2::text, 'x', 0, 'y', 0, 'w', 4, 'h', 2),
+		'"garbage"'::jsonb, jsonb_build_object('kind', 'chart', 'x', 4, 'y', 0, 'w', 4, 'h', 2),
+		jsonb_build_object('kind', 'view_list', 'viewId', $2::text, 'x', 4, 'y', 0, 'w', 40, 'h', 2, 'limit', 5)) WHERE id = $1`, dash["id"], good["id"])
+	got, res := issueRequest(t, owner, 200, "GET", path, nil, "", "")
+	if ws := got["widgets"].([]any); len(ws) != 2 || ws[1].(map[string]any)["kind"] != "view_list" {
+		t.Fatalf("stored widgets: %v", got)
+	}
+	data, _ = issueRequest(t, owner, 200, "GET", path+"/data?timeZone=UTC", nil, "", "")
+	ws = data["widgets"].([]any)
+	if len(ws) != 2 || ws[0].(map[string]any)["status"] != "ok" || ws[1].(map[string]any)["status"] != "error" || ws[1].(map[string]any)["reason"] != "invalid_widget" {
+		t.Fatalf("data for stored widgets: %v", ws)
+	}
+	if list, _ := issueRequest(t, owner, 200, "GET", a+"/dashboards", nil, "", ""); len(list["items"].([]any)) != 1 {
+		t.Fatalf("list: %v", list)
+	}
+	exec(`UPDATE dashboards SET widgets = '[17]' WHERE id = $1`, dash["id"])
+	issueRequest(t, owner, 200, "GET", path+"/data?timeZone=UTC", nil, "", "")
+	issueRequest(t, owner, 204, "DELETE", path, nil, res.Header.Get("ETag"), "")
+
+	// A stored background that is not a preset is omitted on read.
+	exec(`UPDATE saved_views SET display = display || '{"background":"neon"}' WHERE id = $1`, good["id"])
+	if view, _ := issueRequest(t, owner, 200, "GET", a+"/views/"+good["id"].(string), nil, "", ""); view["display"].(map[string]any)["background"] != nil {
+		t.Fatalf("unknown background shown: %v", view)
 	}
 }

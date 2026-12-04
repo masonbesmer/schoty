@@ -585,41 +585,67 @@ func TestDashboardEventFollowsScope(t *testing.T) {
 	ctx := t.Context()
 	ids := identity.New(d.App)
 	ws := bootstrap(t, d, ids)
-	_, token, err := ids.CreateOrganizationInvite(ctx, identity.Meta{}, ws.owner, ws.org, "member@example.test", "member")
-	check(t, err)
-	name, pw := "member", testPassword
-	session, _, err := ids.RedeemOrganizationInvite(ctx, identity.Meta{}, nil, ws.org, token, &name, &pw)
-	check(t, err)
-	p, err := ids.Authenticate(ctx, session.Secret)
-	check(t, err)
-	member := recipient(p)
+	join := func(email string) outbox.Recipient {
+		_, token, err := ids.CreateOrganizationInvite(ctx, identity.Meta{}, ws.owner, ws.org, email, "member")
+		check(t, err)
+		name, pw := "member", testPassword
+		session, _, err := ids.RedeemOrganizationInvite(ctx, identity.Meta{}, nil, ws.org, token, &name, &pw)
+		check(t, err)
+		p, err := ids.Authenticate(ctx, session.Secret)
+		check(t, err)
+		return recipient(p)
+	}
+	member, reader := join("member@example.test"), join("reader@example.test")
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		_, err := d.Owner.Exec(ctx, sql, args...)
+		check(t, err)
+	}
+	// The project is private; only the reader has a grant.
+	exec(`UPDATE projects SET visibility = 'private' WHERE id = $1`, ws.project)
+	exec(`INSERT INTO project_grants (org_id, project_id, user_id, role) VALUES ($1, $2, $3, 'viewer')`, ws.org, ws.project, reader.UserID)
 	writer := outbox.NewWriter()
 	events := map[string]uuid.UUID{}
-	for _, scope := range []string{"personal", "org"} {
+	emit := func(key, scope, kind string, project *uuid.UUID, deleted bool) {
 		var dashboard, event uuid.UUID
-		check(t, d.Owner.QueryRow(ctx, `INSERT INTO dashboards (org_id, owner_id, scope, name) VALUES ($1, $2, $3, 'D') RETURNING id`,
-			ws.org, ws.owner.UserID, scope).Scan(&dashboard))
+		check(t, d.Owner.QueryRow(ctx, `INSERT INTO dashboards (org_id, owner_id, scope, project_id, name, deleted_at)
+			VALUES ($1, $2, $3, $4, 'D', CASE WHEN $5 THEN now() END) RETURNING id`, ws.org, ws.owner.UserID, scope, project, deleted).Scan(&dashboard))
 		check(t, db.InOrgTx(ctx, d.App, ws.org, func(tx pgx.Tx) error {
-			return writer.Append(ctx, tx, sqlcdb.AppendTenantEventParams{OrgID: ws.org, Type: "dashboard.created", ResourceType: "dashboard", ResourceID: dashboard})
+			return writer.Append(ctx, tx, sqlcdb.AppendTenantEventParams{OrgID: ws.org, Type: kind, ResourceType: "dashboard", ResourceID: dashboard})
 		}))
 		check(t, d.Owner.QueryRow(ctx, `SELECT event_id FROM outbox_events WHERE org_id = $1 AND resource_id = $2`, ws.org, dashboard).Scan(&event))
-		events[scope] = event
+		events[key] = event
+	}
+	emit("personal", "personal", "dashboard.created", nil, false)
+	emit("organization", "organization", "dashboard.created", nil, false)
+	emit("project", "project", "dashboard.created", &ws.project, false)
+	emit("deleted", "organization", "dashboard.deleted", nil, true)
+	emit("created-then-deleted", "organization", "dashboard.created", nil, true)
+	all := make([]uuid.UUID, 0, len(events))
+	for _, id := range events {
+		all = append(all, id)
 	}
 	runQueue(t, d)
 	waitFor(t, "the events to stage", func() bool {
 		var n int
 		check(t, d.Owner.QueryRow(ctx, `SELECT count(*) FROM outbox_dispatches d JOIN outbox_events e ON (e.org_id, e.seq) = (d.org_id, d.event_seq)
-			WHERE e.event_id = ANY($1)`, []uuid.UUID{events["personal"], events["org"]}).Scan(&n))
-		return n == 2
+			WHERE e.event_id = ANY($1)`, all).Scan(&n))
+		return n == len(all)
 	})
-	_, got, err := collect(t, d, ws.org, member, 0)
-	check(t, err)
-	if containsID(got, events["personal"]) || !containsID(got, events["org"]) {
-		t.Fatal("a member must receive the org dashboard event and not another person's personal one")
-	}
-	_, got, err = collect(t, d, ws.org, recipient(ws.owner), 0)
-	check(t, err)
-	if !containsID(got, events["personal"]) || !containsID(got, events["org"]) {
-		t.Fatal("the owner must receive both dashboard events")
+	for name, c := range map[string]struct {
+		who  outbox.Recipient
+		want []string
+	}{
+		"member": {member, []string{"organization", "deleted"}},
+		"reader": {reader, []string{"organization", "project", "deleted"}},
+		"owner":  {recipient(ws.owner), []string{"personal", "organization", "project", "deleted"}},
+	} {
+		_, got, err := collect(t, d, ws.org, c.who, 0)
+		check(t, err)
+		for key, id := range events {
+			if containsID(got, id) != slices.Contains(c.want, key) {
+				t.Errorf("%s: %s event delivered %v, want %v", name, key, containsID(got, id), slices.Contains(c.want, key))
+			}
+		}
 	}
 }

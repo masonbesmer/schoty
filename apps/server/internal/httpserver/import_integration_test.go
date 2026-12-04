@@ -106,10 +106,12 @@ func TestOrganizationArchiveRoundTrip(t *testing.T) {
 	// personal one and the personal view it uses are not.
 	shared, _ := issueRequest(t, owner, 201, "POST", a+"/views", fieldObject{"name": "Shared", "scope": "organization", "query": fieldObject{}}, "", "shared-view")
 	private, _ := issueRequest(t, owner, 201, "POST", a+"/views", fieldObject{"name": "Private", "scope": "personal", "query": fieldObject{}}, "", "private-view")
-	issueRequest(t, owner, 201, "POST", a+"/dashboards", fieldObject{"name": "Company", "scope": "org", "widgets": []fieldObject{
+	issueRequest(t, owner, 201, "POST", a+"/dashboards", fieldObject{"name": "Company", "scope": "organization", "widgets": []fieldObject{
 		{"kind": "view_count", "viewId": shared["id"], "x": 0, "y": 0, "w": 6, "h": 2},
 		{"kind": "view_count", "viewId": private["id"], "x": 6, "y": 0, "w": 6, "h": 2}}}, "", "")
 	issueRequest(t, owner, 201, "POST", a+"/dashboards", fieldObject{"name": "Mine", "scope": "personal", "widgets": []any{}}, "", "")
+	projectBoard, _ := issueRequest(t, owner, 201, "POST", a+"/dashboards", fieldObject{"name": "Ops board", "scope": "project", "scopeId": leafID(project),
+		"widgets": []fieldObject{{"kind": "my_work", "x": 0, "y": 0, "w": 4, "h": 4}}}, "", "")
 	code, archive := rawRequest(t, owner, "GET", a+"/export?format=archive", "", nil)
 	if code != 200 {
 		t.Fatalf("archive export: %d %s", code, archive)
@@ -145,10 +147,18 @@ func TestOrganizationArchiveRoundTrip(t *testing.T) {
 		t.Fatalf("copied issue: %v", copied)
 	}
 	boards, _ := issueRequest(t, member, 200, "GET", b+"/dashboards", nil, "", "")
-	if items := boards["items"].([]any); len(items) != 1 || result.Rows["dashboards"] != 1 {
-		t.Fatalf("imported dashboards: %v", boards)
+	var board, copiedBoard map[string]any
+	for _, item := range boards["items"].([]any) {
+		if row := item.(map[string]any); row["scope"] == "project" {
+			copiedBoard = row
+		} else {
+			board = row
+		}
 	}
-	board := boards["items"].([]any)[0].(map[string]any)
+	if len(boards["items"].([]any)) != 2 || result.Rows["dashboards"] != 2 || board == nil || copiedBoard == nil ||
+		copiedBoard["scopeId"] == projectBoard["scopeId"] || copiedBoard["scopeId"] != copied["projectId"] || copiedBoard["name"] != "Ops board" {
+		t.Fatalf("imported dashboards: %v (project %v)", boards, copied["projectId"])
+	}
 	if views, _ := issueRequest(t, member, 200, "GET", b+"/views", nil, "", ""); board["name"] != "Company" ||
 		board["widgets"].([]any)[0].(map[string]any)["viewId"] != views["items"].([]any)[0].(map[string]any)["id"] || board["widgets"].([]any)[0].(map[string]any)["viewId"] == shared["id"] {
 		t.Fatalf("imported dashboard view reference: %v %v", board, views)
@@ -251,6 +261,18 @@ func TestOrganizationArchiveRoundTrip(t *testing.T) {
 			return d
 		}, nil),
 		"not a zip": []byte("hello"),
+		"invalid dashboard widget": rezip(t, archive, func(name string, d []byte) []byte {
+			if name == "export.ndjson" {
+				return regexp.MustCompile(`"kind": ?"my_work"`).ReplaceAll(d, []byte(`"kind": "chart"`))
+			}
+			return d
+		}, nil),
+		"invalid view background": rezip(t, archive, func(name string, d []byte) []byte {
+			if name == "export.ndjson" {
+				return regexp.MustCompile(`"grouping": ?"none"`).ReplaceAll(d, []byte(`"grouping": "none", "background": "neon"`))
+			}
+			return d
+		}, nil),
 		"unlisted account": rezip(t, archive, func(name string, d []byte) []byte {
 			if name == "export.ndjson" {
 				// Make an existing account outside the archive a member of the new organization.
