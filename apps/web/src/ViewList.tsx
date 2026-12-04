@@ -1,10 +1,11 @@
 import type { components } from "@schoty/sdk";
-import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import { useState } from "react";
 import { ViewSharing } from "./BoardSettings.tsx";
 import { api, data, message, pages, requestKey } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
-import { isOrgAdmin, priorityLabel, statusName, typeName, useKey, useScope, type Issue, type ProjectIssueType, type SavedView } from "./issues.ts";
+import { priorityLabel, statusName, typeName, useKey, usePeople, useScope, type Issue, type ProjectIssueType, type SavedView } from "./issues.ts";
+import { groupIssues, groupableFields, type Names } from "./grouping.ts";
 import { href, navigate } from "./route.ts";
 
 type Column = components["schemas"]["ViewDisplay"]["columns"][number];
@@ -14,7 +15,6 @@ export const columnLabel: Record<Column, string> = {
   key: "Key", title: "Title", type: "Type", status: "Status", priority: "Priority", assignees: "Assignees",
   labels: "Labels", "start-date": "Start", "due-date": "Due", "updated-at": "Updated",
 };
-const priorityRank: Record<string, number> = { urgent: 0, high: 1, medium: 2, low: 3, none: 4 };
 
 /** Duplicates a view the caller can read into a personal view and opens it. */
 export function DuplicateView({ view }: { view: SavedView }) {
@@ -33,7 +33,7 @@ export function DuplicateView({ view }: { view: SavedView }) {
 }
 
 function useNames(issues: Issue[]) {
-  const { org, role, user, projects } = useScope();
+  const { org, user, projects } = useScope();
   const key = useKey();
   const ids = [...new Set(issues.map((issue) => issue.projectId))];
   const types = useQueries({
@@ -50,44 +50,16 @@ function useNames(issues: Issue[]) {
       }))),
     })),
   });
-  // Member names are only listed to admins; others see "You" and a short reference.
-  const members = useQuery({
-    queryKey: key("admin", "members"), enabled: isOrgAdmin(role),
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/members", { params: { path: { org }, query: cursor ? { cursor } : {} }, signal }))),
-  });
+  const people = usePeople(ids);
   const typesOf = (project: string): ProjectIssueType[] | undefined => types[ids.indexOf(project)]?.data;
   const labelName = new Map(labels.flatMap((q) => q.data ?? []).map((l) => [l.id, l.name]));
-  const person = (id: string) => id === user ? "You" : members.data?.find((m) => m.userId === id)?.displayName ?? `Person ${id.slice(-4)}`;
-  const projectName = (id: string) => projects.find((p) => p.id === id)?.name ?? "Project";
-  return { typesOf, labelName, person, projectName };
-}
-
-type Group = { key: string; label: string; order: string; issues: Issue[] };
-
-function groupIssues(issues: Issue[], grouping: SavedView["display"]["grouping"], names: ReturnType<typeof useNames>): Group[] {
-  const groups = new Map<string, Group>();
-  const add = (key: string, label: string, order: string, issue: Issue) => {
-    const group = groups.get(key) ?? { key, label, order, issues: [] };
-    group.issues.push(issue);
-    groups.set(key, group);
+  const names: Names = {
+    status: (issue) => statusName(typesOf(issue.projectId), issue),
+    project: (id) => projects.find((p) => p.id === id)?.name ?? "Project",
+    person: (id) => id === user ? "You" : people.get(id) ?? `Person ${id.slice(-4)}`,
+    label: (id) => labelName.get(id) ?? "Label",
   };
-  for (const issue of issues) {
-    switch (grouping) {
-      case "status": add(`${issue.projectId}:${issue.status}`, statusName(names.typesOf(issue.projectId), issue), statusName(names.typesOf(issue.projectId), issue), issue); break;
-      case "priority": add(issue.priority, priorityLabel[issue.priority] ?? issue.priority, String(priorityRank[issue.priority] ?? 9), issue); break;
-      case "project": add(issue.projectId, names.projectName(issue.projectId), names.projectName(issue.projectId), issue); break;
-      case "assignee":
-        if (issue.assigneeIds.length === 0) add("none", "No assignee", "￿", issue);
-        for (const id of issue.assigneeIds) add(id, names.person(id), names.person(id), issue);
-        break;
-      case "label":
-        if (issue.labelIds.length === 0) add("none", "No label", "￿", issue);
-        for (const id of issue.labelIds) add(id, names.labelName.get(id) ?? "Label", names.labelName.get(id) ?? "Label", issue);
-        break;
-      default: add("all", "", "", issue);
-    }
-  }
-  return [...groups.values()].sort((a, b) => a.order.localeCompare(b.order));
+  return { ...names, typesOf, fields: groupableFields(types.map((q) => q.data)) };
 }
 
 function Cell({ column, issue, names }: { column: Column; issue: Issue; names: ReturnType<typeof useNames> }) {
@@ -102,7 +74,7 @@ function Cell({ column, issue, names }: { column: Column; issue: Issue; names: R
     case "status": return <td>{statusName(names.typesOf(issue.projectId), issue)}</td>;
     case "priority": return <td>{priorityLabel[issue.priority]}</td>;
     case "assignees": return <td>{issue.assigneeIds.map(names.person).join(", ") || "—"}</td>;
-    case "labels": return <td>{issue.labelIds.map((id) => names.labelName.get(id) ?? "Label").join(", ") || "—"}</td>;
+    case "labels": return <td>{issue.labelIds.map(names.label).join(", ") || "—"}</td>;
     case "start-date": return <td>{issue.startDate ?? "—"}</td>;
     case "due-date": return <td>{issue.dueDate ?? "—"}</td>;
     case "updated-at": return <td><time dateTime={issue.updatedAt}>{new Date(issue.updatedAt).toLocaleDateString()}</time></td>;
@@ -125,7 +97,7 @@ export function ViewList({ view }: { view: SavedView }) {
   const items = results.data?.pages.flatMap((page) => page.items) ?? [];
   const names = useNames(items);
   const columns = view.display.columns.length > 0 ? view.display.columns : defaultColumns;
-  const groups = groupIssues(items, view.display.grouping, names);
+  const groups = groupIssues(items, view.display.grouping, names, names.fields.find((field) => field.id === view.display.groupFieldId));
   return <section aria-labelledby="view-title">
     <div className="section-head">
       <h2 id="view-title">{view.name}</h2>
