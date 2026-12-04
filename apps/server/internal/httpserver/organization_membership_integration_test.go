@@ -38,8 +38,9 @@ func bootMembershipServerWithStorage(t *testing.T, storage *attachment.Store) (*
 func bootServer(t *testing.T, deps httpserver.Deps) (*dbtest.DB, *client, string, string, string) {
 	t.Helper()
 	db := dbtest.New(t)
-	ids := identity.New(db.App)
 	base, _ := url.Parse(origin)
+	// TOTP and passkey enrollment work as on a configured instance (V7-3 tests).
+	ids := identity.New(db.App, identity.WithMasterKey(make([]byte, 32)), identity.WithWebAuthn(base))
 	if deps.Log == nil {
 		deps.Log = slog.New(slog.DiscardHandler)
 	}
