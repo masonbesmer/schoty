@@ -323,3 +323,12 @@ button[aria-disabled="true"] { opacity: .62; cursor: not-allowed; }
 .accents { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
 .accents legend { font-weight: 600; margin-bottom: .3rem; }
 .swatch { display: inline-block; width: 1.1rem; height: 1.1rem; border-radius: 50%; border: 1px solid var(--line); }
+.picker { position: relative; display: grid; gap: .3rem; font-weight: 600; }
+.picked { display: flex; flex-wrap: wrap; gap: .4rem; list-style: none; margin: 0; padding: 0; font-weight: 500; }
+.picked li { display: inline-flex; align-items: center; gap: .2rem; padding-inline-start: .6rem; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); }
+.picked button { min-height: 32px; padding: 0 .55rem; }
+.options { position: absolute; z-index: 4; inset: 100% 0 auto; max-height: 16rem; overflow-y: auto; list-style: none; margin: 4px 0 0; padding: .3rem;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / .14); font-weight: 500; }
+.options li { padding: .5rem .6rem; border-radius: 6px; cursor: pointer; }
+.options li[aria-selected="true"]::before { content: "\2713  "; }
+.options li.active { outline: 2px solid var(--focus); outline-offset: -2px; }

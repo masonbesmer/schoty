@@ -163,7 +163,7 @@ function CreateIssue({ project, onClose }: { project: Project; onClose: () => vo
           </select></label>
           <label className="field"><span>Due date</span><input name="dueDate" type="date" defaultValue={template?.dueOffsetDays === undefined ? undefined : dateAfter(template.dueOffsetDays)} /></label>
         </div>
-        <FieldInputs config={config} current={{}} edits={fields} onChange={setFields} />
+        <FieldInputs project={project.id} config={config} current={{}} edits={fields} onChange={setFields} />
         <label className="field"><span>Description</span><textarea name="description" rows={5} placeholder={template?.description.content.length ? "Leave empty to use the template’s description" : undefined} /></label>
         {template && <p className="hint">Labels, assignees and field values come from the template.</p>}
         <Alert>{action.error}</Alert>

@@ -1,0 +1,23 @@
+import type { Problem } from "@schoty/sdk";
+import { describe, expect, it } from "vitest";
+import { APIError } from "./api.ts";
+import { blockedMessage } from "./rules.ts";
+
+const problem = (code: string, failedRules?: string[]): APIError =>
+  new APIError(new Response(null, { status: 422 }), { type: "about:blank", title: "Blocked", status: 422, code, requestId: "r", ...(failedRules && { failedRules }) } satisfies Problem);
+
+describe("blockedMessage", () => {
+  it("names each deciding rule once", () => {
+    expect(blockedMessage(problem("transition_validation_failed", ["approvals", "git-ci-passing", "approvals"])))
+      .toBe("This transition is blocked: it needs more approvals from other people; CI has not passed on every linked pull request.");
+    expect(blockedMessage(problem("transition_unavailable", ["git-pull-request"]))).toContain("linked pull request");
+  });
+  it("falls back to the rule kind for kinds it does not know", () => {
+    expect(blockedMessage(problem("transition_unavailable", ["future-kind"]))).toContain("“future-kind”");
+  });
+  it("ignores other errors and blocked transitions without rules", () => {
+    expect(blockedMessage(problem("forbidden", ["approvals"]))).toBeUndefined();
+    expect(blockedMessage(problem("transition_unavailable"))).toBeUndefined();
+    expect(blockedMessage(new Error("x"))).toBeUndefined();
+  });
+});
