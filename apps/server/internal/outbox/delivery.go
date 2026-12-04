@@ -174,6 +174,19 @@ func canDeliver(ctx context.Context, q *sqlcdb.Queries, org, user uuid.UUID, cur
 		}
 		read, _, err := access.ViewPermissions(ctx, q, user, current, row)
 		return read, err
+	case "dashboard.created", "dashboard.updated", "dashboard.deleted":
+		if event.ResourceType != "dashboard" {
+			return false, nil
+		}
+		row, err := q.GetDashboard(ctx, sqlcdb.GetDashboardParams{OrgID: org, ID: event.ResourceID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil || (row.DeletedAt != nil) != (event.Type == "dashboard.deleted") {
+			return false, err
+		}
+		read, _, err := access.DashboardPermissions(ctx, q, user, current, row)
+		return read, err
 	case "workflow.created", "workflow.draft_updated", "workflow.draft_cloned", "workflow.published":
 		return event.ResourceType == "workflow" && current.CanManage(), nil
 	case "field.created", "field.updated":

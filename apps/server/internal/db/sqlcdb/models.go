@@ -347,6 +347,20 @@ type CustomFieldOption struct {
 	OptionID uuid.UUID
 }
 
+type Dashboard struct {
+	OrgID     uuid.UUID
+	ID        uuid.UUID
+	OwnerID   uuid.UUID
+	Scope     string
+	ProjectID *uuid.UUID
+	Name      string
+	Widgets   []byte
+	Version   int64
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	DeletedAt *time.Time
+}
+
 type DocumentMention struct {
 	OrgID     uuid.UUID
 	IssueID   uuid.UUID

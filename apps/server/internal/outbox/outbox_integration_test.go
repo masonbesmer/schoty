@@ -579,3 +579,47 @@ func TestAgentProfilesEventSkipsGuests(t *testing.T) {
 		t.Fatal("a guest received the agent profiles event")
 	}
 }
+
+func TestDashboardEventFollowsScope(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := t.Context()
+	ids := identity.New(d.App)
+	ws := bootstrap(t, d, ids)
+	_, token, err := ids.CreateOrganizationInvite(ctx, identity.Meta{}, ws.owner, ws.org, "member@example.test", "member")
+	check(t, err)
+	name, pw := "member", testPassword
+	session, _, err := ids.RedeemOrganizationInvite(ctx, identity.Meta{}, nil, ws.org, token, &name, &pw)
+	check(t, err)
+	p, err := ids.Authenticate(ctx, session.Secret)
+	check(t, err)
+	member := recipient(p)
+	writer := outbox.NewWriter()
+	events := map[string]uuid.UUID{}
+	for _, scope := range []string{"personal", "org"} {
+		var dashboard, event uuid.UUID
+		check(t, d.Owner.QueryRow(ctx, `INSERT INTO dashboards (org_id, owner_id, scope, name) VALUES ($1, $2, $3, 'D') RETURNING id`,
+			ws.org, ws.owner.UserID, scope).Scan(&dashboard))
+		check(t, db.InOrgTx(ctx, d.App, ws.org, func(tx pgx.Tx) error {
+			return writer.Append(ctx, tx, sqlcdb.AppendTenantEventParams{OrgID: ws.org, Type: "dashboard.created", ResourceType: "dashboard", ResourceID: dashboard})
+		}))
+		check(t, d.Owner.QueryRow(ctx, `SELECT event_id FROM outbox_events WHERE org_id = $1 AND resource_id = $2`, ws.org, dashboard).Scan(&event))
+		events[scope] = event
+	}
+	runQueue(t, d)
+	waitFor(t, "the events to stage", func() bool {
+		var n int
+		check(t, d.Owner.QueryRow(ctx, `SELECT count(*) FROM outbox_dispatches d JOIN outbox_events e ON (e.org_id, e.seq) = (d.org_id, d.event_seq)
+			WHERE e.event_id = ANY($1)`, []uuid.UUID{events["personal"], events["org"]}).Scan(&n))
+		return n == 2
+	})
+	_, got, err := collect(t, d, ws.org, member, 0)
+	check(t, err)
+	if containsID(got, events["personal"]) || !containsID(got, events["org"]) {
+		t.Fatal("a member must receive the org dashboard event and not another person's personal one")
+	}
+	_, got, err = collect(t, d, ws.org, recipient(ws.owner), 0)
+	check(t, err)
+	if !containsID(got, events["personal"]) || !containsID(got, events["org"]) {
+		t.Fatal("the owner must receive both dashboard events")
+	}
+}
