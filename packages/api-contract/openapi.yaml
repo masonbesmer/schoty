@@ -4919,7 +4919,8 @@ paths:
         Checks a CSV file against the project as `importCsv` would and reports every row's
         outcome without writing anything. Contributors and above (viewer 403). One import or
         preview runs per organization at a time (409 `import_in_progress`). At most 60
-        requests a minute per caller.
+        requests a minute per caller, and 6 previews and imports together a minute per
+        organization (429 `rate_limited` with `Retry-After`).
       requestBody:
         required: true
         content:
@@ -4948,7 +4949,8 @@ paths:
         read, with their current keys. One import or preview runs per organization at a
         time (409 `import_in_progress`). Contributors and above (viewer 403). The file is
         not stored.
-        At most 60 requests a minute per caller.
+        At most 60 requests a minute per caller, and 6 previews and imports together a
+        minute per organization (429 `rate_limited` with `Retry-After`).
       parameters:
         - { $ref: "#/components/parameters/IssueIdempotencyKey" }
       requestBody:
@@ -7432,7 +7434,7 @@ components:
         projectId: { type: string, format: uuid }
         name: { type: string }
         enabled: { type: boolean }
-        disabledReason: { type: string, enum: [manual, owner_lost_access, invalid, run_as_lost_access] }
+        disabledReason: { type: string, enum: [manual, owner_lost_access, invalid, run_as_lost_access, owner_two_factor] }
         draft: { $ref: "#/components/schemas/AutomationDefinition" }
         draftProblems: { type: array, items: { $ref: "#/components/schemas/AutomationProblem" }, description: Empty when the draft can be published. }
         publishedVersion: { type: integer, format: int32 }
@@ -7676,7 +7678,7 @@ components:
         state: { $ref: "#/components/schemas/RecurrenceState" }
         pauseReason:
           type: string
-          enum: [manual, owner_lost_access, template_invalid]
+          enum: [manual, owner_lost_access, template_invalid, owner_two_factor]
         ownerId: { type: string, format: uuid }
         nextOccurrenceAt: { type: string, format: date-time, description: Absent while paused. }
         lastOccurrenceDate: { type: string, format: date }
@@ -7791,7 +7793,7 @@ components:
         code:
           type: string
           description: >-
-            `required`, `too_long`, `invalid_title`, `invalid_date`, `before_start_date`,
+            `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`,
             `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`,
             `too_many`, `status_unreachable`, `invalid_document`, or `failed` (another
             rule refused the row).

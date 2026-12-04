@@ -627,6 +627,7 @@ const (
 	AutomationRuleDisabledReasonInvalid         AutomationRuleDisabledReason = "invalid"
 	AutomationRuleDisabledReasonManual          AutomationRuleDisabledReason = "manual"
 	AutomationRuleDisabledReasonOwnerLostAccess AutomationRuleDisabledReason = "owner_lost_access"
+	AutomationRuleDisabledReasonOwnerTwoFactor  AutomationRuleDisabledReason = "owner_two_factor"
 	AutomationRuleDisabledReasonRunAsLostAccess AutomationRuleDisabledReason = "run_as_lost_access"
 )
 
@@ -638,6 +639,8 @@ func (e AutomationRuleDisabledReason) Valid() bool {
 	case AutomationRuleDisabledReasonManual:
 		return true
 	case AutomationRuleDisabledReasonOwnerLostAccess:
+		return true
+	case AutomationRuleDisabledReasonOwnerTwoFactor:
 		return true
 	case AutomationRuleDisabledReasonRunAsLostAccess:
 		return true
@@ -2156,6 +2159,7 @@ func (e RecurrenceFrequency) Valid() bool {
 const (
 	RecurrencePauseReasonManual          RecurrencePauseReason = "manual"
 	RecurrencePauseReasonOwnerLostAccess RecurrencePauseReason = "owner_lost_access"
+	RecurrencePauseReasonOwnerTwoFactor  RecurrencePauseReason = "owner_two_factor"
 	RecurrencePauseReasonTemplateInvalid RecurrencePauseReason = "template_invalid"
 )
 
@@ -2165,6 +2169,8 @@ func (e RecurrencePauseReason) Valid() bool {
 	case RecurrencePauseReasonManual:
 		return true
 	case RecurrencePauseReasonOwnerLostAccess:
+		return true
+	case RecurrencePauseReasonOwnerTwoFactor:
 		return true
 	case RecurrencePauseReasonTemplateInvalid:
 		return true
@@ -3927,7 +3933,7 @@ type CsvImportResult struct {
 
 // CsvRowError defines model for CsvRowError.
 type CsvRowError struct {
-	// Code `required`, `too_long`, `invalid_title`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, or `failed` (another rule refused the row).
+	// Code `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, or `failed` (another rule refused the row).
 	Code string `json:"code"`
 
 	// Field The mapped field

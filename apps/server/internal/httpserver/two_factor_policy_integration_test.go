@@ -438,3 +438,67 @@ func TestTwoFactorPolicyRefusedApprovals(t *testing.T) {
 	enrollTOTP(t, bob)
 	transitionTo(t, alice, path, approveStart, "active")
 }
+
+// V77-F2: automation rules and recurrences do not act as an owner the two-factor policy
+// refuses; they stop with reason owner_two_factor.
+func TestTwoFactorPolicyStopsOwnersRules(t *testing.T) {
+	cfg := &tenancy.GitConfig{MasterKey: make([]byte, 32)}
+	d, owner, org, _, _ := bootServer(t, httpserver.Deps{Git: cfg})
+	svc := tenancy.New(d.App)
+	svc.EnableGit(*cfg)
+	team := createTeamFixture(t, owner, org, "eng", "Engineering")
+	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
+	manager, managerID := registerOrgMember(t, owner, org, "manager@example.test", "member")
+	grantFixture(t, owner, eng, "userId", managerID, "manager")
+	issue, _ := createGraphIssue(t, owner, org, eng, "Hooked", nil)
+
+	rules := eng + "/automations"
+	hook := rule(t, manager, rules, "Hook", definition(map[string]any{"type": "webhook"}, []map[string]any{
+		{"id": "note", "type": "action", "action": map[string]any{"type": "issue.comment", "text": "From the webhook"}},
+	}, [3]string{"trigger", "note", ""}))
+	hookPath := rules + "/" + hook["id"].(string)
+	webhookPath := publish(t, manager, hookPath, hook["version"])["webhookPath"].(string)
+	secretOut, _ := issueRequest(t, manager, 200, "POST", hookPath+"/webhook-secret", nil, "", "")
+	tpl, _ := issueRequest(t, manager, 201, "POST", eng+"/templates", map[string]any{"name": "Standup", "type": "task", "title": "Standup notes"}, "", "")
+	recurrence, _ := issueRequest(t, manager, 201, "POST", eng+"/recurrences", map[string]any{"templateId": tpl["id"], "frequency": "daily",
+		"startDate": "2026-01-01", "time": "09:00", "timeZone": "UTC"}, "", "")
+	next, err := time.Parse(time.RFC3339, recurrence["nextOccurrenceAt"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	enrollTOTP(t, owner)
+	setTwoFactor(t, owner, org, true, 200)
+	body := `{"issueKey":"` + issue["key"].(string) + `"}`
+	ts := fmt.Sprint(time.Now().Unix())
+	mac := hmac.New(sha256.New, []byte(secretOut["secret"].(string)))
+	mac.Write([]byte("inbound." + ts + ".delivery-0001." + body))
+	req, _ := http.NewRequest("POST", owner.srv.URL+webhookPath, strings.NewReader(body))
+	req.Header.Set("X-Schoty-Timestamp", ts)
+	req.Header.Set("X-Schoty-Signature", "sha256="+fmt.Sprintf("%x", mac.Sum(nil)))
+	req.Header.Set("X-Schoty-Delivery", "delivery-0001")
+	res, err := owner.srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 202 {
+		t.Fatalf("delivery: %d", res.StatusCode)
+	}
+	drain(t, d, svc)
+	if n := count(t, d, `SELECT count(*) FROM issue_comments WHERE issue_id = $1`, issue["id"]); n != 0 {
+		t.Fatalf("the rule acted as a refused owner: %d comments", n)
+	}
+	if r, _ := issueRequest(t, owner, 200, "GET", hookPath, nil, "", ""); r["enabled"] != false || r["disabledReason"] != "owner_two_factor" {
+		t.Fatalf("rule: %v", r)
+	}
+	if err := svc.RunDueRecurrences(t.Context(), next.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, d, `SELECT count(*) FROM issues WHERE title = 'Standup notes'`); n != 0 {
+		t.Fatalf("the recurrence acted as a refused owner: %d issues", n)
+	}
+	if r, _ := issueRequest(t, owner, 200, "GET", eng+"/recurrences/"+recurrence["id"].(string), nil, "", ""); r["state"] != "paused" || r["pauseReason"] != "owner_two_factor" {
+		t.Fatalf("recurrence: %v", r)
+	}
+}

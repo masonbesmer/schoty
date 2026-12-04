@@ -8685,6 +8685,7 @@ extension Components {
                 case ownerLostAccess = "owner_lost_access"
                 case invalid = "invalid"
                 case runAsLostAccess = "run_as_lost_access"
+                case ownerTwoFactor = "owner_two_factor"
             }
             /// - Remark: Generated from `#/components/schemas/AutomationRule/disabledReason`.
             public var disabledReason: Components.Schemas.AutomationRule.DisabledReasonPayload?
@@ -9758,6 +9759,7 @@ extension Components {
                 case manual = "manual"
                 case ownerLostAccess = "owner_lost_access"
                 case templateInvalid = "template_invalid"
+                case ownerTwoFactor = "owner_two_factor"
             }
             /// - Remark: Generated from `#/components/schemas/Recurrence/pauseReason`.
             public var pauseReason: Components.Schemas.Recurrence.PauseReasonPayload?
@@ -10252,7 +10254,7 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/CsvRowError/field`.
             public var field: Swift.String
-            /// `required`, `too_long`, `invalid_title`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, or `failed` (another rule refused the row).
+            /// `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, or `failed` (another rule refused the row).
             ///
             /// - Remark: Generated from `#/components/schemas/CsvRowError/code`.
             public var code: Swift.String
@@ -10260,7 +10262,7 @@ extension Components {
             ///
             /// - Parameters:
             ///   - field: The mapped field
-            ///   - code: `required`, `too_long`, `invalid_title`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, or `failed` (another rule refused the row).
+            ///   - code: `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, or `failed` (another rule refused the row).
             public init(
                 field: Swift.String,
                 code: Swift.String

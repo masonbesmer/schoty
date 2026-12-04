@@ -3834,7 +3834,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Checks a CSV file against the project as `importCsv` would and reports every row's outcome without writing anything. Contributors and above (viewer 403). One import or preview runs per organization at a time (409 `import_in_progress`). At most 60 requests a minute per caller. */
+        /** @description Checks a CSV file against the project as `importCsv` would and reports every row's outcome without writing anything. Contributors and above (viewer 403). One import or preview runs per organization at a time (409 `import_in_progress`). At most 60 requests a minute per caller, and 6 previews and imports together a minute per organization (429 `rate_limited` with `Retry-After`). */
         post: operations["previewCsvImport"];
         delete?: never;
         options?: never;
@@ -3854,7 +3854,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Creates one issue per CSV row through the normal create and transition rules, all or nothing in one transaction (ADR 0058). When any row fails, nothing is created and `committed` is false. A repeat with the same Idempotency-Key and file returns the first committed result; the same key with another file or project is 409 `idempotency_conflict`; a repeat lists only rows whose issues the caller can still read, with their current keys. One import or preview runs per organization at a time (409 `import_in_progress`). Contributors and above (viewer 403). The file is not stored. At most 60 requests a minute per caller. */
+        /** @description Creates one issue per CSV row through the normal create and transition rules, all or nothing in one transaction (ADR 0058). When any row fails, nothing is created and `committed` is false. A repeat with the same Idempotency-Key and file returns the first committed result; the same key with another file or project is 409 `idempotency_conflict`; a repeat lists only rows whose issues the caller can still read, with their current keys. One import or preview runs per organization at a time (409 `import_in_progress`). Contributors and above (viewer 403). The file is not stored. At most 60 requests a minute per caller, and 6 previews and imports together a minute per organization (429 `rate_limited` with `Retry-After`). */
         post: operations["importCsv"];
         delete?: never;
         options?: never;
@@ -5833,7 +5833,7 @@ export interface components {
             name: string;
             enabled: boolean;
             /** @enum {string} */
-            disabledReason?: "manual" | "owner_lost_access" | "invalid" | "run_as_lost_access";
+            disabledReason?: "manual" | "owner_lost_access" | "invalid" | "run_as_lost_access" | "owner_two_factor";
             draft: components["schemas"]["AutomationDefinition"];
             /** @description Empty when the draft can be published. */
             draftProblems: components["schemas"]["AutomationProblem"][];
@@ -6105,7 +6105,7 @@ export interface components {
             timeZone: string;
             state: components["schemas"]["RecurrenceState"];
             /** @enum {string} */
-            pauseReason?: "manual" | "owner_lost_access" | "template_invalid";
+            pauseReason?: "manual" | "owner_lost_access" | "template_invalid" | "owner_two_factor";
             /** Format: uuid */
             ownerId: string;
             /**
@@ -6219,7 +6219,7 @@ export interface components {
         CsvRowError: {
             /** @description The mapped field */
             field: string;
-            /** @description `required`, `too_long`, `invalid_title`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, or `failed` (another rule refused the row). */
+            /** @description `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, or `failed` (another rule refused the row). */
             code: string;
         };
         CsvRowResult: {
