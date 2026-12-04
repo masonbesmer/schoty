@@ -72,11 +72,31 @@ func (s *Service) inAgentRun(ctx context.Context, actor, org, id uuid.UUID, lock
 	})
 }
 
+// leaseMatches reports whether proof is the fence and secret of the run's latest claim.
+func leaseMatches(r *agentRun, proof LeaseProof) bool {
+	sum := sha256.Sum256([]byte(proof.Secret))
+	return r.LeaseHash != nil && proof.Fence == r.Fence && subtle.ConstantTimeCompare(sum[:], r.LeaseHash) == 1
+}
+
+// agentAccessLost rechecks that the agent's identity can still edit issues in the run's
+// project. When it cannot, the run is asked to stop (audited) and true is returned.
+func agentAccessLost(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, org uuid.UUID, r *agentRun) (bool, error) {
+	if ok, err := canEditIssuesAs(ctx, q, actor, org, r.ProjectID); err != nil || ok {
+		return false, err
+	}
+	if r.State == agentrun.CancelRequested {
+		return true, nil
+	}
+	if err := moveRun(ctx, q, org, r, agentrun.CancelRequested, "The agent's identity can no longer edit issues in the project."); err != nil {
+		return true, err
+	}
+	return true, runChanged(ctx, q, &actor, meta, org, r.ID, "agent_run.access_lost", nil)
+}
+
 // checkLease accepts the current fence with its secret on an unexpired lease of a run that
 // still holds one; the secret is compared in constant time.
 func checkLease(r *agentRun, proof LeaseProof) error {
-	sum := sha256.Sum256([]byte(proof.Secret))
-	if r.LeaseHash == nil || proof.Fence != r.Fence || subtle.ConstantTimeCompare(sum[:], r.LeaseHash) != 1 {
+	if !leaseMatches(r, proof) {
 		return ErrStaleLease
 	}
 	if !agentrun.HoldsLease(r.State) {
@@ -136,12 +156,16 @@ func (s *Service) ClaimAgentRun(ctx context.Context, actor, org, id uuid.UUID, m
 }
 
 // HeartbeatAgentRun extends the lease and reports the run's state. Heartbeats are not
-// audited (one a minute per run); claims, events and completion are.
-func (s *Service) HeartbeatAgentRun(ctx context.Context, actor, org, id uuid.UUID, proof LeaseProof) (api.AgentHeartbeat, error) {
+// audited (one a minute per run); claims, events and completion are. A heartbeat of an
+// agent that lost its project access requests cancellation (audited).
+func (s *Service) HeartbeatAgentRun(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, proof LeaseProof) (api.AgentHeartbeat, error) {
 	var out api.AgentHeartbeat
 	_, lease := s.leaseTimes()
 	err := s.inAgentRun(ctx, actor, org, id, true, func(q *tenantTx, _ Organization, r *agentRun) error {
 		if err := checkLease(r, proof); err != nil {
+			return err
+		}
+		if _, err := agentAccessLost(ctx, q, actor, meta, org, r); err != nil {
 			return err
 		}
 		out.State, out.CancelRequested = api.AgentRunState(r.State), r.State == agentrun.CancelRequested
@@ -150,6 +174,48 @@ func (s *Service) HeartbeatAgentRun(ctx context.Context, actor, org, id uuid.UUI
 	})
 	return out, err
 }
+
+// cleanURL drops the query string and fragment, where links carry tokens.
+func cleanURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return raw
+	}
+	u.RawQuery, u.ForceQuery, u.Fragment, u.RawFragment = "", false, "", ""
+	return u.String()
+}
+
+// redactJSON returns v with every string value redacted, or false when a key or string
+// holds a NUL character (refused: PostgreSQL jsonb cannot store it).
+func redactJSON(v any) (any, bool) {
+	switch t := v.(type) {
+	case string:
+		return agentrun.Redact(t), !strings.ContainsRune(t, 0)
+	case map[string]any:
+		out := make(map[string]any, len(t))
+		for k, e := range t {
+			r, ok := redactJSON(e)
+			if !ok || strings.ContainsRune(k, 0) {
+				return nil, false
+			}
+			out[k] = r
+		}
+		return out, true
+	case []any:
+		out := make([]any, len(t))
+		for i, e := range t {
+			r, ok := redactJSON(e)
+			if !ok {
+				return nil, false
+			}
+			out[i] = r
+		}
+		return out, true
+	}
+	return v, true
+}
+
+func amount(n int64) bool { return n >= 0 && n <= MaxAgentAmount }
 
 func httpsURL(raw string) bool {
 	u, err := url.Parse(raw)
@@ -183,15 +249,25 @@ func (s *Service) ReportAgentRunEvent(ctx context.Context, actor, org, id uuid.U
 	}
 	artifacts := derefSlice(in.Artifacts)
 	for _, a := range artifacts {
-		if !httpsURL(a.Url) || !agentrun.ValidCapability(a.Kind) || utf8.RuneCountInString(deref(a.Label)) > 200 {
+		if !httpsURL(a.Url) || !agentrun.ValidCapability(a.Kind) || utf8.RuneCountInString(deref(a.Label)) > 200 || strings.ContainsRune(deref(a.Label), 0) {
 			return out, IssueFieldError{Field: "artifacts", Code: "invalid"}
 		}
 	}
-	err := s.inAgentRun(ctx, actor, org, id, true, func(q *tenantTx, _ Organization, r *agentRun) error {
-		if err := checkLease(r, LeaseProof{in.Fence, in.LeaseSecret}); err != nil {
-			return err
+	for i := range artifacts {
+		artifacts[i].Url = cleanURL(artifacts[i].Url)
+		if artifacts[i].Label != nil {
+			label := truncate(agentrun.Redact(*artifacts[i].Label), 200)
+			artifacts[i].Label = &label
 		}
-		if in.Seq <= r.LastSeq {
+	}
+	var pullRequest *api.AgentPullRequest
+	if in.PullRequest != nil {
+		pullRequest = &api.AgentPullRequest{Number: in.PullRequest.Number, Url: cleanURL(in.PullRequest.Url)}
+	}
+	var forbidden bool
+	err := s.inAgentRun(ctx, actor, org, id, true, func(q *tenantTx, _ Organization, r *agentRun) error {
+		// A replay of a stored event under the latest claim is a no-op even after the run ended.
+		if in.Seq <= r.LastSeq && leaseMatches(r, LeaseProof{in.Fence, in.LeaseSecret}) {
 			var stored []byte
 			if err := q.tx.QueryRow(ctx, `SELECT payload_hash FROM agent_run_events WHERE org_id = $1 AND run_id = $2 AND seq = $3`, org, id, in.Seq).Scan(&stored); err != nil {
 				return err
@@ -207,8 +283,15 @@ func (s *Service) ReportAgentRunEvent(ctx context.Context, actor, org, id uuid.U
 			out, err = pgx.CollectExactlyOneRow(rows, scanRunEvent)
 			return err
 		}
+		if err := checkLease(r, LeaseProof{in.Fence, in.LeaseSecret}); err != nil {
+			return err
+		}
 		if in.Seq != r.LastSeq+1 {
 			return SeqGapError{Expected: r.LastSeq + 1}
+		}
+		if lost, err := agentAccessLost(ctx, q, actor, meta, org, r); err != nil || lost {
+			forbidden = lost
+			return err
 		}
 		if in.StageId != nil {
 			if err := moveStage(ctx, q, org, r, *in.StageId, string(*in.StageState)); err != nil {
@@ -220,13 +303,13 @@ func (s *Service) ReportAgentRunEvent(ctx context.Context, actor, org, id uuid.U
 				return err
 			}
 		}
-		redacted := agentrun.Redact(message)
+		redacted := truncate(agentrun.Redact(message), 2000)
 		rawArtifacts, _ := json.Marshal(artifacts)
 		var pr []byte
-		if in.PullRequest != nil {
-			pr, _ = json.Marshal(in.PullRequest)
+		if pullRequest != nil {
+			pr, _ = json.Marshal(pullRequest)
 			if _, err := q.tx.Exec(ctx, `UPDATE agent_runs SET pull_request_url = $3, pull_request_number = $4, updated_at = now() WHERE org_id = $1 AND id = $2`,
-				org, id, in.PullRequest.Url, in.PullRequest.Number); err != nil {
+				org, id, pullRequest.Url, pullRequest.Number); err != nil {
 				return err
 			}
 		}
@@ -245,6 +328,9 @@ func (s *Service) ReportAgentRunEvent(ctx context.Context, actor, org, id uuid.U
 		return runChanged(ctx, q, &actor, meta, org, id, "agent_run.event", map[string]any{"seq": in.Seq, "stageId": in.StageId, "stageState": in.StageState,
 			"pullRequest": in.PullRequest != nil})
 	})
+	if err == nil && forbidden {
+		err = ErrForbidden
+	}
 	return out, err
 }
 
@@ -300,7 +386,7 @@ func (s *Service) ReportAgentRunUsage(ctx context.Context, actor, org, id uuid.U
 	switch {
 	case in.UsageId == "" || utf8.RuneCountInString(in.UsageId) > 200 || strings.ContainsRune(in.UsageId, 0):
 		return out, IssueFieldError{Field: "usageId", Code: "invalid"}
-	case in.InputTokens < 0 || in.OutputTokens < 0 || in.CostMinor != nil && *in.CostMinor < 0:
+	case !amount(in.InputTokens) || !amount(in.OutputTokens) || in.CostMinor != nil && !amount(*in.CostMinor):
 		return out, IssueFieldError{Field: "inputTokens", Code: "out_of_range"}
 	case in.CostMinor != nil && in.Currency == nil:
 		return out, IssueFieldError{Field: "currency", Code: "required"}
@@ -338,7 +424,7 @@ func (s *Service) ReportAgentRunUsage(ctx context.Context, actor, org, id uuid.U
 		}
 		var tokens int64
 		var minor *int64
-		if err := q.tx.QueryRow(ctx, `SELECT coalesce(sum(input_tokens + output_tokens), 0)::bigint, sum(cost_minor)::bigint
+		if err := q.tx.QueryRow(ctx, `SELECT LEAST(coalesce(sum(input_tokens + output_tokens), 0), 4611686018427387903)::bigint, LEAST(sum(cost_minor), 4611686018427387903)::bigint
 			FROM agent_run_usage WHERE org_id = $1 AND run_id = $2 AND reservation_id = $3`, org, id, *r.Reservation).Scan(&tokens, &minor); err != nil {
 			return err
 		}
@@ -400,7 +486,10 @@ func (s *Service) RequestAgentApproval(ctx context.Context, actor, org, id uuid.
 		payload = *in.Payload
 	}
 	raw, _ := json.Marshal(payload)
+	redacted, clean := redactJSON(payload)
 	switch {
+	case !clean:
+		return out, IssueFieldError{Field: "payload", Code: "invalid"}
 	case summary == "" || utf8.RuneCountInString(summary) > 1000 || strings.ContainsRune(summary, 0):
 		return out, IssueFieldError{Field: "summary", Code: "invalid"}
 	case len(raw) > maxAgentJSON:
@@ -422,7 +511,7 @@ func (s *Service) RequestAgentApproval(ctx context.Context, actor, org, id uuid.
 		if !agentrun.CanTransition(r.State, agentrun.WaitingApproval) {
 			return ErrAgentRunState
 		}
-		approval, err := insertApproval(ctx, q, org, id, r.ProjectID, in.StageId, string(in.Kind), agentrun.Redact(summary), payload, actor)
+		approval, err := insertApproval(ctx, q, org, id, r.ProjectID, in.StageId, string(in.Kind), agentrun.Redact(summary), redacted.(map[string]any), actor)
 		if err != nil {
 			return err
 		}
@@ -449,11 +538,22 @@ func (s *Service) RequestAgentApproval(ctx context.Context, actor, org, id uuid.
 func (s *Service) CompleteAgentRun(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, in api.AgentCompletion) (api.AgentRun, error) {
 	var out api.AgentRun
 	var outputs []byte
+	clean := true
 	if in.Outputs != nil {
 		outputs, _ = json.Marshal(*in.Outputs)
+		if len(outputs) <= maxAgentJSON {
+			var redacted any
+			if redacted, clean = redactJSON(*in.Outputs); clean {
+				outputs, _ = json.Marshal(redacted)
+			}
+		}
 	}
 	message := deref(in.Error)
+	reason := truncate(agentrun.Redact(message), 2000)
+	var forbidden bool
 	switch {
+	case !clean:
+		return out, IssueFieldError{Field: "outputs", Code: "invalid"}
 	case len(outputs) > maxAgentJSON:
 		return out, IssueFieldError{Field: "outputs", Code: "too_large"}
 	case utf8.RuneCountInString(message) > 2000 || strings.ContainsRune(message, 0):
@@ -462,8 +562,28 @@ func (s *Service) CompleteAgentRun(ctx context.Context, actor, org, id uuid.UUID
 		return out, IssueFieldError{Field: "outcome", Code: "invalid"}
 	}
 	err := s.inAgentRun(ctx, actor, org, id, true, func(q *tenantTx, _ Organization, r *agentRun) error {
-		if err := checkLease(r, LeaseProof{in.Fence, in.LeaseSecret}); err != nil {
+		proof := LeaseProof{in.Fence, in.LeaseSecret}
+		// An identical completion replayed under the latest claim returns the ended run.
+		if agentrun.Terminal(r.State) && r.State == string(in.Outcome) && leaseMatches(r, proof) {
+			var same bool
+			if err := q.tx.QueryRow(ctx, `SELECT outputs IS NOT DISTINCT FROM $3::jsonb AND ($4 = '' OR error = $4) FROM agent_runs WHERE org_id = $1 AND id = $2`,
+				org, id, outputs, reason).Scan(&same); err != nil {
+				return err
+			}
+			if same {
+				var err error
+				out, err = s.runDetail(ctx, q, org, id)
+				return err
+			}
+		}
+		if err := checkLease(r, proof); err != nil {
 			return err
+		}
+		if lost, err := agentAccessLost(ctx, q, actor, meta, org, r); err != nil {
+			return err
+		} else if lost && in.Outcome == api.AgentCompletionOutcomeSucceeded {
+			forbidden = true
+			return nil
 		}
 		if in.Outcome == api.AgentCompletionOutcomeSucceeded {
 			var open int
@@ -477,7 +597,7 @@ func (s *Service) CompleteAgentRun(ctx context.Context, actor, org, id uuid.UUID
 		if _, err := q.tx.Exec(ctx, `UPDATE agent_runs SET outputs = $3 WHERE org_id = $1 AND id = $2`, org, id, outputs); err != nil {
 			return err
 		}
-		if err := moveRun(ctx, q, org, r, string(in.Outcome), agentrun.Redact(message)); err != nil {
+		if err := moveRun(ctx, q, org, r, string(in.Outcome), reason); err != nil {
 			return err
 		}
 		if err := runChanged(ctx, q, &actor, meta, org, id, "agent_run.completed", map[string]any{"outcome": in.Outcome}); err != nil {
@@ -492,6 +612,9 @@ func (s *Service) CompleteAgentRun(ctx context.Context, actor, org, id uuid.UUID
 		out, err = s.runDetail(ctx, q, org, id)
 		return err
 	})
+	if err == nil && forbidden {
+		err = ErrForbidden
+	}
 	return out, err
 }
 
@@ -596,13 +719,17 @@ func (s *Service) ReapAgentRuns(ctx context.Context) error {
 			if err != nil || tag.RowsAffected() == 0 {
 				return err
 			}
-			if r.State == agentrun.Queued || r.State == agentrun.WaitingApproval {
+			failed := r.State == agentrun.Queued || r.State == agentrun.WaitingApproval
+			if failed {
 				if err := moveRun(ctx, q, d.org, r, agentrun.Failed, "An approval expired before anyone decided it."); err != nil {
 					return err
 				}
 			}
 			if err := runChanged(ctx, q, nil, meta, d.org, run, "approval.expired", map[string]any{"approvalId": d.id}); err != nil {
 				return err
+			}
+			if !failed {
+				return nil
 			}
 			return notifyRun(ctx, q, d.org, r, "agent", "An approval for an agent run expired; the run failed.", nil, r.RequestedBy)
 		}))

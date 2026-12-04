@@ -48,6 +48,13 @@ type BudgetScopes struct {
 	Project, User, Agent *uuid.UUID
 }
 
+// maxSpend clamps spend sums; MaxAgentAmount caps each agent estimate, token count and
+// cost (also a CHECK in migration 00034).
+const (
+	maxSpend       = "4611686018427387903"
+	MaxAgentAmount = 1_000_000_000_000
+)
+
 // Estimate is what a reservation holds until it is settled.
 type Estimate struct {
 	Minor, Tokens int64
@@ -57,8 +64,10 @@ type Estimate struct {
 // budgetSpend computes each budget's spend: settled actuals (estimates where the actual is
 // unknown) and open estimates, in the period; money only in the budget's currency. Each
 // scope is its own branch, gated on the budget's scope, so it can use its partial index.
+// Sums are numeric and clamped to maxSpend (2^62-1), so adding a capped estimate cannot
+// overflow.
 var budgetSpend = `SELECT b.id, b.scope, b.scope_id, b.period, b.limit_minor, b.limit_tokens, b.currency, b.created_at, b.updated_at, b.version,
-	coalesce(s.minor, 0)::bigint, coalesce(s.tokens, 0)::bigint, b.breached_at
+	LEAST(coalesce(s.minor, 0), ` + maxSpend + `)::bigint, LEAST(coalesce(s.tokens, 0), ` + maxSpend + `)::bigint, b.breached_at
 	FROM ai_budgets b LEFT JOIN LATERAL (
 		SELECT sum(CASE WHEN r.status = 'reserved' THEN r.estimate_minor ELSE coalesce(r.actual_minor, r.estimate_minor) END) FILTER (WHERE r.currency = b.currency) AS minor,
 		       sum(CASE WHEN r.status = 'reserved' THEN r.estimate_tokens ELSE coalesce(r.actual_tokens, r.estimate_tokens) END) AS tokens

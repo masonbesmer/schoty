@@ -6751,8 +6751,8 @@ components:
     AgentBudgetEstimate:
       type: object
       properties:
-        minor: { type: integer, format: int64, minimum: 0, description: Estimated cost in minor units. }
-        tokens: { type: integer, format: int64, minimum: 0 }
+        minor: { type: integer, format: int64, minimum: 0, maximum: 1000000000000, description: Estimated cost in minor units. }
+        tokens: { type: integer, format: int64, minimum: 0, maximum: 1000000000000 }
         currency: { type: string, pattern: "^[A-Z]{3}$", description: Defaults to the currency of an applicable money budget, else USD. }
     AgentRunStage:
       type: object
@@ -6930,9 +6930,9 @@ components:
         fence: { type: integer, format: int64 }
         leaseSecret: { type: string, maxLength: 200 }
         usageId: { type: string, minLength: 1, maxLength: 200, description: Unique per run; replays are idempotent. }
-        inputTokens: { type: integer, format: int64, minimum: 0 }
-        outputTokens: { type: integer, format: int64, minimum: 0 }
-        costMinor: { type: integer, format: int64, minimum: 0, description: Omit when the cost is unknown (never send 0 for unknown). }
+        inputTokens: { type: integer, format: int64, minimum: 0, maximum: 1000000000000 }
+        outputTokens: { type: integer, format: int64, minimum: 0, maximum: 1000000000000 }
+        costMinor: { type: integer, format: int64, minimum: 0, maximum: 1000000000000, description: Omit when the cost is unknown (never send 0 for unknown). }
         currency: { type: string, pattern: "^[A-Z]{3}$", description: Required with costMinor; the run's currency. }
     AgentUsageResult:
       type: object
