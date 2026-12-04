@@ -6,12 +6,13 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := verify
 
 SERVER := apps/server
+AGENT := apps/agent
 CONTRACT := packages/api-contract/openapi.yaml
 SWIFT_SDK := packages/sdk-swift
 IOS := apps/ios
 
 .PHONY: bootstrap generate generate-go generate-sqlc generate-ts generate-swift generate-editor check-generated lint \
-        test-unit test-integration test-contract test-e2e test-ios test-ios-product build compose-smoke test-restore test-upgrade test-perf test-github-live test-github-app-live test-mcp-client test-ollama-live test-e2e-github test-ios-github test-oidc scan verify
+        test-unit test-integration test-agent test-contract test-e2e test-ios test-ios-product build compose-smoke test-restore test-upgrade test-perf test-github-live test-github-app-live test-mcp-client test-ollama-live test-e2e-github test-ios-github test-oidc scan verify
 
 bootstrap:
 	command -v pnpm >/dev/null || npm install -g pnpm@11.10.0
@@ -44,11 +45,14 @@ check-generated: generate
 lint:
 	cd $(SERVER) && unformatted="$$(gofmt -l .)" && if [ -n "$$unformatted" ]; then echo "$$unformatted"; exit 1; fi
 	cd $(SERVER) && go vet ./...
+	cd $(AGENT) && unformatted="$$(gofmt -l .)" && if [ -n "$$unformatted" ]; then echo "$$unformatted"; exit 1; fi
+	cd $(AGENT) && go vet ./... && go vet -tags integration ./...
 	pnpm -r --if-present typecheck
 	pnpm -r --if-present lint
 
 test-unit:
 	cd $(SERVER) && go test -short ./...
+	cd $(AGENT) && go test -short ./...
 	pnpm -r --if-present test
 
 test-contract:
@@ -63,6 +67,16 @@ test-integration:
 	cd $(SERVER) && SCHOTY_TEST_DATABASE_URL='postgres://schoty_test:schoty-test-only@127.0.0.1:55432/schoty_test?sslmode=disable' \
 	  SCHOTY_TEST_S3_ENDPOINT=http://127.0.0.1:57070 go test -tags integration -count=1 -v ./... 2>&1 | tee ../../.build/test-integration.log; \
 	  status=$${PIPESTATUS[0]}; cd ../.. && $(TEST_COMPOSE) down; exit $$status
+
+# Reference adapter (V4-5, C07): unit tests, then the real server binary on its own
+# disposable PostgreSQL (project schoty-agent-test, port 55433, tmpfs) with the built
+# adapter, a scripted harness, a local bare repository and a fake GitHub API.
+AGENT_COMPOSE := docker compose -p schoty-agent-test -f $(CURDIR)/deploy/compose.agent-test.yaml
+test-agent:
+	cd $(SERVER) && go build -trimpath -o ../../bin/schoty ./cmd/server
+	$(AGENT_COMPOSE) up -d --wait
+	cd $(AGENT) && SCHOTY_AGENT_TEST_SERVER_BIN=$(CURDIR)/bin/schoty SCHOTY_AGENT_TEST_DB_PORT=55433 \
+	  go test -tags integration -count=1 -v ./... && status=0 || status=$$?; $(AGENT_COMPOSE) down; exit $$status
 
 # Real GitHub (M13): a fine-grained read-only token for the fixture repository only.
 GITHUB_TOKEN_FILE ?= $(HOME)/.schoty-dev-github-token
@@ -121,6 +135,7 @@ test-ios:
 
 build:
 	cd $(SERVER) && go build -trimpath -o ../../bin/schoty ./cmd/server
+	cd $(AGENT) && go build -trimpath -o ../../bin/schoty-agent .
 	pnpm -r --if-present build
 
 compose-smoke:
