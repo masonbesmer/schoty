@@ -159,7 +159,8 @@ func canDeliver(ctx context.Context, q *sqlcdb.Queries, org, user uuid.UUID, cur
 	case "organization.created", "organization.updated":
 		return event.ResourceType == "organization" && event.ResourceID == org, nil
 	case "issue_type.created", "issue_type.updated":
-		return event.ResourceType == "organization" && event.ResourceID == org && current.CanRead(), nil
+		// Those who may list profiles: members other than guests.
+		return event.ResourceType == "organization" && event.ResourceID == org && current.CanRead() && current.Role != access.Guest, nil
 	case "view.created", "view.updated", "view.deleted", "view.board_updated":
 		if event.ResourceType != "view" {
 			return false, nil
@@ -335,7 +336,8 @@ func canDeliver(ctx context.Context, q *sqlcdb.Queries, org, user uuid.UUID, cur
 		policy, err := deliveryProject(ctx, q, org, user, event.ResourceID, current)
 		return policy.CanMutateIssues() || policy.CanAdminister(), err
 	case "organization.agent_profiles_changed":
-		return event.ResourceType == "organization" && event.ResourceID == org && current.CanRead(), nil
+		// Those who may list profiles: members other than guests.
+		return event.ResourceType == "organization" && event.ResourceID == org && current.CanRead() && current.Role != access.Guest, nil
 	case "project.automations_changed":
 		if event.ResourceType != "project" {
 			return false, nil

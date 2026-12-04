@@ -59,6 +59,8 @@ func agentCall[T any](h *handlers, ctx context.Context, who int, fn func(uuid.UU
 		return conflict("agent_profile_in_use", "The profile has runs; disable it instead.")
 	case errors.Is(err, tenancy.ErrAgentProfileDisabled):
 		return conflict("agent_profile_disabled", "The agent profile is disabled.")
+	case errors.Is(err, tenancy.ErrAgentRunActive):
+		return conflict("run_active", "The issue already has an unfinished run of this pipeline by this agent.")
 	case errors.Is(err, tenancy.ErrAgentRunState):
 		return conflict("agent_run_state", "The run is not in a state that allows this.")
 	case errors.Is(err, tenancy.ErrApprovalDecided):

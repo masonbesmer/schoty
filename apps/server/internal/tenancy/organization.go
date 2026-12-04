@@ -346,7 +346,7 @@ func recordEvent(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMet
 	}
 	// Automation triggers are matched in the cause's transaction (ADR 0043).
 	if resource == "issue" && (action == "issue.created" || action == "issue.updated" || action == "issue.transitioned") {
-		return matchAutomations(ctx, q, org, action, id, "")
+		return matchAutomations(ctx, q, org, &user, action, id, "")
 	}
 	return nil
 }

@@ -353,7 +353,16 @@ func TestAgentProfilesPipelinesRunsAndApprovals(t *testing.T) {
 	if beat, _ := issueRequest(t, coder, 200, "POST", runPath+"/heartbeat", l.with(fieldObject{}), "", ""); beat["cancelRequested"] != true {
 		t.Fatalf("heartbeat cancel flag: %v", beat)
 	}
-	done, _ := issueRequest(t, coder, 200, "POST", runPath+"/complete", l.with(fieldObject{"outcome": "succeeded", "outputs": fieldObject{"pr": 7}}), "", "")
+	// Outputs follow the snapshot's declared types (V4-8 L2): pr is a pull_request.
+	for _, bad := range []any{7, "javascript:alert(1)", "http://github.com/acme/app/pull/7"} {
+		issueRequest(t, coder, 422, "POST", runPath+"/complete", l.with(fieldObject{"outcome": "succeeded", "outputs": fieldObject{"pr": bad}}), "", "")
+	}
+	issueRequest(t, coder, 422, "POST", runPath+"/complete", l.with(fieldObject{"outcome": "succeeded", "outputs": fieldObject{"plan": fieldObject{"x": 1}}}), "", "")
+	done, _ := issueRequest(t, coder, 200, "POST", runPath+"/complete", l.with(fieldObject{"outcome": "succeeded",
+		"outputs": fieldObject{"pr": "https://github.com/acme/app/pull/7?token=abc#x", "plan": "Fix it"}}), "", "")
+	if count(t, d, `SELECT count(*) FROM agent_runs WHERE id = $1 AND outputs = '{"pr": "https://github.com/acme/app/pull/7", "plan": "Fix it"}'::jsonb`, run1ID) != 1 {
+		t.Fatal("typed outputs stored cleaned")
+	}
 	if done["state"] != "succeeded" || done["usage"].(map[string]any)["reservation"] != "settled" {
 		t.Fatalf("completed: %v", done)
 	}
@@ -368,7 +377,11 @@ func TestAgentProfilesPipelinesRunsAndApprovals(t *testing.T) {
 	issueRequest(t, owner, 200, "PUT", org+"/budgets/"+budget["id"].(string), fieldObject{"limitTokens": 1000000, "currency": "USD"}, `"1"`, "")
 	triageBody := runBody(triage, triagerProfile)
 	runA, _ := issueRequest(t, dev, 201, "POST", queue, triageBody, "", "")
-	runB, _ := issueRequest(t, dev, 201, "POST", queue, triageBody, "", "")
+	if out, _ := issueRequest(t, dev, 409, "POST", queue, triageBody, "", ""); out["code"] != "run_active" {
+		t.Fatalf("a second unfinished run of the pipeline by the profile on the issue: %v", out)
+	}
+	other, _ := issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": "Second issue"}, "", "i3")
+	runB, _ := issueRequest(t, dev, 201, "POST", org+"/issues/"+other["id"].(string)+"/agent-runs", triageBody, "", "")
 	if runA["state"] != "ready" || runB["state"] != "ready" {
 		t.Fatalf("no start approval: %v %v", runA["state"], runB["state"])
 	}
@@ -474,7 +487,7 @@ func TestAgentProfilesPipelinesRunsAndApprovals(t *testing.T) {
 		t.Fatal("run and pipeline events written")
 	}
 	issues, _ := issueRequest(t, watcher, 200, "GET", queue, nil, "", "")
-	if len(issues["items"].([]any)) != 5 {
+	if len(issues["items"].([]any)) != 4 {
 		t.Fatalf("issue runs: %v", issues)
 	}
 	if list, _ := issueRequest(t, dev, 200, "GET", org+"/agent-runs?state=succeeded&issueId="+issueID, nil, "", ""); len(list["items"].([]any)) != 1 {

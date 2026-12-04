@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"schoty/internal/access"
 	"schoty/internal/agentrun"
 	"schoty/internal/api"
 
@@ -89,7 +90,10 @@ func (q *tenantTx) agentProfileFields(ctx context.Context, org uuid.UUID, p api.
 
 func (s *Service) ListAgentProfiles(ctx context.Context, actor, org uuid.UUID) ([]api.AgentProfile, error) {
 	out := []api.AgentProfile{}
-	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, _ Organization) error {
+	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
+		if current.policy().Role == access.Guest {
+			return ErrForbidden // guests see agents only through the runs of projects they read
+		}
 		rows, err := q.tx.Query(ctx, `SELECT `+agentProfileColumns+` WHERE p.org_id = $1 ORDER BY p.display_name, p.id LIMIT 500`, org)
 		if err != nil {
 			return err

@@ -192,16 +192,16 @@ func TestTopoOrderAndRepoSelection(t *testing.T) {
 	if _, err := topoOrder([]stageDef{{ID: "a", Needs: []string{"b"}}, {ID: "b", Needs: []string{"a"}}}); err == nil {
 		t.Fatal("cycle accepted")
 	}
-	cfg := &Config{Repositories: []RepoConfig{{Repository: "acme/api"}, {ProjectKey: "ENG", Path: "/eng"}}}
+	cfg := &Config{Repositories: []RepoConfig{{Repository: "acme/api"}, {Repository: "acme/eng", Path: "/eng"}}}
 	snap := &snapshot{Issue: issueInput{Key: "ENG-3"}}
-	if r, err := cfg.selectRepo(snap); err != nil || r.Path != "/eng" {
-		t.Fatalf("project key: %v %v", r, err)
+	if _, err := cfg.selectRepo(snap); err == nil {
+		t.Fatal("a run whose profile may use no repository in the project must not get a clone")
 	}
 	snap.Repositories = append(snap.Repositories, struct {
 		FullName string `json:"fullName"`
 	}{"acme/other"})
 	if _, err := cfg.selectRepo(snap); err == nil {
-		t.Fatal("a project key must not override the profile's repositories")
+		t.Fatal("a repository outside the profile's scope was selected")
 	}
 	snap.Repositories[0].FullName = "acme/api"
 	if r, err := cfg.selectRepo(snap); err != nil || r.Repository != "acme/api" {
@@ -226,5 +226,31 @@ func TestConfigRejectsInsecureURLs(t *testing.T) {
 		if (checkURL(raw) == nil) != ok {
 			t.Fatalf("%s: %v", raw, checkURL(raw))
 		}
+	}
+}
+
+func TestRedirectsAreRefused(t *testing.T) {
+	var leaked bool
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		leaked = r.Header.Get("Authorization") != "" || r.Header.Get("PRIVATE-TOKEN") != ""
+	}))
+	defer other.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+"/x", http.StatusTemporaryRedirect)
+	}))
+	defer srv.Close()
+	hc := &http.Client{CheckRedirect: refuseRedirect}
+	for _, provider := range []string{"github", "gitlab"} {
+		repo := &RepoConfig{Provider: provider, APIBase: srv.URL, token: fakeToken}
+		if _, err := providerCall(t.Context(), hc, repo, "GET", "/x", nil, &struct{}{}); err == nil {
+			t.Fatalf("%s: redirect followed", provider)
+		}
+	}
+	c := &client{base: srv.URL, org: "o", token: fakeToken, http: hc}
+	if _, err := c.readyRuns(t.Context(), ""); err == nil || leaked {
+		t.Fatalf("schoty client: %v, leaked %v", err, leaked)
+	}
+	if leaked {
+		t.Fatal("a token header reached the redirect target")
 	}
 }

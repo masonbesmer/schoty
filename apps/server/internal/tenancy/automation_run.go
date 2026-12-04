@@ -94,9 +94,28 @@ func automationRunOf(ctx context.Context) *uuid.UUID {
 	return nil
 }
 
+// agentCausation gives a write by actor the causation of the automation run that queued a
+// run actor (an agent identity) holds a lease on, the deepest if several, so a loop through
+// automation and agents still reaches automation.MaxDepth.
+func agentCausation(ctx context.Context, q *tenantTx, org, actor uuid.UUID) (context.Context, error) {
+	var run uuid.UUID
+	var depth int
+	err := q.tx.QueryRow(ctx, `SELECT a.id, a.depth FROM agent_runs r JOIN automation_runs a ON (a.org_id, a.id) = (r.org_id, r.automation_run_id)
+		WHERE r.org_id = $1 AND r.agent_user_id = $2 AND r.state IN ('leased', 'running', 'waiting_approval', 'cancel_requested')
+		ORDER BY a.depth DESC LIMIT 1`, org, actor).Scan(&run, &depth)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ctx, nil
+	} else if err != nil {
+		return ctx, err
+	}
+	return withCausation(ctx, run, depth), nil
+}
+
 // matchAutomations starts runs of enabled rules in the issue's project whose trigger
 // matches. It runs inside the cause's transaction, so a rolled-back change starts nothing.
-func matchAutomations(ctx context.Context, q *tenantTx, org uuid.UUID, trigger string, issue uuid.UUID, detail string) error {
+// actor (nil for provider deliveries) is who made the change; outside an automation step
+// an agent's change carries its run's automation depth (agentCausation).
+func matchAutomations(ctx context.Context, q *tenantTx, org uuid.UUID, actor *uuid.UUID, trigger string, issue uuid.UUID, detail string) error {
 	rows, err := q.tx.Query(ctx, `SELECT r.id, r.published_version, v.definition->'trigger' FROM automation_rules r
 		JOIN automation_rule_versions v ON (v.org_id, v.rule_id, v.number) = (r.org_id, r.id, r.published_version)
 		WHERE r.org_id = $1 AND r.enabled AND r.trigger_type = $2
@@ -119,6 +138,11 @@ func matchAutomations(ctx context.Context, q *tenantTx, org uuid.UUID, trigger s
 	})
 	if err != nil || len(matches) == 0 {
 		return err
+	}
+	if actor != nil && automationRunOf(ctx) == nil {
+		if ctx, err = agentCausation(ctx, q, org, *actor); err != nil {
+			return err
+		}
 	}
 	var xact int64
 	if err := q.tx.QueryRow(ctx, `SELECT pg_current_xact_id()::text::bigint`).Scan(&xact); err != nil {

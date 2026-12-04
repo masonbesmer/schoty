@@ -128,7 +128,7 @@ func (m issueMutation) replaceReferences(ctx context.Context, issue, project uui
 			return err
 		}
 		if len(added) > 0 {
-			if err := matchAutomations(ctx, m.q, m.org, automation.IssueAssigned, issue, ""); err != nil {
+			if err := matchAutomations(ctx, m.q, m.org, &m.actor, automation.IssueAssigned, issue, ""); err != nil {
 				return err
 			}
 		}

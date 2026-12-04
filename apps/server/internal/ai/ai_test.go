@@ -304,7 +304,8 @@ func TestParseSubtasks(t *testing.T) {
 	if got, err := ParseSubtasks(many); err != nil || len(got) != MaxSubtasks {
 		t.Fatalf("%d %v", len(got), err)
 	}
-	for _, bad := range []string{`Sure! Here are some`, `{"subtasks":[]}`, `{"subtasks":["a"],"extra":1}`, `{"subtasks":["a"]} trailing`, `["a"]`, `{"subtasks":["bad\u0000"]}`} {
+	for _, bad := range []string{`Sure! Here are some`, `{"subtasks":[]}`, `{"subtasks":["a"],"extra":1}`, `{"subtasks":["a"]} trailing`, `["a"]`, `{"subtasks":["bad\u0000"]}`,
+		`{"subtasks":["evil\u202egnp.exe"]}`, `{"subtasks":["zero\u200bwidth"]}`, `{"subtasks":["\u2066isolate\u2069"]}`} {
 		if _, err := ParseSubtasks(bad); !errors.Is(err, ErrInvalidResponse) {
 			t.Errorf("%q: %v", bad, err)
 		}

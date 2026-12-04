@@ -103,7 +103,9 @@ func getBudget(ctx context.Context, q pgx.Tx, org, id uuid.UUID) (api.Budget, er
 // Reserve holds est against every budget that applies to org and scopes. It locks the
 // budgets in id order (so concurrent reservations serialize without deadlock) and refuses
 // with BudgetExceededError if any limit would be passed, or ErrBudgetCurrency if a money
-// limit is in another currency than a nonzero estimate. tx must be scoped to org.
+// limit is in another currency than a nonzero estimate, or, for an agent run, in another
+// currency than the run's whatever its estimate: the agent reports cost in the run's
+// currency only, so spend in another currency could never count. tx must be scoped to org.
 func Reserve(ctx context.Context, tx pgx.Tx, org uuid.UUID, kind string, subject uuid.UUID, scopes BudgetScopes, est Estimate) (uuid.UUID, error) {
 	rows, err := tx.Query(ctx, `SELECT id FROM ai_budgets b WHERE `+applicableBudgets+` ORDER BY id FOR UPDATE`, org, scopes.Project, scopes.User, scopes.Agent)
 	if err != nil {
@@ -124,7 +126,7 @@ func Reserve(ctx context.Context, tx pgx.Tx, org uuid.UUID, kind string, subject
 			return uuid.Nil, err
 		}
 		for _, b := range budgets {
-			if b.LimitMinor != nil && est.Minor > 0 && b.Currency != est.Currency {
+			if b.LimitMinor != nil && (est.Minor > 0 || kind == SubjectAgentRun) && b.Currency != est.Currency {
 				return uuid.Nil, ErrBudgetCurrency
 			}
 			if (b.LimitMinor != nil && b.SpentMinor+est.Minor > *b.LimitMinor) || (b.LimitTokens != nil && b.SpentTokens+est.Tokens > *b.LimitTokens) {
@@ -203,8 +205,10 @@ func Settle(ctx context.Context, tx pgx.Tx, org, reservation uuid.UUID, actualMi
 
 // growReservation raises an open reservation's estimate to cover the usage reported so far
 // (minor nil: unknown cost, which leaves the money estimate as it is) and returns the
-// applicable budgets whose spend is now over a limit. A finished reservation is left alone.
-func growReservation(ctx context.Context, tx pgx.Tx, org, reservation uuid.UUID, minor *int64, tokens int64) ([]api.Budget, error) {
+// applicable budgets whose spend is now over a limit, plus, when unknownCost (the latest
+// usage came without a cost), every applicable budget with a money limit: spend it cannot
+// measure counts as a breach. A finished reservation is left alone.
+func growReservation(ctx context.Context, tx pgx.Tx, org, reservation uuid.UUID, minor *int64, tokens int64, unknownCost bool) ([]api.Budget, error) {
 	var scopes BudgetScopes
 	err := tx.QueryRow(ctx, `UPDATE ai_reservations SET estimate_minor = GREATEST(estimate_minor, coalesce($3, 0)), estimate_tokens = GREATEST(estimate_tokens, $4)
 		WHERE org_id = $1 AND id = $2 AND status = 'reserved' RETURNING project_id, user_id, agent_id`, org, reservation, minor, tokens).
@@ -224,7 +228,7 @@ func growReservation(ctx context.Context, tx pgx.Tx, org, reservation uuid.UUID,
 	}
 	var over []api.Budget
 	for _, b := range budgets {
-		if b.LimitMinor != nil && b.SpentMinor > *b.LimitMinor || b.LimitTokens != nil && b.SpentTokens > *b.LimitTokens {
+		if b.LimitMinor != nil && (unknownCost || b.SpentMinor > *b.LimitMinor) || b.LimitTokens != nil && b.SpentTokens > *b.LimitTokens {
 			over = append(over, b)
 		}
 	}

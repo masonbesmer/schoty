@@ -224,6 +224,48 @@ func redactJSON(v any) (any, bool) {
 	return v, true
 }
 
+// typedOutputs checks completion outputs against the output types the run's pipeline
+// snapshot declares (and pullRequest, the reference adapter's pull request link): url and
+// pull_request values must be https URLs, stored without query or fragment; string values
+// are redacted and bounded; undeclared values are redacted JSON. It reports false for a
+// value of the wrong shape or a NUL character.
+func typedOutputs(def agentrun.Definition, in map[string]any) (map[string]any, bool) {
+	types := map[string]string{"pullRequest": "pull_request"}
+	for _, st := range def.Stages {
+		for _, o := range st.Outputs {
+			if types[o.Name] != "url" && types[o.Name] != "pull_request" {
+				types[o.Name] = o.Type // a link type wins over string when stages disagree
+			}
+		}
+	}
+	out := make(map[string]any, len(in))
+	for k, v := range in {
+		str, isString := v.(string)
+		if strings.ContainsRune(k, 0) {
+			return nil, false
+		}
+		switch types[k] {
+		case "url", "pull_request":
+			if !isString || !httpsURL(str) {
+				return nil, false
+			}
+			out[k] = cleanURL(str)
+		case "string":
+			if !isString || strings.ContainsRune(str, 0) {
+				return nil, false
+			}
+			out[k] = truncate(agentrun.Redact(str), 2000)
+		default:
+			r, ok := redactJSON(v)
+			if !ok {
+				return nil, false
+			}
+			out[k] = r
+		}
+	}
+	return out, true
+}
+
 func amount(n int64) bool { return n >= 0 && n <= MaxAgentAmount }
 
 func httpsURL(raw string) bool {
@@ -437,7 +479,7 @@ func (s *Service) ReportAgentRunUsage(ctx context.Context, actor, org, id uuid.U
 			FROM agent_run_usage WHERE org_id = $1 AND run_id = $2 AND reservation_id = $3`, org, id, *r.Reservation).Scan(&tokens, &minor); err != nil {
 			return err
 		}
-		over, err := growReservation(ctx, q.tx, org, *r.Reservation, minor, tokens)
+		over, err := growReservation(ctx, q.tx, org, *r.Reservation, minor, tokens, in.CostMinor == nil)
 		if err != nil {
 			return err
 		}
@@ -546,31 +588,29 @@ func (s *Service) RequestAgentApproval(ctx context.Context, actor, org, id uuid.
 // CompleteAgentRun ends the run with the agent's outcome.
 func (s *Service) CompleteAgentRun(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, in api.AgentCompletion) (api.AgentRun, error) {
 	var out api.AgentRun
-	var outputs []byte
-	clean := true
 	if in.Outputs != nil {
-		outputs, _ = json.Marshal(*in.Outputs)
-		if len(outputs) <= maxAgentJSON {
-			var redacted any
-			if redacted, clean = redactJSON(*in.Outputs); clean {
-				outputs, _ = json.Marshal(redacted)
-			}
+		if raw, _ := json.Marshal(*in.Outputs); len(raw) > maxAgentJSON {
+			return out, IssueFieldError{Field: "outputs", Code: "too_large"}
 		}
 	}
 	message := deref(in.Error)
 	reason := truncate(agentrun.Redact(message), 2000)
 	var forbidden bool
 	switch {
-	case !clean:
-		return out, IssueFieldError{Field: "outputs", Code: "invalid"}
-	case len(outputs) > maxAgentJSON:
-		return out, IssueFieldError{Field: "outputs", Code: "too_large"}
 	case utf8.RuneCountInString(message) > 2000 || strings.ContainsRune(message, 0):
 		return out, IssueFieldError{Field: "error", Code: "too_long"}
 	case in.Outcome != api.AgentCompletionOutcomeSucceeded && in.Outcome != api.AgentCompletionOutcomeFailed && in.Outcome != api.AgentCompletionOutcomeCanceled:
 		return out, IssueFieldError{Field: "outcome", Code: "invalid"}
 	}
 	err := s.inAgentRun(ctx, actor, org, id, true, func(q *tenantTx, _ Organization, r *agentRun) error {
+		var outputs []byte
+		if in.Outputs != nil {
+			typed, ok := typedOutputs(r.Def, *in.Outputs)
+			if !ok {
+				return IssueFieldError{Field: "outputs", Code: "invalid"}
+			}
+			outputs, _ = json.Marshal(typed)
+		}
 		proof := LeaseProof{in.Fence, in.LeaseSecret}
 		// An identical completion replayed under the latest claim returns the ended run.
 		if agentrun.Terminal(r.State) && r.State == string(in.Outcome) && leaseMatches(r, proof) {
@@ -653,7 +693,8 @@ func (s *Service) AgentRunPipeline(ctx context.Context, actor, org, id uuid.UUID
 		if out.Approvals, err = runApprovals(ctx, q, org, id); err != nil {
 			return err
 		}
-		rows, err := q.tx.Query(ctx, `SELECT g.id, g.full_name, g.html_url FROM agent_profiles ap
+		// Columns in api.AgentRepository field order (RowToStructByPos).
+		rows, err := q.tx.Query(ctx, `SELECT g.full_name, g.html_url, g.id FROM agent_profiles ap
 			JOIN project_repositories pr ON pr.org_id = ap.org_id AND pr.project_id = $3 AND pr.repository_id = ANY(ap.repository_ids)
 			JOIN git_repositories g ON (g.org_id, g.id) = (pr.org_id, pr.repository_id)
 			WHERE ap.org_id = $1 AND ap.id = $2 ORDER BY g.full_name`, org, r.ProfileID, r.ProjectID)
