@@ -759,3 +759,7 @@ Plan: `docs/15-v0.3.md` (tasks V3-1…V3-7, gates B01–B09).
 - On `release/0.3.0`: `make verify` → exit 0 (integration 212 passed, 0 failed, 0 skipped; browser E2E 25 passed). `make test-ios-product` → exit 0 (42 passed, 4 skipped). `SCHOTY_UPGRADE_FROM=852bc16 make test-upgrade` → PASS (schema 23 → 28). `make compose-smoke`, `make test-restore`, `make scan` → exit 0.
 - Found by `make verify` and fixed (`e3fadad`): the milestone browser journey could click Save after the panel reloaded the issue, so nothing was saved; it now waits for the edit to register and checks the saved issue through the API.
 - Release report: `docs/evidence/v0.3/release-report.md`. ADRs in v0.3: 0039–0043. Not pushed; no tag created.
+
+## v0.4
+
+Plan: `docs/16-v0.4.md` (tasks V4-1…V4-8, gates C01–C09). Scope from docs/10 "Later releases"; design from docs/08.
