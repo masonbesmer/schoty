@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { addDays, addMonths, weekStart } from "../src/dates.ts";
 import { base, login } from "./helpers.ts";
 
 // v0.5 journeys (docs/17-v0.5.md, V5-4). Runs after the v0.4 journeys.
@@ -83,38 +84,96 @@ async function noViolations(page: Page, include = "#main-content") {
 
 test("calendar shows dated issues, moves one by drag and by date fields (V5-4, D01)", async () => {
   const view = await createView(page, org, project, "Calendar view", "personal");
-  const issue = await createIssue(page, org, project, "Calendar: plan launch", { startDate: day(0), dueDate: day(0) });
+  const issue = await createIssue(page, org, project, "Calendar: plan launch", { startDate: day(0), dueDate: day(1) });
+  const url = `/?org=${org}&view=${view.id}&as=calendar`;
 
   await page.goto(`/?org=${org}&view=${view.id}`);
   await page.getByRole("navigation", { name: "Show view as" }).getByRole("link", { name: "Calendar" }).click();
   const calendar = page.getByRole("table", { name: "Calendar view · Calendar" });
-  const today = calendar.locator(`td:has([data-day="${day(0)}"])`);
-  await expect(today.getByRole("link", { name: `${issue.key} Calendar: plan launch` })).toBeVisible();
+  const cell = (date: string) => calendar.locator(`td:has([data-day="${date}"])`);
+  const dayButton = (date: string) => calendar.locator(`[data-day="${date}"]`);
+  const chip = cell(day(0)).getByRole("link", { name: `${issue.key} Calendar: plan launch` });
+  await expect(chip).toBeVisible();
   await noViolations(page);
 
-  // Keyboard: arrows move between days and focus follows.
-  const todayButton = calendar.locator(`[data-day="${day(0)}"]`);
-  await todayButton.focus();
+  // Keyboard: arrows, Home/End and Page Up/Down move between days and focus follows.
+  await dayButton(day(0)).focus();
   await page.keyboard.press("ArrowRight");
-  await expect(calendar.locator(`[data-day="${day(1)}"]`)).toBeFocused();
+  await expect(dayButton(day(1))).toBeFocused();
   await page.keyboard.press("ArrowLeft");
-  await expect(todayButton).toBeFocused();
-  await expect(todayButton).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("ArrowDown");
+  await expect(dayButton(day(7))).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(dayButton(day(0))).toBeFocused();
+  await expect(dayButton(day(0))).toHaveAttribute("aria-pressed", "true");
+  const monday = weekStart(day(0));
+  await page.keyboard.press("Home");
+  await expect(dayButton(monday)).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(dayButton(addDays(monday, 6))).toBeFocused();
+  await page.keyboard.press("PageDown");
+  await expect(dayButton(addMonths(addDays(monday, 6), 1))).toBeFocused();
+  await page.keyboard.press("PageUp");
+  await expect(dayButton(addMonths(addMonths(addDays(monday, 6), 1), -1))).toBeFocused();
 
-  // Drag the chip to a neighbouring day in the visible grid.
-  const offset = await calendar.locator(`[data-day="${day(-1)}"]`).count() > 0 ? -1 : 1;
-  await today.locator("li.chip", { hasText: issue.key }).dragTo(calendar.locator(`td:has([data-day="${day(offset)}"])`));
-  await expect.poll(async () => (await get<Issue>(page, `/orgs/${org}/issues/${issue.id}`)).dueDate).toBe(day(offset));
-  await expect(calendar.locator(`td:has([data-day="${day(offset)}"])`).getByRole("link", { name: new RegExp(issue.key, "u") })).toBeVisible();
+  // Chips open the issue by click and by Enter.
+  await page.goto(url);
+  await chip.click();
+  await expect(page.getByRole("complementary", { name: new RegExp(issue.key, "u") })).toBeVisible();
+  await page.goto(url);
+  await chip.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("complementary", { name: new RegExp(issue.key, "u") })).toBeVisible();
 
-  // Keyboard alternative: choose the day, then change dates in fields.
-  await calendar.locator(`[data-day="${day(offset)}"]`).click();
-  await page.getByRole("button", { name: `Change dates for ${issue.key}` }).click();
+  // Drag the chip to a neighbouring day in the visible grid; the issue keeps its two-day length.
+  await page.goto(url);
+  const offset = await dayButton(day(-1)).count() > 0 ? -1 : 1;
+  await cell(day(0)).locator("li.chip", { hasText: issue.key }).dragTo(cell(day(offset)));
+  await expect.poll(async () => {
+    const moved = await get<Issue>(page, `/orgs/${org}/issues/${issue.id}`);
+    return [moved.startDate, moved.dueDate];
+  }).toEqual([day(offset), day(offset + 1)]);
+  await expect(cell(day(offset)).getByRole("link", { name: new RegExp(issue.key, "u") })).toBeVisible();
+
+  // Keyboard only: arrow to the day, Tab to "Change dates", Enter, fields, Enter; focus returns to the day.
+  await page.goto(url);
+  await dayButton(day(0)).focus();
+  await page.keyboard.press(offset < 0 ? "ArrowLeft" : "ArrowRight");
+  await expect(dayButton(day(offset))).toBeFocused();
+  const change = page.getByRole("button", { name: `Change dates for ${issue.key}` });
+  for (let tab = 0; tab < 10 && !await change.evaluate((element) => element === document.activeElement); tab++) await page.keyboard.press("Tab");
+  await expect(change).toBeFocused();
+  await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog", { name: `Dates for ${issue.key}` });
+  await expect(dialog.getByLabel("Start date")).toBeFocused();
   await dialog.getByLabel("Start date").fill(day(offset));
   await dialog.getByLabel("Due date").fill(day(offset + 2));
-  await dialog.getByRole("button", { name: "Preview changes" }).click();
+  await page.keyboard.press("Enter");
   await expect.poll(async () => (await get<Issue>(page, `/orgs/${org}/issues/${issue.id}`)).dueDate).toBe(day(offset + 2));
+  await expect(dayButton(day(offset))).toBeFocused();
+
+  // A move whose successor has to follow opens the preview; a plan used elsewhere is refused with its own text.
+  const p = await createIssue(page, org, project, "Calendar: write spec", { startDate: day(0), dueDate: day(0) });
+  const q = await createIssue(page, org, project, "Calendar: review spec", { startDate: day(1), dueDate: day(1) });
+  await blocks(page, org, p, q);
+  await page.goto(url);
+  await dayButton(day(0)).click();
+  await page.getByRole("button", { name: `Change dates for ${p.key}` }).click();
+  const fields = page.getByRole("dialog", { name: `Dates for ${p.key}` });
+  await fields.getByLabel("Due date").fill(day(1));
+  const preview = page.waitForResponse((response) => response.url().includes(`/issues/${p.id}/reschedule-preview`));
+  await fields.getByRole("button", { name: "Preview changes" }).click();
+  const token = (await (await preview).json() as { token: string }).token;
+  const plan = page.getByRole("dialog", { name: `Reschedule ${p.key}` });
+  await expect(plan.getByRole("table", { name: "Changes" }).getByRole("row", { name: new RegExp(q.key, "u") })).toContainText(`${day(1)} → ${day(1)}${day(2)} → ${day(2)}`);
+  await api(page, "POST", `/orgs/${org}/issues/${p.id}/reschedule`, { token });
+  await plan.getByRole("button", { name: "Apply 2 changes" }).click();
+  await expect(plan.getByRole("alert")).toContainText("This preview expired or was already used");
+  await plan.getByRole("button", { name: "Preview again" }).click();
+  await expect(plan.getByText("No issue changes.")).toBeVisible();
+  await plan.getByRole("button", { name: "Cancel" }).click();
+  const after = await get<Issue>(page, `/orgs/${org}/issues/${q.id}`);
+  expect([after.startDate, after.dueDate]).toEqual([day(2), day(2)]);
 });
 
 test("timeline drag previews a successor change and a locked conflict, survives a stale plan, applies (V5-4, D02)", async () => {
@@ -165,12 +224,22 @@ test("timeline drag previews a successor change and a locked conflict, survives 
   expect([nb?.startDate, nb?.dueDate]).toEqual([d(4), d(6)]);
   expect([nc?.startDate, nc?.dueDate]).toEqual([d(1), d(1)]);
 
-  // Keyboard path on the timeline: the Dates dialog.
-  await page.getByRole("button", { name: `Dates for ${b.key}` }).click();
+  await expect(page.getByRole("button", { name: `Dates for ${a.key}` })).toBeFocused();
+
+  // Keyboard only on the timeline: the Dates dialog, then focus returns to the row's button.
+  const datesB = page.getByRole("button", { name: `Dates for ${b.key}` });
+  await datesB.focus();
+  await page.keyboard.press("Enter");
   const dates = page.getByRole("dialog", { name: `Dates for ${b.key}` });
   await dates.getByLabel("Due date").fill(d(7));
-  await dates.getByRole("button", { name: "Preview changes" }).click();
+  await page.keyboard.press("Enter");
   await expect.poll(async () => (await get<Issue>(page, `/orgs/${org}/issues/${b.id}`)).dueDate).toBe(d(7));
+  await expect(datesB).toBeFocused();
+
+  // Submitting unchanged dates says so instead of doing nothing.
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status").filter({ hasText: "No dates changed." })).toBeVisible();
 });
 
 test("dashboard built with the keyboard; a hidden view's widget is forbidden for others (V5-4, D03)", async ({ browser }) => {
@@ -201,7 +270,11 @@ test("dashboard built with the keyboard; a hidden view's widget is forbidden for
   await press("Move widget 2 right");
   await press("Make widget 2 wider");
   await expect(second).toContainText("column 8, row 1, 4 wide, 2 tall");
-  await expect(page.getByRole("button", { name: "Move widget 1 up", exact: true })).toBeDisabled();
+  const up = page.getByRole("button", { name: "Move widget 1 up", exact: true });
+  await expect(up).toHaveAttribute("aria-disabled", "true");
+  await press("Move widget 1 up");
+  await expect(up).toBeFocused();
+  await expect(page.getByRole("status").filter({ hasText: "can’t go there" })).toBeVisible();
   await press("Move widget 1 down");
   await noViolations(page);
   await press("Save dashboard");
@@ -232,6 +305,43 @@ test("dashboard built with the keyboard; a hidden view's widget is forbidden for
   } finally {
     await context.close();
   }
+
+  // A widget that cannot be evaluated shows its error while the other one still shows data.
+  await page.route((url) => url.pathname.endsWith(`/dashboards/${dashboardId}/data`), async (route) => {
+    const response = await route.fetch();
+    const body = await response.json() as { widgets: object[] };
+    body.widgets[0] = { kind: "view_list", status: "error", reason: "invalid_filter" };
+    await route.fulfill({ response, json: body });
+  });
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Issue list · Owner private plans" })).toContainText("its view’s filter or sort is no longer valid");
+  await expect(page.getByRole("region", { name: "Issue count · Everyone’s work" })).toContainText("issues");
+  await page.unrouteAll();
+
+  // Someone else saves while the editor is open: the realtime refetch keeps the draft, Save gets 412.
+  type Stored = { version: number; name: string; scope: string; widgets: object[] };
+  await page.reload();
+  await press("Edit dashboard");
+  const before = await get<Stored>(page, `/orgs/${org}/dashboards/${dashboardId}`);
+  await api(page, "PUT", `/orgs/${org}/dashboards/${dashboardId}`, { name: "Team overview (renamed)", scope: before.scope, widgets: before.widgets },
+    { "If-Match": `"${String(before.version)}"` });
+  await expect(page.getByRole("heading", { name: "Team overview (renamed)" })).toBeVisible();
+  await expect(page.getByLabel("Dashboard name")).toHaveValue("Team overview");
+  await press("Move widget 1 left");
+  await press("Remove widget 1");
+  await press("Save dashboard");
+  await expect(page.getByRole("alert")).toContainText("Someone else changed this dashboard");
+  const kept = await get<Stored>(page, `/orgs/${org}/dashboards/${dashboardId}`);
+  expect([kept.version, kept.name, kept.widgets.length]).toEqual([before.version + 1, "Team overview (renamed)", 2]);
+  await press("Discard my changes and reload");
+
+  // Remove a widget and save: the server keeps only the other one, unmoved.
+  await press("Edit dashboard");
+  await press("Remove widget 1");
+  await press("Save dashboard");
+  await expect(page.getByRole("button", { name: "Edit dashboard" })).toBeVisible();
+  const removed = await get<{ widgets: { kind: string; x: number; y: number; w: number; h: number }[] }>(page, `/orgs/${org}/dashboards/${dashboardId}`);
+  expect(removed.widgets).toEqual([expect.objectContaining({ kind: "view_count", x: 7, y: 0, w: 4, h: 2 })]);
 });
 
 test("board background applied from view settings; push column only when configured (V5-4, D03, D04)", async () => {
@@ -247,6 +357,12 @@ test("board background applied from view settings; push column only when configu
   await expect(page.locator(".board")).toHaveAttribute("data-background", "lagoon");
   expect(await page.locator(".board").evaluate((element) => getComputedStyle(element).backgroundImage)).toContain("linear-gradient");
   expect((await get<{ display: { background?: string } }>(page, `/orgs/${org}/views/${view.id}`)).display.background).toBe("lagoon");
+  await page.getByRole("button", { name: "View settings" }).click();
+  await dialog.getByRole("combobox", { name: "Board background" }).selectOption({ label: "Default" });
+  await dialog.getByRole("button", { name: "Save view" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator(".board")).not.toHaveAttribute("data-background");
+  expect((await get<{ display: { background?: string } }>(page, `/orgs/${org}/views/${view.id}`)).display.background).toBeUndefined();
 
   await page.goto(`/?org=${org}&settings=notifications`);
   const table = page.getByRole("table");

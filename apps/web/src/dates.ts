@@ -3,6 +3,13 @@ const DAY = 86_400_000;
 const toDate = (day: string) => new Date(`${day}T00:00:00Z`);
 const iso = (date: Date) => date.toISOString().slice(0, 10);
 
+/** Date `days` after today, in the browser's time zone, as YYYY-MM-DD. */
+export function dateAfter(days: number): string {
+  const day = new Date();
+  day.setDate(day.getDate() + days);
+  return `${String(day.getFullYear())}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+}
+
 export const addDays = (day: string, days: number) => iso(new Date(toDate(day).getTime() + days * DAY));
 export const daysBetween = (from: string, to: string) => Math.round((toDate(to).getTime() - toDate(from).getTime()) / DAY);
 

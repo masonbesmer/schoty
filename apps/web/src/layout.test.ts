@@ -1,8 +1,31 @@
-import { describe, expect, it } from "vitest";
-import { addDays, addMonths, calendarRange, dayList, daysBetween, resize, shift, span, step, timelineRange, weekStart } from "./dates.ts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { addDays, addMonths, calendarRange, dateAfter, dayList, daysBetween, resize, shift, span, step, timelineRange, weekStart } from "./dates.ts";
 import { adjust, fits, freeSpot } from "./grid.ts";
 
 describe("dates", () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("runs in a time zone with daylight saving time", () => {
+    // package.json sets TZ so local-date code meets real DST changes.
+    expect(new Date("2026-03-29T12:00:00Z").getTimezoneOffset()).toBe(-120);
+    expect(new Date("2026-03-28T12:00:00Z").getTimezoneOffset()).toBe(-60);
+  });
+
+  it("finds local dates across DST changes", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-03-28T23:30:00+01:00"));
+    expect(dateAfter(0)).toBe("2026-03-28");
+    expect(dateAfter(1)).toBe("2026-03-29");
+    expect(dateAfter(2)).toBe("2026-03-30");
+    vi.setSystemTime(new Date("2026-03-29T00:30:00+01:00"));
+    expect(dateAfter(0)).toBe("2026-03-29");
+    expect(dateAfter(1)).toBe("2026-03-30");
+    vi.setSystemTime(new Date("2026-10-25T23:30:00+01:00"));
+    expect(dateAfter(0)).toBe("2026-10-25");
+    expect(dateAfter(-1)).toBe("2026-10-24");
+    expect(dateAfter(1)).toBe("2026-10-26");
+  });
+
   it("adds days across months, years and DST changes", () => {
     expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
     expect(addDays("2026-03-29", 1)).toBe("2026-03-30");
@@ -15,21 +38,27 @@ describe("dates", () => {
     expect(addMonths("2026-01-31", 1)).toBe("2026-02-28");
     expect(addMonths("2024-03-31", -1)).toBe("2024-02-29");
     expect(addMonths("2026-11-15", 2)).toBe("2027-01-15");
+    expect(addMonths("2024-02-29", 12)).toBe("2025-02-28");
   });
 
   it("starts weeks on Monday", () => {
     expect(weekStart("2026-12-04")).toBe("2026-11-30");
     expect(weekStart("2026-11-30")).toBe("2026-11-30");
     expect(weekStart("2026-12-06")).toBe("2026-11-30");
+    expect(weekStart("2027-01-01")).toBe("2026-12-28");
   });
 
   it("covers the month with whole weeks", () => {
     expect(calendarRange("month", "2026-12-15")).toEqual({ from: "2026-11-30", to: "2027-01-03" });
+    expect(calendarRange("month", "2027-01-15")).toEqual({ from: "2026-12-28", to: "2027-01-31" });
+    expect(calendarRange("month", "2026-06-10")).toEqual({ from: "2026-06-01", to: "2026-07-05" });
     expect(calendarRange("week", "2026-12-15")).toEqual({ from: "2026-12-14", to: "2026-12-20" });
     expect(dayList("2026-11-30", "2027-01-03")).toHaveLength(35);
   });
 
   it("finds the timeline period", () => {
+    expect(timelineRange("month", "2024-02-10")).toEqual({ from: "2024-02-01", to: "2024-02-29" });
+    expect(step("month", "2026-01-31", 1)).toBe("2026-02-28");
     expect(timelineRange("month", "2026-02-10")).toEqual({ from: "2026-02-01", to: "2026-02-28" });
     expect(timelineRange("quarter", "2026-11-10")).toEqual({ from: "2026-10-01", to: "2026-12-31" });
     expect(timelineRange("quarter", "2026-01-01")).toEqual({ from: "2026-01-01", to: "2026-03-31" });
@@ -46,6 +75,9 @@ describe("dates", () => {
     expect(resize(item, "due", 2)).toEqual({ startDate: "2026-12-01", dueDate: "2026-12-05" });
     expect(resize(item, "due", -5)).toEqual({ startDate: "2026-12-01", dueDate: "2026-12-01" });
     expect(resize(item, "start", 5)).toEqual({ startDate: "2026-12-03", dueDate: "2026-12-03" });
+    expect(resize({ dueDate: "2026-12-03" }, "due", 2)).toEqual({ startDate: "2026-12-03", dueDate: "2026-12-05" });
+    expect(resize({ startDate: "2026-12-03" }, "start", -1)).toEqual({ startDate: "2026-12-02", dueDate: "2026-12-03" });
+    expect(resize({}, "due", 2)).toEqual({});
     expect(resize(item, "start", -1)).toEqual({ startDate: "2026-11-30", dueDate: "2026-12-03" });
   });
 });

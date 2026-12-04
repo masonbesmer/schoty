@@ -8,7 +8,7 @@
     "build": "tsc -p . && vite build && touch ../server/internal/web/dist/.gitkeep",
     "typecheck": "tsc -p .",
     "lint": "eslint .",
-    "test": "vitest run --dir src"
+    "test": "TZ=Europe/Berlin vitest run --dir src"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
