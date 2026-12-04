@@ -41,7 +41,11 @@ final class AccessibilityUITests: XCTestCase {
     /// The reason an issue is not the app's to fix, or nil. Keep in step with docs/STATUS.md (V6-6).
     @MainActor
     private static func exclusion(_ issue: XCUIAccessibilityAuditIssue, chrome: [CGRect]) -> String? {
-        guard let element = issue.element else { return nil }
+        // Only on scrolled screens (issue detail scrolled to its plugin link): a section header
+        // cut off by the scroll edge has no element the audit can resolve.
+        guard let element = issue.element else {
+            return [.dynamicType, .textClipped].contains(issue.auditType) ? "no element: cut off at the scroll edge" : nil
+        }
         // WCAG 1.4.3 exempts inactive controls; the system dims a disabled button.
         if issue.auditType == .contrast && !element.isEnabled { return "disabled control" }
         // Navigation bar titles and bar buttons are UIKit's: they show the Large Content Viewer
@@ -145,6 +149,48 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars[key].waitForExistence(timeout: 15), "issue did not open")
         ready("saveIssue", in: app)
         try audit(app, "issue detail")
+    }
+
+    /// An installed plugin's link on issue detail: the URL the server built from IDs, opened in
+    /// the system browser; the detail with the link is audited too.
+    @MainActor
+    func testIssueDetailWithPluginLink() async throws {
+        let server = try await product()
+        let org = try await server.organization()
+        let project = try await server.project(org, key: "START")
+        let origin = "https://links.example.test"
+        let manifest: [String: Any] = [
+            "manifestVersion": 1, "id": "dev.schoty.iostest", "name": "Links test", "publisher": "Schoty tests", "version": "1.0.0",
+            "description": "Adds a link to issue detail.", "apiVersion": 1, "endpoint": "\(origin)/webhook",
+            "scopes": ["issues:read"], "events": ["plugin.ping"], "configSchema": ["type": "object", "properties": [:]],
+            "links": [["label": "Open in Links test", "url": "\(origin)/orgs/{org}/projects/{project}/issues/{issue}"]],
+        ]
+        // Owner session signed in moments ago: recent authentication for the install.
+        let (installed, status) = try await server.send("POST", "orgs/\(org)/plugins", [
+            "manifest": manifest, "scopes": ["issues:read"], "events": ["plugin.ping"], "projects": [project], "grant": "viewer",
+        ])
+        XCTAssertEqual(status, 201, "\(installed)")
+        let install = try XCTUnwrap((installed["install"] as? [String: Any])?["id"] as? String)
+        created.append("orgs/\(org)/plugins/\(install)")
+        let key = try await createIssue(server, org, project, "Linked \(UUID().uuidString.prefix(6))")
+        let (issue, _) = try await server.send("GET", "orgs/\(org)/issues/by-key/\(key)")
+        let issueID = try XCTUnwrap(issue["id"] as? String)
+
+        let app = try await signedIn(server)
+        open("project-START", in: app)
+        open("issue-\(key)", in: app)
+        XCTAssertTrue(app.navigationBars[key].waitForExistence(timeout: 15), "issue did not open")
+        let link = app.buttons["pluginLink-0"]
+        reveal(link, in: app)
+        XCTAssertTrue(link.waitForExistence(timeout: 15), "plugin link not shown")
+        XCTAssertTrue(link.label.contains("Open in Links test"), link.label)
+        XCTAssertEqual(link.value as? String, "\(origin)/orgs/\(org)/projects/\(project)/issues/\(issueID)")
+        try audit(app, "issue detail with plugin link")
+
+        link.tap()
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 15), "the link did not open in the browser")
+        app.activate()
     }
 
     @MainActor
