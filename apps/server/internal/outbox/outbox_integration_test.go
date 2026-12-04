@@ -649,3 +649,76 @@ func TestDashboardEventFollowsScope(t *testing.T) {
 		}
 	}
 }
+
+// Publication events reach only people who can administer the project (V6-1).
+func TestPublicationEventFollowsProjectAdministration(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := t.Context()
+	ids := identity.New(d.App)
+	ws := bootstrap(t, d, ids)
+	join := func(email string) outbox.Recipient {
+		_, token, err := ids.CreateOrganizationInvite(ctx, identity.Meta{}, ws.owner, ws.org, email, "member")
+		check(t, err)
+		name, pw := "member", testPassword
+		session, _, err := ids.RedeemOrganizationInvite(ctx, identity.Meta{}, nil, ws.org, token, &name, &pw)
+		check(t, err)
+		p, err := ids.Authenticate(ctx, session.Secret)
+		check(t, err)
+		return recipient(p)
+	}
+	manager, contributor, stranger := join("manager@example.test"), join("contributor@example.test"), join("stranger@example.test")
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		_, err := d.Owner.Exec(ctx, sql, args...)
+		check(t, err)
+	}
+	exec(`UPDATE projects SET visibility = 'private' WHERE id = $1`, ws.project)
+	exec(`INSERT INTO project_grants (org_id, project_id, user_id, role) VALUES ($1, $2, $3, 'manager'), ($1, $2, $4, 'contributor')`,
+		ws.org, ws.project, manager.UserID, contributor.UserID)
+	writer := outbox.NewWriter()
+	events := map[string]uuid.UUID{}
+	emit := func(key, kind string, deleted bool) {
+		var publication, event uuid.UUID
+		check(t, d.Owner.QueryRow(ctx, `INSERT INTO publications (org_id, project_id, name, layout, fields, issue_ids, token_hash, publisher_id, deleted_at)
+			VALUES ($1, $2, 'P', 'list', '{}', '{}', sha256(gen_random_uuid()::text::bytea), $3, CASE WHEN $4 THEN now() END) RETURNING id`,
+			ws.org, ws.project, ws.owner.UserID, deleted).Scan(&publication))
+		check(t, db.InOrgTx(ctx, d.App, ws.org, func(tx pgx.Tx) error {
+			return writer.Append(ctx, tx, sqlcdb.AppendTenantEventParams{OrgID: ws.org, Type: kind, ResourceType: "publication", ResourceID: publication})
+		}))
+		check(t, d.Owner.QueryRow(ctx, `SELECT event_id FROM outbox_events WHERE org_id = $1 AND resource_id = $2`, ws.org, publication).Scan(&event))
+		events[key] = event
+	}
+	emit("created", "publication.created", false)
+	emit("rotated", "publication.token_rotated", false)
+	emit("deleted", "publication.deleted", true)
+	emit("created-then-deleted", "publication.created", true)
+	all := make([]uuid.UUID, 0, len(events))
+	for _, id := range events {
+		all = append(all, id)
+	}
+	runQueue(t, d)
+	waitFor(t, "the events to stage", func() bool {
+		var n int
+		check(t, d.Owner.QueryRow(ctx, `SELECT count(*) FROM outbox_dispatches d JOIN outbox_events e ON (e.org_id, e.seq) = (d.org_id, d.event_seq)
+			WHERE e.event_id = ANY($1)`, all).Scan(&n))
+		return n == len(all)
+	})
+	administrators := []string{"created", "rotated", "deleted"}
+	for name, c := range map[string]struct {
+		who  outbox.Recipient
+		want []string
+	}{
+		"manager":     {manager, administrators},
+		"owner":       {recipient(ws.owner), administrators},
+		"contributor": {contributor, nil},
+		"stranger":    {stranger, nil},
+	} {
+		_, got, err := collect(t, d, ws.org, c.who, 0)
+		check(t, err)
+		for key, id := range events {
+			if containsID(got, id) != slices.Contains(c.want, key) {
+				t.Errorf("%s: %s event delivered %v, want %v", name, key, containsID(got, id), slices.Contains(c.want, key))
+			}
+		}
+	}
+}

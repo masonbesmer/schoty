@@ -32,13 +32,16 @@ func bootMembershipServerWithStorage(t *testing.T, storage *attachment.Store) (*
 	return bootServer(t, httpserver.Deps{Attachments: storage})
 }
 
-// bootServer fills in the database, identity, logging and origin of deps.
+// bootServer fills in the database, identity, origin and (unless set) logging of deps.
 func bootServer(t *testing.T, deps httpserver.Deps) (*dbtest.DB, *client, string, string, string) {
 	t.Helper()
 	db := dbtest.New(t)
 	ids := identity.New(db.App)
 	base, _ := url.Parse(origin)
-	deps.Log, deps.Pool, deps.Identity, deps.Sec = slog.New(slog.DiscardHandler), db.App, ids, httpserver.Security{BaseURL: base}
+	if deps.Log == nil {
+		deps.Log = slog.New(slog.DiscardHandler)
+	}
+	deps.Pool, deps.Identity, deps.Sec = db.App, ids, httpserver.Security{BaseURL: base, TrustedProxies: deps.Sec.TrustedProxies}
 	if deps.Hub != nil {
 		queue, err := outbox.NewNotifyingQueue(db.App, deps.Log, deps.Hub.Notify)
 		if err != nil {

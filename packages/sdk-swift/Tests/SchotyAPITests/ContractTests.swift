@@ -270,3 +270,15 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     #expect(value.state == "running" && value.stagesDone == 1 && value.stagesTotal == 3)
     #expect(value.updatedAt == ISO8601DateFormatter().date(from: "2027-01-15T12:00:00Z"))
 }
+
+@Test func publicBoardFixtureRoundTrips() async throws {
+    let transport = FixtureTransport(try fixture("public-board"))
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
+    let response = try await client.getPublicBoard(path: .init(token: "t0k"))
+    let value = try response.ok.body.json
+    #expect(value.layout == .board)
+    #expect(value.issues.first?.status?.name == "In progress")
+    #expect(value.issues[1].dueDate == nil)
+    #expect(try json(JSONEncoder().encode(value)) == json(fixture("public-board")))
+    #expect(transport.sent?.0.path?.hasSuffix("/public/boards/t0k") == true)
+}

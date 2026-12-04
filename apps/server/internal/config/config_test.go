@@ -210,3 +210,19 @@ func TestAPNs(t *testing.T) {
 		}
 	}
 }
+
+func TestPublicBoards(t *testing.T) {
+	c, err := load(validEnv(t))
+	if err != nil || c.PublicBoards || c.Redacted()["public_boards"] != "false" {
+		t.Fatalf("default: %v %v", err, c)
+	}
+	env := validEnv(t)
+	env["SCHOTY_PUBLIC_BOARDS"] = "true"
+	if c, err = load(env); err != nil || !c.PublicBoards || c.Redacted()["public_boards"] != "true" {
+		t.Fatalf("enabled: %v %v", err, c)
+	}
+	env["SCHOTY_PUBLIC_BOARDS"] = "yes"
+	if _, err = load(env); err == nil || !strings.Contains(err.Error(), "SCHOTY_PUBLIC_BOARDS") {
+		t.Fatalf("invalid value accepted: %v", err)
+	}
+}
