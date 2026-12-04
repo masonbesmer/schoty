@@ -1,8 +1,8 @@
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { APIError, api, check, data, message, pages, problemCode, versionTag } from "../api.ts";
-import { Alert, val } from "../forms.tsx";
+import { Alert, focusSoon, val } from "../forms.tsx";
 import { isOrgAdmin, useKey, useScope, type Project } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
 
@@ -36,7 +36,9 @@ export function useOrganization() {
 /** The public URL of a just created or rotated publication. The server shows it only once. */
 function OnceURL({ url, onDone }: { url: string; onDone: () => void }) {
   const [copied, setCopied] = useState("");
-  return <div className="notice" role="status">
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { ref.current?.focus(); }, [url]);
+  return <div className="notice" role="status" tabIndex={-1} ref={ref}>
     <p>Copy the public URL now. It won’t be shown again; rotate the link to get a new one.</p>
     <code className="one-time">{url}</code>
     <div className="actions">
@@ -77,14 +79,14 @@ export function Publications({ project }: { project: Project }) {
 
   return <section className="panel" aria-labelledby="publications-title">
     {action.dialog}
-    <h3 id="publications-title">Public boards</h3>
+    <h3 id="publications-title" tabIndex={-1}>Public boards</h3>
     <p className="muted">A public board shows only the issues and fields you pick, read-only, to anyone with its link. Descriptions, comments, attachments and custom fields are never shared.</p>
     {instance.data && !enabled && <p className="notice">Public boards are turned off on this server.
       {isOrgAdmin(role) && " You can still revoke and delete existing public boards."}</p>}
     {enabled && organization.data && setting === "off" && <p className="notice">Public boards are turned off for this organization.
       {isOrgAdmin(role) && " Turn them on in Settings › Organization."}</p>}
     {list.error && problemCode(list.error) !== "public_boards_disabled" && <Alert>{message(list.error)}</Alert>}
-    {url && <OnceURL url={url} onDone={() => { setURL(undefined); }} />}
+    {url && <OnceURL url={url} onDone={() => { setURL(undefined); focusSoon("publications-title"); }} />}
     <Alert>{action.error}</Alert>
     {list.data?.length === 0 && <p className="muted">No public boards yet.</p>}
     {list.data && list.data.length > 0 && <table className="issues">

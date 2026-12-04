@@ -285,7 +285,8 @@ export function Projects() {
       <Milestones project={selected} />
       <Automations project={selected} />
       <Pipelines project={selected} />
-      <Publications project={selected} />
     </div>}
+    {/* Keyed by project only: a project refetch must not drop a public URL shown once. */}
+    {selected && <Publications key={selected.id} project={selected} />}
   </>;
 }

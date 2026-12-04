@@ -2,7 +2,7 @@ import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { APIError, api, check, data, message, pages, versionTag } from "../api.ts";
-import { Alert, val } from "../forms.tsx";
+import { Alert, focusSoon, val } from "../forms.tsx";
 import { isOrgAdmin, useKey, useScope } from "../issues.ts";
 import { navigate, useRoute } from "../route.ts";
 import { Forbidden, useAdminAction } from "./common.tsx";
@@ -175,12 +175,13 @@ export function Plugins() {
   return <>
     {action.dialog}
     <section className="panel" aria-labelledby="plugins-title">
-      <h2 id="plugins-title">Plugins</h2>
+      <h2 id="plugins-title" tabIndex={-1}>Plugins</h2>
       <p className="muted">Plugins are external services. Each install gets its own service identity and API token, limited to the scopes and projects you approve, and receives signed webhooks with ids only.</p>
       {list.error && <Alert>{message(list.error)}</Alert>}
       {installed && <Secrets token={installed.token} secret={installed.webhookSecret} onDone={() => {
         navigate({ org, settings: "plugins", item: installed.install.id });
         setInstalled(undefined);
+        focusSoon("plugin-detail-title");
       }} />}
       {list.data?.length === 0 && <p className="muted">No plugins installed.</p>}
       {list.data && list.data.length > 0 && <table className="issues">
@@ -220,7 +221,7 @@ export function Plugins() {
       }}>
         <fieldset disabled={action.busy}>
           <label className="field"><span>Plugin manifest (JSON)</span>
-            <textarea name="manifest" rows={10} required spellCheck={false} aria-describedby="plugin-manifest-help"
+            <textarea id="plugin-manifest" name="manifest" rows={10} required spellCheck={false} aria-describedby="plugin-manifest-help"
               aria-invalid={pasteError.text ? true : undefined} /></label>
           <p id="plugin-manifest-help" className="muted">Paste the manifest the plugin’s publisher gives you. Schoty does not fetch it and never runs plugin code; you review what it asks for before installing.</p>
           {pasteError.text && <div className="notice error" role="alert"><p>{pasteError.text}</p>
@@ -262,7 +263,7 @@ export function Plugins() {
           <Alert>{action.error}</Alert>
           <div className="actions">
             <button type="submit">Install {pasted.review.manifest.name}</button>
-            <button type="button" className="secondary" onClick={() => { setPasted(undefined); setErrors({}); }}>Cancel</button>
+            <button type="button" className="secondary" onClick={() => { setPasted(undefined); setErrors({}); focusSoon("plugin-manifest"); }}>Cancel</button>
           </div>
         </fieldset>
       </form>
@@ -314,17 +315,17 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
   };
 
   return <section className="panel" aria-labelledby="plugin-detail-title">
-    <h3 id="plugin-detail-title">{name}</h3>
+    <h3 id="plugin-detail-title" tabIndex={-1}>{name}</h3>
     <ManifestFacts manifest={install.manifest} endpointHost={host(install.manifest)} />
     <p>{install.enabled ? "Enabled" : "Disabled: no webhooks are sent and its token is suspended."} Token <code>{install.tokenPrefix}…</code></p>
     <Alert>{action.error}</Alert>
     {notice && <p role="status">{notice}</p>}
-    {secret && <Secrets secret={secret} onDone={() => { setSecret(undefined); }} />}
+    {secret && <Secrets secret={secret} onDone={() => { setSecret(undefined); focusSoon("plugin-rotate"); }} />}
     <div className="actions">
       <button className={install.enabled ? "secondary danger" : "secondary"} disabled={action.busy} onClick={() => {
         patch({ enabled: !install.enabled }, install.enabled ? `${name} is disabled.` : `${name} is enabled.`);
       }}>{install.enabled ? "Disable" : "Enable"} {name}</button>
-      <button className="secondary" disabled={action.busy} onClick={() => {
+      <button id="plugin-rotate" className="secondary" disabled={action.busy} onClick={() => {
         if (!confirm(`Rotate the webhook secret of ${name}? Webhooks are signed with the new secret from now on.`)) return;
         setNotice("");
         action.run(async () => {
@@ -381,6 +382,7 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
         check(await api.DELETE("/orgs/{org}/plugins/{install}", { params }));
         navigate({ org, settings: "plugins" });
         await onChanged();
+        focusSoon("plugins-title");
       });
     }}>
       <fieldset disabled={action.busy}>

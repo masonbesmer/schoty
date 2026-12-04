@@ -187,10 +187,12 @@ function PluginLinks({ issue }: { issue: Issue }) {
     queryKey: key("issue", issue.id, "plugin-links"),
     queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}/plugin-links", { params: { path: { org, issue: issue.id } }, signal })).items,
   });
-  if (!links.data?.length) return links.error ? <Alert>{message(links.error)}</Alert> : null;
+  // Only https links are rendered, whatever the server sends.
+  const safe = (links.data ?? []).filter((link) => { try { return new URL(link.url).protocol === "https:"; } catch { return false; } });
+  if (safe.length === 0) return links.error ? <Alert>{message(links.error)}</Alert> : null;
   return <section aria-labelledby="plugin-links-title">
     <h3 id="plugin-links-title">Plugin links</h3>
-    <ul className="records">{links.data.map((link) => <li key={`${link.installId}:${link.url}`}>
+    <ul className="records">{safe.map((link) => <li key={`${link.installId}:${link.url}`}>
       <a href={link.url} target="_blank" rel="noopener noreferrer">{link.label}<span className="visually-hidden"> (opens in a new tab)</span></a>
       <span className="muted"> · {link.pluginName}</span>
     </li>)}</ul>

@@ -25,6 +25,8 @@ export function PublicBoardPage({ source }: { source: string | undefined }) {
     if (!source) return;
     const request = new AbortController();
     fetch(source, { credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer", signal: request.signal }).then(async (response) => {
+      // Read every body: an unread one keeps the request open in the browser.
+      if (!response.ok) await response.text();
       if (response.status === 404) setState({ kind: "not-found" });
       else if (response.status === 429) setState({ kind: "rate-limited" });
       else if (!response.ok) setState({ kind: "error" });

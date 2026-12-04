@@ -1,6 +1,6 @@
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api, data, message } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
 import { isOrgAdmin, useKey, useScope } from "../issues.ts";
@@ -22,6 +22,7 @@ export function AuditLog() {
   const orgAdmin = isOrgAdmin(role);
   const [scope, setScope] = useState<"organization" | "instance">(orgAdmin ? "organization" : "instance");
   const [filters, setFilters] = useState<Filters>({});
+  const form = useRef<HTMLFormElement>(null);
   const members = useMembers(orgAdmin);
   const events = useInfiniteQuery({
     queryKey: key("admin", "audit", scope, filters),
@@ -40,7 +41,7 @@ export function AuditLog() {
 
   return <section className="panel" aria-labelledby="audit-title">
     <h2 id="audit-title">Audit log</h2>
-    <form className="inline-form audit-filters" onSubmit={(event) => {
+    <form ref={form} className="inline-form audit-filters" onSubmit={(event) => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
       const pick = (name: string) => val(fields, name).trim() || undefined;
@@ -49,7 +50,7 @@ export function AuditLog() {
       }).filter(([, value]) => value !== undefined)));
     }}>
       {orgAdmin && instanceAdmin && <label className="field"><span>Events of</span>
-        <select value={scope} onChange={(event) => { setScope(event.target.value === "instance" ? "instance" : "organization"); }}>
+        <select value={scope} onChange={(event) => { setScope(event.target.value === "instance" ? "instance" : "organization"); setFilters({}); form.current?.reset(); }}>
           <option value="organization">This organization</option><option value="instance">The instance</option>
         </select></label>}
       {scope === "organization" ? <label className="field"><span>Actor</span><select name="actor" defaultValue="">
