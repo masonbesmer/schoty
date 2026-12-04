@@ -1,0 +1,175 @@
+import type { components } from "@schoty/sdk";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { usePipelines, type Pipeline } from "../agents.ts";
+import { api, data, message, versionTag } from "../api.ts";
+import { Alert } from "../forms.tsx";
+import { useKey, useRefresh, useScope, type Project } from "../issues.ts";
+import { useAdminAction } from "./common.tsx";
+
+type Definition = components["schemas"]["PipelineDefinition"];
+type Stage = components["schemas"]["PipelineStage"];
+type OutputType = components["schemas"]["PipelineStageOutput"]["type"];
+
+const issueInputs = ["issue.title", "issue.description", "issue.key"];
+const outputTypes: OutputType[] = ["string", "url", "pull_request"];
+
+const newStage = (stages: Stage[]): Stage => {
+  let n = stages.length + 1;
+  while (stages.some((s) => s.id === `stage${String(n)}`)) n++;
+  return { id: `stage${String(n)}`, name: `Stage ${String(n)}`, capability: "coding", needs: [], timeoutSeconds: 3600, approval: false, retries: 0, inputs: [], outputs: [] };
+};
+
+/** Project settings › Pipelines (ADR 0046): managers edit drafts and publish immutable versions; contributors read them. */
+export function Pipelines({ project }: { project: Project }) {
+  const { org } = useScope();
+  const readable = project.capabilities.mutateIssues || project.capabilities.administer;
+  const pipelines = usePipelines(project.id, readable);
+  const refresh = useRefresh();
+  const action = useAdminAction();
+  const [selected, setSelected] = useState<string>();
+  if (!readable) return null;
+  const manage = project.capabilities.administer;
+  const current = pipelines.data?.find((p) => p.id === selected);
+  return <section className="panel" aria-labelledby="pipelines-title">
+    {action.dialog}
+    <h3 id="pipelines-title">Pipelines</h3>
+    <p className="muted">A pipeline is a graph of stages an agent works through on an issue. Runs use a published version; editing the draft never changes it.</p>
+    <Alert>{action.error}</Alert>
+    {pipelines.error && <Alert>{message(pipelines.error)}</Alert>}
+    <ul className="plain">{(pipelines.data ?? []).map((p) => <li key={p.id} className="row">
+      <span>{p.name} <span className="muted">{p.publishedVersion ? `version ${String(p.publishedVersion)}` : "not published"}</span></span>
+      <button className="secondary" aria-current={p.id === selected ? "true" : undefined} onClick={() => { setSelected(p.id); }}>
+        {manage ? "Edit" : "View"}<span className="visually-hidden"> {p.name}</span></button>
+    </li>)}</ul>
+    {pipelines.data?.length === 0 && <p className="muted">No pipelines yet.</p>}
+    {manage && <form className="inline-form" onSubmit={(event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const name = new FormData(form).get("name");
+      action.run(async () => {
+        const created = data(await api.POST("/orgs/{org}/projects/{project}/pipelines", {
+          params: { path: { org, project: project.id } },
+          body: { name: typeof name === "string" ? name.trim() : "", draft: { schemaVersion: 1, stages: [newStage([])] } },
+        }));
+        form.reset();
+        await refresh();
+        setSelected(created.id);
+      });
+    }}>
+      <label className="field"><span>New pipeline name</span><input name="name" required maxLength={100} /></label>
+      <button type="submit" disabled={action.busy}>Create pipeline</button>
+    </form>}
+    {current && <PipelineEditor key={`${current.id}:${String(current.version)}`} project={project} pipeline={current} manage={manage} />}
+  </section>;
+}
+
+function PipelineEditor({ project, pipeline, manage }: { project: Project; pipeline: Pipeline; manage: boolean }) {
+  const { org } = useScope();
+  const refresh = useRefresh();
+  const action = useAdminAction();
+  const [name, setName] = useState(pipeline.name);
+  const [def, setDef] = useState<Definition>(pipeline.draft);
+  const path = { org, project: project.id, pipeline: pipeline.id };
+  const versions = useQuery({
+    queryKey: useKey()("pipeline-versions", pipeline.id, pipeline.publishedVersion),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/projects/{project}/pipelines/{pipeline}/versions", { params: { path }, signal })).items,
+  });
+  const dirty = name !== pipeline.name || JSON.stringify(def) !== JSON.stringify(pipeline.draft);
+  const setStage = (i: number, stage: Stage) => { setDef({ ...def, stages: def.stages.map((s, j) => j === i ? stage : s) }); };
+  const save = async () => data(await api.PUT("/orgs/{org}/projects/{project}/pipelines/{pipeline}", {
+    params: { path, header: { "If-Match": versionTag(pipeline.version) } }, body: { name: name.trim(), draft: def },
+  }));
+
+  return <section className="panel" aria-labelledby="pipeline-editor-title">
+    {action.dialog}
+    <h4 id="pipeline-editor-title">{manage ? "Edit" : "View"} {pipeline.name}</h4>
+    <Alert>{action.error}</Alert>
+    {pipeline.draftProblems.length > 0 && <div role="status"><p>The saved draft has problems:</p>
+      <ul>{pipeline.draftProblems.map((p, i) => <li key={i}>{p.stageId && <code>{p.stageId}</code>} {p.message}</li>)}</ul></div>}
+    <fieldset disabled={!manage || action.busy}>
+      <legend className="visually-hidden">Pipeline</legend>
+      <label className="field"><span>Pipeline name</span><input value={name} maxLength={100} onChange={(e) => { setName(e.target.value); }} /></label>
+      <ol className="stages">{def.stages.map((stage, i) => <li key={i}>
+        <StageForm stage={stage} index={i} stages={def.stages} onChange={(s) => { setStage(i, s); }}
+          onRemove={() => { setDef({ ...def, stages: def.stages.filter((_, j) => j !== i) }); }} />
+      </li>)}</ol>
+      {manage && <div className="actions">
+        <button type="button" className="secondary" onClick={() => { setDef({ ...def, stages: [...def.stages, newStage(def.stages)] }); }}>Add stage</button>
+        <button type="button" disabled={!dirty} onClick={() => { action.run(async () => { await save(); await refresh(); }); }}>Save draft</button>
+        <button type="button" onClick={() => {
+          action.run(async () => {
+            const saved = dirty ? await save() : pipeline;
+            data(await api.POST("/orgs/{org}/projects/{project}/pipelines/{pipeline}/publish", { params: { path, header: { "If-Match": versionTag(saved.version) } } }));
+            await refresh();
+          });
+        }}>Publish</button>
+      </div>}
+    </fieldset>
+    <h5>Published versions</h5>
+    {versions.data?.length === 0 && <p className="muted">Not published yet.</p>}
+    <ul className="plain" aria-label="Published versions">{(versions.data ?? []).map((v) => <li key={v.number}>
+      Version {v.number}: {v.definition.stages.map((s) => s.name).join(" → ")} <span className="muted">(<time dateTime={v.publishedAt}>{new Date(v.publishedAt).toLocaleString()}</time>)</span>
+    </li>)}</ul>
+  </section>;
+}
+
+function StageForm({ stage, index, stages, onChange, onRemove }: {
+  stage: Stage; index: number; stages: Stage[]; onChange: (s: Stage) => void; onRemove: () => void;
+}) {
+  const others = stages.filter((_, i) => i !== index);
+  const sources = [...issueInputs, ...others.flatMap((s) => s.outputs.map((o) => `${s.id}.${o.name}`))];
+  const label = `stage ${String(index + 1)}`;
+  return <fieldset className="stage">
+    <legend>Stage {index + 1}: {stage.name || stage.id}</legend>
+    <div className="row">
+      <label className="field"><span>Stage id</span><input value={stage.id} required pattern="[a-z][a-z0-9_\-]{0,31}" onChange={(e) => { onChange({ ...stage, id: e.target.value }); }} /></label>
+      <label className="field"><span>Stage name</span><input value={stage.name} required maxLength={100} onChange={(e) => { onChange({ ...stage, name: e.target.value }); }} /></label>
+      <label className="field"><span>Capability</span><input value={stage.capability} required onChange={(e) => { onChange({ ...stage, capability: e.target.value }); }} /></label>
+    </div>
+    <div className="row">
+      <label className="field"><span>Timeout (seconds)</span><input type="number" min={60} max={86400} value={stage.timeoutSeconds}
+        onChange={(e) => { onChange({ ...stage, timeoutSeconds: Number(e.target.value) }); }} /></label>
+      <label className="field"><span>Retries</span><input type="number" min={0} max={3} value={stage.retries}
+        onChange={(e) => { onChange({ ...stage, retries: Number(e.target.value) }); }} /></label>
+    </div>
+    <label className="check"><input type="checkbox" checked={stage.approval} onChange={(e) => { onChange({ ...stage, approval: e.target.checked }); }} /> Needs approval before it starts</label>
+    {others.length > 0 && <fieldset>
+      <legend>Needs</legend>
+      <div className="check-row">{others.map((o) => <label key={o.id} className="check"><input type="checkbox" checked={stage.needs.includes(o.id)} onChange={() => {
+        onChange({ ...stage, needs: stage.needs.includes(o.id) ? stage.needs.filter((n) => n !== o.id) : [...stage.needs, o.id] });
+      }} /> {o.name || o.id}</label>)}</div>
+    </fieldset>}
+    <fieldset>
+      <legend>Inputs</legend>
+      {stage.inputs.map((input, i) => <div key={i} className="row">
+        <label className="field"><span>Input name</span><input value={input.name} onChange={(e) => {
+          onChange({ ...stage, inputs: stage.inputs.map((x, j) => j === i ? { ...x, name: e.target.value } : x) });
+        }} /></label>
+        <label className="field"><span>From</span><select value={input.from} onChange={(e) => {
+          onChange({ ...stage, inputs: stage.inputs.map((x, j) => j === i ? { ...x, from: e.target.value } : x) });
+        }}>{[...new Set([input.from, ...sources])].map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
+        <button type="button" className="quiet danger" onClick={() => { onChange({ ...stage, inputs: stage.inputs.filter((_, j) => j !== i) }); }}>
+          Remove input<span className="visually-hidden"> {input.name} of {label}</span></button>
+      </div>)}
+      <button type="button" className="secondary" onClick={() => { onChange({ ...stage, inputs: [...stage.inputs, { name: `input${String(stage.inputs.length + 1)}`, from: "issue.title" }] }); }}>
+        Add input<span className="visually-hidden"> to {label}</span></button>
+    </fieldset>
+    <fieldset>
+      <legend>Outputs</legend>
+      {stage.outputs.map((output, i) => <div key={i} className="row">
+        <label className="field"><span>Output name</span><input value={output.name} onChange={(e) => {
+          onChange({ ...stage, outputs: stage.outputs.map((x, j) => j === i ? { ...x, name: e.target.value } : x) });
+        }} /></label>
+        <label className="field"><span>Type</span><select value={output.type} onChange={(e) => {
+          onChange({ ...stage, outputs: stage.outputs.map((x, j) => j === i ? { ...x, type: e.target.value as OutputType } : x) });
+        }}>{outputTypes.map((t) => <option key={t} value={t}>{t}</option>)}</select></label>
+        <button type="button" className="quiet danger" onClick={() => { onChange({ ...stage, outputs: stage.outputs.filter((_, j) => j !== i) }); }}>
+          Remove output<span className="visually-hidden"> {output.name} of {label}</span></button>
+      </div>)}
+      <button type="button" className="secondary" onClick={() => { onChange({ ...stage, outputs: [...stage.outputs, { name: `output${String(stage.outputs.length + 1)}`, type: "string" }] }); }}>
+        Add output<span className="visually-hidden"> to {label}</span></button>
+    </fieldset>
+    <button type="button" className="quiet danger" onClick={onRemove}>Remove {label}</button>
+  </fieldset>;
+}

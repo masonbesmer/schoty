@@ -224,3 +224,9 @@ details.checks ul { list-style: none; padding-left: 0; margin: .25rem 0; }
 .flow-node { background: var(--surface, #fff); color: var(--text, #111); border: 1px solid var(--border, #999); border-radius: 6px; padding: .4rem .6rem; display: grid; min-width: 9rem; font-size: .85rem; }
 .flow-node-problem { border-color: var(--danger, #b91c1c); }
 .flow-branches { display: flex; justify-content: space-between; font-size: .7rem; color: var(--muted, #666); }
+
+/* Agents (V4-3) */
+.avatar-dot { display: inline-block; width: .75rem; height: .75rem; border-radius: 50%; vertical-align: middle; flex: none; }
+.agent-run { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .35rem 0; }
+.stages { list-style: none; padding: 0; display: grid; gap: 1rem; }
+.stage { border: 1px solid var(--line); border-radius: 8px; padding: .75rem 1rem; }
