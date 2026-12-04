@@ -180,6 +180,67 @@ func (h *handlers) publicBoard(ctx context.Context, token, slug string) (api.Pub
 	return board, robots, nil, nil
 }
 
+// publicPagePath returns the token or slug of a public board web page (/p/{token},
+// /p/s/{slug}); ok is false for any other path under /p/.
+func publicPagePath(p string) (token, slug string, ok bool) {
+	rest := strings.TrimPrefix(p, "/p/")
+	if s, isSlug := strings.CutPrefix(rest, "s/"); isSlug {
+		return "", s, s != "" && !strings.Contains(s, "/")
+	}
+	return rest, "", rest != "" && !strings.Contains(rest, "/")
+}
+
+// servePublicPage serves the app shell for /p/… pages (ADR 0052): not stored, no
+// referrer, the public rate limit, and noindex unless the path names a live indexable
+// publication (the same lookup and rechecks as the public API).
+func (h *handlers) servePublicPage(w http.ResponseWriter, r *http.Request, limit *ratelimit.Limiter) {
+	header := w.Header()
+	header.Set("Cache-Control", "no-store")
+	header.Set("X-Robots-Tag", "noindex, nofollow")
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		serveWeb(h.Web, w, r)
+		return
+	}
+	if !limit.Allow("public " + clientKey(metaFrom(r.Context()).IP)) {
+		header.Set("Retry-After", "60")
+		// The shell still loads, so the page can say why; its API call is refused too.
+		serveWeb(h.Web, &fixedStatus{ResponseWriter: w, status: http.StatusTooManyRequests}, r)
+		return
+	}
+	if token, slug, ok := publicPagePath(r.URL.Path); ok {
+		_, robots, pr, err := h.publicBoard(r.Context(), token, slug)
+		if err != nil {
+			h.Log.Error("public page lookup", "err", err, "request_id", RequestID(r.Context()))
+		} else if pr == nil && robots != nil {
+			header.Del("X-Robots-Tag")
+		}
+	}
+	serveWeb(h.Web, w, r)
+}
+
+// fixedStatus replaces a 200 answer with status.
+type fixedStatus struct {
+	http.ResponseWriter
+	status int
+	wrote  bool
+}
+
+func (w *fixedStatus) WriteHeader(code int) {
+	if w.wrote {
+		return
+	}
+	w.wrote = true
+	if code == http.StatusOK {
+		code = w.status
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *fixedStatus) Write(b []byte) (int, error) {
+	w.WriteHeader(http.StatusOK)
+	return w.ResponseWriter.Write(b)
+}
+
 func (h *handlers) GetPublicBoard(ctx context.Context, req api.GetPublicBoardRequestObject) (api.GetPublicBoardResponseObject, error) {
 	board, robots, pr, err := h.publicBoard(ctx, req.Token, "")
 	if pr != nil {

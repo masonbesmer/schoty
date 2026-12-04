@@ -128,15 +128,21 @@ func New(d Deps) http.Handler {
 			problem(w, r, 500, "internal", "Internal error.")
 		},
 	})
+	// One limit for the public API and the public web pages (/p/…), per client address.
+	publicLimit := ratelimit.New(publicBoardsPerMinute, time.Minute)
 	r.Group(func(g chi.Router) {
 		g.Use(admitToken) // runs once the route is matched, before parameters are parsed
 		api.HandlerWithOptions(strict, api.ChiServerOptions{BaseRouter: g, BaseURL: "/api/v1",
 			Middlewares: []api.MiddlewareFunc{limitJSONBody, limitCostlyReads(ratelimit.New(costlyReadsPerMinute, time.Minute)),
-				publicBoardHeaders(ratelimit.New(publicBoardsPerMinute, time.Minute))}, ErrorHandlerFunc: requestProblem})
+				publicBoardHeaders(publicLimit)}, ErrorHandlerFunc: requestProblem})
 	})
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
 		if strings.HasPrefix(req.URL.Path, "/api/") {
 			problem(w, req, 404, "not_found", "Not found.")
+			return
+		}
+		if strings.HasPrefix(req.URL.Path, "/p/") {
+			h.servePublicPage(w, req, publicLimit)
 			return
 		}
 		serveWeb(d.Web, w, req)
@@ -344,10 +350,6 @@ func serveWeb(web fs.FS, w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
-	if strings.HasPrefix(r.URL.Path, "/p/") { // public board pages carry the token (V6-1)
-		w.Header().Set("X-Robots-Tag", "noindex, nofollow")
-		w.Header().Set("Cache-Control", "no-store")
-	}
 	name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
 	if f, err := fs.Stat(web, name); name == "" || err != nil || f.IsDir() {
 		if w.Header().Get("Cache-Control") == "" {

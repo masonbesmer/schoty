@@ -362,6 +362,19 @@ func TestPublicBoards(t *testing.T) {
 	issueRequest(t, owner, 200, "PUT", path, listInput, tagOf(), "")
 	expect(board, "Published one")
 
+	// The web pages: noindex unless the path names a live indexable publication, always
+	// not stored, no referrer, CSP.
+	page := func(path, robots string) {
+		t.Helper()
+		code, _, raw, header := publicGet(t, srv, path, "198.51.100.9", "") // own address: the page checks share the limit
+		if code != 200 || !strings.Contains(raw, "<title>Schoty") || header.Get("X-Robots-Tag") != robots || header.Get("Cache-Control") != "no-store" ||
+			header.Get("Referrer-Policy") != "no-referrer" || !strings.Contains(header.Get("Content-Security-Policy"), "frame-ancestors 'none'") {
+			t.Fatalf("web page %s: %d %v", path, code, header)
+		}
+	}
+	page("/p/s/eng-roadmap", "noindex, nofollow") // live, not indexable
+	page("/p/"+token, "noindex, nofollow")
+
 	// Revoke, then reactivate; indexable changes X-Robots-Tag.
 	listInput["active"] = false
 	issueRequest(t, owner, 200, "PUT", path, listInput, tagOf(), "")
@@ -372,6 +385,18 @@ func TestPublicBoards(t *testing.T) {
 	if _, _, _, header := publicGet(t, srv, bySlug, addr, ""); header.Get("X-Robots-Tag") != "all" {
 		t.Fatalf("indexable robots: %v", header)
 	}
+	page("/p/s/eng-roadmap", "")
+	page("/p/"+token, "")
+	page("/p/s/other-slug", "noindex, nofollow")
+	page("/p/"+strings.Repeat("A", 43), "noindex, nofollow")
+	page("/p/s/eng-roadmap/extra", "noindex, nofollow")
+	listInput["active"] = false // revoked: noindex again
+	issueRequest(t, owner, 200, "PUT", path, listInput, tagOf(), "")
+	page("/p/s/eng-roadmap", "noindex, nofollow")
+	page("/p/"+token, "noindex, nofollow")
+	listInput["active"] = true
+	issueRequest(t, owner, 200, "PUT", path, listInput, tagOf(), "")
+	page("/p/s/eng-roadmap", "")
 
 	// Rotate: the old URL stops working at once.
 	before := tagOf()
@@ -452,6 +477,19 @@ func TestPublicBoards(t *testing.T) {
 	if code, _, _, _ := publicGet(t, srv, "/api/v1/public/boards/s/unknown-slug", "203.0.113.7", ""); code != 429 {
 		t.Fatalf("limit counts every public request: %d", code)
 	}
+	// The web pages share the limit: the shell is served with 429 so it can explain.
+	if code, _, raw, header := publicGet(t, srv, "/p/s/eng-roadmap", "203.0.113.7", ""); code != 429 || header.Get("Retry-After") != "60" ||
+		!strings.Contains(raw, "<title>Schoty") || header.Get("X-Robots-Tag") != "noindex, nofollow" || header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("web page over the limit: %d %v", code, header)
+	}
+	for i := range 60 { // and count against it
+		if code, _, _, _ := publicGet(t, srv, "/p/s/eng-roadmap", "203.0.113.8", ""); code != 200 {
+			t.Fatalf("web request %d: %d", i+1, code)
+		}
+	}
+	if code, _, _, _ := publicGet(t, srv, bySlug, "203.0.113.8", ""); code != 429 {
+		t.Fatalf("web pages and API share the limit: %d", code)
+	}
 	expect(bySlug, "Published three") // another address is unaffected
 	// IPv6 clients share one limit per /64.
 	for i := range 60 {
@@ -491,7 +529,7 @@ func TestPublicBoards(t *testing.T) {
 	slices.Sort(createdIDs)
 	if !maps.EqualFunc(audits, events, slices.Equal) || !slices.Equal(audits["publication.created"], createdIDs) ||
 		!slices.Equal(audits["publication.token_rotated"], []string{id}) || !slices.Equal(audits["publication.deleted"], []string{id}) ||
-		len(audits["publication.updated"]) != 12 {
+		len(audits["publication.updated"]) != 14 { // 12 plus the revoke and reactivate of the web page checks
 		t.Fatalf("audit %v\nevents %v", audits, events)
 	}
 
