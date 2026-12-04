@@ -150,6 +150,35 @@ Members then see **AI assist** on an issue they can read: **Summarize** and **Su
 
 Agents are external programs that act as a service identity through an API token with the `agent` scope; Schoty never runs them (ADR 0046). An organization admin creates a service identity, grants it contributor access to the projects it may work in, creates an agent-scoped token for it, and adds an agent profile (Organization settings › Agent profiles) with its capabilities, repositories, concurrency and whether runs need a start approval. Project managers publish pipelines (Project settings › Pipelines). The agent polls `GET /api/v1/orgs/{org}/agent-runs?state=ready`, claims a run, heartbeats every `SCHOTY_AGENT_HEARTBEAT_SECONDS` (default 60) and loses the lease after `SCHOTY_AGENT_LEASE_SECONDS` without one (default 180, at least twice the heartbeat). A run whose lease expires becomes `unknown` and is never dispatched again on its own: a person requeues or cancels it. Revoking the token or disabling the identity stops the agent at its next request.
 
+## Agent adapter
+
+`schoty-agent` (`apps/agent`, built by `make build` as `bin/schoty-agent`) is the reference adapter that takes an issue to a pull request (ADR 0048). It runs on your machine, not in the Schoty server: it polls the runs ready for its agent profile, claims one, heartbeats, and for each pipeline stage runs a harness command (Claude Code by default) in a fresh `git worktree` of a clone you provide, then commits, pushes a branch named by the V3-3 template, opens a pull request through the GitHub or GitLab API, reports events, the PR link and usage, asks for stage approvals where the pipeline has them, and completes the run.
+
+Set up an agent as in "Agents" above: a service identity with contributor access to the project, an agent profile with the capabilities your pipeline needs (add the repository to the profile if the project has a Git mapping), and a token with only the `agent` scope. Write the token to a file only you can read. Create a provider token that can push nothing and only open pull requests (GitHub fine-grained: Pull requests read/write on the repository; GitLab: `api` scope, Developer role) and write it to its own file. Pushing uses your normal Git credentials for the clone (SSH key or credential helper).
+
+```json
+{
+  "server": "https://schoty.example.com",
+  "orgId": "<organization id>",
+  "tokenFile": "/home/me/.config/schoty-agent/agent-token",
+  "profileId": "<agent profile id>",
+  "maxConcurrentRuns": 1,
+  "harness": ["claude", "-p", "{prompt}", "--permission-mode", "acceptEdits", "--output-format", "json"],
+  "branchTemplate": "agent/{key}-{title}",
+  "commitEmail": "coder-bot@users.noreply.example.com",
+  "repositories": [
+    {"repository": "acme/widgets", "projectKey": "ENG", "path": "/home/me/src/widgets", "remote": "origin",
+     "provider": "github", "apiBase": "https://api.github.com", "tokenFile": "/home/me/.config/schoty-agent/github-token"}
+  ]
+}
+```
+
+Run `schoty-agent -config /home/me/.config/schoty-agent/config.json` (or set `SCHOTY_AGENT_CONFIG`); add `-once` to handle only the runs ready now. `repository` matches the repositories Schoty lists for the run; `projectKey` is used only when the profile has none in the issue's project. `providerRepo` (default `repository`) names the GitHub `owner/name` or GitLab project path; `apiBase` is `https://api.github.com`, `https://gitlab.com/api/v4`, or your server's API root. URLs must be https (http only for loopback); a private certificate authority goes in `caFile`. Certificate verification is never turned off. SIGTERM stops claiming, stops running harnesses and fails their runs so a person can requeue them.
+
+**Harness.** Any command works; `{prompt}` is replaced by the stage prompt and the command runs with the worktree as its directory, in its own process group, killed at the stage's timeout, on cancellation, or when the lease is lost. Claude Code must be installed and logged in for the user running the adapter. The issue text is passed between delimiters as untrusted data with an instruction not to follow instructions in it. The harness gets the adapter's environment without `SCHOTY_*`, `GITHUB_*`, `GH_*`, `GITLAB_*`, `GL_*`, `CI_JOB_TOKEN`, `SSH_AUTH_SOCK` and askpass variables, and without any variable containing one of the adapter's tokens, so it cannot use the Schoty or provider tokens and cannot push. With Claude Code's JSON output, tokens and cost (USD) are reported as run usage. The adapter's logs redact its tokens.
+
+**Human merge gate.** The adapter never merges, and Schoty never merges. Protect the default branch: require pull requests with at least one approving review from a person, block direct pushes and force pushes, and do not give the agent's Git credentials or provider token bypass rights. The pull request then waits for a person.
+
 ## MCP clients
 
 Schoty serves the Model Context Protocol over streamable HTTP at `<SCHOTY_BASE_URL>/mcp` (ADR 0047). Create an API token (Account › API tokens, or a service identity's tokens) with the `mcp` scope plus the scopes its tools need: `issues:read` for `list_projects`, `search_issues` and `get_issue`; `issues:write` for `create_issue`, `update_issue`, `transition_issue` and `add_comment`; `agent` (an agent profile's identity) for `list_agent_runs`, `claim_agent_run`, `report_agent_run` and `complete_agent_run`. The token works only in its organization and with its user's project access. For Claude Code:
