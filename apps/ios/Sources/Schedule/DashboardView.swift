@@ -13,7 +13,7 @@ struct DashboardView: View {
 
     var body: some View {
         List(selection: $selection) {
-            if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
+            if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed) } }
             if let data {
                 if data.widgets.isEmpty { Text("This dashboard has no widgets.").foregroundStyle(.readableSecondary) }
                 ForEach(Array(data.widgets.enumerated()), id: \.offset) { index, widget in
@@ -46,7 +46,7 @@ struct DashboardView: View {
                 .accessibilityIdentifier("widgetForbidden")
         case .error:
             Label(widget.reason == .invalidFilter ? "This widget’s view has an invalid filter." : "This widget is not valid.",
-                  systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                  systemImage: "exclamationmark.triangle").foregroundStyle(.readableWarning)
                 .accessibilityIdentifier("widgetError")
         case .ok:
             if let list = widget.list {

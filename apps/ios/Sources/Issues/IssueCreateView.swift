@@ -54,7 +54,7 @@ struct IssueCreateView: View {
                 Section(titled: "Description") {
                     TextField("Description", text: $description, axis: .vertical).lineLimit(3...10)
                 }
-                if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
+                if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed) } }
             }
             .disabled(busy)
             .navigationTitle(parent == nil ? "New issue in \(project.key)" : "New child issue")

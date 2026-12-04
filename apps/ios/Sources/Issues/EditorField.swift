@@ -45,7 +45,7 @@ struct EditorToolbar: View {
                 }
                 Button("Mention", systemImage: "at") { pick(.user) }.accessibilityIdentifier("\(controller.identifier)-mention")
                 Button("Link issue", systemImage: "number") { pick(.issue) }.accessibilityIdentifier("\(controller.identifier)-issueRef")
-                if failed { Image(systemName: "exclamationmark.triangle").foregroundStyle(.red).accessibilityLabel("The editor did not accept that change.") }
+                if failed { Image(systemName: "exclamationmark.triangle").foregroundStyle(.readableRed).accessibilityLabel("The editor did not accept that change.") }
             }
             .labelStyle(.iconOnly)
             .padding(.horizontal)
@@ -71,7 +71,7 @@ struct ReferencePicker: View {
     var body: some View {
         NavigationStack {
             List {
-                if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
+                if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed) }
                 if !text.isEmpty && results.isEmpty && error == nil { Text("No matches you can access.").foregroundStyle(.readableSecondary) }
                 ForEach(results, id: \.id) { item in
                     Button { done(item) } label: {

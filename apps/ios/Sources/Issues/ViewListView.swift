@@ -58,7 +58,7 @@ struct ViewListView: View {
     var body: some View {
         List(selection: $selection) {
             if let error {
-                Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
+                Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed) }
             }
             ForEach(groups) { group in
                 Section {

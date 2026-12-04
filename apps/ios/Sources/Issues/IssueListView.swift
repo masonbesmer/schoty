@@ -73,7 +73,7 @@ struct IssueListView: View {
             }
             if let error {
                 Section {
-                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed)
                     Button("Try again") { Task { await load(more: false) } }.accessibilityIdentifier("retryIssues")
                 }
             }

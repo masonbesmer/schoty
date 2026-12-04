@@ -43,7 +43,7 @@ struct RescheduleSheet: View {
                 }
                 if let preview { plan(preview) }
                 if let error {
-                    Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).accessibilityIdentifier("rescheduleError") }
+                    Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed).accessibilityIdentifier("rescheduleError") }
                 }
             }
             .disabled(busy)

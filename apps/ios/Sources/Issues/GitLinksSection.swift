@@ -71,7 +71,7 @@ struct GitLinksSection: View {
                     .accessibilityIdentifier(repositories.count == 1 ? "createBranch" : "createBranch-\(repo.fullName)")
                 }
             }
-            if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).accessibilityIdentifier("gitError") }
+            if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed).accessibilityIdentifier("gitError") }
         } header: {
             HStack {
                 Text("Git").foregroundStyle(.readableSecondary)
@@ -106,7 +106,7 @@ struct GitLinksSection: View {
                 Text("Checked \(link.refreshedAt, format: .relative(presentation: .named))")
                     .font(.caption2).foregroundStyle(.readableSecondary)
                 if link.ciStale {
-                    Label("CI may be out of date", systemImage: "exclamationmark.triangle").font(.caption2).foregroundStyle(.orange)
+                    Label("CI may be out of date", systemImage: "exclamationmark.triangle").font(.caption2).foregroundStyle(.readableWarning)
                 }
             }
         }
@@ -126,7 +126,7 @@ struct GitLinksSection: View {
     @ViewBuilder private func checkIcon(_ status: Components.Schemas.GitCheck.StatusPayload) -> some View {
         switch status {
         case .success: Label("Passed", systemImage: "checkmark.circle.fill").labelStyle(.iconOnly).foregroundStyle(.green)
-        case .failure: Label("Failed", systemImage: "xmark.circle.fill").labelStyle(.iconOnly).foregroundStyle(.red)
+        case .failure: Label("Failed", systemImage: "xmark.circle.fill").labelStyle(.iconOnly).foregroundStyle(.readableRed)
         case .pending: Label("Running", systemImage: "clock").labelStyle(.iconOnly)
         }
     }
@@ -134,7 +134,7 @@ struct GitLinksSection: View {
     @ViewBuilder private func ciLabel(_ ci: GitLink.CiStatusPayload) -> some View {
         switch ci {
         case .success: Label("CI passed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-        case .failure: Label("CI failed", systemImage: "xmark.circle.fill").foregroundStyle(.red)
+        case .failure: Label("CI failed", systemImage: "xmark.circle.fill").foregroundStyle(.readableRed)
         case .pending: Label("CI running", systemImage: "clock")
         }
     }
@@ -185,7 +185,7 @@ private struct BranchSheet: View {
                             .accessibilityIdentifier("branchName")
                     }
                 }
-                if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).accessibilityIdentifier("branchError") }
+                if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed).accessibilityIdentifier("branchError") }
             }
             .navigationTitle("Create branch")
             .navigationBarTitleDisplayMode(.inline)

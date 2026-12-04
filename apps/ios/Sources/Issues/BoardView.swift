@@ -52,7 +52,7 @@ struct BoardView: View {
         .navigationBarTitleDisplayMode(.inline) // Columns need the height more than a large title.
         .safeAreaInset(edge: .bottom) {
             if let error, board != nil {
-                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).padding().background(.bar)
+                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed).padding().background(.bar)
                     .accessibilityIdentifier("boardError")
             }
         }

@@ -25,7 +25,7 @@ struct AgentRunsSection: View {
                 .accessibilityIdentifier("agentRun-\(run.id)")
                 if let url = httpsURL(run.pullRequestUrl) { PullRequestLink(url: url, number: run.pullRequestNumber) }
             }
-            if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).accessibilityIdentifier("agentRunsError") }
+            if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed).accessibilityIdentifier("agentRunsError") }
         }
         .task(id: store.revision) { await load() }
     }
@@ -55,7 +55,7 @@ private struct AgentRunSummary: View {
             }
             .font(.caption).foregroundStyle(.readableSecondary)
             if run.stale {
-                Label("No heartbeat within the lease", systemImage: "exclamationmark.triangle").font(.caption2).foregroundStyle(.orange)
+                Label("No heartbeat within the lease", systemImage: "exclamationmark.triangle").font(.caption2).foregroundStyle(.readableWarning)
             }
         }
         .accessibilityElement(children: .combine)
@@ -95,7 +95,7 @@ struct AgentRunDetailView: View {
         Form {
             if let run { content(run) } else if error == nil { ProgressView() }
             if let run { liveActivitySection(run) }
-            if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).accessibilityIdentifier("agentRunError") } }
+            if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed).accessibilityIdentifier("agentRunError") } }
         }
         .navigationTitle(run.map { "\($0.issueKey) run" } ?? "Agent run")
         .navigationBarTitleDisplayMode(.inline)
@@ -112,9 +112,9 @@ struct AgentRunDetailView: View {
             LabeledContent("Agent", value: run.agentName)
             LabeledContent("Pipeline", value: "\(run.pipelineName) v\(run.pipelineVersion)")
             LabeledContent("Started", value: run.createdAt.formatted(date: .abbreviated, time: .shortened))
-            if run.stale { Label("No heartbeat within the lease", systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
-            if run.budgetBreached { Label("A budget was exceeded", systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
-            if let message = run.error { Text(verbatim: message).foregroundStyle(.red) }
+            if run.stale { Label("No heartbeat within the lease", systemImage: "exclamationmark.triangle").foregroundStyle(.readableWarning) }
+            if run.budgetBreached { Label("A budget was exceeded", systemImage: "exclamationmark.triangle").foregroundStyle(.readableWarning) }
+            if let message = run.error { Text(verbatim: message).foregroundStyle(.readableRed) }
             if let url = httpsURL(run.pullRequestUrl) { PullRequestLink(url: url, number: run.pullRequestNumber) }
         }
         if let stages = run.stages, !stages.isEmpty {
@@ -160,7 +160,7 @@ struct AgentRunDetailView: View {
         }
         if run.state.cancelable && (store.project(run.projectId)?.capabilities.mutateIssues ?? false) {
             Section {
-                Button("Cancel run", role: .destructive) { confirmCancel = true }
+                Button(role: .destructive) { confirmCancel = true } label: { Text("Cancel run").foregroundStyle(.readableRed) }
                     .disabled(busy)
                     .accessibilityIdentifier("cancelAgentRun")
             }
@@ -184,7 +184,7 @@ struct AgentRunDetailView: View {
                       systemImage: activityState == .active ? "dot.radiowaves.left.and.right" : "checkmark.circle")
                     .accessibilityIdentifier("liveActivityState")
                 if let tokenFailure {
-                    Label(tokenFailure.message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                    Label(tokenFailure.message, systemImage: "exclamationmark.triangle").foregroundStyle(.readableWarning)
                     Button("Try again") { registerToken(tokenFailure.token) }.accessibilityIdentifier("retryLiveActivityToken")
                 }
             }
@@ -192,7 +192,7 @@ struct AgentRunDetailView: View {
             Section {
                 Button("Follow on the Lock Screen", systemImage: "platter.filled.bottom.iphone") { startActivity(run) }
                     .accessibilityIdentifier("startLiveActivity")
-                if let activityError { Label(activityError, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
+                if let activityError { Label(activityError, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed) }
             } footer: {
                 Text("Shows this run’s state and stage progress until it finishes.")
             }

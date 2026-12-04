@@ -17,7 +17,7 @@ struct ApprovalsView: View {
         List {
             if let error {
                 Section {
-                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed)
                         .accessibilityIdentifier("approvalsError")
                 }
             }
@@ -99,6 +99,7 @@ private struct ApprovalRow: View {
             HStack {
                 Button("Approve", systemImage: "checkmark") { decide(true) }
                     .buttonStyle(.borderedProminent)
+                    .foregroundStyle(.onAccent)
                     .accessibilityLabel("Approve \(approval.kind.label.lowercased()) for \(approval.issueKey)")
                     .accessibilityIdentifier("approve-\(approval.id)")
                 Button("Reject", systemImage: "xmark", role: .destructive) { decide(false) }

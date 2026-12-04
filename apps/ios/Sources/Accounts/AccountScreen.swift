@@ -364,7 +364,7 @@ struct AccountScreen: View {
             List {
                 if let error = model.error {
                     Section {
-                        Label(error, systemImage: "exclamationmark.circle").foregroundStyle(.red)
+                        Label(error, systemImage: "exclamationmark.circle").foregroundStyle(.readableRed)
                         Button("Retry", action: model.reload)
                     }
                 }
@@ -433,7 +433,7 @@ struct AccountScreen: View {
                         }
                     }
                     if let message = model.pushCheckError {
-                        Section { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+                        Section { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.readableWarning) }
                     }
                     // Hidden when the server has no APNs credentials.
                     if model.pushEnabled == true {
@@ -442,7 +442,7 @@ struct AccountScreen: View {
                                 .accessibilityIdentifier("enablePush")
                             if let message = model.pushMessage { Text(message).font(.footnote).foregroundStyle(.readableSecondary) }
                             if let failure = PushCenter.shared.registrationError {
-                                Label("Apple push registration failed: \(failure)", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                                Label("Apple push registration failed: \(failure)", systemImage: "exclamationmark.triangle").foregroundStyle(.readableWarning)
                                 Button("Try again") { PushCenter.shared.register() }
                             }
                         } header: {

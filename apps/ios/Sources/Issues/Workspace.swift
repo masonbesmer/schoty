@@ -312,7 +312,7 @@ struct WorkspaceView: View {
             if !dashboards.isEmpty || dashboardsError != nil {
                 Section(titled: "Dashboards") {
                     if let dashboardsError {
-                        Text(dashboardsError).foregroundStyle(.red)
+                        Text(dashboardsError).foregroundStyle(.readableRed)
                         Button("Retry") { store.changed() }.accessibilityIdentifier("retryDashboards")
                     }
                     ForEach(dashboards, id: \.id) { dashboard in
@@ -336,7 +336,7 @@ struct WorkspaceView: View {
                 }
             }
             Section(titled: "Boards") {
-                if let viewsError { Text(viewsError).foregroundStyle(.red) }
+                if let viewsError { Text(viewsError).foregroundStyle(.readableRed) }
                 if views.isEmpty && viewsError == nil { Text("No boards yet. Create boards on the web.").foregroundStyle(.readableSecondary) }
                 ForEach(views, id: \.id) { view in
                     NavigationLink(value: WorkspaceSection.board(view)) { Label(view.name, systemImage: "rectangle.split.3x1") }
@@ -405,9 +405,9 @@ struct StreamStatusLabel: View {
         let (text, symbol, color): (String, String, Color) = switch status {
         case .connecting: ("Connecting…", "circle.dotted", .secondary)
         case .live: ("Live", "dot.radiowaves.left.and.right", .green)
-        case .offline: ("Offline. Reconnecting…", "wifi.slash", .orange)
-        case .revoked: ("Access changed", "lock", .red)
-        case .ended: ("Signed out", "person.crop.circle.badge.xmark", .red)
+        case .offline: ("Offline. Reconnecting…", "wifi.slash", .readableWarning)
+        case .revoked: ("Access changed", "lock", .readableRed)
+        case .ended: ("Signed out", "person.crop.circle.badge.xmark", .readableRed)
         }
         Label { Text(text) } icon: { Image(systemName: symbol).foregroundStyle(color) }
             .font(.footnote)

@@ -36,7 +36,7 @@ struct ScheduleView: View {
                 }
                 .buttonStyle(.borderless)
             }
-            if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
+            if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed) } }
             if let schedule {
                 if schedule.truncated { Text("Only the first 2,000 issues are shown.").foregroundStyle(.readableSecondary) }
                 if schedule.filterRedacted { Text("Parts of this view’s filter refer to things you cannot see.").foregroundStyle(.readableSecondary) }

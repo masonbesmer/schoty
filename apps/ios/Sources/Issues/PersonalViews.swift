@@ -69,14 +69,14 @@ struct InboxView: View {
                 Toggle("Unread only", isOn: $unreadOnly).accessibilityIdentifier("unreadOnly")
             }
             if let error {
-                Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
+                Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed) }
             }
             Section {
                 ForEach(items, id: \.id) { n in
                     Button { open(n) } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("\(n.actorName) \(n.kind.verb) \(n.issueKey)").font(.subheadline.weight(n.readAt == nil ? .semibold : .regular))
-                            Text(n.issueTitle).lineLimit(2).foregroundStyle(n.readAt == nil ? .primary : .secondary)
+                            Text(n.issueTitle).foregroundStyle(n.readAt == nil ? Color.primary : Color.readableSecondary)
                             if let message = n.message { Text(message).font(.caption).foregroundStyle(.readableSecondary) }
                             Text(n.createdAt, style: .relative).font(.caption).foregroundStyle(.readableSecondary)
                         }
@@ -143,7 +143,7 @@ struct MyWorkView: View {
     var body: some View {
         List(selection: $selection) {
             if let error {
-                Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
+                Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed) }
             }
             if let d = dashboard {
                 bucket("Overdue", d.overdue)

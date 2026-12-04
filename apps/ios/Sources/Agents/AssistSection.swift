@@ -60,7 +60,7 @@ private struct SummarizeView: View {
             } else if error == nil {
                 ProgressView()
             }
-            if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).accessibilityIdentifier("assistError") } }
+            if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed).accessibilityIdentifier("assistError") } }
             if let result {
                 Section(titled: "Summary") {
                     Text(verbatim: result.summary).textSelection(.enabled).accessibilityIdentifier("assistSummary")

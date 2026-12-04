@@ -117,7 +117,7 @@ struct LayoutProofView: View {
                             if let editor = editors[selection] {
                                 RichTextEditor(controller: editor)
                             } else {
-                                Text("Editor resources missing from app bundle.").foregroundStyle(.red)
+                                Text("Editor resources missing from app bundle.").foregroundStyle(.readableRed)
                             }
                         }
                     }
@@ -157,7 +157,7 @@ struct HealthSection: View {
         case .idle: EmptyView()
         case .checking: ProgressView()
         case .ok(let version): Label("Connected · \(version)", systemImage: "checkmark.circle").accessibilityIdentifier("healthOK")
-        case .failed(let message): Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.red).accessibilityIdentifier("healthError")
+        case .failed(let message): Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed).accessibilityIdentifier("healthError")
         }
     }
 }

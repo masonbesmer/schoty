@@ -16,7 +16,7 @@ struct SearchView: View {
 
     var body: some View {
         List {
-            if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
+            if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed) }
             if !searched.isEmpty && results.isEmpty && error == nil { Text("No matches you can access.").foregroundStyle(.readableSecondary) }
             ForEach(Self.groups, id: \.0) { kind, title in
                 let items = results.filter { $0.kind == kind }

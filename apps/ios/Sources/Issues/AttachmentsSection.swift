@@ -42,7 +42,7 @@ struct AttachmentsSection: View {
                 .contextMenu { Button("Delete", systemImage: "trash", role: .destructive) { deleting = item } }
             }
             if let uploading { ProgressView("Uploading \(uploading)…") }
-            if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).accessibilityIdentifier("attachmentError") }
+            if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed).accessibilityIdentifier("attachmentError") }
             PhotosPicker("Add photo", selection: $photo, matching: .images).accessibilityIdentifier("addPhoto")
             Button("Add file", systemImage: "paperclip") { importing = true }.accessibilityIdentifier("addFile")
         }
