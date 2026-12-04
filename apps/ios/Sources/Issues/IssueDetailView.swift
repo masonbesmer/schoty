@@ -97,6 +97,17 @@ struct IssueDetailView: View {
         .onDisappear { if let id = issue?.id { store.stream.unwatch(id) } }
     }
 
+    private func loadPluginLinks(_ id: String) {
+        Task {
+            let links: [PluginLinkItem]
+            do { links = PluginLinkItem.openable(try await store.api.pluginLinks(id)) } catch {
+                PluginLinksSection.log.error("plugin links not loaded: \(describe(error), privacy: .public)")
+                links = []
+            }
+            if issue?.id == id { pluginLinks = links }
+        }
+    }
+
     /// Falls back to the issue the form shows: SwiftUI can read this binding once more
     /// after a revocation has cleared the session's issue.
     private func draftBinding(_ issue: Issue) -> Binding<IssueDraft> {
@@ -139,7 +150,7 @@ struct IssueDetailView: View {
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("conflict")
                     Button("Save my edits over theirs") { save(version: conflictVersion) }
-                    Button("Discard my edits", role: .destructive) { reloadDiscarding() }
+                    Button(role: .destructive) { reloadDiscarding() } label: { Text("Discard my edits").foregroundStyle(.readableRed) }
                 }
             }
             Section {
@@ -181,10 +192,10 @@ struct IssueDetailView: View {
                         .accessibilityIdentifier("reschedule")
                 }
             }
-            if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
+            if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed) } }
             if changes != nil {
                 Section(titled: "Unsaved changes") {
-                    Button("Discard edits", role: .destructive) { draft = IssueDraft(issue); show(issue) }
+                    Button(role: .destructive) { draft = IssueDraft(issue); show(issue) } label: { Text("Discard edits").foregroundStyle(.readableRed) }
                 }
             }
             hierarchySection(issue)
@@ -195,17 +206,14 @@ struct IssueDetailView: View {
             AssistSection(store: store, issue: issue)
             if let composer { CommentsSection(store: store, issue: issue, composer: composer) }
             Section {
-                Button("Move to trash", role: .destructive) { confirmTrash = true }.disabled(busy)
+                Button(role: .destructive) { confirmTrash = true } label: { Text("Move to trash").foregroundStyle(.readableRed) }.disabled(busy)
             }
         }
         .disabled(busy)
         // An unstructured task, like the issue load: a cancelled `.task` would drop the links.
-        .onChange(of: issue.id, initial: true) {
-            Task {
-                do { pluginLinks = PluginLinkItem.openable(try await store.api.pluginLinks(issue.id)) }
-                catch { PluginLinksSection.log.error("plugin links not loaded: \(describe(error), privacy: .public)") }
-            }
-        }
+        // Fetched again on every change, which also retries after a failure.
+        .onChange(of: issue.id, initial: true) { loadPluginLinks(issue.id) }
+        .onChange(of: store.revision) { loadPluginLinks(issue.id) }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) {
             if let activeEditor {
