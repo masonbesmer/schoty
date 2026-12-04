@@ -15,8 +15,8 @@ import (
 // tokenOperations is the complete list of operations an API token may call, with the
 // scope each needs (ADR 0044). Everything else — account, sessions, security, admin,
 // organization management, export/import, the event stream, and token management — is
-// refused. The agent scope covers the agent protocol (V4-3, ADR 0046); mcp gains
-// operations in V4-4.
+// refused. The agent scope covers the agent protocol (V4-3, ADR 0046); the mcp scope
+// admits a token to /mcp (V4-4, ADR 0047), whose tools need these scopes as well.
 var tokenOperations = map[string]string{
 	"GET /api/v1/orgs/{org}":                                           tenancy.ScopeIssuesRead,
 	"GET /api/v1/orgs/{org}/projects":                                  tenancy.ScopeIssuesRead,

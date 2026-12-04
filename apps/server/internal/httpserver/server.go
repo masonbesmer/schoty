@@ -1,5 +1,5 @@
 // Package httpserver assembles the HTTP surface: /api/v1 (generated strict handlers),
-// /metrics (bearer token), and the embedded web app. Cross-cutting middleware lives here.
+// /mcp (MCP over streamable HTTP), /metrics (bearer token), and the embedded web app. Cross-cutting middleware lives here.
 package httpserver
 
 import (
@@ -100,7 +100,9 @@ func New(d Deps) http.Handler {
 	r.Post("/api/v1/orgs/{org}/git/connections/{connection}/webhook", gitWebhook(service, limits))
 	r.Post("/api/v1/orgs/{org}/automations/{rule}/webhook", automationWebhook(service, limits))
 
-	strict := api.NewStrictHandlerWithOptions(&handlers{Deps: d, tenancy: service}, nil, api.StrictHTTPServerOptions{
+	h := &handlers{Deps: d, tenancy: service}
+	r.Handle("/mcp", mcpHandler(h))
+	strict := api.NewStrictHandlerWithOptions(h, nil, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: requestProblem,
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			d.Log.Error("handler error", "err", err, "request_id", RequestID(r.Context()))
