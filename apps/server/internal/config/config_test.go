@@ -161,6 +161,27 @@ func TestAIPrivateHosts(t *testing.T) {
 	}
 }
 
+func TestPluginPrivateHosts(t *testing.T) {
+	env := validEnv(t)
+	c, err := load(env)
+	if err != nil || c.PluginPrivateHosts != nil {
+		t.Fatalf("default %v: %v", c.PluginPrivateHosts, err)
+	}
+	env["SCHOTY_PLUGIN_PRIVATE_HOSTS"] = " Hooks.lan, 10.0.0.5 ,fd00::2"
+	if c, err = load(env); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(c.PluginPrivateHosts, ",") != "hooks.lan,10.0.0.5,fd00::2" || c.Redacted()["plugin_private_hosts"] != "hooks.lan,10.0.0.5,fd00::2" {
+		t.Fatalf("hosts %v", c.PluginPrivateHosts)
+	}
+	for _, bad := range []string{"https://hooks.lan", "hooks.lan:8443", "user@hooks.lan"} {
+		env["SCHOTY_PLUGIN_PRIVATE_HOSTS"] = bad
+		if _, err := load(env); err == nil || !strings.Contains(err.Error(), "SCHOTY_PLUGIN_PRIVATE_HOSTS") {
+			t.Fatalf("%s: %v", bad, err)
+		}
+	}
+}
+
 // APNs needs the key file, key ID, team ID and topics together; a partial or invalid set fails.
 func TestAPNs(t *testing.T) {
 	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

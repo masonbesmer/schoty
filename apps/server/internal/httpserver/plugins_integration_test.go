@@ -1,0 +1,502 @@
+//go:build integration
+
+package httpserver_test
+
+import (
+	"bytes"
+	"crypto/x509"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"schoty/internal/db/dbtest"
+	"schoty/internal/httpserver"
+	"schoty/internal/outbox"
+	"schoty/internal/plugin"
+	"schoty/internal/tenancy"
+
+	"github.com/riverqueue/river"
+)
+
+// receiver is a fake plugin endpoint over TLS that records webhooks and answers with
+// queued statuses (then 200). A 302 points elsewhere on the same server.
+type receiver struct {
+	*httptest.Server
+	mu      sync.Mutex
+	got     []hit
+	answers []int
+}
+
+type hit struct {
+	path   string
+	header http.Header
+	body   []byte
+}
+
+func startReceiver(t *testing.T) *receiver {
+	r := &receiver{}
+	r.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		body, _ := io.ReadAll(req.Body)
+		r.mu.Lock()
+		r.got = append(r.got, hit{path: req.URL.Path, header: req.Header.Clone(), body: body})
+		status := 200
+		if len(r.answers) > 0 {
+			status, r.answers = r.answers[0], r.answers[1:]
+		}
+		r.mu.Unlock()
+		if status == http.StatusFound {
+			w.Header().Set("Location", "/elsewhere")
+		}
+		w.WriteHeader(status)
+	}))
+	t.Cleanup(r.Close)
+	return r
+}
+
+func (r *receiver) take() []hit {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := r.got
+	r.got = nil
+	return out
+}
+
+func (r *receiver) answer(statuses ...int) {
+	r.mu.Lock()
+	r.answers = statuses
+	r.mu.Unlock()
+}
+
+var pluginMasterKey = bytes.Repeat([]byte{7}, 32)
+
+// pluginConfig trusts the receiver's certificate as an operator's private CA would be
+// configured (verification stays on) and allowlists the given private hosts.
+func pluginConfig(r *receiver, private ...string) *tenancy.PluginConfig {
+	roots := x509.NewCertPool()
+	roots.AddCert(r.Certificate())
+	return &tenancy.PluginConfig{MasterKey: pluginMasterKey, HTTP: plugin.HTTPClient(private, roots), PrivateHosts: private, RetryBase: 10 * time.Millisecond}
+}
+
+// deliverWebhooks runs the webhook worker until no webhook job is left (retries included).
+func deliverWebhooks(t *testing.T, d *dbtest.DB, cfg *tenancy.PluginConfig) {
+	t.Helper()
+	queue, err := outbox.NewQueue(d.App, slog.New(slog.DiscardHandler), func(rc *river.Config) {
+		jobs := tenancy.New(d.App)
+		jobs.EnablePlugins(*cfg)
+		jobs.RegisterPlugins(rc)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := queue.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = queue.Stop(t.Context()) }()
+	deadline := time.Now().Add(30 * time.Second)
+	for count(t, d, `SELECT count(*) FROM river_job WHERE kind = 'schoty_plugin_webhook' AND state NOT IN ('completed', 'cancelled', 'discarded')`) > 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("webhook jobs did not finish")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func testManifest(endpoint string, scopes, events []string) fieldObject {
+	origin := endpoint[:strings.Index(endpoint[len("https://"):], "/")+len("https://")]
+	return fieldObject{"manifestVersion": 1, "id": "dev.schoty.test", "name": "Test plugin", "publisher": "Schoty tests", "version": "1.0.0",
+		"description": "Records webhooks.", "apiVersion": 1, "endpoint": endpoint, "scopes": scopes, "events": events,
+		"configSchema": fieldObject{"type": "object", "properties": fieldObject{
+			"greeting": fieldObject{"type": "string", "title": "Greeting", "maxLength": 50}}, "required": []string{"greeting"}},
+		"links": []fieldObject{{"label": "Open", "url": origin + "/o/{org}/p/{project}/i/{issue}"}}}
+}
+
+// verifyWebhook checks headers and signature and returns the decoded body.
+func verifyWebhook(t *testing.T, h hit, secret string) map[string]any {
+	t.Helper()
+	id, ts, sig := h.header.Get("Schoty-Webhook-Id"), h.header.Get("Schoty-Webhook-Timestamp"), h.header.Get("Schoty-Webhook-Signature")
+	if id == "" || ts == "" || sig != plugin.Signature(secret, id, ts, h.body) || h.header.Get("Content-Type") != "application/json" {
+		t.Fatalf("webhook headers %v", h.header)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(h.body, &body); err != nil {
+		t.Fatal(err)
+	}
+	if keys := slices.Sorted(maps.Keys(body)); !slices.Equal(keys, []string{"comment", "id", "issue", "occurredAt", "org", "project", "type"}) || body["id"] != id {
+		t.Fatalf("webhook body %s", h.body)
+	}
+	return body
+}
+
+func deliveryRow(t *testing.T, d *dbtest.DB, id string) (status string, attempts int, code *int) {
+	t.Helper()
+	if err := d.Owner.QueryRow(t.Context(), `SELECT status, attempts, response_code FROM plugin_deliveries WHERE id = $1`, id).Scan(&status, &attempts, &code); err != nil {
+		t.Fatal(err)
+	}
+	return status, attempts, code
+}
+
+func lastDelivery(t *testing.T, d *dbtest.DB) string {
+	t.Helper()
+	var id string
+	if err := d.Owner.QueryRow(t.Context(), `SELECT id FROM plugin_deliveries ORDER BY id DESC LIMIT 1`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// Plugins (V6-2, E03/E04): review and install, the install's scoped and project-limited
+// identity, signed IDs-only webhooks with retry and dedup, SSRF policy, disable and
+// uninstall, links, isolation and audit.
+func TestPlugins(t *testing.T) {
+	recv := startReceiver(t)
+	cfg := pluginConfig(recv, "127.0.0.1")
+	d, owner, org, orgB, _ := bootServer(t, httpserver.Deps{Plugins: cfg})
+	admin, adminID := registerOrgMember(t, owner, org, "admin@example.test", "admin")
+	member, _ := registerOrgMember(t, owner, org, "member@example.test", "member")
+	outsider, _ := registerOrgMember(t, owner, orgB, "outsider@example.test", "admin")
+	team := createTeamFixture(t, owner, org, "eng", "Engineering")
+	granted := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
+	other := createProjectFixture(t, owner, org, team, "ops", "OPS", "Operations")
+	// Organization-visible: every member reads it, the plugin must not.
+	orgRequest(t, owner, 200, "PATCH", other, map[string]string{"visibility": "organization"}, orgPrecondition(orgVersion(t, owner, other)))
+	plugins := org + "/plugins"
+	manifest := testManifest(recv.URL+"/hook", []string{"issues:read"}, []string{"issue.created", "issue.deleted", "comment.created"})
+
+	// Review: admins only, nothing stored, invalid manifests and private endpoints refused.
+	issueRequest(t, member, 403, "POST", plugins+"/review", fieldObject{"manifest": manifest}, "", "")
+	issueRequest(t, outsider, 404, "POST", plugins+"/review", fieldObject{"manifest": manifest}, "", "")
+	review, _ := issueRequest(t, admin, 200, "POST", plugins+"/review", fieldObject{"manifest": manifest}, "", "")
+	if review["endpointHost"] != strings.TrimPrefix(recv.URL, "https://") || len(review["projects"].([]any)) != 3 ||
+		review["manifest"].(map[string]any)["publisher"] != "Schoty tests" {
+		t.Fatalf("review %v", review)
+	}
+	bad := maps.Clone(manifest)
+	bad["endpoint"] = "http://127.0.0.1/hook"
+	if out, _ := issueRequest(t, owner, 422, "POST", plugins+"/review", fieldObject{"manifest": bad}, "", ""); out["code"] != "invalid_manifest" ||
+		out["fieldErrors"].([]any)[0].(map[string]any)["field"] != "endpoint" {
+		t.Fatalf("http endpoint: %v", out)
+	}
+	bad = testManifest("https://10.1.2.3/hook", []string{"issues:read"}, nil)
+	if out, _ := issueRequest(t, owner, 422, "POST", plugins+"/review", fieldObject{"manifest": bad}, "", ""); out["code"] != "endpoint_not_allowed" {
+		t.Fatalf("private endpoint: %v", out)
+	}
+	if count(t, d, `SELECT count(*) FROM plugin_installs`) != 0 || count(t, d, `SELECT count(*) FROM users WHERE kind = 'service'`) != 0 {
+		t.Fatal("review stored something")
+	}
+
+	// Install: exactly the reviewed scopes and events, admins with recent authentication.
+	install := fieldObject{"manifest": manifest, "scopes": []string{"issues:read"}, "events": []string{"comment.created", "issue.deleted", "issue.created"},
+		"projects": []string{leafID(granted)}, "grant": "viewer", "config": fieldObject{"greeting": "hi"}}
+	mismatch := maps.Clone(install)
+	mismatch["scopes"] = []string{"issues:read", "issues:write"}
+	if out, _ := issueRequest(t, owner, 422, "POST", plugins, mismatch, "", ""); out["code"] != "review_mismatch" {
+		t.Fatalf("scopes: %v", out)
+	}
+	mismatch = maps.Clone(install)
+	mismatch["events"] = []string{"issue.created"}
+	issueRequest(t, owner, 422, "POST", plugins, mismatch, "", "")
+	mismatch = maps.Clone(install)
+	mismatch["config"] = fieldObject{"greeting": "hi", "color": "red"}
+	if out, _ := issueRequest(t, owner, 422, "POST", plugins, mismatch, "", ""); out["code"] != "invalid_config" {
+		t.Fatalf("config: %v", out)
+	}
+	mismatch = maps.Clone(install)
+	mismatch["projects"] = []string{leafID(granted), leafID(granted)}
+	issueRequest(t, owner, 422, "POST", plugins, mismatch, "", "")
+	issueRequest(t, member, 403, "POST", plugins, install, "", "")
+	if _, err := d.Owner.Exec(t.Context(), `UPDATE sessions SET recent_auth_at = now() - interval '1 day' WHERE user_id = $1`, adminID); err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := issueRequest(t, admin, 403, "POST", plugins, install, "", ""); out["code"] != "recent_auth_required" {
+		t.Fatalf("stale auth: %v", out)
+	}
+	created, res := issueRequest(t, owner, 201, "POST", plugins, install, "", "")
+	token, secret := created["token"].(string), created["webhookSecret"].(string)
+	inst := created["install"].(map[string]any)
+	installPath := plugins + "/" + inst["id"].(string)
+	if !strings.HasPrefix(token, "schoty_pat_") || !strings.HasPrefix(secret, "schoty_whs_") || res.Header.Get("ETag") != `"1"` || inst["grant"] != "viewer" ||
+		len(inst["projects"].([]any)) != 1 || inst["enabled"] != true || strings.Contains(fmtJSON(inst), secret) || strings.Contains(fmtJSON(inst), token) {
+		t.Fatalf("install %v", created)
+	}
+	if out, _ := issueRequest(t, owner, 409, "POST", plugins, install, "", ""); out["code"] != "plugin_installed" {
+		t.Fatalf("duplicate: %v", out)
+	}
+	got, _ := issueRequest(t, owner, 200, "GET", installPath, nil, "", "")
+	if strings.Contains(fmtJSON(got), secret) || got["config"].(map[string]any)["greeting"] != "hi" {
+		t.Fatalf("get %v", got)
+	}
+	if list, _ := issueRequest(t, owner, 200, "GET", plugins, nil, "", ""); len(list["items"].([]any)) != 1 {
+		t.Fatalf("list %v", list)
+	}
+	issueRequest(t, member, 403, "GET", plugins, nil, "", "")
+	issueRequest(t, outsider, 404, "GET", installPath, nil, "", "")
+	issueRequest(t, owner, 404, "GET", orgB+"/plugins/"+inst["id"].(string), nil, "", "")
+
+	// The token: its scopes only, its granted projects only (not organization-visible ones).
+	bot := &client{t: t, srv: owner.srv, bearer: token}
+	self, _ := issueRequest(t, bot, 200, "GET", plugins+"/self", nil, "", "")
+	if self["installId"] != inst["id"] || self["config"].(map[string]any)["greeting"] != "hi" || len(self["projects"].([]any)) != 1 {
+		t.Fatalf("self %v", self)
+	}
+	if out, _ := issueRequest(t, owner, 403, "GET", plugins+"/self", nil, "", ""); out["code"] != "plugin_token_required" {
+		t.Fatalf("self as person: %v", out)
+	}
+	if ids := projectIDs(t, bot, org); !slices.Equal(ids, []string{leafID(granted)}) {
+		t.Fatalf("token projects %v", ids)
+	}
+	_, grantedIssuePath := createGraphIssue(t, owner, org, granted, "Granted-issue", nil)
+	otherIssue, otherIssuePath := createGraphIssue(t, owner, org, other, "Other-issue", nil)
+	issueRequest(t, member, 200, "GET", otherIssuePath, nil, "", "")
+	issueRequest(t, bot, 404, "GET", otherIssuePath, nil, "", "")
+	issueRequest(t, bot, 404, "GET", other, nil, "", "")
+	issueRequest(t, bot, 200, "GET", grantedIssuePath, nil, "", "")
+	if out, _ := issueRequest(t, bot, 403, "POST", org+"/issues", fieldObject{"projectId": leafID(granted), "title": "x"}, "", "k"); out["code"] != "insufficient_scope" {
+		t.Fatalf("missing scope: %v", out)
+	}
+	for _, path := range []string{plugins, installPath, installPath + "/deliveries"} {
+		if out, _ := issueRequest(t, bot, 403, "GET", path, nil, "", ""); out["code"] != "token_not_allowed" {
+			t.Fatalf("token managing plugins %s: %v", path, out)
+		}
+	}
+	issueRequest(t, bot, 404, "GET", orgB+"/plugins/self", nil, "", "")
+	// The identity's grants and state belong to the install.
+	identity := inst["serviceIdentityId"].(string)
+	if out, _ := orgRequest(t, owner, 422, "POST", other+"/grants", map[string]string{"userId": identity, "role": "viewer"},
+		orgPrecondition(orgVersion(t, owner, other))); out["code"] != "ineligible_member" {
+		t.Fatalf("manual grant: %v", out)
+	}
+	if out, _ := issueRequest(t, owner, 409, "PATCH", org+"/service-identities/"+identity, fieldObject{"active": false}, `"1"`, ""); out["code"] != "managed_by_plugin" {
+		t.Fatalf("identity patch: %v", out)
+	}
+	issueRequest(t, owner, 409, "POST", org+"/service-identities/"+identity+"/tokens", fieldObject{"name": "x", "scopes": []string{"issues:read"}}, "", "")
+
+	// Events: one signed delivery with ids only, for the granted project only.
+	deliverWebhooks(t, d, cfg)
+	hits := recv.take()
+	if len(hits) != 1 || hits[0].path != "/hook" {
+		t.Fatalf("hits %d", len(hits))
+	}
+	body := verifyWebhook(t, hits[0], secret)
+	grantedIssueID := leafID(grantedIssuePath)
+	if body["type"] != "issue.created" || body["issue"] != grantedIssueID || body["project"] != leafID(granted) || body["org"] != leafID(org) ||
+		body["comment"] != nil || strings.Contains(string(hits[0].body), "Granted-issue") {
+		t.Fatalf("payload %s", hits[0].body)
+	}
+	if status, attempts, code := deliveryRow(t, d, body["id"].(string)); status != "delivered" || attempts != 1 || *code != 200 {
+		t.Fatalf("delivery %s %d", status, attempts)
+	}
+	if count(t, d, `SELECT count(*) FROM plugin_deliveries WHERE issue_id = $1`, otherIssue["id"]) != 0 {
+		t.Fatal("delivery for an ungranted project")
+	}
+	comment, _ := issueRequest(t, owner, 201, "POST", grantedIssuePath+"/comments", fieldObject{"body": document(paragraph(richText("SECRET-COMMENT")))}, `"1"`, "c1")
+	issueRequest(t, owner, 201, "POST", otherIssuePath+"/comments", fieldObject{"body": document(paragraph(richText("Other")))}, `"1"`, "c2")
+	issueRequest(t, owner, 200, "PATCH", grantedIssuePath, fieldObject{"title": "Not subscribed"}, issueTag(t, owner, grantedIssuePath), "") // issue.updated is not subscribed
+	deliverWebhooks(t, d, cfg)
+	if hits = recv.take(); len(hits) != 1 {
+		t.Fatalf("comment hits %d", len(hits))
+	}
+	if body = verifyWebhook(t, hits[0], secret); body["type"] != "comment.created" || body["comment"] != comment["id"] || body["issue"] != grantedIssueID ||
+		strings.Contains(string(hits[0].body), "SECRET-COMMENT") {
+		t.Fatalf("comment payload %s", hits[0].body)
+	}
+
+	// Trashing is delivered as issue.deleted.
+	_, trashPath := createGraphIssue(t, owner, org, granted, "Trash-me", nil)
+	issueRequest(t, owner, 204, "DELETE", trashPath, nil, issueTag(t, owner, trashPath), "trash")
+	deliverWebhooks(t, d, cfg)
+	var types []string
+	for _, h := range recv.take() {
+		if body = verifyWebhook(t, h, secret); body["issue"] != leafID(trashPath) {
+			t.Fatalf("trash payload %s", h.body)
+		}
+		types = append(types, body["type"].(string))
+	}
+	if slices.Sort(types); !slices.Equal(types, []string{"issue.created", "issue.deleted"}) {
+		t.Fatalf("trash events %v", types)
+	}
+
+	// Access lost before delivery: skipped, nothing sent; restoring the grant delivers again.
+	_, lostPath := createGraphIssue(t, owner, org, granted, "Lost", nil)
+	_, tag := issueRequest(t, owner, 200, "GET", installPath, nil, "", "")
+	issueRequest(t, owner, 200, "PATCH", installPath, fieldObject{"projects": []string{}}, tag.Header.Get("ETag"), "")
+	deliverWebhooks(t, d, cfg)
+	if hits = recv.take(); len(hits) != 0 {
+		t.Fatal("delivered after access was lost")
+	}
+	if status, _, _ := deliveryRow(t, d, lastDelivery(t, d)); status != "skipped" {
+		t.Fatalf("lost access: %s", status)
+	}
+	issueRequest(t, bot, 404, "GET", lostPath, nil, "", "")
+	_, tag = issueRequest(t, owner, 200, "GET", installPath, nil, "", "")
+	patched, _ := issueRequest(t, owner, 200, "PATCH", installPath, fieldObject{"projects": []string{leafID(granted)}}, tag.Header.Get("ETag"), "")
+	if len(patched["projects"].([]any)) != 1 {
+		t.Fatalf("patched %v", patched)
+	}
+	issueRequest(t, owner, 412, "PATCH", installPath, fieldObject{"enabled": true}, `"1"`, "")
+	issueRequest(t, owner, 428, "PATCH", installPath, fieldObject{"enabled": true}, "", "")
+
+	// 503 is retried with the same id; 400 and a redirect are dropped, not followed.
+	recv.answer(503)
+	createGraphIssue(t, owner, org, granted, "Retry", nil)
+	deliverWebhooks(t, d, cfg)
+	if hits = recv.take(); len(hits) != 2 || hits[0].header.Get("Schoty-Webhook-Id") != hits[1].header.Get("Schoty-Webhook-Id") {
+		t.Fatalf("retry hits %d", len(hits))
+	}
+	if status, attempts, code := deliveryRow(t, d, hits[0].header.Get("Schoty-Webhook-Id")); status != "delivered" || attempts != 2 || *code != 200 {
+		t.Fatalf("retried delivery %s %d", status, attempts)
+	}
+	verifyWebhook(t, hits[1], secret)
+	for _, answer := range []int{400, http.StatusFound} {
+		recv.answer(answer)
+		createGraphIssue(t, owner, org, granted, "Dropped-"+strconv.Itoa(answer), nil)
+		deliverWebhooks(t, d, cfg)
+		if hits = recv.take(); len(hits) != 1 || hits[0].path != "/hook" {
+			t.Fatalf("%d: hits %d", answer, len(hits))
+		}
+		if status, attempts, code := deliveryRow(t, d, hits[0].header.Get("Schoty-Webhook-Id")); status != "dropped" || attempts != 1 || *code != int(answer) {
+			t.Fatalf("%d: %s %d", answer, status, attempts)
+		}
+	}
+
+	// A private address is refused unless SCHOTY_PLUGIN_PRIVATE_HOSTS lists it.
+	createGraphIssue(t, owner, org, granted, "Refused", nil)
+	deliverWebhooks(t, d, pluginConfig(recv))
+	if hits = recv.take(); len(hits) != 0 {
+		t.Fatal("private address reached without the allowlist")
+	}
+	if status, attempts, code := deliveryRow(t, d, lastDelivery(t, d)); status != "dropped" || attempts != 1 || code != nil {
+		t.Fatalf("refused: %s %d", status, attempts)
+	}
+
+	// Ping, then a rotated secret signs the next delivery.
+	ping, _ := issueRequest(t, owner, 202, "POST", installPath+"/ping", nil, "", "")
+	_, tag = issueRequest(t, owner, 200, "GET", installPath, nil, "", "")
+	issueRequest(t, owner, 428, "POST", installPath+"/rotate-secret", nil, "", "")
+	rotated, _ := issueRequest(t, owner, 200, "POST", installPath+"/rotate-secret", nil, tag.Header.Get("ETag"), "")
+	newSecret := rotated["webhookSecret"].(string)
+	deliverWebhooks(t, d, cfg)
+	if hits = recv.take(); len(hits) != 1 || newSecret == secret {
+		t.Fatalf("ping hits %d", len(hits))
+	}
+	if body = verifyWebhook(t, hits[0], newSecret); body["type"] != "plugin.ping" || body["id"] != ping["id"] || body["project"] != nil || body["issue"] != nil {
+		t.Fatalf("ping %s", hits[0].body)
+	}
+	deliveries, _ := issueRequest(t, owner, 200, "GET", installPath+"/deliveries", nil, "", "")
+	items := deliveries["items"].([]any)
+	if first := items[0].(map[string]any); first["id"] != ping["id"] || first["status"] != "delivered" || first["body"] != nil || len(items) < 10 {
+		t.Fatalf("deliveries %v", deliveries)
+	}
+	issueRequest(t, member, 403, "GET", installPath+"/deliveries", nil, "", "")
+
+	// Links: ids only, on the endpoint's origin, for readers of the issue in a granted project.
+	links, _ := issueRequest(t, member, 200, "GET", otherIssuePath+"/plugin-links", nil, "", "")
+	if len(links["items"].([]any)) != 0 {
+		t.Fatalf("ungranted project links %v", links)
+	}
+	issueRequest(t, member, 404, "GET", grantedIssuePath+"/plugin-links", nil, "", "")
+	links, _ = issueRequest(t, owner, 200, "GET", grantedIssuePath+"/plugin-links", nil, "", "")
+	link := links["items"].([]any)[0].(map[string]any)
+	if link["url"] != recv.URL+"/o/"+leafID(org)+"/p/"+leafID(granted)+"/i/"+grantedIssueID || link["label"] != "Open" || link["pluginName"] != "Test plugin" {
+		t.Fatalf("link %v", link)
+	}
+
+	// Disable: the token stops at once and nothing is delivered; enable resumes both.
+	createGraphIssue(t, owner, org, granted, "Pending-while-disabled", nil)
+	pending := lastDelivery(t, d)
+	_, tag = issueRequest(t, owner, 200, "GET", installPath, nil, "", "")
+	issueRequest(t, owner, 200, "PATCH", installPath, fieldObject{"enabled": false}, tag.Header.Get("ETag"), "")
+	issueRequest(t, bot, 401, "GET", plugins+"/self", nil, "", "")
+	createGraphIssue(t, owner, org, granted, "While-disabled", nil)
+	issueRequest(t, owner, 409, "POST", installPath+"/ping", nil, "", "")
+	deliverWebhooks(t, d, cfg)
+	if hits = recv.take(); len(hits) != 0 || lastDelivery(t, d) != pending {
+		t.Fatal("delivered while disabled")
+	}
+	if status, _, _ := deliveryRow(t, d, pending); status != "skipped" {
+		t.Fatalf("pending while disabled: %s", status)
+	}
+	if links, _ = issueRequest(t, owner, 200, "GET", grantedIssuePath+"/plugin-links", nil, "", ""); len(links["items"].([]any)) != 0 {
+		t.Fatal("disabled plugin links")
+	}
+	_, tag = issueRequest(t, owner, 200, "GET", installPath, nil, "", "")
+	issueRequest(t, owner, 200, "PATCH", installPath, fieldObject{"enabled": true}, tag.Header.Get("ETag"), "")
+	issueRequest(t, bot, 200, "GET", plugins+"/self", nil, "", "")
+
+	// Keep the last 100 deliveries.
+	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO plugin_deliveries (org_id, install_id, event_type, event_id, occurred_at, status, attempts)
+		SELECT $1, $2, 'plugin.ping', uuidv7(), now(), 'delivered', 1 FROM generate_series(1, 120)`, leafID(org), inst["id"]); err != nil {
+		t.Fatal(err)
+	}
+	issueRequest(t, owner, 202, "POST", installPath+"/ping", nil, "", "")
+	deliverWebhooks(t, d, cfg)
+	recv.take()
+	if n := count(t, d, `SELECT count(*) FROM plugin_deliveries WHERE install_id = $1`, inst["id"]); n != 100 {
+		t.Fatalf("kept %d deliveries", n)
+	}
+
+	// Uninstall: token revoked, identity inactive, grants, secret and deliveries gone,
+	// pending deliveries dropped.
+	createGraphIssue(t, owner, org, granted, "Pending-at-uninstall", nil)
+	_, tag = issueRequest(t, owner, 200, "GET", installPath, nil, "", "")
+	issueRequest(t, owner, 412, "DELETE", installPath, nil, `"1"`, "")
+	issueRequest(t, owner, 204, "DELETE", installPath, nil, tag.Header.Get("ETag"), "")
+	issueRequest(t, bot, 401, "GET", plugins+"/self", nil, "", "")
+	issueRequest(t, owner, 404, "GET", installPath, nil, "", "")
+	deliverWebhooks(t, d, cfg)
+	if hits = recv.take(); len(hits) != 0 {
+		t.Fatal("delivered after uninstall")
+	}
+	if count(t, d, `SELECT count(*) FROM plugin_deliveries`) != 0 ||
+		count(t, d, `SELECT count(*) FROM plugin_installs WHERE secret IS NULL AND config = '{}' AND uninstalled_at IS NOT NULL`) != 1 ||
+		count(t, d, `SELECT count(*) FROM project_grants WHERE user_id = $1`, identity) != 0 ||
+		count(t, d, `SELECT count(*) FROM users WHERE id = $1 AND status = 'disabled'`, identity) != 1 ||
+		count(t, d, `SELECT count(*) FROM api_tokens WHERE user_id = $1 AND revoked_at IS NULL`, identity) != 0 {
+		t.Fatal("uninstall left state behind")
+	}
+	identities, _ := issueRequest(t, owner, 200, "GET", org+"/service-identities", nil, "", "")
+	if v := identities["items"].([]any)[0].(map[string]any); v["id"] != identity || v["active"] != false {
+		t.Fatalf("identity %v", v)
+	}
+	if list, _ := issueRequest(t, owner, 200, "GET", plugins, nil, "", ""); len(list["items"].([]any)) != 0 {
+		t.Fatal("uninstalled plugin listed")
+	}
+	reinstalled, _ := issueRequest(t, owner, 201, "POST", plugins, install, "", "")
+	if reinstalled["install"].(map[string]any)["serviceIdentityId"] == identity {
+		t.Fatal("identity reused")
+	}
+
+	// Audit of every change, without secrets.
+	for action, want := range map[string]int{"plugin.installed": 2, "plugin.updated": 2, "plugin.disabled": 1, "plugin.enabled": 1,
+		"plugin.secret_rotated": 1, "plugin.uninstalled": 1} {
+		if n := count(t, d, `SELECT count(*) FROM audit_events WHERE action = $1 AND strpos(details::text, 'schoty_') = 0`, action); n != want {
+			t.Errorf("%s: %d audit rows, want %d", action, n, want)
+		}
+	}
+}
+
+func fmtJSON(v any) string {
+	raw, _ := json.Marshal(v)
+	return string(raw)
+}
+
+// Without the instance master key no secret can be sealed, so installs are refused.
+func TestPluginsNeedMasterKey(t *testing.T) {
+	recv := startReceiver(t)
+	_, owner, org, _, _ := bootServer(t, httpserver.Deps{})
+	manifest := testManifest(recv.URL+"/hook", []string{"issues:read"}, nil)
+	for _, path := range []string{"/plugins/review", "/plugins"} {
+		if out, _ := issueRequest(t, owner, 409, "POST", org+path, fieldObject{"manifest": manifest, "scopes": []string{"issues:read"}, "events": []string{},
+			"projects": []string{}, "grant": "viewer"}, "", ""); out["code"] != "plugins_unavailable" {
+			t.Fatalf("%s: %v", path, out)
+		}
+	}
+}

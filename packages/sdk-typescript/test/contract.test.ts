@@ -270,3 +270,19 @@ it("reads a public board through the generated client", async () => {
   expect(data?.issues[0]?.status?.name).toBe("In progress");
   expect(data?.issues[1]?.dueDate).toBeUndefined();
 });
+
+it("reads a plugin install's own view through the generated client", async () => {
+  const body = fixture("plugin-self.json");
+  const client = createSchotyClient({
+    baseUrl: "http://test/api/v1",
+    fetch: async (req: Request) => {
+      expect(new URL(req.url).pathname).toBe("/api/v1/orgs/0193a1b2-0000-7000-8000-00000000000a/plugins/self");
+      return Response.json(body);
+    },
+  });
+  const { data } = await client.GET("/orgs/{org}/plugins/self", { params: { path: { org: "0193a1b2-0000-7000-8000-00000000000a" } } });
+  expect(data).toEqual(body);
+  expect(data?.manifest.configSchema.properties.tone?.enum).toEqual(["formal", "casual"]);
+  expect(data?.manifest.links[0]?.url).toContain("{issue}");
+  expect(data?.grant).toBe("contributor");
+});

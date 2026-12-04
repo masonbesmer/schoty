@@ -26,6 +26,12 @@ func TestProjectPermissions(t *testing.T) {
 		{"guest viewer", Project{Organization: org(Guest), UserGrant: Viewer}, [4]bool{true, false, false, false}},
 		{"guest commenter", Project{Organization: org(Guest), UserGrant: GuestCommenter}, [4]bool{true, false, false, true}},
 		{"archived", Project{Organization: org(Owner), Archived: true}, [4]bool{true, true, false, false}},
+		// A plugin's identity: only its direct viewer or contributor grant counts (ADR 0053).
+		{"plugin without grant", Project{Organization: org(Member), GrantsOnly: true, OrganizationVisible: true, OwningTeamRole: "lead",
+			TeamGrants: []ProjectRole{Manager}}, [4]bool{}},
+		{"plugin viewer", Project{Organization: org(Member), GrantsOnly: true, UserGrant: Viewer, TeamGrants: []ProjectRole{Manager}}, [4]bool{true, false, false, false}},
+		{"plugin contributor", Project{Organization: org(Member), GrantsOnly: true, UserGrant: Contributor}, [4]bool{true, false, true, true}},
+		{"plugin with a manager grant", Project{Organization: org(Member), GrantsOnly: true, UserGrant: Manager}, [4]bool{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

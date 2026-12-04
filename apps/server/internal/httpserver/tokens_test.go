@@ -31,13 +31,14 @@ func TestTokenOperationsDenyByDefault(t *testing.T) {
 		if !strings.Contains(op, " /api/v1/orgs/{org}") {
 			t.Errorf("%s is not inside an organization", op)
 		}
-		if scope != tenancy.ScopeIssuesRead && scope != tenancy.ScopeIssuesWrite && scope != tenancy.ScopeAgent {
+		if scope != tenancy.ScopeIssuesRead && scope != tenancy.ScopeIssuesWrite && scope != tenancy.ScopeAgent &&
+			(scope != "" || op != "GET /api/v1/orgs/{org}/plugins/self") {
 			t.Errorf("%s needs unknown scope %q", op, scope)
 		}
 	}
 	refused := []string{"/me", "/admin", "/auth", "/invites", "/setup", "/orgs/{org}/me/", "/orgs/{org}/service-identities", "/orgs/{org}/members",
 		"/orgs/{org}/invites", "/orgs/{org}/teams", "/orgs/{org}/export", "/orgs/{org}/usage", "/orgs/import", "/orgs/{org}/git", "/grants", "/automations",
-		"/approvals", "/agent-profiles", "/pipelines", "/cancel", "/requeue"}
+		"/approvals", "/agent-profiles", "/pipelines", "/cancel", "/requeue", "/plugins/review", "/plugin-links"}
 	allowed := 0
 	for op := range routes {
 		_, ok := tokenScope(strings.SplitN(op, " ", 2)[0], strings.SplitN(op, " ", 2)[1])
@@ -56,7 +57,9 @@ func TestTokenOperationsDenyByDefault(t *testing.T) {
 	for _, op := range [][2]string{{"GET", "/api/v1/me"}, {"GET", "/api/v1/events"}, {"DELETE", "/api/v1/orgs/{org}/issues/{issue}"},
 		{"POST", "/api/v1/orgs/{org}/me/api-tokens"}, {"GET", "/api/v1/orgs"}, {"GET", "/api/v1/unknown"},
 		{"POST", "/api/v1/orgs/{org}/approvals/{approval}/approve"}, {"GET", "/api/v1/orgs/{org}/agent-runs/{agentRun}/events"},
-		{"POST", "/api/v1/orgs/{org}/issues/{issue}/agent-runs"}, {"POST", "/api/v1/orgs/{org}/agent-runs/{agentRun}/cancel"}} {
+		{"POST", "/api/v1/orgs/{org}/issues/{issue}/agent-runs"}, {"POST", "/api/v1/orgs/{org}/agent-runs/{agentRun}/cancel"},
+		{"GET", "/api/v1/orgs/{org}/plugins"}, {"POST", "/api/v1/orgs/{org}/plugins"}, {"POST", "/api/v1/orgs/{org}/plugins/review"},
+		{"PATCH", "/api/v1/orgs/{org}/plugins/{install}"}, {"DELETE", "/api/v1/orgs/{org}/plugins/{install}"}} {
 		if _, ok := tokenScope(op[0], op[1]); ok {
 			t.Errorf("%s %s must be refused", op[0], op[1])
 		}

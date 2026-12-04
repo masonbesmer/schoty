@@ -1,0 +1,2140 @@
+{
+  "description": "Plugin manifest and configuration cases shared by the server (internal/plugin) and the plugin SDK. Invalid cases name the first invalid member the server reports. serverOnly marks cases that plugin-manifest.schema.json alone cannot detect.",
+  "valid": [
+    {
+      "name": "full",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "minimal",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "com.example.min",
+        "name": "Minimal",
+        "publisher": "Example",
+        "version": "0.1.0-beta.1",
+        "apiVersion": 1,
+        "endpoint": "https://hooks.example.org:8443",
+        "scopes": [
+          "issues:read"
+        ],
+        "configSchema": {
+          "type": "object"
+        }
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "bad id: not reverse-DNS",
+      "field": "id",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "bad id: uppercase",
+      "field": "id",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "Dev.Schoty.Hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "http endpoint",
+      "field": "endpoint",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "http://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "endpoint with credentials",
+      "field": "endpoint",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "https://user:pw@hello.example.com/",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "endpoint with query",
+      "field": "endpoint",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "https://hello.example.com/webhook?x=1",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "link on another origin",
+      "field": "links[0].url",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://evil.example.net/{issue}"
+          }
+        ]
+      },
+      "serverOnly": true
+    },
+    {
+      "name": "link on another port",
+      "field": "links[0].url",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://hello.example.com:8443/{issue}"
+          }
+        ]
+      },
+      "serverOnly": true
+    },
+    {
+      "name": "link with http",
+      "field": "links[0].url",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "http://hello.example.com/{issue}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "link with unknown placeholder",
+      "field": "links[0].url",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://hello.example.com/{title}"
+          }
+        ]
+      },
+      "serverOnly": true
+    },
+    {
+      "name": "too many links",
+      "field": "links",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "L0",
+            "url": "https://hello.example.com/0"
+          },
+          {
+            "label": "L1",
+            "url": "https://hello.example.com/1"
+          },
+          {
+            "label": "L2",
+            "url": "https://hello.example.com/2"
+          },
+          {
+            "label": "L3",
+            "url": "https://hello.example.com/3"
+          },
+          {
+            "label": "L4",
+            "url": "https://hello.example.com/4"
+          },
+          {
+            "label": "L5",
+            "url": "https://hello.example.com/5"
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown scope",
+      "field": "scopes",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "admin"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "duplicate scope",
+      "field": "scopes",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:read"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "no scopes",
+      "field": "scopes",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown event",
+      "field": "events",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "issue.moved"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown member",
+      "field": "manifest",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+          }
+        ],
+        "script": "alert(1)"
+      }
+    },
+    {
+      "name": "wrong type",
+      "field": "name",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": 42,
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "manifest version 2",
+      "field": "manifestVersion",
+      "manifest": {
+        "manifestVersion": 2,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "api version 2",
+      "field": "apiVersion",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 2,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "bad version",
+      "field": "version",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "latest",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "config schema with $ref",
+      "field": "manifest",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200,
+              "$ref": "#/x"
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "config property object type",
+      "field": "configSchema.properties.greeting.type",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "object",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "config enum on a number",
+      "field": "configSchema.properties.delaySeconds",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600,
+              "enum": [
+                "1"
+              ]
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "config required unknown",
+      "field": "configSchema.required",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "missing"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+          }
+        ]
+      },
+      "serverOnly": true
+    },
+    {
+      "name": "config property without title",
+      "field": "configSchema.properties.tone.title",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "oversized schema: too many properties",
+      "field": "configSchema.properties",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "p0": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p1": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p2": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p3": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p4": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p5": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p6": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p7": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p8": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p9": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p10": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p11": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p12": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p13": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p14": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p15": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p16": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p17": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p18": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p19": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p20": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p21": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p22": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p23": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p24": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p25": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p26": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p27": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p28": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p29": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p30": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p31": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p32": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p33": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p34": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p35": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p36": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p37": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p38": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p39": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p40": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p41": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p42": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p43": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p44": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p45": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p46": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p47": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p48": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p49": {
+              "type": "boolean",
+              "title": "P"
+            },
+            "p50": {
+              "type": "boolean",
+              "title": "P"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "oversized schema: over 16 KiB",
+      "field": "configSchema",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "p0": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p1": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p2": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p3": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p4": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p5": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p6": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p7": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p8": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p9": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p10": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p11": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p12": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p13": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p14": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p15": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p16": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p17": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p18": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p19": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p20": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p21": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p22": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p23": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p24": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p25": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p26": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p27": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p28": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p29": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p30": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p31": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p32": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p33": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p34": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p35": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p36": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p37": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p38": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p39": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p40": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p41": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p42": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p43": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            },
+            "p44": {
+              "type": "string",
+              "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+              "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+          }
+        ]
+      },
+      "serverOnly": true
+    }
+  ],
+  "config": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "greeting": {
+          "type": "string",
+          "title": "Greeting",
+          "maxLength": 200
+        },
+        "tone": {
+          "type": "string",
+          "title": "Tone",
+          "enum": [
+            "formal",
+            "casual"
+          ]
+        },
+        "delaySeconds": {
+          "type": "number",
+          "title": "Delay (seconds)",
+          "minimum": 0,
+          "maximum": 3600
+        },
+        "enabled": {
+          "type": "boolean",
+          "title": "Comment on new issues"
+        }
+      },
+      "required": [
+        "greeting"
+      ]
+    },
+    "cases": [
+      {
+        "name": "required only",
+        "config": {
+          "greeting": "Hi"
+        },
+        "valid": true
+      },
+      {
+        "name": "all values",
+        "config": {
+          "greeting": "Hi",
+          "tone": "casual",
+          "delaySeconds": 30,
+          "enabled": true
+        },
+        "valid": true
+      },
+      {
+        "name": "missing required",
+        "config": {
+          "tone": "formal"
+        },
+        "valid": false,
+        "field": "config.greeting"
+      },
+      {
+        "name": "unknown key",
+        "config": {
+          "greeting": "Hi",
+          "color": "red"
+        },
+        "valid": false,
+        "field": "config.color"
+      },
+      {
+        "name": "string for number",
+        "config": {
+          "greeting": "Hi",
+          "delaySeconds": "30"
+        },
+        "valid": false,
+        "field": "config.delaySeconds"
+      },
+      {
+        "name": "above maximum",
+        "config": {
+          "greeting": "Hi",
+          "delaySeconds": 3601
+        },
+        "valid": false,
+        "field": "config.delaySeconds"
+      },
+      {
+        "name": "not in enum",
+        "config": {
+          "greeting": "Hi",
+          "tone": "rude"
+        },
+        "valid": false,
+        "field": "config.tone"
+      },
+      {
+        "name": "too long",
+        "config": {
+          "greeting": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        },
+        "valid": false,
+        "field": "config.greeting"
+      },
+      {
+        "name": "number for boolean",
+        "config": {
+          "greeting": "Hi",
+          "enabled": 1
+        },
+        "valid": false,
+        "field": "config.enabled"
+      }
+    ]
+  }
+}
