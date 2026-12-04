@@ -61,17 +61,17 @@ export function verifyWebhook(options: VerifyOptions): { id: string; timestamp: 
   if (!/^\d{1,15}$/.test(timestamp)) throw new WebhookVerificationError("invalid_timestamp");
   const seconds = Number(timestamp);
   const now = (options.now ?? Date.now()) / 1000;
-  if (Math.abs(now - seconds) > (options.toleranceSeconds ?? DEFAULT_TOLERANCE_SECONDS)) {
+  const tolerance = options.toleranceSeconds ?? DEFAULT_TOLERANCE_SECONDS;
+  if (!Number.isFinite(now) || !Number.isFinite(tolerance) || tolerance < 0) throw new RangeError("now and toleranceSeconds must be finite, tolerance >= 0");
+  if (Math.abs(now - seconds) > tolerance) {
     throw new WebhookVerificationError("stale_timestamp");
   }
-  const expected = hmac(options.secret, id, timestamp, options.body);
+  // Compared as base64 text, so only the canonical encoding matches.
+  const expected = Buffer.from(signWebhook(options.secret, id, timestamp, options.body));
   const matched = signature
     .split(/[\s,]+/)
-    .filter((v) => v.startsWith("v1="))
-    .some((v) => {
-      const given = Buffer.from(v.slice(3), "base64");
-      return given.length === expected.length && timingSafeEqual(given, expected);
-    });
+    .map((v) => Buffer.from(v))
+    .some((given) => given.length === expected.length && timingSafeEqual(given, expected));
   if (!matched) throw new WebhookVerificationError("invalid_signature");
   return { id, timestamp: seconds };
 }
@@ -112,29 +112,35 @@ export function parseWebhookEvent(body: Body): WebhookEvent {
 }
 
 /**
- * Remembers delivery ids for a while so a captured delivery cannot be replayed. Keep the
- * TTL at least twice the timestamp tolerance (a delivery verifies for that long on either
- * side of its timestamp). In-memory: one process; share state (e.g. a database unique key)
- * when running several.
+ * Tracks delivery ids so a captured delivery cannot be replayed and a delivery is handled
+ * once. `begin` answers "new" (now in progress), "in_progress" (answer 503 so the server
+ * retries later) or "done" (refuse). Keep the TTL at least twice the timestamp tolerance
+ * (a delivery verifies for that long on either side of its timestamp). In-memory: one
+ * process; share state (e.g. a database unique key) when running several.
  */
 export class ReplayGuard {
-  readonly #seen = new Map<string, number>();
+  readonly #entries = new Map<string, { done: boolean; expires: number }>();
   readonly #ttlMs: number;
   constructor(ttlMs = 2 * DEFAULT_TOLERANCE_SECONDS * 1000) {
     this.#ttlMs = ttlMs;
   }
-  /** Records id; false when it was already seen within the TTL. */
-  check(id: string, now = Date.now()): boolean {
-    for (const [k, expires] of this.#seen) {
-      if (expires > now) break; // insertion order is expiry order
-      this.#seen.delete(k);
+  begin(id: string, now = Date.now()): "new" | "in_progress" | "done" {
+    for (const [k, entry] of this.#entries) {
+      if (entry.expires > now) break; // insertion order is expiry order
+      this.#entries.delete(k);
     }
-    if (this.#seen.has(id)) return false;
-    this.#seen.set(id, now + this.#ttlMs);
-    return true;
+    const entry = this.#entries.get(id);
+    if (entry) return entry.done ? "done" : "in_progress";
+    this.#entries.set(id, { done: false, expires: now + this.#ttlMs });
+    return "new";
+  }
+  /** Marks id handled; later deliveries with it are "done" for the TTL. */
+  complete(id: string, now = Date.now()): void {
+    this.#entries.delete(id);
+    this.#entries.set(id, { done: true, expires: now + this.#ttlMs });
   }
   /** Forgets id, so the server's retry of a delivery that failed here is accepted. */
   forget(id: string): void {
-    this.#seen.delete(id);
+    this.#entries.delete(id);
   }
 }

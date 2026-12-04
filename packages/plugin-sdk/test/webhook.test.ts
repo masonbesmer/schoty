@@ -45,6 +45,21 @@ describe("verifyWebhook refusals", () => {
     expect(reason(verify(headers(v, "v2=" + v.signature.slice(3))))).toBe("invalid_signature");
     expect(reason(verify(headers(v, "v1=AAAA")))).toBe("invalid_signature");
   });
+  it("refuses a non-canonical base64 encoding of the right MAC", () => {
+    const b64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const sig = v.signature;
+    const last = sig.length - 2; // final data character before "="; its low 2 bits are unused
+    const variant = sig.slice(0, last) + b64.charAt(b64.indexOf(sig.charAt(last)) ^ 1) + sig.slice(last + 1);
+    expect(Buffer.from(variant.slice(3), "base64").equals(Buffer.from(sig.slice(3), "base64"))).toBe(true);
+    expect(reason(verify(headers(v, variant)))).toBe("invalid_signature");
+  });
+  it("fails closed on a NaN clock or tolerance", () => {
+    const call = (now: number, toleranceSeconds?: number) => () =>
+      verifyWebhook({ secret: v.secret, headers: headers(v), body: v.body, now, ...(toleranceSeconds === undefined ? {} : { toleranceSeconds }) });
+    expect(call(Number.NaN)).toThrow(RangeError);
+    expect(call(at(v), Number.NaN)).toThrow(RangeError);
+    expect(call(at(v), -1)).toThrow(RangeError);
+  });
   it("accepts any matching v1 value among several", () => {
     expect(reason(verify(headers(v, `v1=AAAA ${v.signature}`)))).toBe("accepted");
     expect(reason(verify(headers(v, `${v.signature}, v1=AAAA`)))).toBe("accepted");
@@ -73,12 +88,14 @@ describe("parseWebhookEvent", () => {
 });
 
 describe("ReplayGuard", () => {
-  it("refuses a seen id until the TTL passes, and forgets on request", () => {
+  it("separates in-progress from done, expires after the TTL, and forgets on request", () => {
     const guard = new ReplayGuard(1000);
-    expect(guard.check("a", 0)).toBe(true);
-    expect(guard.check("a", 999)).toBe(false);
-    expect(guard.check("a", 1000)).toBe(true);
+    expect(guard.begin("a", 0)).toBe("new");
+    expect(guard.begin("a", 10)).toBe("in_progress");
+    guard.complete("a", 20);
+    expect(guard.begin("a", 1019)).toBe("done");
+    expect(guard.begin("a", 1020)).toBe("new");
     guard.forget("a");
-    expect(guard.check("a", 1001)).toBe(true);
+    expect(guard.begin("a", 1021)).toBe("new");
   });
 });

@@ -106,9 +106,25 @@ function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
+/** A number written with a fraction or exponent (1.0, 1e0): never an integer, as in Go. */
+class FloatLiteral {
+  readonly value: number;
+  constructor(value: number) {
+    this.value = value;
+  }
+}
+
+function parseJSON(text: string): unknown {
+  // The reviver's source text tells 1.0 from 1 (Node 21+).
+  return JSON.parse(text, (_key, value: unknown, context?: { source?: string }) =>
+    typeof value === "number" && context?.source !== undefined && !/^-?\d+$/.test(context.source) ? new FloatLiteral(value) : value,
+  );
+}
+
 function decode(value: unknown, spec: Spec, path: string): { field: string; code: string } | undefined {
   const wrong = { field: path, code: "wrong_type" };
   if (value === null) return undefined;
+  if (value instanceof FloatLiteral) return spec === "number" ? undefined : wrong;
   if (spec === "string") return typeof value === "string" ? undefined : wrong;
   if (spec === "int") return Number.isSafeInteger(value) ? undefined : wrong;
   if (spec === "number") return typeof value === "number" ? undefined : wrong;
@@ -122,7 +138,7 @@ function decode(value: unknown, spec: Spec, path: string): { field: string; code
   }
   if (!isObject(value)) return wrong;
   for (const [key, item] of Object.entries(value)) {
-    const child = "map" in spec ? spec.map : spec.object[key];
+    const child = "map" in spec ? spec.map : Object.hasOwn(spec.object, key) ? spec.object[key] : undefined;
     if (child === undefined) return { field: "manifest", code: "invalid" };
     const err = decode(item, child, path ? `${path}.${key}` : key);
     if (err) return err;
@@ -159,18 +175,41 @@ function origin(raw: string): { authority: string; rest: string } | undefined {
   const i = after.search(/[/?#]/);
   const authority = i < 0 ? after : after.slice(0, i);
   const rest = i < 0 ? "" : after.slice(i);
-  if (authority === "" || /[{}@]/.test(authority)) return undefined;
+  // Go's url.Parse refuses percent-encoded ASCII in a host.
+  if (authority === "" || /[{}@]/.test(authority) || /%[0-7][0-9a-f]/i.test(authority)) return undefined;
+  const portMatch = /:(\d*)$/.exec(authority.replace(/^\[[^\]]*\]/, ""));
+  const rawHost = portMatch ? authority.slice(0, -portMatch[0].length) : authority;
   let host: string;
   try {
     host = new URL("https://" + authority).hostname;
   } catch {
     return undefined;
   }
-  if (host === "") return undefined;
+  if (rawHost.startsWith("[")) {
+    host = rawHost; // the server keeps an IPv6 literal as written
+  } else if (!IPV4.test(rawHost) && !lookupASCII(host)) {
+    return undefined;
+  }
   // WHATWG URL drops an explicit default port; the server keeps it.
-  const port = /:(\d+)$/.exec(authority.replace(/^\[[^\]]*\]/, ""))?.[1];
-  return { authority: port === undefined ? host : `${host}:${port}`, rest };
+  const port = portMatch?.[1];
+  return { authority: port ? `${host}:${port}` : host, rest };
 }
+
+const IPV4 = /^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
+
+/**
+ * The rules the server's IDNA Lookup profile adds to WHATWG's mapping (STD3 ASCII labels,
+ * no leading or trailing hyphen, no "--" in positions 3–4 outside "xn--"), and no host a
+ * WHATWG parser reads as an IPv4 number unless it was written as plain dotted decimal.
+ */
+function lookupASCII(host: string): boolean {
+  const labels = host.replace(/\.$/, "").split(".");
+  const last = labels[labels.length - 1] ?? "";
+  if (/^(\d+|0x[0-9a-f]*)$/.test(last)) return false;
+  return labels.every((l) => /^[a-z0-9-]*$/.test(l) && !l.startsWith("-") && !l.endsWith("-") && (l.startsWith("xn--") || l.slice(2, 4) !== "--"));
+}
+
+const bytes = (s: string) => new TextEncoder().encode(s).length;
 
 /** The rest of an https URL: no fragment, control characters or broken escapes. */
 function validRest(rest: string): boolean {
@@ -235,10 +274,18 @@ function validateConfigSchema(c: Omit<ConfigSchema, "type"> & { type: string }):
   return { ok: true, value: c as ConfigSchema };
 }
 
-function withoutNulls(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(withoutNulls);
-  if (!isObject(value)) return value;
-  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== null).map(([k, v]) => [k, withoutNulls(v)]));
+/**
+ * The decoded value as Go sees it: null members are absent, null array items and map
+ * values are zero values ("", 0, {}), FloatLiterals are numbers. Call after decode.
+ */
+function goValue(value: unknown, spec: Spec): unknown {
+  if (value === null) return spec === "string" ? "" : spec === "int" || spec === "number" ? 0 : typeof spec === "object" && "array" in spec ? [] : {};
+  if (value instanceof FloatLiteral) return value.value;
+  if (typeof spec === "string") return value;
+  if ("array" in spec) return (value as unknown[]).map((item) => goValue(item, spec.array));
+  const entries = Object.entries(value as Record<string, unknown>);
+  if ("map" in spec) return Object.fromEntries(entries.map(([k, v]) => [k, goValue(v, spec.map)]));
+  return Object.fromEntries(entries.filter(([, v]) => v !== null).map(([k, v]) => [k, goValue(v, spec.object[k] as Spec)]));
 }
 
 /**
@@ -252,7 +299,7 @@ export function validateManifest(input: unknown): ValidationResult<PluginManifes
   if (typeof input === "string") {
     if (new TextEncoder().encode(input).length > MAX_MANIFEST_BYTES) return fail("manifest", "too_large");
     try {
-      value = JSON.parse(input);
+      value = parseJSON(input);
     } catch {
       return fail("manifest", "invalid");
     }
@@ -263,7 +310,7 @@ export function validateManifest(input: unknown): ValidationResult<PluginManifes
   const err = decode(value, manifestSpec, "");
   if (err) return { ok: false, ...err };
 
-  const raw = withoutNulls(value) as Partial<Record<keyof PluginManifest, unknown>>;
+  const raw = goValue(value, manifestSpec) as Partial<Record<keyof PluginManifest, unknown>>;
   const rawSchema = (raw.configSchema ?? {}) as Partial<ConfigSchema>;
   const m = {
     manifestVersion: raw.manifestVersion ?? 0,
@@ -303,7 +350,7 @@ export function validateManifest(input: unknown): ValidationResult<PluginManifes
   const endpoint = origin(m.endpoint);
   if (!endpoint || /[?]/.test(endpoint.rest) || !validRest(endpoint.rest)) return fail("endpoint", "https_url_required");
   m.endpoint = "https://" + endpoint.authority + endpoint.rest;
-  if (m.endpoint.length > 2000) return fail("endpoint", "https_url_required");
+  if (bytes(m.endpoint) > 2000) return fail("endpoint", "https_url_required");
 
   const schema = validateConfigSchema(m.configSchema);
   if (!schema.ok) return schema;
@@ -315,7 +362,7 @@ export function validateManifest(input: unknown): ValidationResult<PluginManifes
     // Placeholders only in the path and query: the template's own origin must be the endpoint's.
     const link = origin(l.url);
     const filled = link?.rest.replaceAll("{org}", "org").replaceAll("{project}", "project").replaceAll("{issue}", "issue");
-    if (!link || filled === undefined || /[{}]/.test(filled) || !validRest(filled) || `https://${link.authority}${filled}`.length > 2000) {
+    if (!link || filled === undefined || /[{}]/.test(filled) || !validRest(filled) || bytes(`https://${link.authority}${filled}`) > 2000) {
       return fail(field + ".url", "https_url_required");
     }
     if (link.authority !== endpoint.authority) return fail(field + ".url", "other_origin");
@@ -332,7 +379,7 @@ export function validateManifest(input: unknown): ValidationResult<PluginManifes
 export function validateConfig(schema: ConfigSchema, values: unknown): ValidationResult<ConfigValues> {
   if (!isObject(values)) return fail("config", "invalid");
   for (const name of schema.required ?? []) {
-    if (!(name in values)) return fail("config." + name, "required");
+    if (!Object.hasOwn(values, name)) return fail("config." + name, "required");
   }
   for (const [name, v] of Object.entries(values)) {
     const field = "config." + name;
