@@ -28,6 +28,7 @@
       "kind": "my_work",
       "status": "ok",
       "myWork": { "today": "2027-01-04", "overdue": [], "dueToday": [], "upcoming": [], "later": [], "createdByMe": [], "unreadNotifications": 2 }
-    }
+    },
+    { "kind": "view_count", "status": "error", "reason": "invalid_filter" }
   ]
 }

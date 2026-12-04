@@ -11,8 +11,18 @@ import (
 )
 
 func (h *handlers) dashboardProblem(ctx context.Context, err error) (int, api.Problem) {
-	if errors.Is(err, tenancy.ErrInvalidDashboard) {
+	var field tenancy.IssueFieldError
+	switch {
+	case errors.Is(err, tenancy.ErrInvalidDashboard):
 		return 422, h.prob(ctx, 422, "invalid_dashboard", "Provide a name, a valid scope and widgets that fit the grid and use saved views you can read.")
+	case errors.As(err, &field):
+		return 422, h.prob(ctx, 422, "validation_failed", "Use a valid IANA time zone, such as Europe/Berlin.", api.FieldError{Field: field.Field, Code: field.Code})
+	case errors.Is(err, tenancy.ErrVersionStale):
+		return 412, h.prob(ctx, 412, "stale_version", "The dashboard changed. Fetch it again before editing.")
+	case errors.Is(err, tenancy.ErrVersionMissing):
+		return 428, h.prob(ctx, 428, "version_required", "Send the dashboard's current ETag in If-Match.")
+	case errors.Is(err, tenancy.ErrVersionInvalid):
+		return 400, h.prob(ctx, 400, "invalid_version", "If-Match must contain the dashboard's ETag.")
 	}
 	return h.viewProblem(ctx, err)
 }
@@ -104,6 +114,8 @@ func (h *handlers) GetDashboardData(ctx context.Context, req api.GetDashboardDat
 		switch {
 		case w.Forbidden:
 			value.Status = api.DashboardWidgetDataStatusForbidden
+		case w.Error != "":
+			value.Status, value.Reason = api.DashboardWidgetDataStatusError, &w.Error
 		case w.List != nil:
 			items, err := issueValues(w.List.Items)
 			if err != nil {

@@ -597,11 +597,13 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /orgs/{org}/dashboards`.
     /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/get(listDashboards)`.
     func listDashboards(_ input: Operations.ListDashboards.Input) async throws -> Operations.ListDashboards.Output
-    /// Creates a dashboard owned by the caller. Edit rights follow saved views: personal for its owner, project for project managers, org for organization admins. Every widget's saved view must be readable by the caller.
+    /// Creates a dashboard owned by the caller. Edit rights follow saved views: personal for its owner, project for project managers, organization for organization admins. Every widget's saved view must be readable by the caller.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/dashboards`.
     /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/post(createDashboard)`.
     func createDashboard(_ input: Operations.CreateDashboard.Input) async throws -> Operations.CreateDashboard.Output
+    /// Callers who cannot edit the dashboard do not see the `viewId` of widgets whose view they cannot read.
+    ///
     /// - Remark: HTTP `GET /orgs/{org}/dashboards/{dashboard}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/{dashboard}/get(getDashboard)`.
     func getDashboard(_ input: Operations.GetDashboard.Input) async throws -> Operations.GetDashboard.Output
@@ -613,7 +615,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /orgs/{org}/dashboards/{dashboard}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/{dashboard}/delete(deleteDashboard)`.
     func deleteDashboard(_ input: Operations.DeleteDashboard.Input) async throws -> Operations.DeleteDashboard.Output
-    /// Evaluates every widget, in the dashboard's order, with the caller's authorization. A widget whose saved view the caller cannot read (or that no longer exists) has status `forbidden` and no data. `today` and the calendar range use `timeZone`.
+    /// Evaluates every widget, in the same order as the dashboard's `widgets`, with the caller's authorization. A widget whose saved view the caller cannot read (or that no longer exists) has status `forbidden` and no data; a widget that cannot be evaluated has status `error` with a reason. `today` and the calendar range use `timeZone`.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/dashboards/{dashboard}/data`.
     /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/{dashboard}/data/get(getDashboardData)`.
@@ -2674,7 +2676,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Creates a dashboard owned by the caller. Edit rights follow saved views: personal for its owner, project for project managers, org for organization admins. Every widget's saved view must be readable by the caller.
+    /// Creates a dashboard owned by the caller. Edit rights follow saved views: personal for its owner, project for project managers, organization for organization admins. Every widget's saved view must be readable by the caller.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/dashboards`.
     /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/post(createDashboard)`.
@@ -2689,6 +2691,8 @@ extension APIProtocol {
             body: body
         ))
     }
+    /// Callers who cannot edit the dashboard do not see the `viewId` of widgets whose view they cannot read.
+    ///
     /// - Remark: HTTP `GET /orgs/{org}/dashboards/{dashboard}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/{dashboard}/get(getDashboard)`.
     public func getDashboard(
@@ -2726,7 +2730,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Evaluates every widget, in the dashboard's order, with the caller's authorization. A widget whose saved view the caller cannot read (or that no longer exists) has status `forbidden` and no data. `today` and the calendar range use `timeZone`.
+    /// Evaluates every widget, in the same order as the dashboard's `widgets`, with the caller's authorization. A widget whose saved view the caller cannot read (or that no longer exists) has status `forbidden` and no data; a widget that cannot be evaluated has status `error` with a reason. `today` and the calendar range use `timeZone`.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/dashboards/{dashboard}/data`.
     /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/{dashboard}/data/get(getDashboardData)`.

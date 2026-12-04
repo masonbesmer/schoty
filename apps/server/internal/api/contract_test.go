@@ -95,7 +95,7 @@ func TestReschedulePreviewFixtureRoundTrip(t *testing.T) {
 func TestDashboardDataFixtureRoundTrip(t *testing.T) {
 	data := roundTrip[DashboardData](t, "dashboard-data.json")
 	w := data.Widgets
-	if len(w) != 5 || w[0].Status != DashboardWidgetDataStatusForbidden || w[0].List != nil || (*w[1].Count.Groups)[0].Count != 2 ||
+	if len(w) != 6 || w[5].Status != DashboardWidgetDataStatusError || *w[5].Reason != InvalidFilter || w[0].Status != DashboardWidgetDataStatusForbidden || w[0].List != nil || (*w[1].Count.Groups)[0].Count != 2 ||
 		!w[2].List.FilterRedacted || w[3].Calendar.To.String() != "2027-01-10" || w[4].MyWork.UnreadNotifications != 2 {
 		t.Fatal("missing dashboard widget status, count groups, list flags, calendar or my work")
 	}

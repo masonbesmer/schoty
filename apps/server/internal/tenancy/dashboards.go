@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -25,10 +26,12 @@ const dashboardMaxWidgets, dashboardColumns = 24, 12
 type DashboardWidgetData struct {
 	Kind      api.DashboardWidgetKind
 	Forbidden bool
-	List      *QueryIssuePage
-	Count     *api.DashboardCountData
-	Calendar  *Schedule
-	MyWork    *Dashboard
+	// Error: the widget could not be evaluated (stored widget or view query invalid).
+	Error    api.DashboardWidgetDataReason
+	List     *QueryIssuePage
+	Count    *api.DashboardCountData
+	Calendar *Schedule
+	MyWork   *Dashboard
 }
 
 type DashboardData struct {
@@ -58,6 +61,24 @@ func validWidget(w api.DashboardWidget) bool {
 	return false
 }
 
+// validLayout: at most 24 valid widgets, none overlapping.
+func validLayout(widgets []api.DashboardWidget) bool {
+	if len(widgets) > dashboardMaxWidgets {
+		return false
+	}
+	for i, w := range widgets {
+		if !validWidget(w) {
+			return false
+		}
+		for _, other := range widgets[:i] {
+			if overlaps(w, other) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func overlaps(a, b api.DashboardWidget) bool {
 	return a.X < b.X+b.W && b.X < a.X+a.W && a.Y < b.Y+b.H && b.Y < a.Y+a.H
 }
@@ -74,10 +95,55 @@ func (m issueMutation) visibleDashboard(ctx context.Context, id uuid.UUID) (sqlc
 	return row, edit, err
 }
 
-func dashboardValue(row sqlcdb.Dashboard, edit bool) (api.Dashboard, error) {
+// storedWidgets decodes a dashboard's widgets one element at a time. Entries that are not
+// a widget of a known kind (only possible through a database edit) are skipped and
+// logged, so one bad entry cannot break reads. GET and data use the same list, so their
+// positions agree.
+func storedWidgets(id uuid.UUID, raw []byte) []api.DashboardWidget {
+	var elements []json.RawMessage
+	if err := json.Unmarshal(raw, &elements); err != nil {
+		slog.Warn("dashboard widgets unreadable", "dashboard", id)
+		return []api.DashboardWidget{}
+	}
+	out := make([]api.DashboardWidget, 0, len(elements))
+	for i, e := range elements {
+		var w api.DashboardWidget
+		if json.Unmarshal(e, &w) != nil || !w.Kind.Valid() {
+			slog.Warn("dashboard widget skipped", "dashboard", id, "index", i)
+			continue
+		}
+		out = append(out, w)
+	}
+	return out
+}
+
+// dashboardValue hides, from callers who cannot edit the dashboard, the ids of views they
+// cannot read.
+func (m issueMutation) dashboardValue(ctx context.Context, row sqlcdb.Dashboard, edit bool) (api.Dashboard, error) {
 	value := api.Dashboard{Id: row.ID, Name: row.Name, OwnerId: row.OwnerID, Scope: api.DashboardScope(row.Scope),
-		ScopeId: row.ProjectID, Version: row.Version, CanEdit: edit}
-	return value, json.Unmarshal(row.Widgets, &value.Widgets)
+		ScopeId: row.ProjectID, Version: row.Version, CanEdit: edit, Widgets: storedWidgets(row.ID, row.Widgets)}
+	if edit {
+		return value, nil
+	}
+	readable := map[uuid.UUID]bool{}
+	for i, w := range value.Widgets {
+		if w.ViewId == nil {
+			continue
+		}
+		ok, seen := readable[*w.ViewId]
+		if !seen {
+			_, _, err := m.visibleView(ctx, *w.ViewId)
+			if err != nil && !errors.Is(err, ErrNotFound) {
+				return value, err
+			}
+			ok = err == nil
+			readable[*w.ViewId] = ok
+		}
+		if !ok {
+			value.Widgets[i].ViewId = nil
+		}
+	}
+	return value, nil
 }
 
 // proposedDashboard validates the input and the caller's edit right on the new scope. Every
@@ -94,7 +160,7 @@ func (m issueMutation) proposedDashboard(ctx context.Context, owner uuid.UUID, i
 			return row, ErrInvalidDashboard
 		}
 		row.ProjectID = input.ScopeId
-	case api.DashboardScopePersonal, api.DashboardScopeOrg:
+	case api.DashboardScopePersonal, api.DashboardScopeOrganization:
 		if input.ScopeId != nil {
 			return row, ErrInvalidDashboard
 		}
@@ -111,18 +177,10 @@ func (m issueMutation) proposedDashboard(ctx context.Context, owner uuid.UUID, i
 	if !edit {
 		return row, ErrForbidden
 	}
-	if len(input.Widgets) > dashboardMaxWidgets {
+	if !validLayout(input.Widgets) {
 		return row, ErrInvalidDashboard
 	}
-	for i, w := range input.Widgets {
-		if !validWidget(w) {
-			return row, ErrInvalidDashboard
-		}
-		for _, other := range input.Widgets[:i] {
-			if overlaps(w, other) {
-				return row, ErrInvalidDashboard
-			}
-		}
+	for _, w := range input.Widgets {
 		if w.ViewId != nil && !kept[*w.ViewId] {
 			if _, _, err := m.visibleView(ctx, *w.ViewId); errors.Is(err, ErrNotFound) {
 				return row, ErrInvalidDashboard
@@ -142,11 +200,12 @@ func (m issueMutation) proposedDashboard(ctx context.Context, owner uuid.UUID, i
 func (s *Service) GetDashboard(ctx context.Context, actor, org, id uuid.UUID) (api.Dashboard, error) {
 	var value api.Dashboard
 	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		row, edit, err := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}.visibleDashboard(ctx, id)
+		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+		row, edit, err := m.visibleDashboard(ctx, id)
 		if err != nil {
 			return err
 		}
-		value, err = dashboardValue(row, edit)
+		value, err = m.dashboardValue(ctx, row, edit)
 		return err
 	})
 	return value, err
@@ -159,6 +218,7 @@ func (s *Service) ListDashboards(ctx context.Context, actor, org uuid.UUID, curs
 		return page, err
 	}
 	err = s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
+		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
 		for {
 			rows, err := q.ScanDashboards(ctx, sqlcdb.ScanDashboardsParams{OrgID: org, AfterID: after})
 			if err != nil {
@@ -176,7 +236,7 @@ func (s *Service) ListDashboards(ctx context.Context, actor, org uuid.UUID, curs
 					page.NextCursor = encodeCursor(page.Items[limit-1].Id)
 					return nil
 				}
-				value, err := dashboardValue(row, edit)
+				value, err := m.dashboardValue(ctx, row, edit)
 				if err != nil {
 					return err
 				}
@@ -207,7 +267,7 @@ func (s *Service) CreateDashboard(ctx context.Context, actor, org uuid.UUID, met
 		if err := record(ctx, q, actor, meta, org, "dashboard.created", "dashboard", row.ID, row.Version); err != nil {
 			return err
 		}
-		value, err = dashboardValue(row, true)
+		value, err = m.dashboardValue(ctx, row, true)
 		return err
 	})
 	return value, err
@@ -228,38 +288,31 @@ func (s *Service) ChangeDashboard(ctx context.Context, actor, org, id uuid.UUID,
 		if err := checkVersion(tag, row.Version); err != nil {
 			return err
 		}
-		operation := "dashboard.deleted"
-		if input == nil {
-			row, err = q.DeleteDashboard(ctx, sqlcdb.DeleteDashboardParams{OrgID: org, ID: id})
-		} else {
-			operation = "dashboard.updated"
-			var stored []api.DashboardWidget
-			if err := json.Unmarshal(row.Widgets, &stored); err != nil {
+		if input == nil { // no dashboardValue: a row with bad widgets can still be deleted
+			if row, err = q.DeleteDashboard(ctx, sqlcdb.DeleteDashboardParams{OrgID: org, ID: id}); err != nil {
 				return err
 			}
-			kept := map[uuid.UUID]bool{}
-			for _, w := range stored {
-				if w.ViewId != nil {
-					kept[*w.ViewId] = true
-				}
-			}
-			proposed, err := m.proposedDashboard(ctx, row.OwnerID, *input, kept)
-			if err != nil {
-				return err
-			}
-			row, err = q.UpdateDashboard(ctx, sqlcdb.UpdateDashboardParams{OrgID: org, ID: id, Scope: proposed.Scope,
-				ProjectID: proposed.ProjectID, Name: proposed.Name, Widgets: proposed.Widgets})
-			if err != nil {
-				return err
+			return record(ctx, q, actor, meta, org, "dashboard.deleted", "dashboard", id, row.Version)
+		}
+		kept := map[uuid.UUID]bool{}
+		for _, w := range storedWidgets(row.ID, row.Widgets) {
+			if w.ViewId != nil {
+				kept[*w.ViewId] = true
 			}
 		}
+		proposed, err := m.proposedDashboard(ctx, row.OwnerID, *input, kept)
 		if err != nil {
 			return err
 		}
-		if value, err = dashboardValue(row, true); err != nil {
+		row, err = q.UpdateDashboard(ctx, sqlcdb.UpdateDashboardParams{OrgID: org, ID: id, Scope: proposed.Scope,
+			ProjectID: proposed.ProjectID, Name: proposed.Name, Widgets: proposed.Widgets})
+		if err != nil {
 			return err
 		}
-		return record(ctx, q, actor, meta, org, operation, "dashboard", id, row.Version)
+		if value, err = m.dashboardValue(ctx, row, true); err != nil {
+			return err
+		}
+		return record(ctx, q, actor, meta, org, "dashboard.updated", "dashboard", id, row.Version)
 	})
 	return value, err
 }
@@ -300,8 +353,14 @@ func (m issueMutation) countIssues(ctx context.Context, filter *api.IssueFilter,
 	return out, err
 }
 
+// invalidQuery reports errors of a view's stored filter or sort, which fail only its widget.
+func invalidQuery(err error) bool {
+	return errors.Is(err, ErrInvalidFilter) || errors.Is(err, ErrInvalidSort)
+}
+
 // DashboardData evaluates each widget with the caller's authorization. A widget whose view
-// the caller cannot read, or that no longer exists, is Forbidden and carries no data.
+// the caller cannot read, or that no longer exists, is Forbidden and carries no data; one
+// that cannot be evaluated has an Error. Only database errors fail the request.
 func (s *Service) DashboardData(ctx context.Context, actor, org, id uuid.UUID, zone string) (DashboardData, error) {
 	var out DashboardData
 	today, err := zoneToday(zone)
@@ -314,16 +373,14 @@ func (s *Service) DashboardData(ctx context.Context, actor, org, id uuid.UUID, z
 		if err != nil {
 			return err
 		}
-		var widgets []api.DashboardWidget
-		if err := json.Unmarshal(row.Widgets, &widgets); err != nil {
-			return err
-		}
+		widgets := storedWidgets(row.ID, row.Widgets)
 		out = DashboardData{ID: row.ID, Version: row.Version, Today: today, Widgets: make([]DashboardWidgetData, len(widgets))}
 		for i, w := range widgets {
 			d := &out.Widgets[i]
 			d.Kind = w.Kind
-			if !validWidget(w) { // only an imported archive could hold one
-				d.Forbidden = true
+			if !validWidget(w) {
+				slog.Warn("dashboard widget invalid", "dashboard", row.ID, "index", i)
+				d.Error = api.InvalidWidget
 				continue
 			}
 			if w.Kind == api.MyWork {
@@ -342,28 +399,32 @@ func (s *Service) DashboardData(ctx context.Context, actor, org, id uuid.UUID, z
 				return err
 			}
 			var query api.IssueQuery
-			if err := json.Unmarshal(view.Query, &query); err != nil {
-				return err
+			if err = json.Unmarshal(view.Query, &query); err == nil {
+				switch w.Kind {
+				case api.ViewList:
+					var page QueryIssuePage
+					if page, err = m.queryIssues(ctx, query, view.ID, view.Version, nil, nil, *w.Limit); err == nil {
+						d.List = &page
+					}
+				case api.ViewCount:
+					var count api.DashboardCountData
+					if count, err = m.countIssues(ctx, query.Filter, w.GroupBy); err == nil {
+						d.Count = &count
+					}
+				case api.Calendar:
+					var schedule Schedule
+					if schedule, err = m.schedule(ctx, ScheduleQuery{From: today, To: today.AddDate(0, 0, int(*w.Days)-1), ViewID: &view.ID}); err == nil {
+						d.Calendar = &schedule
+					}
+				}
+			} else {
+				err = ErrInvalidFilter
 			}
-			switch w.Kind {
-			case api.ViewList:
-				page, err := m.queryIssues(ctx, query, view.ID, view.Version, nil, nil, *w.Limit)
-				if err != nil {
-					return err
-				}
-				d.List = &page
-			case api.ViewCount:
-				count, err := m.countIssues(ctx, query.Filter, w.GroupBy)
-				if err != nil {
-					return err
-				}
-				d.Count = &count
-			case api.Calendar:
-				schedule, err := m.schedule(ctx, ScheduleQuery{From: today, To: today.AddDate(0, 0, int(*w.Days)-1), ViewID: &view.ID})
-				if err != nil {
-					return err
-				}
-				d.Calendar = &schedule
+			if invalidQuery(err) {
+				slog.Warn("dashboard widget view query invalid", "dashboard", row.ID, "view", view.ID, "index", i)
+				d.Error = api.InvalidFilter
+			} else if err != nil {
+				return err
 			}
 		}
 		return nil

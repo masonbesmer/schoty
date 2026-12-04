@@ -244,6 +244,7 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     #expect(value.widgets[2].list?.filterRedacted == true)
     #expect(value.widgets[3].calendar?.to == "2027-01-10")
     #expect(value.widgets[4].myWork?.unreadNotifications == 2)
+    #expect(value.widgets[5].status == .error && value.widgets[5].reason == .invalidFilter)
     #expect(try json(JSONEncoder().encode(value)) == json(fixture("dashboard-data")))
     #expect(transport.sent?.0.path?.hasSuffix("/dashboards/d/data?timeZone=Europe%2FBerlin") == true)
 }

@@ -1827,7 +1827,7 @@ export interface paths {
         /** @description Dashboards the caller can read, ordered by id. */
         get: operations["listDashboards"];
         put?: never;
-        /** @description Creates a dashboard owned by the caller. Edit rights follow saved views: personal for its owner, project for project managers, org for organization admins. Every widget's saved view must be readable by the caller. */
+        /** @description Creates a dashboard owned by the caller. Edit rights follow saved views: personal for its owner, project for project managers, organization for organization admins. Every widget's saved view must be readable by the caller. */
         post: operations["createDashboard"];
         delete?: never;
         options?: never;
@@ -1845,6 +1845,7 @@ export interface paths {
             };
             cookie?: never;
         };
+        /** @description Callers who cannot edit the dashboard do not see the `viewId` of widgets whose view they cannot read. */
         get: operations["getDashboard"];
         /** @description Replaces name, scope and widgets. A widget may keep a saved view the caller cannot read only if the dashboard already referred to it. */
         put: operations["updateDashboard"];
@@ -1865,7 +1866,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Evaluates every widget, in the dashboard's order, with the caller's authorization. A widget whose saved view the caller cannot read (or that no longer exists) has status `forbidden` and no data. `today` and the calendar range use `timeZone`. */
+        /** @description Evaluates every widget, in the same order as the dashboard's `widgets`, with the caller's authorization. A widget whose saved view the caller cannot read (or that no longer exists) has status `forbidden` and no data; a widget that cannot be evaluated has status `error` with a reason. `today` and the calendar range use `timeZone`. */
         get: operations["getDashboardData"];
         put?: never;
         post?: never;
@@ -5406,7 +5407,7 @@ export interface components {
             issueId: string;
         };
         /** @enum {string} */
-        DashboardScope: "personal" | "project" | "org";
+        DashboardScope: "personal" | "project" | "organization";
         /** @enum {string} */
         DashboardWidgetKind: "view_list" | "view_count" | "calendar" | "my_work";
         /** @description A widget on a 12-column grid: `x + w` ≤ 12; widgets may not overlap. `viewId` is required for every kind except `my_work`, which has none. `limit` (1–50) is required for `view_list`, `days` (1–60, starting today) for `calendar`; `groupBy` is optional for `view_count`. Other kinds do not take these fields. */
@@ -5451,6 +5452,7 @@ export interface components {
             /** Format: int64 */
             version: number;
             canEdit: boolean;
+            /** @description In order; a stored entry that is not a widget of a known kind is omitted (ADR 0050). */
             widgets: components["schemas"]["DashboardWidget"][];
         };
         DashboardPage: {
@@ -5488,10 +5490,15 @@ export interface components {
         DashboardWidgetData: {
             kind: components["schemas"]["DashboardWidgetKind"];
             /**
-             * @description `forbidden`: the caller cannot read the widget's saved view; no data is returned.
+             * @description `forbidden`: the caller cannot read the widget's saved view (or it no longer exists); no data is returned. `error`: the widget cannot be evaluated, see `reason`; other widgets are unaffected.
              * @enum {string}
              */
-            status: "ok" | "forbidden";
+            status: "ok" | "forbidden" | "error";
+            /**
+             * @description With status `error`: `invalid_filter` when the view's stored filter or sort is not valid, `invalid_widget` when the stored widget is not valid.
+             * @enum {string}
+             */
+            reason?: "invalid_filter" | "invalid_widget";
             list?: components["schemas"]["DashboardListData"];
             count?: components["schemas"]["DashboardCountData"];
             calendar?: components["schemas"]["Schedule"];

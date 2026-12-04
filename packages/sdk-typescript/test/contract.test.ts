@@ -236,4 +236,5 @@ it("reads dashboard data with a forbidden widget through the generated client", 
   expect(data).toEqual(body);
   expect(data?.widgets[0]).toEqual({ kind: "view_list", status: "forbidden" });
   expect(data?.widgets[1]?.count?.groups?.[0]).toEqual({ key: "high", count: 2 });
+  expect(data?.widgets[5]).toEqual({ kind: "view_count", status: "error", reason: "invalid_filter" });
 });

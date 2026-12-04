@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"strings"
 	"unicode/utf8"
 
@@ -47,7 +48,7 @@ func (m issueMutation) viewValue(ctx context.Context, row sqlcdb.SavedView, edit
 	}
 	if query.Filter == nil && query.Sort == nil {
 		value.Query = &query
-		value.Display = viewDisplay(row.Display)
+		value.Display = viewDisplay(row.ID, row.Display)
 		return value, nil
 	}
 	builder, err := m.queryBuilder(ctx, true)
@@ -63,7 +64,7 @@ func (m issueMutation) viewValue(ctx context.Context, row sqlcdb.SavedView, edit
 	if !builder.redacted {
 		value.Query = &query
 	}
-	value.Display = viewDisplay(row.Display)
+	value.Display = viewDisplay(row.ID, row.Display)
 	return value, nil
 }
 
@@ -134,7 +135,7 @@ func (m issueMutation) proposedView(ctx context.Context, owner uuid.UUID, input 
 }
 
 // viewDisplay reads a stored display; anything unreadable falls back to the default board.
-func viewDisplay(raw []byte) api.ViewDisplay {
+func viewDisplay(id uuid.UUID, raw []byte) api.ViewDisplay {
 	d := api.ViewDisplay{Layout: "board", Grouping: "none", Columns: []api.ViewDisplayColumns{}}
 	if json.Unmarshal(raw, &d) != nil || !d.Layout.Valid() || !d.Grouping.Valid() {
 		return api.ViewDisplay{Layout: "board", Grouping: "none", Columns: []api.ViewDisplayColumns{}}
@@ -143,6 +144,7 @@ func viewDisplay(raw []byte) api.ViewDisplay {
 		d.Columns = []api.ViewDisplayColumns{}
 	}
 	if d.Background != nil && !d.Background.Valid() {
+		slog.Warn("saved view background unknown, omitted", "view", id)
 		d.Background = nil
 	}
 	return d

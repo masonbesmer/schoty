@@ -83,7 +83,7 @@ var ExportExcluded = []struct {
 	{"reschedule_plans", "Reschedule previews that expire after 10 minutes (ADR 0049)."},
 	{"attachment contents", "issue_attachments is a manifest (name, size, SHA-256, media type). The archive format (format=archive) includes the files."},
 	{"saved_views (personal)", "Personal views are private to their owners."},
-	{"dashboards (personal)", "Personal dashboards are private to their owners (ADR 0050)."},
+	{"dashboards (personal)", "Personal dashboards are private to their owners. Widgets of exported dashboards that use a personal view keep its id, which does not exist after import, so they show as forbidden (ADR 0050)."},
 	{"org_invites", "Open invitations carry secret token hashes."},
 	{"automation_rules, automation_rule_versions, automation_runs, automation_steps", "Rules run as a person of the source server and may call its network; export them one at a time as JSON (ADR 0043)."},
 	{"service_identities, api_tokens", "Service identities are exported as members (their users have kind service on this server only); tokens are credentials and are never exported (ADR 0044)."},

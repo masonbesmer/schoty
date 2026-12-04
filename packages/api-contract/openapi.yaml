@@ -2209,7 +2209,7 @@ paths:
       tags: [views]
       description: >-
         Creates a dashboard owned by the caller. Edit rights follow saved views: personal for
-        its owner, project for project managers, org for organization admins. Every widget's
+        its owner, project for project managers, organization for organization admins. Every widget's
         saved view must be readable by the caller.
       requestBody:
         required: true
@@ -2232,6 +2232,9 @@ paths:
     get:
       operationId: getDashboard
       tags: [views]
+      description: >-
+        Callers who cannot edit the dashboard do not see the `viewId` of widgets whose view
+        they cannot read.
       responses:
         "200":
           description: Operation completed.
@@ -2279,9 +2282,10 @@ paths:
       operationId: getDashboardData
       tags: [views]
       description: >-
-        Evaluates every widget, in the dashboard's order, with the caller's authorization. A
-        widget whose saved view the caller cannot read (or that no longer exists) has
-        status `forbidden` and no data. `today` and the calendar range use `timeZone`.
+        Evaluates every widget, in the same order as the dashboard's `widgets`, with the
+        caller's authorization. A widget whose saved view the caller cannot read (or that no
+        longer exists) has status `forbidden` and no data; a widget that cannot be evaluated
+        has status `error` with a reason. `today` and the calendar range use `timeZone`.
       parameters:
         - name: timeZone
           in: query
@@ -6715,7 +6719,7 @@ components:
         issueId: { type: string, format: uuid }
     DashboardScope:
       type: string
-      enum: [personal, project, org]
+      enum: [personal, project, organization]
     DashboardWidgetKind:
       type: string
       enum: [view_list, view_count, calendar, my_work]
@@ -6762,7 +6766,10 @@ components:
         scopeId: { type: string, format: uuid }
         version: { type: integer, format: int64 }
         canEdit: { type: boolean }
-        widgets: { type: array, items: { $ref: "#/components/schemas/DashboardWidget" } }
+        widgets:
+          type: array
+          description: In order; a stored entry that is not a widget of a known kind is omitted (ADR 0050).
+          items: { $ref: "#/components/schemas/DashboardWidget" }
     DashboardPage:
       type: object
       required: [items]
@@ -6808,8 +6815,17 @@ components:
         kind: { $ref: "#/components/schemas/DashboardWidgetKind" }
         status:
           type: string
-          enum: [ok, forbidden]
-          description: "`forbidden`: the caller cannot read the widget's saved view; no data is returned."
+          enum: [ok, forbidden, error]
+          description: >-
+            `forbidden`: the caller cannot read the widget's saved view (or it no longer
+            exists); no data is returned. `error`: the widget cannot be evaluated, see
+            `reason`; other widgets are unaffected.
+        reason:
+          type: string
+          enum: [invalid_filter, invalid_widget]
+          description: >-
+            With status `error`: `invalid_filter` when the view's stored filter or sort is
+            not valid, `invalid_widget` when the stored widget is not valid.
         list: { $ref: "#/components/schemas/DashboardListData" }
         count: { $ref: "#/components/schemas/DashboardCountData" }
         calendar: { $ref: "#/components/schemas/Schedule" }

@@ -905,15 +905,15 @@ func (e BudgetScope) Valid() bool {
 
 // Defines values for DashboardScope.
 const (
-	DashboardScopeOrg      DashboardScope = "org"
-	DashboardScopePersonal DashboardScope = "personal"
-	DashboardScopeProject  DashboardScope = "project"
+	DashboardScopeOrganization DashboardScope = "organization"
+	DashboardScopePersonal     DashboardScope = "personal"
+	DashboardScopeProject      DashboardScope = "project"
 )
 
 // Valid indicates whether the value is a known member of the DashboardScope enum.
 func (e DashboardScope) Valid() bool {
 	switch e {
-	case DashboardScopeOrg:
+	case DashboardScopeOrganization:
 		return true
 	case DashboardScopePersonal:
 		return true
@@ -945,8 +945,27 @@ func (e DashboardWidgetGroupBy) Valid() bool {
 	}
 }
 
+// Defines values for DashboardWidgetDataReason.
+const (
+	InvalidFilter DashboardWidgetDataReason = "invalid_filter"
+	InvalidWidget DashboardWidgetDataReason = "invalid_widget"
+)
+
+// Valid indicates whether the value is a known member of the DashboardWidgetDataReason enum.
+func (e DashboardWidgetDataReason) Valid() bool {
+	switch e {
+	case InvalidFilter:
+		return true
+	case InvalidWidget:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DashboardWidgetDataStatus.
 const (
+	DashboardWidgetDataStatusError     DashboardWidgetDataStatus = "error"
 	DashboardWidgetDataStatusForbidden DashboardWidgetDataStatus = "forbidden"
 	DashboardWidgetDataStatusOk        DashboardWidgetDataStatus = "ok"
 )
@@ -954,6 +973,8 @@ const (
 // Valid indicates whether the value is a known member of the DashboardWidgetDataStatus enum.
 func (e DashboardWidgetDataStatus) Valid() bool {
 	switch e {
+	case DashboardWidgetDataStatusError:
+		return true
 	case DashboardWidgetDataStatusForbidden:
 		return true
 	case DashboardWidgetDataStatusOk:
@@ -3424,7 +3445,9 @@ type Dashboard struct {
 	Scope   DashboardScope      `json:"scope"`
 	ScopeId *openapi_types.UUID `json:"scopeId,omitempty"`
 	Version int64               `json:"version"`
-	Widgets []DashboardWidget   `json:"widgets"`
+
+	// Widgets In order; a stored entry that is not a widget of a known kind is omitted (ADR 0050).
+	Widgets []DashboardWidget `json:"widgets"`
 }
 
 // DashboardCountData defines model for DashboardCountData.
@@ -3514,11 +3537,17 @@ type DashboardWidgetData struct {
 	List     *DashboardListData  `json:"list,omitempty"`
 	MyWork   *PersonalDashboard  `json:"myWork,omitempty"`
 
-	// Status `forbidden`: the caller cannot read the widget's saved view; no data is returned.
+	// Reason With status `error`: `invalid_filter` when the view's stored filter or sort is not valid, `invalid_widget` when the stored widget is not valid.
+	Reason *DashboardWidgetDataReason `json:"reason,omitempty"`
+
+	// Status `forbidden`: the caller cannot read the widget's saved view (or it no longer exists); no data is returned. `error`: the widget cannot be evaluated, see `reason`; other widgets are unaffected.
 	Status DashboardWidgetDataStatus `json:"status"`
 }
 
-// DashboardWidgetDataStatus `forbidden`: the caller cannot read the widget's saved view; no data is returned.
+// DashboardWidgetDataReason With status `error`: `invalid_filter` when the view's stored filter or sort is not valid, `invalid_widget` when the stored widget is not valid.
+type DashboardWidgetDataReason string
+
+// DashboardWidgetDataStatus `forbidden`: the caller cannot read the widget's saved view (or it no longer exists); no data is returned. `error`: the widget cannot be evaluated, see `reason`; other widgets are unaffected.
 type DashboardWidgetDataStatus string
 
 // DashboardWidgetKind defines model for DashboardWidgetKind.

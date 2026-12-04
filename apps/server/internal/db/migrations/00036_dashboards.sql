@@ -1,12 +1,12 @@
 -- +goose Up
--- V5-2 dashboards (ADR 0050): scoped like saved views (personal, project, org), an ordered
+-- V5-2 dashboards (ADR 0050): scoped like saved views (personal, project, organization), an ordered
 -- widget list validated by the server (at most 24; widgets refer to saved views by id).
 -- Deletion is soft so event delivery can still check the scope.
 CREATE TABLE dashboards (
   org_id uuid NOT NULL REFERENCES organizations (id),
   id uuid NOT NULL DEFAULT uuidv7(),
   owner_id uuid NOT NULL REFERENCES users (id),
-  scope text NOT NULL CHECK (scope IN ('personal', 'project', 'org')),
+  scope text NOT NULL CHECK (scope IN ('personal', 'project', 'organization')),
   project_id uuid,
   name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 200),
   widgets jsonb NOT NULL DEFAULT '[]'

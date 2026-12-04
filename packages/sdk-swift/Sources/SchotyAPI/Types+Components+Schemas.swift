@@ -9048,7 +9048,7 @@ extension Components {
         @frozen public enum DashboardScope: String, Codable, Hashable, Sendable, CaseIterable {
             case personal = "personal"
             case project = "project"
-            case org = "org"
+            case organization = "organization"
         }
         /// - Remark: Generated from `#/components/schemas/DashboardWidgetKind`.
         @frozen public enum DashboardWidgetKind: String, Codable, Hashable, Sendable, CaseIterable {
@@ -9183,6 +9183,8 @@ extension Components {
             public var version: Swift.Int64
             /// - Remark: Generated from `#/components/schemas/Dashboard/canEdit`.
             public var canEdit: Swift.Bool
+            /// In order; a stored entry that is not a widget of a known kind is omitted (ADR 0050).
+            ///
             /// - Remark: Generated from `#/components/schemas/Dashboard/widgets`.
             public var widgets: [Components.Schemas.DashboardWidget]
             /// Creates a new `Dashboard`.
@@ -9195,7 +9197,7 @@ extension Components {
             ///   - scopeId:
             ///   - version:
             ///   - canEdit:
-            ///   - widgets:
+            ///   - widgets: In order; a stored entry that is not a widget of a known kind is omitted (ADR 0050).
             public init(
                 id: Swift.String,
                 name: Swift.String,
@@ -9352,17 +9354,29 @@ extension Components {
         public struct DashboardWidgetData: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/DashboardWidgetData/kind`.
             public var kind: Components.Schemas.DashboardWidgetKind
-            /// `forbidden`: the caller cannot read the widget's saved view; no data is returned.
+            /// `forbidden`: the caller cannot read the widget's saved view (or it no longer exists); no data is returned. `error`: the widget cannot be evaluated, see `reason`; other widgets are unaffected.
             ///
             /// - Remark: Generated from `#/components/schemas/DashboardWidgetData/status`.
             @frozen public enum StatusPayload: String, Codable, Hashable, Sendable, CaseIterable {
                 case ok = "ok"
                 case forbidden = "forbidden"
+                case error = "error"
             }
-            /// `forbidden`: the caller cannot read the widget's saved view; no data is returned.
+            /// `forbidden`: the caller cannot read the widget's saved view (or it no longer exists); no data is returned. `error`: the widget cannot be evaluated, see `reason`; other widgets are unaffected.
             ///
             /// - Remark: Generated from `#/components/schemas/DashboardWidgetData/status`.
             public var status: Components.Schemas.DashboardWidgetData.StatusPayload
+            /// With status `error`: `invalid_filter` when the view's stored filter or sort is not valid, `invalid_widget` when the stored widget is not valid.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DashboardWidgetData/reason`.
+            @frozen public enum ReasonPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case invalidFilter = "invalid_filter"
+                case invalidWidget = "invalid_widget"
+            }
+            /// With status `error`: `invalid_filter` when the view's stored filter or sort is not valid, `invalid_widget` when the stored widget is not valid.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DashboardWidgetData/reason`.
+            public var reason: Components.Schemas.DashboardWidgetData.ReasonPayload?
             /// - Remark: Generated from `#/components/schemas/DashboardWidgetData/list`.
             public var list: Components.Schemas.DashboardListData?
             /// - Remark: Generated from `#/components/schemas/DashboardWidgetData/count`.
@@ -9375,7 +9389,8 @@ extension Components {
             ///
             /// - Parameters:
             ///   - kind:
-            ///   - status: `forbidden`: the caller cannot read the widget's saved view; no data is returned.
+            ///   - status: `forbidden`: the caller cannot read the widget's saved view (or it no longer exists); no data is returned. `error`: the widget cannot be evaluated, see `reason`; other widgets are unaffected.
+            ///   - reason: With status `error`: `invalid_filter` when the view's stored filter or sort is not valid, `invalid_widget` when the stored widget is not valid.
             ///   - list:
             ///   - count:
             ///   - calendar:
@@ -9383,6 +9398,7 @@ extension Components {
             public init(
                 kind: Components.Schemas.DashboardWidgetKind,
                 status: Components.Schemas.DashboardWidgetData.StatusPayload,
+                reason: Components.Schemas.DashboardWidgetData.ReasonPayload? = nil,
                 list: Components.Schemas.DashboardListData? = nil,
                 count: Components.Schemas.DashboardCountData? = nil,
                 calendar: Components.Schemas.Schedule? = nil,
@@ -9390,6 +9406,7 @@ extension Components {
             ) {
                 self.kind = kind
                 self.status = status
+                self.reason = reason
                 self.list = list
                 self.count = count
                 self.calendar = calendar
@@ -9398,6 +9415,7 @@ extension Components {
             public enum CodingKeys: String, CodingKey {
                 case kind
                 case status
+                case reason
                 case list
                 case count
                 case calendar
