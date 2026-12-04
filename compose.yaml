@@ -46,6 +46,8 @@ services:
       SCHOTY_METRICS_TOKEN_FILE: /run/secrets/metrics_token
       # Model provider hosts allowed over http/private addresses (docs/INSTALL.md "AI providers").
       SCHOTY_AI_PRIVATE_HOSTS: ${SCHOTY_AI_PRIVATE_HOSTS:-}
+      # Anonymous public boards, off unless true (docs/INSTALL.md "Public boards").
+      SCHOTY_PUBLIC_BOARDS: ${SCHOTY_PUBLIC_BOARDS:-false}
       SCHOTY_AGENT_HEARTBEAT_SECONDS: ${SCHOTY_AGENT_HEARTBEAT_SECONDS:-60}
       SCHOTY_AGENT_LEASE_SECONDS: ${SCHOTY_AGENT_LEASE_SECONDS:-180}
       # Daily archives on the backup-data volume (docs/INSTALL.md "Backups").
