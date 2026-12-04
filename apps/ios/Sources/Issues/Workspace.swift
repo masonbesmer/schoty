@@ -171,6 +171,8 @@ struct WorkspaceView: View {
     @State private var unread: Int64 = 0
     @State private var pendingApprovals = 0
     @State private var dashboards: [Dashboard] = []
+    @State private var dashboardsError: String?
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
@@ -190,12 +192,15 @@ struct WorkspaceView: View {
         // The stream lives as long as this workspace; switching sessions or
         // organizations replaces the view and cancels it.
         .task { await store.stream.run() }
-        // A tapped notification's issue, already fetched by its own account.
+        // A tapped notification's issue, already fetched by its own account, only in that
+        // account's workspace for that organization.
         .task(id: openRequest?.id) {
-            guard let openRequest else { return }
+            guard let openRequest, openRequest.matches(store.api) else { return }
             issue = openRequest.key
             onOpened()
         }
+        .task { await DeviceData.refreshActivities(store.api) }
+        .onChange(of: scenePhase) { if scenePhase == .active { Task { await DeviceData.refreshActivities(store.api) } } }
     }
 
     /// Split view on the outer display, unfolded, rotated and on iOS 26. Partially folded
@@ -304,8 +309,12 @@ struct WorkspaceView: View {
                 NavigationLink(value: WorkspaceSection.schedule) { Label("Schedule", systemImage: "calendar") }
                     .accessibilityIdentifier("scheduleSection")
             }
-            if !dashboards.isEmpty {
+            if !dashboards.isEmpty || dashboardsError != nil {
                 Section("Dashboards") {
+                    if let dashboardsError {
+                        Text(dashboardsError).foregroundStyle(.red)
+                        Button("Retry") { store.changed() }.accessibilityIdentifier("retryDashboards")
+                    }
                     ForEach(dashboards, id: \.id) { dashboard in
                         NavigationLink(value: WorkspaceSection.dashboard(dashboard)) { Label(dashboard.name, systemImage: "square.grid.2x2") }
                             .accessibilityIdentifier("dashboard-\(dashboard.name)")
@@ -342,10 +351,14 @@ struct WorkspaceView: View {
             // The badge is advisory; the inbox itself reports errors.
             if let page = try? await store.api.notifications(unread: true, limit: 1) { unread = page.unreadCount }
             if let pending = try? await store.api.pendingApprovals() { pendingApprovals = pending.count }
-            if let items = try? await store.api.dashboards() { dashboards = items }
-            // The widgets' snapshot; the scope check drops it if the account or organization changed.
-            if let mine = try? await store.api.dashboard() {
-                DeviceData.write(mine, scope: .init(session: ObjectIdentifier(store.api.session), org: store.api.org))
+            do { dashboards = try await store.api.dashboards(); dashboardsError = nil }
+            catch { if !Task.isCancelled { dashboardsError = describe(error) } }
+            // The widgets' snapshot; dropped if the account or organization changed meanwhile.
+            // On failure the previous snapshot stays and turns stale.
+            do {
+                DeviceData.write(try await store.api.dashboard(), scope: store.api.scope, session: ObjectIdentifier(store.api.session))
+            } catch {
+                WidgetSnapshotStore.log.error("widget snapshot not refreshed: \(describe(error), privacy: .public)")
             }
         }
     }

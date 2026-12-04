@@ -19,6 +19,12 @@ struct PushPayload: Equatable, Sendable {
         self.org = org.uuidString.lowercased()
         self.notification = notification.uuidString.lowercased()
     }
+
+    init(instance: String, org: String, notification: String) {
+        self.instance = instance
+        self.org = org
+        self.notification = notification
+    }
 }
 
 /// The APNs device token and tapped notifications, handed to the account screen model.
@@ -30,21 +36,29 @@ final class PushCenter: NSObject, UNUserNotificationCenterDelegate {
     var deviceToken: String?
     /// The last tapped notification, until the account model takes it.
     var tapped: PushPayload?
+    /// Why the system could not register this app with APNs, until a retry succeeds.
+    var registrationError: String?
 
     /// The environment this build's entitlement uses (sandbox for Debug, production for Release).
     nonisolated static var environment: String { Bundle.main.object(forInfoDictionaryKey: "SchotyPushEnvironment") as? String ?? "production" }
 
-    /// Asks for permission; only ever called from a button in the account screen.
-    func requestPermission() async -> Bool {
-        let granted = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound])) ?? false
-        if granted { UIApplication.shared.registerForRemoteNotifications() }
+    /// Asks for permission; only ever called from a button in the account screen. Throws when
+    /// the system could not ask; returns false when the person declined.
+    func requestPermission() async throws -> Bool {
+        let granted = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound])
+        if granted { register() }
         return granted
+    }
+
+    func register() {
+        registrationError = nil
+        UIApplication.shared.registerForRemoteNotifications()
     }
 
     /// Re-registers at launch when the person already allowed notifications (the token can change).
     func registerIfAuthorized() async {
         if await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .authorized {
-            UIApplication.shared.registerForRemoteNotifications()
+            register()
         }
     }
 
@@ -69,5 +83,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         PushCenter.shared.deviceToken = deviceToken.map { String(format: "%02x", $0) }.joined()
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: any Error) {
+        PushCenter.shared.registrationError = error.localizedDescription
     }
 }

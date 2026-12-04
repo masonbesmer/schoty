@@ -122,10 +122,11 @@ private struct TimelineRows: View {
         let keys = Dictionary(schedule.issues.map { ($0.id, $0.key) }) { a, _ in a }
         if schedule.issues.isEmpty { Text("Nothing is scheduled this month.").foregroundStyle(.secondary) }
         ForEach(schedule.issues, id: \.id) { issue in
-            let start = (issue.startDate ?? issue.dueDate).flatMap { try? apiDate.parse($0) } ?? from
-            let end = (issue.dueDate ?? issue.startDate).flatMap { try? apiDate.parse($0) } ?? start
-            let lead = Double(max(days(from, start), 0)) / span
-            let length = Double(min(days(max(start, from), end), days(from, to)) + 1) / span
+            // Clamped to the range: issues spanning it start or end at its edges.
+            let start = min(max((issue.startDate ?? issue.dueDate).flatMap { try? apiDate.parse($0) } ?? from, from), to)
+            let end = min(max((issue.dueDate ?? issue.startDate).flatMap { try? apiDate.parse($0) } ?? start, start), to)
+            let lead = Double(days(from, start)) / span
+            let length = Double(days(start, end) + 1) / span
             let blockers = schedule.dependencies.filter { $0.toIssueId == issue.id }.compactMap { keys[$0.fromIssueId] }
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: "\(issue.key) \(issue.title)").font(.subheadline).lineLimit(2)

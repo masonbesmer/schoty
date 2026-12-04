@@ -11,6 +11,7 @@ struct AgentRunAttributes: ActivityAttributes {
         var updatedAt: Date
     }
 
+    let scope: DataScope
     let runID: String
     let issueKey: String
     let pipelineName: String

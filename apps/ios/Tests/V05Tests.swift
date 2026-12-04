@@ -2,8 +2,9 @@ import Foundation
 import Testing
 @testable import Schoty
 
-/// V5-5: widget snapshot, push payloads and the Live Activity content state.
-@Suite(.serialized) @MainActor struct V05Tests {
+/// Tests that share the device's widget snapshot, Live Activities and push token run one at
+/// a time (more in AccountsTests.swift). V5-5: snapshot, push payloads, Live Activity state.
+@Suite(.serialized) @MainActor struct DeviceStateTests {
     @Test func snapshotRoundTripsThroughTheAppGroupAndTurnsStaleAfterAnHour() throws {
         defer { WidgetSnapshotStore.clear() }
         let written = Date(timeIntervalSince1970: 1_800_000_000)
@@ -14,6 +15,16 @@ import Testing
         #expect(snapshot.isStale(at: written.addingTimeInterval(3600)))
         WidgetSnapshotStore.clear()
         #expect(WidgetSnapshotStore.read() == nil)
+    }
+
+    @Test func timelineAddsTheMomentTheSnapshotTurnsStale() {
+        let written = Date(timeIntervalSince1970: 1_800_000_000)
+        let snapshot = WidgetSnapshot(updatedAt: written, myWork: [], upcoming: [])
+        let fresh = written.addingTimeInterval(60)
+        #expect(WidgetSnapshot.timelineDates(snapshot, now: fresh) == [fresh, written.addingTimeInterval(3600)])
+        let stale = written.addingTimeInterval(3600)
+        #expect(WidgetSnapshot.timelineDates(snapshot, now: stale) == [stale])
+        #expect(WidgetSnapshot.timelineDates(nil, now: fresh) == [fresh])
     }
 
     @Test func snapshotHoldsOnlyKeysTitlesAndDueDates() throws {

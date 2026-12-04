@@ -26,10 +26,7 @@ struct SnapshotProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<SnapshotEntry>) -> Void) {
         let snapshot = WidgetSnapshotStore.read()
-        var entries = [SnapshotEntry(date: .now, snapshot: snapshot)]
-        if let snapshot, !snapshot.isStale(at: .now) {
-            entries.append(SnapshotEntry(date: snapshot.updatedAt.addingTimeInterval(WidgetSnapshot.staleAfter), snapshot: snapshot))
-        }
+        let entries = WidgetSnapshot.timelineDates(snapshot, now: .now).map { SnapshotEntry(date: $0, snapshot: snapshot) }
         completion(Timeline(entries: entries, policy: .never))
     }
 }
@@ -99,6 +96,7 @@ struct AgentRunLiveActivity: Widget {
             VStack(alignment: .leading, spacing: 6) {
                 Text(verbatim: "\(context.attributes.issueKey) · \(context.attributes.pipelineName)").font(.headline)
                 RunProgress(state: context.state)
+                if context.isStale { Text("May be out of date. Open Schoty to refresh.").font(.caption2).foregroundStyle(.orange) }
             }
             .padding()
             .accessibilityElement(children: .combine)

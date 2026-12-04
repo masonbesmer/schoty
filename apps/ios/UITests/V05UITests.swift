@@ -169,11 +169,34 @@ final class V05UITests: XCTestCase {
                                                  headers: ["If-Match": "\"\(try XCTUnwrap(gone["version"] as? Int))\""])
         XCTAssertEqual(deleted, 204)
 
+        // The count the server computes for this person, which the app must show.
+        let dashboardID = try XCTUnwrap(dashboard["id"] as? String)
+        let (data, _) = try await server.send("GET", "orgs/\(org)/dashboards/\(dashboardID)/data?timeZone=UTC")
+        let widgets = try XCTUnwrap(data["widgets"] as? [[String: Any]])
+        let total = try XCTUnwrap((widgets.first?["count"] as? [String: Any])?["total"] as? Int)
+        XCTAssertGreaterThan(total, 0)
+
         let app = try await launch()
         open("dashboard-\(name)", in: app)
-        XCTAssertTrue(element("widgetCount", in: app).exists)
+        let count = element("widgetCount", in: app)
+        let shown = [count.label, count.value as? String ?? ""].joined(separator: " ")
+        XCTAssertTrue(shown.split(whereSeparator: { !$0.isNumber }).contains { $0 == "\(total)" }, "count shows \(shown), expected \(total)")
         XCTAssertTrue(element("widgetIssue-\(try XCTUnwrap(made["key"] as? String))", in: app).exists)
         XCTAssertTrue(element("widgetForbidden", in: app).exists)
+    }
+
+    /// Signing in never asks for notification permission, and without APNs on the server the
+    /// push settings are hidden.
+    @MainActor
+    func testNoPermissionPromptAndNoPushSettingsWithoutAPNs() async throws {
+        let app = try await launch()
+        XCTAssertTrue(app.buttons["myWorkSection"].waitForExistence(timeout: 20), "workspace did not open")
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCTAssertFalse(springboard.alerts.firstMatch.waitForExistence(timeout: 3), "a permission prompt appeared without a user action")
+        app.buttons["accounts"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Sign out on this device"].waitForExistence(timeout: 10), "account screen did not open")
+        XCTAssertFalse(app.buttons["enablePush"].exists, "push settings shown although the server has no APNs credentials")
+        XCTAssertFalse(springboard.alerts.firstMatch.exists)
     }
 
     /// A notification by someone else, for the push tests.

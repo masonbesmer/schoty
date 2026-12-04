@@ -20,13 +20,14 @@ struct SchotyApp: App {
 struct SchotyRoot: View {
     @State private var model = SchotyRoot.makeModel()
     @State private var showingAccounts = false
+    @Environment(\.scenePhase) private var scenePhase
     private let push = PushCenter.shared
 
     var body: some View {
         Group {
             if let session = model.session, let organization = model.organization, !model.busy {
                 WorkspaceView(store: WorkspaceStore(api: IssueAPI(session: session, org: organization.id), projects: model.projects,
-                                                    pushEnabled: model.pushEnabled) {
+                                                    pushEnabled: model.pushEnabled == true) {
                                   model.sessionEnded(session)
                               },
                               organization: organization, openRequest: model.openRequest, onOpened: model.openedIssue) { showingAccounts = true }
@@ -37,12 +38,19 @@ struct SchotyRoot: View {
                 AccountScreen(model: model)
             }
         }
-        .onChange(of: push.tapped) {
+        // `initial`: a tap that launched the app arrives before this view exists.
+        .onChange(of: push.tapped, initial: true) {
             guard let payload = push.tapped else { return }
             push.tapped = nil
             Task { await model.open(payload) }
         }
         .onChange(of: push.deviceToken) { Task { await model.registerPush() } }
+        .onChange(of: scenePhase) { if scenePhase == .active { Task { await model.foreground() } } }
+        .alert("Schoty", isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.dismissNotice() } }),
+               presenting: model.notice) { notice in
+            if notice.retryPush { Button("Try again") { Task { await model.registerPush() } } }
+            Button("OK", role: .cancel) { model.dismissNotice() }
+        } message: { notice in Text(notice.message) }
         #if DEBUG
         .task {
             let env = ProcessInfo.processInfo.environment
