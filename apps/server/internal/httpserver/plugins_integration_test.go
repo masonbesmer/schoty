@@ -275,6 +275,21 @@ func TestPlugins(t *testing.T) {
 	if ids := projectIDs(t, bot, org); !slices.Equal(ids, []string{leafID(granted)}) {
 		t.Fatalf("token projects %v", ids)
 	}
+	// User search offers the identity only where it has a grant, not for the
+	// organization-visible project the member reads (V6-7 F8).
+	findPlugin := func(c *client) int {
+		page, _ := issueRequest(t, c, 200, "GET", org+"/search?q=Test+plugin&kind=user", nil, "", "")
+		n := 0
+		for _, item := range page["items"].([]any) {
+			if item.(map[string]any)["id"] == inst["serviceIdentityId"] {
+				n++
+			}
+		}
+		return n
+	}
+	if findPlugin(member) != 0 || findPlugin(owner) != 1 {
+		t.Fatalf("plugin identity in user search: member %d, owner %d", findPlugin(member), findPlugin(owner))
+	}
 	_, grantedIssuePath := createGraphIssue(t, owner, org, granted, "Granted-issue", nil)
 	otherIssue, otherIssuePath := createGraphIssue(t, owner, org, other, "Other-issue", nil)
 	issueRequest(t, member, 200, "GET", otherIssuePath, nil, "", "")

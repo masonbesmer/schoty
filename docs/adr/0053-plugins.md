@@ -40,3 +40,7 @@ V6-2 (docs/18) adds external service plugins: a manifest reviewed by an organiza
 
 - Member names must match exactly (encoding/json alone also accepts other letter case); an endpoint with an empty `?` or `#`, and a link with `#`, are refused, as in the JSON Schema.
 - A host that a WHATWG URL parser would read as an IPv4 number (last label decimal or `0x` hex) is refused unless it is a plain dotted-decimal address, so the SDK and browsers cannot see a different host than the server.
+
+## V6-7 review changes
+
+- F8: user search (`SearchOrganization`) applies the same grants-only rule: a plugin identity is offered only for searched projects where it holds a direct `viewer` or `contributor` grant, never through organization visibility, an owning team or team grants.
