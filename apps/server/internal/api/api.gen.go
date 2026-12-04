@@ -1743,6 +1743,30 @@ func (e RecurrenceState) Valid() bool {
 	}
 }
 
+// Defines values for RescheduleConflictReason.
+const (
+	RescheduleConflictReasonClosed       RescheduleConflictReason = "closed"
+	RescheduleConflictReasonCycle        RescheduleConflictReason = "cycle"
+	RescheduleConflictReasonNoDates      RescheduleConflictReason = "no_dates"
+	RescheduleConflictReasonOtherProject RescheduleConflictReason = "other_project"
+)
+
+// Valid indicates whether the value is a known member of the RescheduleConflictReason enum.
+func (e RescheduleConflictReason) Valid() bool {
+	switch e {
+	case RescheduleConflictReasonClosed:
+		return true
+	case RescheduleConflictReasonCycle:
+		return true
+	case RescheduleConflictReasonNoDates:
+		return true
+	case RescheduleConflictReasonOtherProject:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RichTextDocType.
 const (
 	Doc RichTextDocType = "doc"
@@ -4684,6 +4708,53 @@ type ReleaseNotes struct {
 	Markdown string `json:"markdown"`
 }
 
+// RescheduleApply defines model for RescheduleApply.
+type RescheduleApply struct {
+	Token string `json:"token"`
+}
+
+// RescheduleChange defines model for RescheduleChange.
+type RescheduleChange struct {
+	DueDate      *openapi_types.Date `json:"dueDate,omitempty"`
+	Issue        RelatedIssue        `json:"issue"`
+	OldDueDate   *openapi_types.Date `json:"oldDueDate,omitempty"`
+	OldStartDate *openapi_types.Date `json:"oldStartDate,omitempty"`
+	StartDate    *openapi_types.Date `json:"startDate,omitempty"`
+
+	// Version The version the plan was made from.
+	Version int64 `json:"version"`
+}
+
+// RescheduleConflict An issue the plan does not move although it would need to: `closed` (done or canceled status), `other_project`, `no_dates` (missing start or due date), or `cycle` (on, or after, a `blocks` cycle).
+type RescheduleConflict struct {
+	Issue  RelatedIssue             `json:"issue"`
+	Reason RescheduleConflictReason `json:"reason"`
+}
+
+// RescheduleConflictReason defines model for RescheduleConflict.Reason.
+type RescheduleConflictReason string
+
+// RescheduleInput New dates for the issue; at least one. An omitted date keeps its current value.
+type RescheduleInput struct {
+	DueDate   *openapi_types.Date `json:"dueDate,omitempty"`
+	StartDate *openapi_types.Date `json:"startDate,omitempty"`
+}
+
+// ReschedulePreview defines model for ReschedulePreview.
+type ReschedulePreview struct {
+	Changes   []RescheduleChange   `json:"changes"`
+	Conflicts []RescheduleConflict `json:"conflicts"`
+	ExpiresAt time.Time            `json:"expiresAt"`
+
+	// Token Send to the reschedule operation; valid for this user only.
+	Token string `json:"token"`
+}
+
+// RescheduleResult defines model for RescheduleResult.
+type RescheduleResult struct {
+	Items []Issue `json:"items"`
+}
+
 // ResetPasswordRequest defines model for ResetPasswordRequest.
 type ResetPasswordRequest struct {
 	Password string `json:"password"`
@@ -4759,6 +4830,37 @@ type SavedViewPage struct {
 
 // SavedViewScope defines model for SavedViewScope.
 type SavedViewScope string
+
+// Schedule defines model for Schedule.
+type Schedule struct {
+	Dependencies []ScheduleDependency `json:"dependencies"`
+	From         openapi_types.Date   `json:"from"`
+	Issues       []ScheduleIssue      `json:"issues"`
+	Milestones   []Milestone          `json:"milestones"`
+	To           openapi_types.Date   `json:"to"`
+
+	// Truncated More than 2,000 issues matched; the earliest 2,000 are returned.
+	Truncated bool `json:"truncated"`
+}
+
+// ScheduleDependency `fromIssueId` blocks `toIssueId`.
+type ScheduleDependency struct {
+	FromIssueId openapi_types.UUID `json:"fromIssueId"`
+	ToIssueId   openapi_types.UUID `json:"toIssueId"`
+}
+
+// ScheduleIssue defines model for ScheduleIssue.
+type ScheduleIssue struct {
+	AssigneeIds    []openapi_types.UUID `json:"assigneeIds"`
+	DueDate        *openapi_types.Date  `json:"dueDate,omitempty"`
+	Id             openapi_types.UUID   `json:"id"`
+	Key            string               `json:"key"`
+	ProjectId      openapi_types.UUID   `json:"projectId"`
+	StartDate      *openapi_types.Date  `json:"startDate,omitempty"`
+	StatusCategory StatusCategory       `json:"statusCategory"`
+	Title          string               `json:"title"`
+	Version        int64                `json:"version"`
+}
 
 // SearchPage defines model for SearchPage.
 type SearchPage struct {
@@ -5799,6 +5901,16 @@ type UpdateIssueTemplateParams struct {
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
 
+// GetScheduleParams defines parameters for GetSchedule.
+type GetScheduleParams struct {
+	From   openapi_types.Date  `form:"from" json:"from"`
+	To     openapi_types.Date  `form:"to" json:"to"`
+	ViewId *openapi_types.UUID `form:"viewId,omitempty" json:"viewId,omitempty"`
+
+	// Filter A JSON-encoded IssueFilter.
+	Filter *string `form:"filter,omitempty" json:"filter,omitempty"`
+}
+
 // SearchOrganizationParams defines parameters for SearchOrganization.
 type SearchOrganizationParams struct {
 	Q      SearchQuery `form:"q" json:"q"`
@@ -6108,6 +6220,12 @@ type MoveIssueJSONRequestBody = IssueMove
 
 // CreateIssueRelationJSONRequestBody defines body for CreateIssueRelation for application/json ContentType.
 type CreateIssueRelationJSONRequestBody = IssueRelationCreate
+
+// ApplyRescheduleJSONRequestBody defines body for ApplyReschedule for application/json ContentType.
+type ApplyRescheduleJSONRequestBody = RescheduleApply
+
+// PreviewRescheduleJSONRequestBody defines body for PreviewReschedule for application/json ContentType.
+type PreviewRescheduleJSONRequestBody = RescheduleInput
 
 // TransitionIssueJSONRequestBody defines body for TransitionIssue for application/json ContentType.
 type TransitionIssueJSONRequestBody = IssueTransition
@@ -6613,6 +6731,12 @@ type ServerInterface interface {
 	// (DELETE /orgs/{org}/issues/{issue}/relations/{relation})
 	DeleteIssueRelation(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, relation IssueRelationID, params DeleteIssueRelationParams)
 
+	// (POST /orgs/{org}/issues/{issue}/reschedule)
+	ApplyReschedule(w http.ResponseWriter, r *http.Request, org Org, issue IssueID)
+
+	// (POST /orgs/{org}/issues/{issue}/reschedule-preview)
+	PreviewReschedule(w http.ResponseWriter, r *http.Request, org Org, issue IssueID)
+
 	// (POST /orgs/{org}/issues/{issue}/restore)
 	RestoreIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params RestoreIssueParams)
 
@@ -6846,6 +6970,9 @@ type ServerInterface interface {
 
 	// (PUT /orgs/{org}/projects/{project}/templates/{template})
 	UpdateIssueTemplate(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, template TemplateID, params UpdateIssueTemplateParams)
+
+	// (GET /orgs/{org}/schedule)
+	GetSchedule(w http.ResponseWriter, r *http.Request, org Org, params GetScheduleParams)
 
 	// (GET /orgs/{org}/search)
 	SearchOrganization(w http.ResponseWriter, r *http.Request, org Org, params SearchOrganizationParams)
@@ -7567,6 +7694,16 @@ func (_ Unimplemented) DeleteIssueRelation(w http.ResponseWriter, r *http.Reques
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (POST /orgs/{org}/issues/{issue}/reschedule)
+func (_ Unimplemented) ApplyReschedule(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/issues/{issue}/reschedule-preview)
+func (_ Unimplemented) PreviewReschedule(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (POST /orgs/{org}/issues/{issue}/restore)
 func (_ Unimplemented) RestoreIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params RestoreIssueParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -7954,6 +8091,11 @@ func (_ Unimplemented) GetIssueTemplate(w http.ResponseWriter, r *http.Request, 
 
 // (PUT /orgs/{org}/projects/{project}/templates/{template})
 func (_ Unimplemented) UpdateIssueTemplate(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, template TemplateID, params UpdateIssueTemplateParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/schedule)
+func (_ Unimplemented) GetSchedule(w http.ResponseWriter, r *http.Request, org Org, params GetScheduleParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -12948,6 +13090,76 @@ func (siw *ServerInterfaceWrapper) DeleteIssueRelation(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// ApplyReschedule operation middleware
+func (siw *ServerInterfaceWrapper) ApplyReschedule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApplyReschedule(w, r, org, issue)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PreviewReschedule operation middleware
+func (siw *ServerInterfaceWrapper) PreviewReschedule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewReschedule(w, r, org, issue)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RestoreIssue operation middleware
 func (siw *ServerInterfaceWrapper) RestoreIssue(w http.ResponseWriter, r *http.Request) {
 
@@ -16950,6 +17162,87 @@ func (siw *ServerInterfaceWrapper) UpdateIssueTemplate(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// GetSchedule operation middleware
+func (siw *ServerInterfaceWrapper) GetSchedule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetScheduleParams
+
+	// ------------- Required query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "viewId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "viewId", r.URL.Query(), &params.ViewId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "viewId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "viewId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "filter" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "filter", r.URL.Query(), &params.Filter, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "filter"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "filter", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSchedule(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SearchOrganization operation middleware
 func (siw *ServerInterfaceWrapper) SearchOrganization(w http.ResponseWriter, r *http.Request) {
 
@@ -19402,6 +19695,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/orgs/{org}/issues/bulk", wrapper.BulkEditIssues)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/schedule", wrapper.GetSchedule)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/issues/{issue}/reschedule-preview", wrapper.PreviewReschedule)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/issues/{issue}/reschedule", wrapper.ApplyReschedule)
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/orgs/{org}/issues/{issue}", wrapper.TrashIssue)
@@ -25143,6 +25445,88 @@ func (response DeleteIssueRelationdefaultApplicationProblemPlusJSONResponse) Vis
 	return err
 }
 
+type ApplyRescheduleRequestObject struct {
+	Org   Org     `json:"org"`
+	Issue IssueID `json:"issue"`
+	Body  *ApplyRescheduleJSONRequestBody
+}
+
+type ApplyRescheduleResponseObject interface {
+	VisitApplyRescheduleResponse(w http.ResponseWriter) error
+}
+
+type ApplyReschedule200JSONResponse RescheduleResult
+
+func (response ApplyReschedule200JSONResponse) VisitApplyRescheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyRescheduledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ApplyRescheduledefaultApplicationProblemPlusJSONResponse) VisitApplyRescheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewRescheduleRequestObject struct {
+	Org   Org     `json:"org"`
+	Issue IssueID `json:"issue"`
+	Body  *PreviewRescheduleJSONRequestBody
+}
+
+type PreviewRescheduleResponseObject interface {
+	VisitPreviewRescheduleResponse(w http.ResponseWriter) error
+}
+
+type PreviewReschedule200JSONResponse ReschedulePreview
+
+func (response PreviewReschedule200JSONResponse) VisitPreviewRescheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewRescheduledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PreviewRescheduledefaultApplicationProblemPlusJSONResponse) VisitPreviewRescheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RestoreIssueRequestObject struct {
 	Org    Org     `json:"org"`
 	Issue  IssueID `json:"issue"`
@@ -28933,6 +29317,46 @@ func (response UpdateIssueTemplatedefaultApplicationProblemPlusJSONResponse) Vis
 	return err
 }
 
+type GetScheduleRequestObject struct {
+	Org    Org `json:"org"`
+	Params GetScheduleParams
+}
+
+type GetScheduleResponseObject interface {
+	VisitGetScheduleResponse(w http.ResponseWriter) error
+}
+
+type GetSchedule200JSONResponse Schedule
+
+func (response GetSchedule200JSONResponse) VisitGetScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetScheduledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetScheduledefaultApplicationProblemPlusJSONResponse) VisitGetScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SearchOrganizationRequestObject struct {
 	Org    Org `json:"org"`
 	Params SearchOrganizationParams
@@ -31152,6 +31576,12 @@ type StrictServerInterface interface {
 	// (DELETE /orgs/{org}/issues/{issue}/relations/{relation})
 	DeleteIssueRelation(ctx context.Context, request DeleteIssueRelationRequestObject) (DeleteIssueRelationResponseObject, error)
 
+	// (POST /orgs/{org}/issues/{issue}/reschedule)
+	ApplyReschedule(ctx context.Context, request ApplyRescheduleRequestObject) (ApplyRescheduleResponseObject, error)
+
+	// (POST /orgs/{org}/issues/{issue}/reschedule-preview)
+	PreviewReschedule(ctx context.Context, request PreviewRescheduleRequestObject) (PreviewRescheduleResponseObject, error)
+
 	// (POST /orgs/{org}/issues/{issue}/restore)
 	RestoreIssue(ctx context.Context, request RestoreIssueRequestObject) (RestoreIssueResponseObject, error)
 
@@ -31385,6 +31815,9 @@ type StrictServerInterface interface {
 
 	// (PUT /orgs/{org}/projects/{project}/templates/{template})
 	UpdateIssueTemplate(ctx context.Context, request UpdateIssueTemplateRequestObject) (UpdateIssueTemplateResponseObject, error)
+
+	// (GET /orgs/{org}/schedule)
+	GetSchedule(ctx context.Context, request GetScheduleRequestObject) (GetScheduleResponseObject, error)
 
 	// (GET /orgs/{org}/search)
 	SearchOrganization(ctx context.Context, request SearchOrganizationRequestObject) (SearchOrganizationResponseObject, error)
@@ -35084,6 +35517,74 @@ func (sh *strictHandler) DeleteIssueRelation(w http.ResponseWriter, r *http.Requ
 	}
 }
 
+// ApplyReschedule operation middleware
+func (sh *strictHandler) ApplyReschedule(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	var request ApplyRescheduleRequestObject
+
+	request.Org = org
+	request.Issue = issue
+
+	var body ApplyRescheduleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ApplyReschedule(ctx, request.(ApplyRescheduleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ApplyReschedule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ApplyRescheduleResponseObject); ok {
+		if err := validResponse.VisitApplyRescheduleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PreviewReschedule operation middleware
+func (sh *strictHandler) PreviewReschedule(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	var request PreviewRescheduleRequestObject
+
+	request.Org = org
+	request.Issue = issue
+
+	var body PreviewRescheduleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PreviewReschedule(ctx, request.(PreviewRescheduleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewReschedule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewRescheduleResponseObject); ok {
+		if err := validResponse.VisitPreviewRescheduleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // RestoreIssue operation middleware
 func (sh *strictHandler) RestoreIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params RestoreIssueParams) {
 	var request RestoreIssueRequestObject
@@ -37449,6 +37950,33 @@ func (sh *strictHandler) UpdateIssueTemplate(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateIssueTemplateResponseObject); ok {
 		if err := validResponse.VisitUpdateIssueTemplateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSchedule operation middleware
+func (sh *strictHandler) GetSchedule(w http.ResponseWriter, r *http.Request, org Org, params GetScheduleParams) {
+	var request GetScheduleRequestObject
+
+	request.Org = org
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSchedule(ctx, request.(GetScheduleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSchedule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetScheduleResponseObject); ok {
+		if err := validResponse.VisitGetScheduleResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

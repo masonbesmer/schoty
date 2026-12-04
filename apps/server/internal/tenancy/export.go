@@ -79,6 +79,7 @@ var ExportExcluded = []struct {
 	{"users", "Only id, display name, email, and status of organization members are exported (table members), plus id and display name of former members whose work the export references (table people); never credentials, sessions, or second factors."},
 	{"notifications, notification_preferences", "Personal inbox state."},
 	{"bulk_edit_receipts", "Request idempotency records."},
+	{"reschedule_plans", "Reschedule previews that expire after 10 minutes (ADR 0049)."},
 	{"attachment contents", "issue_attachments is a manifest (name, size, SHA-256, media type). The archive format (format=archive) includes the files."},
 	{"saved_views (personal)", "Personal views are private to their owners."},
 	{"org_invites", "Open invitations carry secret token hashes."},

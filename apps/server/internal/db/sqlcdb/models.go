@@ -902,6 +902,17 @@ type RecurrenceRule struct {
 	UpdatedAt     time.Time
 }
 
+type ReschedulePlan struct {
+	OrgID      uuid.UUID
+	TokenHash  []byte
+	ActorID    uuid.UUID
+	IssueID    uuid.UUID
+	StartDate  pgtype.Date
+	DueDate    pgtype.Date
+	PlanDigest []byte
+	ExpiresAt  time.Time
+}
+
 type SavedView struct {
 	OrgID        uuid.UUID
 	ID           uuid.UUID

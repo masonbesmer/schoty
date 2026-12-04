@@ -9038,6 +9038,318 @@ extension Components {
                 case issueId
             }
         }
+        /// - Remark: Generated from `#/components/schemas/ScheduleIssue`.
+        public struct ScheduleIssue: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ScheduleIssue/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ScheduleIssue/projectId`.
+            public var projectId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ScheduleIssue/key`.
+            public var key: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ScheduleIssue/title`.
+            public var title: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ScheduleIssue/startDate`.
+            public var startDate: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/ScheduleIssue/dueDate`.
+            public var dueDate: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/ScheduleIssue/statusCategory`.
+            public var statusCategory: Components.Schemas.StatusCategory
+            /// - Remark: Generated from `#/components/schemas/ScheduleIssue/assigneeIds`.
+            public var assigneeIds: [Swift.String]
+            /// - Remark: Generated from `#/components/schemas/ScheduleIssue/version`.
+            public var version: Swift.Int64
+            /// Creates a new `ScheduleIssue`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - projectId:
+            ///   - key:
+            ///   - title:
+            ///   - startDate:
+            ///   - dueDate:
+            ///   - statusCategory:
+            ///   - assigneeIds:
+            ///   - version:
+            public init(
+                id: Swift.String,
+                projectId: Swift.String,
+                key: Swift.String,
+                title: Swift.String,
+                startDate: Swift.String? = nil,
+                dueDate: Swift.String? = nil,
+                statusCategory: Components.Schemas.StatusCategory,
+                assigneeIds: [Swift.String],
+                version: Swift.Int64
+            ) {
+                self.id = id
+                self.projectId = projectId
+                self.key = key
+                self.title = title
+                self.startDate = startDate
+                self.dueDate = dueDate
+                self.statusCategory = statusCategory
+                self.assigneeIds = assigneeIds
+                self.version = version
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case projectId
+                case key
+                case title
+                case startDate
+                case dueDate
+                case statusCategory
+                case assigneeIds
+                case version
+            }
+        }
+        /// `fromIssueId` blocks `toIssueId`.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ScheduleDependency`.
+        public struct ScheduleDependency: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ScheduleDependency/fromIssueId`.
+            public var fromIssueId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ScheduleDependency/toIssueId`.
+            public var toIssueId: Swift.String
+            /// Creates a new `ScheduleDependency`.
+            ///
+            /// - Parameters:
+            ///   - fromIssueId:
+            ///   - toIssueId:
+            public init(
+                fromIssueId: Swift.String,
+                toIssueId: Swift.String
+            ) {
+                self.fromIssueId = fromIssueId
+                self.toIssueId = toIssueId
+            }
+            public enum CodingKeys: String, CodingKey {
+                case fromIssueId
+                case toIssueId
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/Schedule`.
+        public struct Schedule: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Schedule/from`.
+            public var from: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Schedule/to`.
+            public var to: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Schedule/issues`.
+            public var issues: [Components.Schemas.ScheduleIssue]
+            /// - Remark: Generated from `#/components/schemas/Schedule/milestones`.
+            public var milestones: [Components.Schemas.Milestone]
+            /// - Remark: Generated from `#/components/schemas/Schedule/dependencies`.
+            public var dependencies: [Components.Schemas.ScheduleDependency]
+            /// More than 2,000 issues matched; the earliest 2,000 are returned.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Schedule/truncated`.
+            public var truncated: Swift.Bool
+            /// Creates a new `Schedule`.
+            ///
+            /// - Parameters:
+            ///   - from:
+            ///   - to:
+            ///   - issues:
+            ///   - milestones:
+            ///   - dependencies:
+            ///   - truncated: More than 2,000 issues matched; the earliest 2,000 are returned.
+            public init(
+                from: Swift.String,
+                to: Swift.String,
+                issues: [Components.Schemas.ScheduleIssue],
+                milestones: [Components.Schemas.Milestone],
+                dependencies: [Components.Schemas.ScheduleDependency],
+                truncated: Swift.Bool
+            ) {
+                self.from = from
+                self.to = to
+                self.issues = issues
+                self.milestones = milestones
+                self.dependencies = dependencies
+                self.truncated = truncated
+            }
+            public enum CodingKeys: String, CodingKey {
+                case from
+                case to
+                case issues
+                case milestones
+                case dependencies
+                case truncated
+            }
+        }
+        /// New dates for the issue; at least one. An omitted date keeps its current value.
+        ///
+        /// - Remark: Generated from `#/components/schemas/RescheduleInput`.
+        public struct RescheduleInput: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RescheduleInput/startDate`.
+            public var startDate: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/RescheduleInput/dueDate`.
+            public var dueDate: Swift.String?
+            /// Creates a new `RescheduleInput`.
+            ///
+            /// - Parameters:
+            ///   - startDate:
+            ///   - dueDate:
+            public init(
+                startDate: Swift.String? = nil,
+                dueDate: Swift.String? = nil
+            ) {
+                self.startDate = startDate
+                self.dueDate = dueDate
+            }
+            public enum CodingKeys: String, CodingKey {
+                case startDate
+                case dueDate
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/RescheduleChange`.
+        public struct RescheduleChange: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RescheduleChange/issue`.
+            public var issue: Components.Schemas.RelatedIssue
+            /// The version the plan was made from.
+            ///
+            /// - Remark: Generated from `#/components/schemas/RescheduleChange/version`.
+            public var version: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/RescheduleChange/oldStartDate`.
+            public var oldStartDate: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/RescheduleChange/oldDueDate`.
+            public var oldDueDate: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/RescheduleChange/startDate`.
+            public var startDate: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/RescheduleChange/dueDate`.
+            public var dueDate: Swift.String?
+            /// Creates a new `RescheduleChange`.
+            ///
+            /// - Parameters:
+            ///   - issue:
+            ///   - version: The version the plan was made from.
+            ///   - oldStartDate:
+            ///   - oldDueDate:
+            ///   - startDate:
+            ///   - dueDate:
+            public init(
+                issue: Components.Schemas.RelatedIssue,
+                version: Swift.Int64,
+                oldStartDate: Swift.String? = nil,
+                oldDueDate: Swift.String? = nil,
+                startDate: Swift.String? = nil,
+                dueDate: Swift.String? = nil
+            ) {
+                self.issue = issue
+                self.version = version
+                self.oldStartDate = oldStartDate
+                self.oldDueDate = oldDueDate
+                self.startDate = startDate
+                self.dueDate = dueDate
+            }
+            public enum CodingKeys: String, CodingKey {
+                case issue
+                case version
+                case oldStartDate
+                case oldDueDate
+                case startDate
+                case dueDate
+            }
+        }
+        /// An issue the plan does not move although it would need to: `closed` (done or canceled status), `other_project`, `no_dates` (missing start or due date), or `cycle` (on, or after, a `blocks` cycle).
+        ///
+        /// - Remark: Generated from `#/components/schemas/RescheduleConflict`.
+        public struct RescheduleConflict: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RescheduleConflict/issue`.
+            public var issue: Components.Schemas.RelatedIssue
+            /// - Remark: Generated from `#/components/schemas/RescheduleConflict/reason`.
+            @frozen public enum ReasonPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case closed = "closed"
+                case otherProject = "other_project"
+                case noDates = "no_dates"
+                case cycle = "cycle"
+            }
+            /// - Remark: Generated from `#/components/schemas/RescheduleConflict/reason`.
+            public var reason: Components.Schemas.RescheduleConflict.ReasonPayload
+            /// Creates a new `RescheduleConflict`.
+            ///
+            /// - Parameters:
+            ///   - issue:
+            ///   - reason:
+            public init(
+                issue: Components.Schemas.RelatedIssue,
+                reason: Components.Schemas.RescheduleConflict.ReasonPayload
+            ) {
+                self.issue = issue
+                self.reason = reason
+            }
+            public enum CodingKeys: String, CodingKey {
+                case issue
+                case reason
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ReschedulePreview`.
+        public struct ReschedulePreview: Codable, Hashable, Sendable {
+            /// Send to the reschedule operation; valid for this user only.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ReschedulePreview/token`.
+            public var token: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ReschedulePreview/expiresAt`.
+            public var expiresAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/ReschedulePreview/changes`.
+            public var changes: [Components.Schemas.RescheduleChange]
+            /// - Remark: Generated from `#/components/schemas/ReschedulePreview/conflicts`.
+            public var conflicts: [Components.Schemas.RescheduleConflict]
+            /// Creates a new `ReschedulePreview`.
+            ///
+            /// - Parameters:
+            ///   - token: Send to the reschedule operation; valid for this user only.
+            ///   - expiresAt:
+            ///   - changes:
+            ///   - conflicts:
+            public init(
+                token: Swift.String,
+                expiresAt: Foundation.Date,
+                changes: [Components.Schemas.RescheduleChange],
+                conflicts: [Components.Schemas.RescheduleConflict]
+            ) {
+                self.token = token
+                self.expiresAt = expiresAt
+                self.changes = changes
+                self.conflicts = conflicts
+            }
+            public enum CodingKeys: String, CodingKey {
+                case token
+                case expiresAt
+                case changes
+                case conflicts
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/RescheduleApply`.
+        public struct RescheduleApply: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RescheduleApply/token`.
+            public var token: Swift.String
+            /// Creates a new `RescheduleApply`.
+            ///
+            /// - Parameters:
+            ///   - token:
+            public init(token: Swift.String) {
+                self.token = token
+            }
+            public enum CodingKeys: String, CodingKey {
+                case token
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/RescheduleResult`.
+        public struct RescheduleResult: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RescheduleResult/items`.
+            public var items: [Components.Schemas.Issue]
+            /// Creates a new `RescheduleResult`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            public init(items: [Components.Schemas.Issue]) {
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/RelatedIssue`.
         public struct RelatedIssue: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/RelatedIssue/id`.

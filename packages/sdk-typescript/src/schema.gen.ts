@@ -1796,6 +1796,65 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        /** @description Dated issues from readable projects whose start or due date falls in or spans the range (at most 400 days), ordered by start (or due) date, at most 2,000 (`truncated` when more match); milestones of those projects with dates in the range; `blocks` relations among the returned issues. Filter with `filter` (a JSON-encoded IssueFilter) or `viewId` (a readable saved view's filter), not both. */
+        get: operations["getSchedule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issues/{issue}/reschedule-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Plans new dates for the issue and walks its `blocks` successors (at most 500 issues): a successor that would start on or before its latest predecessor's due date moves to start the day after, keeping its length. Issues in another project, in a done or canceled status, without both dates, or on a cycle are reported as conflicts and never moved. Writes nothing to issues; returns a plan token for the caller that expires after 10 minutes. */
+        post: operations["previewReschedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issues/{issue}/reschedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Applies a previewed plan in one transaction through the ordinary issue update. If any planned issue changed since the preview, or the plan is unknown, used or expired, nothing is applied (409). Another user's plan is 403. */
+        post: operations["applyReschedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/issues/{issue}": {
         parameters: {
             query?: never;
@@ -5284,6 +5343,83 @@ export interface components {
             kind: components["schemas"]["IssueRelationKind"];
             /** Format: uuid */
             issueId: string;
+        };
+        ScheduleIssue: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string;
+            key: string;
+            title: string;
+            /** Format: date */
+            startDate?: string;
+            /** Format: date */
+            dueDate?: string;
+            statusCategory: components["schemas"]["StatusCategory"];
+            assigneeIds: string[];
+            /** Format: int64 */
+            version: number;
+        };
+        /** @description `fromIssueId` blocks `toIssueId`. */
+        ScheduleDependency: {
+            /** Format: uuid */
+            fromIssueId: string;
+            /** Format: uuid */
+            toIssueId: string;
+        };
+        Schedule: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            issues: components["schemas"]["ScheduleIssue"][];
+            milestones: components["schemas"]["Milestone"][];
+            dependencies: components["schemas"]["ScheduleDependency"][];
+            /** @description More than 2,000 issues matched; the earliest 2,000 are returned. */
+            truncated: boolean;
+        };
+        /** @description New dates for the issue; at least one. An omitted date keeps its current value. */
+        RescheduleInput: {
+            /** Format: date */
+            startDate?: string;
+            /** Format: date */
+            dueDate?: string;
+        };
+        RescheduleChange: {
+            issue: components["schemas"]["RelatedIssue"];
+            /**
+             * Format: int64
+             * @description The version the plan was made from.
+             */
+            version: number;
+            /** Format: date */
+            oldStartDate?: string;
+            /** Format: date */
+            oldDueDate?: string;
+            /** Format: date */
+            startDate?: string;
+            /** Format: date */
+            dueDate?: string;
+        };
+        /** @description An issue the plan does not move although it would need to: `closed` (done or canceled status), `other_project`, `no_dates` (missing start or due date), or `cycle` (on, or after, a `blocks` cycle). */
+        RescheduleConflict: {
+            issue: components["schemas"]["RelatedIssue"];
+            /** @enum {string} */
+            reason: "closed" | "other_project" | "no_dates" | "cycle";
+        };
+        ReschedulePreview: {
+            /** @description Send to the reschedule operation; valid for this user only. */
+            token: string;
+            /** Format: date-time */
+            expiresAt: string;
+            changes: components["schemas"]["RescheduleChange"][];
+            conflicts: components["schemas"]["RescheduleConflict"][];
+        };
+        RescheduleApply: {
+            token: string;
+        };
+        RescheduleResult: {
+            items: components["schemas"]["Issue"][];
         };
         RelatedIssue: {
             /** Format: uuid */
@@ -9226,6 +9362,91 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IssueBulkResult"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getSchedule: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                viewId?: string;
+                /** @description A JSON-encoded IssueFilter. */
+                filter?: string;
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    previewReschedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RescheduleInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReschedulePreview"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    applyReschedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RescheduleApply"];
+            };
+        };
+        responses: {
+            /** @description The updated issues. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RescheduleResult"];
                 };
             };
             default: components["responses"]["Problem"];

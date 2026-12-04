@@ -217,3 +217,17 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     #expect(decoded.updatedAt == ISO8601DateFormatter().date(from: "2026-11-29T14:03:07Z"))
     #expect(try SchotyDateTranscoder().decode(SchotyDateTranscoder().encode(decoded.createdAt)).timeIntervalSince(decoded.createdAt) < 0.001)
 }
+
+@Test func reschedulePreviewFixtureRoundTrips() async throws {
+    let transport = FixtureTransport(try fixture("reschedule-preview"))
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
+    let response = try await client.previewReschedule(path: .init(org: "o", issue: "i"), body: .json(.init(dueDate: "2027-01-10")))
+    let value = try response.ok.body.json
+    #expect(value.changes.count == 2)
+    #expect(value.changes.last?.startDate == nil)
+    #expect(value.conflicts.first?.reason == .otherProject)
+    let encoder = JSONEncoder()
+    encoder.dateEncodingStrategy = .iso8601
+    #expect(try json(encoder.encode(value)) == json(fixture("reschedule-preview")))
+    #expect(try json(#require(transport.sent?.1)) == ["dueDate": "2027-01-10"])
+}

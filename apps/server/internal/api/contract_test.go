@@ -81,3 +81,10 @@ func TestBoardColumnsFixtureRoundTrip(t *testing.T) {
 		t.Fatal("missing board columns, defaults, or unmapped count")
 	}
 }
+
+func TestReschedulePreviewFixtureRoundTrip(t *testing.T) {
+	plan := roundTrip[ReschedulePreview](t, "reschedule-preview.json")
+	if len(plan.Changes) != 2 || plan.Changes[1].StartDate != nil || plan.Changes[0].OldDueDate.String() != "2027-01-05" || plan.Conflicts[0].Reason != "other_project" {
+		t.Fatal("missing reschedule changes, optional dates or conflict reason")
+	}
+}

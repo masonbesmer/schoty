@@ -2157,6 +2157,83 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IssueBulkResult" }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/schedule:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      operationId: getSchedule
+      tags: [views]
+      description: >-
+        Dated issues from readable projects whose start or due date falls in or spans the
+        range (at most 400 days), ordered by start (or due) date, at most 2,000 (`truncated`
+        when more match); milestones of those projects with dates in the range; `blocks`
+        relations among the returned issues. Filter with `filter` (a JSON-encoded
+        IssueFilter) or `viewId` (a readable saved view's filter), not both.
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date } }
+        - { name: viewId, in: query, required: false, schema: { type: string, format: uuid } }
+        - name: filter
+          in: query
+          required: false
+          description: A JSON-encoded IssueFilter.
+          schema: { type: string, minLength: 2, maxLength: 8192 }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Schedule" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/reschedule-preview:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+    post:
+      operationId: previewReschedule
+      tags: [issues]
+      description: >-
+        Plans new dates for the issue and walks its `blocks` successors (at most 500 issues):
+        a successor that would start on or before its latest predecessor's due date moves to
+        start the day after, keeping its length. Issues in another project, in a done or
+        canceled status, without both dates, or on a cycle are reported as conflicts and
+        never moved. Writes nothing to issues; returns a plan token for the caller that
+        expires after 10 minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RescheduleInput" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReschedulePreview" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/reschedule:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+    post:
+      operationId: applyReschedule
+      tags: [issues]
+      description: >-
+        Applies a previewed plan in one transaction through the ordinary issue update. If
+        any planned issue changed since the preview, or the plan is unknown, used or
+        expired, nothing is applied (409). Another user's plan is 403.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RescheduleApply" }
+      responses:
+        "200":
+          description: The updated issues.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RescheduleResult" }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/issues/{issue}:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -6521,6 +6598,80 @@ components:
       properties:
         kind: { $ref: "#/components/schemas/IssueRelationKind" }
         issueId: { type: string, format: uuid }
+    ScheduleIssue:
+      type: object
+      required: [id, projectId, key, title, statusCategory, assigneeIds, version]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        key: { type: string }
+        title: { type: string }
+        startDate: { type: string, format: date }
+        dueDate: { type: string, format: date }
+        statusCategory: { $ref: "#/components/schemas/StatusCategory" }
+        assigneeIds: { type: array, items: { type: string, format: uuid } }
+        version: { type: integer, format: int64 }
+    ScheduleDependency:
+      type: object
+      description: "`fromIssueId` blocks `toIssueId`."
+      required: [fromIssueId, toIssueId]
+      properties:
+        fromIssueId: { type: string, format: uuid }
+        toIssueId: { type: string, format: uuid }
+    Schedule:
+      type: object
+      required: [from, to, issues, milestones, dependencies, truncated]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        issues: { type: array, items: { $ref: "#/components/schemas/ScheduleIssue" } }
+        milestones: { type: array, items: { $ref: "#/components/schemas/Milestone" } }
+        dependencies: { type: array, items: { $ref: "#/components/schemas/ScheduleDependency" } }
+        truncated: { type: boolean, description: "More than 2,000 issues matched; the earliest 2,000 are returned." }
+    RescheduleInput:
+      type: object
+      description: New dates for the issue; at least one. An omitted date keeps its current value.
+      properties:
+        startDate: { type: string, format: date }
+        dueDate: { type: string, format: date }
+    RescheduleChange:
+      type: object
+      required: [issue, version]
+      properties:
+        issue: { $ref: "#/components/schemas/RelatedIssue" }
+        version: { type: integer, format: int64, description: The version the plan was made from. }
+        oldStartDate: { type: string, format: date }
+        oldDueDate: { type: string, format: date }
+        startDate: { type: string, format: date }
+        dueDate: { type: string, format: date }
+    RescheduleConflict:
+      type: object
+      description: >-
+        An issue the plan does not move although it would need to: `closed` (done or
+        canceled status), `other_project`, `no_dates` (missing start or due date), or
+        `cycle` (on, or after, a `blocks` cycle).
+      required: [issue, reason]
+      properties:
+        issue: { $ref: "#/components/schemas/RelatedIssue" }
+        reason: { type: string, enum: [closed, other_project, no_dates, cycle] }
+    ReschedulePreview:
+      type: object
+      required: [token, expiresAt, changes, conflicts]
+      properties:
+        token: { type: string, description: Send to the reschedule operation; valid for this user only. }
+        expiresAt: { type: string, format: date-time }
+        changes: { type: array, items: { $ref: "#/components/schemas/RescheduleChange" } }
+        conflicts: { type: array, items: { $ref: "#/components/schemas/RescheduleConflict" } }
+    RescheduleApply:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string, minLength: 1, maxLength: 100 }
+    RescheduleResult:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Issue" } }
     RelatedIssue:
       type: object
       required: [id, projectId, key, title]

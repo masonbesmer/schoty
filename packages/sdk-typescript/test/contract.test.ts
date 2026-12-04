@@ -188,3 +188,32 @@ it("reads board columns and mappings through the generated client", async () => 
   expect(data).toEqual(board);
   expect(data?.columns[0]?.mappings[0]?.default).toBe(true);
 });
+
+it("sends a JSON filter to the schedule and reads a reschedule preview through the generated client", async () => {
+  const filter = { kind: "project", id: "d2c6092c-b7f4-4634-b431-bc8214c4aa1b" } as const;
+  const plan = fixture("reschedule-preview.json");
+  const client = createSchotyClient({
+    baseUrl: "http://test/api/v1",
+    fetch: async (req: Request) => {
+      const url = new URL(req.url);
+      if (url.pathname.endsWith("/schedule")) {
+        expect(url.searchParams.get("from")).toBe("2027-01-01");
+        expect(JSON.parse(url.searchParams.get("filter") ?? "")).toEqual(filter);
+        return Response.json({ from: "2027-01-01", to: "2027-01-31", issues: [], milestones: [], dependencies: [], truncated: false });
+      }
+      expect(url.pathname).toBe("/api/v1/orgs/o/issues/i/reschedule-preview");
+      expect(await req.json()).toEqual({ dueDate: "2027-01-10" });
+      return Response.json(plan);
+    },
+  });
+  const schedule = await client.GET("/orgs/{org}/schedule", {
+    params: { path: { org: "o" }, query: { from: "2027-01-01", to: "2027-01-31", filter: JSON.stringify(filter) } },
+  });
+  expect(schedule.data?.truncated).toBe(false);
+  const { data } = await client.POST("/orgs/{org}/issues/{issue}/reschedule-preview", {
+    params: { path: { org: "o", issue: "i" } },
+    body: { dueDate: "2027-01-10" },
+  });
+  expect(data).toEqual(plan);
+  expect(data?.conflicts[0]?.reason).toBe("other_project");
+});
