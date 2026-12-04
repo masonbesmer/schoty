@@ -1660,6 +1660,10 @@ extension Components {
             public var spentMinor: Swift.Int64
             /// - Remark: Generated from `#/components/schemas/Budget/spentTokens`.
             public var spentTokens: Swift.Int64
+            /// Last time a settled actual cost pushed spend over a limit (actuals can exceed the reserved estimate).
+            ///
+            /// - Remark: Generated from `#/components/schemas/Budget/breachedAt`.
+            public var breachedAt: Foundation.Date?
             /// - Remark: Generated from `#/components/schemas/Budget/createdAt`.
             public var createdAt: Foundation.Date
             /// - Remark: Generated from `#/components/schemas/Budget/updatedAt`.
@@ -1678,6 +1682,7 @@ extension Components {
             ///   - currency:
             ///   - spentMinor: Settled cost plus open reservations in the period; unknown costs count their estimate.
             ///   - spentTokens:
+            ///   - breachedAt: Last time a settled actual cost pushed spend over a limit (actuals can exceed the reserved estimate).
             ///   - createdAt:
             ///   - updatedAt:
             ///   - version:
@@ -1691,6 +1696,7 @@ extension Components {
                 currency: Swift.String,
                 spentMinor: Swift.Int64,
                 spentTokens: Swift.Int64,
+                breachedAt: Foundation.Date? = nil,
                 createdAt: Foundation.Date,
                 updatedAt: Foundation.Date,
                 version: Swift.Int64
@@ -1704,6 +1710,7 @@ extension Components {
                 self.currency = currency
                 self.spentMinor = spentMinor
                 self.spentTokens = spentTokens
+                self.breachedAt = breachedAt
                 self.createdAt = createdAt
                 self.updatedAt = updatedAt
                 self.version = version
@@ -1718,6 +1725,7 @@ extension Components {
                 case currency
                 case spentMinor
                 case spentTokens
+                case breachedAt
                 case createdAt
                 case updatedAt
                 case version
@@ -1746,6 +1754,8 @@ extension Components {
             public var limitMinor: Swift.Int64?
             /// - Remark: Generated from `#/components/schemas/BudgetLimits/limitTokens`.
             public var limitTokens: Swift.Int64?
+            /// Fixed when the budget is created; a different value on update is 422.
+            ///
             /// - Remark: Generated from `#/components/schemas/BudgetLimits/currency`.
             public var currency: Swift.String
             /// Creates a new `BudgetLimits`.
@@ -1753,7 +1763,7 @@ extension Components {
             /// - Parameters:
             ///   - limitMinor:
             ///   - limitTokens:
-            ///   - currency:
+            ///   - currency: Fixed when the budget is created; a different value on update is 422.
             public init(
                 limitMinor: Swift.Int64? = nil,
                 limitTokens: Swift.Int64? = nil,

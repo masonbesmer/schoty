@@ -25,6 +25,7 @@ type AiBudget struct {
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	Version     int64
+	BreachedAt  *time.Time
 }
 
 type AiReservation struct {
@@ -121,6 +122,7 @@ type AutomationRuleVersion struct {
 	Definition  []byte
 	PublishedBy uuid.UUID
 	PublishedAt time.Time
+	RunAs       *uuid.UUID
 }
 
 type AutomationRun struct {

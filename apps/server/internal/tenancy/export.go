@@ -102,12 +102,7 @@ func (s *Service) BeginExport(ctx context.Context, actor, org uuid.UUID, meta Au
 		row := sqlcdb.InsertAuditParams{ActorUserID: &actor, OrgID: &org, Action: "organization.exported",
 			TargetType: new(string), TargetID: &target, Details: details}
 		*row.TargetType = "organization"
-		if meta.IP.IsValid() {
-			row.ClientIp = &meta.IP
-		}
-		if meta.RequestID != "" {
-			row.RequestID = &meta.RequestID
-		}
+		meta.apply(&row)
 		return q.InsertAudit(ctx, row)
 	})
 	if err != nil {

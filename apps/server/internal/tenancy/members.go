@@ -73,7 +73,15 @@ func (s *Service) changeOrganizationMember(ctx context.Context, actor, org, user
 			return err
 		}
 		if target.Kind == "service" {
-			return ErrForbidden // a service identity keeps its member role; disable it instead
+			// A service identity keeps its member role; disable it instead. A service user
+			// without an identity here (an older import) may only be removed.
+			var identity bool
+			if err := q.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM service_identities WHERE org_id = $1 AND user_id = $2)`, org, user).Scan(&identity); err != nil {
+				return err
+			}
+			if identity || next != nil {
+				return ErrForbidden
+			}
 		}
 		old := access.OrgRole(target.Role)
 		if !current.policy().CanManageRole(old) || next != nil && !current.policy().CanManageRole(*next) {

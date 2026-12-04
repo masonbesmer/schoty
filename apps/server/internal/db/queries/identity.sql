@@ -196,3 +196,6 @@ INSERT INTO oidc_identities (issuer, subject, user_id) VALUES ($1, $2, $3);
 
 -- name: GetInstanceIdentity :one
 SELECT instance_id FROM instance_settings WHERE singleton;
+
+-- name: RevokeUserAPITokens :one
+SELECT revoke_user_api_tokens(@user_id::uuid)::integer AS revoked;

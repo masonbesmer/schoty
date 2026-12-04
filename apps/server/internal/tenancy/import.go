@@ -321,7 +321,16 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 				return archiveError("a member has an invalid email address")
 			}
 			var existing uuid.UUID
-			err = tx.QueryRow(ctx, `SELECT id FROM users WHERE email_normalized = $1`, normalized).Scan(&existing)
+			var kind string
+			err = tx.QueryRow(ctx, `SELECT id, kind FROM users WHERE email_normalized = $1`, normalized).Scan(&existing, &kind)
+			if err == nil && kind != "person" {
+				// A service identity belongs to its own organization (ADR 0044): never attach
+				// it here; the archive's member becomes a disabled placeholder instead.
+				if display, normalized, err = emailaddr.Normalize("former-" + p.ID.String() + "@import.invalid"); err != nil {
+					return err
+				}
+				p.Email, err = "", pgx.ErrNoRows
+			}
 			switch {
 			case err == nil:
 				ids[p.ID.String()] = existing.String()

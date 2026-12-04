@@ -197,6 +197,16 @@ func (s *Service) ResetPassword(ctx context.Context, m Meta, token, password str
 		if err := q.RevokeAllUserSessions(ctx, user); err != nil {
 			return err
 		}
+		// Signing out everywhere includes the account's API tokens in every organization.
+		revoked, err := q.RevokeUserAPITokens(ctx, user)
+		if err != nil {
+			return err
+		}
+		if revoked > 0 {
+			if err := s.audit(ctx, q, m, &user, "api_token.revoked_all", "user", user.String(), map[string]any{"count": revoked, "reason": "password_reset"}); err != nil {
+				return err
+			}
+		}
 		// Other reset links and pending native sign-in codes die with the old password;
 		// single sign-on links are removed too, so access can only resume through this
 		// password (and the second factor, if any).

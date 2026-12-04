@@ -40,7 +40,8 @@ type AutomationRule struct {
 	PublishedVersion     *int32
 	Published            *automation.Definition
 	OwnerID              *uuid.UUID
-	RunAs                *uuid.UUID
+	RunAs                *uuid.UUID // the draft's; takes effect when published
+	PublishedRunAs       *uuid.UUID // the published version's
 	NextRunAt            *time.Time
 	HasSecret            bool
 	SkippedRuns          int64
@@ -50,7 +51,7 @@ type AutomationRule struct {
 }
 
 const ruleColumns = `r.id, r.project_id, r.name, r.enabled, r.disabled_reason, r.draft, r.published_version, v.definition, r.owner_id,
-	r.next_run_at, r.webhook_secret IS NOT NULL, r.skipped_runs, r.last_skip_reason, r.created_at, r.updated_at, r.version, r.run_as`
+	r.next_run_at, r.webhook_secret IS NOT NULL, r.skipped_runs, r.last_skip_reason, r.created_at, r.updated_at, r.version, r.run_as, v.run_as`
 
 const ruleFrom = ` FROM automation_rules r LEFT JOIN automation_rule_versions v
 	ON (v.org_id, v.rule_id, v.number) = (r.org_id, r.id, r.published_version)`
@@ -59,7 +60,7 @@ func scanRule(row pgx.Row) (AutomationRule, error) {
 	var r AutomationRule
 	var draft, published []byte
 	err := row.Scan(&r.ID, &r.ProjectID, &r.Name, &r.Enabled, &r.DisabledReason, &draft, &r.PublishedVersion, &published, &r.OwnerID,
-		&r.NextRunAt, &r.HasSecret, &r.SkippedRuns, &r.LastSkipReason, &r.CreatedAt, &r.UpdatedAt, &r.Version, &r.RunAs)
+		&r.NextRunAt, &r.HasSecret, &r.SkippedRuns, &r.LastSkipReason, &r.CreatedAt, &r.UpdatedAt, &r.Version, &r.RunAs, &r.PublishedRunAs)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -385,8 +386,8 @@ func nextScheduled(d automation.Definition, now time.Time) (*time.Time, error) {
 	return at, nil
 }
 
-// PublishAutomation stores the draft as a new immutable version. The publisher becomes
-// the identity the rule runs as.
+// PublishAutomation stores the draft, with its runAs, as a new immutable version. The
+// publisher becomes the rule's owner.
 func (s *Service) PublishAutomation(ctx context.Context, actor, org, project, id uuid.UUID, meta AuditMeta, tag *string) (AutomationRule, error) {
 	var out AutomationRule
 	err := s.inAutomations(ctx, actor, org, project, true, func(m issueMutation, _ Project) error {
@@ -407,9 +408,12 @@ func (s *Service) PublishAutomation(ctx context.Context, actor, org, project, id
 		if current.PublishedVersion != nil {
 			next = *current.PublishedVersion + 1
 		}
+		if err := m.checkRunAs(ctx, project, current.RunAs); err != nil {
+			return err
+		}
 		raw, _ := json.Marshal(current.Draft)
-		if _, err := m.q.tx.Exec(ctx, `INSERT INTO automation_rule_versions (org_id, rule_id, number, definition, published_by) VALUES ($1, $2, $3, $4, $5)`,
-			org, id, next, raw, actor); err != nil {
+		if _, err := m.q.tx.Exec(ctx, `INSERT INTO automation_rule_versions (org_id, rule_id, number, definition, published_by, run_as) VALUES ($1, $2, $3, $4, $5, $6)`,
+			org, id, next, raw, actor, current.RunAs); err != nil {
 			return err
 		}
 		at, err := nextScheduled(current.Draft, time.Now())
@@ -426,7 +430,7 @@ func (s *Service) PublishAutomation(ctx context.Context, actor, org, project, id
 				return err
 			}
 		}
-		if err := gitAudit(ctx, m.q, actor, meta, org, "automation.published", "automation_rule", id, map[string]any{"version": next}); err != nil {
+		if err := gitAudit(ctx, m.q, actor, meta, org, "automation.published", "automation_rule", id, map[string]any{"version": next, "runAs": current.RunAs}); err != nil {
 			return err
 		}
 		if out, err = m.rule(ctx, project, id, false); err != nil {
@@ -460,6 +464,9 @@ func (s *Service) SetAutomationState(ctx context.Context, actor, org, project, i
 		}
 		var at *time.Time
 		if enabled {
+			if err := m.checkRunAs(ctx, project, current.PublishedRunAs); err != nil {
+				return err
+			}
 			if at, err = nextScheduled(*current.Published, time.Now()); err != nil {
 				return err
 			}

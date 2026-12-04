@@ -180,6 +180,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 			jobs.RegisterNotificationEmail(rc)
 		}
 		jobs.RegisterRecurrences(rc)
+		jobs.RegisterAIReconciliation(rc)
 		auto := tenancy.NewWithAttachments(pool, storage)
 		if mailer != nil {
 			auto.EnableEmail(mailer, cfg.BaseURL)

@@ -15,6 +15,7 @@ import (
 
 	"schoty/internal/ai"
 	"schoty/internal/db"
+	"schoty/internal/db/dbtest"
 	"schoty/internal/httpserver"
 	"schoty/internal/tenancy"
 
@@ -331,5 +332,101 @@ func TestModelProvidersBudgetsAndAssist(t *testing.T) {
 	issueRequest(t, owner, 204, "DELETE", org+"/model-providers/"+providerID, nil, `"`+mustJSON(t, version)+`"`, "")
 	if n := count(t, d, `SELECT count(*) FROM model_invocations WHERE provider_id IS NULL`); n < 5 {
 		t.Fatalf("usage kept: %d", n)
+	}
+}
+
+// V4-2 review fixes: settlement independent of the log, stale reservations, breaches,
+// recent authentication and immutable budget currency.
+func TestAIReviewFixes(t *testing.T) {
+	var d *dbtest.DB
+	var providerID atomic.Value
+	deleteDuringCall := atomic.Bool{}
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if deleteDuringCall.Load() {
+			if _, err := d.Owner.Exec(r.Context(), `DELETE FROM model_providers WHERE id = $1`, providerID.Load()); err != nil {
+				t.Error(err)
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, chatReply("A short summary.", true)) // 2,000 tokens, cost 2
+	}))
+	defer fake.Close()
+	d, owner, org, _, ownerID := bootServer(t, httpserver.Deps{AI: &tenancy.AIConfig{MasterKey: make([]byte, 32),
+		HTTP: ai.HTTPClient([]string{"127.0.0.1"}, nil), PrivateHosts: []string{"127.0.0.1"}}})
+	orgID := uuid.MustParse(leafID(org))
+	team := createTeamFixture(t, owner, org, "eng", "Engineering")
+	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
+	provider, _ := issueRequest(t, owner, 201, "POST", org+"/model-providers", fieldObject{"name": "Local", "kind": "openai_compatible", "baseUrl": fake.URL,
+		"model": "m", "inputPriceMinor": 300, "outputPriceMinor": 1500, "currency": "USD", "allowedFields": []string{"title"}}, "", "")
+	providerID.Store(provider["id"].(string))
+	path := org + "/model-providers/" + provider["id"].(string)
+	issue, _ := issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": "Login fails"}, "", "i1")
+	assist := org + "/issues/" + issue["id"].(string) + "/ai/summary"
+	call := fieldObject{"providerId": provider["id"], "fields": []string{"title"}}
+
+	// Widening fields, enabling or disabling, and every budget change need recent authentication.
+	if _, err := d.Owner.Exec(t.Context(), `UPDATE sessions SET recent_auth_at = now() - interval '1 day' WHERE user_id = $1`, ownerID); err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range []fieldObject{{"enabled": false}, {"allowedFields": []string{"title", "comments"}}} {
+		if out, _ := issueRequest(t, owner, 403, "PATCH", path, body, `"1"`, ""); out["code"] != "recent_auth_required" {
+			t.Fatalf("%v: %v", body, out)
+		}
+	}
+	issueRequest(t, owner, 200, "PATCH", path, fieldObject{"allowedFields": []string{"title"}, "enabled": true}, `"1"`, "")
+	budgetBody := fieldObject{"scope": "user", "scopeId": ownerID, "period": "total", "limitTokens": 1999, "currency": "USD"}
+	if out, _ := issueRequest(t, owner, 403, "POST", org+"/budgets", budgetBody, "", ""); out["code"] != "recent_auth_required" {
+		t.Fatalf("budget create: %v", out)
+	}
+	orgRequest(t, owner, 204, "POST", "/api/v1/auth/reauthenticate", map[string]string{"password": orgFixturePassword}, sameOrigin)
+	budget, _ := issueRequest(t, owner, 201, "POST", org+"/budgets", budgetBody, "", "")
+	budgetPath := org + "/budgets/" + budget["id"].(string)
+	issueRequest(t, owner, 422, "PUT", budgetPath, fieldObject{"limitTokens": 1999, "currency": "EUR"}, `"1"`, "")
+
+	// An actual above the estimate that passes a limit is recorded as a breach.
+	issueRequest(t, owner, 200, "POST", assist, call, "", "")
+	b := budgetByID(t, owner, org, budget["id"].(string))
+	if b["breachedAt"] == nil || b["spentTokens"] != 2000.0 {
+		t.Fatalf("breach: %v", b)
+	}
+	if n := count(t, d, `SELECT count(*) FROM audit_events WHERE action = 'budget.breached' AND target_id = $1`, budget["id"]); n != 1 {
+		t.Fatalf("breach audit: %d", n)
+	}
+	issueRequest(t, owner, 402, "POST", assist, call, "", "")
+	if _, err := d.Owner.Exec(t.Context(), `UPDATE sessions SET recent_auth_at = now() - interval '1 day' WHERE user_id = $1`, ownerID); err != nil {
+		t.Fatal(err)
+	}
+	issueRequest(t, owner, 403, "DELETE", budgetPath, nil, `"1"`, "")
+	orgRequest(t, owner, 204, "POST", "/api/v1/auth/reauthenticate", map[string]string{"password": orgFixturePassword}, sameOrigin)
+	issueRequest(t, owner, 204, "DELETE", budgetPath, nil, `"1"`, "")
+
+	// A provider deleted during the call: the reservation is settled and the call logged without it.
+	deleteDuringCall.Store(true)
+	issueRequest(t, owner, 200, "POST", assist, call, "", "")
+	if n := count(t, d, `SELECT count(*) FROM model_invocations WHERE provider_id IS NULL AND cost_minor = 2`); n != 2 { // with the earlier call's
+		t.Fatalf("log without provider: %d", n)
+	}
+	if n := count(t, d, `SELECT count(*) FROM ai_reservations WHERE status = 'reserved'`); n != 0 {
+		t.Fatalf("open reservations: %d", n)
+	}
+
+	// Abandoned model call reservations are settled at their estimate; agent runs are left alone.
+	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO ai_reservations (org_id, subject_kind, subject_id, user_id, currency, estimate_minor, estimate_tokens, created_at)
+		VALUES ($1, 'model_invocation', gen_random_uuid(), $2, 'USD', 7, 700, now() - interval '10 minutes'),
+		       ($1, 'model_invocation', gen_random_uuid(), $2, 'USD', 7, 700, now()),
+		       ($1, 'agent_run', gen_random_uuid(), $2, 'USD', 7, 700, now() - interval '10 minutes')`, orgID, ownerID); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := tenancy.New(d.App).SettleStaleReservations(t.Context()); err != nil || n != 1 {
+		t.Fatalf("settled %d: %v", n, err)
+	}
+	if n := count(t, d, `SELECT count(*) FROM ai_reservations WHERE status = 'settled' AND actual_minor IS NULL AND estimate_minor = 7 AND subject_kind = 'model_invocation'`); n != 1 {
+		t.Fatalf("stale reservation settled at its estimate: %d", n)
+	}
+	if n := count(t, d, `SELECT count(*) FROM ai_reservations WHERE status = 'reserved' AND estimate_minor = 7`); n != 2 {
+		t.Fatalf("fresh and agent reservations left open: %d", n)
+	}
+	if n := count(t, d, `SELECT count(*) FROM audit_events WHERE action = 'ai_reservation.expired' AND org_id = $1`, orgID); n != 1 {
+		t.Fatalf("expiry audit: %d", n)
 	}
 }

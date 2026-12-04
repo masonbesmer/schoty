@@ -330,7 +330,7 @@ func (s *Service) ExecuteAutomationRun(ctx context.Context, org, runID uuid.UUID
 	err := db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
 		var raw []byte
 		var owner *uuid.UUID
-		err := tx.QueryRow(ctx, `SELECT r.rule_id, a.project_id, a.owner_id, a.run_as, a.enabled, v.definition, r.issue_id, r.depth, r.status
+		err := tx.QueryRow(ctx, `SELECT r.rule_id, a.project_id, a.owner_id, v.run_as, a.enabled, v.definition, r.issue_id, r.depth, r.status
 			FROM automation_runs r JOIN automation_rules a ON (a.org_id, a.id) = (r.org_id, r.rule_id)
 			JOIN automation_rule_versions v ON (v.org_id, v.rule_id, v.number) = (r.org_id, r.rule_id, r.rule_version)
 			WHERE r.org_id = $1 AND r.id = $2`, org, runID).Scan(&l.rule, &l.project, &owner, &l.runAs, &l.enabled, &raw, &l.issue, &l.depth, &l.status)

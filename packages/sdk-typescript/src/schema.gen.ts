@@ -3244,6 +3244,11 @@ export interface components {
             spentMinor: number;
             /** Format: int64 */
             spentTokens: number;
+            /**
+             * Format: date-time
+             * @description Last time a settled actual cost pushed spend over a limit (actuals can exceed the reserved estimate).
+             */
+            breachedAt?: string;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -3260,6 +3265,7 @@ export interface components {
             limitMinor?: number;
             /** Format: int64 */
             limitTokens?: number;
+            /** @description Fixed when the budget is created; a different value on update is 422. */
             currency: string;
         };
         BudgetInput: components["schemas"]["BudgetLimits"] & {

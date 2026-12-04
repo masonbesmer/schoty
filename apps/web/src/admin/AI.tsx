@@ -212,7 +212,8 @@ export function Budgets() {
         return <tr key={b.id}>
           <td>{scopeLabel[b.scope]}{b.scopeId && <> · {target(b)}</>}</td>
           <td>{b.period === "monthly" ? "This month" : "Total"}</td>
-          <td>{money(b.spentMinor, b.currency)} · {b.spentTokens.toLocaleString()} tokens</td>
+          <td>{money(b.spentMinor, b.currency)} · {b.spentTokens.toLocaleString()} tokens
+            {b.breachedAt && <><br /><strong>Limit passed {new Date(b.breachedAt).toLocaleString()}</strong></>}</td>
           <td>{editing === b.id
             ? <form className="inline-form" aria-label={`Limits of ${name}`} onSubmit={(event) => {
               event.preventDefault();
@@ -282,6 +283,6 @@ function LimitFields({ budget }: { budget?: Budget }) {
   return <>
     <label className="field"><span>Cost limit (minor units)</span><input name="limitMinor" type="number" min={0} step={1} defaultValue={budget?.limitMinor} /></label>
     <label className="field"><span>Token limit</span><input name="limitTokens" type="number" min={0} step={1} defaultValue={budget?.limitTokens} /></label>
-    <label className="field"><span>Currency</span><input name="currency" required pattern="[A-Za-z]{3}" maxLength={3} defaultValue={budget?.currency ?? "USD"} /></label>
+    <label className="field"><span>Currency</span><input name="currency" required pattern="[A-Za-z]{3}" maxLength={3} defaultValue={budget?.currency ?? "USD"} readOnly={budget !== undefined} /></label>
   </>;
 }

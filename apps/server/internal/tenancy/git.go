@@ -319,12 +319,7 @@ func gitAudit(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta,
 	}
 	target := id.String()
 	row := sqlcdb.InsertAuditParams{ActorUserID: &actor, OrgID: &org, Action: action, TargetType: &resource, TargetID: &target, Details: raw}
-	if meta.IP.IsValid() {
-		row.ClientIp = &meta.IP
-	}
-	if meta.RequestID != "" {
-		row.RequestID = &meta.RequestID
-	}
+	meta.apply(&row)
 	return q.InsertAudit(ctx, row)
 }
 

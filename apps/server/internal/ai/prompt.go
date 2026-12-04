@@ -36,6 +36,12 @@ const MaxSubtasks = 10
 // MaxFieldRunes bounds each text value sent (descriptions, comments).
 const MaxFieldRunes = 8000
 
+// MaxLabels and MaxLabelRunes bound the labels sent.
+const (
+	MaxLabels     = 50
+	MaxLabelRunes = 100
+)
+
 // IssueData holds an issue's readable values. Only fields the caller chose are sent.
 type IssueData struct {
 	Title, Description, Status string
@@ -56,7 +62,11 @@ func Prompt(purpose string, d IssueData, fields []string) Request {
 		case FieldStatus:
 			data["status"] = clip(d.Status)
 		case FieldLabels:
-			data["labels"] = d.Labels
+			labels := make([]string, 0, min(len(d.Labels), MaxLabels))
+			for _, l := range d.Labels[:min(len(d.Labels), MaxLabels)] {
+				labels = append(labels, clipTo(l, MaxLabelRunes))
+			}
+			data["labels"] = labels
 		case FieldComments:
 			comments := make([]string, len(d.Comments))
 			for i, c := range d.Comments {
@@ -76,16 +86,19 @@ func Prompt(purpose string, d IssueData, fields []string) Request {
 	return Request{System: system, Prompt: "<issue_data>\n" + string(raw) + "\n</issue_data>", MaxTokens: MaxOutputTokens}
 }
 
-func clip(s string) string {
-	if utf8.RuneCountInString(s) <= MaxFieldRunes {
+func clip(s string) string { return clipTo(s, MaxFieldRunes) }
+
+func clipTo(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
 		return s
 	}
-	return string([]rune(s)[:MaxFieldRunes]) + "…"
+	return string([]rune(s)[:n]) + "…"
 }
 
-// EstimateTokens over-approximates the prompt's input tokens (about three bytes each).
+// EstimateTokens over-approximates the prompt's input tokens (about 1.5 bytes each:
+// JSON-escaped text and non-Latin scripts tokenize densely).
 func EstimateTokens(r Request) int64 {
-	return int64(len(r.System)+len(r.Prompt))/3 + 16
+	return int64(len(r.System)+len(r.Prompt))*2/3 + 16
 }
 
 // ParseSubtasks reads {"subtasks": [...]} strictly (a Markdown code fence around it is

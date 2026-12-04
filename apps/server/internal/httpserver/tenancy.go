@@ -9,6 +9,8 @@ import (
 	"schoty/internal/api"
 	"schoty/internal/identity"
 	"schoty/internal/tenancy"
+
+	"github.com/google/uuid"
 )
 
 func organizationValue(org tenancy.Organization) api.Organization {
@@ -22,7 +24,11 @@ func versionTag(v int64) *string {
 
 func tenancyMeta(ctx context.Context) tenancy.AuditMeta {
 	m := metaFrom(ctx)
-	return tenancy.AuditMeta{IP: m.IP, RequestID: m.RequestID}
+	meta := tenancy.AuditMeta{IP: m.IP, RequestID: m.RequestID}
+	if p, ok := principalFrom(ctx); ok && p.TokenID != uuid.Nil {
+		meta.TokenID = &p.TokenID
+	}
+	return meta
 }
 
 func (h *handlers) tenancyProblem(ctx context.Context, err error) (int, api.Problem) {
