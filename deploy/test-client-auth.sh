@@ -5,6 +5,8 @@ cd "$(dirname "$0")/.."
 mode="${1:?use browser or ios}"
 case "$mode" in browser|ios) ;; *) exit 2 ;; esac
 export COMPOSE_PROJECT_NAME="schoty-auth-$mode"
+# The browser journeys publish public boards (V6-5); the instance setting is off by default.
+if [ "$mode" = browser ]; then export SCHOTY_PUBLIC_BOARDS=true; fi
 export SCHOTY_PORT="${SCHOTY_AUTH_PORT:-18081}"
 export SCHOTY_BASE_URL="http://localhost:$SCHOTY_PORT"
 export SCHOTY_IMAGE="schoty-auth-$mode:local"
