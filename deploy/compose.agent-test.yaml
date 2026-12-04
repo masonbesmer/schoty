@@ -1,0 +1,15 @@
+# Disposable PostgreSQL for the reference adapter's integration test (`make test-agent`),
+# under its own compose project and port so it never touches the integration database.
+services:
+  postgres:
+    image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    environment:
+      POSTGRES_USER: schoty_owner
+      POSTGRES_PASSWORD: schoty-agent-test-only
+      POSTGRES_DB: schoty
+    ports: ["127.0.0.1:55433:5432"]
+    tmpfs: [/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "schoty_owner", "-d", "schoty"]
+      interval: 1s
+      retries: 30
