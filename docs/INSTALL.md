@@ -101,6 +101,20 @@ Schoty shows notifications in its inbox without any setup. To also send email, p
 
 People choose per kind (assigned, mentioned, comments, status changes) whether they want email under **Inbox › Notification settings**; assignments and mentions are on by default. Messages contain the actor's name, the issue key and title, and a link: never descriptions or comments. Before sending, Schoty checks again that the person can still see the issue. `schoty config check` shows whether SMTP is configured without printing the password.
 
+## Push notifications (optional, APNs)
+
+Push sends iOS notifications and agent-run Live Activity updates directly to Apple Push Notification service (APNs) with your own Apple Developer credentials. There is no hosted relay: it is deferred (docs/12), so push works only for an app build signed by the team that owns the key, such as your own build of the iOS app. Without these settings push is off: the server refuses device registration (`409 push_not_configured`), `GET /api/v1/instance` reports `pushEnabled: false`, and in-app notifications and email are unaffected.
+
+1. In the Apple Developer portal create an APNs auth key (Keys › +, enable Apple Push Notifications service) and download the `.p8` file once. Note its 10-character key ID and your 10-character team ID.
+2. Store the `.p8` file like other secrets: outside Git, readable only by the container user (for example `chmod 600`), mounted read-only. Set `SCHOTY_APNS_KEY_FILE` to its path inside the container. The key is never accepted inline, logged or printed.
+3. Set `SCHOTY_APNS_KEY_ID` and `SCHOTY_APNS_TEAM_ID`.
+
+Set all three or none; a partial or unreadable configuration stops the server at startup. `schoty config check` shows whether APNs is configured and the key ID, never the key. The server needs outbound HTTPS (HTTP/2, port 443) to `api.push.apple.com` and `api.sandbox.push.apple.com`.
+
+Sandbox or production is chosen per device, not per server: the app registers each token with the environment of its build (development builds `sandbox`, TestFlight and App Store builds `production`) and its bundle ID as the topic. One key serves both environments and every bundle ID of the team.
+
+Pushes contain no issue text, names or links: a localized alert by kind, the unread count as the badge, and opaque identifiers the app uses to fetch the notification after sign-in. Before each push the server checks again that the person can still see the issue and still wants push for that kind (**Inbox › Notification settings**; assignments, mentions and approvals are on by default). Tokens that APNs reports as unregistered are deleted; signing out of the session that registered a token, or disabling the account, deletes it too. Delivering to real Apple devices needs the operator's credentials and a signed app; it has not been verified in this pre-release.
+
 ## Moving an organization between servers
 
 Backups copy a whole instance. To move one organization, an owner or admin chooses **Settings › Data › Download archive**: a ZIP with the organization's data and every attachment file (no credentials). On the target server, an instance administrator opens **Settings › Backups and import**, uploads the archive, and names the new organization. Both servers must run the same Schoty version (the archive records its schema version).
