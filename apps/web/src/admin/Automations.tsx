@@ -118,7 +118,8 @@ export function Automations({ project }: { project: Project }) {
     <Alert>{action.error}</Alert>
     {rules.error && <Alert>{message(rules.error)}</Alert>}
     <ul className="records">{rules.data?.map((r) => <li key={r.id} aria-label={r.name}>
-      <p><strong>{r.name}</strong> · {r.enabled ? "Enabled" : r.disabledReason === "owner_lost_access" ? "Disabled: its owner lost access" : r.disabledReason === "run_as_lost_access" ? "Disabled: its service identity lost access" : "Disabled"}
+      <p><strong>{r.name}</strong> · {r.enabled ? "Enabled" : r.disabledReason === "owner_lost_access" ? "Disabled: its owner lost access" : r.disabledReason === "run_as_lost_access" ? "Disabled: its service identity lost access"
+        : r.disabledReason === "owner_two_factor" ? "Disabled: its owner must enable two-factor authentication" : "Disabled"}
         {r.publishedVersion ? ` · version ${String(r.publishedVersion)}` : " · not published"}
         {r.skippedRuns > 0 && <span className="danger"> · {String(r.skippedRuns)} triggers skipped ({r.lastSkipReason === "depth_limit" ? "loop limit" : "run limit"})</span>}</p>
       <button className="quiet" onClick={() => { setOpen(open === r.id ? undefined : r.id); }} aria-expanded={open === r.id}>{open === r.id ? "Close" : "Open"}</button>
