@@ -98,6 +98,10 @@ func parseCSV(ctx context.Context, data []byte) ([]string, [][]string, error) {
 	if tooLong(headers) {
 		return nil, nil, CSVFileError{"invalid_csv", "A cell is longer than 64 KiB."}
 	}
+	// Headers are stored with the result; PostgreSQL text cannot hold NUL.
+	if slices.ContainsFunc(headers, func(h string) bool { return strings.ContainsRune(h, 0) }) {
+		return nil, nil, CSVFileError{"invalid_csv", "A header contains a NUL character."}
+	}
 	var records [][]string
 	for {
 		record, err := r.Read()
@@ -236,8 +240,11 @@ func csvRowOf(record []string, columns map[api.CsvImportField][]int) csvRow {
 		}
 	}
 	row.externalKey = cell(api.CsvImportFieldExternalKey)
-	if utf8.RuneCountInString(row.externalKey) > csvMaxKeyRunes {
+	switch {
+	case utf8.RuneCountInString(row.externalKey) > csvMaxKeyRunes:
 		fail(api.CsvImportFieldExternalKey, "too_long")
+	case strings.ContainsRune(row.externalKey, 0):
+		fail(api.CsvImportFieldExternalKey, "invalid_external_key")
 	}
 	for _, field := range []api.CsvImportField{api.CsvImportFieldStartDate, api.CsvImportFieldDueDate} {
 		if s := cell(field); s != "" {

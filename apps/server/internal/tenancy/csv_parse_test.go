@@ -46,6 +46,7 @@ func TestParseCSV(t *testing.T) {
 		"long cell":      {"Title\n" + strings.Repeat("x", csvMaxCellBytes+1) + "\n", "invalid_csv"},
 		"many columns":   {strings.Repeat("c,", csvMaxColumns) + "c\n" + strings.Repeat("x,", csvMaxColumns) + "x\n", "invalid_csv"},
 		"too large":      {"Title\n" + strings.Repeat("x", CSVMaxBytes), "csv_too_large"},
+		"nul in header":  {"Ti\x00tle\nx\n", "invalid_csv"},
 	} {
 		if _, _, err := parseCSV(context.Background(), []byte(tc.data)); csvCode(err) != tc.code {
 			t.Errorf("%s: got %v, want %s", name, err, tc.code)
@@ -154,6 +155,10 @@ func TestCSVRowChecks(t *testing.T) {
 	}
 	if !slices.Equal(row.labels, []string{strings.Repeat("l", 101), "a", "b"}) {
 		t.Fatalf("labels %q (comma-separated, case-insensitive repeats dropped)", row.labels)
+	}
+	row = csvRowOf([]string{"Title", "", "", "", "", "", "K\x00-1"}, cols)
+	if len(row.errors) != 1 || row.errors[0].Field != "externalKey" || row.errors[0].Code != "invalid_external_key" {
+		t.Fatalf("NUL in the external key: %v", row.errors)
 	}
 	row = csvRowOf([]string{strings.Repeat("t", 501), "", "soon", "", "", "", ""}, cols)
 	if len(row.errors) != 2 || row.errors[0].Code != "too_long" || row.errors[1].Code != "invalid_date" {

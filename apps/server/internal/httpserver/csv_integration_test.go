@@ -438,6 +438,34 @@ func TestCSVExport(t *testing.T) {
 	}
 }
 
+// V77-F4: a NUL in a header or an external key is a 422 or a row error, not a 500.
+func TestCSVImportNUL(t *testing.T) {
+	d, owner, a, _, _ := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
+	team := createTeamFixture(t, owner, a, "eng", "Engineering")
+	project := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
+	preview, imports := project+"/imports/csv/preview", project+"/imports/csv"
+	jira := map[string]string{"preset": "jira"}
+	for _, path := range []string{preview, imports} {
+		if out := csvImport(t, owner, 422, path, "nul-header", "Summary,Issue\x00key\nFirst,K-1\n", jira); out["code"] != "invalid_csv" {
+			t.Fatalf("NUL in a header: %v", out)
+		}
+	}
+	for _, key := range []string{"", "nul-key"} {
+		path := preview
+		if key != "" {
+			path = imports
+		}
+		out := csvImport(t, owner, 200, path, key, "Summary,Issue key\nFirst,K\x00-1\nSecond,K-2\n", jira)
+		outcomes, errs := csvRows(t, out)
+		if out["committed"] != false || outcomes[0] != "failed" || !slices.Equal(errs[0], []string{"externalKey:invalid_external_key"}) {
+			t.Fatalf("NUL in an external key: %v", out)
+		}
+	}
+	if n := countRows(t, d, `SELECT count(*) FROM issues WHERE project_id = $1`, leafID(project)); n != 0 {
+		t.Fatalf("issues: %d", n)
+	}
+}
+
 // V77-F5: each organization has a budget of 6 CSV previews and imports a minute together;
 // non-members do not use it up, and other organizations have their own.
 func TestCSVImportOrganizationBudget(t *testing.T) {
