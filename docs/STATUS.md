@@ -960,3 +960,7 @@ Plan: `docs/17-v0.5.md` (tasks V5-1…V5-6, gates D01–D06). Scope from docs/10
 - The release-run failures of `CollaborationUITests.testRichDescriptionCommentMentionAndAttachment` did not reproduce: `IOS_TEST_ARGS="-only-testing:SchotyUITests/CollaborationUITests -test-iterations 10 -run-tests-until-failure" make test-ios-product` → 0 (10/10, about 2.5 min each), and 3/3 after a simulator cold boot. Root cause unproven; the results of the failing release run were not kept.
 - Hardening, cause unproven: the editor reloads its page after the web content process ends and restores the document and editable state before it counts as ready (a blank page never reported ready, which would leave "Loading editor…" spinning and the app never idle); the test waits 60 s for the scripted sign-in and lists the on-screen text on timeout; the test stops after 6 minutes with a "stopped going idle" error instead of running on for 28 minutes. New unit test `EditorWebKitRoundTripTests.reloadsAndRestoresAfterWebContentProcessEnds`.
 - `IOS_TEST_ARGS="-only-testing:SchotyTests -only-testing:SchotyUITests/CollaborationUITests -test-iterations 3 -run-tests-until-failure" make test-ios-product` → 0 (45 tests × 3, 0 failed; web round trip 3/3).
+
+## v0.6
+
+Plan: `docs/18-v0.6.md` (tasks V6-1…V6-7, gates E01–E06). Scope from docs/10 "Later releases"; design from docs/00, docs/03, docs/04, docs/06 and docs/08. Public boards are off unless the instance and the organization enable them; plugins are external services only.
