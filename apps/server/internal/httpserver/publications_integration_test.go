@@ -81,7 +81,7 @@ func TestPublicBoards(t *testing.T) {
 	d, owner, a, b, ownerID := bootServer(t, httpserver.Deps{PublicBoards: true, Log: slog.New(slog.NewTextHandler(logs, nil)),
 		Sec: httpserver.Security{TrustedProxies: loopback}, Attachments: storage, Web: web})
 	srv := owner.srv
-	admin, _ := registerOrgMember(t, owner, a, "admin@example.test", "admin")
+	admin, adminID := registerOrgMember(t, owner, a, "admin@example.test", "admin")
 	manager, managerID := registerOrgMember(t, owner, a, "manager@example.test", "member")
 	contributor, contributorID := registerOrgMember(t, owner, a, "contributor@example.test", "member")
 	viewer, viewerID := registerOrgMember(t, owner, a, "viewer@example.test", "member")
@@ -564,6 +564,47 @@ func TestPublicBoards(t *testing.T) {
 	if !strings.Contains(logged, "/api/v1/public/boards/{token}") || !strings.Contains(logged, "/api/v1/public/boards/s/{slug}") {
 		t.Fatal("public requests missing from the request log")
 	}
+
+	// Publishing needs a recent sign-in: create, rotate, reactivate, turning indexable on and
+	// widening the organization setting. Revoking, deleting and narrowing do not (V6-7 F5).
+	signedInAgo := func(ago string) {
+		if _, err := d.Owner.Exec(t.Context(), `UPDATE sessions SET recent_auth_at = now() - $2::interval WHERE user_id = $1`, adminID, ago); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recentRequired := func(method, path string, body any, tag string) {
+		t.Helper()
+		if code, out, _ := admin.do(method, path, mustJSON(t, body), map[string]string{"Origin": origin, "If-Match": tag}); code != 403 || out["code"] != "recent_auth_required" {
+			t.Fatalf("%s %s with stale authentication: %d %v", method, path, code, out)
+		}
+	}
+	againPath := pubs + "/" + again["publication"].(map[string]any)["id"].(string)
+	againInput := input([]string{"status"}, three)
+	signedInAgo("1 day")
+	recentRequired("POST", pubs, input([]string{"status"}, three), "")
+	recentRequired("POST", againPath+"/rotate-token", nil, tagOfPath(t, owner, againPath))
+	againInput["indexable"] = true
+	recentRequired("PUT", againPath, againInput, tagOfPath(t, owner, againPath))
+	againInput["indexable"], againInput["name"] = false, "Renamed while stale" // a plain edit of a live board is not a new publication
+	issueRequest(t, admin, 200, "PUT", againPath, againInput, tagOfPath(t, owner, againPath), "")
+	againInput["active"] = false
+	issueRequest(t, admin, 200, "PUT", againPath, againInput, tagOfPath(t, owner, againPath), "")
+	againInput["active"] = true
+	recentRequired("PUT", againPath, againInput, tagOfPath(t, owner, againPath))
+	recentRequired("PATCH", a, map[string]string{"name": "Primary", "publicBoards": "managers"}, orgVersion(t, owner, a))
+	orgRequest(t, admin, 200, "PATCH", a, map[string]string{"name": "Primary", "publicBoards": "off"}, orgPrecondition(orgVersion(t, owner, a)))
+	recentRequired("PATCH", a, map[string]string{"name": "Primary", "publicBoards": "admins"}, orgVersion(t, owner, a))
+	orgRequest(t, admin, 200, "PATCH", a, map[string]string{"name": "Renamed while stale", "publicBoards": "off"}, orgPrecondition(orgVersion(t, owner, a)))
+	issueRequest(t, admin, 204, "DELETE", againPath, nil, tagOfPath(t, owner, againPath), "")
+	signedInAgo("0 seconds")
+	orgRequest(t, admin, 200, "PATCH", a, map[string]string{"name": "Primary", "publicBoards": "managers"}, orgPrecondition(orgVersion(t, owner, a)))
+	issueRequest(t, admin, 201, "POST", pubs, input([]string{"status"}, three), "", "")
+}
+
+func tagOfPath(t *testing.T, c *client, path string) string {
+	t.Helper()
+	_, res := issueRequest(t, c, 200, "GET", path, nil, "", "")
+	return res.Header.Get("ETag")
 }
 
 func mustURL(raw string) *url.URL {

@@ -237,8 +237,9 @@ func (s *Service) CreatePublication(ctx context.Context, actor, org, project uui
 }
 
 // ChangePublication replaces the publication, or deletes it when in is nil. The caller
-// becomes the publisher.
-func (s *Service) ChangePublication(ctx context.Context, actor, org, project, id uuid.UUID, meta AuditMeta, tag *string, in *api.PublicationInput) (api.Publication, error) {
+// becomes the publisher. Reactivating it or turning indexable on returns recentAuth,
+// the caller's recent-authentication error (nil when recent).
+func (s *Service) ChangePublication(ctx context.Context, actor, org, project, id uuid.UUID, meta AuditMeta, tag *string, in *api.PublicationInput, recentAuth error) (api.Publication, error) {
 	var value api.Publication
 	op := publicationWithdraw
 	if in != nil && (in.Active == nil || *in.Active) {
@@ -259,6 +260,9 @@ func (s *Service) ChangePublication(ctx context.Context, actor, org, project, id
 			var p sqlcdb.Publication
 			if p, err = proposedPublication(ctx, q, org, project, *in, row.IssueIds); err != nil {
 				return err
+			}
+			if (p.Active && !row.Active || p.Indexable && !row.Indexable) && recentAuth != nil {
+				return recentAuth
 			}
 			action = "publication.updated"
 			row, err = q.UpdatePublication(ctx, sqlcdb.UpdatePublicationParams{OrgID: org, ID: id, Name: p.Name, Layout: p.Layout, Fields: p.Fields,

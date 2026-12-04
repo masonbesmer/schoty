@@ -8,11 +8,11 @@ import (
 	"strings"
 
 	"schoty/internal/api"
+	"schoty/internal/identity"
 	"schoty/internal/ratelimit"
 	"schoty/internal/tenancy"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 )
 
 // Public boards (V6-1, ADR 0052).
@@ -84,13 +84,18 @@ func (h *handlers) publicationProblem(ctx context.Context, err error) (int, api.
 	return h.tenancyProblem(ctx, err)
 }
 
-// publicationCall checks the session, runs fn and maps errors.
-func publicationCall[T any](h *handlers, ctx context.Context, fn func(user uuid.UUID) (T, error), fail func(int, api.Problem) T) (T, error) {
-	p, pr, code := h.signedIn(ctx)
+// publicationCall checks the session (recently authenticated when recent is set), runs
+// fn and maps errors.
+func publicationCall[T any](h *handlers, ctx context.Context, recent bool, fn func(p identity.Principal) (T, error), fail func(int, api.Problem) T) (T, error) {
+	signed := h.signedIn
+	if recent {
+		signed = h.recentlySignedIn
+	}
+	p, pr, code := signed(ctx)
 	if pr != nil {
 		return fail(code, *pr), nil
 	}
-	out, err := fn(p.UserID)
+	out, err := fn(p)
 	if code, pb := h.publicationProblem(ctx, err); code != 0 {
 		return fail(code, pb), nil
 	} else if err != nil {
@@ -105,8 +110,8 @@ func (h *handlers) publicURL(token string) string {
 }
 
 func (h *handlers) ListPublications(ctx context.Context, req api.ListPublicationsRequestObject) (api.ListPublicationsResponseObject, error) {
-	return publicationCall(h, ctx, func(user uuid.UUID) (api.ListPublicationsResponseObject, error) {
-		page, err := h.tenancy.ListPublications(ctx, user, req.Org, req.Project, req.Params.Cursor, pageLimit(req.Params.Limit))
+	return publicationCall(h, ctx, false, func(p identity.Principal) (api.ListPublicationsResponseObject, error) {
+		page, err := h.tenancy.ListPublications(ctx, p.UserID, req.Org, req.Project, req.Params.Cursor, pageLimit(req.Params.Limit))
 		return api.ListPublications200JSONResponse(page), err
 	}, func(code int, p api.Problem) api.ListPublicationsResponseObject {
 		return api.ListPublicationsdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: p}
@@ -114,8 +119,8 @@ func (h *handlers) ListPublications(ctx context.Context, req api.ListPublication
 }
 
 func (h *handlers) CreatePublication(ctx context.Context, req api.CreatePublicationRequestObject) (api.CreatePublicationResponseObject, error) {
-	return publicationCall(h, ctx, func(user uuid.UUID) (api.CreatePublicationResponseObject, error) {
-		row, token, err := h.tenancy.CreatePublication(ctx, user, req.Org, req.Project, tenancyMeta(ctx), *req.Body)
+	return publicationCall(h, ctx, true, func(p identity.Principal) (api.CreatePublicationResponseObject, error) {
+		row, token, err := h.tenancy.CreatePublication(ctx, p.UserID, req.Org, req.Project, tenancyMeta(ctx), *req.Body)
 		return api.CreatePublication201JSONResponse{Body: api.PublicationCreated{Publication: row, Url: h.publicURL(token)},
 			Headers: api.CreatePublication201ResponseHeaders{ETag: versionTag(row.Version)}}, err
 	}, func(code int, p api.Problem) api.CreatePublicationResponseObject {
@@ -124,8 +129,8 @@ func (h *handlers) CreatePublication(ctx context.Context, req api.CreatePublicat
 }
 
 func (h *handlers) GetPublication(ctx context.Context, req api.GetPublicationRequestObject) (api.GetPublicationResponseObject, error) {
-	return publicationCall(h, ctx, func(user uuid.UUID) (api.GetPublicationResponseObject, error) {
-		row, err := h.tenancy.GetPublication(ctx, user, req.Org, req.Project, req.Publication)
+	return publicationCall(h, ctx, false, func(p identity.Principal) (api.GetPublicationResponseObject, error) {
+		row, err := h.tenancy.GetPublication(ctx, p.UserID, req.Org, req.Project, req.Publication)
 		return api.GetPublication200JSONResponse{Body: row, Headers: api.GetPublication200ResponseHeaders{ETag: versionTag(row.Version)}}, err
 	}, func(code int, p api.Problem) api.GetPublicationResponseObject {
 		return api.GetPublicationdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: p}
@@ -133,8 +138,9 @@ func (h *handlers) GetPublication(ctx context.Context, req api.GetPublicationReq
 }
 
 func (h *handlers) UpdatePublication(ctx context.Context, req api.UpdatePublicationRequestObject) (api.UpdatePublicationResponseObject, error) {
-	return publicationCall(h, ctx, func(user uuid.UUID) (api.UpdatePublicationResponseObject, error) {
-		row, err := h.tenancy.ChangePublication(ctx, user, req.Org, req.Project, req.Publication, tenancyMeta(ctx), req.Params.IfMatch, req.Body)
+	return publicationCall(h, ctx, false, func(p identity.Principal) (api.UpdatePublicationResponseObject, error) {
+		row, err := h.tenancy.ChangePublication(ctx, p.UserID, req.Org, req.Project, req.Publication, tenancyMeta(ctx), req.Params.IfMatch, req.Body,
+			h.Identity.RequireRecentAuth(p))
 		return api.UpdatePublication200JSONResponse{Body: row, Headers: api.UpdatePublication200ResponseHeaders{ETag: versionTag(row.Version)}}, err
 	}, func(code int, p api.Problem) api.UpdatePublicationResponseObject {
 		return api.UpdatePublicationdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: p}
@@ -142,8 +148,8 @@ func (h *handlers) UpdatePublication(ctx context.Context, req api.UpdatePublicat
 }
 
 func (h *handlers) DeletePublication(ctx context.Context, req api.DeletePublicationRequestObject) (api.DeletePublicationResponseObject, error) {
-	return publicationCall(h, ctx, func(user uuid.UUID) (api.DeletePublicationResponseObject, error) {
-		_, err := h.tenancy.ChangePublication(ctx, user, req.Org, req.Project, req.Publication, tenancyMeta(ctx), req.Params.IfMatch, nil)
+	return publicationCall(h, ctx, false, func(p identity.Principal) (api.DeletePublicationResponseObject, error) {
+		_, err := h.tenancy.ChangePublication(ctx, p.UserID, req.Org, req.Project, req.Publication, tenancyMeta(ctx), req.Params.IfMatch, nil, nil)
 		return api.DeletePublication204Response{}, err
 	}, func(code int, p api.Problem) api.DeletePublicationResponseObject {
 		return api.DeletePublicationdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: p}
@@ -151,8 +157,8 @@ func (h *handlers) DeletePublication(ctx context.Context, req api.DeletePublicat
 }
 
 func (h *handlers) RotatePublicationToken(ctx context.Context, req api.RotatePublicationTokenRequestObject) (api.RotatePublicationTokenResponseObject, error) {
-	return publicationCall(h, ctx, func(user uuid.UUID) (api.RotatePublicationTokenResponseObject, error) {
-		row, token, err := h.tenancy.RotatePublicationToken(ctx, user, req.Org, req.Project, req.Publication, tenancyMeta(ctx), req.Params.IfMatch)
+	return publicationCall(h, ctx, true, func(p identity.Principal) (api.RotatePublicationTokenResponseObject, error) {
+		row, token, err := h.tenancy.RotatePublicationToken(ctx, p.UserID, req.Org, req.Project, req.Publication, tenancyMeta(ctx), req.Params.IfMatch)
 		return api.RotatePublicationToken200JSONResponse{Body: api.PublicationCreated{Publication: row, Url: h.publicURL(token)},
 			Headers: api.RotatePublicationToken200ResponseHeaders{ETag: versionTag(row.Version)}}, err
 	}, func(code int, p api.Problem) api.RotatePublicationTokenResponseObject {

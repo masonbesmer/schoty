@@ -235,7 +235,10 @@ func (s *Service) createOrganization(ctx context.Context, tx pgx.Tx, user uuid.U
 
 // UpdateOrganization changes the name and, when publicBoards is set, who may publish
 // public boards (off, admins or managers).
-func (s *Service) UpdateOrganization(ctx context.Context, user, org uuid.UUID, meta AuditMeta, name string, publicBoards *string, ifMatch *string) (Organization, error) {
+// UpdateOrganization renames the organization and sets who may publish public boards.
+// Widening publishing (off → admins or managers, admins → managers) returns recentAuth,
+// the caller's recent-authentication error (nil when recent).
+func (s *Service) UpdateOrganization(ctx context.Context, user, org uuid.UUID, meta AuditMeta, name string, publicBoards *string, ifMatch *string, recentAuth error) (Organization, error) {
 	var result Organization
 	err := s.inManagedOrganization(ctx, user, org, true, func(q *tenantTx, current Organization) error {
 		if err := checkVersion(ifMatch, current.Version); err != nil {
@@ -249,8 +252,12 @@ func (s *Service) UpdateOrganization(ctx context.Context, user, org uuid.UUID, m
 		if publicBoards != nil {
 			setting = *publicBoards
 		}
-		if setting != "off" && setting != "admins" && setting != "managers" {
+		rank := map[string]int{"off": 0, "admins": 1, "managers": 2}
+		if _, ok := rank[setting]; !ok {
 			return ErrInvalidPublicBoards
+		}
+		if rank[setting] > rank[current.PublicBoards] && recentAuth != nil {
+			return recentAuth
 		}
 		row, err := q.UpdateOrganization(ctx, sqlcdb.UpdateOrganizationParams{ID: org, Name: name, PublicBoards: setting})
 		if err != nil {
