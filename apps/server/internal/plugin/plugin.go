@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -139,7 +140,7 @@ func ParseManifest(raw []byte) (Manifest, []byte, error) {
 		}
 		return m, nil, invalid("manifest", "invalid")
 	}
-	if dec.More() {
+	if dec.More() || !exactMembers(raw, reflect.TypeFor[Manifest]()) {
 		return m, nil, invalid("manifest", "invalid")
 	}
 	if m.Events == nil {
@@ -156,6 +157,64 @@ func ParseManifest(raw []byte) (Manifest, []byte, error) {
 	}
 	normal, err := json.Marshal(m)
 	return m, normal, err
+}
+
+// exactMembers reports whether every member name in raw equals a json tag of t exactly;
+// encoding/json would also accept names that differ only in letter case.
+func exactMembers(raw []byte, t reflect.Type) bool {
+	var v any
+	if json.Unmarshal(raw, &v) != nil {
+		return false
+	}
+	return exact(v, t)
+}
+
+func exact(v any, t reflect.Type) bool {
+	switch t.Kind() {
+	case reflect.Slice:
+		items, _ := v.([]any)
+		return !slices.ContainsFunc(items, func(item any) bool { return !exact(item, t.Elem()) })
+	case reflect.Map:
+		members, _ := v.(map[string]any)
+		for _, item := range members {
+			if !exact(item, t.Elem()) {
+				return false
+			}
+		}
+	case reflect.Struct:
+		members, _ := v.(map[string]any)
+		for name, item := range members {
+			f, ok := fieldByTag(t, name)
+			if !ok || !exact(item, f.Type) {
+				return false
+			}
+		}
+	case reflect.Pointer:
+		return exact(v, t.Elem())
+	}
+	return true
+}
+
+func fieldByTag(t reflect.Type, name string) (reflect.StructField, bool) {
+	for f := range t.Fields() {
+		if tag, _, _ := strings.Cut(f.Tag.Get("json"), ","); tag == name {
+			return f, true
+		}
+	}
+	return reflect.StructField{}, false
+}
+
+// endsInNumber reports whether a URL parser following the WHATWG URL standard would read
+// host as an IPv4 address (last label decimal or 0x hex); such hosts are refused unless
+// they are a plain dotted-decimal address.
+func endsInNumber(host string) bool {
+	labels := strings.Split(strings.TrimSuffix(host, "."), ".")
+	last := strings.ToLower(labels[len(labels)-1])
+	if hex, ok := strings.CutPrefix(last, "0x"); ok {
+		last = strings.Trim(hex, "0123456789abcdef")
+		return last == ""
+	}
+	return last != "" && strings.Trim(last, "0123456789") == ""
 }
 
 func text(s string, min, max int) bool {
@@ -190,7 +249,7 @@ func origin(raw string) (authority, rest string, ok bool) {
 		if a.Is6() {
 			host = "[" + host + "]"
 		}
-	} else if host, err = idna.Lookup.ToASCII(host); err != nil {
+	} else if host, err = idna.Lookup.ToASCII(host); err != nil || endsInNumber(host) {
 		return "", "", false
 	}
 	if port := u.Port(); port != "" {
@@ -250,7 +309,7 @@ func (m *Manifest) validate() error {
 	}
 	// Hosts are compared and shown in IDNA ASCII form, so look-alike names cannot pass.
 	authority, rest, ok := origin(m.Endpoint)
-	if !ok {
+	if !ok || strings.ContainsAny(rest, "?#") {
 		return invalid("endpoint", "https_url_required")
 	}
 	m.Endpoint = "https://" + authority + rest
@@ -272,7 +331,7 @@ func (m *Manifest) validate() error {
 		// endpoint's.
 		linkAuthority, linkRest, ok := origin(l.URL)
 		filled := strings.NewReplacer("{org}", "org", "{project}", "project", "{issue}", "issue").Replace(linkRest)
-		if _, err := httpsURL("https://" + linkAuthority + filled); !ok || err != nil || strings.ContainsAny(filled, "{}") {
+		if _, err := httpsURL("https://" + linkAuthority + filled); !ok || err != nil || strings.ContainsAny(filled, "{}#") {
 			return invalid(field+".url", "https_url_required")
 		}
 		if linkAuthority != authority {

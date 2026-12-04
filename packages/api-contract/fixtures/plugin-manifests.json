@@ -2554,6 +2554,458 @@
           }
         ]
       }
+    },
+    {
+      "name": "null link",
+      "field": "links[0].label",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "null enum value",
+      "field": "configSchema.properties.tone.enum",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                null
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "null config property",
+      "field": "configSchema.properties.x.title",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "com.example.min",
+        "name": "Minimal",
+        "publisher": "Example",
+        "version": "0.1.0-beta.1",
+        "apiVersion": 1,
+        "endpoint": "https://hooks.example.org:8443",
+        "scopes": [
+          "issues:read"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "x": null
+          }
+        }
+      }
+    },
+    {
+      "name": "__proto__ member",
+      "field": "manifest",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "com.example.min",
+        "name": "Minimal",
+        "publisher": "Example",
+        "version": "0.1.0-beta.1",
+        "apiVersion": 1,
+        "endpoint": "https://hooks.example.org:8443",
+        "scopes": [
+          "issues:read"
+        ],
+        "configSchema": {
+          "type": "object"
+        },
+        "__proto__": {}
+      }
+    },
+    {
+      "name": "constructor member",
+      "field": "manifest",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "com.example.min",
+        "name": "Minimal",
+        "publisher": "Example",
+        "version": "0.1.0-beta.1",
+        "apiVersion": 1,
+        "endpoint": "https://hooks.example.org:8443",
+        "scopes": [
+          "issues:read"
+        ],
+        "configSchema": {
+          "type": "object"
+        },
+        "constructor": {}
+      }
+    },
+    {
+      "name": "toString member",
+      "field": "manifest",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "com.example.min",
+        "name": "Minimal",
+        "publisher": "Example",
+        "version": "0.1.0-beta.1",
+        "apiVersion": 1,
+        "endpoint": "https://hooks.example.org:8443",
+        "scopes": [
+          "issues:read"
+        ],
+        "configSchema": {
+          "type": "object"
+        },
+        "toString": {}
+      }
+    },
+    {
+      "name": "member name in other letter case",
+      "field": "manifest",
+      "manifest": {
+        "manifestVersion": 1,
+        "name": "Minimal",
+        "publisher": "Example",
+        "version": "0.1.0-beta.1",
+        "apiVersion": 1,
+        "endpoint": "https://hooks.example.org:8443",
+        "scopes": [
+          "issues:read"
+        ],
+        "configSchema": {
+          "type": "object"
+        },
+        "ID": "com.example.min"
+      }
+    },
+    {
+      "name": "underscore in endpoint host",
+      "field": "endpoint",
+      "serverOnly": true,
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "com.example.min",
+        "name": "Minimal",
+        "publisher": "Example",
+        "version": "0.1.0-beta.1",
+        "apiVersion": 1,
+        "endpoint": "https://my_host.example.com/h",
+        "scopes": [
+          "issues:read"
+        ],
+        "configSchema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "leading hyphen in endpoint host",
+      "field": "endpoint",
+      "serverOnly": true,
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "com.example.min",
+        "name": "Minimal",
+        "publisher": "Example",
+        "version": "0.1.0-beta.1",
+        "apiVersion": 1,
+        "endpoint": "https://-a.example.com/h",
+        "scopes": [
+          "issues:read"
+        ],
+        "configSchema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "percent-encoded ASCII in endpoint host",
+      "field": "endpoint",
+      "serverOnly": true,
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "com.example.min",
+        "name": "Minimal",
+        "publisher": "Example",
+        "version": "0.1.0-beta.1",
+        "apiVersion": 1,
+        "endpoint": "https://ex%41mple.com/h",
+        "scopes": [
+          "issues:read"
+        ],
+        "configSchema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "hex IPv4 endpoint host",
+      "field": "endpoint",
+      "serverOnly": true,
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "com.example.min",
+        "name": "Minimal",
+        "publisher": "Example",
+        "version": "0.1.0-beta.1",
+        "apiVersion": 1,
+        "endpoint": "https://0x7f.1/h",
+        "scopes": [
+          "issues:read"
+        ],
+        "configSchema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "decimal IPv4 endpoint host",
+      "field": "endpoint",
+      "serverOnly": true,
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "com.example.min",
+        "name": "Minimal",
+        "publisher": "Example",
+        "version": "0.1.0-beta.1",
+        "apiVersion": 1,
+        "endpoint": "https://2130706433/h",
+        "scopes": [
+          "issues:read"
+        ],
+        "configSchema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "api version as a fraction literal",
+      "field": "apiVersion",
+      "serverOnly": true,
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "com.example.min",
+        "name": "Minimal",
+        "publisher": "Example",
+        "version": "0.1.0-beta.1",
+        "apiVersion": 1.0,
+        "endpoint": "https://hooks.example.org:8443",
+        "scopes": [
+          "issues:read"
+        ],
+        "configSchema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "endpoint over 2000 bytes",
+      "field": "endpoint",
+      "serverOnly": true,
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "com.example.min",
+        "name": "Minimal",
+        "publisher": "Example",
+        "version": "0.1.0-beta.1",
+        "apiVersion": 1,
+        "endpoint": "https://hooks.example.org/\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9",
+        "scopes": [
+          "issues:read"
+        ],
+        "configSchema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "endpoint with empty query",
+      "field": "endpoint",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "com.example.min",
+        "name": "Minimal",
+        "publisher": "Example",
+        "version": "0.1.0-beta.1",
+        "apiVersion": 1,
+        "endpoint": "https://hooks.example.org/h?",
+        "scopes": [
+          "issues:read"
+        ],
+        "configSchema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "endpoint with empty fragment",
+      "field": "endpoint",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "com.example.min",
+        "name": "Minimal",
+        "publisher": "Example",
+        "version": "0.1.0-beta.1",
+        "apiVersion": 1,
+        "endpoint": "https://hooks.example.org/h#",
+        "scopes": [
+          "issues:read"
+        ],
+        "configSchema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "link with empty fragment",
+      "field": "links[0].url",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 1,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "L",
+            "url": "https://hello.example.com/i/{issue}#"
+          }
+        ]
+      }
     }
   ],
   "config": {

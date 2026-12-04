@@ -35,3 +35,8 @@ V6-2 (docs/18) adds external service plugins: a manifest reviewed by an organiza
 - F6: non-`issue.deleted` issue events of an issue trashed by delivery time are skipped.
 - F7: plugin identities cannot be team members, automation `runAs` or agent profile identities.
 - F8: a delivery that cannot be prepared on its last attempt is marked `failed` and pruned like others.
+
+## V6-4 review changes
+
+- Member names must match exactly (encoding/json alone also accepts other letter case); an endpoint with an empty `?` or `#`, and a link with `#`, are refused, as in the JSON Schema.
+- A host that a WHATWG URL parser would read as an IPv4 number (last label decimal or `0x` hex) is refused unless it is a plain dotted-decimal address, so the SDK and browsers cannot see a different host than the server.
