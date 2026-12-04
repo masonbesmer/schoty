@@ -75,7 +75,7 @@ func New(d Deps) http.Handler {
 	if d.Hub == nil {
 		d.Hub = realtime.NewHub(60 * time.Second)
 	}
-	ops := opsCollector{pool: d.Pool, hub: d.Hub, log: d.Log}
+	ops := opsCollector{pool: d.Pool, hub: d.Hub, log: d.Log, push: d.Push}
 	if d.Attachments != nil {
 		ops.quotaBytes = d.Attachments.QuotaBytes
 	}

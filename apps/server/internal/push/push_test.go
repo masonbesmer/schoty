@@ -13,6 +13,8 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -104,13 +106,19 @@ func TestClassify(t *testing.T) {
 		{200, "", nil},
 		{410, "Unregistered", ErrUnregistered},
 		{410, "ExpiredToken", ErrUnregistered},
-		{400, "BadDeviceToken", ErrUnregistered},
+		{400, "BadDeviceToken", ErrInvalidToken},
+		{400, "DeviceTokenNotForTopic", ErrInvalidToken},
+		{400, "TopicDisallowed", ErrInvalidToken},
+		{400, "MissingTopic", ErrProviderAuth},
+		{403, "MissingProviderToken", ErrProviderAuth},
+		{403, "BadCertificateEnvironment", ErrProviderAuth},
 		{429, "TooManyRequests", ErrRetry},
 		{500, "InternalServerError", ErrRetry},
 		{503, "ServiceUnavailable", ErrRetry},
 		{403, "ExpiredProviderToken", ErrRetry},
-		{400, "BadTopic", ErrRejected},
-		{403, "InvalidProviderToken", ErrRejected},
+		{400, "BadTopic", ErrInvalidToken},
+		{403, "InvalidProviderToken", ErrProviderAuth},
+		{400, "BadCollapseId", ErrRejected},
 		{413, "PayloadTooLarge", ErrRejected},
 	} {
 		err := classify(c.status, c.reason, func() { expired = true })
@@ -146,7 +154,7 @@ func TestPayloadsHaveNoText(t *testing.T) {
 	aps := live["aps"]
 	cs := aps["content-state"].(map[string]any)
 	if len(live) != 1 || aps["event"] != "update" || aps["dismissal-date"] != nil || len(cs) != 4 || cs["state"] != "running" ||
-		cs["stagesDone"] != 1.0 || cs["stagesTotal"] != 3.0 || cs["updatedAt"] != float64(now.Unix()-60) {
+		cs["stagesDone"] != 1.0 || cs["stagesTotal"] != 3.0 || cs["updatedAt"] != float64(now.Unix()-60-978307200) {
 		t.Fatalf("update: %v", live)
 	}
 	_ = json.Unmarshal(LiveActivityPayload("succeeded", 3, 3, now, true, now), &live)
@@ -185,6 +193,16 @@ func TestSend(t *testing.T) {
 		!strings.HasPrefix(got.Header.Get("authorization"), "bearer ey") {
 		t.Fatalf("request: %v %s %v", got.Proto, got.URL, got.Header)
 	}
+	if at, _ := s.LastAuthFailure(); !at.IsZero() {
+		t.Fatal("auth failure before any")
+	}
+	status, reason = 403, "InvalidProviderToken"
+	if err := s.Send(t.Context(), req); !errors.Is(err, ErrProviderAuth) {
+		t.Fatalf("403: %v", err)
+	}
+	if at, why := s.LastAuthFailure(); at.IsZero() || why != "InvalidProviderToken" {
+		t.Fatalf("auth failure not recorded: %v %q", at, why)
+	}
 	status, reason = 410, "Unregistered"
 	if err := s.Send(t.Context(), req); !errors.Is(err, ErrUnregistered) || strings.Contains(err.Error(), token) {
 		t.Fatalf("410: %v", err)
@@ -205,5 +223,23 @@ func TestSend(t *testing.T) {
 func TestRedact(t *testing.T) {
 	if got := Redact(strings.Repeat("ab", 32)); got != "abababab…" {
 		t.Fatal(got)
+	}
+}
+
+// The Live Activity content state matches the shared fixture the iOS app decodes;
+// updatedAt 821707200 is 2027-01-15T12:00:00Z in seconds since 2001-01-01.
+func TestLiveActivityContentStateFixture(t *testing.T) {
+	raw, err := os.ReadFile("../../../../packages/api-contract/fixtures/live-activity-content-state.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want, got map[string]any
+	_ = json.Unmarshal(raw, &want)
+	var payload map[string]map[string]any
+	at := time.Date(2027, 1, 15, 12, 0, 0, 0, time.UTC)
+	_ = json.Unmarshal(LiveActivityPayload("running", 1, 3, at, false, at), &payload)
+	got = payload["aps"]["content-state"].(map[string]any)
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("content state %v, fixture %v", got, want)
 	}
 }

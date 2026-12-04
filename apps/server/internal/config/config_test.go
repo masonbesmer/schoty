@@ -182,6 +182,8 @@ func TestAPNs(t *testing.T) {
 	}
 	for name, change := range map[string]map[string]string{
 		"no team":   {"SCHOTY_APNS_TEAM_ID": ""},
+		"no key id": {"SCHOTY_APNS_KEY_ID": ""},
+		"bad team":  {"SCHOTY_APNS_TEAM_ID": "team-12345"},
 		"no key":    {"SCHOTY_APNS_KEY_FILE": ""},
 		"bad key":   {"SCHOTY_APNS_KEY_FILE": write(t, "bad.p8", "not a key")},
 		"bad id":    {"SCHOTY_APNS_KEY_ID": "short"},

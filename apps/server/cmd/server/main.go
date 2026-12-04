@@ -186,8 +186,8 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		}
 		if pusher != nil {
 			jobs.EnablePush(pusher)
-			jobs.RegisterPush(rc)
 		}
+		jobs.RegisterPush(rc) // without push, cancels leftover push jobs
 		jobs.RegisterRecurrences(rc)
 		jobs.RegisterAIReconciliation(rc)
 		jobs.RegisterAgentReaper(rc)

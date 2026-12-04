@@ -40,9 +40,20 @@ var (
 	ErrUnregistered = errors.New("push: device token unregistered")
 	// ErrRetry: temporary failure (429, 5xx, transport, expired provider token); retry later.
 	ErrRetry = errors.New("push: temporary failure")
+	// ErrInvalidToken: the token is malformed or not for the registered topic or
+	// environment (BadDeviceToken, DeviceTokenNotForTopic, BadTopic, TopicDisallowed);
+	// delete the registration.
+	ErrInvalidToken = errors.New("push: device token invalid for its registration")
+	// ErrProviderAuth: APNs refused the provider credentials (key, key ID, team, topic
+	// association). An operator must fix the configuration; retry, keep the token.
+	ErrProviderAuth = errors.New("push: provider authentication failed")
 	// ErrRejected: APNs refused the request permanently; drop it.
 	ErrRejected = errors.New("push: rejected")
 )
+
+// providerAuthReasons are APNs reasons that mean the server's credentials are at fault.
+var providerAuthReasons = map[string]bool{"InvalidProviderToken": true, "MissingProviderToken": true, "MissingTopic": true,
+	"BadCertificate": true, "BadCertificateEnvironment": true, "Forbidden": true}
 
 // ParseKey reads an APNs auth key (.p8: PEM-encoded PKCS#8 P-256 private key).
 func ParseKey(p8 []byte) (*ecdsa.PrivateKey, error) {
@@ -73,6 +84,16 @@ type Sender struct {
 	mu                        sync.Mutex
 	jwt                       string
 	issued                    time.Time
+	authFailedAt              time.Time
+	authFailure               string
+}
+
+// LastAuthFailure is the time and APNs reason of the newest provider authentication
+// failure; zero when there was none since start.
+func (s *Sender) LastAuthFailure() (time.Time, string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.authFailedAt, s.authFailure
 }
 
 func New(key *ecdsa.PrivateKey, keyID, teamID string) *Sender {
@@ -125,8 +146,9 @@ type Request struct {
 	Payload                []byte
 }
 
-// Send delivers one request and maps the response to nil, ErrUnregistered, ErrRetry or
-// ErrRejected (wrapped with the status and APNs reason, never the token).
+// Send delivers one request and maps the response to nil, ErrUnregistered,
+// ErrInvalidToken, ErrProviderAuth, ErrRetry or ErrRejected (wrapped with the status and
+// APNs reason, never the token).
 func (s *Sender) Send(ctx context.Context, r Request) error {
 	jwt, err := s.providerToken()
 	if err != nil {
@@ -138,7 +160,11 @@ func (s *Sender) Send(ctx context.Context, r Request) error {
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/3/device/"+r.Token, bytes.NewReader(r.Payload))
 	if err != nil {
-		return fmt.Errorf("%w: build request", ErrRejected)
+		var uerr *url.Error
+		if errors.As(err, &uerr) {
+			err = uerr.Err // drop the URL, which holds the device token
+		}
+		return fmt.Errorf("%w: build request: %v", ErrRejected, err)
 	}
 	req.Header.Set("authorization", "bearer "+jwt)
 	req.Header.Set("apns-topic", r.Topic)
@@ -162,18 +188,28 @@ func (s *Sender) Send(ctx context.Context, r Request) error {
 		Reason string `json:"reason"`
 	}
 	_ = json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&body)
-	return classify(res.StatusCode, body.Reason, func() { s.expire(jwt) })
+	err = classify(res.StatusCode, body.Reason, func() { s.expire(jwt) })
+	if errors.Is(err, ErrProviderAuth) {
+		s.mu.Lock()
+		s.authFailedAt, s.authFailure = s.now(), body.Reason
+		s.mu.Unlock()
+	}
+	return err
 }
 
 func classify(status int, reason string, expire func()) error {
 	switch {
 	case status == http.StatusOK:
 		return nil
-	case status == http.StatusGone, reason == "BadDeviceToken", reason == "Unregistered":
+	case status == http.StatusGone, reason == "Unregistered":
 		return fmt.Errorf("%w: %d %s", ErrUnregistered, status, reason)
+	case reason == "BadDeviceToken", reason == "DeviceTokenNotForTopic", reason == "BadTopic", reason == "TopicDisallowed":
+		return fmt.Errorf("%w: %d %s", ErrInvalidToken, status, reason)
 	case status == http.StatusForbidden && reason == "ExpiredProviderToken":
 		expire()
 		return fmt.Errorf("%w: %d %s", ErrRetry, status, reason)
+	case status == http.StatusForbidden, providerAuthReasons[reason]:
+		return fmt.Errorf("%w: %d %s", ErrProviderAuth, status, reason)
 	case status == http.StatusTooManyRequests, status >= 500:
 		return fmt.Errorf("%w: %d %s", ErrRetry, status, reason)
 	default:

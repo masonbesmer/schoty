@@ -261,3 +261,12 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     #expect(transport.sent?.0.path?.hasSuffix("/orgs/o/me/push-devices") == true)
     #expect(try json(#require(transport.sent?.1)) == ["token": input.token])
 }
+
+/// The Live Activity content state the server pushes decodes with JSONDecoder's default
+/// date strategy, as ActivityKit decodes it (seconds since 2001-01-01, ADR 0051).
+@Test func liveActivityContentStateDecodesWithDefaultDates() throws {
+    struct ContentState: Decodable { let state: String; let stagesDone: Int; let stagesTotal: Int; let updatedAt: Date }
+    let value = try JSONDecoder().decode(ContentState.self, from: fixture("live-activity-content-state"))
+    #expect(value.state == "running" && value.stagesDone == 1 && value.stagesTotal == 3)
+    #expect(value.updatedAt == ISO8601DateFormatter().date(from: "2027-01-15T12:00:00Z"))
+}

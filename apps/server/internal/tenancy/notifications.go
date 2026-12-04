@@ -101,13 +101,14 @@ func (m issueMutation) notifyWith(ctx context.Context, kind string, issue, proje
 				emailState = "pending"
 			}
 		}
+		// Push needs the in-app channel: the app fetches the notification a push names.
 		var devices []uuid.UUID
-		if pref.push {
+		if pref.push && pref.inApp {
 			if devices, err = pushDevices(ctx, m.q, r); err != nil {
 				return err
 			}
 		}
-		if !pref.inApp && emailState == "none" && len(devices) == 0 {
+		if !pref.inApp && emailState == "none" {
 			continue
 		}
 		var id uuid.UUID

@@ -22,13 +22,14 @@ func AlertPayload(kind string, unread int64, instance, org, notification string)
 
 // LiveActivityPayload is an agent run Live Activity update, or its end (with a dismissal
 // date) on a terminal state. The content state carries only the state, stage counts and
-// the change time in Unix seconds (ActivityKit's default Date decoding is not ISO 8601).
+// the change time in seconds since 2001-01-01 UTC, which ActivityKit's default Date
+// decoding (JSONDecoder's deferredToDate) reads as a Date.
 func LiveActivityPayload(state string, stagesDone, stagesTotal int, updatedAt time.Time, end bool, now time.Time) []byte {
 	aps := map[string]any{
 		"timestamp": now.Unix(),
 		"event":     "update",
 		"content-state": map[string]any{"state": state, "stagesDone": stagesDone, "stagesTotal": stagesTotal,
-			"updatedAt": updatedAt.Unix()},
+			"updatedAt": updatedAt.Unix() - referenceDate},
 	}
 	if end {
 		aps["event"] = "end"
@@ -37,6 +38,9 @@ func LiveActivityPayload(state string, stagesDone, stagesTotal int, updatedAt ti
 	b, _ := json.Marshal(map[string]any{"aps": aps})
 	return b
 }
+
+// referenceDate is 2001-01-01T00:00:00Z in Unix seconds (Foundation's reference date).
+const referenceDate = 978307200
 
 // LiveActivityDismissal is how long an ended run stays on the Lock Screen.
 const LiveActivityDismissal = time.Hour
