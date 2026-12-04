@@ -122,6 +122,7 @@ enum WorkspaceSection: Hashable {
     case search
     case inbox
     case myWork
+    case approvals
 }
 
 /// Human-readable message for any error a workspace screen shows.
@@ -132,6 +133,9 @@ enum WorkspaceSection: Hashable {
         case "not_found": return "This item is not available."
         case "forbidden": return "You do not have permission to do that."
         case "stale_version": return "Someone else changed this issue. Reload and try again."
+        case "approval_expired": return "This approval expired before it was decided."
+        case "approval_decided": return "Someone already decided this approval."
+        case "budget_exceeded": return "A budget would be exceeded. Ask an administrator to raise it."
         default: return problem.detail ?? "The server could not complete the request (\(problem.status))."
         }
     case AccountError.signInRequired: return "Your session has ended. Sign in again."
@@ -155,6 +159,7 @@ struct WorkspaceView: View {
     @State private var posture = PostureModel()
     @State private var choosingSection = false
     @State private var unread: Int64 = 0
+    @State private var pendingApprovals = 0
 
     var body: some View {
         Group {
@@ -276,6 +281,9 @@ struct WorkspaceView: View {
                 NavigationLink(value: WorkspaceSection.inbox) { Label("Inbox", systemImage: "tray") }
                     .badge(Int(unread))
                     .accessibilityIdentifier("inboxSection")
+                NavigationLink(value: WorkspaceSection.approvals) { Label("Approvals", systemImage: "checkmark.seal") }
+                    .badge(pendingApprovals)
+                    .accessibilityIdentifier("approvalsSection")
             }
             Section("Projects") {
                 ForEach(store.projects, id: \.id) { project in
@@ -306,6 +314,7 @@ struct WorkspaceView: View {
             catch { if !Task.isCancelled { viewsError = describe(error) } }
             // The badge is advisory; the inbox itself reports errors.
             if let page = try? await store.api.notifications(unread: true, limit: 1) { unread = page.unreadCount }
+            if let pending = try? await store.api.pendingApprovals() { pendingApprovals = pending.count }
         }
     }
 
@@ -321,6 +330,7 @@ struct WorkspaceView: View {
         case .search: SearchView(store: store, selection: $issue)
         case .inbox: InboxView(store: store, selection: $issue)
         case .myWork: MyWorkView(store: store, selection: $issue)
+        case .approvals: ApprovalsView(store: store, selection: $issue)
         case nil: ContentUnavailableView("Choose a project or board", systemImage: "sidebar.left")
         }
     }

@@ -48,9 +48,12 @@ targets:
     platform: iOS
     sources:
       - Tests
+      # A named group: intermediate groups would be named after the checkout's directory,
+      # so the generated project would differ between clones and worktrees.
       - path: ../../packages/editor/fixtures
         type: folder
         buildPhase: resources
+        group: EditorFixtures
     dependencies:
       - target: Schoty
     settings:
