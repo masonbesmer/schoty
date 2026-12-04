@@ -1,7 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { useCallback, useEffect, useState } from "react";
 import type { Instance, Me } from "./Auth.tsx";
-import { api, check, data, message, pages } from "./api.ts";
+import { api, check, data, message, pages, safeNext } from "./api.ts";
 import { Alert, Field, Form, useAction, val } from "./forms.tsx";
 import { registerPasskey, supportsPasskeys } from "./passkeys.ts";
 import { Tokens, type TokenInput } from "./Tokens.tsx";
@@ -48,7 +48,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
   }, []);
 
   return <main className="account-page" id="main-content">
-    <a href="/" className="back">← Workspace</a>
+    <a href={safeNext(new URLSearchParams(location.search).get("next"))} className="back">← Workspace</a>
     <h1>Account</h1>
     <p>{user.displayName} · {user.email}</p>
     <Alert>{action.error || loadError}</Alert>

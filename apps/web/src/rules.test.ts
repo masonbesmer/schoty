@@ -1,7 +1,7 @@
 import type { Problem } from "@schoty/sdk";
 import { describe, expect, it } from "vitest";
 import { APIError } from "./api.ts";
-import { blockedMessage } from "./rules.ts";
+import { blockedMessage, blockedText } from "./rules.ts";
 
 const problem = (code: string, failedRules?: string[]): APIError =>
   new APIError(new Response(null, { status: 422 }), { type: "about:blank", title: "Blocked", status: 422, code, requestId: "r", ...(failedRules && { failedRules }) } satisfies Problem);
@@ -19,5 +19,14 @@ describe("blockedMessage", () => {
     expect(blockedMessage(problem("forbidden", ["approvals"]))).toBeUndefined();
     expect(blockedMessage(problem("transition_unavailable"))).toBeUndefined();
     expect(blockedMessage(new Error("x"))).toBeUndefined();
+  });
+});
+
+describe("blockedText", () => {
+  it("reads a bulk result's problem like a thrown error", () => {
+    const failed = { type: "about:blank", title: "Blocked", status: 422, code: "transition_validation_failed", requestId: "r", failedRules: ["approvals"] } satisfies Problem;
+    expect(blockedText(failed)).toBe("This transition is blocked: it needs more approvals from other people.");
+    expect(blockedText({ ...failed, code: "conflict" })).toBeUndefined();
+    expect(blockedText(undefined)).toBeUndefined();
   });
 });

@@ -202,6 +202,29 @@ test("workflow editor: a transition is blocked until two others approve", async 
   expect((await api<{ items: unknown[] }>(avery, "GET", `/orgs/${org}/issues/${issue.id}/approvals`)).items).toEqual([]);
 });
 
+test("board: dragging a card into a column whose transition needs approvals names the rule", async () => {
+  let issue = await createIssue(owner, "Board needs approvals");
+  issue = await transition(owner, issue, "Plan");
+  await owner.goto(`/?org=${org}&project=${project}`);
+  await settled(owner);
+  await owner.getByRole("button", { name: "New board" }).click();
+  const create = owner.getByRole("dialog", { name: "New board" });
+  await create.getByLabel("Board name").fill(`Approvals board ${run}`);
+  await create.getByRole("combobox", { name: "Project" }).selectOption(project);
+  await create.getByRole("button", { name: "Create board" }).click();
+  await expect(owner.getByRole("heading", { name: `Approvals board ${run}` })).toBeVisible();
+  // A personal board's columns come from the project chosen here; the task type follows the Approval flow.
+  const empty = owner.locator("form", { has: owner.getByRole("heading", { name: "Add columns" }) });
+  await empty.getByRole("combobox", { name: "Project" }).selectOption(project);
+  await empty.getByRole("button", { name: "Add status columns" }).click();
+  const column = (name: string) => owner.getByRole("region", { name: new RegExp(`^${name} \\d+ cards$`, "u") });
+  const card = column("To do").getByRole("link", { name: new RegExp(issue.key, "u") });
+  await card.dragTo(column("In progress"));
+  await expect(owner.getByRole("alert")).toHaveText("This transition is blocked: it needs more approvals from other people.");
+  await expect(card).toBeVisible();
+  expect((await api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`)).version).toBe(issue.version);
+});
+
 test("pickers: assignee and labels chosen with the keyboard", async () => {
   for (const name of ["frontend", "backend"]) await api(owner, "POST", `/orgs/${org}/labels`, { projectId: project, name: `${name}-${run}` }, {}, 201);
   const issue = await createIssue(owner, "Pick people and labels");
@@ -233,8 +256,23 @@ test("pickers: assignee and labels chosen with the keyboard", async () => {
   const saved = await api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`);
   expect(saved.assigneeIds).toEqual([people.avery.id]);
   expect(saved.labelIds).toHaveLength(2);
-  // Removing a chosen label is one button per label.
-  await detail.getByRole("button", { name: `Remove backend-${run}` }).click();
+  // Removing a chosen label is one button per label; focus moves on to the next chip or the input.
+  await detail.getByRole("button", { name: `Remove frontend-${run}` }).click();
+  await expect(detail.getByRole("button", { name: `Remove backend-${run}` })).toBeFocused();
+  await owner.keyboard.press("Enter");
+  await expect(detail.getByRole("combobox", { name: "Labels" })).toBeFocused();
+  // Enter after Escape in a closed picker neither toggles nor submits the form.
+  await assignees.focus();
+  await owner.keyboard.type(`Blake ${run}`);
+  await owner.keyboard.press("Escape");
+  await owner.keyboard.press("Enter");
+  await expect(detail.getByRole("button", { name: "Save changes" })).toBeEnabled();
+  expect((await api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`)).labelIds).toHaveLength(2);
+  await expect(detail.getByRole("list", { name: "Chosen assignees" })).not.toContainText(`Blake ${run}`);
+  // Keep one label.
+  await detail.getByRole("combobox", { name: "Labels" }).focus();
+  await owner.keyboard.type("front");
+  await owner.keyboard.press("Enter");
   await detail.getByRole("button", { name: "Save changes" }).click();
   await expect.poll(async () => (await api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`)).labelIds.length).toBe(1);
 });
@@ -414,6 +452,9 @@ test("two-factor policy: the owner requires it, a member enrolls TOTP and gets b
     await expect(page.getByRole("heading", { name: "Two-step verification required" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Revoke Laptop script" })).toBeVisible();
     await noViolations(page, "two-step verification required");
+    await expect(page.getByRole("button", { name: /^Commands/u })).toHaveCount(0);
+    await page.getByRole("button", { name: "I’ve set it up" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "still has no authenticator" })).toBeVisible();
     await page.getByRole("button", { name: "Revoke Laptop script" }).click();
     await expect(page.getByText("You have no active API tokens in this organization.")).toBeVisible();
 
@@ -425,7 +466,7 @@ test("two-factor policy: the owner requires it, a member enrolls TOTP and gets b
 
     // Enroll TOTP on the account page, then return.
     await page.getByRole("link", { name: "Set up two-step verification" }).click();
-    await expect(page).toHaveURL(/\/account$/u);
+    await expect(page).toHaveURL(new RegExp(`/account\\?next=${encodeURIComponent(`/?org=${secure.id}`)}$`, "u"));
     await page.getByLabel("Password for two-step verification").fill(memberPassword);
     await page.getByRole("button", { name: "Set up authenticator" }).click();
     const secret = await page.locator("code.one-time").innerText();

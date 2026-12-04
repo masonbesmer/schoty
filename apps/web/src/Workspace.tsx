@@ -198,10 +198,10 @@ export function Workspace({ user }: { user: Me }) {
           {orgs.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
       </label>}
-      {org && <ScopeContext value={{ user: user.id, org: org.id, role: org.role, projects: [] }}><SearchBox key={org.id} /></ScopeContext>}
+      {org && !refused && <ScopeContext value={{ user: user.id, org: org.id, role: org.role, projects: [] }}><SearchBox key={org.id} /></ScopeContext>}
       <nav aria-label="Account" className="toolbar-actions">
         {org && !refused && <StreamIndicator />}
-        {org && <button className="quiet" aria-keyshortcuts="Control+K Meta+K" onClick={openPalette}>Commands <kbd>{/Mac|iPhone|iPad/u.test(navigator.userAgent) ? "⌘K" : "Ctrl K"}</kbd></button>}
+        {org && !refused && <button className="quiet" aria-keyshortcuts="Control+K Meta+K" onClick={openPalette}>Commands <kbd>{/Mac|iPhone|iPad/u.test(navigator.userAgent) ? "⌘K" : "Ctrl K"}</kbd></button>}
         <label className="switcher theme"><span className="visually-hidden">Theme</span>
           <select aria-label="Theme" value={theme} onChange={(event) => { setTheme(event.target.value); }}>
             <option value="system">Match system</option><option value="light">Light</option><option value="dark">Dark</option>

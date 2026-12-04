@@ -55,7 +55,8 @@ export function TwoFactorPolicy() {
  * Shown instead of the workspace while the organization requires two-step verification and the
  * person has neither TOTP nor a passkey. Only the routes ADR 0057 leaves open are used here.
  */
-export function TwoFactorRequired({ user, org, recheck }: { user: string; org: Org; recheck: () => Promise<unknown> }) {
+export function TwoFactorRequired({ user, org, recheck }: { user: string; org: Org; recheck: () => Promise<{ data?: Org[] | undefined }> }) {
+  const [stillRefused, setStillRefused] = useState(false);
   const client = useQueryClient();
   const action = useAdminAction();
   const tokens = useQuery({
@@ -70,9 +71,17 @@ export function TwoFactorRequired({ user, org, recheck }: { user: string; org: O
       <h2 id="two-factor-title">Two-step verification required</h2>
       <p>{org.name} requires two-step verification. Set up an authenticator app or a passkey on your account, then come back to continue.</p>
       <div className="actions">
-        <a className="button" href="/account">Set up two-step verification</a>
-        <button type="button" className="secondary" disabled={action.busy} onClick={() => { action.run(async () => { await recheck(); }); }}>I’ve set it up</button>
+        <a className="button" href={`/account?${new URLSearchParams({ next: `/?org=${org.id}` }).toString()}`}>Set up two-step verification</a>
+        <button type="button" className="secondary" disabled={action.busy} onClick={() => {
+          setStillRefused(false);
+          action.run(async () => {
+            const next = (await recheck()).data?.find((item) => item.id === org.id);
+            // When enrolled, the workspace replaces this screen; otherwise say so.
+            setStillRefused(next?.requireTwoFactor === true && next.callerCompliant === false);
+          });
+        }}>I’ve set it up</button>
       </div>
+      {stillRefused && <p role="status" className="notice">Your account still has no authenticator app or passkey. Set one up, then try again.</p>}
     </section>
     <section className="panel" aria-labelledby="refused-tokens-title">
       <h2 id="refused-tokens-title">Your API tokens here</h2>

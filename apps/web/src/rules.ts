@@ -1,3 +1,4 @@
+import type { Problem } from "@schoty/sdk";
 import { APIError } from "./api.ts";
 
 /** What each workflow rule kind asks for, phrased for the person whose transition it blocked. */
@@ -15,8 +16,12 @@ const ruleText: Record<string, string> = {
 
 /** Names the workflow rules that blocked a transition (Problem.failedRules, ADR 0055), else undefined. */
 export function blockedMessage(error: unknown): string | undefined {
-  if (!(error instanceof APIError)) return undefined;
-  if (error.code !== "transition_unavailable" && error.code !== "transition_validation_failed") return undefined;
-  const reasons = [...new Set((error.problem?.failedRules ?? []).map((kind) => ruleText[kind] ?? `the workflow rule “${kind}” is not met`))];
+  return error instanceof APIError ? blockedText(error.problem) : undefined;
+}
+
+/** blockedMessage for a problem itself, as bulk edit returns one per issue. */
+export function blockedText(problem: Problem | undefined): string | undefined {
+  if (problem?.code !== "transition_unavailable" && problem?.code !== "transition_validation_failed") return undefined;
+  const reasons = [...new Set((problem.failedRules ?? []).map((kind) => ruleText[kind] ?? `the workflow rule “${kind}” is not met`))];
   return reasons.length > 0 ? `This transition is blocked: ${reasons.join("; ")}.` : undefined;
 }

@@ -27,7 +27,8 @@ export function Picker({ label, options, selected, onChange, single = false, nam
     switch (event.key) {
       case "ArrowDown": event.preventDefault(); if (open) setActive(Math.min(active + 1, matches.length - 1)); else { setOpen(true); setActive(0); } break;
       case "ArrowUp": event.preventDefault(); setActive(Math.max(active - 1, 0)); break;
-      case "Enter": if (open && current) { event.preventDefault(); toggle(current.id); } break;
+      // Enter never submits the surrounding form; it picks only an active match.
+      case "Enter": event.preventDefault(); if (open && current) toggle(current.id); break;
       case "Escape": if (open) { event.preventDefault(); event.stopPropagation(); setOpen(false); } break;
       default:
     }
@@ -35,7 +36,12 @@ export function Picker({ label, options, selected, onChange, single = false, nam
   return <div className="picker">
     <label htmlFor={`${id}-input`}>{label}</label>
     {selected.length > 0 && <ul className="picked" aria-label={`Chosen ${label.toLowerCase()}`}>{selected.map((value) => <li key={value}>
-      {name(value)}<button type="button" className="quiet" aria-label={`Remove ${name(value)}`} onClick={() => { onChange(selected.filter((item) => item !== value)); }}>×</button>
+      {name(value)}<button type="button" className="quiet" aria-label={`Remove ${name(value)}`} onClick={(event) => {
+        // Focus moves to the next chip's remove button, else to the input, never to the page.
+        const next = event.currentTarget.closest("li")?.nextElementSibling?.querySelector("button");
+        onChange(selected.filter((item) => item !== value));
+        requestAnimationFrame(() => { (next ?? document.getElementById(`${id}-input`))?.focus(); });
+      }}>×</button>
     </li>)}</ul>}
     <input id={`${id}-input`} role="combobox" autoComplete="off" aria-autocomplete="list" aria-expanded={open} aria-controls={`${id}-list`}
       aria-activedescendant={open && current ? `${id}-${current.id}` : undefined} value={query} placeholder={single ? "Choose…" : "Add…"}

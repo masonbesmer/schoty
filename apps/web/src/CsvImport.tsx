@@ -129,7 +129,7 @@ export function CsvImport({ project }: { project: Project }) {
         <td>{outcomeLabel[row.outcome]}</td>
         <td>{row.status ? statuses.get(row.status) ?? row.status : "—"}</td>
         <td><ul className="notes">
-          {row.errors.map((error) => <li key={`${error.field}:${error.code}`} className="danger">{rowError(error)}</li>)}
+          {row.errors.map((error, at) => <li key={`${String(at)}:${error.field}:${error.code}`} className="danger">{rowError(error)}</li>)}
           {row.statusFallback && <li>Status can’t be reached; imported at the first status</li>}
           {row.newLabels && row.newLabels.length > 0 && <li>Creates labels {row.newLabels.join(", ")}</li>}
           {row.externalKey && <li>External key {row.externalKey}</li>}
@@ -155,7 +155,8 @@ export function ExportCsv({ view }: { view: SavedView }) {
       link.href = url;
       link.download = name;
       link.click();
-      URL.revokeObjectURL(url);
+      // Revoked later: the download may start after click() returns.
+      setTimeout(() => { URL.revokeObjectURL(url); }, 60_000);
     })}>Export CSV</button>
     {truncated && <p className="notice" role="status">The file holds the first 10,000 issues of this view.</p>}
     <Alert>{action.error}</Alert>

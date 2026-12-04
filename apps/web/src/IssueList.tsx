@@ -5,6 +5,7 @@ import { useState } from "react";
 import { FieldInputs, fieldChanges, type FieldValues } from "./CustomFields.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { CsvImport } from "./CsvImport.tsx";
+import { blockedText } from "./rules.ts";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { Alert, useAction, val } from "./forms.tsx";
 import { dateAfter, priorities, priorityLabel, statusName, textDoc, typeName, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Issue, type Project } from "./issues.ts";
@@ -107,7 +108,7 @@ function BulkSummary({ result, keys }: { result: BulkResult; keys: Map<string, s
   const failed = result.results.filter((r) => r.outcome === "failed");
   return <div role="status" className="notice">
     <p>Updated {result.results.filter((r) => r.outcome === "updated").length} of {result.results.length}.</p>
-    {failed.length > 0 && <ul>{failed.map((r) => <li key={r.id}><code>{keys.get(r.id) ?? r.id}</code>: {r.problem?.title ?? "Not updated"}</li>)}</ul>}
+    {failed.length > 0 && <ul>{failed.map((r) => <li key={r.id}><code>{keys.get(r.id) ?? r.id}</code>: {blockedText(r.problem) ?? r.problem?.title ?? "Not updated"}</li>)}</ul>}
   </div>;
 }
 

@@ -142,6 +142,8 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
   });
   const fields = groupableFields(types.map((query) => query.data));
   // A stored field this reader cannot use stays selectable, so saving keeps it unchanged.
+  // Field grouping always names a field: the first usable one once the types have loaded.
+  if (grouping === "field" && !groupField && fields[0]) setGroupField(fields[0].id);
   const storedHidden = view.display.groupFieldId !== undefined && !fields.some((field) => field.id === view.display.groupFieldId);
   const [scope, setScope] = useState(view.scope);
   const [layout, setLayout] = useState(view.display.layout);
@@ -209,7 +211,7 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
         </>}
         <p className="instruction">Shared views show each reader only the issues they can access.</p>
         <Alert>{action.error}</Alert>
-        <button type="submit">Save view</button>
+        <button type="submit" disabled={grouping === "field" && !groupField}>Save view</button>
       </fieldset>
     </form>
   </Dialog>;
