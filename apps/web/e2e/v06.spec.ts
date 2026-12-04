@@ -4,7 +4,8 @@ import { base, login, ownerPassword } from "./helpers.ts";
 
 // v0.6 journeys (docs/18-v0.6.md, V6-5): public boards, plugins, audit log, accessibility.
 // Runs after the v0.5 journeys; the stack enables SCHOTY_PUBLIC_BOARDS for the browser run.
-test.describe.configure({ mode: "serial" });
+// Keyboard-only journeys Tab through whole settings pages, so they get more time.
+test.describe.configure({ mode: "serial", timeout: 120_000 });
 
 const wcag = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
@@ -80,33 +81,59 @@ test.beforeAll(async ({ browser }) => {
 });
 test.afterAll(async () => { await page.context().close(); });
 
-/** Opens a public URL in a fresh context (no cookies) and records every request it sends. */
+/** Everything a page sends: request URLs (recorded synchronously), header promises, sockets, public API bodies. */
+function record(target: Page) {
+  const requests: { url: string; headers: Promise<Record<string, string>> }[] = [];
+  const sockets: string[] = [];
+  const boards: Promise<unknown>[] = [];
+  target.on("request", (request) => { requests.push({ url: request.url(), headers: request.allHeaders() }); });
+  target.on("websocket", (socket) => { sockets.push(socket.url()); });
+  target.on("response", (response) => {
+    if (new URL(response.url()).pathname.startsWith("/api/v1/public/boards/") && response.ok()) boards.push(response.json());
+  });
+  return { requests, sockets, boards };
+}
+type Recording = ReturnType<typeof record>;
+
+/** Opens a public URL in a fresh context (no cookies) and records what it sends. */
 async function openPublic(browser: Browser, url: string) {
   const context = await browser.newContext();
   const visitor = await context.newPage();
-  const requests: { url: string; cookie: string | undefined; authorization: string | undefined }[] = [];
-  visitor.on("request", (request) => {
-    void request.allHeaders().then((headers) => { requests.push({ url: request.url(), cookie: headers.cookie, authorization: headers.authorization }); });
-  });
+  const recording = record(visitor);
   await visitor.goto(url);
   await settled(visitor);
-  return { visitor, requests, close: () => context.close() };
+  await visitor.waitForLoadState("networkidle");
+  return { visitor, recording, close: () => context.close() };
 }
 
 /**
- * No request of a public page reaches an authenticated API or sends credentials. In a
- * signed-in browser the navigation and assets carry the cookie; the API call must not.
+ * No request of a public page reaches an authenticated API, the event stream or a socket,
+ * or sends credentials. In a signed-in browser the navigation and assets carry the cookie;
+ * the API call must not.
  */
-function expectAnonymous(requests: { url: string; cookie: string | undefined; authorization: string | undefined }[], apiOnly = false) {
+async function expectAnonymous({ requests, sockets }: Recording, apiOnly = false) {
   expect(requests.length).toBeGreaterThan(0);
+  expect(sockets, "no realtime socket").toEqual([]);
   for (const request of requests) {
     const path = new URL(request.url).pathname;
+    expect(path, "no event stream").not.toBe("/api/v1/events");
     expect(path, "only the public API").not.toMatch(/^\/api\/v1\/(?!public\/)/u);
-    expect(path).not.toMatch(/^\/(events|mcp)/u);
-    if (!apiOnly || path.startsWith("/api/")) expect(request.cookie, `cookie on ${path}`).toBeUndefined();
-    expect(request.authorization).toBeUndefined();
+    expect(path).not.toMatch(/^\/mcp/u);
+    const headers = await request.headers;
+    if (!apiOnly || path.startsWith("/api/")) expect(headers.cookie, `cookie on ${path}`).toBeUndefined();
+    expect(headers.authorization).toBeUndefined();
   }
   expect(requests.some((request) => new URL(request.url).pathname.startsWith("/api/v1/public/boards/"))).toBe(true);
+}
+
+/** The public API answer has exactly the board keys, and each issue the title plus the chosen fields. */
+async function expectProjection(recording: Recording, fields: string[]) {
+  expect(recording.boards.length).toBeGreaterThan(0);
+  const body = await recording.boards[0] as { name: string; layout: string; fields: string[]; issues: object[] };
+  expect(Object.keys(body).sort()).toEqual(["fields", "issues", "layout", "name"]);
+  expect(body.issues.length).toBeGreaterThan(0);
+  for (const issue of body.issues) expect(Object.keys(issue).sort()).toEqual(["title", ...fields].sort());
+  return body;
 }
 
 test("keyboard-only publishing: two issues, two fields; public page shows exactly those; revoke → not found (V6-5, E01)", async ({ browser }) => {
@@ -151,13 +178,14 @@ test("keyboard-only publishing: two issues, two fields; public page shows exactl
   await pressOn(page, form.getByRole("checkbox", { name: new RegExp(`^${issues.trashed.key} `, "u") }), "Space");
   await pressOn(page, form.getByRole("button", { name: "Publish" }));
   const once = section.getByRole("status").filter({ hasText: "won’t be shown again" });
-  await expect(once).toBeVisible();
+  await expect(once).toBeFocused();
   publicURL = (await once.locator("code").textContent()) ?? "";
   expect(publicURL).toMatch(new RegExp(`^${base}/p/[A-Za-z0-9_-]{43}$`, "u"));
   await expect(section.getByRole("row", { name: /Roadmap/u })).toContainText("2 issues as a list; key, priority");
   await noViolations(page, "public boards settings", ".settings");
   await pressOn(page, once.getByRole("button", { name: "Done" }));
   await expect(page.getByText(publicURL)).toHaveCount(0);
+  await expect(section.getByRole("heading", { name: "Public boards" })).toBeFocused();
 
   // A fresh browser context sees exactly the two issues, their key and priority, and nothing else.
   const visit = await openPublic(browser, publicURL);
@@ -171,18 +199,21 @@ test("keyboard-only publishing: two issues, two fields; public page shows exactl
   const text = await visitor.locator("body").innerText();
   for (const absent of ["Private unpublished plan", "Soon trashed item", "Confidential description text", "Public demo", "Workspace Owner"]) expect(text).not.toContain(absent);
   await expect(visitor.getByRole("navigation")).toHaveCount(0);
-  expectAnonymous(visit.requests);
+  await expectAnonymous(visit.recording);
+  const listBody = await expectProjection(visit.recording, ["key", "priority"]);
+  expect(listBody).toEqual({ name: "Roadmap", layout: "list", fields: ["key", "priority"], issues: [
+    { title: "Public roadmap item", key: issues.roadmap.key, priority: "high" }, { title: "Public release date", key: issues.release.key, priority: "low" }] });
   await noViolations(visitor, "public board");
   await visit.close();
 
   // Even in the signed-in owner's browser the public page sends no cookie and no session request.
   const own = await page.context().newPage();
-  const ownRequests: { url: string; cookie: string | undefined; authorization: string | undefined }[] = [];
-  own.on("request", (request) => { void request.allHeaders().then((headers) => { ownRequests.push({ url: request.url(), cookie: headers.cookie, authorization: headers.authorization }); }); });
+  const ownRecording = record(own);
   await own.goto(publicURL);
   await expect(own.getByRole("heading", { level: 1 })).toHaveText("Roadmap");
+  await own.waitForLoadState("networkidle");
+  await expectAnonymous(ownRecording, true);
   await own.close();
-  expectAnonymous(ownRequests, true);
 
   // Revoke with the keyboard → the URL answers not found on the next request.
   await pressOn(page, section.getByRole("button", { name: "Revoke Roadmap" }));
@@ -190,7 +221,7 @@ test("keyboard-only publishing: two issues, two fields; public page shows exactl
   const revoked = await openPublic(browser, publicURL);
   await expect(revoked.visitor.getByRole("heading", { level: 1 })).toHaveText("Board not found");
   await noViolations(revoked.visitor, "public board not found");
-  expectAnonymous(revoked.requests);
+  await expectAnonymous(revoked.recording);
   await revoked.close();
 });
 
@@ -221,7 +252,7 @@ test("public boards: reactivate, rotate shows a new URL once, slug, slow down, d
   // A board layout served under a slug.
   const form = section.getByRole("group", { name: "New public board" });
   await form.getByLabel("Public board name").fill("Status board");
-  await form.getByRole("checkbox", { name: "Labels" }).check();
+  await form.getByRole("checkbox", { name: "Priority" }).check();
   await form.getByRole("checkbox", { name: /Public roadmap item/u }).check();
   await form.getByLabel("Slug (optional)").fill("pub-status");
   await form.getByRole("button", { name: "Publish" }).click();
@@ -229,6 +260,9 @@ test("public boards: reactivate, rotate shows a new URL once, slug, slow down, d
   const slug = await openPublic(browser, `${base}/p/s/pub-status`);
   await expect(slug.visitor.getByRole("heading", { level: 1 })).toHaveText("Status board");
   await expect(slug.visitor.getByRole("region", { name: / 1 issues$/u })).toContainText("Public roadmap item");
+  await expectAnonymous(slug.recording);
+  const boardBody = await expectProjection(slug.recording, ["status", "priority"]);
+  expect([boardBody.layout, boardBody.fields]).toEqual(["board", ["status", "priority"]]);
   await noViolations(slug.visitor, "public board columns");
   await slug.close();
   // The same slug again is refused next to the slug field.
@@ -301,6 +335,12 @@ test("keyboard-only plugin install through the review screen; token and secret s
 
   const reviewed = page.getByRole("region", { name: "Review Hello plugin" });
   await expect(reviewed.getByRole("heading", { name: "Review Hello plugin" })).toBeFocused();
+  // Cancel returns to the manifest field; review again.
+  await pressOn(page, reviewed.getByRole("button", { name: "Cancel" }));
+  await expect(page.getByLabel("Plugin manifest (JSON)")).toBeFocused();
+  await page.keyboard.insertText(JSON.stringify(manifest));
+  await pressOn(page, page.getByRole("button", { name: "Review plugin" }));
+  await expect(reviewed.getByRole("heading", { name: "Review Hello plugin" })).toBeFocused();
   for (const fact of ["Example Publisher", "com.example.hello", "hello.example.com", "issues:read", "issues:write", "issue.created", "plugin.ping",
     "Open in Hello: https://hello.example.com/issues/{issue}?org={org}"]) await expect(reviewed).toContainText(fact);
   await noViolations(page, "plugin review", ".settings");
@@ -319,6 +359,7 @@ test("keyboard-only plugin install through the review screen; token and secret s
   expect(secret).toMatch(/^schoty_whs_/u);
   await noViolations(page, "plugin secrets", ".settings");
   await pressOn(page, secrets.getByRole("button", { name: /^Done/u }));
+  await expect(page.getByRole("heading", { name: "Hello plugin", level: 3 })).toBeFocused();
   await expect(page.getByText(token ?? "")).toHaveCount(0);
   await expect(page.getByText(secret ?? "")).toHaveCount(0);
 
@@ -329,7 +370,11 @@ test("keyboard-only plugin install through the review screen; token and secret s
   expect(installs.items[0]?.grant).toBe("contributor");
   expect(installs.items[0]?.config).toEqual({ greeting: "Hello from the plugin", loud: false });
   // The token works only through its scopes and project.
-  expect((await page.request.get(`/api/v1/orgs/${org}/projects/${project}`, { headers: { Authorization: `Bearer ${token ?? ""}` } })).status()).toBe(200);
+  const bearer = { headers: { Authorization: `Bearer ${token ?? ""}` } };
+  expect((await page.request.get(`/api/v1/orgs/${org}/projects/${project}`, bearer)).status()).toBe(200);
+  const ungranted = (await api<{ items: { id: string; key: string }[] }>(page, "GET", `/orgs/${org}/projects`)).items.find((p) => p.key === "START")?.id ?? "";
+  expect(ungranted).not.toBe("");
+  expect((await page.request.get(`/api/v1/orgs/${org}/projects/${ungranted}`, bearer)).status()).toBe(404);
   await page.reload();
   await expect(page.getByRole("row", { name: /Hello plugin/u })).toContainText("Enabled");
   await expect(page.getByText(token ?? "")).toHaveCount(0);
@@ -371,14 +416,18 @@ test("plugin detail: settings with server errors inline, grants, ping, deliverie
 
   await page.goto(`/?org=${org}&settings=plugins&item=${installId}`);
   await detail.getByRole("button", { name: "Disable Hello plugin" }).click();
-  await expect(detail.getByText("Disabled: no webhooks are sent")).toBeVisible();
+  await reauthIfAsked(page, detail.getByText("Disabled: no webhooks are sent"));
   await detail.getByRole("button", { name: "Enable Hello plugin" }).click();
-  await expect(detail.getByRole("status").filter({ hasText: "Hello plugin is enabled." })).toBeVisible();
+  await reauthIfAsked(page, detail.getByRole("status").filter({ hasText: "Hello plugin is enabled." }));
   page.once("dialog", (dialog) => { void dialog.accept(); });
   await detail.getByRole("button", { name: "Rotate webhook secret" }).click();
   const rotated = page.getByRole("status").filter({ hasText: "won’t be shown again" });
+  await reauthIfAsked(page, rotated);
+  await expect(rotated).toBeFocused();
   await expect(rotated.locator("code")).toHaveText(/^schoty_whs_/u);
   await rotated.getByRole("button", { name: /^Done/u }).click();
+  // Focus returns to the control that opened the secret.
+  await expect(detail.getByRole("button", { name: "Rotate webhook secret" })).toBeFocused();
 });
 
 test("keyboard-only audit log: filters, details as text, load more (V6-5, E05)", async () => {
@@ -387,12 +436,29 @@ test("keyboard-only audit log: filters, details as text, load more (V6-5, E05)",
   const section = page.getByRole("region", { name: "Audit log" });
   const rows = section.locator("tbody tr");
   await expect(rows.first()).toBeVisible();
-  // More than one page of organization events exists after the earlier journeys.
+  // More than one page of publication events: rename the Roadmap board 55 times.
+  const pubs = `/orgs/${org}/projects/${project}/publications`;
+  type Pub = { id: string; name: string; version: number; layout: string; fields: string[]; issueIds: string[]; indexable: boolean; active: boolean };
+  let roadmap: Pub | undefined = (await api<{ items: Pub[] }>(page, "GET", pubs)).items.find((item) => item.name === "Roadmap");
+  if (!roadmap) throw new Error("Roadmap publication missing");
+  for (let i = 1; i <= 55; i++) {
+    const { id, version, layout, fields, issueIds, indexable, active }: Pub = roadmap;
+    roadmap = await api<Pub>(page, "PUT", `${pubs}/${id}`, { name: `Roadmap ${String(i)}`, layout, fields, issueIds, indexable, active, slug: null },
+      { "If-Match": `"${String(version)}"` });
+  }
+  const total = (await api<{ items: unknown[] }>(page, "GET", `/orgs/${org}/audit-events?action=publication.&limit=200`)).items.length;
+  expect(total).toBeGreaterThan(55);
+  const actionFilter = section.getByLabel("Action starts with");
+  await tabTo(page, actionFilter);
+  await page.keyboard.type("publication.");
+  await page.keyboard.press("Enter");
   await expect(rows).toHaveCount(50);
   await pressOn(page, section.getByRole("button", { name: "Load more" }));
-  await expect.poll(() => rows.count()).toBeGreaterThan(50);
+  await expect(rows).toHaveCount(Math.min(total, 100));
+  for (const action of await rows.locator("td:nth-child(3)").allTextContents()) expect(action).toMatch(/^publication\./u);
 
-  await tabTo(page, section.getByLabel("Action starts with"));
+  await actionFilter.focus();
+  await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("plugin.");
   await page.keyboard.press("Enter");
   await expect(rows.filter({ hasText: "plugin.installed" })).toHaveCount(1);
@@ -423,6 +489,7 @@ test("plugin uninstall needs the typed name; the audit log records it (V6-5, E03
   await detail.getByLabel("Type Hello plugin to confirm").fill("Hello plugin");
   await uninstall.click();
   await reauthIfAsked(page, page.getByText("No plugins installed."));
+  await expect(page.getByRole("heading", { name: "Plugins", level: 2 })).toBeFocused();
   await page.goto(`/?org=${org}&project=${project}&issue=${issues.roadmap.key}`);
   await expect(page.getByRole("textbox", { name: "Description" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Open in Hello/u })).toHaveCount(0);
