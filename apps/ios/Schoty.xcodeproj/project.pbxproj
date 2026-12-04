@@ -10,6 +10,7 @@
 		042714EE57A09D11CC8F48C9 /* V03UITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81E86FA8FE93B87A411FAFAD /* V03UITests.swift */; };
 		05967C7F95412985DE0F83C1 /* FieldInputs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7899924494262230965EA358 /* FieldInputs.swift */; };
 		09E2D4DFACC0B95CE1750B34 /* AssistSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 573E8A6A209E5777103418B4 /* AssistSection.swift */; };
+		0B21F7B17A0CDD38A8B519C4 /* PluginLinksSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = C229F5F6C40436E7D16FFAE7 /* PluginLinksSection.swift */; };
 		11AC4F42E9C673A12550CA84 /* SchotyWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 7D1709F427FA73C777C06845 /* SchotyWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		145316E89390D3908E4D1BDB /* RescheduleSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 700CA250E79F425F9F4DA7A2 /* RescheduleSheet.swift */; };
 		15C23548A5FF662990CBF4CA /* AdaptivePanes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F26DDA840427C49A559C8161 /* AdaptivePanes.swift */; };
@@ -65,6 +66,7 @@
 		CD3B0EA9D882EE0A0830DA29 /* PersonalViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF42262B0C676E193896B2A9 /* PersonalViews.swift */; };
 		CECD4221BF9437A271922512 /* AccountStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57F000EE4EEE95557DF90160 /* AccountStore.swift */; };
 		CED6E8A2DBE8827B4492C8E3 /* ApprovalsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 641F1BCFE24515F9252F72CC /* ApprovalsView.swift */; };
+		D404EEA745C70F1091D03364 /* PluginLinkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24201D2F8950FD138AA54C35 /* PluginLinkTests.swift */; };
 		D5703681CF86E44B5B91B409 /* SchotyApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E03AD2B31C0A542A87D0973 /* SchotyApp.swift */; };
 		D8C182FE87DDE31D6040CAF6 /* AgentRunActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72C12746DCE0075DB1FAFA95 /* AgentRunActivity.swift */; };
 		D9F140CD5AA1A7B9CA01E46F /* V05Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E43E172FE9BEB7C57369C770 /* V05Tests.swift */; };
@@ -130,6 +132,7 @@
 		194F3CC228F700BF388D055A /* fixtures */ = {isa = PBXFileReference; lastKnownFileType = folder; name = fixtures; path = ../../packages/editor/fixtures; sourceTree = SOURCE_ROOT; };
 		1C25C2E3EBF628E029AB6F14 /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
 		225378F5AF4F15EE6D9274D0 /* EventStream.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventStream.swift; sourceTree = "<group>"; };
+		24201D2F8950FD138AA54C35 /* PluginLinkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginLinkTests.swift; sourceTree = "<group>"; };
 		29D8396349362CDF3EAFC4C1 /* SchotyTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SchotyTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		33EBE4380A44598C067C0863 /* en.lproj */ = {isa = PBXFileReference; path = en.lproj; sourceTree = "<group>"; };
 		37937149F2554B52E7639978 /* SearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchView.swift; sourceTree = "<group>"; };
@@ -177,6 +180,7 @@
 		B2E2A0F1F36EE97077E5F412 /* RealtimeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealtimeUITests.swift; sourceTree = "<group>"; };
 		BEA3661615CAD43BCACE1407 /* V04UITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V04UITests.swift; sourceTree = "<group>"; };
 		C1A8EC68BA6F24FDF703FC98 /* LayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutTests.swift; sourceTree = "<group>"; };
+		C229F5F6C40436E7D16FFAE7 /* PluginLinksSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginLinksSection.swift; sourceTree = "<group>"; };
 		C48EED33A0BFB2BB5B929D8B /* EditorBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorBridge.swift; sourceTree = "<group>"; };
 		C6CCE64CE3F7324E488D60E5 /* DeviceData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceData.swift; sourceTree = "<group>"; };
 		C96047B3AF4EF9C44CE6EEFE /* AgentRunsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentRunsSection.swift; sourceTree = "<group>"; };
@@ -218,6 +222,7 @@
 				CD645FBD449A35C8F4DC8E26 /* EventStreamTests.swift */,
 				3AFD665F0F8316512ABB6B1E /* IssueLogicTests.swift */,
 				C1A8EC68BA6F24FDF703FC98 /* LayoutTests.swift */,
+				24201D2F8950FD138AA54C35 /* PluginLinkTests.swift */,
 				E43E172FE9BEB7C57369C770 /* V05Tests.swift */,
 			);
 			path = Tests;
@@ -297,6 +302,7 @@
 				F52227F37EFAD01736EFDD05 /* IssueDetailView.swift */,
 				598DFE099E6AEADC612BD792 /* IssueListView.swift */,
 				CF42262B0C676E193896B2A9 /* PersonalViews.swift */,
+				C229F5F6C40436E7D16FFAE7 /* PluginLinksSection.swift */,
 				37937149F2554B52E7639978 /* SearchView.swift */,
 				102F61D1CC6E3DD54DD1832B /* ViewListView.swift */,
 				D8D9781F7B18BB3FA3BAF485 /* Workspace.swift */,
@@ -636,6 +642,7 @@
 				64D896899B0C314ECB628F84 /* IssueListView.swift in Sources */,
 				DBC0076897F8508D5AF6090D /* NativeSignIn.swift in Sources */,
 				CD3B0EA9D882EE0A0830DA29 /* PersonalViews.swift in Sources */,
+				0B21F7B17A0CDD38A8B519C4 /* PluginLinksSection.swift in Sources */,
 				58D7C26C8F81FB134BF007F1 /* PostureModel.swift in Sources */,
 				42A5BFCF24E0E5F41443C4EE /* PostureObserver.swift in Sources */,
 				BB71B26F6E1B20E530A69ABC /* ProductAPI.swift in Sources */,
@@ -692,6 +699,7 @@
 				5C8A84F06C7332B0C305B40B /* EventStreamTests.swift in Sources */,
 				773C170D6E89305077134C3F /* IssueLogicTests.swift in Sources */,
 				484830B089188CA1309F1B77 /* LayoutTests.swift in Sources */,
+				D404EEA745C70F1091D03364 /* PluginLinkTests.swift in Sources */,
 				D9F140CD5AA1A7B9CA01E46F /* V05Tests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

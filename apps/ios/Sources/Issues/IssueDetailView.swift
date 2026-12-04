@@ -53,6 +53,7 @@ struct IssueDetailView: View {
     @State private var confirmTrash = false
     @State private var confirmDetach = false
     @State private var picking: Picking?
+    @State private var pluginLinks: [PluginLinkItem] = []
     /// Draft, base version and editors live in the store's edit session, so a fold or
     /// rotation that rebuilds this view keeps them. Editors are created once per opened
     /// issue, outside `body` (ADR 0005).
@@ -189,6 +190,7 @@ struct IssueDetailView: View {
             hierarchySection(issue)
             AttachmentsSection(store: store, issue: issue) { insertImage($0) }
             GitLinksSection(store: store, issue: issue)
+            PluginLinksSection(links: pluginLinks)
             AgentRunsSection(store: store, issue: issue)
             AssistSection(store: store, issue: issue)
             if let composer { CommentsSection(store: store, issue: issue, composer: composer) }
@@ -197,6 +199,13 @@ struct IssueDetailView: View {
             }
         }
         .disabled(busy)
+        // An unstructured task, like the issue load: a cancelled `.task` would drop the links.
+        .onChange(of: issue.id, initial: true) {
+            Task {
+                do { pluginLinks = PluginLinkItem.openable(try await store.api.pluginLinks(issue.id)) }
+                catch { PluginLinksSection.log.error("plugin links not loaded: \(describe(error), privacy: .public)") }
+            }
+        }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) {
             if let activeEditor {
