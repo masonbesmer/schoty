@@ -10055,6 +10055,243 @@ extension Components {
                 case results
             }
         }
+        /// - Remark: Generated from `#/components/schemas/CsvImportField`.
+        @frozen public enum CsvImportField: String, Codable, Hashable, Sendable, CaseIterable {
+            case title = "title"
+            case description = "description"
+            case _type = "type"
+            case status = "status"
+            case priority = "priority"
+            case labels = "labels"
+            case assignees = "assignees"
+            case startDate = "startDate"
+            case dueDate = "dueDate"
+            case externalKey = "externalKey"
+        }
+        /// Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. `title` is required; unmapped columns are ignored.
+        ///
+        /// - Remark: Generated from `#/components/schemas/CsvImportMapping`.
+        public struct CsvImportMapping: Codable, Hashable, Sendable {
+            /// A container of undocumented properties.
+            public var additionalProperties: [String: Components.Schemas.CsvImportField]
+            /// Creates a new `CsvImportMapping`.
+            ///
+            /// - Parameters:
+            ///   - additionalProperties: A container of undocumented properties.
+            public init(additionalProperties: [String: Components.Schemas.CsvImportField] = .init()) {
+                self.additionalProperties = additionalProperties
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                additionalProperties = try decoder.decodeAdditionalProperties(knownKeys: [])
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeAdditionalProperties(additionalProperties)
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/CsvImportForm`.
+        @frozen public enum CsvImportForm: Sendable, Hashable {
+            /// - Remark: Generated from `#/components/schemas/CsvImportForm/file`.
+            public struct FilePayload: Sendable, Hashable {
+                public var body: OpenAPIRuntime.HTTPBody
+                /// Creates a new `FilePayload`.
+                ///
+                /// - Parameters:
+                ///   - body:
+                public init(body: OpenAPIRuntime.HTTPBody) {
+                    self.body = body
+                }
+            }
+            case file(OpenAPIRuntime.MultipartPart<Components.Schemas.CsvImportForm.FilePayload>)
+            /// - Remark: Generated from `#/components/schemas/CsvImportForm/mapping`.
+            public struct MappingPayload: Sendable, Hashable {
+                public var body: OpenAPIRuntime.HTTPBody
+                /// Creates a new `MappingPayload`.
+                ///
+                /// - Parameters:
+                ///   - body:
+                public init(body: OpenAPIRuntime.HTTPBody) {
+                    self.body = body
+                }
+            }
+            case mapping(OpenAPIRuntime.MultipartPart<Components.Schemas.CsvImportForm.MappingPayload>)
+            /// - Remark: Generated from `#/components/schemas/CsvImportForm/preset`.
+            public struct PresetPayload: Sendable, Hashable {
+                public var body: OpenAPIRuntime.HTTPBody
+                /// Creates a new `PresetPayload`.
+                ///
+                /// - Parameters:
+                ///   - body:
+                public init(body: OpenAPIRuntime.HTTPBody) {
+                    self.body = body
+                }
+            }
+            case preset(OpenAPIRuntime.MultipartPart<Components.Schemas.CsvImportForm.PresetPayload>)
+            /// - Remark: Generated from `#/components/schemas/CsvImportForm/statusFallback`.
+            public struct StatusFallbackPayload: Sendable, Hashable {
+                public var body: OpenAPIRuntime.HTTPBody
+                /// Creates a new `StatusFallbackPayload`.
+                ///
+                /// - Parameters:
+                ///   - body:
+                public init(body: OpenAPIRuntime.HTTPBody) {
+                    self.body = body
+                }
+            }
+            case statusFallback(OpenAPIRuntime.MultipartPart<Components.Schemas.CsvImportForm.StatusFallbackPayload>)
+            case undocumented(OpenAPIRuntime.MultipartRawPart)
+        }
+        /// - Remark: Generated from `#/components/schemas/CsvRowError`.
+        public struct CsvRowError: Codable, Hashable, Sendable {
+            /// The mapped field
+            ///
+            /// - Remark: Generated from `#/components/schemas/CsvRowError/field`.
+            public var field: Swift.String
+            /// `required`, `too_long`, `invalid_title`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, or `failed` (another rule refused the row).
+            ///
+            /// - Remark: Generated from `#/components/schemas/CsvRowError/code`.
+            public var code: Swift.String
+            /// Creates a new `CsvRowError`.
+            ///
+            /// - Parameters:
+            ///   - field: The mapped field
+            ///   - code: `required`, `too_long`, `invalid_title`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, or `failed` (another rule refused the row).
+            public init(
+                field: Swift.String,
+                code: Swift.String
+            ) {
+                self.field = field
+                self.code = code
+            }
+            public enum CodingKeys: String, CodingKey {
+                case field
+                case code
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/CsvRowResult`.
+        public struct CsvRowResult: Codable, Hashable, Sendable {
+            /// Line of the record in the file's data
+            ///
+            /// - Remark: Generated from `#/components/schemas/CsvRowResult/row`.
+            public var row: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/CsvRowResult/outcome`.
+            @frozen public enum OutcomePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case valid = "valid"
+                case created = "created"
+                case failed = "failed"
+                case notApplied = "not_applied"
+            }
+            /// - Remark: Generated from `#/components/schemas/CsvRowResult/outcome`.
+            public var outcome: Components.Schemas.CsvRowResult.OutcomePayload
+            /// - Remark: Generated from `#/components/schemas/CsvRowResult/errors`.
+            public var errors: [Components.Schemas.CsvRowError]
+            /// - Remark: Generated from `#/components/schemas/CsvRowResult/title`.
+            public var title: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/CsvRowResult/externalKey`.
+            public var externalKey: Swift.String?
+            /// The status id the issue gets.
+            ///
+            /// - Remark: Generated from `#/components/schemas/CsvRowResult/status`.
+            public var status: Swift.String?
+            /// The row's status was unreachable and the initial status is used.
+            ///
+            /// - Remark: Generated from `#/components/schemas/CsvRowResult/statusFallback`.
+            public var statusFallback: Swift.Bool?
+            /// Labels the import creates in the project for this row (project managers only).
+            ///
+            /// - Remark: Generated from `#/components/schemas/CsvRowResult/newLabels`.
+            public var newLabels: [Swift.String]?
+            /// - Remark: Generated from `#/components/schemas/CsvRowResult/issueId`.
+            public var issueId: Swift.String?
+            /// The created issue's key.
+            ///
+            /// - Remark: Generated from `#/components/schemas/CsvRowResult/key`.
+            public var key: Swift.String?
+            /// Creates a new `CsvRowResult`.
+            ///
+            /// - Parameters:
+            ///   - row: Line of the record in the file's data
+            ///   - outcome:
+            ///   - errors:
+            ///   - title:
+            ///   - externalKey:
+            ///   - status: The status id the issue gets.
+            ///   - statusFallback: The row's status was unreachable and the initial status is used.
+            ///   - newLabels: Labels the import creates in the project for this row (project managers only).
+            ///   - issueId:
+            ///   - key: The created issue's key.
+            public init(
+                row: Swift.Int32,
+                outcome: Components.Schemas.CsvRowResult.OutcomePayload,
+                errors: [Components.Schemas.CsvRowError],
+                title: Swift.String? = nil,
+                externalKey: Swift.String? = nil,
+                status: Swift.String? = nil,
+                statusFallback: Swift.Bool? = nil,
+                newLabels: [Swift.String]? = nil,
+                issueId: Swift.String? = nil,
+                key: Swift.String? = nil
+            ) {
+                self.row = row
+                self.outcome = outcome
+                self.errors = errors
+                self.title = title
+                self.externalKey = externalKey
+                self.status = status
+                self.statusFallback = statusFallback
+                self.newLabels = newLabels
+                self.issueId = issueId
+                self.key = key
+            }
+            public enum CodingKeys: String, CodingKey {
+                case row
+                case outcome
+                case errors
+                case title
+                case externalKey
+                case status
+                case statusFallback
+                case newLabels
+                case issueId
+                case key
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/CsvImportResult`.
+        public struct CsvImportResult: Codable, Hashable, Sendable {
+            /// True when the issues were created; always false for a preview.
+            ///
+            /// - Remark: Generated from `#/components/schemas/CsvImportResult/committed`.
+            public var committed: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/CsvImportResult/headers`.
+            public var headers: [Swift.String]
+            /// - Remark: Generated from `#/components/schemas/CsvImportResult/mapping`.
+            public var mapping: Components.Schemas.CsvImportMapping
+            /// - Remark: Generated from `#/components/schemas/CsvImportResult/rows`.
+            public var rows: [Components.Schemas.CsvRowResult]
+            /// Creates a new `CsvImportResult`.
+            ///
+            /// - Parameters:
+            ///   - committed: True when the issues were created; always false for a preview.
+            ///   - headers:
+            ///   - mapping:
+            ///   - rows:
+            public init(
+                committed: Swift.Bool,
+                headers: [Swift.String],
+                mapping: Components.Schemas.CsvImportMapping,
+                rows: [Components.Schemas.CsvRowResult]
+            ) {
+                self.committed = committed
+                self.headers = headers
+                self.mapping = mapping
+                self.rows = rows
+            }
+            public enum CodingKeys: String, CodingKey {
+                case committed
+                case headers
+                case mapping
+                case rows
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/NotificationKind`.
         @frozen public enum NotificationKind: String, Codable, Hashable, Sendable, CaseIterable {
             case assigned = "assigned"

@@ -46919,6 +46919,541 @@ public enum Operations {
             }
         }
     }
+    /// The view's issues that the caller can read, in the view's sort, as RFC 4180 CSV (UTF-8, CRLF) with the header `key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt`. At most 10,000 rows; `X-Truncated: true` when more issues match. Assignees are display names (no emails); lists are comma-separated. A cell starting with `=`, `+`, `-`, `@`, tab or carriage return is prefixed with `'`. At most 60 requests a minute per caller, then 429 `rate_limited`.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/views/{view}/export.csv`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/export.csv/get(exportSavedViewCsv)`.
+    public enum ExportSavedViewCsv {
+        public static let id: Swift.String = "exportSavedViewCsv"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/orgs/{org}/views/{view}/export.csv/GET/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/views/{view}/export.csv/GET/path/org`.
+                public var org: Components.Parameters.Org
+                /// - Remark: Generated from `#/paths/orgs/{org}/views/{view}/export.csv/GET/path/view`.
+                public var view: Components.Parameters.ViewID
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - org:
+                ///   - view:
+                public init(
+                    org: Components.Parameters.Org,
+                    view: Components.Parameters.ViewID
+                ) {
+                    self.org = org
+                    self.view = view
+                }
+            }
+            public var path: Operations.ExportSavedViewCsv.Input.Path
+            /// - Remark: Generated from `#/paths/orgs/{org}/views/{view}/export.csv/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ExportSavedViewCsv.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ExportSavedViewCsv.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.ExportSavedViewCsv.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            public init(
+                path: Operations.ExportSavedViewCsv.Input.Path,
+                headers: Operations.ExportSavedViewCsv.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/views/{view}/export.csv/GET/responses/200/headers`.
+                public struct Headers: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/orgs/{org}/views/{view}/export.csv/GET/responses/200/headers/Content-Disposition`.
+                    public var contentDisposition: Swift.String?
+                    /// `true` when more than 10,000 issues match.
+                    ///
+                    /// - Remark: Generated from `#/paths/orgs/{org}/views/{view}/export.csv/GET/responses/200/headers/X-Truncated`.
+                    public var xTruncated: Swift.String?
+                    /// Creates a new `Headers`.
+                    ///
+                    /// - Parameters:
+                    ///   - contentDisposition:
+                    ///   - xTruncated: `true` when more than 10,000 issues match.
+                    public init(
+                        contentDisposition: Swift.String? = nil,
+                        xTruncated: Swift.String? = nil
+                    ) {
+                        self.contentDisposition = contentDisposition
+                        self.xTruncated = xTruncated
+                    }
+                }
+                /// Received HTTP response headers
+                public var headers: Operations.ExportSavedViewCsv.Output.Ok.Headers
+                /// - Remark: Generated from `#/paths/orgs/{org}/views/{view}/export.csv/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/orgs/{org}/views/{view}/export.csv/GET/responses/200/content/text\/csv`.
+                    case csv(OpenAPIRuntime.HTTPBody)
+                    /// The associated value of the enum case if `self` is `.csv`.
+                    ///
+                    /// - Throws: An error if `self` is not `.csv`.
+                    /// - SeeAlso: `.csv`.
+                    public var csv: OpenAPIRuntime.HTTPBody {
+                        get throws {
+                            switch self {
+                            case let .csv(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.ExportSavedViewCsv.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - headers: Received HTTP response headers
+                ///   - body: Received HTTP response body
+                public init(
+                    headers: Operations.ExportSavedViewCsv.Output.Ok.Headers = .init(),
+                    body: Operations.ExportSavedViewCsv.Output.Ok.Body
+                ) {
+                    self.headers = headers
+                    self.body = body
+                }
+            }
+            /// CSV file.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/export.csv/get(exportSavedViewCsv)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.ExportSavedViewCsv.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.ExportSavedViewCsv.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/export.csv/get(exportSavedViewCsv)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case csv
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "text/csv":
+                    self = .csv
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .csv:
+                    return "text/csv"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .csv,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
+    /// Checks a CSV file against the project as `importCsv` would and reports every row's outcome without writing anything. Contributors and above (viewer 403). At most 60 requests a minute per caller.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/imports/csv/preview`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/imports/csv/preview/post(previewCsvImport)`.
+    public enum PreviewCsvImport {
+        public static let id: Swift.String = "previewCsvImport"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/preview/POST/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/preview/POST/path/org`.
+                public var org: Components.Parameters.Org
+                /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/preview/POST/path/project`.
+                public var project: Components.Parameters.ProjectID
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - org:
+                ///   - project:
+                public init(
+                    org: Components.Parameters.Org,
+                    project: Components.Parameters.ProjectID
+                ) {
+                    self.org = org
+                    self.project = project
+                }
+            }
+            public var path: Operations.PreviewCsvImport.Input.Path
+            /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/preview/POST/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.PreviewCsvImport.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.PreviewCsvImport.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.PreviewCsvImport.Input.Headers
+            /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/preview/POST/requestBody`.
+            @frozen public enum Body: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/preview/POST/requestBody/content/multipart\/form-data`.
+                case multipartForm(OpenAPIRuntime.MultipartBody<Components.Schemas.CsvImportForm>)
+            }
+            public var body: Operations.PreviewCsvImport.Input.Body
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            ///   - body:
+            public init(
+                path: Operations.PreviewCsvImport.Input.Path,
+                headers: Operations.PreviewCsvImport.Input.Headers = .init(),
+                body: Operations.PreviewCsvImport.Input.Body
+            ) {
+                self.path = path
+                self.headers = headers
+                self.body = body
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/preview/POST/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/preview/POST/responses/200/content/application\/json`.
+                    case json(Components.Schemas.CsvImportResult)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.CsvImportResult {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.PreviewCsvImport.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.PreviewCsvImport.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Per-row outcomes.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/imports/csv/preview/post(previewCsvImport)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.PreviewCsvImport.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.PreviewCsvImport.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/imports/csv/preview/post(previewCsvImport)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
+    /// Creates one issue per CSV row through the normal create and transition rules, all or nothing in one transaction (ADR 0058). When any row fails, nothing is created and `committed` is false. A repeat with the same Idempotency-Key and file returns the first committed result; the same key with another file or project is 409 `idempotency_conflict`. Contributors and above (viewer 403). The file is not stored. At most 60 requests a minute per caller.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/imports/csv`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/imports/csv/post(importCsv)`.
+    public enum ImportCsv {
+        public static let id: Swift.String = "importCsv"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/POST/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/POST/path/org`.
+                public var org: Components.Parameters.Org
+                /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/POST/path/project`.
+                public var project: Components.Parameters.ProjectID
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - org:
+                ///   - project:
+                public init(
+                    org: Components.Parameters.Org,
+                    project: Components.Parameters.ProjectID
+                ) {
+                    self.org = org
+                    self.project = project
+                }
+            }
+            public var path: Operations.ImportCsv.Input.Path
+            /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/POST/header`.
+            public struct Headers: Sendable, Hashable {
+                /// Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
+                ///
+                /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/POST/header/Idempotency-Key`.
+                public var idempotencyKey: Components.Parameters.IssueIdempotencyKey
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ImportCsv.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - idempotencyKey: Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
+                ///   - accept:
+                public init(
+                    idempotencyKey: Components.Parameters.IssueIdempotencyKey,
+                    accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ImportCsv.AcceptableContentType>] = .defaultValues()
+                ) {
+                    self.idempotencyKey = idempotencyKey
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.ImportCsv.Input.Headers
+            /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/POST/requestBody`.
+            @frozen public enum Body: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/POST/requestBody/content/multipart\/form-data`.
+                case multipartForm(OpenAPIRuntime.MultipartBody<Components.Schemas.CsvImportForm>)
+            }
+            public var body: Operations.ImportCsv.Input.Body
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            ///   - body:
+            public init(
+                path: Operations.ImportCsv.Input.Path,
+                headers: Operations.ImportCsv.Input.Headers,
+                body: Operations.ImportCsv.Input.Body
+            ) {
+                self.path = path
+                self.headers = headers
+                self.body = body
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/POST/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/POST/responses/200/content/application\/json`.
+                    case json(Components.Schemas.CsvImportResult)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.CsvImportResult {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.ImportCsv.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.ImportCsv.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Per-row outcomes and created keys.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/imports/csv/post(importCsv)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.ImportCsv.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.ImportCsv.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/imports/csv/post(importCsv)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
     /// - Remark: HTTP `GET /orgs/{org}/views/{view}/columns`.
     /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/columns/get(getBoardColumns)`.
     public enum GetBoardColumns {

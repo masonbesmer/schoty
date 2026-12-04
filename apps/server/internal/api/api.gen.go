@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"time"
 
@@ -897,6 +898,105 @@ func (e BudgetScope) Valid() bool {
 	case BudgetScopeProject:
 		return true
 	case BudgetScopeUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CsvImportField.
+const (
+	CsvImportFieldAssignees   CsvImportField = "assignees"
+	CsvImportFieldDescription CsvImportField = "description"
+	CsvImportFieldDueDate     CsvImportField = "dueDate"
+	CsvImportFieldExternalKey CsvImportField = "externalKey"
+	CsvImportFieldLabels      CsvImportField = "labels"
+	CsvImportFieldPriority    CsvImportField = "priority"
+	CsvImportFieldStartDate   CsvImportField = "startDate"
+	CsvImportFieldStatus      CsvImportField = "status"
+	CsvImportFieldTitle       CsvImportField = "title"
+	CsvImportFieldType        CsvImportField = "type"
+)
+
+// Valid indicates whether the value is a known member of the CsvImportField enum.
+func (e CsvImportField) Valid() bool {
+	switch e {
+	case CsvImportFieldAssignees:
+		return true
+	case CsvImportFieldDescription:
+		return true
+	case CsvImportFieldDueDate:
+		return true
+	case CsvImportFieldExternalKey:
+		return true
+	case CsvImportFieldLabels:
+		return true
+	case CsvImportFieldPriority:
+		return true
+	case CsvImportFieldStartDate:
+		return true
+	case CsvImportFieldStatus:
+		return true
+	case CsvImportFieldTitle:
+		return true
+	case CsvImportFieldType:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CsvImportFormPreset.
+const (
+	Jira   CsvImportFormPreset = "jira"
+	Linear CsvImportFormPreset = "linear"
+)
+
+// Valid indicates whether the value is a known member of the CsvImportFormPreset enum.
+func (e CsvImportFormPreset) Valid() bool {
+	switch e {
+	case Jira:
+		return true
+	case Linear:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CsvImportFormStatusFallback.
+const (
+	Initial CsvImportFormStatusFallback = "initial"
+)
+
+// Valid indicates whether the value is a known member of the CsvImportFormStatusFallback enum.
+func (e CsvImportFormStatusFallback) Valid() bool {
+	switch e {
+	case Initial:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CsvRowResultOutcome.
+const (
+	CsvRowResultOutcomeCreated    CsvRowResultOutcome = "created"
+	CsvRowResultOutcomeFailed     CsvRowResultOutcome = "failed"
+	CsvRowResultOutcomeNotApplied CsvRowResultOutcome = "not_applied"
+	CsvRowResultOutcomeValid      CsvRowResultOutcome = "valid"
+)
+
+// Valid indicates whether the value is a known member of the CsvRowResultOutcome enum.
+func (e CsvRowResultOutcome) Valid() bool {
+	switch e {
+	case CsvRowResultOutcomeCreated:
+		return true
+	case CsvRowResultOutcomeFailed:
+		return true
+	case CsvRowResultOutcomeNotApplied:
+		return true
+	case CsvRowResultOutcomeValid:
 		return true
 	default:
 		return false
@@ -3732,6 +3832,80 @@ type CreatedInvite struct {
 	Invite Invite `json:"invite"`
 	Token  string `json:"token"`
 }
+
+// CsvImportField defines model for CsvImportField.
+type CsvImportField string
+
+// CsvImportForm Send exactly one of `mapping` and `preset`.
+type CsvImportForm struct {
+	// File UTF-8 CSV (RFC 4180, optional BOM), header row first; at most 5 MiB and 5,000 rows.
+	File openapi_types.File `json:"file"`
+
+	// Mapping A JSON-encoded CsvImportMapping.
+	Mapping *string `json:"mapping,omitempty"`
+
+	// Preset Mapping from the tool's CSV export headers (ADR 0058).
+	Preset *CsvImportFormPreset `json:"preset,omitempty"`
+
+	// StatusFallback Import rows whose status cannot be reached at the workflow's initial status instead of failing them.
+	StatusFallback *CsvImportFormStatusFallback `json:"statusFallback,omitempty"`
+}
+
+// CsvImportFormPreset Mapping from the tool's CSV export headers (ADR 0058).
+type CsvImportFormPreset string
+
+// CsvImportFormStatusFallback Import rows whose status cannot be reached at the workflow's initial status instead of failing them.
+type CsvImportFormStatusFallback string
+
+// CsvImportMapping Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. `title` is required; unmapped columns are ignored.
+type CsvImportMapping map[string]CsvImportField
+
+// CsvImportResult defines model for CsvImportResult.
+type CsvImportResult struct {
+	// Committed True when the issues were created; always false for a preview.
+	Committed bool     `json:"committed"`
+	Headers   []string `json:"headers"`
+
+	// Mapping Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. `title` is required; unmapped columns are ignored.
+	Mapping CsvImportMapping `json:"mapping"`
+	Rows    []CsvRowResult   `json:"rows"`
+}
+
+// CsvRowError defines model for CsvRowError.
+type CsvRowError struct {
+	// Code `required`, `too_long`, `invalid_title`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, or `failed` (another rule refused the row).
+	Code string `json:"code"`
+
+	// Field The mapped field
+	Field string `json:"field"`
+}
+
+// CsvRowResult defines model for CsvRowResult.
+type CsvRowResult struct {
+	Errors      []CsvRowError       `json:"errors"`
+	ExternalKey *string             `json:"externalKey,omitempty"`
+	IssueId     *openapi_types.UUID `json:"issueId,omitempty"`
+
+	// Key The created issue's key.
+	Key *string `json:"key,omitempty"`
+
+	// NewLabels Labels the import creates in the project for this row (project managers only).
+	NewLabels *[]string           `json:"newLabels,omitempty"`
+	Outcome   CsvRowResultOutcome `json:"outcome"`
+
+	// Row Line of the record in the file's data
+	Row int32 `json:"row"`
+
+	// Status The status id the issue gets.
+	Status *string `json:"status,omitempty"`
+
+	// StatusFallback The row's status was unreachable and the initial status is used.
+	StatusFallback *bool   `json:"statusFallback,omitempty"`
+	Title          *string `json:"title,omitempty"`
+}
+
+// CsvRowResultOutcome defines model for CsvRowResult.Outcome.
+type CsvRowResultOutcome string
 
 // Dashboard defines model for Dashboard.
 type Dashboard struct {
@@ -6870,6 +7044,12 @@ type RevokeProjectGrantParams struct {
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
 
+// ImportCsvParams defines parameters for ImportCsv.
+type ImportCsvParams struct {
+	// IdempotencyKey Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
+	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
+}
+
 // SetProjectIssueTypeParams defines parameters for SetProjectIssueType.
 type SetProjectIssueTypeParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
@@ -7406,6 +7586,12 @@ type SetAutomationStateJSONRequestBody = AutomationStateInput
 
 // CreateProjectGrantJSONRequestBody defines body for CreateProjectGrant for application/json ContentType.
 type CreateProjectGrantJSONRequestBody = ProjectGrantCreate
+
+// ImportCsvMultipartRequestBody defines body for ImportCsv for multipart/form-data ContentType.
+type ImportCsvMultipartRequestBody = CsvImportForm
+
+// PreviewCsvImportMultipartRequestBody defines body for PreviewCsvImport for multipart/form-data ContentType.
+type PreviewCsvImportMultipartRequestBody = CsvImportForm
 
 // SetProjectIssueTypeJSONRequestBody defines body for SetProjectIssueType for application/json ContentType.
 type SetProjectIssueTypeJSONRequestBody = ProjectIssueTypeInput
@@ -8106,6 +8292,12 @@ type ServerInterface interface {
 	// (DELETE /orgs/{org}/projects/{project}/grants/{grant})
 	RevokeProjectGrant(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, grant GrantID, params RevokeProjectGrantParams)
 
+	// (POST /orgs/{org}/projects/{project}/imports/csv)
+	ImportCsv(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ImportCsvParams)
+
+	// (POST /orgs/{org}/projects/{project}/imports/csv/preview)
+	PreviewCsvImport(w http.ResponseWriter, r *http.Request, org Org, project ProjectID)
+
 	// (GET /orgs/{org}/projects/{project}/issue-types)
 	GetProjectIssueTypes(w http.ResponseWriter, r *http.Request, org Org, project ProjectID)
 
@@ -8297,6 +8489,9 @@ type ServerInterface interface {
 
 	// (POST /orgs/{org}/views/{view}/duplicate)
 	DuplicateSavedView(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params DuplicateSavedViewParams)
+
+	// (GET /orgs/{org}/views/{view}/export.csv)
+	ExportSavedViewCsv(w http.ResponseWriter, r *http.Request, org Org, view ViewID)
 
 	// (POST /orgs/{org}/views/{view}/move-card)
 	MoveBoardCard(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params MoveBoardCardParams)
@@ -9347,6 +9542,16 @@ func (_ Unimplemented) RevokeProjectGrant(w http.ResponseWriter, r *http.Request
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (POST /orgs/{org}/projects/{project}/imports/csv)
+func (_ Unimplemented) ImportCsv(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ImportCsvParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/projects/{project}/imports/csv/preview)
+func (_ Unimplemented) PreviewCsvImport(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /orgs/{org}/projects/{project}/issue-types)
 func (_ Unimplemented) GetProjectIssueTypes(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -9664,6 +9869,11 @@ func (_ Unimplemented) ReplaceBoardColumns(w http.ResponseWriter, r *http.Reques
 
 // (POST /orgs/{org}/views/{view}/duplicate)
 func (_ Unimplemented) DuplicateSavedView(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params DuplicateSavedViewParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/views/{view}/export.csv)
+func (_ Unimplemented) ExportSavedViewCsv(w http.ResponseWriter, r *http.Request, org Org, view ViewID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -18257,6 +18467,104 @@ func (siw *ServerInterfaceWrapper) RevokeProjectGrant(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ImportCsv operation middleware
+func (siw *ServerInterfaceWrapper) ImportCsv(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ImportCsvParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IssueIdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ImportCsv(w, r, org, project, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PreviewCsvImport operation middleware
+func (siw *ServerInterfaceWrapper) PreviewCsvImport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewCsvImport(w, r, org, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetProjectIssueTypes operation middleware
 func (siw *ServerInterfaceWrapper) GetProjectIssueTypes(w http.ResponseWriter, r *http.Request) {
 
@@ -21664,6 +21972,41 @@ func (siw *ServerInterfaceWrapper) DuplicateSavedView(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ExportSavedViewCsv operation middleware
+func (siw *ServerInterfaceWrapper) ExportSavedViewCsv(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "view" -------------
+	var view ViewID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "view", chi.URLParam(r, "view"), &view, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportSavedViewCsv(w, r, org, view)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // MoveBoardCard operation middleware
 func (siw *ServerInterfaceWrapper) MoveBoardCard(w http.ResponseWriter, r *http.Request) {
 
@@ -23397,6 +23740,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/views/{view}/results", wrapper.ListSavedViewResults)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/views/{view}/export.csv", wrapper.ExportSavedViewCsv)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/projects/{project}/imports/csv/preview", wrapper.PreviewCsvImport)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/projects/{project}/imports/csv", wrapper.ImportCsv)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/views/{view}/columns", wrapper.GetBoardColumns)
@@ -32435,6 +32787,89 @@ func (response RevokeProjectGrantdefaultApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type ImportCsvRequestObject struct {
+	Org     Org       `json:"org"`
+	Project ProjectID `json:"project"`
+	Params  ImportCsvParams
+	Body    *multipart.Reader
+}
+
+type ImportCsvResponseObject interface {
+	VisitImportCsvResponse(w http.ResponseWriter) error
+}
+
+type ImportCsv200JSONResponse CsvImportResult
+
+func (response ImportCsv200JSONResponse) VisitImportCsvResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportCsvdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ImportCsvdefaultApplicationProblemPlusJSONResponse) VisitImportCsvResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewCsvImportRequestObject struct {
+	Org     Org       `json:"org"`
+	Project ProjectID `json:"project"`
+	Body    *multipart.Reader
+}
+
+type PreviewCsvImportResponseObject interface {
+	VisitPreviewCsvImportResponse(w http.ResponseWriter) error
+}
+
+type PreviewCsvImport200JSONResponse CsvImportResult
+
+func (response PreviewCsvImport200JSONResponse) VisitPreviewCsvImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewCsvImportdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PreviewCsvImportdefaultApplicationProblemPlusJSONResponse) VisitPreviewCsvImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetProjectIssueTypesRequestObject struct {
 	Org     Org       `json:"org"`
 	Project ProjectID `json:"project"`
@@ -35641,6 +36076,76 @@ func (response DuplicateSavedViewdefaultApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type ExportSavedViewCsvRequestObject struct {
+	Org  Org    `json:"org"`
+	View ViewID `json:"view"`
+}
+
+type ExportSavedViewCsvResponseObject interface {
+	VisitExportSavedViewCsvResponse(w http.ResponseWriter) error
+}
+
+type ExportSavedViewCsv200ResponseHeaders struct {
+	ContentDisposition *string
+	XTruncated         *string
+}
+
+type ExportSavedViewCsv200TextcsvResponse struct {
+	Body          io.Reader
+	Headers       ExportSavedViewCsv200ResponseHeaders
+	ContentLength int64
+}
+
+func (response ExportSavedViewCsv200TextcsvResponse) VisitExportSavedViewCsvResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/csv")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	if response.Headers.XTruncated != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "X-Truncated", *response.Headers.XTruncated, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header X-Truncated: %w", err)
+			}
+			w.Header().Set("X-Truncated", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportSavedViewCsvdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ExportSavedViewCsvdefaultApplicationProblemPlusJSONResponse) VisitExportSavedViewCsvResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type MoveBoardCardRequestObject struct {
 	Org    Org    `json:"org"`
 	View   ViewID `json:"view"`
@@ -37011,6 +37516,12 @@ type StrictServerInterface interface {
 	// (DELETE /orgs/{org}/projects/{project}/grants/{grant})
 	RevokeProjectGrant(ctx context.Context, request RevokeProjectGrantRequestObject) (RevokeProjectGrantResponseObject, error)
 
+	// (POST /orgs/{org}/projects/{project}/imports/csv)
+	ImportCsv(ctx context.Context, request ImportCsvRequestObject) (ImportCsvResponseObject, error)
+
+	// (POST /orgs/{org}/projects/{project}/imports/csv/preview)
+	PreviewCsvImport(ctx context.Context, request PreviewCsvImportRequestObject) (PreviewCsvImportResponseObject, error)
+
 	// (GET /orgs/{org}/projects/{project}/issue-types)
 	GetProjectIssueTypes(ctx context.Context, request GetProjectIssueTypesRequestObject) (GetProjectIssueTypesResponseObject, error)
 
@@ -37202,6 +37713,9 @@ type StrictServerInterface interface {
 
 	// (POST /orgs/{org}/views/{view}/duplicate)
 	DuplicateSavedView(ctx context.Context, request DuplicateSavedViewRequestObject) (DuplicateSavedViewResponseObject, error)
+
+	// (GET /orgs/{org}/views/{view}/export.csv)
+	ExportSavedViewCsv(ctx context.Context, request ExportSavedViewCsvRequestObject) (ExportSavedViewCsvResponseObject, error)
 
 	// (POST /orgs/{org}/views/{view}/move-card)
 	MoveBoardCard(ctx context.Context, request MoveBoardCardRequestObject) (MoveBoardCardResponseObject, error)
@@ -43180,6 +43694,75 @@ func (sh *strictHandler) RevokeProjectGrant(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+// ImportCsv operation middleware
+func (sh *strictHandler) ImportCsv(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ImportCsvParams) {
+	var request ImportCsvRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Params = params
+
+	if reader, err := r.MultipartReader(); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode multipart body: %w", err))
+		return
+	} else {
+		request.Body = reader
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ImportCsv(ctx, request.(ImportCsvRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ImportCsv")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ImportCsvResponseObject); ok {
+		if err := validResponse.VisitImportCsvResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PreviewCsvImport operation middleware
+func (sh *strictHandler) PreviewCsvImport(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	var request PreviewCsvImportRequestObject
+
+	request.Org = org
+	request.Project = project
+
+	if reader, err := r.MultipartReader(); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode multipart body: %w", err))
+		return
+	} else {
+		request.Body = reader
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PreviewCsvImport(ctx, request.(PreviewCsvImportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewCsvImport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewCsvImportResponseObject); ok {
+		if err := validResponse.VisitPreviewCsvImportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetProjectIssueTypes operation middleware
 func (sh *strictHandler) GetProjectIssueTypes(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
 	var request GetProjectIssueTypesRequestObject
@@ -45125,6 +45708,33 @@ func (sh *strictHandler) DuplicateSavedView(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DuplicateSavedViewResponseObject); ok {
 		if err := validResponse.VisitDuplicateSavedViewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportSavedViewCsv operation middleware
+func (sh *strictHandler) ExportSavedViewCsv(w http.ResponseWriter, r *http.Request, org Org, view ViewID) {
+	var request ExportSavedViewCsvRequestObject
+
+	request.Org = org
+	request.View = view
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportSavedViewCsv(ctx, request.(ExportSavedViewCsvRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportSavedViewCsv")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportSavedViewCsvResponseObject); ok {
+		if err := validResponse.VisitExportSavedViewCsvResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

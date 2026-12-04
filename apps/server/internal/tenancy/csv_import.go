@@ -1,0 +1,365 @@
+package tenancy
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+
+	"schoty/internal/api"
+	"schoty/internal/db/sqlcdb"
+	"schoty/internal/emailaddr"
+	"schoty/internal/richtext"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+// CSVImportInput is one uploaded file with its mapping (JSON text) or preset.
+type CSVImportInput struct {
+	File           []byte
+	Mapping        *string
+	Preset         *string
+	StatusFallback bool
+}
+
+// errCSVRollback ends a preview, or an import with a failed row, without committing.
+var errCSVRollback = errors.New("csv: rolled back")
+
+// PreviewCSVImport runs the import in a transaction that is always rolled back, so its
+// per-row outcomes are exactly those of ImportCSV and nothing is written (ADR 0058).
+func (s *Service) PreviewCSVImport(ctx context.Context, actor, org, project uuid.UUID, meta AuditMeta, in CSVImportInput) (api.CsvImportResult, error) {
+	return s.runCSVImport(ctx, actor, org, project, meta, "", in)
+}
+
+// ImportCSV creates every row's issue in one transaction, or none when any row fails. A
+// repeat with the same key returns the first committed result.
+func (s *Service) ImportCSV(ctx context.Context, actor, org, project uuid.UUID, meta AuditMeta, key string, in CSVImportInput) (api.CsvImportResult, error) {
+	if !requestKeyPattern.MatchString(key) {
+		return api.CsvImportResult{}, IssueFieldError{Field: "Idempotency-Key", Code: "invalid_idempotency_key"}
+	}
+	return s.runCSVImport(ctx, actor, org, project, meta, key, in)
+}
+
+func (s *Service) runCSVImport(ctx context.Context, actor, org, project uuid.UUID, meta AuditMeta, key string, in CSVImportInput) (api.CsvImportResult, error) {
+	commit := key != ""
+	digest := sha256.Sum256(in.File)
+	var result api.CsvImportResult
+	err := s.inOrganization(ctx, actor, org, commit, getOrganization, func(q *tenantTx, current Organization) error {
+		m := issueMutation{q: q, actor: actor, org: org, policy: current.policy()}
+		p, err := m.project(ctx, project, false)
+		if err != nil {
+			return err
+		}
+		if commit {
+			var stored []byte
+			var storedProject uuid.UUID
+			err := q.tx.QueryRow(ctx, `SELECT project_id, file_sha256, result FROM csv_imports WHERE org_id = $1 AND user_id = $2 AND request_key = $3`,
+				org, actor, key).Scan(&storedProject, &stored, &result)
+			if err == nil {
+				if storedProject != project || string(stored) != string(digest[:]) {
+					return ErrIssueIdempotency
+				}
+				return nil
+			} else if !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+		}
+		// The file is checked after authorization so that a viewer learns nothing from it.
+		plan, err := planCSV(in.File, in.Mapping, in.Preset)
+		if err != nil {
+			return err
+		}
+		result = api.CsvImportResult{Headers: plan.headers, Mapping: plan.mapping, Rows: make([]api.CsvRowResult, len(plan.rows))}
+		lookups := csvLookups{m: m, project: p, labels: map[string]uuid.UUID{}, assignees: map[string]*uuid.UUID{}, workflows: map[string]api.WorkflowDefinition{}}
+		if err := lookups.load(ctx); err != nil {
+			return err
+		}
+		failed := false
+		for i, row := range plan.rows {
+			out, err := s.importCSVRow(ctx, q, current, meta, &lookups, row, in.StatusFallback, commit)
+			if err != nil {
+				return err
+			}
+			out.Row = int32(i + 1)
+			failed = failed || out.Outcome == api.CsvRowResultOutcomeFailed
+			result.Rows[i] = out
+		}
+		if !commit {
+			return errCSVRollback
+		}
+		if failed {
+			for i := range result.Rows {
+				if result.Rows[i].Outcome == api.CsvRowResultOutcomeCreated {
+					result.Rows[i] = api.CsvRowResult{Row: result.Rows[i].Row, Outcome: api.CsvRowResultOutcomeNotApplied, Errors: []api.CsvRowError{}}
+				}
+			}
+			return errCSVRollback
+		}
+		result.Committed = true
+		raw, err := json.Marshal(result)
+		if err != nil {
+			return err
+		}
+		_, err = q.tx.Exec(ctx, `INSERT INTO csv_imports (org_id, project_id, user_id, request_key, file_sha256, result) VALUES ($1, $2, $3, $4, $5, $6)`,
+			org, project, actor, key, digest[:], raw)
+		return err
+	})
+	if errors.Is(err, errCSVRollback) {
+		err = nil
+	}
+	return result, err
+}
+
+type csvLookups struct {
+	m         issueMutation
+	project   Project
+	types     map[string]string // lower name or key -> key, active project types
+	labels    map[string]uuid.UUID
+	assignees map[string]*uuid.UUID // normalized email -> assignable member, nil if not
+	workflows map[string]api.WorkflowDefinition
+}
+
+func (l *csvLookups) load(ctx context.Context) error {
+	rows, err := l.m.q.tx.Query(ctx, `SELECT t.key, t.name FROM project_type_configs c JOIN org_issue_types t ON (t.org_id, t.key) = (c.org_id, c.type_key)
+		WHERE c.org_id = $1 AND c.project_id = $2 AND c.active`, l.m.org, l.project.ID)
+	if err != nil {
+		return err
+	}
+	l.types = map[string]string{}
+	var key, name string
+	if _, err := pgx.ForEachRow(rows, []any{&key, &name}, func() error {
+		l.types[strings.ToLower(key)], l.types[strings.ToLower(name)] = key, key
+		return nil
+	}); err != nil {
+		return err
+	}
+	// Project labels win over organization labels of the same name.
+	rows, err = l.m.q.tx.Query(ctx, `SELECT id, name FROM labels WHERE org_id = $1 AND (project_id IS NULL OR project_id = $2) ORDER BY project_id NULLS FIRST`,
+		l.m.org, l.project.ID)
+	if err != nil {
+		return err
+	}
+	var id uuid.UUID
+	_, err = pgx.ForEachRow(rows, []any{&id, &name}, func() error {
+		l.labels[strings.ToLower(name)] = id
+		return nil
+	})
+	return err
+}
+
+func (l *csvLookups) workflow(ctx context.Context, typeKey string) (api.WorkflowDefinition, error) {
+	if def, ok := l.workflows[typeKey]; ok {
+		return def, nil
+	}
+	def, err := l.m.boundWorkflow(ctx, l.project.ID, typeKey, false)
+	if err == nil {
+		l.workflows[typeKey] = def
+	}
+	return def, err
+}
+
+// assignee finds an assignable member by email. Unknown addresses and people who cannot be
+// assigned give the same answer, so the result reveals nothing about other accounts.
+func (l *csvLookups) assignee(ctx context.Context, email string) (*uuid.UUID, error) {
+	_, normalized, err := emailaddr.Normalize(email)
+	if err != nil {
+		return nil, nil
+	}
+	if id, ok := l.assignees[normalized]; ok {
+		return id, nil
+	}
+	var id uuid.UUID
+	err = l.m.q.tx.QueryRow(ctx, `SELECT m.user_id FROM org_memberships m JOIN users u ON u.id = m.user_id WHERE m.org_id = $1 AND u.email_normalized = $2`,
+		l.m.org, normalized).Scan(&id)
+	var found *uuid.UUID
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+	case err != nil:
+		return nil, err
+	default:
+		var invalid IssueFieldError
+		if err := l.m.validateAssignees(ctx, l.project.ID, []uuid.UUID{id}); err == nil {
+			found = &id
+		} else if !errors.As(err, &invalid) {
+			return nil, err
+		}
+	}
+	l.assignees[normalized] = found
+	return found, nil
+}
+
+// importCSVRow resolves a row's names and creates its issue (and transition) under a
+// savepoint, through the same code as a person's create and transition.
+func (s *Service) importCSVRow(ctx context.Context, q *tenantTx, current Organization, meta AuditMeta, l *csvLookups, row csvRow, fallback, commit bool) (api.CsvRowResult, error) {
+	m := l.m
+	out := api.CsvRowResult{Errors: row.errors, Outcome: api.CsvRowResultOutcomeFailed}
+	if row.externalKey != "" {
+		out.ExternalKey = &row.externalKey
+	}
+	if !commit {
+		out.Title = &row.title
+	}
+	fail := func(field api.CsvImportField, code string) {
+		out.Errors = append(out.Errors, api.CsvRowError{Field: string(field), Code: code})
+	}
+	typeKey := "task"
+	if row.typ != "" {
+		key, ok := l.types[strings.ToLower(row.typ)]
+		if !ok {
+			fail(api.CsvImportFieldType, "unknown_type")
+		}
+		typeKey = key
+	}
+	var def api.WorkflowDefinition
+	if typeKey != "" {
+		var err error
+		def, err = l.workflow(ctx, typeKey)
+		if errors.Is(err, ErrIssueWorkflow) {
+			fail(api.CsvImportFieldType, "unknown_type")
+		} else if err != nil {
+			return out, err
+		}
+	}
+	target := def.InitialStatus
+	if row.status != "" && def.InitialStatus != "" {
+		i := slices.IndexFunc(def.Statuses, func(st api.WorkflowStatus) bool {
+			return strings.EqualFold(st.Id, row.status) || strings.EqualFold(st.Name, row.status)
+		})
+		switch {
+		case i >= 0:
+			target = def.Statuses[i].Id
+		case fallback:
+			out.StatusFallback = ptr(true)
+		default:
+			fail(api.CsvImportFieldStatus, "status_unreachable")
+		}
+	}
+	labelIDs := []uuid.UUID{}
+	var newLabels []string
+	for _, name := range row.labels {
+		if id, ok := l.labels[strings.ToLower(name)]; ok {
+			labelIDs = append(labelIDs, id)
+		} else if l.project.Policy.CanAdminister() {
+			newLabels = append(newLabels, name)
+		} else {
+			fail(api.CsvImportFieldLabels, "unknown_label")
+		}
+	}
+	assignees := []uuid.UUID{}
+	for _, email := range row.assignees {
+		id, err := l.assignee(ctx, email)
+		if err != nil {
+			return out, err
+		}
+		if id == nil {
+			fail(api.CsvImportFieldAssignees, "unknown_assignee")
+		} else if !slices.Contains(assignees, *id) {
+			assignees = append(assignees, *id)
+		}
+	}
+	if len(newLabels) > 0 {
+		out.NewLabels = &newLabels
+	}
+	if len(out.Errors) > 0 {
+		return out, nil
+	}
+	// Labels are created at transaction level so later rows reuse them; a failed row in an
+	// import rolls everything back anyway.
+	for _, name := range newLabels {
+		label, err := q.CreateIssueLabel(ctx, sqlcdb.CreateIssueLabelParams{OrgID: m.org, ProjectID: &l.project.ID, Name: name})
+		if err != nil {
+			return out, err
+		}
+		if err := record(ctx, q, m.actor, meta, m.org, "label.created", "label", label.ID, 1); err != nil {
+			return out, err
+		}
+		l.labels[strings.ToLower(name)] = label.ID
+		labelIDs = append(labelIDs, label.ID)
+	}
+
+	issue, status, err := createCSVIssue(ctx, q, current, m.actor, meta, l.project, row, typeKey, target, labelIDs, assignees, fallback)
+	var field IssueFieldError
+	switch {
+	case err == nil:
+	case errors.As(err, &field):
+		out.Errors = append(out.Errors, api.CsvRowError{Field: field.Field, Code: field.Code})
+		return out, nil
+	case errors.Is(err, ErrTransitionUnavailable), errors.Is(err, ErrTransitionValidator), errors.Is(err, ErrTransitionWarning):
+		fail(api.CsvImportFieldStatus, "status_unreachable")
+		return out, nil
+	default:
+		return out, err
+	}
+	out.Errors = []api.CsvRowError{}
+	out.Status = &status
+	if status != target {
+		out.StatusFallback = ptr(true)
+	}
+	if commit {
+		out.Outcome, out.IssueId, out.Key = api.CsvRowResultOutcomeCreated, &issue.ID, &issue.Key
+	} else {
+		out.Outcome = api.CsvRowResultOutcomeValid
+	}
+	return out, nil
+}
+
+// createCSVIssue creates the issue at the initial status and, when the row names another
+// status, applies the first transition from the initial status into it whose condition and
+// validator pass for the importer. With fallback the issue stays at the initial status.
+func createCSVIssue(ctx context.Context, q *tenantTx, current Organization, actor uuid.UUID, meta AuditMeta, p Project, row csvRow,
+	typeKey, target string, labels, assignees []uuid.UUID, fallback bool,
+) (Issue, string, error) {
+	changes := IssueChanges{Title: &row.title, StartDate: row.start, DueDate: row.due,
+		IssueReferences: IssueReferences{LabelIDs: &labels, AssigneeIDs: &assignees}}
+	if row.priority != "" {
+		changes.Priority = &row.priority
+	}
+	if strings.TrimSpace(row.description) != "" {
+		doc := richtext.FromText(row.description)
+		changes.Description = &doc
+	}
+	org := current.ID
+	issue, err := issueMutationIn(ctx, q, current, actor, org, meta, "issue.created", "", false, [32]byte{},
+		createIssueChange(ctx, IssueCreate{ProjectID: p.ID, TypeKey: &typeKey, Changes: changes}))
+	if err != nil || issue.Status == target {
+		return issue, issue.Status, err
+	}
+	moved, err := issueMutationIn(ctx, q, current, actor, org, meta, "issue.transitioned", "", false, [32]byte{},
+		func(m issueMutation) (sqlcdb.Issue, Project, uuid.UUID, error) {
+			tag := `"` + strconv.FormatInt(issue.Version, 10) + `"`
+			row, p, err := m.issue(ctx, issue.ID, &tag, false)
+			if err != nil {
+				return row, p, p.ID, err
+			}
+			def, err := m.boundWorkflow(ctx, p.ID, row.TypeKey, true)
+			if err != nil {
+				return row, p, p.ID, err
+			}
+			err = ErrTransitionUnavailable
+			for _, edge := range def.Transitions {
+				if edge.From != row.Status || edge.To != target {
+					continue
+				}
+				state, serr := m.transitionState(ctx, row, p, def)
+				if serr != nil {
+					return row, p, p.ID, serr
+				}
+				var moved sqlcdb.Issue
+				if moved, err = m.applyTransition(ctx, row, p, edge, state, nil, nil); err == nil {
+					return moved, p, p.ID, nil
+				}
+				if !errors.Is(err, ErrTransitionUnavailable) && !errors.Is(err, ErrTransitionValidator) && !errors.Is(err, ErrTransitionWarning) {
+					return row, p, p.ID, err
+				}
+			}
+			return row, p, p.ID, err
+		})
+	if err != nil && fallback && (errors.Is(err, ErrTransitionUnavailable) || errors.Is(err, ErrTransitionValidator) || errors.Is(err, ErrTransitionWarning)) {
+		return issue, issue.Status, nil
+	}
+	return moved, moved.Status, err
+}

@@ -345,6 +345,16 @@ type CommentRevision struct {
 	RecordedAt time.Time
 }
 
+type CsvImport struct {
+	OrgID      uuid.UUID
+	ProjectID  uuid.UUID
+	UserID     uuid.UUID
+	RequestKey string
+	FileSha256 []byte
+	Result     []byte
+	CreatedAt  time.Time
+}
+
 type CustomFieldDef struct {
 	OrgID      uuid.UUID
 	ID         uuid.UUID

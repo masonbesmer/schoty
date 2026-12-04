@@ -99,6 +99,7 @@ var ExportExcluded = []struct {
 	{"outbox_events, outbox_dispatches", "Event delivery state."},
 	{"document_mentions", "Derived from descriptions and comments."},
 	{"issue_mutation_receipts, workflow_mutation_receipts, collaboration_receipts, view_creation_receipts", "Request idempotency records."},
+	{"csv_imports", "CSV import idempotency records: file SHA-256 and created issue keys, no file contents (ADR 0058)."},
 }
 
 // BeginExport authorizes an organization owner or admin and records the export in the

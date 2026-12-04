@@ -4830,6 +4830,84 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IssueQueryPage" }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/views/{view}/export.csv:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ViewID" }
+    get:
+      operationId: exportSavedViewCsv
+      tags: [views]
+      description: >-
+        The view's issues that the caller can read, in the view's sort, as RFC 4180 CSV
+        (UTF-8, CRLF) with the header `key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt`.
+        At most 10,000 rows; `X-Truncated: true` when more issues match. Assignees are
+        display names (no emails); lists are comma-separated. A cell starting with `=`, `+`,
+        `-`, `@`, tab or carriage return is prefixed with `'`. At most 60 requests a minute
+        per caller, then 429 `rate_limited`.
+      responses:
+        "200":
+          description: CSV file.
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+            X-Truncated:
+              description: "`true` when more than 10,000 issues match."
+              schema: { type: string }
+          content:
+            text/csv:
+              schema: { type: string, format: binary }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/imports/csv/preview:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+    post:
+      operationId: previewCsvImport
+      tags: [issues]
+      description: >-
+        Checks a CSV file against the project as `importCsv` would and reports every row's
+        outcome without writing anything. Contributors and above (viewer 403). At most 60
+        requests a minute per caller.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/CsvImportForm" }
+      responses:
+        "200":
+          description: Per-row outcomes.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CsvImportResult" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/imports/csv:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+    post:
+      operationId: importCsv
+      tags: [issues]
+      description: >-
+        Creates one issue per CSV row through the normal create and transition rules, all
+        or nothing in one transaction (ADR 0058). When any row fails, nothing is created and
+        `committed` is false. A repeat with the same Idempotency-Key and file returns the
+        first committed result; the same key with another file or project is 409
+        `idempotency_conflict`. Contributors and above (viewer 403). The file is not stored.
+        At most 60 requests a minute per caller.
+      parameters:
+        - { $ref: "#/components/parameters/IssueIdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/CsvImportForm" }
+      responses:
+        "200":
+          description: Per-row outcomes and created keys.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CsvImportResult" }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/views/{view}/columns:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -7590,6 +7668,68 @@ components:
         results:
           type: array
           items: { $ref: "#/components/schemas/IssueBulkItemResult" }
+    CsvImportField:
+      type: string
+      enum: [title, description, type, status, priority, labels, assignees, startDate, dueDate, externalKey]
+    CsvImportMapping:
+      type: object
+      description: >-
+        Column header to field. Every column with a mapped header is read (repeated
+        headers, such as Jira's `Labels`, all count); only `labels` may come from several
+        columns. `title` is required; unmapped columns are ignored.
+      additionalProperties: { $ref: "#/components/schemas/CsvImportField" }
+    CsvImportForm:
+      type: object
+      required: [file]
+      description: Send exactly one of `mapping` and `preset`.
+      properties:
+        file: { type: string, format: binary, description: "UTF-8 CSV (RFC 4180, optional BOM), header row first; at most 5 MiB and 5,000 rows." }
+        mapping: { type: string, description: A JSON-encoded CsvImportMapping. }
+        preset: { type: string, enum: [jira, linear], description: Mapping from the tool's CSV export headers (ADR 0058). }
+        statusFallback: { type: string, enum: [initial], description: Import rows whose status cannot be reached at the workflow's initial status instead of failing them. }
+    CsvRowError:
+      type: object
+      required: [field, code]
+      properties:
+        field: { type: string, description: The mapped field, or `row`. }
+        code:
+          type: string
+          description: >-
+            `required`, `too_long`, `invalid_title`, `invalid_date`, `before_start_date`,
+            `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`,
+            `too_many`, `status_unreachable`, `invalid_document`, or `failed` (another
+            rule refused the row).
+    CsvRowResult:
+      type: object
+      required: [row, outcome, errors]
+      properties:
+        row: { type: integer, format: int32, description: Line of the record in the file's data, 1 for the first row after the header. }
+        outcome: { type: string, enum: [valid, created, failed, not_applied] }
+        errors:
+          type: array
+          items: { $ref: "#/components/schemas/CsvRowError" }
+        title: { type: string }
+        externalKey: { type: string }
+        status: { type: string, description: The status id the issue gets. }
+        statusFallback: { type: boolean, description: The row's status was unreachable and the initial status is used. }
+        newLabels:
+          type: array
+          description: Labels the import creates in the project for this row (project managers only).
+          items: { type: string }
+        issueId: { type: string, format: uuid }
+        key: { type: string, description: The created issue's key. }
+    CsvImportResult:
+      type: object
+      required: [committed, headers, mapping, rows]
+      properties:
+        committed: { type: boolean, description: True when the issues were created; always false for a preview. }
+        headers:
+          type: array
+          items: { type: string }
+        mapping: { $ref: "#/components/schemas/CsvImportMapping" }
+        rows:
+          type: array
+          items: { $ref: "#/components/schemas/CsvRowResult" }
     NotificationKind:
       type: string
       enum: [assigned, mentioned, commented, status_changed, automation, agent, approval, approved, created]

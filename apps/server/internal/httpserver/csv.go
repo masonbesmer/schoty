@@ -1,0 +1,132 @@
+package httpserver
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"mime/multipart"
+	"net/http"
+
+	"schoty/internal/api"
+	"schoty/internal/tenancy"
+
+	"github.com/google/uuid"
+)
+
+// csvBodyMaxBytes bounds a CSV import request: the 5 MiB file plus the other form parts.
+const csvBodyMaxBytes = tenancy.CSVMaxBytes + 64<<10
+
+func (h *handlers) ExportSavedViewCsv(ctx context.Context, req api.ExportSavedViewCsvRequestObject) (api.ExportSavedViewCsvResponseObject, error) {
+	p, problem, status := h.signedIn(ctx)
+	if problem != nil {
+		return api.ExportSavedViewCsvdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+	}
+	data, truncated, err := h.tenancy.ExportViewCSV(ctx, p.UserID, req.Org, req.View)
+	if code, pb := h.fieldProblem(ctx, err); code != 0 {
+		return api.ExportSavedViewCsvdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: pb}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	name, flag := `attachment; filename="view.csv"`, "false"
+	if truncated {
+		flag = "true"
+	}
+	return api.ExportSavedViewCsv200TextcsvResponse{Body: bytes.NewReader(data), ContentLength: int64(len(data)),
+		Headers: api.ExportSavedViewCsv200ResponseHeaders{ContentDisposition: &name, XTruncated: &flag}}, nil
+}
+
+// readCSVForm reads the multipart parts; the body is already bounded by limitJSONBody.
+func readCSVForm(r *multipart.Reader) (tenancy.CSVImportInput, error) {
+	var in tenancy.CSVImportInput
+	file := false
+	for {
+		part, err := r.NextPart()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return in, err
+		}
+		value, err := io.ReadAll(io.LimitReader(part, tenancy.CSVMaxBytes+1))
+		if err != nil {
+			return in, err
+		}
+		text := string(value)
+		switch part.FormName() {
+		case "file":
+			in.File, file = value, true
+		case "mapping":
+			in.Mapping = &text
+		case "preset":
+			in.Preset = &text
+		case "statusFallback":
+			if text != "initial" {
+				return in, tenancy.CSVFileError{Code: "invalid_mapping", Detail: "statusFallback must be initial."}
+			}
+			in.StatusFallback = true
+		}
+	}
+	if !file {
+		return in, tenancy.CSVFileError{Code: "invalid_csv", Detail: "Attach the file as the part named file."}
+	}
+	return in, nil
+}
+
+func (h *handlers) csvImport(ctx context.Context, org, project uuid.UUID, key *string, body *multipart.Reader) (api.CsvImportResult, int, *api.Problem, error) {
+	p, problem, status := h.signedIn(ctx)
+	if problem != nil {
+		return api.CsvImportResult{}, status, problem, nil
+	}
+	var result api.CsvImportResult
+	in, err := readCSVForm(body)
+	var file tenancy.CSVFileError
+	var oversized *http.MaxBytesError
+	switch {
+	case errors.As(err, &oversized):
+		pb := h.prob(ctx, 413, "csv_too_large", "The CSV file is larger than 5 MiB.")
+		return result, 413, &pb, nil
+	case err != nil && !errors.As(err, &file):
+		pb := h.prob(ctx, 400, "bad_request", "Send the file as multipart/form-data.")
+		return result, 400, &pb, nil
+	case err == nil && key == nil:
+		result, err = h.tenancy.PreviewCSVImport(ctx, p.UserID, org, project, tenancyMeta(ctx), in)
+	case err == nil:
+		result, err = h.tenancy.ImportCSV(ctx, p.UserID, org, project, tenancyMeta(ctx), *key, in)
+	}
+	if errors.As(err, &file) {
+		code := 422
+		if file.Code == "csv_too_large" {
+			code = 413
+		}
+		pb := h.prob(ctx, code, file.Code, "The CSV file or mapping cannot be imported.")
+		pb.Detail = &file.Detail
+		return result, code, &pb, nil
+	}
+	if code, pb := h.fieldProblem(ctx, err); code != 0 {
+		return result, code, &pb, nil
+	}
+	return result, 0, nil, err
+}
+
+func (h *handlers) PreviewCsvImport(ctx context.Context, req api.PreviewCsvImportRequestObject) (api.PreviewCsvImportResponseObject, error) {
+	result, code, pb, err := h.csvImport(ctx, req.Org, req.Project, nil, req.Body)
+	if pb != nil {
+		return api.PreviewCsvImportdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: *pb}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return api.PreviewCsvImport200JSONResponse(result), nil
+}
+
+func (h *handlers) ImportCsv(ctx context.Context, req api.ImportCsvRequestObject) (api.ImportCsvResponseObject, error) {
+	result, code, pb, err := h.csvImport(ctx, req.Org, req.Project, &req.Params.IdempotencyKey, req.Body)
+	if pb != nil {
+		return api.ImportCsvdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: *pb}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return api.ImportCsv200JSONResponse(result), nil
+}

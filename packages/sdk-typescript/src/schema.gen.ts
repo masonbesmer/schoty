@@ -3764,6 +3764,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/views/{view}/export.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        /** @description The view's issues that the caller can read, in the view's sort, as RFC 4180 CSV (UTF-8, CRLF) with the header `key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt`. At most 10,000 rows; `X-Truncated: true` when more issues match. Assignees are display names (no emails); lists are comma-separated. A cell starting with `=`, `+`, `-`, `@`, tab or carriage return is prefixed with `'`. At most 60 requests a minute per caller, then 429 `rate_limited`. */
+        get: operations["exportSavedViewCsv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/imports/csv/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Checks a CSV file against the project as `importCsv` would and reports every row's outcome without writing anything. Contributors and above (viewer 403). At most 60 requests a minute per caller. */
+        post: operations["previewCsvImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/imports/csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Creates one issue per CSV row through the normal create and transition rules, all or nothing in one transaction (ADR 0058). When any row fails, nothing is created and `committed` is false. A repeat with the same Idempotency-Key and file returns the first committed result; the same key with another file or project is 409 `idempotency_conflict`. Contributors and above (viewer 403). The file is not stored. At most 60 requests a minute per caller. */
+        post: operations["importCsv"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/views/{view}/columns": {
         parameters: {
             query?: never;
@@ -6064,6 +6124,67 @@ export interface components {
             /** @description False when atomic mode rolled everything back. */
             committed: boolean;
             results: components["schemas"]["IssueBulkItemResult"][];
+        };
+        /** @enum {string} */
+        CsvImportField: "title" | "description" | "type" | "status" | "priority" | "labels" | "assignees" | "startDate" | "dueDate" | "externalKey";
+        /** @description Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. `title` is required; unmapped columns are ignored. */
+        CsvImportMapping: {
+            [key: string]: components["schemas"]["CsvImportField"];
+        };
+        /** @description Send exactly one of `mapping` and `preset`. */
+        CsvImportForm: {
+            /**
+             * Format: binary
+             * @description UTF-8 CSV (RFC 4180, optional BOM), header row first; at most 5 MiB and 5,000 rows.
+             */
+            file: string;
+            /** @description A JSON-encoded CsvImportMapping. */
+            mapping?: string;
+            /**
+             * @description Mapping from the tool's CSV export headers (ADR 0058).
+             * @enum {string}
+             */
+            preset?: "jira" | "linear";
+            /**
+             * @description Import rows whose status cannot be reached at the workflow's initial status instead of failing them.
+             * @enum {string}
+             */
+            statusFallback?: "initial";
+        };
+        CsvRowError: {
+            /** @description The mapped field */
+            field: string;
+            /** @description `required`, `too_long`, `invalid_title`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, or `failed` (another rule refused the row). */
+            code: string;
+        };
+        CsvRowResult: {
+            /**
+             * Format: int32
+             * @description Line of the record in the file's data
+             */
+            row: number;
+            /** @enum {string} */
+            outcome: "valid" | "created" | "failed" | "not_applied";
+            errors: components["schemas"]["CsvRowError"][];
+            title?: string;
+            externalKey?: string;
+            /** @description The status id the issue gets. */
+            status?: string;
+            /** @description The row's status was unreachable and the initial status is used. */
+            statusFallback?: boolean;
+            /** @description Labels the import creates in the project for this row (project managers only). */
+            newLabels?: string[];
+            /** Format: uuid */
+            issueId?: string;
+            /** @description The created issue's key. */
+            key?: string;
+        };
+        CsvImportResult: {
+            /** @description True when the issues were created; always false for a preview. */
+            committed: boolean;
+            headers: string[];
+            mapping: components["schemas"]["CsvImportMapping"];
+            rows: components["schemas"]["CsvRowResult"][];
         };
         /** @enum {string} */
         NotificationKind: "assigned" | "mentioned" | "commented" | "status_changed" | "automation" | "agent" | "approval" | "approved" | "created";
@@ -14368,6 +14489,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IssueQueryPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    exportSavedViewCsv: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV file. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    /** @description `true` when more than 10,000 issues match. */
+                    "X-Truncated"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    previewCsvImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["CsvImportForm"];
+            };
+        };
+        responses: {
+            /** @description Per-row outcomes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvImportResult"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    importCsv: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["CsvImportForm"];
+            };
+        };
+        responses: {
+            /** @description Per-row outcomes and created keys. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvImportResult"];
                 };
             };
             default: components["responses"]["Problem"];
