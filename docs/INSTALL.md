@@ -152,13 +152,13 @@ Agents are external programs that act as a service identity through an API token
 
 ## MCP clients
 
-Schoty serves the Model Context Protocol over streamable HTTP at `<SCHOTY_BASE_URL>/mcp` (ADR 0047). Create an API token (Account › API tokens, or a service identity's tokens) with the `mcp` scope plus the scopes its tools need: `issues:read` for `list_projects`, `search_issues` and `get_issue`; `issues:write` for `create_issue`, `update_issue`, `transition_issue` and `add_comment`; `agent` (an agent profile's identity) for `list_agent_runs`, `claim_agent_run`, `report_agent_run` and `complete_agent_run`. The token works only in its organization and with its user's project access. For Claude Code:
+Schoty serves the Model Context Protocol over streamable HTTP at `<SCHOTY_BASE_URL>/mcp` (ADR 0047). Create an API token (Account › API tokens, or a service identity's tokens) with the `mcp` scope plus the scopes its tools need: `issues:read` for `list_projects`, `search_issues` and `get_issue`; `issues:write` for `create_issue`, `update_issue`, `transition_issue` and `add_comment`; `agent` (an agent profile's identity) for `list_agent_runs`, `claim_agent_run`, `heartbeat_agent_run`, `report_agent_run` and `complete_agent_run`. The token works only in its organization and with its user's project access. It is a secret wherever it is stored. For Claude Code, put it in the `SCHOTY_MCP_TOKEN` environment variable (from a password manager or an untracked env file, not the shell history) and add a project `.mcp.json` entry that expands it:
 
-```sh
-claude mcp add --transport http schoty https://schoty.example.com/mcp --header "Authorization: Bearer <token>"
+```json
+{"mcpServers": {"schoty": {"type": "http", "url": "https://schoty.example.com/mcp", "headers": {"Authorization": "Bearer ${SCHOTY_MCP_TOKEN}"}}}}
 ```
 
-Other clients take the same URL and header. Keep the token out of shared config files; revoking it stops the client at its next request. Each token may make 120 tool calls a minute, 30 of them writes. Requests carrying a browser `Origin` other than `SCHOTY_BASE_URL` are refused, so a reverse proxy must pass `/mcp` (including `GET` streams and `DELETE`) through unchanged and must not buffer `text/event-stream` responses. `make test-mcp-client` checks the endpoint with a logged-in Claude Code against a disposable instance (port `SCHOTY_MCP_PORT`, default 18082; model `SCHOTY_MCP_CLIENT_MODEL`, default haiku).
+Other clients take the same URL and header. Avoid `claude mcp add --header "Authorization: Bearer …"`: it leaves the token in shell history and plain config. Revoking the token stops the client at its next request and ends its open sessions then; idle sessions end after 10 minutes. Each token may hold 5 open sessions and open 10 a minute. Each token may make 120 tool calls a minute, 30 of them writes. Requests carrying a browser `Origin` other than `SCHOTY_BASE_URL` are refused, so a reverse proxy must pass `/mcp` (including `GET` streams and `DELETE`) through unchanged and must not buffer `text/event-stream` responses. `make test-mcp-client` checks the endpoint with a logged-in Claude Code against a disposable instance (port `SCHOTY_MCP_PORT`, default 18082; model `SCHOTY_MCP_CLIENT_MODEL`, default haiku).
 
 ## Exporting an organization
 

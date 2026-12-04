@@ -55,6 +55,9 @@ type Deps struct {
 	ImportMaxBytes int64
 	// AgentHeartbeat and AgentLease time the agent protocol; zero means 60 s and 3 min.
 	AgentHeartbeat, AgentLease time.Duration
+	// Shutdown is canceled when the server begins shutting down; long-lived MCP streams end
+	// with it instead of holding Shutdown until its timeout. Nil means never.
+	Shutdown context.Context
 }
 
 // New returns the root handler.
