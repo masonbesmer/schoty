@@ -146,7 +146,9 @@ class Stream {
         return;
       case "permission_revoked":
         this.revoke();
-        this.refreshOrganizations();
+        // Refused by the two-factor policy (ADR 0057): the organization read now says so, and
+        // Workspace shows the enrollment screen, then a new subscription once the person enrolls.
+        if (m.code === "two_factor_required") this.refreshOrganizations();
         return;
       case "presence":
         if (m.issueId) {
