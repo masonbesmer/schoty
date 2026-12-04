@@ -1,6 +1,7 @@
 package tenancy
 
 import (
+	"cmp"
 	"context"
 	"errors"
 
@@ -186,6 +187,10 @@ func (s *Service) changeTeamMember(ctx context.Context, actor, org, team, user u
 			}
 			if !member.Active || member.Role == string(access.Guest) {
 				return ErrIneligibleMember
+			}
+			// A plugin's identity reaches projects only through its install's grants.
+			if managed, err := pluginIdentity(ctx, q, org, user); err != nil || managed {
+				return cmp.Or(err, ErrIneligibleMember)
 			}
 			result = TeamMember{UserID: user, DisplayName: member.DisplayName, Role: next, Active: true}
 			if next == old {

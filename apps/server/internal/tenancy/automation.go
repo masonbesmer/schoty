@@ -1,6 +1,7 @@
 package tenancy
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -198,6 +199,10 @@ func (m issueMutation) checkRunAs(ctx context.Context, project uuid.UUID, runAs 
 		return invalid
 	} else if err != nil {
 		return err
+	}
+	// A plugin's identity acts only through its own token (ADR 0053).
+	if managed, err := pluginIdentity(ctx, m.q, m.org, *runAs); err != nil || managed {
+		return cmp.Or(err, error(invalid))
 	}
 	if ok, err := canEditIssuesAs(ctx, m.q, *runAs, m.org, project); err != nil || !ok {
 		if err == nil {

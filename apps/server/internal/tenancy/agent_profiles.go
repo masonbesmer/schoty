@@ -1,6 +1,7 @@
 package tenancy
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"regexp"
@@ -128,6 +129,9 @@ func (s *Service) CreateAgentProfile(ctx context.Context, actor, org uuid.UUID, 
 			return IssueFieldError{Field: "serviceIdentityId", Code: "not_found"}
 		} else if err != nil {
 			return err
+		}
+		if managed, err := pluginIdentity(ctx, q, org, in.ServiceIdentityId); err != nil || managed {
+			return cmp.Or(err, error(IssueFieldError{Field: "serviceIdentityId", Code: "managed_by_plugin"}))
 		}
 		var id uuid.UUID
 		err := q.tx.QueryRow(ctx, `INSERT INTO agent_profiles (org_id, service_identity_id, display_name, avatar_color, capabilities, harness,

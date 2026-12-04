@@ -114,7 +114,7 @@ func (h *handlers) GetPlugin(ctx context.Context, req api.GetPluginRequestObject
 }
 
 func (h *handlers) UpdatePlugin(ctx context.Context, req api.UpdatePluginRequestObject) (api.UpdatePluginResponseObject, error) {
-	return pluginCall(h, ctx, false, func(p identity.Principal) (api.UpdatePluginResponseObject, error) {
+	return pluginCall(h, ctx, true, func(p identity.Principal) (api.UpdatePluginResponseObject, error) {
 		install, err := h.tenancy.UpdatePlugin(ctx, p.UserID, req.Org, req.Install, tenancyMeta(ctx), req.Params.IfMatch, *req.Body)
 		return api.UpdatePlugin200JSONResponse{Body: install, Headers: api.UpdatePlugin200ResponseHeaders{ETag: versionTag(install.Version)}}, err
 	}, func(c int, pb api.Problem) api.UpdatePluginResponseObject {
@@ -123,7 +123,7 @@ func (h *handlers) UpdatePlugin(ctx context.Context, req api.UpdatePluginRequest
 }
 
 func (h *handlers) UninstallPlugin(ctx context.Context, req api.UninstallPluginRequestObject) (api.UninstallPluginResponseObject, error) {
-	return pluginCall(h, ctx, false, func(p identity.Principal) (api.UninstallPluginResponseObject, error) {
+	return pluginCall(h, ctx, true, func(p identity.Principal) (api.UninstallPluginResponseObject, error) {
 		return api.UninstallPlugin204Response{}, h.tenancy.UninstallPlugin(ctx, p.UserID, req.Org, req.Install, tenancyMeta(ctx), req.Params.IfMatch)
 	}, func(c int, pb api.Problem) api.UninstallPluginResponseObject {
 		return api.UninstallPlugindefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -131,7 +131,7 @@ func (h *handlers) UninstallPlugin(ctx context.Context, req api.UninstallPluginR
 }
 
 func (h *handlers) RotatePluginSecret(ctx context.Context, req api.RotatePluginSecretRequestObject) (api.RotatePluginSecretResponseObject, error) {
-	return pluginCall(h, ctx, false, func(p identity.Principal) (api.RotatePluginSecretResponseObject, error) {
+	return pluginCall(h, ctx, true, func(p identity.Principal) (api.RotatePluginSecretResponseObject, error) {
 		install, secret, err := h.tenancy.RotatePluginSecret(ctx, p.UserID, req.Org, req.Install, tenancyMeta(ctx), req.Params.IfMatch)
 		return api.RotatePluginSecret200JSONResponse{Body: api.PluginSecret{Install: install, WebhookSecret: secret},
 			Headers: api.RotatePluginSecret200ResponseHeaders{ETag: versionTag(install.Version)}}, err

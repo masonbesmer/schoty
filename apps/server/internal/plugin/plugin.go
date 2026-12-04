@@ -6,6 +6,7 @@ package plugin
 
 import (
 	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -15,6 +16,7 @@ import (
 	"errors"
 	"maps"
 	"math"
+	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -23,12 +25,14 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"schoty/internal/git"
 
 	"github.com/google/uuid"
 	"github.com/riverqueue/river"
+	"golang.org/x/net/idna"
 )
 
 // Token scopes a manifest may request (ADR 0044).
@@ -159,6 +163,42 @@ func text(s string, min, max int) bool {
 	return n >= min && n <= max && utf8.ValidString(s) && !strings.ContainsRune(s, 0)
 }
 
+// display is text shown to reviewers and users: no control or format characters
+// (Cc, Cf: line breaks, zero-width and bidi controls), which could disguise it.
+func display(s string, min, max int) bool {
+	return text(s, min, max) && !strings.ContainsFunc(s, func(r rune) bool { return unicode.In(r, unicode.Cc, unicode.Cf) })
+}
+
+// origin splits an https URL (or link template) into its authority, with the host in
+// IDNA ASCII form, and the rest. The authority may hold no placeholder or credentials.
+func origin(raw string) (authority, rest string, ok bool) {
+	after, found := strings.CutPrefix(raw, "https://")
+	i := strings.IndexAny(after, "/?#")
+	if i < 0 {
+		i = len(after)
+	}
+	authority, rest = after[:i], after[i:]
+	if !found || authority == "" || strings.ContainsAny(authority, "{}@") {
+		return "", "", false
+	}
+	u, err := url.Parse("https://" + authority)
+	if err != nil || u.Hostname() == "" {
+		return "", "", false
+	}
+	host := u.Hostname()
+	if a, err := netip.ParseAddr(host); err == nil {
+		if a.Is6() {
+			host = "[" + host + "]"
+		}
+	} else if host, err = idna.Lookup.ToASCII(host); err != nil {
+		return "", "", false
+	}
+	if port := u.Port(); port != "" {
+		host += ":" + port
+	}
+	return host, rest, true
+}
+
 func subset(values, allowed []string) bool {
 	seen := map[string]bool{}
 	for _, v := range values {
@@ -187,19 +227,19 @@ func httpsURL(raw string) (*url.URL, error) {
 	return u, nil
 }
 
-func (m Manifest) validate() error {
+func (m *Manifest) validate() error {
 	switch {
 	case m.ManifestVersion != 1:
 		return invalid("manifestVersion", "unsupported")
 	case len(m.ID) > 200 || !idPattern.MatchString(m.ID):
 		return invalid("id", "reverse_dns_required")
-	case !text(m.Name, 1, 100):
+	case !display(m.Name, 1, 100):
 		return invalid("name", "invalid")
-	case !text(m.Publisher, 1, 100):
+	case !display(m.Publisher, 1, 100):
 		return invalid("publisher", "invalid")
 	case len(m.Version) > 40 || !versionPattern.MatchString(m.Version):
 		return invalid("version", "invalid")
-	case !text(m.Description, 0, 1000):
+	case !display(m.Description, 0, 1000):
 		return invalid("description", "too_long")
 	case m.APIVersion != 1:
 		return invalid("apiVersion", "unsupported")
@@ -208,8 +248,13 @@ func (m Manifest) validate() error {
 	case !subset(m.Events, Events):
 		return invalid("events", "unknown_or_duplicate")
 	}
-	endpoint, err := Endpoint(m.Endpoint)
-	if err != nil {
+	// Hosts are compared and shown in IDNA ASCII form, so look-alike names cannot pass.
+	authority, rest, ok := origin(m.Endpoint)
+	if !ok {
+		return invalid("endpoint", "https_url_required")
+	}
+	m.Endpoint = "https://" + authority + rest
+	if _, err := Endpoint(m.Endpoint); err != nil {
 		return err
 	}
 	if err := m.ConfigSchema.validate(); err != nil {
@@ -220,17 +265,20 @@ func (m Manifest) validate() error {
 	}
 	for i, l := range m.Links {
 		field := "links[" + strconv.Itoa(i) + "]"
-		if !text(l.Label, 1, 60) {
+		if !display(l.Label, 1, 60) {
 			return invalid(field+".label", "invalid")
 		}
-		filled := strings.NewReplacer("{org}", "org", "{project}", "project", "{issue}", "issue").Replace(l.URL)
-		u, err := httpsURL(filled)
-		if err != nil || strings.ContainsAny(filled, "{}") {
+		// Placeholders only in the path and query: the template's own origin must be the
+		// endpoint's.
+		linkAuthority, linkRest, ok := origin(l.URL)
+		filled := strings.NewReplacer("{org}", "org", "{project}", "project", "{issue}", "issue").Replace(linkRest)
+		if _, err := httpsURL("https://" + linkAuthority + filled); !ok || err != nil || strings.ContainsAny(filled, "{}") {
 			return invalid(field+".url", "https_url_required")
 		}
-		if u.Scheme != endpoint.Scheme || !strings.EqualFold(u.Host, endpoint.Host) {
+		if linkAuthority != authority {
 			return invalid(field+".url", "other_origin")
 		}
+		m.Links[i].URL = "https://" + linkAuthority + linkRest
 	}
 	return nil
 }
@@ -250,7 +298,7 @@ func (c ConfigSchema) validate() error {
 		if !propertyPattern.MatchString(name) {
 			return invalid(field, "invalid_name")
 		}
-		if !text(p.Title, 1, 100) || !text(p.Description, 0, 500) {
+		if !display(p.Title, 1, 100) || !display(p.Description, 0, 500) {
 			return invalid(field+".title", "invalid")
 		}
 		stringOnly := p.Enum != nil || p.MinLength != nil || p.MaxLength != nil
@@ -260,7 +308,7 @@ func (c ConfigSchema) validate() error {
 			return invalid(field+".type", "unsupported")
 		case stringOnly && p.Type != "string", numberOnly && p.Type != "number":
 			return invalid(field, "keyword_not_allowed")
-		case p.Enum != nil && (len(p.Enum) == 0 || len(p.Enum) > MaxEnumValues || slices.ContainsFunc(p.Enum, func(v string) bool { return !text(v, 1, 100) }) ||
+		case p.Enum != nil && (len(p.Enum) == 0 || len(p.Enum) > MaxEnumValues || slices.ContainsFunc(p.Enum, func(v string) bool { return !display(v, 1, 100) }) ||
 			len(slices.Compact(slices.Sorted(slices.Values(p.Enum)))) != len(p.Enum)):
 			return invalid(field+".enum", "invalid")
 		case p.MinLength != nil && (*p.MinLength < 0 || *p.MinLength > MaxStringLength),
@@ -386,11 +434,20 @@ func (DeliveryArgs) InsertOpts() river.InsertOpts {
 
 // HTTPClient sends webhooks: https only through the Git SSRF policy (public addresses at
 // connect time unless the host is in privateHosts), no redirects followed, TLS always
-// verified (roots nil means system trust).
+// verified (roots nil means system trust). Connecting, the TLS handshake and waiting for
+// the response headers take at most 5 s each, the whole request 10 s.
 func HTTPClient(privateHosts []string, roots *x509.CertPool) *http.Client {
 	c := git.HTTPClient(privateHosts, roots)
 	c.Timeout = 10 * time.Second
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	t := c.Transport.(*http.Transport)
+	dial := t.DialContext
+	t.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		return dial(ctx, network, addr)
+	}
+	t.TLSHandshakeTimeout, t.ResponseHeaderTimeout = 5*time.Second, 5*time.Second
 	return c
 }
 
