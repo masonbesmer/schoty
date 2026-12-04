@@ -16,6 +16,7 @@ const scopes: { id: Scope; label: string }[] = [
   { id: "mcp", label: "MCP server" },
 ];
 const lifetimes = [30, 90, 365];
+const mcpURL = `${window.location.origin}/mcp`;
 
 function state(token: Token) {
   if (token.revokedAt) return "Revoked";
@@ -93,6 +94,8 @@ export function Tokens({ owner, load, create, revoke }: {
           <div className="check-row">{scopes.map((scope) => <label key={scope.id} className="check">
             <input type="checkbox" name="scope" value={scope.id} defaultChecked={scope.id === "issues:read"} /> {scope.label} (<code>{scope.id}</code>)
           </label>)}</div>
+          <p className="muted">MCP clients connect to <code>{mcpURL}</code> with a token that has <code>mcp</code> plus the scopes its tools need, for example in Claude Code:</p>
+          <code className="command">{`claude mcp add --transport http schoty ${mcpURL} --header "Authorization: Bearer <token>"`}</code>
         </fieldset>
         <label className="field"><span>Expires</span><select name="expires" defaultValue="90">
           {lifetimes.map((d) => <option key={d} value={d}>In {d} days</option>)}

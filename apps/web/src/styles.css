@@ -100,7 +100,7 @@ form button { justify-self: start; }
 .panel form { max-width: 25rem; }
 .records li { border-block-end: 1px solid var(--line); padding-block: .75rem; }
 .records li p { margin-block: .2rem .6rem; }
-.one-time { display: block; padding: .75rem; margin-block: .75rem; background: var(--rail); overflow-wrap: anywhere; user-select: all; }
+.one-time, .command { display: block; padding: .75rem; margin-block: .75rem; background: var(--rail); overflow-wrap: anywhere; user-select: all; }
 .codes { columns: 2; }
 textarea { resize: vertical; }
 .muted { color: var(--muted); }
