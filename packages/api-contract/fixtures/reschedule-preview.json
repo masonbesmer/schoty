@@ -1,0 +1,25 @@
+{
+  "token": "example-plan-token",
+  "expiresAt": "2027-01-02T10:10:00Z",
+  "changes": [
+    {
+      "issue": { "id": "0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11", "projectId": "d2c6092c-b7f4-4634-b431-bc8214c4aa1b", "key": "ENG-12", "title": "Ship calendar" },
+      "version": 17,
+      "oldStartDate": "2027-01-01",
+      "oldDueDate": "2027-01-05",
+      "startDate": "2027-01-03",
+      "dueDate": "2027-01-10"
+    },
+    {
+      "issue": { "id": "4f1e2d3c-0000-4000-8000-000000000002", "projectId": "d2c6092c-b7f4-4634-b431-bc8214c4aa1b", "key": "ENG-13", "title": "Undated follow-up" },
+      "version": 2,
+      "dueDate": "2027-01-12"
+    }
+  ],
+  "conflicts": [
+    {
+      "issue": { "id": "4f1e2d3c-0000-4000-8000-000000000003", "projectId": "9a8b7c6d-0000-4000-8000-000000000004", "key": "OPS-4", "title": "Deploy" },
+      "reason": "other_project"
+    }
+  ]
+}

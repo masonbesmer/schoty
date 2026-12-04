@@ -97,6 +97,18 @@ type AgentRunEvent struct {
 	CreatedAt   time.Time
 }
 
+type AgentRunLiveActivity struct {
+	OrgID       uuid.UUID
+	ID          uuid.UUID
+	RunID       uuid.UUID
+	Token       string
+	UserID      uuid.UUID
+	SessionID   uuid.UUID
+	Environment string
+	Topic       string
+	CreatedAt   time.Time
+}
+
 type AgentRunStage struct {
 	OrgID      uuid.UUID
 	RunID      uuid.UUID
@@ -345,6 +357,20 @@ type CustomFieldOption struct {
 	OrgID    uuid.UUID
 	FieldID  uuid.UUID
 	OptionID uuid.UUID
+}
+
+type Dashboard struct {
+	OrgID     uuid.UUID
+	ID        uuid.UUID
+	OwnerID   uuid.UUID
+	Scope     string
+	ProjectID *uuid.UUID
+	Name      string
+	Widgets   []byte
+	Version   int64
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	DeletedAt *time.Time
 }
 
 type DocumentMention struct {
@@ -707,6 +733,7 @@ type NotificationPreference struct {
 	InApp     bool
 	Email     bool
 	UpdatedAt time.Time
+	Push      *bool
 }
 
 type OidcIdentity struct {
@@ -863,6 +890,17 @@ type ProjectTypeConfig struct {
 	WorkflowVersion *int64
 }
 
+type PushDevice struct {
+	ID          uuid.UUID
+	Token       string
+	UserID      uuid.UUID
+	SessionID   uuid.UUID
+	Environment string
+	Topic       string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
 type RecoveryCode struct {
 	UserID   uuid.UUID
 	CodeHash []byte
@@ -900,6 +938,17 @@ type RecurrenceRule struct {
 	Version       int64
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+}
+
+type ReschedulePlan struct {
+	OrgID      uuid.UUID
+	TokenHash  []byte
+	ActorID    uuid.UUID
+	IssueID    uuid.UUID
+	StartDate  pgtype.Date
+	DueDate    pgtype.Date
+	PlanDigest []byte
+	ExpiresAt  time.Time
 }
 
 type SavedView struct {

@@ -170,6 +170,7 @@ it("reads saved view permissions and a recursive query through the generated cli
   });
   expect(data).toEqual(view);
   expect(data?.query?.filter?.children?.[1]?.value).toBe("2.5");
+  expect(data?.display.background).toBe("dawn");
   expect(response.headers.get("etag")).toBe('"4"');
 });
 
@@ -187,4 +188,70 @@ it("reads board columns and mappings through the generated client", async () => 
   });
   expect(data).toEqual(board);
   expect(data?.columns[0]?.mappings[0]?.default).toBe(true);
+});
+
+it("sends a JSON filter to the schedule and reads a reschedule preview through the generated client", async () => {
+  const filter = { kind: "project", id: "d2c6092c-b7f4-4634-b431-bc8214c4aa1b" } as const;
+  const plan = fixture("reschedule-preview.json");
+  const client = createSchotyClient({
+    baseUrl: "http://test/api/v1",
+    fetch: async (req: Request) => {
+      const url = new URL(req.url);
+      if (url.pathname.endsWith("/schedule")) {
+        expect(url.searchParams.get("from")).toBe("2027-01-01");
+        expect(JSON.parse(url.searchParams.get("filter") ?? "")).toEqual(filter);
+        return Response.json({ from: "2027-01-01", to: "2027-01-31", issues: [], milestones: [], dependencies: [], truncated: false, milestonesTruncated: false, filterRedacted: false });
+      }
+      expect(url.pathname).toBe("/api/v1/orgs/o/issues/i/reschedule-preview");
+      expect(await req.json()).toEqual({ dueDate: "2027-01-10" });
+      return Response.json(plan);
+    },
+  });
+  const schedule = await client.GET("/orgs/{org}/schedule", {
+    params: { path: { org: "o" }, query: { from: "2027-01-01", to: "2027-01-31", filter: JSON.stringify(filter) } },
+  });
+  expect(schedule.data?.truncated).toBe(false);
+  const { data } = await client.POST("/orgs/{org}/issues/{issue}/reschedule-preview", {
+    params: { path: { org: "o", issue: "i" } },
+    body: { dueDate: "2027-01-10" },
+  });
+  expect(data).toEqual(plan);
+  expect(data?.conflicts[0]?.reason).toBe("other_project");
+});
+
+it("reads dashboard data with a forbidden widget through the generated client", async () => {
+  const body = fixture("dashboard-data.json");
+  const client = createSchotyClient({
+    baseUrl: "http://test/api/v1",
+    fetch: async (req: Request) => {
+      const url = new URL(req.url);
+      expect(url.pathname).toBe("/api/v1/orgs/o/dashboards/d/data");
+      expect(url.searchParams.get("timeZone")).toBe("Europe/Berlin");
+      return Response.json(body);
+    },
+  });
+  const { data } = await client.GET("/orgs/{org}/dashboards/{dashboard}/data", {
+    params: { path: { org: "o", dashboard: "d" }, query: { timeZone: "Europe/Berlin" } },
+  });
+  expect(data).toEqual(body);
+  expect(data?.widgets[0]).toEqual({ kind: "view_list", status: "forbidden" });
+  expect(data?.widgets[1]?.count?.groups?.[0]).toEqual({ key: "high", count: 2 });
+  expect(data?.widgets[5]).toEqual({ kind: "view_count", status: "error", reason: "invalid_filter" });
+});
+
+it("registers and removes a push device with the token in the body, not the URL", async () => {
+  const body = fixture("push-token.json") as { token: string; environment: "sandbox" | "production"; topic: string };
+  const seen: string[] = [];
+  const client = createSchotyClient({
+    baseUrl: "http://test/api/v1",
+    fetch: async (req: Request) => {
+      expect(new URL(req.url).pathname).toBe("/api/v1/orgs/o/me/push-devices");
+      seen.push(req.method);
+      expect(await req.json()).toEqual(req.method === "POST" ? body : { token: body.token });
+      return new Response(null, { status: 204 });
+    },
+  });
+  await client.POST("/orgs/{org}/me/push-devices", { params: { path: { org: "o" } }, body });
+  await client.DELETE("/orgs/{org}/me/push-devices", { params: { path: { org: "o" } }, body: { token: body.token } });
+  expect(seen).toEqual(["POST", "DELETE"]);
 });

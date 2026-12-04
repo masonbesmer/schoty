@@ -1796,6 +1796,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        /** @description Dated issues from readable projects whose start or due date falls in or spans the range (at most 400 days, both ends included), ordered by start (or due) date, at most 2,000 (`truncated` when more match); milestones with dates in the range, at most 500, from every readable project or, with a filter or view, from the projects of the returned issues; `blocks` relations among the returned issues. Filter with `filter` (a JSON-encoded IssueFilter) or `viewId` (a readable saved view's filter), not both. At most 60 requests a minute per caller, then 429 `rate_limited` with `Retry-After`. */
+        get: operations["getSchedule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/dashboards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        /** @description Dashboards the caller can read, ordered by id. */
+        get: operations["listDashboards"];
+        put?: never;
+        /** @description Creates a dashboard owned by the caller. Edit rights follow saved views: personal for its owner, project for project managers, organization for organization admins. Every widget's saved view must be readable by the caller. */
+        post: operations["createDashboard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/dashboards/{dashboard}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                dashboard: components["parameters"]["DashboardID"];
+            };
+            cookie?: never;
+        };
+        /** @description Callers who cannot edit the dashboard do not see the `viewId` of widgets whose view they cannot read. */
+        get: operations["getDashboard"];
+        /** @description Replaces name, scope and widgets. A widget may keep a saved view the caller cannot read only if the dashboard already referred to it. */
+        put: operations["updateDashboard"];
+        post?: never;
+        delete: operations["deleteDashboard"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/dashboards/{dashboard}/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                dashboard: components["parameters"]["DashboardID"];
+            };
+            cookie?: never;
+        };
+        /** @description Evaluates every widget, in the same order as the dashboard's `widgets`, with the caller's authorization. A widget whose saved view the caller cannot read (or that no longer exists) has status `forbidden` and no data; a widget that cannot be evaluated has status `error` with a reason. `today` and the calendar range use `timeZone`. Calendar widgets share 5,000 issues: once those are used, later calendar widgets return fewer issues with `truncated`. At most 60 requests a minute per caller, then 429 `rate_limited` with `Retry-After`. */
+        get: operations["getDashboardData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issues/{issue}/reschedule-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Plans new dates for the issue and walks its `blocks` successors (at most 500 issues): a successor that would start on or before its latest predecessor's due date moves to start the day after, keeping its length. Issues in another project, in a done or canceled status, without both dates, or on a cycle are reported as conflicts and never moved. Writes nothing to issues; returns a plan token for the caller that expires after 10 minutes. A caller keeps at most 20 live plans in the organization (older ones become invalid). At most 60 requests a minute per caller, then 429 `rate_limited` with `Retry-After`. */
+        post: operations["previewReschedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issues/{issue}/reschedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Applies a previewed plan in one transaction through the ordinary issue update. If any planned issue changed since the preview, or the plan is unknown, used or expired, nothing is applied (409). Another user's plan is 403. */
+        post: operations["applyReschedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/issues/{issue}": {
         parameters: {
             query?: never;
@@ -2572,6 +2692,47 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["revokeMyAPIToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/me/push-devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Registers an APNs device token for the caller's session (browser or native, not API tokens). A token is unique on the instance: registering one another user holds moves it to the caller. It is removed when that session ends or the account is disabled. 409 `push_not_configured` when the server has no APNs credentials; 422 `push_topic_not_allowed` when the topic is not one of the server's bundle IDs. */
+        post: operations["registerPushDevice"];
+        /** @description Removes one of the caller's device tokens; another user's token is not found. */
+        delete: operations["removePushDevice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/agent-runs/{agentRun}/live-activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                agentRun: components["parameters"]["AgentRunID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Registers an ActivityKit push token for the run's Live Activity; the caller must be able to read the run, which must not have finished. The topic is the app's bundle ID; the server derives the Live Activity topic from it. State changes are pushed until the run ends. 409 `push_not_configured` without APNs credentials; 422 `push_topic_not_allowed` when the topic is not one of the server's bundle IDs. */
+        post: operations["registerLiveActivity"];
+        /** @description Removes the caller's Live Activity tokens for the run. */
+        delete: operations["removeLiveActivity"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3468,6 +3629,8 @@ export interface components {
             setupRequired: boolean;
             version: string;
             passkeysAvailable: boolean;
+            /** @description The server has APNs credentials and accepts push and Live Activity tokens. Always sent since v0.5 (optional so clients still read older servers). */
+            pushEnabled?: boolean;
             /** @description Display name of the configured single sign-on provider, if any. */
             oidcProvider?: string;
         };
@@ -4347,6 +4510,7 @@ export interface components {
             grouping: "none" | "status" | "assignee" | "priority" | "project" | "label";
             /** @description List columns in order. Empty means the default set. */
             columns: ("key" | "title" | "type" | "status" | "priority" | "assignees" | "labels" | "start-date" | "due-date" | "updated-at")[];
+            background?: components["schemas"]["ViewBackground"];
         };
         SavedView: {
             /** Format: uuid */
@@ -5227,11 +5391,26 @@ export interface components {
             kind: components["schemas"]["NotificationKind"];
             inApp: boolean;
             email: boolean;
+            /** @description Always present in responses; omitted in a request keeps the current setting. */
+            push?: boolean;
         };
         NotificationPreferences: {
             items: components["schemas"]["NotificationPreference"][];
             /** @description False when the server has no SMTP configuration; email settings are kept but nothing is sent. */
             emailAvailable: boolean;
+            /** @description False when the server has no APNs credentials; push settings are kept but nothing is sent. Always sent since v0.5 (optional so clients still read older servers). */
+            pushAvailable?: boolean;
+        };
+        PushTokenInput: {
+            /** @description The APNs token in hex. */
+            token: string;
+            /**
+             * @description The APNs environment the app build uses.
+             * @enum {string}
+             */
+            environment: "sandbox" | "production";
+            /** @description The app's bundle ID; the server accepts only its operator's (SCHOTY_APNS_TOPICS). */
+            topic: string;
         };
         PersonalDashboard: {
             /**
@@ -5284,6 +5463,203 @@ export interface components {
             kind: components["schemas"]["IssueRelationKind"];
             /** Format: uuid */
             issueId: string;
+        };
+        /** @enum {string} */
+        DashboardScope: "personal" | "project" | "organization";
+        /** @enum {string} */
+        DashboardWidgetKind: "view_list" | "view_count" | "calendar" | "my_work";
+        /** @description A widget on a 12-column grid: `x + w` ≤ 12; widgets may not overlap. `viewId` is required for every kind except `my_work`, which has none. `limit` (1–50) is required for `view_list`, `days` (1–60, starting today) for `calendar`; `groupBy` is optional for `view_count`. Other kinds do not take these fields. */
+        DashboardWidget: {
+            kind: components["schemas"]["DashboardWidgetKind"];
+            /** Format: uuid */
+            viewId?: string;
+            /** Format: int32 */
+            x: number;
+            /** Format: int32 */
+            y: number;
+            /** Format: int32 */
+            w: number;
+            /** Format: int32 */
+            h: number;
+            /** Format: int32 */
+            limit?: number;
+            /** @enum {string} */
+            groupBy?: "status_category" | "assignee" | "priority";
+            /** Format: int32 */
+            days?: number;
+        };
+        DashboardInput: {
+            name: string;
+            scope: components["schemas"]["DashboardScope"];
+            /**
+             * Format: uuid
+             * @description The project, required for project scope only.
+             */
+            scopeId?: string;
+            widgets: components["schemas"]["DashboardWidget"][];
+        };
+        Dashboard: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            ownerId: string;
+            scope: components["schemas"]["DashboardScope"];
+            /** Format: uuid */
+            scopeId?: string;
+            /** Format: int64 */
+            version: number;
+            canEdit: boolean;
+            /** @description In order; a stored entry that is not a widget of a known kind is omitted (ADR 0050). */
+            widgets: components["schemas"]["DashboardWidget"][];
+        };
+        DashboardPage: {
+            items: components["schemas"]["Dashboard"][];
+            nextCursor?: string;
+        };
+        DashboardListData: {
+            items: components["schemas"]["Issue"][];
+            /**
+             * Format: int64
+             * @description All issues the view matches for the caller.
+             */
+            total: number;
+            /** @description More issues match than the widget's limit. */
+            truncated: boolean;
+            /** @description The view's filter refers to things the caller cannot see; those conditions match nothing for them. */
+            filterRedacted: boolean;
+        };
+        DashboardCountGroup: {
+            /** @description A status category, a priority, a user id, or `none` for issues without an assignee. An issue with several assignees counts under each. */
+            key: string;
+            /** Format: int64 */
+            count: number;
+        };
+        DashboardCountData: {
+            /**
+             * Format: int64
+             * @description Equals a list widget's total for the same view.
+             */
+            total: number;
+            filterRedacted: boolean;
+            /** @description Present when the widget has `groupBy`; largest first. */
+            groups?: components["schemas"]["DashboardCountGroup"][];
+        };
+        DashboardWidgetData: {
+            kind: components["schemas"]["DashboardWidgetKind"];
+            /**
+             * @description `forbidden`: the caller cannot read the widget's saved view (or it no longer exists); no data is returned. `error`: the widget cannot be evaluated, see `reason`; other widgets are unaffected.
+             * @enum {string}
+             */
+            status: "ok" | "forbidden" | "error";
+            /**
+             * @description With status `error`: `invalid_filter` when the view's stored filter or sort is not valid, `invalid_widget` when the stored widget is not valid.
+             * @enum {string}
+             */
+            reason?: "invalid_filter" | "invalid_widget";
+            list?: components["schemas"]["DashboardListData"];
+            count?: components["schemas"]["DashboardCountData"];
+            calendar?: components["schemas"]["Schedule"];
+            myWork?: components["schemas"]["PersonalDashboard"];
+        };
+        DashboardData: {
+            /** Format: uuid */
+            dashboardId: string;
+            /** Format: int64 */
+            version: number;
+            /**
+             * Format: date
+             * @description Today in the requested time zone.
+             */
+            today: string;
+            /** @description One entry per widget, in the dashboard's order. */
+            widgets: components["schemas"]["DashboardWidgetData"][];
+        };
+        /**
+         * @description Board background preset (ADR 0050 lists the colors, chosen to keep card and header text contrast). Absent means the default surface.
+         * @enum {string}
+         */
+        ViewBackground: "slate" | "sand" | "sage" | "sky" | "lavender" | "rose" | "dawn" | "lagoon" | "meadow" | "dusk";
+        ScheduleIssue: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string;
+            key: string;
+            title: string;
+            /** Format: date */
+            startDate?: string;
+            /** Format: date */
+            dueDate?: string;
+            statusCategory: components["schemas"]["StatusCategory"];
+            assigneeIds: string[];
+            /** Format: int64 */
+            version: number;
+        };
+        /** @description `fromIssueId` blocks `toIssueId`. */
+        ScheduleDependency: {
+            /** Format: uuid */
+            fromIssueId: string;
+            /** Format: uuid */
+            toIssueId: string;
+        };
+        Schedule: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            issues: components["schemas"]["ScheduleIssue"][];
+            milestones: components["schemas"]["Milestone"][];
+            dependencies: components["schemas"]["ScheduleDependency"][];
+            /** @description More than 2,000 issues matched; the earliest 2,000 are returned. */
+            truncated: boolean;
+            /** @description More than 500 milestones matched; the earliest 500 are returned. */
+            milestonesTruncated: boolean;
+            /** @description The saved view's filter refers to projects, labels, people or fields the caller cannot see; those conditions match nothing for them. */
+            filterRedacted: boolean;
+        };
+        /** @description New dates for the issue; at least one. An omitted date keeps its current value. */
+        RescheduleInput: {
+            /** Format: date */
+            startDate?: string;
+            /** Format: date */
+            dueDate?: string;
+        };
+        RescheduleChange: {
+            issue: components["schemas"]["RelatedIssue"];
+            /**
+             * Format: int64
+             * @description The version the plan was made from.
+             */
+            version: number;
+            /** Format: date */
+            oldStartDate?: string;
+            /** Format: date */
+            oldDueDate?: string;
+            /** Format: date */
+            startDate?: string;
+            /** Format: date */
+            dueDate?: string;
+        };
+        /** @description An issue the plan does not move although it would need to: `closed` (done or canceled status), `other_project`, `no_dates` (missing start or due date), `cycle` (on a `blocks` cycle), or `blocked_by_cycle` (after a cycle, so never evaluated). */
+        RescheduleConflict: {
+            issue: components["schemas"]["RelatedIssue"];
+            /** @enum {string} */
+            reason: "closed" | "other_project" | "no_dates" | "cycle" | "blocked_by_cycle";
+        };
+        ReschedulePreview: {
+            /** @description Send to the reschedule operation; valid for this user only. */
+            token: string;
+            /** Format: date-time */
+            expiresAt: string;
+            changes: components["schemas"]["RescheduleChange"][];
+            conflicts: components["schemas"]["RescheduleConflict"][];
+        };
+        RescheduleApply: {
+            token: string;
+        };
+        RescheduleResult: {
+            items: components["schemas"]["Issue"][];
         };
         RelatedIssue: {
             /** Format: uuid */
@@ -5871,6 +6247,7 @@ export interface components {
         AttachmentID: string;
         /** @description Render a verified raster image inline. Other types are always downloads. */
         InlineAttachment: boolean;
+        DashboardID: string;
         ViewID: string;
         SearchQuery: string;
         SearchKind: components["schemas"]["SearchResultKind"];
@@ -9231,6 +9608,253 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    getSchedule: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                viewId?: string;
+                /** @description A JSON-encoded IssueFilter. */
+                filter?: string;
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listDashboards: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DashboardInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dashboard"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                dashboard: components["parameters"]["DashboardID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dashboard"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateDashboard: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                dashboard: components["parameters"]["DashboardID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DashboardInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dashboard"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteDashboard: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                dashboard: components["parameters"]["DashboardID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getDashboardData: {
+        parameters: {
+            query: {
+                timeZone: string;
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                dashboard: components["parameters"]["DashboardID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardData"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    previewReschedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RescheduleInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReschedulePreview"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    applyReschedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RescheduleApply"];
+            };
+        };
+        responses: {
+            /** @description The updated issues. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RescheduleResult"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     getIssue: {
         parameters: {
             query?: never;
@@ -10764,6 +11388,106 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    registerPushDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushTokenInput"];
+            };
+        };
+        responses: {
+            /** @description Registered. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    removePushDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    registerLiveActivity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                agentRun: components["parameters"]["AgentRunID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushTokenInput"];
+            };
+        };
+        responses: {
+            /** @description Registered. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    removeLiveActivity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                agentRun: components["parameters"]["AgentRunID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
             204: {
                 headers: {
                     [name: string]: unknown;

@@ -28,6 +28,10 @@ actor Accounts {
 
     func completeSignIn(server: URL, instanceID: String, code: String, verifier: String) async throws -> ServerAccount {
         guard try await api.instance(at: server) == instanceID else { throw AccountError.differentInstance }
+        // One instance, one address: pushes and stored data are matched by instance ID.
+        guard try store.profiles().allSatisfy({ $0.id.instanceID != instanceID || $0.id.server == server }) else {
+            throw AccountError.instanceSavedElsewhere
+        }
         try Task.checkCancellation()
         let tokens = try await api.exchange(server: server, code: code, verifier: verifier)
         let key = AccountKey(server: server, instanceID: instanceID, userID: tokens.user.id)

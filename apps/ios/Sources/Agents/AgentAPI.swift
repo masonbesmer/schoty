@@ -83,20 +83,7 @@ func httpsURL(_ string: String?) -> URL? {
 }
 
 extension Components.Schemas.AgentRunState {
-    var label: String {
-        switch self {
-        case .queued: "Queued"
-        case .ready: "Ready"
-        case .leased: "Claimed"
-        case .running: "Running"
-        case .waitingApproval: "Waiting for approval"
-        case .cancelRequested: "Cancel requested"
-        case .succeeded: "Succeeded"
-        case .failed: "Failed"
-        case .canceled: "Canceled"
-        case .unknown: "Unknown (agent lost)"
-        }
-    }
+    var label: String { agentRunStateLabel(rawValue) }
 
     var cancelable: Bool { [.queued, .ready, .unknown, .leased, .running, .waitingApproval].contains(self) }
     var finished: Bool { [.succeeded, .failed, .canceled].contains(self) }

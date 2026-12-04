@@ -1,1 +1,4 @@
 #include "Shared.xcconfig"
+// Debug builds use the APNs sandbox; the server picks the host from the registered environment.
+SCHOTY_APS_ENVIRONMENT = development
+SCHOTY_PUSH_ENVIRONMENT = sandbox

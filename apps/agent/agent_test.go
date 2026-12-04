@@ -212,8 +212,8 @@ func TestTopoOrderAndRepoSelection(t *testing.T) {
 func TestRedaction(t *testing.T) {
 	red := &redactor{}
 	red.add("lease-secret-abcdef")
-	got := red.redact("token lease-secret-abcdef ghp_abcdefghijklmnopqrstuvwxyz0123 https://user:pw@host/x schoty_pat_abc Authorization: Bearer abcdefghijklmnop1234")
-	for _, leak := range []string{"lease-secret", "ghp_", "user:pw", "schoty_pat_abc", "abcdefghijklmnop1234"} {
+	got := red.redact("token lease-secret-abcdef ghp_abcdefghijklmnopqrstuvwxyz0123 https://user:pw@host/x schoty_pat_abc Authorization: " + "Bearer " + strings.Repeat("q", 20))
+	for _, leak := range []string{"lease-secret", "ghp_", "user:pw", "schoty_pat_abc", strings.Repeat("q", 20)} {
 		if strings.Contains(got, leak) {
 			t.Fatalf("%s in %q", leak, got)
 		}

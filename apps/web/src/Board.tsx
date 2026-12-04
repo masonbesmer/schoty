@@ -260,7 +260,7 @@ export function Board({ view }: { view: SavedView }) {
     {columns.error && <Alert>{message(columns.error)}</Alert>}
     {columns.isPending && <p role="status">Loading board…</p>}
     {board && board.columns.length === 0 && <EmptyBoard view={view} columns={board} />}
-    {board && board.columns.length > 0 && <div className="board" aria-busy={action.busy}>
+    {board && board.columns.length > 0 && <div className="board" aria-busy={action.busy} data-background={view.display.background}>
       {board.columns.map((column) => <BoardColumn key={column.id} view={view.id} column={column.id} columns={board.columns} name={column.name}
         order={order} manual={board.manualRank} onMove={move}
         onLoaded={loaded} />)}

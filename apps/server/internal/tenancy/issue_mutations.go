@@ -213,7 +213,12 @@ func createIssueChange(ctx context.Context, input IssueCreate) func(issueMutatio
 }
 
 func (s *Service) UpdateIssue(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, changes IssueChanges) (Issue, error) {
-	return s.runIssueMutation(ctx, actor, org, meta, "issue.updated", "", nil, func(m issueMutation) (sqlcdb.Issue, Project, uuid.UUID, error) {
+	return s.runIssueMutation(ctx, actor, org, meta, "issue.updated", "", nil, updateIssueChange(ctx, id, tag, changes))
+}
+
+// updateIssueChange edits one issue inside a mutation; reschedule runs it for each planned issue.
+func updateIssueChange(ctx context.Context, id uuid.UUID, tag *string, changes IssueChanges) func(issueMutation) (sqlcdb.Issue, Project, uuid.UUID, error) {
+	return func(m issueMutation) (sqlcdb.Issue, Project, uuid.UUID, error) {
 		row, p, err := m.issue(ctx, id, tag, false)
 		if err != nil {
 			return row, p, p.ID, err
@@ -253,10 +258,10 @@ func (s *Service) UpdateIssue(ctx context.Context, actor, org, id uuid.UUID, met
 				return row, p, p.ID, err
 			}
 		}
-		row, err = m.q.UpdateIssue(ctx, sqlcdb.UpdateIssueParams{OrgID: org, ID: id, Title: row.Title, Priority: row.Priority,
+		row, err = m.q.UpdateIssue(ctx, sqlcdb.UpdateIssueParams{OrgID: m.org, ID: id, Title: row.Title, Priority: row.Priority,
 			Description: row.Description, StartDate: row.StartDate, DueDate: row.DueDate, ParentID: row.ParentID, MilestoneID: row.MilestoneID})
 		return row, p, p.ID, err
-	})
+	}
 }
 
 func (s *Service) MoveIssue(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, key string, input IssueMove) (Issue, error) {

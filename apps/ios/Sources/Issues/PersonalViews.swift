@@ -13,11 +13,11 @@ extension IssueAPI {
         }
     }
 
-    func markNotification(_ id: String, read: Bool) async throws {
+    @discardableResult func markNotification(_ id: String, read: Bool) async throws -> ProductNotification {
         switch try await session.run({
             try await $0.markNotification(path: .init(org: org, notification: id), body: .json(.init(read: read)))
         }) {
-        case .ok: return
+        case .ok(let r): return try r.body.json
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
     }

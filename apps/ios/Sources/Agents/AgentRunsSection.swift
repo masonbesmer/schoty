@@ -1,3 +1,4 @@
+import ActivityKit
 import SchotyAPI
 import SwiftUI
 
@@ -83,10 +84,17 @@ struct AgentRunDetailView: View {
     @State private var confirmCancel = false
     @State private var busy = false
     @State private var error: String?
+    /// The state of the run's Live Activity, if this device follows it; the app updates it on
+    /// every reload and ends it when the run finishes.
+    @State private var activityState: ActivityState?
+    @State private var activityError: String?
+    /// A push token the server did not accept, kept for a retry.
+    @State private var tokenFailure: (token: String, message: String)?
 
     var body: some View {
         Form {
             if let run { content(run) } else if error == nil { ProgressView() }
+            if let run { liveActivitySection(run) }
             if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).accessibilityIdentifier("agentRunError") } }
         }
         .navigationTitle(run.map { "\($0.issueKey) run" } ?? "Agent run")
@@ -165,7 +173,69 @@ struct AgentRunDetailView: View {
             events = try await store.api.agentRunEvents(runID, after: max(0, (loaded.lastSeq ?? 0) - 20))
             run = loaded
             error = nil
+            await syncActivity(loaded)
         } catch { if !Task.isCancelled { self.error = describe(error) } }
+    }
+
+    @ViewBuilder private func liveActivitySection(_ run: AgentRun) -> some View {
+        if let activityState {
+            Section("Live Activity") {
+                Label(activityState == .active ? "Following on the Lock Screen" : "Live Activity ended",
+                      systemImage: activityState == .active ? "dot.radiowaves.left.and.right" : "checkmark.circle")
+                    .accessibilityIdentifier("liveActivityState")
+                if let tokenFailure {
+                    Label(tokenFailure.message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                    Button("Try again") { registerToken(tokenFailure.token) }.accessibilityIdentifier("retryLiveActivityToken")
+                }
+            }
+        } else if !run.state.finished {
+            Section {
+                Button("Follow on the Lock Screen", systemImage: "platter.filled.bottom.iphone") { startActivity(run) }
+                    .accessibilityIdentifier("startLiveActivity")
+                if let activityError { Label(activityError, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
+            } footer: {
+                Text("Shows this run’s state and stage progress until it finishes.")
+            }
+        }
+    }
+
+    private func startActivity(_ run: AgentRun) {
+        do {
+            let attributes = AgentRunAttributes(scope: store.api.scope, runID: run.id, issueKey: run.issueKey, pipelineName: run.pipelineName)
+            let started = try Activity.request(attributes: attributes, content: liveActivityContent(run), pushType: store.pushEnabled ? .token : nil)
+            activityState = started.activityState
+            activityError = nil
+            guard store.pushEnabled else { return }
+            // The server pushes state changes to this token until the run ends (ADR 0051).
+            Task { for await token in started.pushTokenUpdates { registerToken(token.map { String(format: "%02x", $0) }.joined()) } }
+        } catch let failure as ActivityAuthorizationError {
+            activityError = "The Live Activity could not start: \(failure.failureReason ?? failure.localizedDescription)"
+        } catch {
+            activityError = "The Live Activity could not start: \(error.localizedDescription)"
+        }
+    }
+
+    private func registerToken(_ token: String) {
+        let api = store.api
+        Task {
+            do {
+                try await api.registerLiveActivity(run: runID, token: token)
+                tokenFailure = nil
+            } catch {
+                tokenFailure = (token, "Updates from the server are unavailable (\(describe(error))); Schoty updates it while open.")
+            }
+        }
+    }
+
+    /// Brings the Live Activity in line with the run the app just loaded; ends it when the run has.
+    private func syncActivity(_ run: AgentRun) async {
+        if let state = await Self.sync(runID: runID, content: liveActivityContent(run), end: run.state.finished) { activityState = state }
+    }
+
+    private nonisolated static func sync(runID: String, content: ActivityContent<AgentRunAttributes.ContentState>, end: Bool) async -> ActivityState? {
+        guard let activity = Activity<AgentRunAttributes>.activities.first(where: { $0.attributes.runID == runID }) else { return nil }
+        if end { await activity.end(content, dismissalPolicy: .default) } else { await activity.update(content) }
+        return activity.activityState
     }
 
     private func cancel() {

@@ -20,6 +20,43 @@ final class AccountScreenModel {
     private(set) var busy = false
     private(set) var authenticationBusy = false
     private(set) var error: String?
+    /// Whether the active server accepts push and Live Activity tokens (`Instance.pushEnabled`);
+    /// nil until known, or when the check failed (`pushCheckError`, retried on the next load).
+    private(set) var pushEnabled: Bool?
+    private(set) var pushCheckError: String?
+    private(set) var pushMessage: String?
+    /// The last registration failed; retried on foreground and organization load.
+    private var registrationFailed = false
+    /// Something the person must see wherever they are (shown as an alert).
+    private(set) var notice: Notice?
+    /// A sign out or forget that could not unregister this device's push token.
+    private(set) var pendingRemoval: PendingRemoval?
+    /// An issue a tapped notification asked the workspace to open, after it was fetched.
+    private(set) var openRequest: OpenIssueRequest?
+
+    struct Notice: Identifiable {
+        let id = UUID()
+        let message: String
+        /// Offer to register the push token again.
+        var retryPush = false
+    }
+
+    struct PendingRemoval: Identifiable {
+        let id = UUID()
+        let account: ServerAccount
+        let locally: Bool
+        let message: String
+    }
+
+    struct OpenIssueRequest: Equatable {
+        let id = UUID()
+        let account: AccountKey
+        let org: String
+        let key: String
+
+        /// Only the workspace of the account and organization the notification belongs to opens it.
+        func matches(_ api: IssueAPI) -> Bool { account == api.session.account && org == api.org }
+    }
 
     init(accounts: Accounts = Accounts()) { self.accounts = accounts }
 
@@ -68,7 +105,7 @@ final class AccountScreenModel {
 
     /// Switches to another account or server. The previous session is closed first, so
     /// its in-flight responses are discarded and nothing it loaded stays visible.
-    func select(_ account: ServerAccount) {
+    func select(_ account: ServerAccount, organization preferred: String? = nil) {
         clearSelection()
         active = account
         busy = true
@@ -78,11 +115,20 @@ final class AccountScreenModel {
                 let opened = try await accounts.session(for: account.id)
                 guard loadID == id, !Task.isCancelled else { return opened.close() }
                 session = opened
+                await checkPush(opened, id: id)
                 let items = try await opened.organizations()
                 guard loadID == id, !Task.isCancelled else { return }
                 organizations = items
                 busy = false
-                if let first = items.first { selectOrganization(first) }
+                if let preferred {
+                    // A notification's organization: never another one instead.
+                    guard let org = items.first(where: { $0.id == preferred }) else {
+                        openRequest = nil
+                        error = "The notification’s organization is no longer available to this account."
+                        return
+                    }
+                    selectOrganization(org)
+                } else if let first = items.first { selectOrganization(first) }
             } catch { await handle(error, id: id) }
         }
     }
@@ -91,6 +137,7 @@ final class AccountScreenModel {
         guard let session, organizations.contains(where: { $0.id == org.id }) else { return }
         operation?.cancel()
         organization = org
+        DeviceData.enter(IssueAPI(session: session, org: org.id).scope, session: ObjectIdentifier(session))
         projects = []
         error = nil
         busy = true
@@ -102,6 +149,8 @@ final class AccountScreenModel {
                 guard loadID == id, !Task.isCancelled else { return }
                 projects = items
                 busy = false
+                if pushEnabled == nil { await checkPush(session, id: id) }
+                await registerPush()
             } catch { await handle(error, id: id) }
         }
     }
@@ -111,6 +160,7 @@ final class AccountScreenModel {
     func sessionEnded(_ ended: APISession) {
         guard session === ended else { return }
         self.ended = active
+        if let active { DeviceData.remove(instance: active.id.instanceID, user: active.id.userID) }
         clearSelection()
         Task { await restore() }
     }
@@ -121,11 +171,22 @@ final class AccountScreenModel {
         else { Task { await restore() } }
     }
 
-    func remove(_ account: ServerAccount, locally: Bool) async {
+    /// Signs out or forgets an account. This device's push token is removed from the server
+    /// first; if that fails the person chooses to retry or to remove the account anyway.
+    func remove(_ account: ServerAccount, locally: Bool, keepingPushToken: Bool = false) async {
         authenticationBusy = true
         defer { authenticationBusy = false }
+        pendingRemoval = nil
+        if !keepingPushToken, let token = PushCenter.shared.deviceToken {
+            do { try await unregisterPush(account.id, token: token) } catch {
+                pendingRemoval = PendingRemoval(account: account, locally: locally,
+                                                message: "This device could not be removed from push notifications for \(account.email): \(describe(error))")
+                return
+            }
+        }
         do {
             if active?.id == account.id { clearSelection() }
+            DeviceData.remove(instance: account.id.instanceID, user: account.id.userID)
             if locally { try await accounts.forget(account.id) }
             else { try await accounts.signOut(account.id) }
             if ended?.id == account.id { ended = nil }
@@ -133,11 +194,16 @@ final class AccountScreenModel {
         } catch { self.error = Self.message(error) }
     }
 
+    func cancelRemoval() { pendingRemoval = nil }
+    func dismissNotice() { notice = nil }
+
     private func handle(_ reason: any Error, id: UUID) async {
         guard loadID == id, !Task.isCancelled else { return }
         busy = false
+        openRequest = nil
         if case AccountError.signInRequired = reason {
             let account = active
+            if let account { DeviceData.remove(instance: account.id.instanceID, user: account.id.userID) }
             clearSelection()
             // Refresh the saved accounts first so the prompt never shows beside a stale list.
             do { profiles = try await accounts.profiles() } catch { self.error = Self.message(error) }
@@ -147,10 +213,121 @@ final class AccountScreenModel {
         error = Self.message(reason)
     }
 
+    /// Asks for notification permission (only from the settings button); registration follows
+    /// when the system delivers the token.
+    func enablePush() async {
+        do {
+            pushMessage = try await PushCenter.shared.requestPermission() ? nil : "Notifications are off for Schoty. Turn them on in Settings."
+        } catch {
+            pushMessage = "Schoty could not ask for permission to send notifications: \(error.localizedDescription)"
+        }
+    }
+
+    private func checkPush(_ session: APISession, id: UUID) async {
+        do {
+            let enabled = try await session.pushEnabled()
+            guard loadID == id else { return }
+            pushEnabled = enabled
+            pushCheckError = nil
+        } catch {
+            guard loadID == id else { return }
+            pushEnabled = nil
+            pushCheckError = "Could not check whether this server sends push notifications (\(describe(error))). Schoty checks again when the workspace reloads."
+        }
+    }
+
+    /// Registers the device token for the active account (the server keeps one owner per token).
+    /// A failure is shown and retried on the next organization load or return to the foreground.
+    func registerPush() async {
+        guard pushEnabled == true, let token = PushCenter.shared.deviceToken, let session, let organization else { return }
+        let id = loadID
+        do {
+            try await IssueAPI(session: session, org: organization.id).registerPushDevice(token)
+            guard loadID == id else { return }
+            pushMessage = "Push notifications are on for this account."
+            registrationFailed = false
+            if notice?.retryPush == true { notice = nil }
+        } catch {
+            guard loadID == id else { return }
+            registrationFailed = true
+            notice = Notice(message: "Push notifications could not be turned on for this account: \(describe(error))", retryPush: true)
+        }
+    }
+
+    /// Back in the foreground: retry what failed.
+    func foreground() async {
+        if pushEnabled == nil, let session, organization != nil { await checkPush(session, id: loadID) }
+        if registrationFailed { await registerPush() }
+    }
+
+    /// Removes this device's token for `key`. Already gone (404) or a session that no longer
+    /// exists (the server deleted its tokens) count as removed.
+    private func unregisterPush(_ key: AccountKey, token: String) async throws {
+        let session: APISession
+        do { session = try await accounts.session(for: key) } catch AccountError.signInRequired { return }
+        defer { session.close() }
+        do {
+            guard let org = try await session.organizations().first else { return }
+            try await IssueAPI(session: session, org: org.id).removePushDevice(token)
+        } catch AccountError.signInRequired {
+            return
+        } catch let problem as APIProblem where problem.status == 404 {
+            return
+        }
+    }
+
+    /// A tapped push: only for an installation saved on this device, and only once that
+    /// account's own session has fetched the notification. Pushes for other installations
+    /// are ignored; a saved account that cannot fetch it is reported.
+    func open(_ payload: PushPayload) async {
+        let saved: [ServerAccount]
+        do { saved = try await accounts.profiles() } catch { self.error = Self.message(error); return }
+        let matching = saved.filter { $0.id.instanceID == payload.instance }
+        var failure: (any Error)?
+        for account in matching {
+            do {
+                let session = try await accounts.session(for: account.id)
+                defer { session.close() }
+                let notification = try await IssueAPI(session: session, org: payload.org).markNotification(payload.notification, read: true)
+                show(notification.issueKey, account: account, org: payload.org)
+                return
+            } catch { failure = error }
+        }
+        guard let failure, let account = matching.first else { return }
+        if case AccountError.signInRequired = failure {
+            ended = account
+            profiles = (try? await accounts.profiles()) ?? profiles
+            notice = Notice(message: "Your session for \(account.email) ended. Open Accounts to sign in again and see the notification.")
+        } else {
+            notice = Notice(message: "The notification could not be opened: \(describe(failure))")
+        }
+    }
+
+    private func show(_ key: String, account: ServerAccount, org: String) {
+        if active?.id == account.id, session != nil, !organizations.isEmpty {
+            guard let item = organizations.first(where: { $0.id == org }) else {
+                notice = Notice(message: "The notification’s organization is no longer available to this account.")
+                return
+            }
+            if organization?.id != item.id { selectOrganization(item) }
+        } else {
+            select(account, organization: org)
+        }
+        openRequest = OpenIssueRequest(account: account.id, org: org, key: key)
+    }
+
+    func openedIssue() { openRequest = nil }
+
     private func clearSelection() {
         operation?.cancel()
         session?.close()
+        DeviceData.suspend()
         session = nil
+        pushEnabled = nil
+        pushCheckError = nil
+        pushMessage = nil
+        registrationFailed = false
+        openRequest = nil
         loadID = UUID()
         active = nil
         organizations = []
@@ -168,6 +345,7 @@ final class AccountScreenModel {
         case SignInError.noWindow: return "The sign-in browser could not open. Try again."
         case AccountError.storage: return "Could not access this device’s Keychain."
         case AccountError.differentInstance: return "This address now points to a different Schoty instance. Sign in again to use it."
+        case AccountError.instanceSavedElsewhere: return "This Schoty instance is already saved under another address. Use that account, or forget it before adding this address."
         case AccountError.signInRequired: return "Your session has ended. Sign in again."
         case AccountError.response(403), AccountError.response(404): return "This workspace is no longer available to this account."
         case AccountError.response: return "The server could not complete the request."
@@ -247,6 +425,25 @@ struct AccountScreen: View {
                             }
                         }
                     }
+                    if let message = model.pushCheckError {
+                        Section { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+                    }
+                    // Hidden when the server has no APNs credentials.
+                    if model.pushEnabled == true {
+                        Section {
+                            Button("Turn on push notifications") { Task { await model.enablePush() } }
+                                .accessibilityIdentifier("enablePush")
+                            if let message = model.pushMessage { Text(message).font(.footnote).foregroundStyle(.secondary) }
+                            if let failure = PushCenter.shared.registrationError {
+                                Label("Apple push registration failed: \(failure)", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                                Button("Try again") { PushCenter.shared.register() }
+                            }
+                        } header: {
+                            Text("Notifications")
+                        } footer: {
+                            Text("Pushes name only the kind of notification; Schoty fetches the details from this server.")
+                        }
+                    }
                     Section {
                         Button("Sign out on this device", role: .destructive) { Task { await model.remove(account, locally: false) } }
                             .disabled(model.authenticationBusy)
@@ -262,6 +459,18 @@ struct AccountScreen: View {
                 Button("Forget on this device", role: .destructive) { Task { await model.remove(account, locally: true) } }
             } message: { _ in
                 Text("Schoty will remove the saved credentials from this device. The server session may remain active.")
+            }
+            .alert("Push notifications not removed", isPresented: Binding(
+                get: { model.pendingRemoval != nil },
+                set: { if !$0 { model.cancelRemoval() } }
+            ), presenting: model.pendingRemoval) { pending in
+                Button("Try again") { Task { await model.remove(pending.account, locally: pending.locally) } }
+                Button(pending.locally ? "Forget anyway" : "Sign out anyway", role: .destructive) {
+                    Task { await model.remove(pending.account, locally: pending.locally, keepingPushToken: true) }
+                }
+                Button("Cancel", role: .cancel) { model.cancelRemoval() }
+            } message: { pending in
+                Text("\(pending.message)\n\nIf you continue, this device may still receive notifications for this account until the server ends its session.")
             }
         }
     }

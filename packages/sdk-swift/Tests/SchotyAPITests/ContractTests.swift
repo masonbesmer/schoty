@@ -193,6 +193,7 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     let value = try response.ok.body.json
     #expect(value.canEdit == false)
     #expect(value.query?.filter?.children?.last?.value == "2.5")
+    #expect(value.display.background == .dawn)
     #expect(try json(JSONEncoder().encode(value)) == json(fixture("saved-view")))
 }
 
@@ -216,4 +217,56 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     #expect(abs(decoded.createdAt.timeIntervalSince1970 - 1_796_145_284.565344) < 0.001)
     #expect(decoded.updatedAt == ISO8601DateFormatter().date(from: "2026-11-29T14:03:07Z"))
     #expect(try SchotyDateTranscoder().decode(SchotyDateTranscoder().encode(decoded.createdAt)).timeIntervalSince(decoded.createdAt) < 0.001)
+}
+
+@Test func reschedulePreviewFixtureRoundTrips() async throws {
+    let transport = FixtureTransport(try fixture("reschedule-preview"))
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
+    let response = try await client.previewReschedule(path: .init(org: "o", issue: "i"), body: .json(.init(dueDate: "2027-01-10")))
+    let value = try response.ok.body.json
+    #expect(value.changes.count == 2)
+    #expect(value.changes.last?.startDate == nil)
+    #expect(value.conflicts.first?.reason == .otherProject)
+    let encoder = JSONEncoder()
+    encoder.dateEncodingStrategy = .iso8601
+    #expect(try json(encoder.encode(value)) == json(fixture("reschedule-preview")))
+    #expect(try json(#require(transport.sent?.1)) == ["dueDate": "2027-01-10"])
+}
+
+@Test func dashboardDataFixtureRoundTrips() async throws {
+    let transport = FixtureTransport(try fixture("dashboard-data"))
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
+    let response = try await client.getDashboardData(path: .init(org: "o", dashboard: "d"), query: .init(timeZone: "Europe/Berlin"))
+    let value = try response.ok.body.json
+    #expect(value.widgets.first?.status == .forbidden)
+    #expect(value.widgets.first?.list == nil)
+    #expect(value.widgets[1].count?.groups?.first?.count == 2)
+    #expect(value.widgets[2].list?.filterRedacted == true)
+    #expect(value.widgets[3].calendar?.to == "2027-01-10")
+    #expect(value.widgets[4].myWork?.unreadNotifications == 2)
+    #expect(value.widgets[5].status == .error && value.widgets[5].reason == .invalidFilter)
+    #expect(try json(JSONEncoder().encode(value)) == json(fixture("dashboard-data")))
+    #expect(transport.sent?.0.path?.hasSuffix("/dashboards/d/data?timeZone=Europe%2FBerlin") == true)
+}
+
+@Test func pushDeviceTokenTravelsInTheBody() async throws {
+    let input = try JSONDecoder().decode(Components.Schemas.PushTokenInput.self, from: fixture("push-token"))
+    #expect(input.environment == .sandbox && input.topic == "app.schoty.ios")
+    let transport = FixtureTransport(Data(), status: .noContent)
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
+    _ = try await client.registerPushDevice(path: .init(org: "o"), body: .json(input)).noContent
+    #expect(try json(#require(transport.sent?.1)) == json(fixture("push-token")))
+    _ = try await client.removePushDevice(path: .init(org: "o"), body: .json(.init(token: input.token))).noContent
+    #expect(transport.sent?.0.method == .delete)
+    #expect(transport.sent?.0.path?.hasSuffix("/orgs/o/me/push-devices") == true)
+    #expect(try json(#require(transport.sent?.1)) == ["token": input.token])
+}
+
+/// The Live Activity content state the server pushes decodes with JSONDecoder's default
+/// date strategy, as ActivityKit decodes it (seconds since 2001-01-01, ADR 0051).
+@Test func liveActivityContentStateDecodesWithDefaultDates() throws {
+    struct ContentState: Decodable { let state: String; let stagesDone: Int; let stagesTotal: Int; let updatedAt: Date }
+    let value = try JSONDecoder().decode(ContentState.self, from: fixture("live-activity-content-state"))
+    #expect(value.state == "running" && value.stagesDone == 1 && value.stagesTotal == 3)
+    #expect(value.updatedAt == ISO8601DateFormatter().date(from: "2027-01-15T12:00:00Z"))
 }

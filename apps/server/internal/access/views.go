@@ -52,3 +52,9 @@ func ViewPermissions(ctx context.Context, q *sqlcdb.Queries, actor uuid.UUID, or
 		return false, false, nil
 	}
 }
+
+// DashboardPermissions applies the saved view rules to a dashboard's scope (ADR 0050):
+// personal for its owner, project managers for a project, organization admins.
+func DashboardPermissions(ctx context.Context, q *sqlcdb.Queries, actor uuid.UUID, org Organization, d sqlcdb.Dashboard) (read, edit bool, err error) {
+	return ViewPermissions(ctx, q, actor, org, sqlcdb.SavedView{OrgID: d.OrgID, OwnerID: &d.OwnerID, Scope: d.Scope, ProjectID: d.ProjectID})
+}

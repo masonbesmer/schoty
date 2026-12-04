@@ -31,14 +31,23 @@ func (h *handlers) GetPersonalDashboard(ctx context.Context, req api.GetPersonal
 	} else if err != nil {
 		return nil, err
 	}
+	out, err := personalDashboardValue(d)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetPersonalDashboard200JSONResponse(out), nil
+}
+
+func personalDashboardValue(d tenancy.Dashboard) (api.PersonalDashboard, error) {
+	var err error
 	out := api.PersonalDashboard{Today: openapi.Date{Time: d.Today}, UnreadNotifications: d.Unread}
 	for _, part := range []struct {
 		dst *[]api.Issue
 		src []tenancy.Issue
 	}{{&out.Overdue, d.Overdue}, {&out.DueToday, d.DueToday}, {&out.Upcoming, d.Upcoming}, {&out.Later, d.Rest}, {&out.CreatedByMe, d.CreatedByMe}} {
 		if *part.dst, err = issueValues(part.src); err != nil {
-			return nil, err
+			return out, err
 		}
 	}
-	return api.GetPersonalDashboard200JSONResponse(out), nil
+	return out, nil
 }

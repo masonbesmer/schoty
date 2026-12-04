@@ -10,6 +10,8 @@ import { Agents } from "./AgentDashboard.tsx";
 import { usePendingApprovals } from "./agents.ts";
 import { Home, Inbox, useUnread } from "./Personal.tsx";
 import { ViewList } from "./ViewList.tsx";
+import { Calendar, Timeline } from "./Schedule.tsx";
+import { Dashboards } from "./Dashboards.tsx";
 import { SearchBox, SearchResults } from "./Search.tsx";
 import { Settings } from "./admin/Settings.tsx";
 import { RealtimeProvider, StreamIndicator, useStreamStatus } from "./realtime.tsx";
@@ -45,6 +47,7 @@ function Sidebar({ open }: { open: boolean }) {
         <span>Approvals</span>{pending > 0 && <span className="badge" aria-label={`${String(pending)} pending`}>{pending}</span>}
       </Link>
       <Link to={{ org, page: "agents" }} current={route.page === "agents"}>Agents</Link>
+      <Link to={{ org, page: "dashboards" }} current={route.page === "dashboards"}>Dashboards</Link>
     </nav>
     <nav aria-labelledby="nav-projects">
       <h2 id="nav-projects">Projects</h2>
@@ -69,13 +72,20 @@ function Sidebar({ open }: { open: boolean }) {
 function ViewPage({ id }: { id: string }) {
   const { org } = useScope();
   const key = useKey();
+  const route = useRoute();
   const view = useQuery({
     queryKey: key("view", id),
     queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/views/{view}", { params: { path: { org, view: id } }, signal })),
   });
   if (view.error) return <Alert>{view.error instanceof APIError && view.error.status === 404 ? "This view is not available." : message(view.error)}</Alert>;
   if (!view.data) return <p role="status">Loading view…</p>;
-  return view.data.display.layout === "list" ? <ViewList key={view.data.id} view={view.data} /> : <Board key={view.data.id} view={view.data} />;
+  const modes = [{ as: undefined, label: view.data.display.layout === "list" ? "List" : "Board" }, { as: "calendar", label: "Calendar" }, { as: "timeline", label: "Timeline" }] as const;
+  return <>
+    <nav className="tabs" aria-label="Show view as">{modes.map((mode) => <a key={mode.label} href={href({ org, view: id, as: mode.as })} aria-current={route.as === mode.as ? "page" : undefined}
+      onClick={(event) => { event.preventDefault(); navigate({ org, view: id, as: mode.as }); }}>{mode.label}</a>)}</nav>
+    {route.as === "calendar" ? <Calendar key={view.data.id} view={view.data} /> : route.as === "timeline" ? <Timeline key={view.data.id} view={view.data} /> :
+      view.data.display.layout === "list" ? <ViewList key={view.data.id} view={view.data} /> : <Board key={view.data.id} view={view.data} />}
+  </>;
 }
 
 function Main({ org }: { org: Org }) {
@@ -89,6 +99,7 @@ function Main({ org }: { org: Org }) {
   else if (route.page === "inbox") content = <Inbox />;
   else if (route.page === "approvals") content = <Approvals />;
   else if (route.page === "agents") content = <Agents run={route.item} />;
+  else if (route.page === "dashboards") content = <Dashboards key={route.item ?? ""} id={route.item} />;
   else if (route.q) content = <SearchResults q={route.q} />;
   else if (route.view) content = <ViewPage id={route.view} />;
   else if (project) content = <ProjectIssues key={project.id} project={project} trash={Boolean(route.trash)} />;
@@ -101,7 +112,7 @@ function Main({ org }: { org: Org }) {
   </>;
   return <div className={route.issue ? "content split" : "content"} style={{ "--detail": `${detail}px` } as CSSProperties}>
     <article className="workspace-main" id="main-content">
-      <h1>{route.settings ? "Settings" : route.page === "home" ? "My work" : route.page === "inbox" ? "Inbox" : route.page === "approvals" ? "Approvals" : route.page === "agents" ? "Agents" : project?.name ?? org.name}</h1>
+      <h1>{route.settings ? "Settings" : route.page === "home" ? "My work" : route.page === "inbox" ? "Inbox" : route.page === "approvals" ? "Approvals" : route.page === "agents" ? "Agents" : route.page === "dashboards" ? "Dashboards" : project?.name ?? org.name}</h1>
       {content}
     </article>
     {route.issue && <>

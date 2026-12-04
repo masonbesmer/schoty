@@ -1,0 +1,8 @@
+/* Push alert titles (ADR 0051): the payload names only the kind; the app fetches the rest. */
+"SCHOTY_NOTIFICATION_ASSIGNED" = "You were assigned to an issue";
+"SCHOTY_NOTIFICATION_MENTIONED" = "You were mentioned";
+"SCHOTY_NOTIFICATION_COMMENTED" = "New comment on an issue";
+"SCHOTY_NOTIFICATION_STATUS_CHANGED" = "An issue changed status";
+"SCHOTY_NOTIFICATION_AUTOMATION" = "Automated notice";
+"SCHOTY_NOTIFICATION_AGENT" = "Agent run update";
+"SCHOTY_NOTIFICATION_APPROVAL" = "Approval requested";

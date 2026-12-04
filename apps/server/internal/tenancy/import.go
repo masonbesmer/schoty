@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 
+	"schoty/internal/api"
 	"schoty/internal/db"
 	"schoty/internal/db/sqlcdb"
 	"schoty/internal/emailaddr"
@@ -413,6 +414,16 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 				row["name"], _ = json.Marshal(name)
 			case "recurrence_rules":
 				row["state"], row["pause_reason"], row["next_date"], row["next_at"] = []byte(`"paused"`), []byte(`"manual"`), []byte("null"), []byte("null")
+			case "dashboards":
+				var widgets []api.DashboardWidget
+				if json.Unmarshal(row["widgets"], &widgets) != nil || !validLayout(widgets) {
+					return archiveError("a dashboards row has invalid widgets")
+				}
+			case "saved_views":
+				var display api.ViewDisplay
+				if raw, ok := row["display"]; ok && (json.Unmarshal(raw, &display) != nil || display.Background != nil && !display.Background.Valid()) {
+					return archiveError("a saved_views row has an invalid display")
+				}
 			}
 			cols, ok := columns[line.Table]
 			if !ok {

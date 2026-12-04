@@ -587,6 +587,49 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /orgs/{org}/issues/bulk`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/bulk/post(bulkEditIssues)`.
     func bulkEditIssues(_ input: Operations.BulkEditIssues.Input) async throws -> Operations.BulkEditIssues.Output
+    /// Dated issues from readable projects whose start or due date falls in or spans the range (at most 400 days, both ends included), ordered by start (or due) date, at most 2,000 (`truncated` when more match); milestones with dates in the range, at most 500, from every readable project or, with a filter or view, from the projects of the returned issues; `blocks` relations among the returned issues. Filter with `filter` (a JSON-encoded IssueFilter) or `viewId` (a readable saved view's filter), not both. At most 60 requests a minute per caller, then 429 `rate_limited` with `Retry-After`.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/schedule`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/schedule/get(getSchedule)`.
+    func getSchedule(_ input: Operations.GetSchedule.Input) async throws -> Operations.GetSchedule.Output
+    /// Dashboards the caller can read, ordered by id.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/dashboards`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/get(listDashboards)`.
+    func listDashboards(_ input: Operations.ListDashboards.Input) async throws -> Operations.ListDashboards.Output
+    /// Creates a dashboard owned by the caller. Edit rights follow saved views: personal for its owner, project for project managers, organization for organization admins. Every widget's saved view must be readable by the caller.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/dashboards`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/post(createDashboard)`.
+    func createDashboard(_ input: Operations.CreateDashboard.Input) async throws -> Operations.CreateDashboard.Output
+    /// Callers who cannot edit the dashboard do not see the `viewId` of widgets whose view they cannot read.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/dashboards/{dashboard}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/{dashboard}/get(getDashboard)`.
+    func getDashboard(_ input: Operations.GetDashboard.Input) async throws -> Operations.GetDashboard.Output
+    /// Replaces name, scope and widgets. A widget may keep a saved view the caller cannot read only if the dashboard already referred to it.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/dashboards/{dashboard}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/{dashboard}/put(updateDashboard)`.
+    func updateDashboard(_ input: Operations.UpdateDashboard.Input) async throws -> Operations.UpdateDashboard.Output
+    /// - Remark: HTTP `DELETE /orgs/{org}/dashboards/{dashboard}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/{dashboard}/delete(deleteDashboard)`.
+    func deleteDashboard(_ input: Operations.DeleteDashboard.Input) async throws -> Operations.DeleteDashboard.Output
+    /// Evaluates every widget, in the same order as the dashboard's `widgets`, with the caller's authorization. A widget whose saved view the caller cannot read (or that no longer exists) has status `forbidden` and no data; a widget that cannot be evaluated has status `error` with a reason. `today` and the calendar range use `timeZone`. Calendar widgets share 5,000 issues: once those are used, later calendar widgets return fewer issues with `truncated`. At most 60 requests a minute per caller, then 429 `rate_limited` with `Retry-After`.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/dashboards/{dashboard}/data`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/{dashboard}/data/get(getDashboardData)`.
+    func getDashboardData(_ input: Operations.GetDashboardData.Input) async throws -> Operations.GetDashboardData.Output
+    /// Plans new dates for the issue and walks its `blocks` successors (at most 500 issues): a successor that would start on or before its latest predecessor's due date moves to start the day after, keeping its length. Issues in another project, in a done or canceled status, without both dates, or on a cycle are reported as conflicts and never moved. Writes nothing to issues; returns a plan token for the caller that expires after 10 minutes. A caller keeps at most 20 live plans in the organization (older ones become invalid). At most 60 requests a minute per caller, then 429 `rate_limited` with `Retry-After`.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/reschedule-preview`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/reschedule-preview/post(previewReschedule)`.
+    func previewReschedule(_ input: Operations.PreviewReschedule.Input) async throws -> Operations.PreviewReschedule.Output
+    /// Applies a previewed plan in one transaction through the ordinary issue update. If any planned issue changed since the preview, or the plan is unknown, used or expired, nothing is applied (409). Another user's plan is 403.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/reschedule`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/reschedule/post(applyReschedule)`.
+    func applyReschedule(_ input: Operations.ApplyReschedule.Input) async throws -> Operations.ApplyReschedule.Output
     /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/get(getIssue)`.
     func getIssue(_ input: Operations.GetIssue.Input) async throws -> Operations.GetIssue.Output
@@ -834,6 +877,26 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /orgs/{org}/me/api-tokens/{token}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/me/api-tokens/{token}/delete(revokeMyAPIToken)`.
     func revokeMyAPIToken(_ input: Operations.RevokeMyAPIToken.Input) async throws -> Operations.RevokeMyAPIToken.Output
+    /// Registers an APNs device token for the caller's session (browser or native, not API tokens). A token is unique on the instance: registering one another user holds moves it to the caller. It is removed when that session ends or the account is disabled. 409 `push_not_configured` when the server has no APNs credentials; 422 `push_topic_not_allowed` when the topic is not one of the server's bundle IDs.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/me/push-devices`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/push-devices/post(registerPushDevice)`.
+    func registerPushDevice(_ input: Operations.RegisterPushDevice.Input) async throws -> Operations.RegisterPushDevice.Output
+    /// Removes one of the caller's device tokens; another user's token is not found.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/me/push-devices`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/push-devices/delete(removePushDevice)`.
+    func removePushDevice(_ input: Operations.RemovePushDevice.Input) async throws -> Operations.RemovePushDevice.Output
+    /// Registers an ActivityKit push token for the run's Live Activity; the caller must be able to read the run, which must not have finished. The topic is the app's bundle ID; the server derives the Live Activity topic from it. State changes are pushed until the run ends. 409 `push_not_configured` without APNs credentials; 422 `push_topic_not_allowed` when the topic is not one of the server's bundle IDs.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/agent-runs/{agentRun}/live-activity`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/agent-runs/{agentRun}/live-activity/post(registerLiveActivity)`.
+    func registerLiveActivity(_ input: Operations.RegisterLiveActivity.Input) async throws -> Operations.RegisterLiveActivity.Output
+    /// Removes the caller's Live Activity tokens for the run.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/agent-runs/{agentRun}/live-activity`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/agent-runs/{agentRun}/live-activity/delete(removeLiveActivity)`.
+    func removeLiveActivity(_ input: Operations.RemoveLiveActivity.Input) async throws -> Operations.RemoveLiveActivity.Output
     /// Copies a view the caller can read into a new personal view owned by the caller, with the same query and display. Board columns are not copied. Fails with 409 when the caller cannot inspect every reference in the view's filter.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/views/{view}/duplicate`.
@@ -2603,6 +2666,135 @@ extension APIProtocol {
             body: body
         ))
     }
+    /// Dated issues from readable projects whose start or due date falls in or spans the range (at most 400 days, both ends included), ordered by start (or due) date, at most 2,000 (`truncated` when more match); milestones with dates in the range, at most 500, from every readable project or, with a filter or view, from the projects of the returned issues; `blocks` relations among the returned issues. Filter with `filter` (a JSON-encoded IssueFilter) or `viewId` (a readable saved view's filter), not both. At most 60 requests a minute per caller, then 429 `rate_limited` with `Retry-After`.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/schedule`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/schedule/get(getSchedule)`.
+    public func getSchedule(
+        path: Operations.GetSchedule.Input.Path,
+        query: Operations.GetSchedule.Input.Query,
+        headers: Operations.GetSchedule.Input.Headers = .init()
+    ) async throws -> Operations.GetSchedule.Output {
+        try await getSchedule(Operations.GetSchedule.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Dashboards the caller can read, ordered by id.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/dashboards`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/get(listDashboards)`.
+    public func listDashboards(
+        path: Operations.ListDashboards.Input.Path,
+        query: Operations.ListDashboards.Input.Query = .init(),
+        headers: Operations.ListDashboards.Input.Headers = .init()
+    ) async throws -> Operations.ListDashboards.Output {
+        try await listDashboards(Operations.ListDashboards.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Creates a dashboard owned by the caller. Edit rights follow saved views: personal for its owner, project for project managers, organization for organization admins. Every widget's saved view must be readable by the caller.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/dashboards`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/post(createDashboard)`.
+    public func createDashboard(
+        path: Operations.CreateDashboard.Input.Path,
+        headers: Operations.CreateDashboard.Input.Headers = .init(),
+        body: Operations.CreateDashboard.Input.Body
+    ) async throws -> Operations.CreateDashboard.Output {
+        try await createDashboard(Operations.CreateDashboard.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Callers who cannot edit the dashboard do not see the `viewId` of widgets whose view they cannot read.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/dashboards/{dashboard}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/{dashboard}/get(getDashboard)`.
+    public func getDashboard(
+        path: Operations.GetDashboard.Input.Path,
+        headers: Operations.GetDashboard.Input.Headers = .init()
+    ) async throws -> Operations.GetDashboard.Output {
+        try await getDashboard(Operations.GetDashboard.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Replaces name, scope and widgets. A widget may keep a saved view the caller cannot read only if the dashboard already referred to it.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/dashboards/{dashboard}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/{dashboard}/put(updateDashboard)`.
+    public func updateDashboard(
+        path: Operations.UpdateDashboard.Input.Path,
+        headers: Operations.UpdateDashboard.Input.Headers = .init(),
+        body: Operations.UpdateDashboard.Input.Body
+    ) async throws -> Operations.UpdateDashboard.Output {
+        try await updateDashboard(Operations.UpdateDashboard.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `DELETE /orgs/{org}/dashboards/{dashboard}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/{dashboard}/delete(deleteDashboard)`.
+    public func deleteDashboard(
+        path: Operations.DeleteDashboard.Input.Path,
+        headers: Operations.DeleteDashboard.Input.Headers = .init()
+    ) async throws -> Operations.DeleteDashboard.Output {
+        try await deleteDashboard(Operations.DeleteDashboard.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Evaluates every widget, in the same order as the dashboard's `widgets`, with the caller's authorization. A widget whose saved view the caller cannot read (or that no longer exists) has status `forbidden` and no data; a widget that cannot be evaluated has status `error` with a reason. `today` and the calendar range use `timeZone`. Calendar widgets share 5,000 issues: once those are used, later calendar widgets return fewer issues with `truncated`. At most 60 requests a minute per caller, then 429 `rate_limited` with `Retry-After`.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/dashboards/{dashboard}/data`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/dashboards/{dashboard}/data/get(getDashboardData)`.
+    public func getDashboardData(
+        path: Operations.GetDashboardData.Input.Path,
+        query: Operations.GetDashboardData.Input.Query,
+        headers: Operations.GetDashboardData.Input.Headers = .init()
+    ) async throws -> Operations.GetDashboardData.Output {
+        try await getDashboardData(Operations.GetDashboardData.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Plans new dates for the issue and walks its `blocks` successors (at most 500 issues): a successor that would start on or before its latest predecessor's due date moves to start the day after, keeping its length. Issues in another project, in a done or canceled status, without both dates, or on a cycle are reported as conflicts and never moved. Writes nothing to issues; returns a plan token for the caller that expires after 10 minutes. A caller keeps at most 20 live plans in the organization (older ones become invalid). At most 60 requests a minute per caller, then 429 `rate_limited` with `Retry-After`.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/reschedule-preview`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/reschedule-preview/post(previewReschedule)`.
+    public func previewReschedule(
+        path: Operations.PreviewReschedule.Input.Path,
+        headers: Operations.PreviewReschedule.Input.Headers = .init(),
+        body: Operations.PreviewReschedule.Input.Body
+    ) async throws -> Operations.PreviewReschedule.Output {
+        try await previewReschedule(Operations.PreviewReschedule.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Applies a previewed plan in one transaction through the ordinary issue update. If any planned issue changed since the preview, or the plan is unknown, used or expired, nothing is applied (409). Another user's plan is 403.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/reschedule`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/reschedule/post(applyReschedule)`.
+    public func applyReschedule(
+        path: Operations.ApplyReschedule.Input.Path,
+        headers: Operations.ApplyReschedule.Input.Headers = .init(),
+        body: Operations.ApplyReschedule.Input.Body
+    ) async throws -> Operations.ApplyReschedule.Output {
+        try await applyReschedule(Operations.ApplyReschedule.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
     /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/get(getIssue)`.
     public func getIssue(
@@ -3344,6 +3536,64 @@ extension APIProtocol {
         headers: Operations.RevokeMyAPIToken.Input.Headers = .init()
     ) async throws -> Operations.RevokeMyAPIToken.Output {
         try await revokeMyAPIToken(Operations.RevokeMyAPIToken.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Registers an APNs device token for the caller's session (browser or native, not API tokens). A token is unique on the instance: registering one another user holds moves it to the caller. It is removed when that session ends or the account is disabled. 409 `push_not_configured` when the server has no APNs credentials; 422 `push_topic_not_allowed` when the topic is not one of the server's bundle IDs.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/me/push-devices`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/push-devices/post(registerPushDevice)`.
+    public func registerPushDevice(
+        path: Operations.RegisterPushDevice.Input.Path,
+        headers: Operations.RegisterPushDevice.Input.Headers = .init(),
+        body: Operations.RegisterPushDevice.Input.Body
+    ) async throws -> Operations.RegisterPushDevice.Output {
+        try await registerPushDevice(Operations.RegisterPushDevice.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Removes one of the caller's device tokens; another user's token is not found.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/me/push-devices`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/push-devices/delete(removePushDevice)`.
+    public func removePushDevice(
+        path: Operations.RemovePushDevice.Input.Path,
+        headers: Operations.RemovePushDevice.Input.Headers = .init(),
+        body: Operations.RemovePushDevice.Input.Body
+    ) async throws -> Operations.RemovePushDevice.Output {
+        try await removePushDevice(Operations.RemovePushDevice.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Registers an ActivityKit push token for the run's Live Activity; the caller must be able to read the run, which must not have finished. The topic is the app's bundle ID; the server derives the Live Activity topic from it. State changes are pushed until the run ends. 409 `push_not_configured` without APNs credentials; 422 `push_topic_not_allowed` when the topic is not one of the server's bundle IDs.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/agent-runs/{agentRun}/live-activity`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/agent-runs/{agentRun}/live-activity/post(registerLiveActivity)`.
+    public func registerLiveActivity(
+        path: Operations.RegisterLiveActivity.Input.Path,
+        headers: Operations.RegisterLiveActivity.Input.Headers = .init(),
+        body: Operations.RegisterLiveActivity.Input.Body
+    ) async throws -> Operations.RegisterLiveActivity.Output {
+        try await registerLiveActivity(Operations.RegisterLiveActivity.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Removes the caller's Live Activity tokens for the run.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/agent-runs/{agentRun}/live-activity`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/agent-runs/{agentRun}/live-activity/delete(removeLiveActivity)`.
+    public func removeLiveActivity(
+        path: Operations.RemoveLiveActivity.Input.Path,
+        headers: Operations.RemoveLiveActivity.Input.Headers = .init()
+    ) async throws -> Operations.RemoveLiveActivity.Output {
+        try await removeLiveActivity(Operations.RemoveLiveActivity.Input(
             path: path,
             headers: headers
         ))

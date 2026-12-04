@@ -74,7 +74,7 @@ test-integration:
 AGENT_COMPOSE := docker compose -p schoty-agent-test -f $(CURDIR)/deploy/compose.agent-test.yaml
 test-agent:
 	cd $(SERVER) && go build -trimpath -o ../../bin/schoty ./cmd/server
-	$(AGENT_COMPOSE) up -d --wait
+	export SCHOTY_AGENT_TEST_DB_PASSWORD="$$(openssl rand -hex 16)"; $(AGENT_COMPOSE) up -d --wait; \
 	cd $(AGENT) && SCHOTY_AGENT_TEST_SERVER_BIN=$(CURDIR)/bin/schoty SCHOTY_AGENT_TEST_DB_PORT=55433 \
 	  go test -tags integration -count=1 -v ./... && status=0 || status=$$?; $(AGENT_COMPOSE) down; exit $$status
 

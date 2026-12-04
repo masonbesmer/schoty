@@ -73,11 +73,37 @@ func TestSavedViewFixtureRoundTrip(t *testing.T) {
 	if view.CanEdit || view.Query == nil || view.Query.Filter == nil || view.Query.Filter.Kind != "and" {
 		t.Fatal("missing saved view ownership or recursive filter")
 	}
+	if view.Display.Background == nil || *view.Display.Background != Dawn {
+		t.Fatal("missing board background")
+	}
 }
 
 func TestBoardColumnsFixtureRoundTrip(t *testing.T) {
 	board := roundTrip[BoardColumns](t, "board-columns.json")
 	if len(board.Columns) != 2 || !board.Columns[0].Mappings[0].Default || board.UnmappedCount != 2 {
 		t.Fatal("missing board columns, defaults, or unmapped count")
+	}
+}
+
+func TestReschedulePreviewFixtureRoundTrip(t *testing.T) {
+	plan := roundTrip[ReschedulePreview](t, "reschedule-preview.json")
+	if len(plan.Changes) != 2 || plan.Changes[1].StartDate != nil || plan.Changes[0].OldDueDate.String() != "2027-01-05" || plan.Conflicts[0].Reason != "other_project" {
+		t.Fatal("missing reschedule changes, optional dates or conflict reason")
+	}
+}
+
+func TestDashboardDataFixtureRoundTrip(t *testing.T) {
+	data := roundTrip[DashboardData](t, "dashboard-data.json")
+	w := data.Widgets
+	if len(w) != 6 || w[5].Status != DashboardWidgetDataStatusError || *w[5].Reason != InvalidFilter || w[0].Status != DashboardWidgetDataStatusForbidden || w[0].List != nil || (*w[1].Count.Groups)[0].Count != 2 ||
+		!w[2].List.FilterRedacted || w[3].Calendar.To.String() != "2027-01-10" || w[4].MyWork.UnreadNotifications != 2 {
+		t.Fatal("missing dashboard widget status, count groups, list flags, calendar or my work")
+	}
+}
+
+func TestPushTokenFixtureRoundTrip(t *testing.T) {
+	in := roundTrip[PushTokenInput](t, "push-token.json")
+	if in.Environment != Sandbox || in.Topic != "app.schoty.ios" || len(in.Token) != 64 {
+		t.Fatalf("push token: %+v", in)
 	}
 }

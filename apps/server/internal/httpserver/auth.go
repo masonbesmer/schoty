@@ -241,7 +241,7 @@ func (h *handlers) GetInstance(ctx context.Context, _ api.GetInstanceRequestObje
 	if err != nil {
 		return nil, err
 	}
-	out := api.GetInstance200JSONResponse{InstanceId: id, SetupRequired: required, Version: h.Version, PasskeysAvailable: h.Identity.PasskeysAvailable()}
+	out := api.GetInstance200JSONResponse{InstanceId: id, SetupRequired: required, Version: h.Version, PasskeysAvailable: h.Identity.PasskeysAvailable(), PushEnabled: new(h.Push != nil)}
 	if h.Identity.OIDCEnabled() && h.OIDCName != "" {
 		out.OidcProvider = &h.OIDCName
 	}

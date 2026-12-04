@@ -23,12 +23,20 @@ targets:
     platform: iOS
     sources:
       - Sources
+      - Shared
       - Resources/Assets.xcassets
+      - Resources/en.lproj
       - path: Resources/Editor
         type: folder
         buildPhase: resources
     dependencies:
       - package: SchotyAPI
+      - target: SchotyWidgets
+    entitlements:
+      path: Config/Schoty.entitlements
+      properties:
+        aps-environment: $(SCHOTY_APS_ENVIRONMENT)
+        com.apple.security.application-groups: [$(SCHOTY_APP_GROUP)]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(SCHOTY_BUNDLE_ID_PREFIX).schoty
@@ -43,6 +51,29 @@ targets:
           INFOPLIST_FILE: Config/Info-Debug.plist
         Release:
           INFOPLIST_FILE: Config/Info.plist
+  SchotyWidgets:
+    type: app-extension
+    platform: iOS
+    sources: [Widgets, Shared]
+    info:
+      path: Config/SchotyWidgets-Info.plist
+      properties:
+        CFBundleDisplayName: Schoty
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        SchotyAppGroup: $(SCHOTY_APP_GROUP)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Config/SchotyWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [$(SCHOTY_APP_GROUP)]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(SCHOTY_BUNDLE_ID_PREFIX).schoty.widgets
+        TARGETED_DEVICE_FAMILY: "1"
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 1
   SchotyTests:
     type: bundle.unit-test
     platform: iOS
@@ -54,6 +85,9 @@ targets:
         type: folder
         buildPhase: resources
         group: EditorFixtures
+      - path: ../../packages/api-contract/fixtures/live-activity-content-state.json
+        buildPhase: resources
+        group: ContractFixtures
     dependencies:
       - target: Schoty
     settings:

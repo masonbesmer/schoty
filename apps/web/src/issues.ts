@@ -105,12 +105,7 @@ export function useTemplates(project: string | undefined) {
   });
 }
 
-/** Date `days` after today, in the browser's time zone, as YYYY-MM-DD. */
-export function dateAfter(days: number): string {
-  const day = new Date();
-  day.setDate(day.getDate() + days);
-  return `${String(day.getFullYear())}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
-}
+export { dateAfter } from "./dates.ts";
 
 /** Labels usable in a project: its own and the organization's. */
 export function useProjectLabels(project: string) {

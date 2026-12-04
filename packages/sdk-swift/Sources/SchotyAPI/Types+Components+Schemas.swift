@@ -878,6 +878,10 @@ extension Components {
             public var version: Swift.String
             /// - Remark: Generated from `#/components/schemas/Instance/passkeysAvailable`.
             public var passkeysAvailable: Swift.Bool
+            /// The server has APNs credentials and accepts push and Live Activity tokens. Always sent since v0.5 (optional so clients still read older servers).
+            ///
+            /// - Remark: Generated from `#/components/schemas/Instance/pushEnabled`.
+            public var pushEnabled: Swift.Bool?
             /// Display name of the configured single sign-on provider, if any.
             ///
             /// - Remark: Generated from `#/components/schemas/Instance/oidcProvider`.
@@ -889,18 +893,21 @@ extension Components {
             ///   - setupRequired:
             ///   - version:
             ///   - passkeysAvailable:
+            ///   - pushEnabled: The server has APNs credentials and accepts push and Live Activity tokens. Always sent since v0.5 (optional so clients still read older servers).
             ///   - oidcProvider: Display name of the configured single sign-on provider, if any.
             public init(
                 instanceId: Swift.String,
                 setupRequired: Swift.Bool,
                 version: Swift.String,
                 passkeysAvailable: Swift.Bool,
+                pushEnabled: Swift.Bool? = nil,
                 oidcProvider: Swift.String? = nil
             ) {
                 self.instanceId = instanceId
                 self.setupRequired = setupRequired
                 self.version = version
                 self.passkeysAvailable = passkeysAvailable
+                self.pushEnabled = pushEnabled
                 self.oidcProvider = oidcProvider
             }
             public enum CodingKeys: String, CodingKey {
@@ -908,6 +915,7 @@ extension Components {
                 case setupRequired
                 case version
                 case passkeysAvailable
+                case pushEnabled
                 case oidcProvider
             }
         }
@@ -4835,25 +4843,31 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/ViewDisplay/columns`.
             public var columns: Components.Schemas.ViewDisplay.ColumnsPayload
+            /// - Remark: Generated from `#/components/schemas/ViewDisplay/background`.
+            public var background: Components.Schemas.ViewBackground?
             /// Creates a new `ViewDisplay`.
             ///
             /// - Parameters:
             ///   - layout:
             ///   - grouping:
             ///   - columns: List columns in order. Empty means the default set.
+            ///   - background:
             public init(
                 layout: Components.Schemas.ViewDisplay.LayoutPayload,
                 grouping: Components.Schemas.ViewDisplay.GroupingPayload,
-                columns: Components.Schemas.ViewDisplay.ColumnsPayload
+                columns: Components.Schemas.ViewDisplay.ColumnsPayload,
+                background: Components.Schemas.ViewBackground? = nil
             ) {
                 self.layout = layout
                 self.grouping = grouping
                 self.columns = columns
+                self.background = background
             }
             public enum CodingKeys: String, CodingKey {
                 case layout
                 case grouping
                 case columns
+                case background
             }
         }
         /// - Remark: Generated from `#/components/schemas/SavedView`.
@@ -8743,25 +8757,33 @@ extension Components {
             public var inApp: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/NotificationPreference/email`.
             public var email: Swift.Bool
+            /// Always present in responses; omitted in a request keeps the current setting.
+            ///
+            /// - Remark: Generated from `#/components/schemas/NotificationPreference/push`.
+            public var push: Swift.Bool?
             /// Creates a new `NotificationPreference`.
             ///
             /// - Parameters:
             ///   - kind:
             ///   - inApp:
             ///   - email:
+            ///   - push: Always present in responses; omitted in a request keeps the current setting.
             public init(
                 kind: Components.Schemas.NotificationKind,
                 inApp: Swift.Bool,
-                email: Swift.Bool
+                email: Swift.Bool,
+                push: Swift.Bool? = nil
             ) {
                 self.kind = kind
                 self.inApp = inApp
                 self.email = email
+                self.push = push
             }
             public enum CodingKeys: String, CodingKey {
                 case kind
                 case inApp
                 case email
+                case push
             }
         }
         /// - Remark: Generated from `#/components/schemas/NotificationPreferences`.
@@ -8772,21 +8794,71 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/NotificationPreferences/emailAvailable`.
             public var emailAvailable: Swift.Bool
+            /// False when the server has no APNs credentials; push settings are kept but nothing is sent. Always sent since v0.5 (optional so clients still read older servers).
+            ///
+            /// - Remark: Generated from `#/components/schemas/NotificationPreferences/pushAvailable`.
+            public var pushAvailable: Swift.Bool?
             /// Creates a new `NotificationPreferences`.
             ///
             /// - Parameters:
             ///   - items:
             ///   - emailAvailable: False when the server has no SMTP configuration; email settings are kept but nothing is sent.
+            ///   - pushAvailable: False when the server has no APNs credentials; push settings are kept but nothing is sent. Always sent since v0.5 (optional so clients still read older servers).
             public init(
                 items: [Components.Schemas.NotificationPreference],
-                emailAvailable: Swift.Bool
+                emailAvailable: Swift.Bool,
+                pushAvailable: Swift.Bool? = nil
             ) {
                 self.items = items
                 self.emailAvailable = emailAvailable
+                self.pushAvailable = pushAvailable
             }
             public enum CodingKeys: String, CodingKey {
                 case items
                 case emailAvailable
+                case pushAvailable
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PushTokenInput`.
+        public struct PushTokenInput: Codable, Hashable, Sendable {
+            /// The APNs token in hex.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PushTokenInput/token`.
+            public var token: Swift.String
+            /// The APNs environment the app build uses.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PushTokenInput/environment`.
+            @frozen public enum EnvironmentPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case sandbox = "sandbox"
+                case production = "production"
+            }
+            /// The APNs environment the app build uses.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PushTokenInput/environment`.
+            public var environment: Components.Schemas.PushTokenInput.EnvironmentPayload
+            /// The app's bundle ID; the server accepts only its operator's (SCHOTY_APNS_TOPICS).
+            ///
+            /// - Remark: Generated from `#/components/schemas/PushTokenInput/topic`.
+            public var topic: Swift.String
+            /// Creates a new `PushTokenInput`.
+            ///
+            /// - Parameters:
+            ///   - token: The APNs token in hex.
+            ///   - environment: The APNs environment the app build uses.
+            ///   - topic: The app's bundle ID; the server accepts only its operator's (SCHOTY_APNS_TOPICS).
+            public init(
+                token: Swift.String,
+                environment: Components.Schemas.PushTokenInput.EnvironmentPayload,
+                topic: Swift.String
+            ) {
+                self.token = token
+                self.environment = environment
+                self.topic = topic
+            }
+            public enum CodingKeys: String, CodingKey {
+                case token
+                case environment
+                case topic
             }
         }
         /// - Remark: Generated from `#/components/schemas/PersonalDashboard`.
@@ -9036,6 +9108,767 @@ extension Components {
             public enum CodingKeys: String, CodingKey {
                 case kind
                 case issueId
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/DashboardScope`.
+        @frozen public enum DashboardScope: String, Codable, Hashable, Sendable, CaseIterable {
+            case personal = "personal"
+            case project = "project"
+            case organization = "organization"
+        }
+        /// - Remark: Generated from `#/components/schemas/DashboardWidgetKind`.
+        @frozen public enum DashboardWidgetKind: String, Codable, Hashable, Sendable, CaseIterable {
+            case viewList = "view_list"
+            case viewCount = "view_count"
+            case calendar = "calendar"
+            case myWork = "my_work"
+        }
+        /// A widget on a 12-column grid: `x + w` ≤ 12; widgets may not overlap. `viewId` is required for every kind except `my_work`, which has none. `limit` (1–50) is required for `view_list`, `days` (1–60, starting today) for `calendar`; `groupBy` is optional for `view_count`. Other kinds do not take these fields.
+        ///
+        /// - Remark: Generated from `#/components/schemas/DashboardWidget`.
+        public struct DashboardWidget: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/DashboardWidget/kind`.
+            public var kind: Components.Schemas.DashboardWidgetKind
+            /// - Remark: Generated from `#/components/schemas/DashboardWidget/viewId`.
+            public var viewId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/DashboardWidget/x`.
+            public var x: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/DashboardWidget/y`.
+            public var y: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/DashboardWidget/w`.
+            public var w: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/DashboardWidget/h`.
+            public var h: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/DashboardWidget/limit`.
+            public var limit: Swift.Int32?
+            /// - Remark: Generated from `#/components/schemas/DashboardWidget/groupBy`.
+            @frozen public enum GroupByPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case statusCategory = "status_category"
+                case assignee = "assignee"
+                case priority = "priority"
+            }
+            /// - Remark: Generated from `#/components/schemas/DashboardWidget/groupBy`.
+            public var groupBy: Components.Schemas.DashboardWidget.GroupByPayload?
+            /// - Remark: Generated from `#/components/schemas/DashboardWidget/days`.
+            public var days: Swift.Int32?
+            /// Creates a new `DashboardWidget`.
+            ///
+            /// - Parameters:
+            ///   - kind:
+            ///   - viewId:
+            ///   - x:
+            ///   - y:
+            ///   - w:
+            ///   - h:
+            ///   - limit:
+            ///   - groupBy:
+            ///   - days:
+            public init(
+                kind: Components.Schemas.DashboardWidgetKind,
+                viewId: Swift.String? = nil,
+                x: Swift.Int32,
+                y: Swift.Int32,
+                w: Swift.Int32,
+                h: Swift.Int32,
+                limit: Swift.Int32? = nil,
+                groupBy: Components.Schemas.DashboardWidget.GroupByPayload? = nil,
+                days: Swift.Int32? = nil
+            ) {
+                self.kind = kind
+                self.viewId = viewId
+                self.x = x
+                self.y = y
+                self.w = w
+                self.h = h
+                self.limit = limit
+                self.groupBy = groupBy
+                self.days = days
+            }
+            public enum CodingKeys: String, CodingKey {
+                case kind
+                case viewId
+                case x
+                case y
+                case w
+                case h
+                case limit
+                case groupBy
+                case days
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/DashboardInput`.
+        public struct DashboardInput: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/DashboardInput/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/DashboardInput/scope`.
+            public var scope: Components.Schemas.DashboardScope
+            /// The project, required for project scope only.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DashboardInput/scopeId`.
+            public var scopeId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/DashboardInput/widgets`.
+            public var widgets: [Components.Schemas.DashboardWidget]
+            /// Creates a new `DashboardInput`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - scope:
+            ///   - scopeId: The project, required for project scope only.
+            ///   - widgets:
+            public init(
+                name: Swift.String,
+                scope: Components.Schemas.DashboardScope,
+                scopeId: Swift.String? = nil,
+                widgets: [Components.Schemas.DashboardWidget]
+            ) {
+                self.name = name
+                self.scope = scope
+                self.scopeId = scopeId
+                self.widgets = widgets
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case scope
+                case scopeId
+                case widgets
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/Dashboard`.
+        public struct Dashboard: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Dashboard/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Dashboard/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Dashboard/ownerId`.
+            public var ownerId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Dashboard/scope`.
+            public var scope: Components.Schemas.DashboardScope
+            /// - Remark: Generated from `#/components/schemas/Dashboard/scopeId`.
+            public var scopeId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/Dashboard/version`.
+            public var version: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/Dashboard/canEdit`.
+            public var canEdit: Swift.Bool
+            /// In order; a stored entry that is not a widget of a known kind is omitted (ADR 0050).
+            ///
+            /// - Remark: Generated from `#/components/schemas/Dashboard/widgets`.
+            public var widgets: [Components.Schemas.DashboardWidget]
+            /// Creates a new `Dashboard`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - name:
+            ///   - ownerId:
+            ///   - scope:
+            ///   - scopeId:
+            ///   - version:
+            ///   - canEdit:
+            ///   - widgets: In order; a stored entry that is not a widget of a known kind is omitted (ADR 0050).
+            public init(
+                id: Swift.String,
+                name: Swift.String,
+                ownerId: Swift.String,
+                scope: Components.Schemas.DashboardScope,
+                scopeId: Swift.String? = nil,
+                version: Swift.Int64,
+                canEdit: Swift.Bool,
+                widgets: [Components.Schemas.DashboardWidget]
+            ) {
+                self.id = id
+                self.name = name
+                self.ownerId = ownerId
+                self.scope = scope
+                self.scopeId = scopeId
+                self.version = version
+                self.canEdit = canEdit
+                self.widgets = widgets
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case ownerId
+                case scope
+                case scopeId
+                case version
+                case canEdit
+                case widgets
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/DashboardPage`.
+        public struct DashboardPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/DashboardPage/items`.
+            public var items: [Components.Schemas.Dashboard]
+            /// - Remark: Generated from `#/components/schemas/DashboardPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `DashboardPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.Dashboard],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/DashboardListData`.
+        public struct DashboardListData: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/DashboardListData/items`.
+            public var items: [Components.Schemas.Issue]
+            /// All issues the view matches for the caller.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DashboardListData/total`.
+            public var total: Swift.Int64
+            /// More issues match than the widget's limit.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DashboardListData/truncated`.
+            public var truncated: Swift.Bool
+            /// The view's filter refers to things the caller cannot see; those conditions match nothing for them.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DashboardListData/filterRedacted`.
+            public var filterRedacted: Swift.Bool
+            /// Creates a new `DashboardListData`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - total: All issues the view matches for the caller.
+            ///   - truncated: More issues match than the widget's limit.
+            ///   - filterRedacted: The view's filter refers to things the caller cannot see; those conditions match nothing for them.
+            public init(
+                items: [Components.Schemas.Issue],
+                total: Swift.Int64,
+                truncated: Swift.Bool,
+                filterRedacted: Swift.Bool
+            ) {
+                self.items = items
+                self.total = total
+                self.truncated = truncated
+                self.filterRedacted = filterRedacted
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case total
+                case truncated
+                case filterRedacted
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/DashboardCountGroup`.
+        public struct DashboardCountGroup: Codable, Hashable, Sendable {
+            /// A status category, a priority, a user id, or `none` for issues without an assignee. An issue with several assignees counts under each.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DashboardCountGroup/key`.
+            public var key: Swift.String
+            /// - Remark: Generated from `#/components/schemas/DashboardCountGroup/count`.
+            public var count: Swift.Int64
+            /// Creates a new `DashboardCountGroup`.
+            ///
+            /// - Parameters:
+            ///   - key: A status category, a priority, a user id, or `none` for issues without an assignee. An issue with several assignees counts under each.
+            ///   - count:
+            public init(
+                key: Swift.String,
+                count: Swift.Int64
+            ) {
+                self.key = key
+                self.count = count
+            }
+            public enum CodingKeys: String, CodingKey {
+                case key
+                case count
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/DashboardCountData`.
+        public struct DashboardCountData: Codable, Hashable, Sendable {
+            /// Equals a list widget's total for the same view.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DashboardCountData/total`.
+            public var total: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/DashboardCountData/filterRedacted`.
+            public var filterRedacted: Swift.Bool
+            /// Present when the widget has `groupBy`; largest first.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DashboardCountData/groups`.
+            public var groups: [Components.Schemas.DashboardCountGroup]?
+            /// Creates a new `DashboardCountData`.
+            ///
+            /// - Parameters:
+            ///   - total: Equals a list widget's total for the same view.
+            ///   - filterRedacted:
+            ///   - groups: Present when the widget has `groupBy`; largest first.
+            public init(
+                total: Swift.Int64,
+                filterRedacted: Swift.Bool,
+                groups: [Components.Schemas.DashboardCountGroup]? = nil
+            ) {
+                self.total = total
+                self.filterRedacted = filterRedacted
+                self.groups = groups
+            }
+            public enum CodingKeys: String, CodingKey {
+                case total
+                case filterRedacted
+                case groups
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/DashboardWidgetData`.
+        public struct DashboardWidgetData: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/DashboardWidgetData/kind`.
+            public var kind: Components.Schemas.DashboardWidgetKind
+            /// `forbidden`: the caller cannot read the widget's saved view (or it no longer exists); no data is returned. `error`: the widget cannot be evaluated, see `reason`; other widgets are unaffected.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DashboardWidgetData/status`.
+            @frozen public enum StatusPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case ok = "ok"
+                case forbidden = "forbidden"
+                case error = "error"
+            }
+            /// `forbidden`: the caller cannot read the widget's saved view (or it no longer exists); no data is returned. `error`: the widget cannot be evaluated, see `reason`; other widgets are unaffected.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DashboardWidgetData/status`.
+            public var status: Components.Schemas.DashboardWidgetData.StatusPayload
+            /// With status `error`: `invalid_filter` when the view's stored filter or sort is not valid, `invalid_widget` when the stored widget is not valid.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DashboardWidgetData/reason`.
+            @frozen public enum ReasonPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case invalidFilter = "invalid_filter"
+                case invalidWidget = "invalid_widget"
+            }
+            /// With status `error`: `invalid_filter` when the view's stored filter or sort is not valid, `invalid_widget` when the stored widget is not valid.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DashboardWidgetData/reason`.
+            public var reason: Components.Schemas.DashboardWidgetData.ReasonPayload?
+            /// - Remark: Generated from `#/components/schemas/DashboardWidgetData/list`.
+            public var list: Components.Schemas.DashboardListData?
+            /// - Remark: Generated from `#/components/schemas/DashboardWidgetData/count`.
+            public var count: Components.Schemas.DashboardCountData?
+            /// - Remark: Generated from `#/components/schemas/DashboardWidgetData/calendar`.
+            public var calendar: Components.Schemas.Schedule?
+            /// - Remark: Generated from `#/components/schemas/DashboardWidgetData/myWork`.
+            public var myWork: Components.Schemas.PersonalDashboard?
+            /// Creates a new `DashboardWidgetData`.
+            ///
+            /// - Parameters:
+            ///   - kind:
+            ///   - status: `forbidden`: the caller cannot read the widget's saved view (or it no longer exists); no data is returned. `error`: the widget cannot be evaluated, see `reason`; other widgets are unaffected.
+            ///   - reason: With status `error`: `invalid_filter` when the view's stored filter or sort is not valid, `invalid_widget` when the stored widget is not valid.
+            ///   - list:
+            ///   - count:
+            ///   - calendar:
+            ///   - myWork:
+            public init(
+                kind: Components.Schemas.DashboardWidgetKind,
+                status: Components.Schemas.DashboardWidgetData.StatusPayload,
+                reason: Components.Schemas.DashboardWidgetData.ReasonPayload? = nil,
+                list: Components.Schemas.DashboardListData? = nil,
+                count: Components.Schemas.DashboardCountData? = nil,
+                calendar: Components.Schemas.Schedule? = nil,
+                myWork: Components.Schemas.PersonalDashboard? = nil
+            ) {
+                self.kind = kind
+                self.status = status
+                self.reason = reason
+                self.list = list
+                self.count = count
+                self.calendar = calendar
+                self.myWork = myWork
+            }
+            public enum CodingKeys: String, CodingKey {
+                case kind
+                case status
+                case reason
+                case list
+                case count
+                case calendar
+                case myWork
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/DashboardData`.
+        public struct DashboardData: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/DashboardData/dashboardId`.
+            public var dashboardId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/DashboardData/version`.
+            public var version: Swift.Int64
+            /// Today in the requested time zone.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DashboardData/today`.
+            public var today: Swift.String
+            /// One entry per widget, in the dashboard's order.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DashboardData/widgets`.
+            public var widgets: [Components.Schemas.DashboardWidgetData]
+            /// Creates a new `DashboardData`.
+            ///
+            /// - Parameters:
+            ///   - dashboardId:
+            ///   - version:
+            ///   - today: Today in the requested time zone.
+            ///   - widgets: One entry per widget, in the dashboard's order.
+            public init(
+                dashboardId: Swift.String,
+                version: Swift.Int64,
+                today: Swift.String,
+                widgets: [Components.Schemas.DashboardWidgetData]
+            ) {
+                self.dashboardId = dashboardId
+                self.version = version
+                self.today = today
+                self.widgets = widgets
+            }
+            public enum CodingKeys: String, CodingKey {
+                case dashboardId
+                case version
+                case today
+                case widgets
+            }
+        }
+        /// Board background preset (ADR 0050 lists the colors, chosen to keep card and header text contrast). Absent means the default surface.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ViewBackground`.
+        @frozen public enum ViewBackground: String, Codable, Hashable, Sendable, CaseIterable {
+            case slate = "slate"
+            case sand = "sand"
+            case sage = "sage"
+            case sky = "sky"
+            case lavender = "lavender"
+            case rose = "rose"
+            case dawn = "dawn"
+            case lagoon = "lagoon"
+            case meadow = "meadow"
+            case dusk = "dusk"
+        }
+        /// - Remark: Generated from `#/components/schemas/ScheduleIssue`.
+        public struct ScheduleIssue: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ScheduleIssue/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ScheduleIssue/projectId`.
+            public var projectId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ScheduleIssue/key`.
+            public var key: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ScheduleIssue/title`.
+            public var title: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ScheduleIssue/startDate`.
+            public var startDate: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/ScheduleIssue/dueDate`.
+            public var dueDate: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/ScheduleIssue/statusCategory`.
+            public var statusCategory: Components.Schemas.StatusCategory
+            /// - Remark: Generated from `#/components/schemas/ScheduleIssue/assigneeIds`.
+            public var assigneeIds: [Swift.String]
+            /// - Remark: Generated from `#/components/schemas/ScheduleIssue/version`.
+            public var version: Swift.Int64
+            /// Creates a new `ScheduleIssue`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - projectId:
+            ///   - key:
+            ///   - title:
+            ///   - startDate:
+            ///   - dueDate:
+            ///   - statusCategory:
+            ///   - assigneeIds:
+            ///   - version:
+            public init(
+                id: Swift.String,
+                projectId: Swift.String,
+                key: Swift.String,
+                title: Swift.String,
+                startDate: Swift.String? = nil,
+                dueDate: Swift.String? = nil,
+                statusCategory: Components.Schemas.StatusCategory,
+                assigneeIds: [Swift.String],
+                version: Swift.Int64
+            ) {
+                self.id = id
+                self.projectId = projectId
+                self.key = key
+                self.title = title
+                self.startDate = startDate
+                self.dueDate = dueDate
+                self.statusCategory = statusCategory
+                self.assigneeIds = assigneeIds
+                self.version = version
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case projectId
+                case key
+                case title
+                case startDate
+                case dueDate
+                case statusCategory
+                case assigneeIds
+                case version
+            }
+        }
+        /// `fromIssueId` blocks `toIssueId`.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ScheduleDependency`.
+        public struct ScheduleDependency: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ScheduleDependency/fromIssueId`.
+            public var fromIssueId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ScheduleDependency/toIssueId`.
+            public var toIssueId: Swift.String
+            /// Creates a new `ScheduleDependency`.
+            ///
+            /// - Parameters:
+            ///   - fromIssueId:
+            ///   - toIssueId:
+            public init(
+                fromIssueId: Swift.String,
+                toIssueId: Swift.String
+            ) {
+                self.fromIssueId = fromIssueId
+                self.toIssueId = toIssueId
+            }
+            public enum CodingKeys: String, CodingKey {
+                case fromIssueId
+                case toIssueId
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/Schedule`.
+        public struct Schedule: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Schedule/from`.
+            public var from: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Schedule/to`.
+            public var to: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Schedule/issues`.
+            public var issues: [Components.Schemas.ScheduleIssue]
+            /// - Remark: Generated from `#/components/schemas/Schedule/milestones`.
+            public var milestones: [Components.Schemas.Milestone]
+            /// - Remark: Generated from `#/components/schemas/Schedule/dependencies`.
+            public var dependencies: [Components.Schemas.ScheduleDependency]
+            /// More than 2,000 issues matched; the earliest 2,000 are returned.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Schedule/truncated`.
+            public var truncated: Swift.Bool
+            /// More than 500 milestones matched; the earliest 500 are returned.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Schedule/milestonesTruncated`.
+            public var milestonesTruncated: Swift.Bool
+            /// The saved view's filter refers to projects, labels, people or fields the caller cannot see; those conditions match nothing for them.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Schedule/filterRedacted`.
+            public var filterRedacted: Swift.Bool
+            /// Creates a new `Schedule`.
+            ///
+            /// - Parameters:
+            ///   - from:
+            ///   - to:
+            ///   - issues:
+            ///   - milestones:
+            ///   - dependencies:
+            ///   - truncated: More than 2,000 issues matched; the earliest 2,000 are returned.
+            ///   - milestonesTruncated: More than 500 milestones matched; the earliest 500 are returned.
+            ///   - filterRedacted: The saved view's filter refers to projects, labels, people or fields the caller cannot see; those conditions match nothing for them.
+            public init(
+                from: Swift.String,
+                to: Swift.String,
+                issues: [Components.Schemas.ScheduleIssue],
+                milestones: [Components.Schemas.Milestone],
+                dependencies: [Components.Schemas.ScheduleDependency],
+                truncated: Swift.Bool,
+                milestonesTruncated: Swift.Bool,
+                filterRedacted: Swift.Bool
+            ) {
+                self.from = from
+                self.to = to
+                self.issues = issues
+                self.milestones = milestones
+                self.dependencies = dependencies
+                self.truncated = truncated
+                self.milestonesTruncated = milestonesTruncated
+                self.filterRedacted = filterRedacted
+            }
+            public enum CodingKeys: String, CodingKey {
+                case from
+                case to
+                case issues
+                case milestones
+                case dependencies
+                case truncated
+                case milestonesTruncated
+                case filterRedacted
+            }
+        }
+        /// New dates for the issue; at least one. An omitted date keeps its current value.
+        ///
+        /// - Remark: Generated from `#/components/schemas/RescheduleInput`.
+        public struct RescheduleInput: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RescheduleInput/startDate`.
+            public var startDate: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/RescheduleInput/dueDate`.
+            public var dueDate: Swift.String?
+            /// Creates a new `RescheduleInput`.
+            ///
+            /// - Parameters:
+            ///   - startDate:
+            ///   - dueDate:
+            public init(
+                startDate: Swift.String? = nil,
+                dueDate: Swift.String? = nil
+            ) {
+                self.startDate = startDate
+                self.dueDate = dueDate
+            }
+            public enum CodingKeys: String, CodingKey {
+                case startDate
+                case dueDate
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/RescheduleChange`.
+        public struct RescheduleChange: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RescheduleChange/issue`.
+            public var issue: Components.Schemas.RelatedIssue
+            /// The version the plan was made from.
+            ///
+            /// - Remark: Generated from `#/components/schemas/RescheduleChange/version`.
+            public var version: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/RescheduleChange/oldStartDate`.
+            public var oldStartDate: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/RescheduleChange/oldDueDate`.
+            public var oldDueDate: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/RescheduleChange/startDate`.
+            public var startDate: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/RescheduleChange/dueDate`.
+            public var dueDate: Swift.String?
+            /// Creates a new `RescheduleChange`.
+            ///
+            /// - Parameters:
+            ///   - issue:
+            ///   - version: The version the plan was made from.
+            ///   - oldStartDate:
+            ///   - oldDueDate:
+            ///   - startDate:
+            ///   - dueDate:
+            public init(
+                issue: Components.Schemas.RelatedIssue,
+                version: Swift.Int64,
+                oldStartDate: Swift.String? = nil,
+                oldDueDate: Swift.String? = nil,
+                startDate: Swift.String? = nil,
+                dueDate: Swift.String? = nil
+            ) {
+                self.issue = issue
+                self.version = version
+                self.oldStartDate = oldStartDate
+                self.oldDueDate = oldDueDate
+                self.startDate = startDate
+                self.dueDate = dueDate
+            }
+            public enum CodingKeys: String, CodingKey {
+                case issue
+                case version
+                case oldStartDate
+                case oldDueDate
+                case startDate
+                case dueDate
+            }
+        }
+        /// An issue the plan does not move although it would need to: `closed` (done or canceled status), `other_project`, `no_dates` (missing start or due date), `cycle` (on a `blocks` cycle), or `blocked_by_cycle` (after a cycle, so never evaluated).
+        ///
+        /// - Remark: Generated from `#/components/schemas/RescheduleConflict`.
+        public struct RescheduleConflict: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RescheduleConflict/issue`.
+            public var issue: Components.Schemas.RelatedIssue
+            /// - Remark: Generated from `#/components/schemas/RescheduleConflict/reason`.
+            @frozen public enum ReasonPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case closed = "closed"
+                case otherProject = "other_project"
+                case noDates = "no_dates"
+                case cycle = "cycle"
+                case blockedByCycle = "blocked_by_cycle"
+            }
+            /// - Remark: Generated from `#/components/schemas/RescheduleConflict/reason`.
+            public var reason: Components.Schemas.RescheduleConflict.ReasonPayload
+            /// Creates a new `RescheduleConflict`.
+            ///
+            /// - Parameters:
+            ///   - issue:
+            ///   - reason:
+            public init(
+                issue: Components.Schemas.RelatedIssue,
+                reason: Components.Schemas.RescheduleConflict.ReasonPayload
+            ) {
+                self.issue = issue
+                self.reason = reason
+            }
+            public enum CodingKeys: String, CodingKey {
+                case issue
+                case reason
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ReschedulePreview`.
+        public struct ReschedulePreview: Codable, Hashable, Sendable {
+            /// Send to the reschedule operation; valid for this user only.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ReschedulePreview/token`.
+            public var token: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ReschedulePreview/expiresAt`.
+            public var expiresAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/ReschedulePreview/changes`.
+            public var changes: [Components.Schemas.RescheduleChange]
+            /// - Remark: Generated from `#/components/schemas/ReschedulePreview/conflicts`.
+            public var conflicts: [Components.Schemas.RescheduleConflict]
+            /// Creates a new `ReschedulePreview`.
+            ///
+            /// - Parameters:
+            ///   - token: Send to the reschedule operation; valid for this user only.
+            ///   - expiresAt:
+            ///   - changes:
+            ///   - conflicts:
+            public init(
+                token: Swift.String,
+                expiresAt: Foundation.Date,
+                changes: [Components.Schemas.RescheduleChange],
+                conflicts: [Components.Schemas.RescheduleConflict]
+            ) {
+                self.token = token
+                self.expiresAt = expiresAt
+                self.changes = changes
+                self.conflicts = conflicts
+            }
+            public enum CodingKeys: String, CodingKey {
+                case token
+                case expiresAt
+                case changes
+                case conflicts
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/RescheduleApply`.
+        public struct RescheduleApply: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RescheduleApply/token`.
+            public var token: Swift.String
+            /// Creates a new `RescheduleApply`.
+            ///
+            /// - Parameters:
+            ///   - token:
+            public init(token: Swift.String) {
+                self.token = token
+            }
+            public enum CodingKeys: String, CodingKey {
+                case token
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/RescheduleResult`.
+        public struct RescheduleResult: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RescheduleResult/items`.
+            public var items: [Components.Schemas.Issue]
+            /// Creates a new `RescheduleResult`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            public init(items: [Components.Schemas.Issue]) {
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
             }
         }
         /// - Remark: Generated from `#/components/schemas/RelatedIssue`.

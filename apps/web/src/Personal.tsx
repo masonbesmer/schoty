@@ -55,7 +55,8 @@ export function Home() {
   </>;
 }
 
-function Preferences() {
+/** Notification channels per kind. Push appears only when the server has APNs credentials. */
+export function Preferences({ open = false }: { open?: boolean }) {
   const { org } = useScope();
   const key = useKey();
   const client = useQueryClient();
@@ -64,8 +65,10 @@ function Preferences() {
     queryKey: key("notifications", "preferences"),
     queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/notification-preferences", { params: { path: { org } }, signal })),
   });
-  if (!prefs.data) return null;
-  const set = (kind: Kind, change: { inApp?: boolean; email?: boolean }) => {
+  if (prefs.error) return <Alert>{`Notification settings could not be loaded: ${message(prefs.error)}`}</Alert>;
+  if (!prefs.data) return <p role="status">Loading notification settings…</p>;
+  const push = prefs.data.pushAvailable === true;
+  const set = (kind: Kind, change: { inApp?: boolean; email?: boolean; push?: boolean }) => {
     const current = prefs.data.items.find((item) => item.kind === kind);
     if (!current) return;
     void action.run(async () => {
@@ -73,14 +76,16 @@ function Preferences() {
       client.setQueryData(key("notifications", "preferences"), next);
     });
   };
-  return <details className="panel">
+  return <details className="panel" open={open}>
     <summary>Notification settings</summary>
     {!prefs.data.emailAvailable && <p className="muted">This server does not send email; email settings take effect once an administrator configures it.</p>}
-    <table className="issues"><thead><tr><th scope="col">Notify me about</th><th scope="col">In Schoty</th><th scope="col">By email</th></tr></thead>
+    {push && <p className="muted">Push goes to the Schoty iOS app on devices where you allowed notifications. A kind is pushed only while “In Schoty” is also on for it.</p>}
+    <table className="issues"><thead><tr><th scope="col">Notify me about</th><th scope="col">In Schoty</th><th scope="col">By email</th>{push && <th scope="col">Push</th>}</tr></thead>
       <tbody>{prefs.data.items.map((p) => <tr key={p.kind}>
         <th scope="row">{kindLabel[p.kind]}</th>
         <td><input type="checkbox" aria-label={`${kindLabel[p.kind]} in Schoty`} checked={p.inApp} disabled={action.busy} onChange={(e) => { set(p.kind, { inApp: e.target.checked }); }} /></td>
         <td><input type="checkbox" aria-label={`${kindLabel[p.kind]} by email`} checked={p.email} disabled={action.busy} onChange={(e) => { set(p.kind, { email: e.target.checked }); }} /></td>
+        {push && <td><input type="checkbox" aria-label={`${kindLabel[p.kind]} by push`} checked={p.push ?? false} disabled={action.busy} onChange={(e) => { set(p.kind, { push: e.target.checked }); }} /></td>}
       </tr>)}</tbody></table>
     <Alert>{action.error}</Alert>
   </details>;

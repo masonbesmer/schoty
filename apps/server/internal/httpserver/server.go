@@ -21,6 +21,8 @@ import (
 	"schoty/internal/db"
 	"schoty/internal/identity"
 	"schoty/internal/outbox"
+	"schoty/internal/push"
+	"schoty/internal/ratelimit"
 	"schoty/internal/realtime"
 	"schoty/internal/tenancy"
 
@@ -51,6 +53,8 @@ type Deps struct {
 	EventHeartbeat time.Duration
 	// Mail, when set, queues notification email for people who want it.
 	Mail tenancy.Mailer
+	// Push, when set, accepts device and Live Activity tokens and queues pushes (V5-3).
+	Push *push.Sender
 	// ImportMaxBytes bounds an uploaded organization archive; 0 means DefaultImportMaxBytes.
 	ImportMaxBytes int64
 	// AgentHeartbeat and AgentLease time the agent protocol; zero means 60 s and 3 min.
@@ -72,7 +76,7 @@ func New(d Deps) http.Handler {
 	if d.Hub == nil {
 		d.Hub = realtime.NewHub(60 * time.Second)
 	}
-	ops := opsCollector{pool: d.Pool, hub: d.Hub, log: d.Log}
+	ops := opsCollector{pool: d.Pool, hub: d.Hub, log: d.Log, push: d.Push}
 	if d.Attachments != nil {
 		ops.quotaBytes = d.Attachments.QuotaBytes
 	}
@@ -84,6 +88,9 @@ func New(d Deps) http.Handler {
 	service := tenancy.NewWithAttachments(d.Pool, d.Attachments)
 	if d.Mail != nil {
 		service.EnableEmail(d.Mail, d.Sec.BaseURL)
+	}
+	if d.Push != nil {
+		service.EnablePush(d.Push)
 	}
 	if d.Git != nil {
 		service.EnableGit(*d.Git)
@@ -115,7 +122,7 @@ func New(d Deps) http.Handler {
 	r.Group(func(g chi.Router) {
 		g.Use(admitToken) // runs once the route is matched, before parameters are parsed
 		api.HandlerWithOptions(strict, api.ChiServerOptions{BaseRouter: g, BaseURL: "/api/v1",
-			Middlewares: []api.MiddlewareFunc{limitJSONBody}, ErrorHandlerFunc: requestProblem})
+			Middlewares: []api.MiddlewareFunc{limitJSONBody, limitCostlyReads(ratelimit.New(costlyReadsPerMinute, time.Minute))}, ErrorHandlerFunc: requestProblem})
 	})
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
 		if strings.HasPrefix(req.URL.Path, "/api/") {
@@ -180,13 +187,37 @@ func limitJSONBody(next http.Handler) http.Handler {
 	})
 }
 
+// costlyReads are operations whose one request can read thousands of issues (V5-6
+// review, V56-3); each caller may make costlyReadsPerMinute of each.
+var costlyReads = map[string]bool{
+	"GET /api/v1/orgs/{org}/schedule":                           true,
+	"GET /api/v1/orgs/{org}/dashboards/{dashboard}/data":        true,
+	"POST /api/v1/orgs/{org}/issues/{issue}/reschedule-preview": true,
+}
+
+const costlyReadsPerMinute = 60
+
+func limitCostlyReads(limit *ratelimit.Limiter) api.MiddlewareFunc {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			route := r.Method + " " + chi.RouteContext(r.Context()).RoutePattern()
+			if p, ok := principalFrom(r.Context()); ok && costlyReads[route] && !limit.Allow(route+" "+p.UserID.String()) {
+				w.Header().Set("Retry-After", "60")
+				problem(w, r, http.StatusTooManyRequests, "rate_limited", "Too many requests. Try again in a minute.")
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
 type handlers struct {
 	Deps
 	tenancy *tenancy.Service
 }
 
 func (h *handlers) GetHealth(context.Context, api.GetHealthRequestObject) (api.GetHealthResponseObject, error) {
-	return api.GetHealth200JSONResponse{Status: api.Ok, Version: h.Version}, nil
+	return api.GetHealth200JSONResponse{Status: api.HealthStatusOk, Version: h.Version}, nil
 }
 
 func (h *handlers) GetReadiness(ctx context.Context, _ api.GetReadinessRequestObject) (api.GetReadinessResponseObject, error) {

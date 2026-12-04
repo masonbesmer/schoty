@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"schoty/internal/push"
 	"schoty/internal/realtime"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -18,6 +19,7 @@ type opsCollector struct {
 	hub        *realtime.Hub
 	quotaBytes int64
 	log        *slog.Logger
+	push       *push.Sender
 }
 
 var (
@@ -29,17 +31,23 @@ var (
 	realtimeClients   = prometheus.NewDesc("schoty_realtime_clients", "Connected event streams on this process.", nil, nil)
 	attachmentBytes   = prometheus.NewDesc("schoty_attachment_bytes", "Attachment bytes counted against organization quotas, all organizations.", nil, nil)
 	quotaBytes        = prometheus.NewDesc("schoty_attachment_quota_bytes", "Attachment quota per organization.", nil, nil)
+	pushAuthFailure   = prometheus.NewDesc("schoty_push_provider_auth_failure_timestamp_seconds", "Time of the newest APNs provider authentication failure on this process, labelled with the APNs reason (ADR 0051).", []string{"reason"}, nil)
 	quotaMaxRatio     = prometheus.NewDesc("schoty_attachment_quota_max_used_ratio", "Highest fraction of the quota used by any organization.", nil, nil)
 )
 
 func (opsCollector) Describe(ch chan<- *prometheus.Desc) {
 	for _, d := range []*prometheus.Desc{backupLastSuccess, backupLastBytes, backupLastFailed, jobsByState, jobsOldestWait,
-		realtimeClients, attachmentBytes, quotaBytes, quotaMaxRatio} {
+		realtimeClients, attachmentBytes, quotaBytes, quotaMaxRatio, pushAuthFailure} {
 		ch <- d
 	}
 }
 
 func (c opsCollector) Collect(ch chan<- prometheus.Metric) {
+	if c.push != nil {
+		if at, reason := c.push.LastAuthFailure(); !at.IsZero() {
+			ch <- prometheus.MustNewConstMetric(pushAuthFailure, prometheus.GaugeValue, float64(at.Unix()), reason)
+		}
+	}
 	if c.hub != nil {
 		ch <- prometheus.MustNewConstMetric(realtimeClients, prometheus.GaugeValue, float64(c.hub.Clients()))
 	}

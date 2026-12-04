@@ -34,6 +34,8 @@ export function data<T>(result: { response: Response; data?: T | undefined; erro
 
 export function message(error: unknown): string {
   if (error instanceof APIError) return error.message;
+  // Plain errors carry text written for people; TypeError and others are transport or program faults.
+  if (error instanceof Error && Object.getPrototypeOf(error) === Error.prototype) return error.message;
   if (error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "AbortError")) {
     return "The passkey request was cancelled or timed out.";
   }

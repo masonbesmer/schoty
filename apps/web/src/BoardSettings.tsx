@@ -10,6 +10,7 @@ import { useKey, useRefresh, useScope, type SavedView } from "./issues.ts";
 
 type Columns = components["schemas"]["BoardColumns"];
 type Mapping = components["schemas"]["BoardColumnMapping"];
+type Background = components["schemas"]["ViewBackground"];
 type Draft = { id?: string | undefined; key: string; name: string };
 const slot = (m: Pick<Mapping, "projectId" | "type" | "status">) => `${m.projectId}|${m.type}|${m.status}`;
 
@@ -119,6 +120,8 @@ export function BoardSettings({ view, board, onClose }: { view: SavedView; board
   </Dialog>;
 }
 
+const backgrounds: Background[] = ["slate", "sand", "sage", "sky", "lavender", "rose", "dawn", "lagoon", "meadow", "dusk"];
+
 /** Renames a view and changes who can see it. */
 export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () => void }) {
   const { org, projects } = useScope();
@@ -128,6 +131,7 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
   const [scope, setScope] = useState(view.scope);
   const [layout, setLayout] = useState(view.display.layout);
   const [columns, setColumns] = useState<string[]>(view.display.columns.length > 0 ? view.display.columns : defaultColumns);
+  const [background, setBackground] = useState(view.display.background);
   return <Dialog title="View settings" onClose={onClose}>
     <form onSubmit={(event) => {
       event.preventDefault();
@@ -138,7 +142,8 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
         data(await api.PUT("/orgs/{org}/views/{view}", {
           params: { path: { org, view: view.id }, header: { "If-Match": versionTag(view.version) } },
           body: { name: val(fields, "name").trim(), scope, query: view.query,
-            display: { layout, grouping: val(fields, "grouping") as SavedView["display"]["grouping"], columns: columns as SavedView["display"]["columns"] },
+            display: { layout, grouping: (val(fields, "grouping") || view.display.grouping) as SavedView["display"]["grouping"], columns: columns as SavedView["display"]["columns"],
+              ...(background && { background }) },
             ...((scope === "team" || scope === "project") && typeof scopeId === "string" && { scopeId }) },
         }));
         await refresh();
@@ -160,6 +165,12 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
         <label className="field"><span>Show as</span><select value={layout} onChange={(event) => { setLayout(event.target.value as SavedView["display"]["layout"]); }}>
           <option value="board">Board</option><option value="list">List</option>
         </select></label>
+        {layout === "board" && <label className="field"><span>Board background</span>
+          <select value={background ?? ""} onChange={(event) => { setBackground(backgrounds.find((item) => item === event.target.value)); }}>
+            <option value="">Default</option>
+            {backgrounds.map((item) => <option key={item} value={item}>{item.charAt(0).toUpperCase() + item.slice(1)}</option>)}
+          </select>
+        </label>}
         {layout === "list" && <>
           <label className="field"><span>Group by</span><select name="grouping" defaultValue={view.display.grouping}>
             <option value="none">No grouping</option><option value="status">Status</option><option value="assignee">Assignee</option>

@@ -150,6 +150,9 @@ func (s *Service) ClaimAgentRun(ctx context.Context, actor, org, id uuid.UUID, m
 		}
 		out.RunId, out.LeaseSecret, out.NextSeq, out.Currency = id, secret, r.LastSeq+1, r.Currency
 		out.HeartbeatIntervalSeconds, out.LeaseSeconds = int32(heartbeat.Seconds()), int32(lease.Seconds())
+		if err := runPushed(ctx, q, org, r); err != nil {
+			return err
+		}
 		return runChanged(ctx, q, &actor, meta, org, id, "agent_run.claimed", map[string]any{"fence": out.Fence})
 	})
 	return out, err

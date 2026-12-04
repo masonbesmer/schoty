@@ -49,6 +49,7 @@ struct IssueDetailView: View {
     @State private var loadError: String?
     @State private var error: String?
     @State private var addingChild = false
+    @State private var rescheduling = false
     @State private var confirmTrash = false
     @State private var confirmDetach = false
     @State private var picking: Picking?
@@ -172,6 +173,13 @@ struct IssueDetailView: View {
                 if let descriptionEditor { EditorField(controller: descriptionEditor, label: "Description") }
                 else { Text("The editor is unavailable.").foregroundStyle(.secondary) }
             }
+            // After the description, so the editor keeps its place near the top of the form.
+            if store.project(issue.projectId)?.capabilities.mutateIssues ?? false {
+                Section {
+                    Button("Reschedule with dependent issues…", systemImage: "calendar.badge.clock") { rescheduling = true }
+                        .accessibilityIdentifier("reschedule")
+                }
+            }
             if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
             if changes != nil {
                 Section("Unsaved changes") {
@@ -213,6 +221,7 @@ struct IssueDetailView: View {
                     .disabled(busy || changes == nil).accessibilityIdentifier("saveIssue")
             }
         }
+        .sheet(isPresented: $rescheduling) { RescheduleSheet(store: store, issue: issue) }
         .sheet(isPresented: $addingChild) {
             if let project = store.project(issue.projectId) {
                 IssueCreateView(store: store, project: project, parent: issue) { _ in addingChild = false }

@@ -3,4 +3,6 @@
 //   DEVELOPMENT_TEAM = <your team id>
 SCHOTY_BUNDLE_ID_PREFIX = dev.schoty.local
 CODE_SIGN_STYLE = Automatic
+// Shared by the app and SchotyWidgets; holds only the widget snapshot, never credentials.
+SCHOTY_APP_GROUP = group.$(SCHOTY_BUNDLE_ID_PREFIX).schoty
 #include? "Signing.local.xcconfig"
