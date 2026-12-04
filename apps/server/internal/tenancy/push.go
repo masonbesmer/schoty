@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
 )
 
 // Direct APNs push (V5-3, ADR 0051). Device tokens belong to one user on the instance and
@@ -459,8 +460,35 @@ func (w *liveActivityWorker) Work(ctx context.Context, job *river.Job[liveActivi
 	return w.s.deliverLiveActivity(ctx, w.log, job.Args)
 }
 
-// RegisterPush adds the push workers. Without push enabled they cancel leftover jobs
-// (queued while push was configured), so they do not pile up.
+// SweepPushTokens deletes device and Live Activity tokens whose session is no longer live
+// (expired, revoked or waiting for MFA), including devices that never get a push.
+func (s *Service) SweepPushTokens(ctx context.Context) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT sweep_push_tokens()`).Scan(&n)
+	return n, err
+}
+
+type pushSweepArgs struct{}
+
+func (pushSweepArgs) Kind() string { return "schoty_sweep_push_tokens" }
+
+type pushSweepWorker struct {
+	river.WorkerDefaults[pushSweepArgs]
+	s   *Service
+	log *slog.Logger
+}
+
+func (w *pushSweepWorker) Work(ctx context.Context, _ *river.Job[pushSweepArgs]) error {
+	n, err := w.s.SweepPushTokens(ctx)
+	if n > 0 {
+		w.log.Info("push tokens of ended sessions deleted", "count", n)
+	}
+	return err
+}
+
+// RegisterPush adds the push workers and the token sweep (every 15 minutes, with or
+// without push). Without push enabled the workers cancel leftover jobs (queued while
+// push was configured), so they do not pile up.
 func (s *Service) RegisterPush(cfg *river.Config) {
 	log := cfg.Logger
 	if log == nil {
@@ -468,5 +496,10 @@ func (s *Service) RegisterPush(cfg *river.Config) {
 	}
 	river.AddWorker(cfg.Workers, &pushWorker{s: s, log: log})
 	river.AddWorker(cfg.Workers, &liveActivityWorker{s: s, log: log})
+	river.AddWorker(cfg.Workers, &pushSweepWorker{s: s, log: log})
 	cfg.Queues[pushQueue] = river.QueueConfig{MaxWorkers: 4}
+	cfg.PeriodicJobs = append(cfg.PeriodicJobs, river.NewPeriodicJob(river.PeriodicInterval(15*time.Minute), func() (river.JobArgs, *river.InsertOpts) {
+		return pushSweepArgs{}, &river.InsertOpts{Queue: pushQueue, MaxAttempts: 1, UniqueOpts: river.UniqueOpts{ByState: []rivertype.JobState{
+			rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning, rivertype.JobStateRetryable, rivertype.JobStateScheduled}}}
+	}, &river.PeriodicJobOpts{RunOnStart: true}))
 }

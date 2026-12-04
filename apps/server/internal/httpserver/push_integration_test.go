@@ -271,6 +271,18 @@ func TestPushDevices(t *testing.T) {
 		t.Fatalf("cap: %d", tokenCount(t, d, `user_id = $1`, otherID))
 	}
 
+	// The sweep deletes tokens of sessions that merely expired, even without a push.
+	if _, err := d.Owner.Exec(t.Context(), `UPDATE sessions SET absolute_expires_at = now() - interval '1 second'
+		WHERE id = (SELECT session_id FROM push_devices WHERE token = $1)`, tokB); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := tenancy.New(d.App).SweepPushTokens(t.Context()); err != nil || n != 1 {
+		t.Fatalf("sweep: %d %v", n, err)
+	}
+	if tokenCount(t, d, `token = $1`, tokB) != 0 || tokenCount(t, d, `user_id = $1`, otherID) != 20 || tokenCount(t, d, `token = $1`, tokA) != 1 {
+		t.Fatal("sweep must delete only the expired session's token")
+	}
+
 	// Account disable deletes every token of the user.
 	if _, err := d.Owner.Exec(t.Context(), `UPDATE users SET status = 'disabled' WHERE id = $1`, otherID); err != nil {
 		t.Fatal(err)
@@ -624,6 +636,14 @@ func TestLiveActivityPush(t *testing.T) {
 	}
 	if activities(`run_id = $1 AND user_id = $2`, run3, quitterID) != 0 {
 		t.Fatal("disabled account kept its live activity token")
+	}
+	// The sweep deletes Live Activity tokens of a session that expired.
+	if _, err := d.Owner.Exec(t.Context(), `UPDATE sessions SET idle_expires_at = now() - interval '1 second'
+		WHERE id = (SELECT session_id FROM agent_run_live_activities WHERE token = $1)`, hexToken(5)); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := svc.SweepPushTokens(t.Context()); err != nil || n != 1 || activities(`token = $1`, hexToken(5)) != 0 {
+		t.Fatalf("sweep: %d %v", n, err)
 	}
 }
 
