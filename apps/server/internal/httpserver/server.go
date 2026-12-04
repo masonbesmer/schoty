@@ -43,10 +43,11 @@ type Deps struct {
 	Identity     *identity.Service
 	Sec          Security
 	Attachments  *attachment.Store
-	Backups      *backup.Admin      // nil disables the backup admin endpoints
-	Git          *tenancy.GitConfig // nil disables the GitHub integration
-	AI           *tenancy.AIConfig  // nil disables model providers and AI assist
-	OIDCName     string             // provider display name for the login page
+	Backups      *backup.Admin         // nil disables the backup admin endpoints
+	Git          *tenancy.GitConfig    // nil disables the GitHub integration
+	AI           *tenancy.AIConfig     // nil disables model providers and AI assist
+	Plugins      *tenancy.PluginConfig // nil (no master key) refuses plugin installs (V6-2)
+	OIDCName     string                // provider display name for the login page
 	// Hub receives staging wake-ups and holds presence. New creates one when nil.
 	Hub *realtime.Hub
 	// EventHeartbeat overrides the 20-second stream heartbeat (tests).
@@ -99,6 +100,9 @@ func New(d Deps) http.Handler {
 	}
 	if d.AI != nil {
 		service.EnableAI(*d.AI)
+	}
+	if d.Plugins != nil {
+		service.EnablePlugins(*d.Plugins)
 	}
 	if d.PublicBoards {
 		service.EnablePublicBoards()

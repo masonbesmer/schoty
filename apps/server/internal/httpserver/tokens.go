@@ -50,6 +50,8 @@ var tokenOperations = map[string]string{
 	"POST /api/v1/orgs/{org}/agent-runs/{agentRun}/usage":              tenancy.ScopeAgent,
 	"POST /api/v1/orgs/{org}/agent-runs/{agentRun}/approval-requests":  tenancy.ScopeAgent,
 	"POST /api/v1/orgs/{org}/agent-runs/{agentRun}/complete":           tenancy.ScopeAgent,
+	// Any scope: the handler admits only a plugin install's own token (ADR 0053).
+	"GET /api/v1/orgs/{org}/plugins/self": "",
 }
 
 // tokenScope returns the scope an operation needs from an API token; false means tokens
@@ -80,7 +82,7 @@ func admitToken(next http.Handler) http.Handler {
 			problem(w, r, http.StatusNotFound, "not_found", "Not found.")
 			return
 		}
-		if !slices.Contains(p.Scopes, scope) {
+		if scope != "" && !slices.Contains(p.Scopes, scope) {
 			problem(w, r, http.StatusForbidden, "insufficient_scope", "This token lacks the "+scope+" scope.")
 			return
 		}

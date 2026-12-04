@@ -86,8 +86,9 @@ type Service struct {
 	ai           *aiState
 	mail         bool
 	mailer       Mailer
-	push         *push.Sender // nil: push disabled (V5-3)
-	publicBoards bool         // SCHOTY_PUBLIC_BOARDS allows publishing (V6-1)
+	push         *push.Sender  // nil: push disabled (V5-3)
+	publicBoards bool          // SCHOTY_PUBLIC_BOARDS allows publishing (V6-1)
+	plugins      *PluginConfig // nil: plugins disabled (V6-2)
 	baseURL      *url.URL
 	// Agent lease timing (V4-3); zero means the defaults.
 	agentHeartbeat, agentLease time.Duration

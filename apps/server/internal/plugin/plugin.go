@@ -1,0 +1,398 @@
+// Package plugin holds what plugin installs and their webhook deliveries need without
+// the database: manifest and configuration validation, issue-link URLs, webhook payloads
+// and signatures, the delivery job's arguments and the SSRF-guarded client (V6-2, ADR 0053).
+// Plugins are external services: nothing here loads or runs plugin code.
+package plugin
+
+import (
+	"bytes"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"maps"
+	"math"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"schoty/internal/git"
+
+	"github.com/google/uuid"
+	"github.com/riverqueue/river"
+)
+
+// Token scopes a manifest may request (ADR 0044).
+var Scopes = []string{"issues:read", "issues:write", "agent", "mcp"}
+
+// Webhook event types.
+const (
+	EventIssueCreated      = "issue.created"
+	EventIssueUpdated      = "issue.updated"
+	EventIssueTransitioned = "issue.transitioned"
+	EventIssueDeleted      = "issue.deleted"
+	EventCommentCreated    = "comment.created"
+	EventPing              = "plugin.ping"
+)
+
+var Events = []string{EventIssueCreated, EventIssueUpdated, EventIssueTransitioned, EventIssueDeleted, EventCommentCreated, EventPing}
+
+// WebhookEvent maps an outbox event type to the webhook event it delivers, or "".
+// Trashing is the deletion users can do, so issue.trashed is delivered as issue.deleted.
+func WebhookEvent(outboxType string) string {
+	switch outboxType {
+	case "issue.created", "issue.updated", "issue.transitioned", "comment.created":
+		return outboxType
+	case "issue.trashed":
+		return EventIssueDeleted
+	}
+	return ""
+}
+
+// Limits.
+const (
+	MaxManifestBytes     = 64 << 10
+	MaxConfigSchemaBytes = 16 << 10
+	MaxConfigProperties  = 50
+	MaxLinks             = 5
+	MaxEnumValues        = 50
+	MaxStringLength      = 10000
+	defaultStringLength  = 1000
+)
+
+type Manifest struct {
+	ManifestVersion int          `json:"manifestVersion"`
+	ID              string       `json:"id"`
+	Name            string       `json:"name"`
+	Publisher       string       `json:"publisher"`
+	Version         string       `json:"version"`
+	Description     string       `json:"description"`
+	APIVersion      int          `json:"apiVersion"`
+	Endpoint        string       `json:"endpoint"`
+	Scopes          []string     `json:"scopes"`
+	Events          []string     `json:"events"`
+	ConfigSchema    ConfigSchema `json:"configSchema"`
+	Links           []Link       `json:"links"`
+}
+
+type ConfigSchema struct {
+	Type       string                    `json:"type"`
+	Properties map[string]ConfigProperty `json:"properties"`
+	Required   []string                  `json:"required,omitempty"`
+}
+
+type ConfigProperty struct {
+	Type        string   `json:"type"`
+	Title       string   `json:"title"`
+	Description string   `json:"description,omitempty"`
+	Enum        []string `json:"enum,omitempty"`
+	MinLength   *int     `json:"minLength,omitempty"`
+	MaxLength   *int     `json:"maxLength,omitempty"`
+	Minimum     *float64 `json:"minimum,omitempty"`
+	Maximum     *float64 `json:"maximum,omitempty"`
+}
+
+type Link struct {
+	Label string `json:"label"`
+	URL   string `json:"url"`
+}
+
+// FieldError names the first invalid member (a JSON path such as "links[1].url").
+type FieldError struct{ Field, Code string }
+
+func (e *FieldError) Error() string { return "plugin: invalid " + e.Field + " (" + e.Code + ")" }
+
+func invalid(field, code string) error { return &FieldError{Field: field, Code: code} }
+
+var (
+	idPattern       = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}(\.[a-z0-9][a-z0-9-]{0,62})+$`)
+	versionPattern  = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$`)
+	propertyPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,63}$`)
+)
+
+// ParseManifest strictly decodes and validates a manifest (unknown members are refused)
+// and returns it with its normalized JSON.
+func ParseManifest(raw []byte) (Manifest, []byte, error) {
+	var m Manifest
+	if len(raw) > MaxManifestBytes {
+		return m, nil, invalid("manifest", "too_large")
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&m); err != nil {
+		var typed *json.UnmarshalTypeError
+		if errors.As(err, &typed) && typed.Field != "" {
+			return m, nil, invalid(typed.Field, "wrong_type")
+		}
+		return m, nil, invalid("manifest", "invalid")
+	}
+	if dec.More() {
+		return m, nil, invalid("manifest", "invalid")
+	}
+	if m.Events == nil {
+		m.Events = []string{}
+	}
+	if m.Links == nil {
+		m.Links = []Link{}
+	}
+	if m.ConfigSchema.Properties == nil {
+		m.ConfigSchema.Properties = map[string]ConfigProperty{}
+	}
+	if err := m.validate(); err != nil {
+		return m, nil, err
+	}
+	normal, err := json.Marshal(m)
+	return m, normal, err
+}
+
+func text(s string, min, max int) bool {
+	n := utf8.RuneCountInString(s)
+	return n >= min && n <= max && utf8.ValidString(s) && !strings.ContainsRune(s, 0)
+}
+
+func subset(values, allowed []string) bool {
+	seen := map[string]bool{}
+	for _, v := range values {
+		if seen[v] || !slices.Contains(allowed, v) {
+			return false
+		}
+		seen[v] = true
+	}
+	return true
+}
+
+// Endpoint parses an endpoint URL: https, a host, no credentials, query or fragment.
+func Endpoint(raw string) (*url.URL, error) {
+	u, err := httpsURL(raw)
+	if err != nil || u.RawQuery != "" {
+		return nil, invalid("endpoint", "https_url_required")
+	}
+	return u, nil
+}
+
+func httpsURL(raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if err != nil || len(raw) > 2000 || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" || u.Opaque != "" {
+		return nil, invalid("url", "https_url_required")
+	}
+	return u, nil
+}
+
+func (m Manifest) validate() error {
+	switch {
+	case m.ManifestVersion != 1:
+		return invalid("manifestVersion", "unsupported")
+	case len(m.ID) > 200 || !idPattern.MatchString(m.ID):
+		return invalid("id", "reverse_dns_required")
+	case !text(m.Name, 1, 100):
+		return invalid("name", "invalid")
+	case !text(m.Publisher, 1, 100):
+		return invalid("publisher", "invalid")
+	case len(m.Version) > 40 || !versionPattern.MatchString(m.Version):
+		return invalid("version", "invalid")
+	case !text(m.Description, 0, 1000):
+		return invalid("description", "too_long")
+	case m.APIVersion != 1:
+		return invalid("apiVersion", "unsupported")
+	case len(m.Scopes) == 0 || !subset(m.Scopes, Scopes):
+		return invalid("scopes", "unknown_or_duplicate")
+	case !subset(m.Events, Events):
+		return invalid("events", "unknown_or_duplicate")
+	}
+	endpoint, err := Endpoint(m.Endpoint)
+	if err != nil {
+		return err
+	}
+	if err := m.ConfigSchema.validate(); err != nil {
+		return err
+	}
+	if len(m.Links) > MaxLinks {
+		return invalid("links", "too_many")
+	}
+	for i, l := range m.Links {
+		field := "links[" + strconv.Itoa(i) + "]"
+		if !text(l.Label, 1, 60) {
+			return invalid(field+".label", "invalid")
+		}
+		filled := strings.NewReplacer("{org}", "org", "{project}", "project", "{issue}", "issue").Replace(l.URL)
+		u, err := httpsURL(filled)
+		if err != nil || strings.ContainsAny(filled, "{}") {
+			return invalid(field+".url", "https_url_required")
+		}
+		if u.Scheme != endpoint.Scheme || !strings.EqualFold(u.Host, endpoint.Host) {
+			return invalid(field+".url", "other_origin")
+		}
+	}
+	return nil
+}
+
+func (c ConfigSchema) validate() error {
+	raw, _ := json.Marshal(c)
+	switch {
+	case len(raw) > MaxConfigSchemaBytes:
+		return invalid("configSchema", "too_large")
+	case c.Type != "object":
+		return invalid("configSchema.type", "object_required")
+	case len(c.Properties) > MaxConfigProperties:
+		return invalid("configSchema.properties", "too_many")
+	}
+	for name, p := range c.Properties {
+		field := "configSchema.properties." + name
+		if !propertyPattern.MatchString(name) {
+			return invalid(field, "invalid_name")
+		}
+		if !text(p.Title, 1, 100) || !text(p.Description, 0, 500) {
+			return invalid(field+".title", "invalid")
+		}
+		stringOnly := p.Enum != nil || p.MinLength != nil || p.MaxLength != nil
+		numberOnly := p.Minimum != nil || p.Maximum != nil
+		switch {
+		case p.Type != "string" && p.Type != "number" && p.Type != "boolean":
+			return invalid(field+".type", "unsupported")
+		case stringOnly && p.Type != "string", numberOnly && p.Type != "number":
+			return invalid(field, "keyword_not_allowed")
+		case p.Enum != nil && (len(p.Enum) == 0 || len(p.Enum) > MaxEnumValues || slices.ContainsFunc(p.Enum, func(v string) bool { return !text(v, 1, 100) }) ||
+			len(slices.Compact(slices.Sorted(slices.Values(p.Enum)))) != len(p.Enum)):
+			return invalid(field+".enum", "invalid")
+		case p.MinLength != nil && (*p.MinLength < 0 || *p.MinLength > MaxStringLength),
+			p.MaxLength != nil && (*p.MaxLength < 0 || *p.MaxLength > MaxStringLength),
+			p.MinLength != nil && p.MaxLength != nil && *p.MinLength > *p.MaxLength:
+			return invalid(field, "invalid_length")
+		case p.Minimum != nil && p.Maximum != nil && *p.Minimum > *p.Maximum:
+			return invalid(field, "invalid_range")
+		}
+	}
+	if !subset(c.Required, slices.Collect(maps.Keys(c.Properties))) {
+		return invalid("configSchema.required", "unknown_or_duplicate")
+	}
+	return nil
+}
+
+// ValidateConfig checks values against the schema: known keys only, required present,
+// types, enum membership and limits.
+func ValidateConfig(c ConfigSchema, values map[string]any) error {
+	for _, name := range c.Required {
+		if _, ok := values[name]; !ok {
+			return invalid("config."+name, "required")
+		}
+	}
+	for name, v := range values {
+		field := "config." + name
+		p, ok := c.Properties[name]
+		if !ok {
+			return invalid(field, "unknown")
+		}
+		switch p.Type {
+		case "string":
+			s, ok := v.(string)
+			maxLen := defaultStringLength
+			if p.MaxLength != nil {
+				maxLen = *p.MaxLength
+			}
+			minLen := 0
+			if p.MinLength != nil {
+				minLen = *p.MinLength
+			}
+			if !ok || !text(s, minLen, maxLen) || p.Enum != nil && !slices.Contains(p.Enum, s) {
+				return invalid(field, "invalid")
+			}
+		case "number":
+			n, ok := v.(float64)
+			if !ok || math.IsNaN(n) || math.IsInf(n, 0) || p.Minimum != nil && n < *p.Minimum || p.Maximum != nil && n > *p.Maximum {
+				return invalid(field, "invalid")
+			}
+		case "boolean":
+			if _, ok := v.(bool); !ok {
+				return invalid(field, "invalid")
+			}
+		}
+	}
+	return nil
+}
+
+// LinkURL fills a link template with ids only.
+func LinkURL(template string, org, project, issue uuid.UUID) string {
+	return strings.NewReplacer("{org}", org.String(), "{project}", project.String(), "{issue}", issue.String()).Replace(template)
+}
+
+// PrivateHostRefused reports whether an endpoint's host is an IP literal outside public
+// address space that is not in the allowlist. Names are checked when connecting.
+func PrivateHostRefused(endpoint string, privateHosts []string) bool {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return true
+	}
+	host := strings.ToLower(u.Hostname())
+	if slices.Contains(privateHosts, host) {
+		return false
+	}
+	if a, err := netip.ParseAddr(host); err == nil {
+		return !git.PublicAddr(a)
+	}
+	return host == "localhost" || strings.HasSuffix(host, ".localhost")
+}
+
+// NewSecret returns a webhook secret: "schoty_whs_" and 32 random bytes, base64url.
+func NewSecret() string {
+	raw := make([]byte, 32)
+	_, _ = rand.Read(raw)
+	return "schoty_whs_" + base64.RawURLEncoding.EncodeToString(raw)
+}
+
+// Signature is the Schoty-Webhook-Signature value:
+// "v1=" + base64(HMAC-SHA256(secret, id + "." + timestamp + "." + body)).
+func Signature(secret, id, timestamp string, body []byte) string {
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte(id + "." + timestamp + "."))
+	mac.Write(body)
+	return "v1=" + base64.StdEncoding.EncodeToString(mac.Sum(nil))
+}
+
+// Payload is a webhook body: ids only.
+type Payload struct {
+	ID         uuid.UUID  `json:"id"`
+	Type       string     `json:"type"`
+	OccurredAt time.Time  `json:"occurredAt"`
+	Org        uuid.UUID  `json:"org"`
+	Project    *uuid.UUID `json:"project"`
+	Issue      *uuid.UUID `json:"issue"`
+	Comment    *uuid.UUID `json:"comment"`
+}
+
+// DeliveryArgs is one webhook delivery job: a plugin_deliveries row.
+type DeliveryArgs struct {
+	Org      uuid.UUID `json:"org"`
+	Delivery uuid.UUID `json:"delivery"`
+}
+
+const (
+	Queue       = "plugins"
+	MaxAttempts = 8
+)
+
+func (DeliveryArgs) Kind() string { return "schoty_plugin_webhook" }
+func (DeliveryArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{Queue: Queue, MaxAttempts: MaxAttempts}
+}
+
+// HTTPClient sends webhooks: https only through the Git SSRF policy (public addresses at
+// connect time unless the host is in privateHosts), no redirects followed, TLS always
+// verified (roots nil means system trust).
+func HTTPClient(privateHosts []string, roots *x509.CertPool) *http.Client {
+	c := git.HTTPClient(privateHosts, roots)
+	c.Timeout = 10 * time.Second
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return c
+}
+
+// Refused reports whether err is the SSRF policy refusing the endpoint's address.
+func Refused(err error) bool { return errors.Is(err, git.ErrNonPublic) }

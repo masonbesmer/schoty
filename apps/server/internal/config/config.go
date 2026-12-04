@@ -51,6 +51,9 @@ type Config struct {
 	// and resolve to private or loopback addresses (SCHOTY_AI_PRIVATE_HOSTS, ADR 0045).
 	// Every other provider must be https on a public address; GitRoots applies.
 	AIPrivateHosts []string
+	// PluginPrivateHosts are plugin endpoint hosts that may resolve to private or loopback
+	// addresses (SCHOTY_PLUGIN_PRIVATE_HOSTS, V6-2, ADR 0053); still https only.
+	PluginPrivateHosts []string
 	// AgentHeartbeat and AgentLease time the agent protocol (V4-3, ADR 0046):
 	// SCHOTY_AGENT_HEARTBEAT_SECONDS (default 60) and SCHOTY_AGENT_LEASE_SECONDS (default 180).
 	AgentHeartbeat, AgentLease time.Duration
@@ -293,6 +296,15 @@ func Load(env Getenv) (*Config, error) {
 			c.AIPrivateHosts = append(c.AIPrivateHosts, strings.ToLower(h))
 		}
 	}
+	for _, h := range strings.Split(get("SCHOTY_PLUGIN_PRIVATE_HOSTS", ""), ",") {
+		if h = strings.TrimSpace(h); h != "" {
+			if strings.ContainsAny(h, "/:@ ") && net.ParseIP(h) == nil {
+				bad("SCHOTY_PLUGIN_PRIVATE_HOSTS", "comma-separated host names or IP addresses, without scheme or port")
+				break
+			}
+			c.PluginPrivateHosts = append(c.PluginPrivateHosts, strings.ToLower(h))
+		}
+	}
 	heartbeat, herr := strconv.Atoi(get("SCHOTY_AGENT_HEARTBEAT_SECONDS", "60"))
 	lease, lerr := strconv.Atoi(get("SCHOTY_AGENT_LEASE_SECONDS", "180"))
 	switch {
@@ -407,9 +419,9 @@ func (c *Config) Redacted() map[string]string {
 		"backup_keep":       fmt.Sprintf("%d daily, %d weekly", c.Backup.KeepDaily, c.Backup.KeepWeekly),
 		"backup_encryption": fmt.Sprintf("%d age recipients", len(c.Backup.Recipients)),
 		"git_private_hosts": strings.Join(c.GitPrivateHosts, ","), "git_ca_file": c.gitCAFile,
-		"ai_private_hosts": strings.Join(c.AIPrivateHosts, ","),
-		"agent_lease":      fmt.Sprintf("heartbeat %s, lease %s", c.AgentHeartbeat, c.AgentLease),
-		"smtp_url":         c.SMTP.URL, "smtp_from": c.SMTP.From, "smtp_password": set(c.SMTP.Password),
+		"ai_private_hosts": strings.Join(c.AIPrivateHosts, ","), "plugin_private_hosts": strings.Join(c.PluginPrivateHosts, ","),
+		"agent_lease": fmt.Sprintf("heartbeat %s, lease %s", c.AgentHeartbeat, c.AgentLease),
+		"smtp_url":    c.SMTP.URL, "smtp_from": c.SMTP.From, "smtp_password": set(c.SMTP.Password),
 		"public_boards": strconv.FormatBool(c.PublicBoards),
 		"apns":          set(c.APNs.KeyID), "apns_key_id": c.APNs.KeyID, "apns_topics": strings.Join(c.APNs.Topics, ","),
 	}

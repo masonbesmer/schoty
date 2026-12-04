@@ -1,6 +1,7 @@
 package tenancy
 
 import (
+	"cmp"
 	"context"
 	"errors"
 
@@ -113,6 +114,10 @@ func validateGrantTarget(ctx context.Context, q *tenantTx, input sqlcdb.InsertPr
 	}
 	if !member.Active || member.Role == string(access.Guest) && !role.GuestAllowed() {
 		return ErrIneligibleMember
+	}
+	// A plugin's grants are its install's (PATCH /plugins/{install}).
+	if managed, err := pluginIdentity(ctx, q, input.OrgID, *input.UserID); err != nil || managed {
+		return cmp.Or(err, ErrIneligibleMember)
 	}
 	return nil
 }

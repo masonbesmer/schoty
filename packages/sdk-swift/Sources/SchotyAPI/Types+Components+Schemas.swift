@@ -1458,6 +1458,889 @@ extension Components {
                 case active
             }
         }
+        /// - Remark: Generated from `#/components/schemas/PluginEvent`.
+        @frozen public enum PluginEvent: String, Codable, Hashable, Sendable, CaseIterable {
+            case issue_created = "issue.created"
+            case issue_updated = "issue.updated"
+            case issue_transitioned = "issue.transitioned"
+            case issue_deleted = "issue.deleted"
+            case comment_created = "comment.created"
+            case plugin_ping = "plugin.ping"
+        }
+        /// Project role given to the install's service identity on each granted project.
+        ///
+        /// - Remark: Generated from `#/components/schemas/PluginGrant`.
+        @frozen public enum PluginGrant: String, Codable, Hashable, Sendable, CaseIterable {
+            case viewer = "viewer"
+            case contributor = "contributor"
+        }
+        /// - Remark: Generated from `#/components/schemas/PluginConfigProperty`.
+        public struct PluginConfigProperty: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PluginConfigProperty/type`.
+            @frozen public enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case string = "string"
+                case number = "number"
+                case boolean = "boolean"
+            }
+            /// - Remark: Generated from `#/components/schemas/PluginConfigProperty/type`.
+            public var _type: Components.Schemas.PluginConfigProperty._TypePayload
+            /// - Remark: Generated from `#/components/schemas/PluginConfigProperty/title`.
+            public var title: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PluginConfigProperty/description`.
+            public var description: Swift.String?
+            /// Allowed values of a string property.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PluginConfigProperty/enum`.
+            public var _enum: [Swift.String]?
+            /// - Remark: Generated from `#/components/schemas/PluginConfigProperty/minLength`.
+            public var minLength: Swift.Int?
+            /// - Remark: Generated from `#/components/schemas/PluginConfigProperty/maxLength`.
+            public var maxLength: Swift.Int?
+            /// - Remark: Generated from `#/components/schemas/PluginConfigProperty/minimum`.
+            public var minimum: Swift.Double?
+            /// - Remark: Generated from `#/components/schemas/PluginConfigProperty/maximum`.
+            public var maximum: Swift.Double?
+            /// Creates a new `PluginConfigProperty`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - title:
+            ///   - description:
+            ///   - _enum: Allowed values of a string property.
+            ///   - minLength:
+            ///   - maxLength:
+            ///   - minimum:
+            ///   - maximum:
+            public init(
+                _type: Components.Schemas.PluginConfigProperty._TypePayload,
+                title: Swift.String,
+                description: Swift.String? = nil,
+                _enum: [Swift.String]? = nil,
+                minLength: Swift.Int? = nil,
+                maxLength: Swift.Int? = nil,
+                minimum: Swift.Double? = nil,
+                maximum: Swift.Double? = nil
+            ) {
+                self._type = _type
+                self.title = title
+                self.description = description
+                self._enum = _enum
+                self.minLength = minLength
+                self.maxLength = maxLength
+                self.minimum = minimum
+                self.maximum = maximum
+            }
+            public enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case title
+                case description
+                case _enum = "enum"
+                case minLength
+                case maxLength
+                case minimum
+                case maximum
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PluginConfigSchema`.
+        public struct PluginConfigSchema: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PluginConfigSchema/type`.
+            @frozen public enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case object = "object"
+            }
+            /// - Remark: Generated from `#/components/schemas/PluginConfigSchema/type`.
+            public var _type: Components.Schemas.PluginConfigSchema._TypePayload
+            /// - Remark: Generated from `#/components/schemas/PluginConfigSchema/properties`.
+            public struct PropertiesPayload: Codable, Hashable, Sendable {
+                /// A container of undocumented properties.
+                public var additionalProperties: [String: Components.Schemas.PluginConfigProperty]
+                /// Creates a new `PropertiesPayload`.
+                ///
+                /// - Parameters:
+                ///   - additionalProperties: A container of undocumented properties.
+                public init(additionalProperties: [String: Components.Schemas.PluginConfigProperty] = .init()) {
+                    self.additionalProperties = additionalProperties
+                }
+                public init(from decoder: any Swift.Decoder) throws {
+                    additionalProperties = try decoder.decodeAdditionalProperties(knownKeys: [])
+                }
+                public func encode(to encoder: any Swift.Encoder) throws {
+                    try encoder.encodeAdditionalProperties(additionalProperties)
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/PluginConfigSchema/properties`.
+            public var properties: Components.Schemas.PluginConfigSchema.PropertiesPayload
+            /// - Remark: Generated from `#/components/schemas/PluginConfigSchema/required`.
+            public var required: [Swift.String]?
+            /// Creates a new `PluginConfigSchema`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - properties:
+            ///   - required:
+            public init(
+                _type: Components.Schemas.PluginConfigSchema._TypePayload,
+                properties: Components.Schemas.PluginConfigSchema.PropertiesPayload,
+                required: [Swift.String]? = nil
+            ) {
+                self._type = _type
+                self.properties = properties
+                self.required = required
+            }
+            public enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case properties
+                case required
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PluginLink`.
+        public struct PluginLink: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PluginLink/label`.
+            public var label: Swift.String
+            /// On the endpoint's origin; may contain `{org}`, `{project}` and `{issue}`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PluginLink/url`.
+            public var url: Swift.String
+            /// Creates a new `PluginLink`.
+            ///
+            /// - Parameters:
+            ///   - label:
+            ///   - url: On the endpoint's origin; may contain `{org}`, `{project}` and `{issue}`.
+            public init(
+                label: Swift.String,
+                url: Swift.String
+            ) {
+                self.label = label
+                self.url = url
+            }
+            public enum CodingKeys: String, CodingKey {
+                case label
+                case url
+            }
+        }
+        /// A validated plugin manifest (`packages/api-contract/plugin-manifest.schema.json`).
+        ///
+        /// - Remark: Generated from `#/components/schemas/PluginManifest`.
+        public struct PluginManifest: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PluginManifest/manifestVersion`.
+            public var manifestVersion: Swift.Int
+            /// Reverse-DNS plugin id.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PluginManifest/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PluginManifest/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PluginManifest/publisher`.
+            public var publisher: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PluginManifest/version`.
+            public var version: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PluginManifest/description`.
+            public var description: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PluginManifest/apiVersion`.
+            public var apiVersion: Swift.Int
+            /// HTTPS URL that receives webhooks.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PluginManifest/endpoint`.
+            public var endpoint: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PluginManifest/scopes`.
+            public var scopes: [Components.Schemas.APITokenScope]
+            /// - Remark: Generated from `#/components/schemas/PluginManifest/events`.
+            public var events: [Components.Schemas.PluginEvent]
+            /// - Remark: Generated from `#/components/schemas/PluginManifest/configSchema`.
+            public var configSchema: Components.Schemas.PluginConfigSchema
+            /// - Remark: Generated from `#/components/schemas/PluginManifest/links`.
+            public var links: [Components.Schemas.PluginLink]
+            /// Creates a new `PluginManifest`.
+            ///
+            /// - Parameters:
+            ///   - manifestVersion:
+            ///   - id: Reverse-DNS plugin id.
+            ///   - name:
+            ///   - publisher:
+            ///   - version:
+            ///   - description:
+            ///   - apiVersion:
+            ///   - endpoint: HTTPS URL that receives webhooks.
+            ///   - scopes:
+            ///   - events:
+            ///   - configSchema:
+            ///   - links:
+            public init(
+                manifestVersion: Swift.Int,
+                id: Swift.String,
+                name: Swift.String,
+                publisher: Swift.String,
+                version: Swift.String,
+                description: Swift.String,
+                apiVersion: Swift.Int,
+                endpoint: Swift.String,
+                scopes: [Components.Schemas.APITokenScope],
+                events: [Components.Schemas.PluginEvent],
+                configSchema: Components.Schemas.PluginConfigSchema,
+                links: [Components.Schemas.PluginLink]
+            ) {
+                self.manifestVersion = manifestVersion
+                self.id = id
+                self.name = name
+                self.publisher = publisher
+                self.version = version
+                self.description = description
+                self.apiVersion = apiVersion
+                self.endpoint = endpoint
+                self.scopes = scopes
+                self.events = events
+                self.configSchema = configSchema
+                self.links = links
+            }
+            public enum CodingKeys: String, CodingKey {
+                case manifestVersion
+                case id
+                case name
+                case publisher
+                case version
+                case description
+                case apiVersion
+                case endpoint
+                case scopes
+                case events
+                case configSchema
+                case links
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PluginManifestInput`.
+        public struct PluginManifestInput: Codable, Hashable, Sendable {
+            /// The pasted manifest, validated by the server.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PluginManifestInput/manifest`.
+            public struct ManifestPayload: Codable, Hashable, Sendable {
+                /// A container of undocumented properties.
+                public var additionalProperties: OpenAPIRuntime.OpenAPIObjectContainer
+                /// Creates a new `ManifestPayload`.
+                ///
+                /// - Parameters:
+                ///   - additionalProperties: A container of undocumented properties.
+                public init(additionalProperties: OpenAPIRuntime.OpenAPIObjectContainer = .init()) {
+                    self.additionalProperties = additionalProperties
+                }
+                public init(from decoder: any Swift.Decoder) throws {
+                    additionalProperties = try decoder.decodeAdditionalProperties(knownKeys: [])
+                }
+                public func encode(to encoder: any Swift.Encoder) throws {
+                    try encoder.encodeAdditionalProperties(additionalProperties)
+                }
+            }
+            /// The pasted manifest, validated by the server.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PluginManifestInput/manifest`.
+            public var manifest: Components.Schemas.PluginManifestInput.ManifestPayload
+            /// Creates a new `PluginManifestInput`.
+            ///
+            /// - Parameters:
+            ///   - manifest: The pasted manifest, validated by the server.
+            public init(manifest: Components.Schemas.PluginManifestInput.ManifestPayload) {
+                self.manifest = manifest
+            }
+            public enum CodingKeys: String, CodingKey {
+                case manifest
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PluginProject`.
+        public struct PluginProject: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PluginProject/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PluginProject/key`.
+            public var key: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PluginProject/name`.
+            public var name: Swift.String
+            /// Creates a new `PluginProject`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - key:
+            ///   - name:
+            public init(
+                id: Swift.String,
+                key: Swift.String,
+                name: Swift.String
+            ) {
+                self.id = id
+                self.key = key
+                self.name = name
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case key
+                case name
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PluginReview`.
+        public struct PluginReview: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PluginReview/manifest`.
+            public var manifest: Components.Schemas.PluginManifest
+            /// - Remark: Generated from `#/components/schemas/PluginReview/endpointHost`.
+            public var endpointHost: Swift.String
+            /// Projects that can be granted.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PluginReview/projects`.
+            public var projects: [Components.Schemas.PluginProject]
+            /// Creates a new `PluginReview`.
+            ///
+            /// - Parameters:
+            ///   - manifest:
+            ///   - endpointHost:
+            ///   - projects: Projects that can be granted.
+            public init(
+                manifest: Components.Schemas.PluginManifest,
+                endpointHost: Swift.String,
+                projects: [Components.Schemas.PluginProject]
+            ) {
+                self.manifest = manifest
+                self.endpointHost = endpointHost
+                self.projects = projects
+            }
+            public enum CodingKeys: String, CodingKey {
+                case manifest
+                case endpointHost
+                case projects
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PluginInstallInput`.
+        public struct PluginInstallInput: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PluginInstallInput/manifest`.
+            public struct ManifestPayload: Codable, Hashable, Sendable {
+                /// A container of undocumented properties.
+                public var additionalProperties: OpenAPIRuntime.OpenAPIObjectContainer
+                /// Creates a new `ManifestPayload`.
+                ///
+                /// - Parameters:
+                ///   - additionalProperties: A container of undocumented properties.
+                public init(additionalProperties: OpenAPIRuntime.OpenAPIObjectContainer = .init()) {
+                    self.additionalProperties = additionalProperties
+                }
+                public init(from decoder: any Swift.Decoder) throws {
+                    additionalProperties = try decoder.decodeAdditionalProperties(knownKeys: [])
+                }
+                public func encode(to encoder: any Swift.Encoder) throws {
+                    try encoder.encodeAdditionalProperties(additionalProperties)
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/PluginInstallInput/manifest`.
+            public var manifest: Components.Schemas.PluginInstallInput.ManifestPayload
+            /// - Remark: Generated from `#/components/schemas/PluginInstallInput/scopes`.
+            public var scopes: [Components.Schemas.APITokenScope]
+            /// - Remark: Generated from `#/components/schemas/PluginInstallInput/events`.
+            public var events: [Components.Schemas.PluginEvent]
+            /// - Remark: Generated from `#/components/schemas/PluginInstallInput/projects`.
+            public var projects: [Swift.String]
+            /// - Remark: Generated from `#/components/schemas/PluginInstallInput/grant`.
+            public var grant: Components.Schemas.PluginGrant
+            /// Values for the manifest's `configSchema`; absent means empty.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PluginInstallInput/config`.
+            public struct ConfigPayload: Codable, Hashable, Sendable {
+                /// A container of undocumented properties.
+                public var additionalProperties: OpenAPIRuntime.OpenAPIObjectContainer
+                /// Creates a new `ConfigPayload`.
+                ///
+                /// - Parameters:
+                ///   - additionalProperties: A container of undocumented properties.
+                public init(additionalProperties: OpenAPIRuntime.OpenAPIObjectContainer = .init()) {
+                    self.additionalProperties = additionalProperties
+                }
+                public init(from decoder: any Swift.Decoder) throws {
+                    additionalProperties = try decoder.decodeAdditionalProperties(knownKeys: [])
+                }
+                public func encode(to encoder: any Swift.Encoder) throws {
+                    try encoder.encodeAdditionalProperties(additionalProperties)
+                }
+            }
+            /// Values for the manifest's `configSchema`; absent means empty.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PluginInstallInput/config`.
+            public var config: Components.Schemas.PluginInstallInput.ConfigPayload?
+            /// Creates a new `PluginInstallInput`.
+            ///
+            /// - Parameters:
+            ///   - manifest:
+            ///   - scopes:
+            ///   - events:
+            ///   - projects:
+            ///   - grant:
+            ///   - config: Values for the manifest's `configSchema`; absent means empty.
+            public init(
+                manifest: Components.Schemas.PluginInstallInput.ManifestPayload,
+                scopes: [Components.Schemas.APITokenScope],
+                events: [Components.Schemas.PluginEvent],
+                projects: [Swift.String],
+                grant: Components.Schemas.PluginGrant,
+                config: Components.Schemas.PluginInstallInput.ConfigPayload? = nil
+            ) {
+                self.manifest = manifest
+                self.scopes = scopes
+                self.events = events
+                self.projects = projects
+                self.grant = grant
+                self.config = config
+            }
+            public enum CodingKeys: String, CodingKey {
+                case manifest
+                case scopes
+                case events
+                case projects
+                case grant
+                case config
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PluginInstallPatch`.
+        public struct PluginInstallPatch: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PluginInstallPatch/enabled`.
+            public var enabled: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/PluginInstallPatch/config`.
+            public struct ConfigPayload: Codable, Hashable, Sendable {
+                /// A container of undocumented properties.
+                public var additionalProperties: OpenAPIRuntime.OpenAPIObjectContainer
+                /// Creates a new `ConfigPayload`.
+                ///
+                /// - Parameters:
+                ///   - additionalProperties: A container of undocumented properties.
+                public init(additionalProperties: OpenAPIRuntime.OpenAPIObjectContainer = .init()) {
+                    self.additionalProperties = additionalProperties
+                }
+                public init(from decoder: any Swift.Decoder) throws {
+                    additionalProperties = try decoder.decodeAdditionalProperties(knownKeys: [])
+                }
+                public func encode(to encoder: any Swift.Encoder) throws {
+                    try encoder.encodeAdditionalProperties(additionalProperties)
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/PluginInstallPatch/config`.
+            public var config: Components.Schemas.PluginInstallPatch.ConfigPayload?
+            /// - Remark: Generated from `#/components/schemas/PluginInstallPatch/projects`.
+            public var projects: [Swift.String]?
+            /// - Remark: Generated from `#/components/schemas/PluginInstallPatch/grant`.
+            public var grant: Components.Schemas.PluginGrant?
+            /// Creates a new `PluginInstallPatch`.
+            ///
+            /// - Parameters:
+            ///   - enabled:
+            ///   - config:
+            ///   - projects:
+            ///   - grant:
+            public init(
+                enabled: Swift.Bool? = nil,
+                config: Components.Schemas.PluginInstallPatch.ConfigPayload? = nil,
+                projects: [Swift.String]? = nil,
+                grant: Components.Schemas.PluginGrant? = nil
+            ) {
+                self.enabled = enabled
+                self.config = config
+                self.projects = projects
+                self.grant = grant
+            }
+            public enum CodingKeys: String, CodingKey {
+                case enabled
+                case config
+                case projects
+                case grant
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PluginInstall`.
+        public struct PluginInstall: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PluginInstall/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PluginInstall/pluginId`.
+            public var pluginId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PluginInstall/manifest`.
+            public var manifest: Components.Schemas.PluginManifest
+            /// - Remark: Generated from `#/components/schemas/PluginInstall/scopes`.
+            public var scopes: [Components.Schemas.APITokenScope]
+            /// - Remark: Generated from `#/components/schemas/PluginInstall/events`.
+            public var events: [Components.Schemas.PluginEvent]
+            /// - Remark: Generated from `#/components/schemas/PluginInstall/projects`.
+            public var projects: [Components.Schemas.PluginProject]
+            /// - Remark: Generated from `#/components/schemas/PluginInstall/grant`.
+            public var grant: Components.Schemas.PluginGrant
+            /// - Remark: Generated from `#/components/schemas/PluginInstall/config`.
+            public struct ConfigPayload: Codable, Hashable, Sendable {
+                /// A container of undocumented properties.
+                public var additionalProperties: OpenAPIRuntime.OpenAPIObjectContainer
+                /// Creates a new `ConfigPayload`.
+                ///
+                /// - Parameters:
+                ///   - additionalProperties: A container of undocumented properties.
+                public init(additionalProperties: OpenAPIRuntime.OpenAPIObjectContainer = .init()) {
+                    self.additionalProperties = additionalProperties
+                }
+                public init(from decoder: any Swift.Decoder) throws {
+                    additionalProperties = try decoder.decodeAdditionalProperties(knownKeys: [])
+                }
+                public func encode(to encoder: any Swift.Encoder) throws {
+                    try encoder.encodeAdditionalProperties(additionalProperties)
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/PluginInstall/config`.
+            public var config: Components.Schemas.PluginInstall.ConfigPayload
+            /// - Remark: Generated from `#/components/schemas/PluginInstall/enabled`.
+            public var enabled: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/PluginInstall/serviceIdentityId`.
+            public var serviceIdentityId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PluginInstall/tokenPrefix`.
+            public var tokenPrefix: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PluginInstall/createdBy`.
+            public var createdBy: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PluginInstall/createdAt`.
+            public var createdAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/PluginInstall/updatedAt`.
+            public var updatedAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/PluginInstall/version`.
+            public var version: Swift.Int64
+            /// Creates a new `PluginInstall`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - pluginId:
+            ///   - manifest:
+            ///   - scopes:
+            ///   - events:
+            ///   - projects:
+            ///   - grant:
+            ///   - config:
+            ///   - enabled:
+            ///   - serviceIdentityId:
+            ///   - tokenPrefix:
+            ///   - createdBy:
+            ///   - createdAt:
+            ///   - updatedAt:
+            ///   - version:
+            public init(
+                id: Swift.String,
+                pluginId: Swift.String,
+                manifest: Components.Schemas.PluginManifest,
+                scopes: [Components.Schemas.APITokenScope],
+                events: [Components.Schemas.PluginEvent],
+                projects: [Components.Schemas.PluginProject],
+                grant: Components.Schemas.PluginGrant,
+                config: Components.Schemas.PluginInstall.ConfigPayload,
+                enabled: Swift.Bool,
+                serviceIdentityId: Swift.String,
+                tokenPrefix: Swift.String,
+                createdBy: Swift.String,
+                createdAt: Foundation.Date,
+                updatedAt: Foundation.Date,
+                version: Swift.Int64
+            ) {
+                self.id = id
+                self.pluginId = pluginId
+                self.manifest = manifest
+                self.scopes = scopes
+                self.events = events
+                self.projects = projects
+                self.grant = grant
+                self.config = config
+                self.enabled = enabled
+                self.serviceIdentityId = serviceIdentityId
+                self.tokenPrefix = tokenPrefix
+                self.createdBy = createdBy
+                self.createdAt = createdAt
+                self.updatedAt = updatedAt
+                self.version = version
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case pluginId
+                case manifest
+                case scopes
+                case events
+                case projects
+                case grant
+                case config
+                case enabled
+                case serviceIdentityId
+                case tokenPrefix
+                case createdBy
+                case createdAt
+                case updatedAt
+                case version
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PluginInstallList`.
+        public struct PluginInstallList: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PluginInstallList/items`.
+            public var items: [Components.Schemas.PluginInstall]
+            /// Creates a new `PluginInstallList`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            public init(items: [Components.Schemas.PluginInstall]) {
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PluginInstallCreated`.
+        public struct PluginInstallCreated: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PluginInstallCreated/install`.
+            public var install: Components.Schemas.PluginInstall
+            /// The install's API token. Shown only in this response.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PluginInstallCreated/token`.
+            public var token: Swift.String
+            /// HMAC key of the webhook signatures. Shown only in this response.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PluginInstallCreated/webhookSecret`.
+            public var webhookSecret: Swift.String
+            /// Creates a new `PluginInstallCreated`.
+            ///
+            /// - Parameters:
+            ///   - install:
+            ///   - token: The install's API token. Shown only in this response.
+            ///   - webhookSecret: HMAC key of the webhook signatures. Shown only in this response.
+            public init(
+                install: Components.Schemas.PluginInstall,
+                token: Swift.String,
+                webhookSecret: Swift.String
+            ) {
+                self.install = install
+                self.token = token
+                self.webhookSecret = webhookSecret
+            }
+            public enum CodingKeys: String, CodingKey {
+                case install
+                case token
+                case webhookSecret
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PluginSecret`.
+        public struct PluginSecret: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PluginSecret/install`.
+            public var install: Components.Schemas.PluginInstall
+            /// Shown only in this response.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PluginSecret/webhookSecret`.
+            public var webhookSecret: Swift.String
+            /// Creates a new `PluginSecret`.
+            ///
+            /// - Parameters:
+            ///   - install:
+            ///   - webhookSecret: Shown only in this response.
+            public init(
+                install: Components.Schemas.PluginInstall,
+                webhookSecret: Swift.String
+            ) {
+                self.install = install
+                self.webhookSecret = webhookSecret
+            }
+            public enum CodingKeys: String, CodingKey {
+                case install
+                case webhookSecret
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PluginDelivery`.
+        public struct PluginDelivery: Codable, Hashable, Sendable {
+            /// The `Schoty-Webhook-Id`, the same on every attempt.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PluginDelivery/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PluginDelivery/eventType`.
+            public var eventType: Components.Schemas.PluginEvent
+            /// - Remark: Generated from `#/components/schemas/PluginDelivery/status`.
+            @frozen public enum StatusPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case pending = "pending"
+                case retrying = "retrying"
+                case delivered = "delivered"
+                case failed = "failed"
+                case dropped = "dropped"
+                case skipped = "skipped"
+            }
+            /// - Remark: Generated from `#/components/schemas/PluginDelivery/status`.
+            public var status: Components.Schemas.PluginDelivery.StatusPayload
+            /// - Remark: Generated from `#/components/schemas/PluginDelivery/attempts`.
+            public var attempts: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/PluginDelivery/responseCode`.
+            public var responseCode: Swift.Int32?
+            /// - Remark: Generated from `#/components/schemas/PluginDelivery/createdAt`.
+            public var createdAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/PluginDelivery/updatedAt`.
+            public var updatedAt: Foundation.Date
+            /// Creates a new `PluginDelivery`.
+            ///
+            /// - Parameters:
+            ///   - id: The `Schoty-Webhook-Id`, the same on every attempt.
+            ///   - eventType:
+            ///   - status:
+            ///   - attempts:
+            ///   - responseCode:
+            ///   - createdAt:
+            ///   - updatedAt:
+            public init(
+                id: Swift.String,
+                eventType: Components.Schemas.PluginEvent,
+                status: Components.Schemas.PluginDelivery.StatusPayload,
+                attempts: Swift.Int32,
+                responseCode: Swift.Int32? = nil,
+                createdAt: Foundation.Date,
+                updatedAt: Foundation.Date
+            ) {
+                self.id = id
+                self.eventType = eventType
+                self.status = status
+                self.attempts = attempts
+                self.responseCode = responseCode
+                self.createdAt = createdAt
+                self.updatedAt = updatedAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case eventType
+                case status
+                case attempts
+                case responseCode
+                case createdAt
+                case updatedAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PluginDeliveryList`.
+        public struct PluginDeliveryList: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PluginDeliveryList/items`.
+            public var items: [Components.Schemas.PluginDelivery]
+            /// Creates a new `PluginDeliveryList`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            public init(items: [Components.Schemas.PluginDelivery]) {
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PluginSelf`.
+        public struct PluginSelf: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PluginSelf/installId`.
+            public var installId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PluginSelf/manifest`.
+            public var manifest: Components.Schemas.PluginManifest
+            /// - Remark: Generated from `#/components/schemas/PluginSelf/scopes`.
+            public var scopes: [Components.Schemas.APITokenScope]
+            /// - Remark: Generated from `#/components/schemas/PluginSelf/events`.
+            public var events: [Components.Schemas.PluginEvent]
+            /// - Remark: Generated from `#/components/schemas/PluginSelf/projects`.
+            public var projects: [Components.Schemas.PluginProject]
+            /// - Remark: Generated from `#/components/schemas/PluginSelf/grant`.
+            public var grant: Components.Schemas.PluginGrant
+            /// - Remark: Generated from `#/components/schemas/PluginSelf/config`.
+            public struct ConfigPayload: Codable, Hashable, Sendable {
+                /// A container of undocumented properties.
+                public var additionalProperties: OpenAPIRuntime.OpenAPIObjectContainer
+                /// Creates a new `ConfigPayload`.
+                ///
+                /// - Parameters:
+                ///   - additionalProperties: A container of undocumented properties.
+                public init(additionalProperties: OpenAPIRuntime.OpenAPIObjectContainer = .init()) {
+                    self.additionalProperties = additionalProperties
+                }
+                public init(from decoder: any Swift.Decoder) throws {
+                    additionalProperties = try decoder.decodeAdditionalProperties(knownKeys: [])
+                }
+                public func encode(to encoder: any Swift.Encoder) throws {
+                    try encoder.encodeAdditionalProperties(additionalProperties)
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/PluginSelf/config`.
+            public var config: Components.Schemas.PluginSelf.ConfigPayload
+            /// Creates a new `PluginSelf`.
+            ///
+            /// - Parameters:
+            ///   - installId:
+            ///   - manifest:
+            ///   - scopes:
+            ///   - events:
+            ///   - projects:
+            ///   - grant:
+            ///   - config:
+            public init(
+                installId: Swift.String,
+                manifest: Components.Schemas.PluginManifest,
+                scopes: [Components.Schemas.APITokenScope],
+                events: [Components.Schemas.PluginEvent],
+                projects: [Components.Schemas.PluginProject],
+                grant: Components.Schemas.PluginGrant,
+                config: Components.Schemas.PluginSelf.ConfigPayload
+            ) {
+                self.installId = installId
+                self.manifest = manifest
+                self.scopes = scopes
+                self.events = events
+                self.projects = projects
+                self.grant = grant
+                self.config = config
+            }
+            public enum CodingKeys: String, CodingKey {
+                case installId
+                case manifest
+                case scopes
+                case events
+                case projects
+                case grant
+                case config
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PluginIssueLink`.
+        public struct PluginIssueLink: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PluginIssueLink/installId`.
+            public var installId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PluginIssueLink/pluginId`.
+            public var pluginId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PluginIssueLink/pluginName`.
+            public var pluginName: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PluginIssueLink/label`.
+            public var label: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PluginIssueLink/url`.
+            public var url: Swift.String
+            /// Creates a new `PluginIssueLink`.
+            ///
+            /// - Parameters:
+            ///   - installId:
+            ///   - pluginId:
+            ///   - pluginName:
+            ///   - label:
+            ///   - url:
+            public init(
+                installId: Swift.String,
+                pluginId: Swift.String,
+                pluginName: Swift.String,
+                label: Swift.String,
+                url: Swift.String
+            ) {
+                self.installId = installId
+                self.pluginId = pluginId
+                self.pluginName = pluginName
+                self.label = label
+                self.url = url
+            }
+            public enum CodingKeys: String, CodingKey {
+                case installId
+                case pluginId
+                case pluginName
+                case label
+                case url
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PluginIssueLinkList`.
+        public struct PluginIssueLinkList: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PluginIssueLinkList/items`.
+            public var items: [Components.Schemas.PluginIssueLink]
+            /// Creates a new `PluginIssueLinkList`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            public init(items: [Components.Schemas.PluginIssueLink]) {
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/APITokenScope`.
         @frozen public enum APITokenScope: String, Codable, Hashable, Sendable, CaseIterable {
             case issues_colon_read = "issues:read"

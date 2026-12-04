@@ -1644,6 +1644,120 @@ func (e PipelineStageOutputType) Valid() bool {
 	}
 }
 
+// Defines values for PluginConfigPropertyType.
+const (
+	PluginConfigPropertyTypeBoolean PluginConfigPropertyType = "boolean"
+	PluginConfigPropertyTypeNumber  PluginConfigPropertyType = "number"
+	PluginConfigPropertyTypeString  PluginConfigPropertyType = "string"
+)
+
+// Valid indicates whether the value is a known member of the PluginConfigPropertyType enum.
+func (e PluginConfigPropertyType) Valid() bool {
+	switch e {
+	case PluginConfigPropertyTypeBoolean:
+		return true
+	case PluginConfigPropertyTypeNumber:
+		return true
+	case PluginConfigPropertyTypeString:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PluginConfigSchemaType.
+const (
+	Object PluginConfigSchemaType = "object"
+)
+
+// Valid indicates whether the value is a known member of the PluginConfigSchemaType enum.
+func (e PluginConfigSchemaType) Valid() bool {
+	switch e {
+	case Object:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PluginDeliveryStatus.
+const (
+	PluginDeliveryStatusDelivered PluginDeliveryStatus = "delivered"
+	PluginDeliveryStatusDropped   PluginDeliveryStatus = "dropped"
+	PluginDeliveryStatusFailed    PluginDeliveryStatus = "failed"
+	PluginDeliveryStatusPending   PluginDeliveryStatus = "pending"
+	PluginDeliveryStatusRetrying  PluginDeliveryStatus = "retrying"
+	PluginDeliveryStatusSkipped   PluginDeliveryStatus = "skipped"
+)
+
+// Valid indicates whether the value is a known member of the PluginDeliveryStatus enum.
+func (e PluginDeliveryStatus) Valid() bool {
+	switch e {
+	case PluginDeliveryStatusDelivered:
+		return true
+	case PluginDeliveryStatusDropped:
+		return true
+	case PluginDeliveryStatusFailed:
+		return true
+	case PluginDeliveryStatusPending:
+		return true
+	case PluginDeliveryStatusRetrying:
+		return true
+	case PluginDeliveryStatusSkipped:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PluginEvent.
+const (
+	PluginEventCommentCreated    PluginEvent = "comment.created"
+	PluginEventIssueCreated      PluginEvent = "issue.created"
+	PluginEventIssueDeleted      PluginEvent = "issue.deleted"
+	PluginEventIssueTransitioned PluginEvent = "issue.transitioned"
+	PluginEventIssueUpdated      PluginEvent = "issue.updated"
+	PluginEventPluginPing        PluginEvent = "plugin.ping"
+)
+
+// Valid indicates whether the value is a known member of the PluginEvent enum.
+func (e PluginEvent) Valid() bool {
+	switch e {
+	case PluginEventCommentCreated:
+		return true
+	case PluginEventIssueCreated:
+		return true
+	case PluginEventIssueDeleted:
+		return true
+	case PluginEventIssueTransitioned:
+		return true
+	case PluginEventIssueUpdated:
+		return true
+	case PluginEventPluginPing:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PluginGrant.
+const (
+	PluginGrantContributor PluginGrant = "contributor"
+	PluginGrantViewer      PluginGrant = "viewer"
+)
+
+// Valid indicates whether the value is a known member of the PluginGrant enum.
+func (e PluginGrant) Valid() bool {
+	switch e {
+	case PluginGrantContributor:
+		return true
+	case PluginGrantViewer:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Priority.
 const (
 	PriorityHigh   Priority = "high"
@@ -1904,16 +2018,16 @@ func (e RecurrenceInputFrequency) Valid() bool {
 
 // Defines values for RecurrenceOccurrenceState.
 const (
-	Created RecurrenceOccurrenceState = "created"
-	Skipped RecurrenceOccurrenceState = "skipped"
+	RecurrenceOccurrenceStateCreated RecurrenceOccurrenceState = "created"
+	RecurrenceOccurrenceStateSkipped RecurrenceOccurrenceState = "skipped"
 )
 
 // Valid indicates whether the value is a known member of the RecurrenceOccurrenceState enum.
 func (e RecurrenceOccurrenceState) Valid() bool {
 	switch e {
-	case Created:
+	case RecurrenceOccurrenceStateCreated:
 		return true
-	case Skipped:
+	case RecurrenceOccurrenceStateSkipped:
 		return true
 	default:
 		return false
@@ -4828,6 +4942,211 @@ type PipelineVersionList struct {
 	Items []PipelineVersion `json:"items"`
 }
 
+// PluginConfigProperty defines model for PluginConfigProperty.
+type PluginConfigProperty struct {
+	Description *string `json:"description,omitempty"`
+
+	// Enum Allowed values of a string property.
+	Enum      *[]string                `json:"enum,omitempty"`
+	MaxLength *int                     `json:"maxLength,omitempty"`
+	Maximum   *float64                 `json:"maximum,omitempty"`
+	MinLength *int                     `json:"minLength,omitempty"`
+	Minimum   *float64                 `json:"minimum,omitempty"`
+	Title     string                   `json:"title"`
+	Type      PluginConfigPropertyType `json:"type"`
+}
+
+// PluginConfigPropertyType defines model for PluginConfigProperty.Type.
+type PluginConfigPropertyType string
+
+// PluginConfigSchema defines model for PluginConfigSchema.
+type PluginConfigSchema struct {
+	Properties map[string]PluginConfigProperty `json:"properties"`
+	Required   *[]string                       `json:"required,omitempty"`
+	Type       PluginConfigSchemaType          `json:"type"`
+}
+
+// PluginConfigSchemaType defines model for PluginConfigSchema.Type.
+type PluginConfigSchemaType string
+
+// PluginDelivery defines model for PluginDelivery.
+type PluginDelivery struct {
+	Attempts  int32       `json:"attempts"`
+	CreatedAt time.Time   `json:"createdAt"`
+	EventType PluginEvent `json:"eventType"`
+
+	// Id The `Schoty-Webhook-Id`, the same on every attempt.
+	Id           openapi_types.UUID   `json:"id"`
+	ResponseCode *int32               `json:"responseCode,omitempty"`
+	Status       PluginDeliveryStatus `json:"status"`
+	UpdatedAt    time.Time            `json:"updatedAt"`
+}
+
+// PluginDeliveryStatus defines model for PluginDelivery.Status.
+type PluginDeliveryStatus string
+
+// PluginDeliveryList defines model for PluginDeliveryList.
+type PluginDeliveryList struct {
+	Items []PluginDelivery `json:"items"`
+}
+
+// PluginEvent defines model for PluginEvent.
+type PluginEvent string
+
+// PluginGrant Project role given to the install's service identity on each granted project.
+type PluginGrant string
+
+// PluginInstall defines model for PluginInstall.
+type PluginInstall struct {
+	Config    map[string]any     `json:"config"`
+	CreatedAt time.Time          `json:"createdAt"`
+	CreatedBy openapi_types.UUID `json:"createdBy"`
+	Enabled   bool               `json:"enabled"`
+	Events    []PluginEvent      `json:"events"`
+
+	// Grant Project role given to the install's service identity on each granted project.
+	Grant PluginGrant        `json:"grant"`
+	Id    openapi_types.UUID `json:"id"`
+
+	// Manifest A validated plugin manifest (`packages/api-contract/plugin-manifest.schema.json`).
+	Manifest          PluginManifest     `json:"manifest"`
+	PluginId          string             `json:"pluginId"`
+	Projects          []PluginProject    `json:"projects"`
+	Scopes            []APITokenScope    `json:"scopes"`
+	ServiceIdentityId openapi_types.UUID `json:"serviceIdentityId"`
+	TokenPrefix       string             `json:"tokenPrefix"`
+	UpdatedAt         time.Time          `json:"updatedAt"`
+	Version           int64              `json:"version"`
+}
+
+// PluginInstallCreated defines model for PluginInstallCreated.
+type PluginInstallCreated struct {
+	Install PluginInstall `json:"install"`
+
+	// Token The install's API token. Shown only in this response.
+	Token string `json:"token"`
+
+	// WebhookSecret HMAC key of the webhook signatures. Shown only in this response.
+	WebhookSecret string `json:"webhookSecret"`
+}
+
+// PluginInstallInput defines model for PluginInstallInput.
+type PluginInstallInput struct {
+	// Config Values for the manifest's `configSchema`; absent means empty.
+	Config *map[string]any `json:"config,omitempty"`
+	Events []PluginEvent   `json:"events"`
+
+	// Grant Project role given to the install's service identity on each granted project.
+	Grant    PluginGrant          `json:"grant"`
+	Manifest map[string]any       `json:"manifest"`
+	Projects []openapi_types.UUID `json:"projects"`
+	Scopes   []APITokenScope      `json:"scopes"`
+}
+
+// PluginInstallList defines model for PluginInstallList.
+type PluginInstallList struct {
+	Items []PluginInstall `json:"items"`
+}
+
+// PluginInstallPatch defines model for PluginInstallPatch.
+type PluginInstallPatch struct {
+	Config  *map[string]any `json:"config,omitempty"`
+	Enabled *bool           `json:"enabled,omitempty"`
+
+	// Grant Project role given to the install's service identity on each granted project.
+	Grant    *PluginGrant          `json:"grant,omitempty"`
+	Projects *[]openapi_types.UUID `json:"projects,omitempty"`
+}
+
+// PluginIssueLink defines model for PluginIssueLink.
+type PluginIssueLink struct {
+	InstallId  openapi_types.UUID `json:"installId"`
+	Label      string             `json:"label"`
+	PluginId   string             `json:"pluginId"`
+	PluginName string             `json:"pluginName"`
+	Url        string             `json:"url"`
+}
+
+// PluginIssueLinkList defines model for PluginIssueLinkList.
+type PluginIssueLinkList struct {
+	Items []PluginIssueLink `json:"items"`
+}
+
+// PluginLink defines model for PluginLink.
+type PluginLink struct {
+	Label string `json:"label"`
+
+	// Url On the endpoint's origin; may contain `{org}`, `{project}` and `{issue}`.
+	Url string `json:"url"`
+}
+
+// PluginManifest A validated plugin manifest (`packages/api-contract/plugin-manifest.schema.json`).
+type PluginManifest struct {
+	ApiVersion   int                `json:"apiVersion"`
+	ConfigSchema PluginConfigSchema `json:"configSchema"`
+	Description  string             `json:"description"`
+
+	// Endpoint HTTPS URL that receives webhooks.
+	Endpoint string        `json:"endpoint"`
+	Events   []PluginEvent `json:"events"`
+
+	// Id Reverse-DNS plugin id.
+	Id              string          `json:"id"`
+	Links           []PluginLink    `json:"links"`
+	ManifestVersion int             `json:"manifestVersion"`
+	Name            string          `json:"name"`
+	Publisher       string          `json:"publisher"`
+	Scopes          []APITokenScope `json:"scopes"`
+	Version         string          `json:"version"`
+}
+
+// PluginManifestInput defines model for PluginManifestInput.
+type PluginManifestInput struct {
+	// Manifest The pasted manifest, validated by the server.
+	Manifest map[string]any `json:"manifest"`
+}
+
+// PluginProject defines model for PluginProject.
+type PluginProject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Key  string             `json:"key"`
+	Name string             `json:"name"`
+}
+
+// PluginReview defines model for PluginReview.
+type PluginReview struct {
+	EndpointHost string `json:"endpointHost"`
+
+	// Manifest A validated plugin manifest (`packages/api-contract/plugin-manifest.schema.json`).
+	Manifest PluginManifest `json:"manifest"`
+
+	// Projects Projects that can be granted.
+	Projects []PluginProject `json:"projects"`
+}
+
+// PluginSecret defines model for PluginSecret.
+type PluginSecret struct {
+	Install PluginInstall `json:"install"`
+
+	// WebhookSecret Shown only in this response.
+	WebhookSecret string `json:"webhookSecret"`
+}
+
+// PluginSelf defines model for PluginSelf.
+type PluginSelf struct {
+	Config map[string]any `json:"config"`
+	Events []PluginEvent  `json:"events"`
+
+	// Grant Project role given to the install's service identity on each granted project.
+	Grant     PluginGrant        `json:"grant"`
+	InstallId openapi_types.UUID `json:"installId"`
+
+	// Manifest A validated plugin manifest (`packages/api-contract/plugin-manifest.schema.json`).
+	Manifest PluginManifest  `json:"manifest"`
+	Projects []PluginProject `json:"projects"`
+	Scopes   []APITokenScope `json:"scopes"`
+}
+
 // Priority defines model for Priority.
 type Priority string
 
@@ -5776,6 +6095,9 @@ type Org = openapi_types.UUID
 // PipelineID defines model for PipelineID.
 type PipelineID = openapi_types.UUID
 
+// PluginInstallID defines model for PluginInstallID.
+type PluginInstallID = openapi_types.UUID
+
 // ProjectID defines model for ProjectID.
 type ProjectID = openapi_types.UUID
 
@@ -6237,6 +6559,24 @@ type ListNotificationsParams struct {
 // MarkNotificationJSONBody defines body for MarkNotification for application/json ContentType.
 type MarkNotificationJSONBody struct {
 	Read bool `json:"read"`
+}
+
+// UninstallPluginParams defines parameters for UninstallPlugin.
+type UninstallPluginParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// UpdatePluginParams defines parameters for UpdatePlugin.
+type UpdatePluginParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// RotatePluginSecretParams defines parameters for RotatePluginSecret.
+type RotatePluginSecretParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
 
 // ListProjectsParams defines parameters for ListProjects.
@@ -6807,6 +7147,15 @@ type SetNotificationPreferencesJSONRequestBody SetNotificationPreferencesJSONBod
 // MarkNotificationJSONRequestBody defines body for MarkNotification for application/json ContentType.
 type MarkNotificationJSONRequestBody MarkNotificationJSONBody
 
+// InstallPluginJSONRequestBody defines body for InstallPlugin for application/json ContentType.
+type InstallPluginJSONRequestBody = PluginInstallInput
+
+// ReviewPluginJSONRequestBody defines body for ReviewPlugin for application/json ContentType.
+type ReviewPluginJSONRequestBody = PluginManifestInput
+
+// UpdatePluginJSONRequestBody defines body for UpdatePlugin for application/json ContentType.
+type UpdatePluginJSONRequestBody = PluginInstallPatch
+
 // CreateProjectJSONRequestBody defines body for CreateProject for application/json ContentType.
 type CreateProjectJSONRequestBody = ProjectCreate
 
@@ -7308,6 +7657,9 @@ type ServerInterface interface {
 	// (POST /orgs/{org}/issues/{issue}/move)
 	MoveIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params MoveIssueParams)
 
+	// (GET /orgs/{org}/issues/{issue}/plugin-links)
+	ListIssuePluginLinks(w http.ResponseWriter, r *http.Request, org Org, issue IssueID)
+
 	// (GET /orgs/{org}/issues/{issue}/relations)
 	ListIssueRelations(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params ListIssueRelationsParams)
 
@@ -7391,6 +7743,36 @@ type ServerInterface interface {
 
 	// (PUT /orgs/{org}/notifications/{notification})
 	MarkNotification(w http.ResponseWriter, r *http.Request, org Org, notification openapi_types.UUID)
+
+	// (GET /orgs/{org}/plugins)
+	ListPlugins(w http.ResponseWriter, r *http.Request, org Org)
+
+	// (POST /orgs/{org}/plugins)
+	InstallPlugin(w http.ResponseWriter, r *http.Request, org Org)
+
+	// (POST /orgs/{org}/plugins/review)
+	ReviewPlugin(w http.ResponseWriter, r *http.Request, org Org)
+
+	// (GET /orgs/{org}/plugins/self)
+	GetPluginSelf(w http.ResponseWriter, r *http.Request, org Org)
+
+	// (DELETE /orgs/{org}/plugins/{install})
+	UninstallPlugin(w http.ResponseWriter, r *http.Request, org Org, install PluginInstallID, params UninstallPluginParams)
+
+	// (GET /orgs/{org}/plugins/{install})
+	GetPlugin(w http.ResponseWriter, r *http.Request, org Org, install PluginInstallID)
+
+	// (PATCH /orgs/{org}/plugins/{install})
+	UpdatePlugin(w http.ResponseWriter, r *http.Request, org Org, install PluginInstallID, params UpdatePluginParams)
+
+	// (GET /orgs/{org}/plugins/{install}/deliveries)
+	ListPluginDeliveries(w http.ResponseWriter, r *http.Request, org Org, install PluginInstallID)
+
+	// (POST /orgs/{org}/plugins/{install}/ping)
+	PingPlugin(w http.ResponseWriter, r *http.Request, org Org, install PluginInstallID)
+
+	// (POST /orgs/{org}/plugins/{install}/rotate-secret)
+	RotatePluginSecret(w http.ResponseWriter, r *http.Request, org Org, install PluginInstallID, params RotatePluginSecretParams)
 
 	// (GET /orgs/{org}/projects)
 	ListProjects(w http.ResponseWriter, r *http.Request, org Org, params ListProjectsParams)
@@ -8335,6 +8717,11 @@ func (_ Unimplemented) MoveIssue(w http.ResponseWriter, r *http.Request, org Org
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /orgs/{org}/issues/{issue}/plugin-links)
+func (_ Unimplemented) ListIssuePluginLinks(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /orgs/{org}/issues/{issue}/relations)
 func (_ Unimplemented) ListIssueRelations(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params ListIssueRelationsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -8472,6 +8859,56 @@ func (_ Unimplemented) MarkAllNotificationsRead(w http.ResponseWriter, r *http.R
 
 // (PUT /orgs/{org}/notifications/{notification})
 func (_ Unimplemented) MarkNotification(w http.ResponseWriter, r *http.Request, org Org, notification openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/plugins)
+func (_ Unimplemented) ListPlugins(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/plugins)
+func (_ Unimplemented) InstallPlugin(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/plugins/review)
+func (_ Unimplemented) ReviewPlugin(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/plugins/self)
+func (_ Unimplemented) GetPluginSelf(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /orgs/{org}/plugins/{install})
+func (_ Unimplemented) UninstallPlugin(w http.ResponseWriter, r *http.Request, org Org, install PluginInstallID, params UninstallPluginParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/plugins/{install})
+func (_ Unimplemented) GetPlugin(w http.ResponseWriter, r *http.Request, org Org, install PluginInstallID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PATCH /orgs/{org}/plugins/{install})
+func (_ Unimplemented) UpdatePlugin(w http.ResponseWriter, r *http.Request, org Org, install PluginInstallID, params UpdatePluginParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/plugins/{install}/deliveries)
+func (_ Unimplemented) ListPluginDeliveries(w http.ResponseWriter, r *http.Request, org Org, install PluginInstallID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/plugins/{install}/ping)
+func (_ Unimplemented) PingPlugin(w http.ResponseWriter, r *http.Request, org Org, install PluginInstallID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/plugins/{install}/rotate-secret)
+func (_ Unimplemented) RotatePluginSecret(w http.ResponseWriter, r *http.Request, org Org, install PluginInstallID, params RotatePluginSecretParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -13914,6 +14351,41 @@ func (siw *ServerInterfaceWrapper) MoveIssue(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// ListIssuePluginLinks operation middleware
+func (siw *ServerInterfaceWrapper) ListIssuePluginLinks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIssuePluginLinks(w, r, org, issue)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListIssueRelations operation middleware
 func (siw *ServerInterfaceWrapper) ListIssueRelations(w http.ResponseWriter, r *http.Request) {
 
@@ -15223,6 +15695,392 @@ func (siw *ServerInterfaceWrapper) MarkNotification(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.MarkNotification(w, r, org, notification)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListPlugins operation middleware
+func (siw *ServerInterfaceWrapper) ListPlugins(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPlugins(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// InstallPlugin operation middleware
+func (siw *ServerInterfaceWrapper) InstallPlugin(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.InstallPlugin(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReviewPlugin operation middleware
+func (siw *ServerInterfaceWrapper) ReviewPlugin(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReviewPlugin(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPluginSelf operation middleware
+func (siw *ServerInterfaceWrapper) GetPluginSelf(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPluginSelf(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UninstallPlugin operation middleware
+func (siw *ServerInterfaceWrapper) UninstallPlugin(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "install" -------------
+	var install PluginInstallID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "install", chi.URLParam(r, "install"), &install, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "install", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UninstallPluginParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UninstallPlugin(w, r, org, install, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPlugin operation middleware
+func (siw *ServerInterfaceWrapper) GetPlugin(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "install" -------------
+	var install PluginInstallID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "install", chi.URLParam(r, "install"), &install, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "install", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPlugin(w, r, org, install)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdatePlugin operation middleware
+func (siw *ServerInterfaceWrapper) UpdatePlugin(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "install" -------------
+	var install PluginInstallID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "install", chi.URLParam(r, "install"), &install, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "install", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdatePluginParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdatePlugin(w, r, org, install, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListPluginDeliveries operation middleware
+func (siw *ServerInterfaceWrapper) ListPluginDeliveries(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "install" -------------
+	var install PluginInstallID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "install", chi.URLParam(r, "install"), &install, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "install", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPluginDeliveries(w, r, org, install)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PingPlugin operation middleware
+func (siw *ServerInterfaceWrapper) PingPlugin(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "install" -------------
+	var install PluginInstallID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "install", chi.URLParam(r, "install"), &install, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "install", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PingPlugin(w, r, org, install)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RotatePluginSecret operation middleware
+func (siw *ServerInterfaceWrapper) RotatePluginSecret(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "install" -------------
+	var install PluginInstallID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "install", chi.URLParam(r, "install"), &install, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "install", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RotatePluginSecretParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RotatePluginSecret(w, r, org, install, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -21014,6 +21872,36 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Patch(options.BaseURL+"/orgs/{org}/members/{user}", wrapper.UpdateOrganizationMember)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/plugins/review", wrapper.ReviewPlugin)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/plugins", wrapper.ListPlugins)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/plugins", wrapper.InstallPlugin)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/plugins/self", wrapper.GetPluginSelf)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/orgs/{org}/plugins/{install}", wrapper.UninstallPlugin)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/plugins/{install}", wrapper.GetPlugin)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/orgs/{org}/plugins/{install}", wrapper.UpdatePlugin)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/plugins/{install}/rotate-secret", wrapper.RotatePluginSecret)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/plugins/{install}/ping", wrapper.PingPlugin)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/plugins/{install}/deliveries", wrapper.ListPluginDeliveries)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/service-identities", wrapper.ListServiceIdentities)
 	})
 	r.Group(func(r chi.Router) {
@@ -21525,6 +22413,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/orgs/{org}/issues/{issue}/comments/{comment}", wrapper.UpdateIssueComment)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/issues/{issue}/plugin-links", wrapper.ListIssuePluginLinks)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/issues/{issue}/activity", wrapper.ListIssueActivity)
@@ -27217,6 +28108,46 @@ func (response MoveIssuedefaultApplicationProblemPlusJSONResponse) VisitMoveIssu
 	return err
 }
 
+type ListIssuePluginLinksRequestObject struct {
+	Org   Org     `json:"org"`
+	Issue IssueID `json:"issue"`
+}
+
+type ListIssuePluginLinksResponseObject interface {
+	VisitListIssuePluginLinksResponse(w http.ResponseWriter) error
+}
+
+type ListIssuePluginLinks200JSONResponse PluginIssueLinkList
+
+func (response ListIssuePluginLinks200JSONResponse) VisitListIssuePluginLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssuePluginLinksdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListIssuePluginLinksdefaultApplicationProblemPlusJSONResponse) VisitListIssuePluginLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListIssueRelationsRequestObject struct {
 	Org    Org     `json:"org"`
 	Issue  IssueID `json:"issue"`
@@ -28461,6 +29392,466 @@ type MarkNotificationdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response MarkNotificationdefaultApplicationProblemPlusJSONResponse) VisitMarkNotificationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPluginsRequestObject struct {
+	Org Org `json:"org"`
+}
+
+type ListPluginsResponseObject interface {
+	VisitListPluginsResponse(w http.ResponseWriter) error
+}
+
+type ListPlugins200JSONResponse PluginInstallList
+
+func (response ListPlugins200JSONResponse) VisitListPluginsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPluginsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListPluginsdefaultApplicationProblemPlusJSONResponse) VisitListPluginsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InstallPluginRequestObject struct {
+	Org  Org `json:"org"`
+	Body *InstallPluginJSONRequestBody
+}
+
+type InstallPluginResponseObject interface {
+	VisitInstallPluginResponse(w http.ResponseWriter) error
+}
+
+type InstallPlugin201ResponseHeaders struct {
+	ETag *string
+}
+
+type InstallPlugin201JSONResponse struct {
+	Body    PluginInstallCreated
+	Headers InstallPlugin201ResponseHeaders
+}
+
+func (response InstallPlugin201JSONResponse) VisitInstallPluginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InstallPlugindefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response InstallPlugindefaultApplicationProblemPlusJSONResponse) VisitInstallPluginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReviewPluginRequestObject struct {
+	Org  Org `json:"org"`
+	Body *ReviewPluginJSONRequestBody
+}
+
+type ReviewPluginResponseObject interface {
+	VisitReviewPluginResponse(w http.ResponseWriter) error
+}
+
+type ReviewPlugin200JSONResponse PluginReview
+
+func (response ReviewPlugin200JSONResponse) VisitReviewPluginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReviewPlugindefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReviewPlugindefaultApplicationProblemPlusJSONResponse) VisitReviewPluginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPluginSelfRequestObject struct {
+	Org Org `json:"org"`
+}
+
+type GetPluginSelfResponseObject interface {
+	VisitGetPluginSelfResponse(w http.ResponseWriter) error
+}
+
+type GetPluginSelf200JSONResponse PluginSelf
+
+func (response GetPluginSelf200JSONResponse) VisitGetPluginSelfResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPluginSelfdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetPluginSelfdefaultApplicationProblemPlusJSONResponse) VisitGetPluginSelfResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UninstallPluginRequestObject struct {
+	Org     Org             `json:"org"`
+	Install PluginInstallID `json:"install"`
+	Params  UninstallPluginParams
+}
+
+type UninstallPluginResponseObject interface {
+	VisitUninstallPluginResponse(w http.ResponseWriter) error
+}
+
+type UninstallPlugin204Response struct {
+}
+
+func (response UninstallPlugin204Response) VisitUninstallPluginResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UninstallPlugindefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UninstallPlugindefaultApplicationProblemPlusJSONResponse) VisitUninstallPluginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPluginRequestObject struct {
+	Org     Org             `json:"org"`
+	Install PluginInstallID `json:"install"`
+}
+
+type GetPluginResponseObject interface {
+	VisitGetPluginResponse(w http.ResponseWriter) error
+}
+
+type GetPlugin200ResponseHeaders struct {
+	ETag *string
+}
+
+type GetPlugin200JSONResponse struct {
+	Body    PluginInstall
+	Headers GetPlugin200ResponseHeaders
+}
+
+func (response GetPlugin200JSONResponse) VisitGetPluginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPlugindefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetPlugindefaultApplicationProblemPlusJSONResponse) VisitGetPluginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdatePluginRequestObject struct {
+	Org     Org             `json:"org"`
+	Install PluginInstallID `json:"install"`
+	Params  UpdatePluginParams
+	Body    *UpdatePluginJSONRequestBody
+}
+
+type UpdatePluginResponseObject interface {
+	VisitUpdatePluginResponse(w http.ResponseWriter) error
+}
+
+type UpdatePlugin200ResponseHeaders struct {
+	ETag *string
+}
+
+type UpdatePlugin200JSONResponse struct {
+	Body    PluginInstall
+	Headers UpdatePlugin200ResponseHeaders
+}
+
+func (response UpdatePlugin200JSONResponse) VisitUpdatePluginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdatePlugindefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdatePlugindefaultApplicationProblemPlusJSONResponse) VisitUpdatePluginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPluginDeliveriesRequestObject struct {
+	Org     Org             `json:"org"`
+	Install PluginInstallID `json:"install"`
+}
+
+type ListPluginDeliveriesResponseObject interface {
+	VisitListPluginDeliveriesResponse(w http.ResponseWriter) error
+}
+
+type ListPluginDeliveries200JSONResponse PluginDeliveryList
+
+func (response ListPluginDeliveries200JSONResponse) VisitListPluginDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPluginDeliveriesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListPluginDeliveriesdefaultApplicationProblemPlusJSONResponse) VisitListPluginDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PingPluginRequestObject struct {
+	Org     Org             `json:"org"`
+	Install PluginInstallID `json:"install"`
+}
+
+type PingPluginResponseObject interface {
+	VisitPingPluginResponse(w http.ResponseWriter) error
+}
+
+type PingPlugin202JSONResponse PluginDelivery
+
+func (response PingPlugin202JSONResponse) VisitPingPluginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PingPlugindefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PingPlugindefaultApplicationProblemPlusJSONResponse) VisitPingPluginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotatePluginSecretRequestObject struct {
+	Org     Org             `json:"org"`
+	Install PluginInstallID `json:"install"`
+	Params  RotatePluginSecretParams
+}
+
+type RotatePluginSecretResponseObject interface {
+	VisitRotatePluginSecretResponse(w http.ResponseWriter) error
+}
+
+type RotatePluginSecret200ResponseHeaders struct {
+	ETag *string
+}
+
+type RotatePluginSecret200JSONResponse struct {
+	Body    PluginSecret
+	Headers RotatePluginSecret200ResponseHeaders
+}
+
+func (response RotatePluginSecret200JSONResponse) VisitRotatePluginSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotatePluginSecretdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RotatePluginSecretdefaultApplicationProblemPlusJSONResponse) VisitRotatePluginSecretResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -33998,6 +35389,9 @@ type StrictServerInterface interface {
 	// (POST /orgs/{org}/issues/{issue}/move)
 	MoveIssue(ctx context.Context, request MoveIssueRequestObject) (MoveIssueResponseObject, error)
 
+	// (GET /orgs/{org}/issues/{issue}/plugin-links)
+	ListIssuePluginLinks(ctx context.Context, request ListIssuePluginLinksRequestObject) (ListIssuePluginLinksResponseObject, error)
+
 	// (GET /orgs/{org}/issues/{issue}/relations)
 	ListIssueRelations(ctx context.Context, request ListIssueRelationsRequestObject) (ListIssueRelationsResponseObject, error)
 
@@ -34081,6 +35475,36 @@ type StrictServerInterface interface {
 
 	// (PUT /orgs/{org}/notifications/{notification})
 	MarkNotification(ctx context.Context, request MarkNotificationRequestObject) (MarkNotificationResponseObject, error)
+
+	// (GET /orgs/{org}/plugins)
+	ListPlugins(ctx context.Context, request ListPluginsRequestObject) (ListPluginsResponseObject, error)
+
+	// (POST /orgs/{org}/plugins)
+	InstallPlugin(ctx context.Context, request InstallPluginRequestObject) (InstallPluginResponseObject, error)
+
+	// (POST /orgs/{org}/plugins/review)
+	ReviewPlugin(ctx context.Context, request ReviewPluginRequestObject) (ReviewPluginResponseObject, error)
+
+	// (GET /orgs/{org}/plugins/self)
+	GetPluginSelf(ctx context.Context, request GetPluginSelfRequestObject) (GetPluginSelfResponseObject, error)
+
+	// (DELETE /orgs/{org}/plugins/{install})
+	UninstallPlugin(ctx context.Context, request UninstallPluginRequestObject) (UninstallPluginResponseObject, error)
+
+	// (GET /orgs/{org}/plugins/{install})
+	GetPlugin(ctx context.Context, request GetPluginRequestObject) (GetPluginResponseObject, error)
+
+	// (PATCH /orgs/{org}/plugins/{install})
+	UpdatePlugin(ctx context.Context, request UpdatePluginRequestObject) (UpdatePluginResponseObject, error)
+
+	// (GET /orgs/{org}/plugins/{install}/deliveries)
+	ListPluginDeliveries(ctx context.Context, request ListPluginDeliveriesRequestObject) (ListPluginDeliveriesResponseObject, error)
+
+	// (POST /orgs/{org}/plugins/{install}/ping)
+	PingPlugin(ctx context.Context, request PingPluginRequestObject) (PingPluginResponseObject, error)
+
+	// (POST /orgs/{org}/plugins/{install}/rotate-secret)
+	RotatePluginSecret(ctx context.Context, request RotatePluginSecretRequestObject) (RotatePluginSecretResponseObject, error)
 
 	// (GET /orgs/{org}/projects)
 	ListProjects(ctx context.Context, request ListProjectsRequestObject) (ListProjectsResponseObject, error)
@@ -38125,6 +39549,33 @@ func (sh *strictHandler) MoveIssue(w http.ResponseWriter, r *http.Request, org O
 	}
 }
 
+// ListIssuePluginLinks operation middleware
+func (sh *strictHandler) ListIssuePluginLinks(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	var request ListIssuePluginLinksRequestObject
+
+	request.Org = org
+	request.Issue = issue
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListIssuePluginLinks(ctx, request.(ListIssuePluginLinksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIssuePluginLinks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIssuePluginLinksResponseObject); ok {
+		if err := validResponse.VisitListIssuePluginLinksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListIssueRelations operation middleware
 func (sh *strictHandler) ListIssueRelations(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params ListIssueRelationsParams) {
 	var request ListIssueRelationsRequestObject
@@ -38965,6 +40416,296 @@ func (sh *strictHandler) MarkNotification(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(MarkNotificationResponseObject); ok {
 		if err := validResponse.VisitMarkNotificationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPlugins operation middleware
+func (sh *strictHandler) ListPlugins(w http.ResponseWriter, r *http.Request, org Org) {
+	var request ListPluginsRequestObject
+
+	request.Org = org
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListPlugins(ctx, request.(ListPluginsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPlugins")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPluginsResponseObject); ok {
+		if err := validResponse.VisitListPluginsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// InstallPlugin operation middleware
+func (sh *strictHandler) InstallPlugin(w http.ResponseWriter, r *http.Request, org Org) {
+	var request InstallPluginRequestObject
+
+	request.Org = org
+
+	var body InstallPluginJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.InstallPlugin(ctx, request.(InstallPluginRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "InstallPlugin")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(InstallPluginResponseObject); ok {
+		if err := validResponse.VisitInstallPluginResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReviewPlugin operation middleware
+func (sh *strictHandler) ReviewPlugin(w http.ResponseWriter, r *http.Request, org Org) {
+	var request ReviewPluginRequestObject
+
+	request.Org = org
+
+	var body ReviewPluginJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReviewPlugin(ctx, request.(ReviewPluginRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReviewPlugin")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReviewPluginResponseObject); ok {
+		if err := validResponse.VisitReviewPluginResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPluginSelf operation middleware
+func (sh *strictHandler) GetPluginSelf(w http.ResponseWriter, r *http.Request, org Org) {
+	var request GetPluginSelfRequestObject
+
+	request.Org = org
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetPluginSelf(ctx, request.(GetPluginSelfRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPluginSelf")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPluginSelfResponseObject); ok {
+		if err := validResponse.VisitGetPluginSelfResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UninstallPlugin operation middleware
+func (sh *strictHandler) UninstallPlugin(w http.ResponseWriter, r *http.Request, org Org, install PluginInstallID, params UninstallPluginParams) {
+	var request UninstallPluginRequestObject
+
+	request.Org = org
+	request.Install = install
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UninstallPlugin(ctx, request.(UninstallPluginRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UninstallPlugin")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UninstallPluginResponseObject); ok {
+		if err := validResponse.VisitUninstallPluginResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPlugin operation middleware
+func (sh *strictHandler) GetPlugin(w http.ResponseWriter, r *http.Request, org Org, install PluginInstallID) {
+	var request GetPluginRequestObject
+
+	request.Org = org
+	request.Install = install
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetPlugin(ctx, request.(GetPluginRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPlugin")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPluginResponseObject); ok {
+		if err := validResponse.VisitGetPluginResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdatePlugin operation middleware
+func (sh *strictHandler) UpdatePlugin(w http.ResponseWriter, r *http.Request, org Org, install PluginInstallID, params UpdatePluginParams) {
+	var request UpdatePluginRequestObject
+
+	request.Org = org
+	request.Install = install
+	request.Params = params
+
+	var body UpdatePluginJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdatePlugin(ctx, request.(UpdatePluginRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdatePlugin")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdatePluginResponseObject); ok {
+		if err := validResponse.VisitUpdatePluginResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPluginDeliveries operation middleware
+func (sh *strictHandler) ListPluginDeliveries(w http.ResponseWriter, r *http.Request, org Org, install PluginInstallID) {
+	var request ListPluginDeliveriesRequestObject
+
+	request.Org = org
+	request.Install = install
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListPluginDeliveries(ctx, request.(ListPluginDeliveriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPluginDeliveries")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPluginDeliveriesResponseObject); ok {
+		if err := validResponse.VisitListPluginDeliveriesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PingPlugin operation middleware
+func (sh *strictHandler) PingPlugin(w http.ResponseWriter, r *http.Request, org Org, install PluginInstallID) {
+	var request PingPluginRequestObject
+
+	request.Org = org
+	request.Install = install
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PingPlugin(ctx, request.(PingPluginRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PingPlugin")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PingPluginResponseObject); ok {
+		if err := validResponse.VisitPingPluginResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RotatePluginSecret operation middleware
+func (sh *strictHandler) RotatePluginSecret(w http.ResponseWriter, r *http.Request, org Org, install PluginInstallID, params RotatePluginSecretParams) {
+	var request RotatePluginSecretRequestObject
+
+	request.Org = org
+	request.Install = install
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RotatePluginSecret(ctx, request.(RotatePluginSecretRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RotatePluginSecret")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RotatePluginSecretResponseObject); ok {
+		if err := validResponse.VisitRotatePluginSecretResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

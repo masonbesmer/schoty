@@ -845,6 +845,43 @@ type PipelineVersion struct {
 	PublishedAt time.Time
 }
 
+type PluginDelivery struct {
+	OrgID        uuid.UUID
+	ID           uuid.UUID
+	InstallID    uuid.UUID
+	EventType    string
+	EventID      uuid.UUID
+	OccurredAt   time.Time
+	ProjectID    *uuid.UUID
+	IssueID      *uuid.UUID
+	CommentID    *uuid.UUID
+	Status       string
+	Attempts     int32
+	ResponseCode *int32
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+type PluginInstall struct {
+	OrgID         uuid.UUID
+	ID            uuid.UUID
+	PluginID      string
+	Manifest      []byte
+	Scopes        []string
+	Events        []string
+	GrantRole     string
+	Config        []byte
+	UserID        uuid.UUID
+	TokenID       uuid.UUID
+	Secret        []byte
+	Enabled       bool
+	Version       int64
+	CreatedBy     uuid.UUID
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	UninstalledAt *time.Time
+}
+
 type Project struct {
 	OrgID        uuid.UUID
 	ID           uuid.UUID

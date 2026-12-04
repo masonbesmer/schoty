@@ -885,6 +885,145 @@ export interface paths {
         patch: operations["updateOrganizationMember"];
         trace?: never;
     };
+    "/orgs/{org}/plugins/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Validates a pasted plugin manifest (`packages/api-contract/plugin-manifest.schema.json`) and returns what an install would grant: publisher, endpoint host, scopes, events, links and the projects that can be granted. Nothing is stored and nothing is fetched. Organization owners and admins only; API tokens cannot manage plugins. 422 `invalid_manifest` with field errors. */
+        post: operations["reviewPlugin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/plugins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        /** @description Installed plugins, oldest first. Organization owners and admins only. */
+        get: operations["listPlugins"];
+        put?: never;
+        /** @description Installs a reviewed manifest. `scopes` and `events` must equal the manifest's exactly (else 422 `review_mismatch`). Creates the install's service identity with a `viewer` or `contributor` grant on each listed project, an API token limited to the scopes and those projects, and a webhook secret; the token and the secret are returned only in this response. Requires an organization owner or admin who authenticated recently. 409 `plugin_installed` when the plugin id is already installed. */
+        post: operations["installPlugin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/plugins/self": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        /** @description The calling install's manifest, configuration and granted projects. Only an install's own API token may call it (any scope); other callers get 403 `plugin_token_required`. */
+        get: operations["getPluginSelf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/plugins/{install}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                install: components["parameters"]["PluginInstallID"];
+            };
+            cookie?: never;
+        };
+        get: operations["getPlugin"];
+        put?: never;
+        post?: never;
+        /** @description Revokes the token, deactivates the service identity and removes its grants, deletes the webhook secret, configuration and delivery log, and drops pending deliveries. */
+        delete: operations["uninstallPlugin"];
+        options?: never;
+        head?: never;
+        /** @description Enables or disables the install, replaces its configuration (validated against the manifest's `configSchema`), or replaces its granted projects and grant level. Disabling stops webhooks and suspends the token at once; enabling resumes both. Absent members keep their values. */
+        patch: operations["updatePlugin"];
+        trace?: never;
+    };
+    "/orgs/{org}/plugins/{install}/rotate-secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                install: components["parameters"]["PluginInstallID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Replaces the webhook secret; deliveries sent from now on use the new one, returned only in this response. */
+        post: operations["rotatePluginSecret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/plugins/{install}/ping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                install: components["parameters"]["PluginInstallID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Queues a signed `plugin.ping` delivery. 409 `plugin_disabled` for a disabled install. */
+        post: operations["pingPlugin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/plugins/{install}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                install: components["parameters"]["PluginInstallID"];
+            };
+            cookie?: never;
+        };
+        /** @description The install's last 100 webhook deliveries, newest first (status, attempts, response code; no bodies). */
+        get: operations["listPluginDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/service-identities": {
         parameters: {
             query?: never;
@@ -3257,6 +3396,26 @@ export interface paths {
         patch: operations["updateIssueComment"];
         trace?: never;
     };
+    "/orgs/{org}/issues/{issue}/plugin-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        /** @description Issue-detail links of enabled plugins granted the issue's project, for anyone who can read the issue. URLs are on the plugin endpoint's origin with `{org}`, `{project}` and `{issue}` replaced by ids. */
+        get: operations["listIssuePluginLinks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/issues/{issue}/activity": {
         parameters: {
             query?: never;
@@ -3860,6 +4019,180 @@ export interface components {
             description?: string;
             /** @description false disables the identity and revokes its tokens. */
             active?: boolean;
+        };
+        /** @enum {string} */
+        PluginEvent: "issue.created" | "issue.updated" | "issue.transitioned" | "issue.deleted" | "comment.created" | "plugin.ping";
+        /**
+         * @description Project role given to the install's service identity on each granted project.
+         * @enum {string}
+         */
+        PluginGrant: "viewer" | "contributor";
+        PluginConfigProperty: {
+            /** @enum {string} */
+            type: "string" | "number" | "boolean";
+            title: string;
+            description?: string;
+            /** @description Allowed values of a string property. */
+            enum?: string[];
+            minLength?: number;
+            maxLength?: number;
+            /** Format: double */
+            minimum?: number;
+            /** Format: double */
+            maximum?: number;
+        };
+        PluginConfigSchema: {
+            /** @enum {string} */
+            type: "object";
+            properties: {
+                [key: string]: components["schemas"]["PluginConfigProperty"];
+            };
+            required?: string[];
+        };
+        PluginLink: {
+            label: string;
+            /** @description On the endpoint's origin; may contain `{org}`, `{project}` and `{issue}`. */
+            url: string;
+        };
+        /** @description A validated plugin manifest (`packages/api-contract/plugin-manifest.schema.json`). */
+        PluginManifest: {
+            manifestVersion: number;
+            /** @description Reverse-DNS plugin id. */
+            id: string;
+            name: string;
+            publisher: string;
+            version: string;
+            description: string;
+            apiVersion: number;
+            /** @description HTTPS URL that receives webhooks. */
+            endpoint: string;
+            scopes: components["schemas"]["APITokenScope"][];
+            events: components["schemas"]["PluginEvent"][];
+            configSchema: components["schemas"]["PluginConfigSchema"];
+            links: components["schemas"]["PluginLink"][];
+        };
+        PluginManifestInput: {
+            /** @description The pasted manifest, validated by the server. */
+            manifest: {
+                [key: string]: unknown;
+            };
+        };
+        PluginProject: {
+            /** Format: uuid */
+            id: string;
+            key: string;
+            name: string;
+        };
+        PluginReview: {
+            manifest: components["schemas"]["PluginManifest"];
+            endpointHost: string;
+            /** @description Projects that can be granted. */
+            projects: components["schemas"]["PluginProject"][];
+        };
+        PluginInstallInput: {
+            manifest: {
+                [key: string]: unknown;
+            };
+            scopes: components["schemas"]["APITokenScope"][];
+            events: components["schemas"]["PluginEvent"][];
+            projects: string[];
+            grant: components["schemas"]["PluginGrant"];
+            /** @description Values for the manifest's `configSchema`; absent means empty. */
+            config?: {
+                [key: string]: unknown;
+            };
+        };
+        PluginInstallPatch: {
+            enabled?: boolean;
+            config?: {
+                [key: string]: unknown;
+            };
+            projects?: string[];
+            grant?: components["schemas"]["PluginGrant"];
+        };
+        PluginInstall: {
+            /** Format: uuid */
+            id: string;
+            pluginId: string;
+            manifest: components["schemas"]["PluginManifest"];
+            scopes: components["schemas"]["APITokenScope"][];
+            events: components["schemas"]["PluginEvent"][];
+            projects: components["schemas"]["PluginProject"][];
+            grant: components["schemas"]["PluginGrant"];
+            config: {
+                [key: string]: unknown;
+            };
+            enabled: boolean;
+            /** Format: uuid */
+            serviceIdentityId: string;
+            tokenPrefix: string;
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: int64 */
+            version: number;
+        };
+        PluginInstallList: {
+            items: components["schemas"]["PluginInstall"][];
+        };
+        PluginInstallCreated: {
+            install: components["schemas"]["PluginInstall"];
+            /** @description The install's API token. Shown only in this response. */
+            token: string;
+            /** @description HMAC key of the webhook signatures. Shown only in this response. */
+            webhookSecret: string;
+        };
+        PluginSecret: {
+            install: components["schemas"]["PluginInstall"];
+            /** @description Shown only in this response. */
+            webhookSecret: string;
+        };
+        PluginDelivery: {
+            /**
+             * Format: uuid
+             * @description The `Schoty-Webhook-Id`, the same on every attempt.
+             */
+            id: string;
+            eventType: components["schemas"]["PluginEvent"];
+            /** @enum {string} */
+            status: "pending" | "retrying" | "delivered" | "failed" | "dropped" | "skipped";
+            /** Format: int32 */
+            attempts: number;
+            /** Format: int32 */
+            responseCode?: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        PluginDeliveryList: {
+            items: components["schemas"]["PluginDelivery"][];
+        };
+        PluginSelf: {
+            /** Format: uuid */
+            installId: string;
+            manifest: components["schemas"]["PluginManifest"];
+            scopes: components["schemas"]["APITokenScope"][];
+            events: components["schemas"]["PluginEvent"][];
+            projects: components["schemas"]["PluginProject"][];
+            grant: components["schemas"]["PluginGrant"];
+            config: {
+                [key: string]: unknown;
+            };
+        };
+        PluginIssueLink: {
+            /** Format: uuid */
+            installId: string;
+            pluginId: string;
+            pluginName: string;
+            label: string;
+            url: string;
+        };
+        PluginIssueLinkList: {
+            items: components["schemas"]["PluginIssueLink"][];
         };
         /** @enum {string} */
         APITokenScope: "issues:read" | "issues:write" | "agent" | "mcp";
@@ -6389,6 +6722,7 @@ export interface components {
     };
     parameters: {
         Org: string;
+        PluginInstallID: string;
         /** @description The service identity's user id. */
         ServiceIdentityID: string;
         APITokenID: string;
@@ -8005,6 +8339,265 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrgMember"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    reviewPlugin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginManifestInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginReview"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listPlugins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginInstallList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    installPlugin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginInstallInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginInstallCreated"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getPluginSelf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginSelf"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getPlugin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                install: components["parameters"]["PluginInstallID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginInstall"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    uninstallPlugin: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                install: components["parameters"]["PluginInstallID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updatePlugin: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                install: components["parameters"]["PluginInstallID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginInstallPatch"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginInstall"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    rotatePluginSecret: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                install: components["parameters"]["PluginInstallID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginSecret"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    pingPlugin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                install: components["parameters"]["PluginInstallID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginDelivery"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listPluginDeliveries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                install: components["parameters"]["PluginInstallID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginDeliveryList"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -12773,6 +13366,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IssueComment"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listIssuePluginLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginIssueLinkList"];
                 };
             };
             default: components["responses"]["Problem"];

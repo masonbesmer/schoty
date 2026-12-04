@@ -12,6 +12,8 @@ extension Components {
     public enum Parameters {
         /// - Remark: Generated from `#/components/parameters/Org`.
         public typealias Org = Swift.String
+        /// - Remark: Generated from `#/components/parameters/PluginInstallID`.
+        public typealias PluginInstallID = Swift.String
         /// The service identity's user id.
         ///
         /// - Remark: Generated from `#/components/parameters/ServiceIdentityID`.

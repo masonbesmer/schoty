@@ -276,6 +276,54 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /orgs/{org}/members/{user}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/members/{user}/delete(removeOrganizationMember)`.
     func removeOrganizationMember(_ input: Operations.RemoveOrganizationMember.Input) async throws -> Operations.RemoveOrganizationMember.Output
+    /// Validates a pasted plugin manifest (`packages/api-contract/plugin-manifest.schema.json`) and returns what an install would grant: publisher, endpoint host, scopes, events, links and the projects that can be granted. Nothing is stored and nothing is fetched. Organization owners and admins only; API tokens cannot manage plugins. 422 `invalid_manifest` with field errors.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/plugins/review`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/review/post(reviewPlugin)`.
+    func reviewPlugin(_ input: Operations.ReviewPlugin.Input) async throws -> Operations.ReviewPlugin.Output
+    /// Installed plugins, oldest first. Organization owners and admins only.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/plugins`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/get(listPlugins)`.
+    func listPlugins(_ input: Operations.ListPlugins.Input) async throws -> Operations.ListPlugins.Output
+    /// Installs a reviewed manifest. `scopes` and `events` must equal the manifest's exactly (else 422 `review_mismatch`). Creates the install's service identity with a `viewer` or `contributor` grant on each listed project, an API token limited to the scopes and those projects, and a webhook secret; the token and the secret are returned only in this response. Requires an organization owner or admin who authenticated recently. 409 `plugin_installed` when the plugin id is already installed.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/plugins`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/post(installPlugin)`.
+    func installPlugin(_ input: Operations.InstallPlugin.Input) async throws -> Operations.InstallPlugin.Output
+    /// The calling install's manifest, configuration and granted projects. Only an install's own API token may call it (any scope); other callers get 403 `plugin_token_required`.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/plugins/self`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/self/get(getPluginSelf)`.
+    func getPluginSelf(_ input: Operations.GetPluginSelf.Input) async throws -> Operations.GetPluginSelf.Output
+    /// - Remark: HTTP `GET /orgs/{org}/plugins/{install}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/{install}/get(getPlugin)`.
+    func getPlugin(_ input: Operations.GetPlugin.Input) async throws -> Operations.GetPlugin.Output
+    /// Enables or disables the install, replaces its configuration (validated against the manifest's `configSchema`), or replaces its granted projects and grant level. Disabling stops webhooks and suspends the token at once; enabling resumes both. Absent members keep their values.
+    ///
+    /// - Remark: HTTP `PATCH /orgs/{org}/plugins/{install}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/{install}/patch(updatePlugin)`.
+    func updatePlugin(_ input: Operations.UpdatePlugin.Input) async throws -> Operations.UpdatePlugin.Output
+    /// Revokes the token, deactivates the service identity and removes its grants, deletes the webhook secret, configuration and delivery log, and drops pending deliveries.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/plugins/{install}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/{install}/delete(uninstallPlugin)`.
+    func uninstallPlugin(_ input: Operations.UninstallPlugin.Input) async throws -> Operations.UninstallPlugin.Output
+    /// Replaces the webhook secret; deliveries sent from now on use the new one, returned only in this response.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/plugins/{install}/rotate-secret`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/{install}/rotate-secret/post(rotatePluginSecret)`.
+    func rotatePluginSecret(_ input: Operations.RotatePluginSecret.Input) async throws -> Operations.RotatePluginSecret.Output
+    /// Queues a signed `plugin.ping` delivery. 409 `plugin_disabled` for a disabled install.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/plugins/{install}/ping`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/{install}/ping/post(pingPlugin)`.
+    func pingPlugin(_ input: Operations.PingPlugin.Input) async throws -> Operations.PingPlugin.Output
+    /// The install's last 100 webhook deliveries, newest first (status, attempts, response code; no bodies).
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/plugins/{install}/deliveries`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/{install}/deliveries/get(listPluginDeliveries)`.
+    func listPluginDeliveries(_ input: Operations.ListPluginDeliveries.Input) async throws -> Operations.ListPluginDeliveries.Output
     /// Service identities of the organization. Organization owners and admins only.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/service-identities`.
@@ -1031,6 +1079,11 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/comments/{comment}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/comments/{comment}/delete(deleteIssueComment)`.
     func deleteIssueComment(_ input: Operations.DeleteIssueComment.Input) async throws -> Operations.DeleteIssueComment.Output
+    /// Issue-detail links of enabled plugins granted the issue's project, for anyone who can read the issue. URLs are on the plugin endpoint's origin with `{org}`, `{project}` and `{issue}` replaced by ids.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/plugin-links`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/plugin-links/get(listIssuePluginLinks)`.
+    func listIssuePluginLinks(_ input: Operations.ListIssuePluginLinks.Input) async throws -> Operations.ListIssuePluginLinks.Output
     /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/activity`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/activity/get(listIssueActivity)`.
     func listIssueActivity(_ input: Operations.ListIssueActivity.Input) async throws -> Operations.ListIssueActivity.Output
@@ -1787,6 +1840,140 @@ extension APIProtocol {
         headers: Operations.RemoveOrganizationMember.Input.Headers = .init()
     ) async throws -> Operations.RemoveOrganizationMember.Output {
         try await removeOrganizationMember(Operations.RemoveOrganizationMember.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Validates a pasted plugin manifest (`packages/api-contract/plugin-manifest.schema.json`) and returns what an install would grant: publisher, endpoint host, scopes, events, links and the projects that can be granted. Nothing is stored and nothing is fetched. Organization owners and admins only; API tokens cannot manage plugins. 422 `invalid_manifest` with field errors.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/plugins/review`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/review/post(reviewPlugin)`.
+    public func reviewPlugin(
+        path: Operations.ReviewPlugin.Input.Path,
+        headers: Operations.ReviewPlugin.Input.Headers = .init(),
+        body: Operations.ReviewPlugin.Input.Body
+    ) async throws -> Operations.ReviewPlugin.Output {
+        try await reviewPlugin(Operations.ReviewPlugin.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Installed plugins, oldest first. Organization owners and admins only.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/plugins`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/get(listPlugins)`.
+    public func listPlugins(
+        path: Operations.ListPlugins.Input.Path,
+        headers: Operations.ListPlugins.Input.Headers = .init()
+    ) async throws -> Operations.ListPlugins.Output {
+        try await listPlugins(Operations.ListPlugins.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Installs a reviewed manifest. `scopes` and `events` must equal the manifest's exactly (else 422 `review_mismatch`). Creates the install's service identity with a `viewer` or `contributor` grant on each listed project, an API token limited to the scopes and those projects, and a webhook secret; the token and the secret are returned only in this response. Requires an organization owner or admin who authenticated recently. 409 `plugin_installed` when the plugin id is already installed.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/plugins`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/post(installPlugin)`.
+    public func installPlugin(
+        path: Operations.InstallPlugin.Input.Path,
+        headers: Operations.InstallPlugin.Input.Headers = .init(),
+        body: Operations.InstallPlugin.Input.Body
+    ) async throws -> Operations.InstallPlugin.Output {
+        try await installPlugin(Operations.InstallPlugin.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// The calling install's manifest, configuration and granted projects. Only an install's own API token may call it (any scope); other callers get 403 `plugin_token_required`.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/plugins/self`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/self/get(getPluginSelf)`.
+    public func getPluginSelf(
+        path: Operations.GetPluginSelf.Input.Path,
+        headers: Operations.GetPluginSelf.Input.Headers = .init()
+    ) async throws -> Operations.GetPluginSelf.Output {
+        try await getPluginSelf(Operations.GetPluginSelf.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/plugins/{install}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/{install}/get(getPlugin)`.
+    public func getPlugin(
+        path: Operations.GetPlugin.Input.Path,
+        headers: Operations.GetPlugin.Input.Headers = .init()
+    ) async throws -> Operations.GetPlugin.Output {
+        try await getPlugin(Operations.GetPlugin.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Enables or disables the install, replaces its configuration (validated against the manifest's `configSchema`), or replaces its granted projects and grant level. Disabling stops webhooks and suspends the token at once; enabling resumes both. Absent members keep their values.
+    ///
+    /// - Remark: HTTP `PATCH /orgs/{org}/plugins/{install}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/{install}/patch(updatePlugin)`.
+    public func updatePlugin(
+        path: Operations.UpdatePlugin.Input.Path,
+        headers: Operations.UpdatePlugin.Input.Headers = .init(),
+        body: Operations.UpdatePlugin.Input.Body
+    ) async throws -> Operations.UpdatePlugin.Output {
+        try await updatePlugin(Operations.UpdatePlugin.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Revokes the token, deactivates the service identity and removes its grants, deletes the webhook secret, configuration and delivery log, and drops pending deliveries.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/plugins/{install}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/{install}/delete(uninstallPlugin)`.
+    public func uninstallPlugin(
+        path: Operations.UninstallPlugin.Input.Path,
+        headers: Operations.UninstallPlugin.Input.Headers = .init()
+    ) async throws -> Operations.UninstallPlugin.Output {
+        try await uninstallPlugin(Operations.UninstallPlugin.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Replaces the webhook secret; deliveries sent from now on use the new one, returned only in this response.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/plugins/{install}/rotate-secret`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/{install}/rotate-secret/post(rotatePluginSecret)`.
+    public func rotatePluginSecret(
+        path: Operations.RotatePluginSecret.Input.Path,
+        headers: Operations.RotatePluginSecret.Input.Headers = .init()
+    ) async throws -> Operations.RotatePluginSecret.Output {
+        try await rotatePluginSecret(Operations.RotatePluginSecret.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Queues a signed `plugin.ping` delivery. 409 `plugin_disabled` for a disabled install.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/plugins/{install}/ping`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/{install}/ping/post(pingPlugin)`.
+    public func pingPlugin(
+        path: Operations.PingPlugin.Input.Path,
+        headers: Operations.PingPlugin.Input.Headers = .init()
+    ) async throws -> Operations.PingPlugin.Output {
+        try await pingPlugin(Operations.PingPlugin.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// The install's last 100 webhook deliveries, newest first (status, attempts, response code; no bodies).
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/plugins/{install}/deliveries`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/plugins/{install}/deliveries/get(listPluginDeliveries)`.
+    public func listPluginDeliveries(
+        path: Operations.ListPluginDeliveries.Input.Path,
+        headers: Operations.ListPluginDeliveries.Input.Headers = .init()
+    ) async throws -> Operations.ListPluginDeliveries.Output {
+        try await listPluginDeliveries(Operations.ListPluginDeliveries.Input(
             path: path,
             headers: headers
         ))
@@ -4120,6 +4307,19 @@ extension APIProtocol {
         headers: Operations.DeleteIssueComment.Input.Headers = .init()
     ) async throws -> Operations.DeleteIssueComment.Output {
         try await deleteIssueComment(Operations.DeleteIssueComment.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Issue-detail links of enabled plugins granted the issue's project, for anyone who can read the issue. URLs are on the plugin endpoint's origin with `{org}`, `{project}` and `{issue}` replaced by ids.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/plugin-links`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/plugin-links/get(listIssuePluginLinks)`.
+    public func listIssuePluginLinks(
+        path: Operations.ListIssuePluginLinks.Input.Path,
+        headers: Operations.ListIssuePluginLinks.Input.Headers = .init()
+    ) async throws -> Operations.ListIssuePluginLinks.Output {
+        try await listIssuePluginLinks(Operations.ListIssuePluginLinks.Input(
             path: path,
             headers: headers
         ))

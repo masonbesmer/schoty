@@ -39,10 +39,19 @@ type Project struct {
 	OwningTeamRole      string
 	UserGrant           ProjectRole
 	TeamGrants          []ProjectRole
+	// GrantsOnly limits a plugin's service identity to its direct project grants: no
+	// organization visibility, owning team or team grants (ADR 0053).
+	GrantsOnly bool
 }
 
 func (p Project) EffectiveRole() ProjectRole {
 	if !p.Organization.CanRead() {
+		return ""
+	}
+	if p.GrantsOnly {
+		if p.UserGrant == Viewer || p.UserGrant == Contributor {
+			return p.UserGrant
+		}
 		return ""
 	}
 	if p.Organization.Role == Guest {

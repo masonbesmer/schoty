@@ -1,6 +1,7 @@
 package tenancy
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -107,28 +108,44 @@ func (s *Service) CreateServiceIdentity(ctx context.Context, actor, org uuid.UUI
 	}
 	var out ServiceIdentity
 	err = s.inManagedOrganization(ctx, actor, org, true, func(q *tenantTx, _ Organization) error {
-		id := uuid.Must(uuid.NewV7())
-		email := "svc-" + id.String() + "@service.invalid" // reserved TLD (RFC 2606): never routable
-		handle := make([]byte, 32)
-		_, _ = rand.Read(handle)
-		if _, err := q.tx.Exec(ctx, `INSERT INTO users (id, email, email_normalized, display_name, kind, webauthn_handle)
-			VALUES ($1, $2, $2, $3, 'service', $4)`, id, email, name, handle); err != nil {
-			return err
-		}
-		if _, err := q.tx.Exec(ctx, `INSERT INTO org_memberships (org_id, user_id, role) VALUES ($1, $2, $3)`, org, id, string(access.Member)); err != nil {
-			return err
-		}
-		if _, err := q.tx.Exec(ctx, `INSERT INTO service_identities (org_id, user_id, description, created_by) VALUES ($1, $2, $3, $4)`,
-			org, id, description, actor); err != nil {
-			return err
-		}
-		if _, err := recordMembershipChange(ctx, q, actor, meta, org, id, "service_identity.created"); err != nil {
+		id, err := insertServiceIdentity(ctx, q, actor, meta, org, name, description)
+		if err != nil {
 			return err
 		}
 		out, err = getServiceIdentity(ctx, q, org, id, false)
 		return err
 	})
 	return out, err
+}
+
+func insertServiceIdentity(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, org uuid.UUID, name, description string) (uuid.UUID, error) {
+	id := uuid.Must(uuid.NewV7())
+	email := "svc-" + id.String() + "@service.invalid" // reserved TLD (RFC 2606): never routable
+	handle := make([]byte, 32)
+	_, _ = rand.Read(handle)
+	if _, err := q.tx.Exec(ctx, `INSERT INTO users (id, email, email_normalized, display_name, kind, webauthn_handle)
+		VALUES ($1, $2, $2, $3, 'service', $4)`, id, email, name, handle); err != nil {
+		return id, err
+	}
+	if _, err := q.tx.Exec(ctx, `INSERT INTO org_memberships (org_id, user_id, role) VALUES ($1, $2, $3)`, org, id, string(access.Member)); err != nil {
+		return id, err
+	}
+	if _, err := q.tx.Exec(ctx, `INSERT INTO service_identities (org_id, user_id, description, created_by) VALUES ($1, $2, $3, $4)`,
+		org, id, description, actor); err != nil {
+		return id, err
+	}
+	_, err := recordMembershipChange(ctx, q, actor, meta, org, id, "service_identity.created")
+	return id, err
+}
+
+// ErrPluginManaged: the service identity belongs to a plugin install, which manages its
+// state, grants and token (ADR 0053).
+var ErrPluginManaged = errors.New("tenancy: managed by a plugin install")
+
+func pluginIdentity(ctx context.Context, q *tenantTx, org, user uuid.UUID) (bool, error) {
+	var managed bool
+	err := q.tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM plugin_installs WHERE org_id = $1 AND user_id = $2)`, org, user).Scan(&managed)
+	return managed, err
 }
 
 // UpdateServiceIdentity renames, describes, disables or enables an identity. Disabling
@@ -139,6 +156,9 @@ func (s *Service) UpdateServiceIdentity(ctx context.Context, actor, org, id uuid
 		current, err := getServiceIdentity(ctx, q, org, id, true)
 		if err != nil {
 			return err
+		}
+		if managed, err := pluginIdentity(ctx, q, org, id); err != nil || managed {
+			return cmp.Or(err, ErrPluginManaged)
 		}
 		if err := checkVersion(tag, current.Version); err != nil {
 			return err
@@ -207,6 +227,11 @@ func (s *Service) inTokenOwner(ctx context.Context, actor, org, owner uuid.UUID,
 		identity, err := getServiceIdentity(ctx, q, org, owner, write)
 		if err != nil {
 			return err
+		}
+		if write {
+			if managed, err := pluginIdentity(ctx, q, org, owner); err != nil || managed {
+				return cmp.Or(err, ErrPluginManaged)
+			}
 		}
 		return fn(q, &identity)
 	})

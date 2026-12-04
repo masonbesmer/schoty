@@ -973,6 +973,182 @@ paths:
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/plugins/review:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    post:
+      operationId: reviewPlugin
+      tags: [plugins]
+      description: >-
+        Validates a pasted plugin manifest (`packages/api-contract/plugin-manifest.schema.json`) and returns what an
+        install would grant: publisher, endpoint host, scopes, events, links and the projects that can be granted.
+        Nothing is stored and nothing is fetched. Organization owners and admins only; API tokens cannot manage
+        plugins. 422 `invalid_manifest` with field errors.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PluginManifestInput" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PluginReview" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/plugins:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      operationId: listPlugins
+      tags: [plugins]
+      description: Installed plugins, oldest first. Organization owners and admins only.
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PluginInstallList" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: installPlugin
+      tags: [plugins]
+      description: >-
+        Installs a reviewed manifest. `scopes` and `events` must equal the manifest's exactly (else 422
+        `review_mismatch`). Creates the install's service identity with a `viewer` or `contributor` grant on each
+        listed project, an API token limited to the scopes and those projects, and a webhook secret; the token and
+        the secret are returned only in this response. Requires an organization owner or admin who authenticated
+        recently. 409 `plugin_installed` when the plugin id is already installed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PluginInstallInput" }
+      responses:
+        "201":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PluginInstallCreated" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/plugins/self:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      operationId: getPluginSelf
+      tags: [plugins]
+      description: >-
+        The calling install's manifest, configuration and granted projects. Only an install's own API token may
+        call it (any scope); other callers get 403 `plugin_token_required`.
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PluginSelf" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/plugins/{install}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/PluginInstallID" }
+    get:
+      operationId: getPlugin
+      tags: [plugins]
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PluginInstall" }
+        default: { $ref: "#/components/responses/Problem" }
+    patch:
+      operationId: updatePlugin
+      tags: [plugins]
+      description: >-
+        Enables or disables the install, replaces its configuration (validated against the manifest's
+        `configSchema`), or replaces its granted projects and grant level. Disabling stops webhooks and suspends the
+        token at once; enabling resumes both. Absent members keep their values.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PluginInstallPatch" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PluginInstall" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: uninstallPlugin
+      tags: [plugins]
+      description: >-
+        Revokes the token, deactivates the service identity and removes its grants, deletes the webhook secret,
+        configuration and delivery log, and drops pending deliveries.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      responses:
+        "204":
+          description: Operation completed.
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/plugins/{install}/rotate-secret:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/PluginInstallID" }
+    post:
+      operationId: rotatePluginSecret
+      tags: [plugins]
+      description: Replaces the webhook secret; deliveries sent from now on use the new one, returned only in this response.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PluginSecret" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/plugins/{install}/ping:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/PluginInstallID" }
+    post:
+      operationId: pingPlugin
+      tags: [plugins]
+      description: Queues a signed `plugin.ping` delivery. 409 `plugin_disabled` for a disabled install.
+      responses:
+        "202":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PluginDelivery" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/plugins/{install}/deliveries:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/PluginInstallID" }
+    get:
+      operationId: listPluginDeliveries
+      tags: [plugins]
+      description: The install's last 100 webhook deliveries, newest first (status, attempts, response code; no bodies).
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PluginDeliveryList" }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/service-identities:
     parameters:
       - $ref: "#/components/parameters/Org"
@@ -4156,6 +4332,23 @@ paths:
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/plugin-links:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+    get:
+      operationId: listIssuePluginLinks
+      tags: [plugins]
+      description: >-
+        Issue-detail links of enabled plugins granted the issue's project, for anyone who can read the issue. URLs are
+        on the plugin endpoint's origin with `{org}`, `{project}` and `{issue}` replaced by ids.
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PluginIssueLinkList" }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/issues/{issue}/activity:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -4560,6 +4753,11 @@ components:
   parameters:
     Org:
       name: org
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    PluginInstallID:
+      name: install
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -5177,6 +5375,185 @@ components:
         name: { type: string, minLength: 1, maxLength: 100 }
         description: { type: string, maxLength: 1000 }
         active: { type: boolean, description: false disables the identity and revokes its tokens. }
+    PluginEvent:
+      type: string
+      enum: [issue.created, issue.updated, issue.transitioned, issue.deleted, comment.created, plugin.ping]
+    PluginGrant:
+      description: Project role given to the install's service identity on each granted project.
+      type: string
+      enum: [viewer, contributor]
+    PluginConfigProperty:
+      type: object
+      required: [type, title]
+      properties:
+        type: { type: string, enum: [string, number, boolean] }
+        title: { type: string }
+        description: { type: string }
+        enum: { type: array, description: Allowed values of a string property., items: { type: string } }
+        minLength: { type: integer }
+        maxLength: { type: integer }
+        minimum: { type: number, format: double }
+        maximum: { type: number, format: double }
+    PluginConfigSchema:
+      type: object
+      required: [type, properties]
+      properties:
+        type: { type: string, enum: [object] }
+        properties:
+          type: object
+          additionalProperties: { $ref: "#/components/schemas/PluginConfigProperty" }
+        required: { type: array, items: { type: string } }
+    PluginLink:
+      type: object
+      required: [label, url]
+      properties:
+        label: { type: string }
+        url: { type: string, description: "On the endpoint's origin; may contain `{org}`, `{project}` and `{issue}`." }
+    PluginManifest:
+      description: A validated plugin manifest (`packages/api-contract/plugin-manifest.schema.json`).
+      type: object
+      required: [manifestVersion, id, name, publisher, version, description, apiVersion, endpoint, scopes, events, configSchema, links]
+      properties:
+        manifestVersion: { type: integer }
+        id: { type: string, description: Reverse-DNS plugin id. }
+        name: { type: string }
+        publisher: { type: string }
+        version: { type: string }
+        description: { type: string }
+        apiVersion: { type: integer }
+        endpoint: { type: string, description: HTTPS URL that receives webhooks. }
+        scopes: { type: array, items: { $ref: "#/components/schemas/APITokenScope" } }
+        events: { type: array, items: { $ref: "#/components/schemas/PluginEvent" } }
+        configSchema: { $ref: "#/components/schemas/PluginConfigSchema" }
+        links: { type: array, items: { $ref: "#/components/schemas/PluginLink" } }
+    PluginManifestInput:
+      type: object
+      required: [manifest]
+      properties:
+        manifest:
+          description: The pasted manifest, validated by the server.
+          type: object
+          additionalProperties: true
+    PluginProject:
+      type: object
+      required: [id, key, name]
+      properties:
+        id: { type: string, format: uuid }
+        key: { type: string }
+        name: { type: string }
+    PluginReview:
+      type: object
+      required: [manifest, endpointHost, projects]
+      properties:
+        manifest: { $ref: "#/components/schemas/PluginManifest" }
+        endpointHost: { type: string }
+        projects: { type: array, description: Projects that can be granted., items: { $ref: "#/components/schemas/PluginProject" } }
+    PluginInstallInput:
+      type: object
+      required: [manifest, scopes, events, projects, grant]
+      properties:
+        manifest:
+          type: object
+          additionalProperties: true
+        scopes: { type: array, maxItems: 4, items: { $ref: "#/components/schemas/APITokenScope" } }
+        events: { type: array, maxItems: 6, items: { $ref: "#/components/schemas/PluginEvent" } }
+        projects: { type: array, maxItems: 100, uniqueItems: true, items: { type: string, format: uuid } }
+        grant: { $ref: "#/components/schemas/PluginGrant" }
+        config:
+          description: Values for the manifest's `configSchema`; absent means empty.
+          type: object
+          additionalProperties: true
+    PluginInstallPatch:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        config:
+          type: object
+          additionalProperties: true
+        projects: { type: array, maxItems: 100, uniqueItems: true, items: { type: string, format: uuid } }
+        grant: { $ref: "#/components/schemas/PluginGrant" }
+    PluginInstall:
+      type: object
+      required: [id, pluginId, manifest, scopes, events, projects, grant, config, enabled, serviceIdentityId, tokenPrefix, createdBy, createdAt, updatedAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        pluginId: { type: string }
+        manifest: { $ref: "#/components/schemas/PluginManifest" }
+        scopes: { type: array, items: { $ref: "#/components/schemas/APITokenScope" } }
+        events: { type: array, items: { $ref: "#/components/schemas/PluginEvent" } }
+        projects: { type: array, items: { $ref: "#/components/schemas/PluginProject" } }
+        grant: { $ref: "#/components/schemas/PluginGrant" }
+        config:
+          type: object
+          additionalProperties: true
+        enabled: { type: boolean }
+        serviceIdentityId: { type: string, format: uuid }
+        tokenPrefix: { type: string }
+        createdBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        version: { type: integer, format: int64 }
+    PluginInstallList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/PluginInstall" } }
+    PluginInstallCreated:
+      type: object
+      required: [install, token, webhookSecret]
+      properties:
+        install: { $ref: "#/components/schemas/PluginInstall" }
+        token: { type: string, description: The install's API token. Shown only in this response. }
+        webhookSecret: { type: string, description: HMAC key of the webhook signatures. Shown only in this response. }
+    PluginSecret:
+      type: object
+      required: [install, webhookSecret]
+      properties:
+        install: { $ref: "#/components/schemas/PluginInstall" }
+        webhookSecret: { type: string, description: Shown only in this response. }
+    PluginDelivery:
+      type: object
+      required: [id, eventType, status, attempts, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid, description: "The `Schoty-Webhook-Id`, the same on every attempt." }
+        eventType: { $ref: "#/components/schemas/PluginEvent" }
+        status: { type: string, enum: [pending, retrying, delivered, failed, dropped, skipped] }
+        attempts: { type: integer, format: int32 }
+        responseCode: { type: integer, format: int32 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    PluginDeliveryList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/PluginDelivery" } }
+    PluginSelf:
+      type: object
+      required: [installId, manifest, scopes, events, projects, grant, config]
+      properties:
+        installId: { type: string, format: uuid }
+        manifest: { $ref: "#/components/schemas/PluginManifest" }
+        scopes: { type: array, items: { $ref: "#/components/schemas/APITokenScope" } }
+        events: { type: array, items: { $ref: "#/components/schemas/PluginEvent" } }
+        projects: { type: array, items: { $ref: "#/components/schemas/PluginProject" } }
+        grant: { $ref: "#/components/schemas/PluginGrant" }
+        config:
+          type: object
+          additionalProperties: true
+    PluginIssueLink:
+      type: object
+      required: [installId, pluginId, pluginName, label, url]
+      properties:
+        installId: { type: string, format: uuid }
+        pluginId: { type: string }
+        pluginName: { type: string }
+        label: { type: string }
+        url: { type: string }
+    PluginIssueLinkList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/PluginIssueLink" } }
     APITokenScope:
       type: string
       enum: ["issues:read", "issues:write", agent, mcp]

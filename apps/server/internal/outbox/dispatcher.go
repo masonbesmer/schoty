@@ -10,6 +10,7 @@ import (
 
 	"schoty/internal/db"
 	"schoty/internal/db/sqlcdb"
+	"schoty/internal/plugin"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -52,8 +53,47 @@ func (w *Writer) Append(ctx context.Context, tx pgx.Tx, event sqlcdb.AppendTenan
 	if err != nil {
 		return err
 	}
-	_, err = w.client.InsertTx(ctx, tx, dispatchArgs{OrgID: event.OrgID, Seq: seq}, nil)
-	return err
+	if _, err = w.client.InsertTx(ctx, tx, dispatchArgs{OrgID: event.OrgID, Seq: seq}, nil); err != nil {
+		return err
+	}
+	if kind := plugin.WebhookEvent(event.Type); kind != "" {
+		return w.queueWebhooks(ctx, tx, event.OrgID, seq, kind)
+	}
+	return nil
+}
+
+// queueWebhooks records one delivery per enabled install subscribed to the event whose
+// identity has a grant on the event's project, and queues a job for each; the jobs run
+// once this transaction commits (V6-2, ADR 0053). Access is checked again at delivery.
+func (w *Writer) queueWebhooks(ctx context.Context, tx pgx.Tx, org uuid.UUID, seq int64, kind string) error {
+	rows, err := tx.Query(ctx, `WITH e AS (
+		SELECT e.org_id, e.event_id, e.occurred_at,
+			CASE WHEN e.resource_type = 'issue' THEN e.resource_id ELSE c.issue_id END AS issue_id,
+			CASE WHEN e.resource_type = 'comment' THEN e.resource_id END AS comment_id,
+			coalesce(e.project_id, i.project_id) AS project_id
+		FROM outbox_events e
+		LEFT JOIN issue_comments c ON e.resource_type = 'comment' AND (c.org_id, c.id) = (e.org_id, e.resource_id)
+		LEFT JOIN issues i ON (i.org_id, i.id) = (c.org_id, c.issue_id)
+		WHERE e.org_id = $1 AND e.seq = $2 AND e.resource_type IN ('issue', 'comment'))
+	INSERT INTO plugin_deliveries (org_id, install_id, event_type, event_id, occurred_at, project_id, issue_id, comment_id)
+	SELECT e.org_id, p.id, $3, e.event_id, e.occurred_at, e.project_id, e.issue_id, e.comment_id
+	FROM e JOIN plugin_installs p ON p.org_id = e.org_id AND p.enabled AND p.uninstalled_at IS NULL AND $3 = ANY (p.events)
+	WHERE EXISTS (SELECT FROM project_grants g WHERE g.org_id = e.org_id AND g.project_id = e.project_id AND g.user_id = p.user_id)
+	ON CONFLICT (install_id, event_id) DO NOTHING
+	RETURNING id`, org, seq, kind)
+	if err != nil {
+		return err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if _, err := w.client.InsertTx(ctx, tx, plugin.DeliveryArgs{Org: org, Delivery: id}, nil); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // NewQueue registers a bounded worker using the existing app role. River owns

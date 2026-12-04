@@ -67,6 +67,8 @@ func (h *handlers) tenancyProblem(ctx context.Context, err error) (int, api.Prob
 		status, code, message = http.StatusUnprocessableEntity, "invalid_visibility", "Choose private or organization visibility."
 	case errors.Is(err, tenancy.ErrEmptyProjectPatch):
 		status, code, message = http.StatusUnprocessableEntity, "empty_project_patch", "Provide at least one project setting."
+	case errors.Is(err, tenancy.ErrPluginManaged):
+		status, code, message = http.StatusConflict, "managed_by_plugin", "This service identity belongs to a plugin install. Manage it under Plugins."
 	case errors.Is(err, tenancy.ErrIneligibleMember):
 		status, code, message = http.StatusUnprocessableEntity, "ineligible_member", "That member cannot receive this access."
 	case errors.Is(err, tenancy.ErrGrantTarget):
