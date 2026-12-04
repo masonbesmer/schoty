@@ -58,15 +58,21 @@ function useOpen() {
 }
 
 /**
- * Changes an issue's dates through the reschedule preview. The plan is applied at once when it
- * changes only that issue; otherwise (successors move or are reported) the person confirms it first.
+ * Changes an issue's dates through the reschedule preview. A plan that changes only that issue and
+ * reports no conflicts is applied at once; any other plan is shown for confirmation first.
+ * `restore` puts focus back where the change started once it has been applied.
  */
-function useReschedule(schedule: Schedule | undefined) {
+function useReschedule(restore: (item: Item) => void) {
   const { org } = useScope();
   const refresh = useRefresh();
   const action = useAction();
-  const [plan, setPlan] = useState<{ item: Item; dates: Dates; preview: Preview; stale?: boolean }>();
-  const [announcement, setAnnouncement] = useState("");
+  const [plan, setPlan] = useState<{ item: Item; dates: Dates; preview: Preview; refused?: "stale" | "invalid" }>();
+  const [notice, setNotice] = useState("");
+  const [applied, setApplied] = useState<Item>();
+  useEffect(() => {
+    // Runs after the dialog has closed and returned focus, so this placement wins.
+    if (applied) restore(applied);
+  }, [applied]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const preview = async (item: Item, dates: Dates) => data(await api.POST("/orgs/{org}/issues/{issue}/reschedule-preview", {
     params: { path: { org, issue: item.id } }, body: dates,
@@ -74,17 +80,21 @@ function useReschedule(schedule: Schedule | undefined) {
   const apply = async (item: Item, token: string) => {
     data(await api.POST("/orgs/{org}/issues/{issue}/reschedule", { params: { path: { org, issue: item.id } }, body: { token } }));
     setPlan(undefined);
-    setAnnouncement(`Rescheduled ${item.key}.`);
+    setNotice(`Rescheduled ${item.key}.`);
     await refresh();
+    setApplied(item);
   };
-  const start = (item: Item, dates: Dates) => void action.run(async () => {
-    setAnnouncement("");
-    const next = await preview(item, dates);
-    if (next.changes.length === 0 && next.conflicts.length === 0) return;
-    const successors = schedule?.dependencies.some((d) => d.fromIssueId === item.id) ?? false;
-    if (!successors && next.conflicts.length === 0 && next.changes.every((c) => c.issue.id === item.id)) await apply(item, next.token);
-    else setPlan({ item, dates, preview: next });
-  });
+  const start = (item: Item, dates: Dates) => {
+    if (action.busy || plan) { setNotice("Wait for the current change to finish."); return; }
+    void action.run(async () => {
+      setNotice("");
+      setApplied(undefined);
+      const next = await preview(item, dates);
+      if (next.changes.length === 0 && next.conflicts.length === 0) { setNotice("No dates changed."); return; }
+      if (next.conflicts.length === 0 && next.changes.every((c) => c.issue.id === item.id)) await apply(item, next.token);
+      else setPlan({ item, dates, preview: next });
+    });
+  };
   const confirm = () => void action.run(async () => {
     if (!plan) return;
     try {
@@ -92,32 +102,35 @@ function useReschedule(schedule: Schedule | undefined) {
     } catch (error) {
       const code = problemCode(error);
       if (code !== "reschedule_plan_stale" && code !== "reschedule_plan_invalid") throw error;
-      setPlan({ ...plan, stale: true });
+      setPlan({ ...plan, refused: code === "reschedule_plan_stale" ? "stale" : "invalid" });
       await refresh();
     }
   });
   const retry = () => void action.run(async () => {
-    if (plan) setPlan({ ...plan, preview: await preview(plan.item, plan.dates), stale: false });
+    if (!plan) return;
+    const next = { ...plan, preview: await preview(plan.item, plan.dates) };
+    delete next.refused;
+    setPlan(next);
   });
 
   const dialog = plan && <Dialog title={`Reschedule ${plan.item.key}`} onClose={() => { setPlan(undefined); }}>
     <RescheduleBody preview={plan.preview} />
-    {plan.stale && <div className="notice error" role="alert">
-      <p>Some of these issues changed after the preview, so nothing was applied.</p>
+    {plan.refused && <div className="notice error" role="alert">
+      <p>{plan.refused === "stale" ? "Some of these issues changed after the preview, so nothing was applied." : "This preview expired or was already used, so nothing was applied. Preview again."}</p>
       <button type="button" onClick={retry} disabled={action.busy}>Preview again</button>
     </div>}
     <Alert>{action.error}</Alert>
     <div className="actions">
-      <button type="button" onClick={confirm} disabled={action.busy || plan.stale}>Apply {plan.preview.changes.length} {plan.preview.changes.length === 1 ? "change" : "changes"}</button>
+      <button type="button" onClick={confirm} disabled={action.busy || Boolean(plan.refused)}>Apply {plan.preview.changes.length} {plan.preview.changes.length === 1 ? "change" : "changes"}</button>
       <button type="button" className="secondary" onClick={() => { setPlan(undefined); }}>Cancel</button>
     </div>
   </Dialog>;
   const status = <>
-    <p role="status" className="visually-hidden">{announcement}</p>
+    <p role="status" className={notice ? "notice" : "visually-hidden"}>{notice}</p>
     {!plan && <Alert>{action.error}</Alert>}
     {dialog}
   </>;
-  return { start, busy: action.busy, status };
+  return { start, notify: setNotice, busy: action.busy || Boolean(plan), status };
 }
 
 function RescheduleBody({ preview }: { preview: Preview }) {
@@ -189,10 +202,10 @@ export function Calendar({ view }: { view: SavedView }) {
   const range = calendarRange(period, selected);
   const schedule = useSchedule(view.id, range);
   const s = schedule.data;
-  const reschedule = useReschedule(s);
+  const grid = useRef<HTMLTableElement>(null);
+  const reschedule = useReschedule(() => { grid.current?.querySelector<HTMLElement>(`[data-day="${selected}"]`)?.focus(); });
   const open = useOpen();
   const [editing, setEditing] = useState<Item>();
-  const grid = useRef<HTMLTableElement>(null);
   const moved = useRef(false);
   useEffect(() => {
     if (!moved.current) return;
@@ -249,7 +262,7 @@ export function Calendar({ view }: { view: SavedView }) {
           }}>
           <button type="button" className="day" data-day={day} tabIndex={day === selected ? 0 : -1} aria-pressed={day === selected}
             aria-current={day === today ? "date" : undefined} aria-describedby="calendar-help"
-            aria-label={`${longDate(day)}, ${String(items.length)} ${items.length === 1 ? "issue" : "issues"}${marks.length ? `, ${String(marks.length)} milestones` : ""}`}
+            aria-label={`${longDate(day)}, ${String(items.length)} ${items.length === 1 ? "issue" : "issues"}${marks.length ? `, ${String(marks.length)} ${marks.length === 1 ? "milestone" : "milestones"}` : ""}`}
             onClick={() => { setSelected(day); }} onKeyDown={(event) => { keyboard(event, day); }}>{Number(day.slice(8))}</button>
           <ul className="chips-day">
             {marks.map((m) => <li key={m.id} className="milestone" title={m.name}>◆ {m.name}</li>)}
@@ -287,7 +300,8 @@ export function Timeline({ view }: { view: SavedView }) {
   const range = timelineRange(zoom, anchor);
   const schedule = useSchedule(view.id, range);
   const s = schedule.data;
-  const reschedule = useReschedule(s);
+  const rowsRef = useRef<HTMLOListElement>(null);
+  const reschedule = useReschedule((item) => { rowsRef.current?.querySelector<HTMLElement>(`[data-dates="${item.id}"]`)?.focus(); });
   const open = useOpen();
   const route = useRoute();
   const [editing, setEditing] = useState<Item>();
@@ -311,6 +325,7 @@ export function Timeline({ view }: { view: SavedView }) {
 
   const down = (event: PointerEvent<HTMLElement>, item: Item) => {
     if (event.button !== 0 || closed(item)) return;
+    if (reschedule.busy) { reschedule.notify("Wait for the current change to finish."); return; }
     event.currentTarget.setPointerCapture(event.pointerId);
     const edge = (event.target as HTMLElement).dataset.edge;
     setDrag({ id: item.id, edge: edge === "start" || edge === "due" ? edge : "move", x: event.clientX, days: 0 });
@@ -344,7 +359,7 @@ export function Timeline({ view }: { view: SavedView }) {
           {s?.milestones.map((m) => { const day = milestoneDay(m); return day && <span key={m.id} className="milestone-mark" style={{ left: daysBetween(range.from, day) * px }} title={m.name}>◆</span>; })}
         </div>
       </div>
-      <ol className="timeline-rows">
+      <ol className="timeline-rows" ref={rowsRef}>
         {rows.map((item) => {
           const geometry = bar(item);
           const others = blocks(item);
@@ -352,7 +367,7 @@ export function Timeline({ view }: { view: SavedView }) {
             <div className="timeline-label">
               <a {...open(item)}><code>{item.key}</code> {item.title}</a>
               <span className="visually-hidden">{datesText(item.startDate, item.dueDate)}{others.length > 0 && `, blocks ${others.join(", ")}`}</span>
-              <button type="button" className="quiet" aria-label={`Dates for ${item.key}`} onClick={() => { setEditing(item); }}>Dates</button>
+              <button type="button" className="quiet" aria-label={`Dates for ${item.key}`} data-dates={item.id} onClick={() => { setEditing(item); }}>Dates</button>
             </div>
             <div className="timeline-track">
               <div className={closed(item) ? "bar closed" : "bar"} data-issue={item.key} style={geometry} aria-hidden="true"
