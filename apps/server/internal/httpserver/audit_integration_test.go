@@ -4,6 +4,8 @@ package httpserver_test
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/binary"
 	"net/url"
 	"slices"
 	"strings"
@@ -111,8 +113,13 @@ func TestAuditViewer(t *testing.T) {
 		}
 		e := byID[aEvent]
 		if e["actorId"] != adminID || e["actorDisplayName"] != "Invitee" || e["action"] != "test.member.changed" || e["targetType"] != "member" ||
-			e["targetId"] != "x" || e["clientIp"] != "192.0.2.1" || e["requestId"] != "req-1" || e["details"].(map[string]any)["k"] != "v" {
+			e["targetId"] != "x" || e["requestId"] != "req-1" || e["details"].(map[string]any)["k"] != "v" {
 			t.Fatalf("event: %v", e)
+		}
+		for _, item := range items { // client addresses stay with instance administrators
+			if _, ok := item.(map[string]any)["clientIp"]; ok {
+				t.Fatalf("org route returned clientIp: %v", item)
+			}
 		}
 		// Actors who are not members of this organization have no display name.
 		for _, id := range []string{aOutsider, aGone} {
@@ -121,7 +128,7 @@ func TestAuditViewer(t *testing.T) {
 			}
 		}
 		inst := list(owner, "/api/v1/admin/audit-events", test, 200)["items"].([]any)[0].(map[string]any)
-		if inst["actorDisplayName"] != "Owner" {
+		if inst["actorDisplayName"] != "Owner" || inst["clientIp"] != "192.0.2.1" {
 			t.Fatalf("instance event: %v", inst)
 		}
 	})
@@ -199,12 +206,84 @@ func TestAuditViewer(t *testing.T) {
 		if body := list(owner, a+"/audit-events", bulk, 200); len(ids(body)) != 200 || body["nextCursor"] == nil {
 			t.Fatalf("max page: %d", len(ids(body)))
 		}
-		for _, bad := range []url.Values{{"limit": {"201"}}, {"limit": {"0"}}, {"cursor": {"garbage"}}, {"cursor": {"AAAAAAAAAAAAAAAAAAAAAA"}}} {
+		// A cursor whose time is outside years 1-9999 (PostgreSQL would fail on it).
+		farCursor := func(micros uint64) string {
+			return base64.RawURLEncoding.EncodeToString(append(binary.BigEndian.AppendUint64(nil, micros), make([]byte, 16)...))
+		}
+		tooLate := uint64(time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC).UnixMicro())
+		tooEarly := uint64(time.Date(0, 12, 31, 0, 0, 0, 0, time.UTC).UnixMicro())
+		for _, bad := range []url.Values{{"limit": {"201"}}, {"limit": {"0"}}, {"cursor": {"garbage"}}, {"cursor": {"AAAAAAAAAAAAAAAAAAAAAA"}},
+			{"cursor": {farCursor(tooLate)}}, {"cursor": {farCursor(tooEarly)}}, {"cursor": {farCursor(1 << 63)}}} {
 			for _, path := range []string{a + "/audit-events", "/api/v1/admin/audit-events"} {
 				if body := list(owner, path, bad, 422); body["code"] != "invalid_audit_query" {
 					t.Errorf("%s %v: %v", path, bad, body)
 				}
 			}
+		}
+	})
+	t.Run("cursor from another organization", func(t *testing.T) {
+		older := insert(orgB, ownerID, "test.cross", "member", base.Add(-time.Hour))
+		insert(orgA, adminID, "test.cross", "member", base.Add(-2*time.Hour))
+		body := list(owner, a+"/audit-events", url.Values{"action": {"test."}, "limit": {"1"}}, 200)
+		q := url.Values{"cursor": {body["nextCursor"].(string)}, "limit": {"200"}}
+		got := ids(list(owner, b+"/audit-events", q, 200))
+		bRows := ids(list(owner, b+"/audit-events", url.Values{"limit": {"200"}}, 200))
+		if !slices.Contains(got, older) {
+			t.Fatalf("org b rows before the cursor missing: %v", got)
+		}
+		for _, id := range got {
+			if !slices.Contains(bRows, id) {
+				t.Fatalf("org a cursor on org b returned %s", id)
+			}
+		}
+	})
+
+	t.Run("revoked access", func(t *testing.T) {
+		ex, exID := registerOrgMember(t, owner, a, "ex-admin@example.test", "admin")
+		list(ex, a+"/audit-events", nil, 200)
+		if _, err := d.Owner.Exec(ctx, `UPDATE org_memberships SET role = 'member' WHERE user_id = $1`, exID); err != nil {
+			t.Fatal(err)
+		}
+		if body := list(ex, a+"/audit-events", nil, 403); body["code"] != "forbidden" {
+			t.Fatalf("demoted org admin: %v", body)
+		}
+		if _, err := d.Owner.Exec(ctx, `UPDATE org_memberships SET role = 'admin' WHERE user_id = $1`, exID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.Owner.Exec(ctx, `UPDATE users SET status = 'disabled' WHERE id = $1`, exID); err != nil {
+			t.Fatal(err)
+		}
+		if body := list(ex, a+"/audit-events", nil, 401); body["code"] != "unauthenticated" {
+			t.Fatalf("disabled org admin: %v", body)
+		}
+
+		inst, instID := registerOrgMember(t, owner, a, "inst@example.test", "member")
+		if _, err := d.Owner.Exec(ctx, `UPDATE users SET is_instance_admin = true WHERE id = $1`, instID); err != nil {
+			t.Fatal(err)
+		}
+		list(inst, "/api/v1/admin/audit-events", nil, 200)
+		if _, err := d.Owner.Exec(ctx, `UPDATE users SET is_instance_admin = false WHERE id = $1`, instID); err != nil {
+			t.Fatal(err)
+		}
+		if body := list(inst, "/api/v1/admin/audit-events", nil, 403); body["code"] != "forbidden" {
+			t.Fatalf("demoted instance admin: %v", body)
+		}
+		if _, err := d.Owner.Exec(ctx, `UPDATE users SET is_instance_admin = true, status = 'disabled' WHERE id = $1`, instID); err != nil {
+			t.Fatal(err)
+		}
+		if body := list(inst, "/api/v1/admin/audit-events", nil, 401); body["code"] != "unauthenticated" {
+			t.Fatalf("disabled instance admin: %v", body)
+		}
+	})
+
+	t.Run("rate limit", func(t *testing.T) {
+		flood, _ := registerOrgMember(t, owner, a, "flood@example.test", "admin")
+		for range 60 {
+			list(flood, a+"/audit-events", url.Values{"limit": {"1"}}, 200)
+		}
+		_, body, res := flood.do("GET", a+"/audit-events", "", nil)
+		if res.StatusCode != 429 || body["code"] != "rate_limited" || res.Header.Get("Retry-After") == "" {
+			t.Fatalf("61st request: %d %v", res.StatusCode, body)
 		}
 	})
 }
