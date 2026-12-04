@@ -26,14 +26,25 @@ func (s *Service) ListIssueApprovals(ctx context.Context, actor, org, id uuid.UU
 }
 
 // SetIssueApproval records (approve) or withdraws the caller's approval of the issue's
-// current status. Only people who may edit the issue approve; withdrawing nothing
-// changes nothing.
+// current status. Only people who may edit the issue approve; people who can read it
+// withdraw; withdrawing nothing changes nothing.
 func (s *Service) SetIssueApproval(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, approve bool) (api.IssueApprovalList, int64, error) {
 	var result api.IssueApprovalList
 	var version int64
 	err := s.inOrganization(ctx, actor, org, true, getOrganization, func(q *tenantTx, current Organization) error {
 		m := issueMutation{q: q, actor: actor, org: org, policy: current.policy()}
-		row, p, err := m.issue(ctx, id, tag, false)
+		var row sqlcdb.Issue
+		var p Project
+		var err error
+		if approve {
+			row, p, err = m.issue(ctx, id, tag, false)
+		} else {
+			// Anyone who can read the issue may take back their own approval.
+			row, p, err = getReadableIssue(ctx, q, actor, org, id, current.policy())
+			if err == nil {
+				err = collabVersion(tag, row.Version)
+			}
+		}
 		if err != nil {
 			return err
 		}

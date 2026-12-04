@@ -3387,7 +3387,7 @@ export interface paths {
         /** @description Approvals of the issue's current status, oldest first, for anyone who can read the issue. */
         get: operations["listIssueApprovals"];
         put?: never;
-        /** @description Records the caller's approval of the issue's current status (contributors and managers of the project; people only). Approving again keeps the first approval. Every status change deletes the issue's approvals. Emits `issue.approvals_changed` and notifies the assignees (`approved`). The issue version does not change. */
+        /** @description Records the caller's approval of the issue's current status (contributors and managers of the project; people only). Approving again keeps the first approval. Every status or project change deletes the issue's approvals. Emits `issue.approvals_changed` and notifies the assignees (`approved`). The issue version does not change. */
         post: operations["approveIssue"];
         delete?: never;
         options?: never;
@@ -3408,7 +3408,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description Withdraws the caller's approval of the current status, if any. Emits `issue.approvals_changed` when one was withdrawn. */
+        /** @description Withdraws the caller's approval of the current status, if any; anyone who can read the issue may withdraw their own. Emits `issue.approvals_changed` when one was withdrawn. */
         delete: operations["withdrawIssueApproval"];
         options?: never;
         head?: never;

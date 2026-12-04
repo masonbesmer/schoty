@@ -4299,7 +4299,7 @@ paths:
       tags: [workflows]
       description: >-
         Records the caller's approval of the issue's current status (contributors and managers of the project; people only).
-        Approving again keeps the first approval. Every status change deletes the issue's approvals. Emits
+        Approving again keeps the first approval. Every status or project change deletes the issue's approvals. Emits
         `issue.approvals_changed` and notifies the assignees (`approved`). The issue version does not change.
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
@@ -4319,7 +4319,7 @@ paths:
     delete:
       operationId: withdrawIssueApproval
       tags: [workflows]
-      description: Withdraws the caller's approval of the current status, if any. Emits `issue.approvals_changed` when one was withdrawn.
+      description: Withdraws the caller's approval of the current status, if any; anyone who can read the issue may withdraw their own. Emits `issue.approvals_changed` when one was withdrawn.
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       responses:

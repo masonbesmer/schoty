@@ -4,6 +4,7 @@ package httpserver_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http/httptest"
 	"slices"
@@ -14,6 +15,8 @@ import (
 	"schoty/internal/httpserver"
 	"schoty/internal/realtime"
 	"schoty/internal/tenancy"
+
+	"github.com/google/uuid"
 )
 
 const (
@@ -77,6 +80,7 @@ func TestWorkflowGitConditions(t *testing.T) {
 	_, eng1 := createGraphIssue(t, owner, org, eng, "Merge-me", nil)
 	_, eng2 := createGraphIssue(t, owner, org, eng, "Check-me", nil)
 	_, eng3 := createGraphIssue(t, owner, org, eng, "Closed-one", nil)
+	_, eng4 := createGraphIssue(t, owner, org, eng, "Unmapped-one", nil)
 
 	created, _ := issueRequest(t, owner, 201, "POST", org+"/git/connections", fieldObject{"name": "GitHub", "kind": "pat", "token": fakeToken, "baseUrl": gh.URL}, "", "")
 	secret, hook := created["webhookSecret"].(string), created["connection"].(map[string]any)["webhookPath"].(string)
@@ -130,6 +134,14 @@ func TestWorkflowGitConditions(t *testing.T) {
 	deliver("pull_request", pull(11, "ENG-3 Second try", fourthSHA, "open", false, now))
 	ci(fourthSHA, "success", now)
 	transitionTo(t, writer, eng3, gitVerifyTransition, "review")
+
+	// Links removed with the repository mapping no longer count.
+	deliver("pull_request", pull(12, "ENG-4 Merged", headSHA, "closed", true, now))
+	if links := gitLinks(t, owner, eng4); len(links) != 1 || links[0]["state"] != "merged" {
+		t.Fatalf("ENG-4 links: %v", links)
+	}
+	issueRequest(t, owner, 204, "DELETE", eng+"/repositories/"+repo["id"].(string), nil, "", "")
+	transitionFails(t, writer, eng4, gitShipTransition, "transition_validation_failed", []string{"git-pull-request"})
 }
 
 func TestWorkflowApprovals(t *testing.T) {
@@ -153,7 +165,7 @@ func TestWorkflowApprovals(t *testing.T) {
 	daveGrant := grantFixture(t, owner, eng, "userId", daveID, "contributor")
 	grantFixture(t, owner, eng, "userId", viewerID, "viewer")
 	grantFixture(t, owner, eng, "userId", guestID, "guest-commenter")
-	_, bot := agentToken(t, owner, org, "Bot", []string{"issues:read", "issues:write"}, eng)
+	botID, bot := agentToken(t, owner, org, "Bot", []string{"mcp", "issues:read", "issues:write"}, eng)
 
 	statuses := []fieldObject{workflowStatus("backlog", "backlog"), workflowStatus("active", "active"), workflowStatus("done", "done")}
 	issueRequest(t, owner, 422, "POST", org+"/workflows", workflowBody("backlog", statuses, []fieldObject{
@@ -187,8 +199,20 @@ func TestWorkflowApprovals(t *testing.T) {
 	issueRequest(t, alice, 412, "POST", approvals, nil, `"99"`, "")
 	issueRequest(t, viewer, 403, "POST", approvals, nil, tag, "")
 	issueRequest(t, guest, 403, "POST", approvals, nil, tag, "")
-	issueRequest(t, bot, 403, "POST", approvals, nil, tag, "")
-	issueRequest(t, bot, 403, "DELETE", approvals+"/mine", nil, tag, "")
+	for _, method := range []string{"GET", "POST", "DELETE"} {
+		path := approvals
+		if method == "DELETE" {
+			path += "/mine"
+		}
+		if out, _ := issueRequest(t, bot, 403, method, path, nil, tag, ""); out["code"] != "token_not_allowed" {
+			t.Fatalf("token %s: %v", method, out)
+		}
+	}
+	// Below the HTTP layer the service refuses service identities too.
+	if _, _, err := svc.SetIssueApproval(t.Context(), uuid.MustParse(botID), uuid.MustParse(leafID(org)), uuid.MustParse(i1["id"].(string)),
+		tenancy.AuditMeta{}, &tag, true); !errors.Is(err, tenancy.ErrForbidden) {
+		t.Fatalf("service identity approval: %v", err)
+	}
 	issueRequest(t, nobody, 404, "POST", approvals, nil, tag, "")
 	issueRequest(t, nobody, 404, "GET", approvals, nil, "", "")
 	issueRequest(t, dave, 404, "POST", approvals, nil, tag, "")
@@ -251,7 +275,7 @@ func TestWorkflowApprovals(t *testing.T) {
 		t.Fatalf("manager approval: %v", listed)
 	}
 	orgRequest(t, owner, 204, "DELETE", eng+"/grants/"+carolGrant, nil, orgPrecondition(orgVersion(t, owner, eng)))
-	grantFixture(t, owner, eng, "userId", carolID, "contributor")
+	carolGrant = grantFixture(t, owner, eng, "userId", carolID, "contributor")
 	transitionFails(t, bob, i1Path, approveFinish, "transition_unavailable", []string{"approvals"})
 	approve(owner, i1Path)
 	transitionTo(t, bob, i1Path, approveFinish, "done")
@@ -286,6 +310,35 @@ func TestWorkflowApprovals(t *testing.T) {
 		t.Fatal("board move bypassed the validator")
 	}
 
+	// MCP (agent token) cannot bypass.
+	cs := mcpConnect(t, owner.srv, bot.bearer)
+	if _, msg := mcpCall(t, cs, "transition_issue", map[string]any{"issue": i3["id"], "status": "active",
+		"expectedVersion": count(t, d, `SELECT version FROM issues WHERE id = $1`, i3["id"])}, true); !strings.Contains(msg, "transition_validation_failed") {
+		t.Fatalf("MCP transition: %s", msg)
+	}
+	if row, _ := issueRequest(t, owner, 200, "GET", i3Path, nil, "", ""); row["status"] != "backlog" {
+		t.Fatal("MCP bypassed the validator")
+	}
+
+	// Moving to another project resets approvals (the status id means another workflow there).
+	ops := createProjectFixture(t, owner, org, team, "ops", "OPS", "Operations")
+	_, i5Path := createGraphIssue(t, owner, org, eng, "Moved-approved", nil)
+	approve(alice, i5Path)
+	issueRequest(t, owner, 200, "POST", i5Path+"/move", fieldObject{"projectId": leafID(ops)}, issueTag(t, owner, i5Path), "move-i5")
+	if got := approvers(owner, i5Path); len(got) != 0 {
+		t.Fatalf("approvals survived the move: %v", got)
+	}
+
+	// A person demoted to viewer can still withdraw their approval.
+	approve(carol, i2Path)
+	orgRequest(t, owner, 204, "DELETE", eng+"/grants/"+carolGrant, nil, orgPrecondition(orgVersion(t, owner, eng)))
+	grantFixture(t, owner, eng, "userId", carolID, "viewer")
+	issueRequest(t, carol, 403, "POST", i2Path+"/approvals", nil, issueTag(t, carol, i2Path), "")
+	issueRequest(t, carol, 200, "DELETE", i2Path+"/approvals/mine", nil, issueTag(t, carol, i2Path), "")
+	if got := approvers(owner, i2Path); len(got) != 0 {
+		t.Fatalf("withdrawal by a viewer: %v", got)
+	}
+
 	// Automation (runs as its owner) cannot bypass, and its status change clears approvals.
 	rules := eng + "/automations"
 	r := rule(t, owner, rules, "Start urgent", definition(map[string]any{"type": "issue.updated"}, []map[string]any{
@@ -295,7 +348,7 @@ func TestWorkflowApprovals(t *testing.T) {
 	publish(t, owner, rules+"/"+r["id"].(string), r["version"])
 	_, i4Path := createGraphIssue(t, owner, org, eng, "Automated-approved", nil)
 	approve(alice, i4Path)
-	approve(carol, i4Path)
+	approve(bob, i4Path)
 	issueRequest(t, owner, 200, "PATCH", i3Path, fieldObject{"priority": "urgent"}, issueTag(t, owner, i3Path), "")
 	issueRequest(t, owner, 200, "PATCH", i4Path, fieldObject{"priority": "urgent"}, issueTag(t, owner, i4Path), "")
 	drain(t, d, svc)

@@ -1079,12 +1079,12 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/approvals`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/approvals/get(listIssueApprovals)`.
     func listIssueApprovals(_ input: Operations.ListIssueApprovals.Input) async throws -> Operations.ListIssueApprovals.Output
-    /// Records the caller's approval of the issue's current status (contributors and managers of the project; people only). Approving again keeps the first approval. Every status change deletes the issue's approvals. Emits `issue.approvals_changed` and notifies the assignees (`approved`). The issue version does not change.
+    /// Records the caller's approval of the issue's current status (contributors and managers of the project; people only). Approving again keeps the first approval. Every status or project change deletes the issue's approvals. Emits `issue.approvals_changed` and notifies the assignees (`approved`). The issue version does not change.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/approvals`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/approvals/post(approveIssue)`.
     func approveIssue(_ input: Operations.ApproveIssue.Input) async throws -> Operations.ApproveIssue.Output
-    /// Withdraws the caller's approval of the current status, if any. Emits `issue.approvals_changed` when one was withdrawn.
+    /// Withdraws the caller's approval of the current status, if any; anyone who can read the issue may withdraw their own. Emits `issue.approvals_changed` when one was withdrawn.
     ///
     /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/approvals/mine`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/approvals/mine/delete(withdrawIssueApproval)`.
@@ -4314,7 +4314,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Records the caller's approval of the issue's current status (contributors and managers of the project; people only). Approving again keeps the first approval. Every status change deletes the issue's approvals. Emits `issue.approvals_changed` and notifies the assignees (`approved`). The issue version does not change.
+    /// Records the caller's approval of the issue's current status (contributors and managers of the project; people only). Approving again keeps the first approval. Every status or project change deletes the issue's approvals. Emits `issue.approvals_changed` and notifies the assignees (`approved`). The issue version does not change.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/approvals`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/approvals/post(approveIssue)`.
@@ -4327,7 +4327,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Withdraws the caller's approval of the current status, if any. Emits `issue.approvals_changed` when one was withdrawn.
+    /// Withdraws the caller's approval of the current status, if any; anyone who can read the issue may withdraw their own. Emits `issue.approvals_changed` when one was withdrawn.
     ///
     /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/approvals/mine`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/approvals/mine/delete(withdrawIssueApproval)`.
