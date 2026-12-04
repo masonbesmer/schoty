@@ -22,6 +22,8 @@ curl -fsS http://localhost:8080/api/v1/ready
 
 Attachments default to 25 MiB per file and 2 GiB per organization. Set `SCHOTY_ATTACHMENT_MAX_BYTES` and `SCHOTY_ATTACHMENT_QUOTA_BYTES` in bytes to change them. Uploads beyond the quota are refused, also under concurrent uploads. Organization owners and admins see usage under **Settings › Data**; files being deleted count until cleanup removes them. A native server uses `SCHOTY_ATTACHMENT_ROOT` for its private file directory, with `./schoty-data/attachments` as the default.
 
+The server keeps at most `SCHOTY_DB_MAX_CONNS` database connections (default 50, 1–1000; `schoty config check` shows `db_max_conns`). Its background workers use up to 26 at once (8 of them plugin webhooks, which keep theirs while the request runs); the rest serve requests. Raise it for heavy request traffic, but keep it below the database's `max_connections` (PostgreSQL's default is 100) minus other clients such as backups and a second server.
+
 ## HTTPS and reverse proxies
 
 Schoty can terminate TLS itself (`SCHOTY_TLS_CERT_FILE`, `SCHOTY_TLS_KEY_FILE`) or run behind a proxy. Behind a proxy, set `SCHOTY_BASE_URL` to the public `https://` address (its host is the passkey RP ID) and `SCHOTY_TRUSTED_PROXIES` to the proxy's address or CIDR, so client IPs for rate limits and audit come from `X-Forwarded-For`. A minimal Caddy configuration, with Caddy's internal CA for a LAN name (install its root certificate on every client):

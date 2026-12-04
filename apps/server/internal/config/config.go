@@ -110,6 +110,9 @@ type DB struct {
 	Host, Port, Name, SSLMode string
 	AppUser, AppPassword      string
 	OwnerUser, OwnerPassword  string // migrations only; empty disables migrate-on-start
+	// MaxConns sizes the server's app-role pool (SCHOTY_DB_MAX_CONNS, default 50): the
+	// background workers (26, each holding at most one connection) plus room for requests.
+	MaxConns int32
 }
 
 // Getenv is replaceable in tests.
@@ -235,6 +238,11 @@ func Load(env Getenv) (*Config, error) {
 	}
 	if c.DB.OwnerUser != "" {
 		c.DB.OwnerPassword = secret("SCHOTY_DB_OWNER_PASSWORD_FILE", true)
+	}
+	if n, err := strconv.ParseInt(get("SCHOTY_DB_MAX_CONNS", "50"), 10, 32); err != nil || n < 1 || n > 1000 {
+		bad("SCHOTY_DB_MAX_CONNS", "must be a connection count from 1 to 1000")
+	} else {
+		c.DB.MaxConns = int32(n)
 	}
 	switch c.DB.SSLMode {
 	case "disable", "require", "verify-ca", "verify-full":
@@ -412,7 +420,7 @@ func (c *Config) Redacted() map[string]string {
 		"base_url": c.BaseURL.String(), "listen": c.Listen, "tls": set(c.TLSCertFile),
 		"trusted_proxies": strings.Join(proxies, ","), "log_level": c.LogLevel.String(),
 		"db":              fmt.Sprintf("%s@%s:%s/%s sslmode=%s", c.DB.AppUser, c.DB.Host, c.DB.Port, c.DB.Name, c.DB.SSLMode),
-		"db_app_password": set(c.DB.AppPassword), "migrate_on_start": strconv.FormatBool(c.DB.OwnerUser != ""),
+		"db_app_password": set(c.DB.AppPassword), "db_max_conns": strconv.Itoa(int(c.DB.MaxConns)), "migrate_on_start": strconv.FormatBool(c.DB.OwnerUser != ""),
 		"master_key": set(string(c.MasterKey)), "metrics": set(c.MetricsToken),
 		"oidc_issuer": c.OIDC.Issuer, "oidc_client_secret": set(c.OIDC.ClientSecret),
 		"backup_target": c.Backup.Target, "backup_schedule": backupSchedule(c.Backup),

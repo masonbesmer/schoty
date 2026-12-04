@@ -4,6 +4,7 @@ package httpserver_test
 
 import (
 	"bytes"
+	"context"
 	"crypto/x509"
 	"encoding/json"
 	"io"
@@ -24,6 +25,7 @@ import (
 	"schoty/internal/plugin"
 	"schoty/internal/tenancy"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 )
 
@@ -583,5 +585,55 @@ func TestPluginsNeedMasterKey(t *testing.T) {
 			"projects": []string{}, "grant": "viewer"}, "", ""); out["code"] != "plugins_unavailable" {
 			t.Fatalf("%s: %v", path, out)
 		}
+	}
+}
+
+// Each webhook job uses one pooled connection (V6-7 F1): with a pool of 4 and a due
+// delivery for each of 4 installs, every delivery completes promptly instead of every job
+// holding a connection for its lock while it waits for another.
+func TestPluginWebhooksSmallPool(t *testing.T) {
+	recv := startReceiver(t)
+	cfg := pluginConfig(recv, "127.0.0.1")
+	d, owner, org, _, _ := bootServer(t, httpserver.Deps{Plugins: cfg})
+	team := createTeamFixture(t, owner, org, "eng", "Engineering")
+	project := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
+	for i := range 4 {
+		manifest := testManifest(recv.URL+"/hook", []string{"issues:read"}, []string{"issue.created"})
+		manifest["id"] = "dev.schoty.pool" + strconv.Itoa(i)
+		issueRequest(t, owner, 201, "POST", org+"/plugins", fieldObject{"manifest": manifest, "scopes": []string{"issues:read"},
+			"events": []string{"issue.created"}, "projects": []string{leafID(project)}, "grant": "viewer", "config": fieldObject{"greeting": "hi"}}, "", "")
+	}
+	createGraphIssue(t, owner, org, project, "Fan-out", nil)
+	if n := count(t, d, `SELECT count(*) FROM plugin_deliveries WHERE status = 'pending'`); n != 4 {
+		t.Fatalf("%d pending deliveries", n)
+	}
+	small := d.App.Config().Copy()
+	small.MaxConns = 4
+	pool, err := pgxpool.NewWithConfig(t.Context(), small)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	queue, err := outbox.NewQueue(pool, slog.New(slog.DiscardHandler), func(rc *river.Config) {
+		jobs := tenancy.New(pool)
+		jobs.EnablePlugins(*cfg)
+		jobs.RegisterPlugins(rc)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := queue.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = queue.Stop(context.WithoutCancel(t.Context())) }()
+	deadline := time.Now().Add(10 * time.Second)
+	for count(t, d, `SELECT count(*) FROM plugin_deliveries WHERE status = 'delivered'`) != 4 {
+		if time.Now().After(deadline) {
+			t.Fatalf("deliveries not done within 10 s with a pool of 4: %d delivered", count(t, d, `SELECT count(*) FROM plugin_deliveries WHERE status = 'delivered'`))
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if hits := recv.take(); len(hits) != 4 {
+		t.Fatalf("%d webhooks", len(hits))
 	}
 }

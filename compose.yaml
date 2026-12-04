@@ -42,6 +42,8 @@ services:
       SCHOTY_DB_OWNER_USER: schoty_owner
       SCHOTY_DB_OWNER_PASSWORD_FILE: /run/secrets/db_owner_password
       SCHOTY_DB_APP_PASSWORD_FILE: /run/secrets/db_app_password
+      # Database connections of the server (docs/INSTALL.md); PostgreSQL allows 100 by default.
+      SCHOTY_DB_MAX_CONNS: ${SCHOTY_DB_MAX_CONNS:-50}
       SCHOTY_MASTER_KEY_FILE: /run/secrets/master_key
       SCHOTY_METRICS_TOKEN_FILE: /run/secrets/metrics_token
       # Model provider hosts allowed over http/private addresses (docs/INSTALL.md "AI providers").

@@ -571,9 +571,9 @@ type webhookSend struct {
 // prepareWebhook loads a pending delivery and, if it may still be sent, its endpoint,
 // secret and body. Deliveries of disabled installs, and events the install's identity
 // can no longer read (or whose comment is gone), are skipped.
-func (s *Service) prepareWebhook(ctx context.Context, a plugin.DeliveryArgs) (*webhookSend, error) {
+func (s *Service) prepareWebhook(ctx context.Context, conn db.Beginner, a plugin.DeliveryArgs) (*webhookSend, error) {
 	var send *webhookSend
-	err := db.InOrgTx(ctx, s.pool, a.Org, func(tx pgx.Tx) error {
+	err := db.InOrgTx(ctx, conn, a.Org, func(tx pgx.Tx) error {
 		q := s.tenantTx(tx)
 		var d struct {
 			install, user           uuid.UUID
@@ -663,29 +663,34 @@ func webhookReadable(ctx context.Context, q *tenantTx, org, user uuid.UUID, kind
 // redirects included, and endpoints the address policy refuses are dropped.
 //
 // At most one delivery per install is in flight across all workers and servers (a
-// session advisory lock; others are snoozed), so one slow endpoint holds one worker.
-// The delivery is loaded and access rechecked under that lock right before sending; a
-// disable, uninstall or grant removal committed while the request is in flight (at
-// most 10 s) cannot recall it.
+// session advisory lock; others are snoozed), so one slow endpoint holds one
+// worker. The delivery is loaded and access rechecked under that lock right before
+// sending; a disable, uninstall or grant removal committed while the request is in
+// flight (at most 10 s) cannot recall it.
+//
+// A job uses exactly one pooled connection (V6-7 F1): the lock is a session lock, so the
+// connection that took it must stay checked out until the request has finished and the
+// lock is released; every query of the job runs on it. Taking a second connection while
+// holding the first could wait forever once every pooled connection is held this way.
 func (s *Service) deliverWebhook(ctx context.Context, log *slog.Logger, job *river.Job[plugin.DeliveryArgs]) error {
 	a := job.Args
+	conn, err := s.pool.Acquire(ctx)
+	if err != nil {
+		return lastAttemptFailed(ctx, s.pool, job, err) // no connection is held here
+	}
+	defer conn.Release()
 	var install uuid.UUID
-	err := db.InOrgTx(ctx, s.pool, a.Org, func(tx pgx.Tx) error {
+	err = db.InOrgTx(ctx, conn, a.Org, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `SELECT install_id FROM plugin_deliveries WHERE org_id = $1 AND id = $2`, a.Org, a.Delivery).Scan(&install)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil // uninstalled or pruned
 	} else if err != nil {
-		return s.lastAttemptFailed(ctx, job, err)
+		return lastAttemptFailed(ctx, conn, job, err)
 	}
-	conn, err := s.pool.Acquire(ctx)
-	if err != nil {
-		return s.lastAttemptFailed(ctx, job, err)
-	}
-	defer conn.Release()
 	var locked bool
 	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1, hashtext($2))`, pluginLockClass, install.String()).Scan(&locked); err != nil {
-		return s.lastAttemptFailed(ctx, job, err)
+		return lastAttemptFailed(ctx, conn, job, err)
 	}
 	if !locked {
 		return river.JobSnooze(time.Second)
@@ -695,9 +700,9 @@ func (s *Service) deliverWebhook(ctx context.Context, log *slog.Logger, job *riv
 			_ = conn.Conn().Close(context.WithoutCancel(ctx)) // closing the session releases the lock
 		}
 	}()
-	send, err := s.prepareWebhook(ctx, a)
+	send, err := s.prepareWebhook(ctx, conn, a)
 	if err != nil {
-		return s.lastAttemptFailed(ctx, job, err)
+		return lastAttemptFailed(ctx, conn, job, err)
 	} else if send == nil {
 		return nil
 	}
@@ -734,7 +739,7 @@ func (s *Service) deliverWebhook(ctx context.Context, log *slog.Logger, job *riv
 	if retry && job.Attempt >= job.MaxAttempts {
 		status = "failed"
 	}
-	err = db.InOrgTx(ctx, s.pool, a.Org, func(tx pgx.Tx) error {
+	err = db.InOrgTx(ctx, conn, a.Org, func(tx pgx.Tx) error {
 		var install uuid.UUID
 		err := tx.QueryRow(ctx, `UPDATE plugin_deliveries SET status = $3, attempts = attempts + 1, response_code = $4, updated_at = now()
 			WHERE org_id = $1 AND id = $2 RETURNING install_id`, a.Org, a.Delivery, status, code).Scan(&install)
@@ -762,12 +767,12 @@ const pluginLockClass = 0x5c0e
 
 // lastAttemptFailed marks the delivery failed when err ends its last attempt, so it is
 // pruned like other finished deliveries, and returns err for River.
-func (s *Service) lastAttemptFailed(ctx context.Context, job *river.Job[plugin.DeliveryArgs], err error) error {
+func lastAttemptFailed(ctx context.Context, conn db.Beginner, job *river.Job[plugin.DeliveryArgs], err error) error {
 	if job.Attempt < job.MaxAttempts {
 		return err
 	}
 	ctx = context.WithoutCancel(ctx)
-	_ = db.InOrgTx(ctx, s.pool, job.Args.Org, func(tx pgx.Tx) error {
+	_ = db.InOrgTx(ctx, conn, job.Args.Org, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `UPDATE plugin_deliveries SET status = 'failed', attempts = attempts + 1, updated_at = now()
 			WHERE org_id = $1 AND id = $2 AND status IN ('pending', 'retrying')`, job.Args.Org, job.Args.Delivery)
 		return err

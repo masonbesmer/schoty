@@ -247,3 +247,21 @@ func TestPublicBoards(t *testing.T) {
 		t.Fatalf("invalid value accepted: %v", err)
 	}
 }
+
+func TestDBMaxConns(t *testing.T) {
+	c, err := load(validEnv(t))
+	if err != nil || c.DB.MaxConns != 50 || c.Redacted()["db_max_conns"] != "50" {
+		t.Fatalf("default: %v %v", err, c)
+	}
+	env := validEnv(t)
+	env["SCHOTY_DB_MAX_CONNS"] = "80"
+	if c, err = load(env); err != nil || c.DB.MaxConns != 80 || c.Redacted()["db_max_conns"] != "80" {
+		t.Fatalf("set: %v %v", err, c)
+	}
+	for _, bad := range []string{"0", "-1", "1001", "many"} {
+		env["SCHOTY_DB_MAX_CONNS"] = bad
+		if _, err = load(env); err == nil || !strings.Contains(err.Error(), "SCHOTY_DB_MAX_CONNS") {
+			t.Fatalf("%q accepted: %v", bad, err)
+		}
+	}
+}
