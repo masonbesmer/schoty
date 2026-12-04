@@ -4,9 +4,21 @@ import XCTest
 /// the others run against a disposable server (`make test-ios-product`).
 final class AccessibilityUITests: XCTestCase {
     private var server: Server?
+    /// What a test created, removed afterwards so later suites see the sidebar and lists they expect.
+    private var created: [String] = []
 
     override func setUp() { continueAfterFailure = true }
-    override func tearDown() { server?.close() }
+
+    override func tearDown() async throws {
+        guard let server else { return }
+        defer { server.close() }
+        for path in created.reversed() {
+            let (body, _) = try await server.send("GET", path)
+            let version = try XCTUnwrap(body["version"] as? Int, "\(path): \(body)")
+            let (_, status) = try await server.send("DELETE", path, headers: ["If-Match": "\"\(version)\"", "Idempotency-Key": UUID().uuidString])
+            XCTAssertTrue([200, 204].contains(status), "\(path) not removed: \(status)")
+        }
+    }
 
     /// Runs every audit type on what is on screen. Each issue fails the test unless it is one of
     /// the narrow exclusions below, which are listed with their reasons in docs/STATUS.md.
@@ -96,8 +108,9 @@ final class AccessibilityUITests: XCTestCase {
         var fields: [String: Any] = ["projectId": project, "title": title]
         fields["startDate"] = start
         fields["dueDate"] = due
-        let (issue, created) = try await server.send("POST", "orgs/\(org)/issues", fields, headers: ["Idempotency-Key": UUID().uuidString])
-        XCTAssertEqual(created, 201, "\(issue)")
+        let (issue, status) = try await server.send("POST", "orgs/\(org)/issues", fields, headers: ["Idempotency-Key": UUID().uuidString])
+        XCTAssertEqual(status, 201, "\(issue)")
+        created.append("orgs/\(org)/issues/\(try XCTUnwrap(issue["id"] as? String))")
         return try XCTUnwrap(issue["key"] as? String)
     }
 
@@ -141,6 +154,9 @@ final class AccessibilityUITests: XCTestCase {
         let project = try await server.project(org, key: "START")
         let board = "Audit board \(UUID().uuidString.prefix(6))"
         _ = try await server.createBoard(org, project: project, name: board)
+        let (views, _) = try await server.send("GET", "orgs/\(org)/views")
+        let boardID = try XCTUnwrap((views["items"] as? [[String: Any]])?.first { $0["name"] as? String == board }?["id"] as? String)
+        created.append("orgs/\(org)/views/\(boardID)")
         _ = try await createIssue(server, org, project, "On board \(UUID().uuidString.prefix(6))")
         let app = try await signedIn(server)
         open("board-\(board)", in: app)
@@ -180,12 +196,14 @@ final class AccessibilityUITests: XCTestCase {
         ], headers: ["Idempotency-Key": UUID().uuidString])
         XCTAssertEqual(made, 201)
         let viewID = try XCTUnwrap(view["id"] as? String)
+        created.append("orgs/\(org)/views/\(viewID)")
         let name = "Audit dashboard \(tag)"
-        let (_, created) = try await server.send("POST", "orgs/\(org)/dashboards", ["name": name, "scope": "personal", "widgets": [
+        let (dashboard, status) = try await server.send("POST", "orgs/\(org)/dashboards", ["name": name, "scope": "personal", "widgets": [
             ["kind": "view_count", "viewId": viewID, "x": 0, "y": 0, "w": 6, "h": 2],
             ["kind": "view_list", "viewId": viewID, "limit": 50, "x": 6, "y": 0, "w": 6, "h": 4],
         ]])
-        XCTAssertEqual(created, 201)
+        XCTAssertEqual(status, 201)
+        created.append("orgs/\(org)/dashboards/\(try XCTUnwrap(dashboard["id"] as? String))")
         let app = try await signedIn(server)
         open("dashboard-\(name)", in: app)
         ready("widgetIssue-", in: app)
