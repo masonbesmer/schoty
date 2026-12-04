@@ -13,6 +13,7 @@ import { ViewList } from "./ViewList.tsx";
 import { Calendar, Timeline } from "./Schedule.tsx";
 import { Dashboards } from "./Dashboards.tsx";
 import { SearchBox, SearchResults } from "./Search.tsx";
+import { ExportCsv } from "./CsvImport.tsx";
 import { Settings } from "./admin/Settings.tsx";
 import { RealtimeProvider, StreamIndicator, useStreamStatus } from "./realtime.tsx";
 import { CommandPalette, usePaletteShortcut } from "./CommandPalette.tsx";
@@ -82,6 +83,7 @@ function ViewPage({ id }: { id: string }) {
   if (!view.data) return <p role="status">Loading view…</p>;
   const modes = [{ as: undefined, label: view.data.display.layout === "list" ? "List" : "Board" }, { as: "calendar", label: "Calendar" }, { as: "timeline", label: "Timeline" }] as const;
   return <>
+    <div className="section-head"><ExportCsv view={view.data} /></div>
     <nav className="tabs" aria-label="Show view as">{modes.map((mode) => <a key={mode.label} href={href({ org, view: id, as: mode.as })} aria-current={route.as === mode.as ? "page" : undefined}
       onClick={(event) => { event.preventDefault(); navigate({ org, view: id, as: mode.as }); }}>{mode.label}</a>)}</nav>
     {route.as === "calendar" ? <Calendar key={view.data.id} view={view.data} /> : route.as === "timeline" ? <Timeline key={view.data.id} view={view.data} /> :
@@ -103,7 +105,7 @@ function Main({ org }: { org: Org }) {
   else if (route.page === "dashboards") content = <Dashboards key={route.item ?? ""} id={route.item} />;
   else if (route.q) content = <SearchResults q={route.q} />;
   else if (route.view) content = <ViewPage id={route.view} />;
-  else if (project) content = <ProjectIssues key={project.id} project={project} trash={Boolean(route.trash)} />;
+  else if (project) content = <ProjectIssues key={project.id} project={project} trash={Boolean(route.trash)} csv={Boolean(route.csv)} />;
   else content = <>
     <h2>Projects</h2>
     {projects.length === 0 ? <p>No projects are available to this account.</p> :

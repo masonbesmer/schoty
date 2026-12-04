@@ -4,6 +4,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { FieldInputs, fieldChanges, type FieldValues } from "./CustomFields.tsx";
 import { Dialog } from "./Dialog.tsx";
+import { CsvImport } from "./CsvImport.tsx";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { Alert, useAction, val } from "./forms.tsx";
 import { dateAfter, priorities, priorityLabel, statusName, textDoc, typeName, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Issue, type Project } from "./issues.ts";
@@ -230,7 +231,7 @@ function Trash({ project }: { project: Project }) {
   </>;
 }
 
-export function ProjectIssues({ project, trash }: { project: Project; trash: boolean }) {
+export function ProjectIssues({ project, trash, csv }: { project: Project; trash: boolean; csv: boolean }) {
   const { org } = useScope();
   const key = useKey();
   const [sort, setSort] = useState("created");
@@ -260,15 +261,17 @@ export function ProjectIssues({ project, trash }: { project: Project; trash: boo
   const items = issues.data?.pages.flatMap((page) => page.items) ?? [];
   return <section aria-labelledby="list-title">
     <div className="section-head">
-      <h2 id="list-title">{trash ? "Trash" : "Issues"}</h2>
+      <h2 id="list-title">{trash ? "Trash" : csv ? "Import" : "Issues"}</h2>
       <nav className="tabs" aria-label="Issue lists">
-        <a href={href({ org, project: project.id })} aria-current={!trash ? "page" : undefined}
+        <a href={href({ org, project: project.id })} aria-current={!trash && !csv ? "page" : undefined}
           onClick={(event) => { event.preventDefault(); navigate({ org, project: project.id }); }}>Issues</a>
         <a href={href({ org, project: project.id, trash: true })} aria-current={trash ? "page" : undefined}
           onClick={(event) => { event.preventDefault(); navigate({ org, project: project.id, trash: true }); }}>Trash</a>
+        {project.capabilities.mutateIssues && <a href={href({ org, project: project.id, csv: true })} aria-current={csv ? "page" : undefined}
+          onClick={(event) => { event.preventDefault(); navigate({ org, project: project.id, csv: true }); }}>Import CSV</a>}
       </nav>
     </div>
-    {trash ? <Trash project={project} /> : <>
+    {csv ? <CsvImport project={project} /> : trash ? <Trash project={project} /> : <>
       <QuickCreate project={project} />
       <div className="list-controls">
         <label className="switcher"><span>Sort</span>

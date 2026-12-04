@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 /** Workspace location lives in the query string of "/" so sign-in redirects keep it. */
 export type Route = {
   org?: string | undefined; project?: string | undefined; view?: string | undefined; issue?: string | undefined;
-  q?: string | undefined; trash?: boolean | undefined; settings?: string | undefined; item?: string | undefined;
+  q?: string | undefined; trash?: boolean | undefined; csv?: boolean | undefined; settings?: string | undefined; item?: string | undefined;
   page?: "home" | "inbox" | "approvals" | "agents" | "dashboards" | undefined;
   as?: "calendar" | "timeline" | undefined;
 };
@@ -14,7 +14,7 @@ const pageOf = (value: string | undefined) => pages.find((page) => page === valu
 function read(): Route {
   const params = new URLSearchParams(location.search);
   const value = (key: string) => params.get(key) ?? undefined;
-  return { org: value("org"), project: value("project"), view: value("view"), issue: value("issue"), q: value("q"), trash: params.get("trash") === "1",
+  return { org: value("org"), project: value("project"), view: value("view"), issue: value("issue"), q: value("q"), trash: params.get("trash") === "1", csv: params.get("csv") === "1",
     settings: value("settings"), item: value("item"), page: pageOf(value("page")),
     as: (["calendar", "timeline"] as const).find((mode) => mode === value("as")) };
 }
