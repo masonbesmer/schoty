@@ -78,49 +78,58 @@ func (m issueMutation) notify(ctx context.Context, kind string, issue, project u
 
 // notifyWith is notify with an optional message (automation notifications).
 func (m issueMutation) notifyWith(ctx context.Context, kind string, issue, project uuid.UUID, comment *uuid.UUID, recipients []uuid.UUID, message *string) error {
+	var people []uuid.UUID
+	seen := map[uuid.UUID]bool{m.actor: true}
+	for _, r := range recipients {
+		if !seen[r] {
+			seen[r] = true
+			people = append(people, r)
+		}
+	}
+	if len(people) == 0 {
+		return nil
+	}
 	var xact int64
 	if err := m.q.tx.QueryRow(ctx, `SELECT pg_current_xact_id()::text::bigint`).Scan(&xact); err != nil {
 		return err
 	}
 	cause := issue.String() + ":" + strconv.FormatInt(xact, 10)
-	seen := map[uuid.UUID]bool{m.actor: true}
-	for _, r := range recipients {
-		if seen[r] {
+	// One lookup for every recipient's read access, mute rule and channels (ADR 0056).
+	rows, err := m.q.ListNotificationRecipients(ctx, sqlcdb.ListNotificationRecipientsParams{OrgID: m.org, ProjectID: project, Kind: kind, UserIds: people})
+	if err != nil {
+		return err
+	}
+	found := map[uuid.UUID]sqlcdb.ListNotificationRecipientsRow{}
+	for _, row := range rows {
+		found[row.UserID] = row
+	}
+	for _, r := range people {
+		state, ok := found[r]
+		if !ok || !state.Active {
 			continue
 		}
-		seen[r] = true
-		ok, err := m.canRead(ctx, r, project)
-		if err != nil {
-			return err
-		}
-		if !ok {
+		// The same rules as canRead, on the batched facts.
+		policy := access.ProjectFromRow(sqlcdb.ListProjectAccessRow{Project: state.Project, OwningTeamRole: state.OwningTeamRole,
+			UserGrant: state.UserGrant, TeamGrants: state.TeamGrants, GrantsOnly: state.GrantsOnly},
+			access.Organization{Active: true, Role: access.OrgRole(state.Role)})
+		if !policy.CanRead() || policy.EffectiveRole() == "" {
 			continue
 		}
 		// A muted project keeps only what is addressed to the person (ADR 0056).
-		if kind != "mentioned" && kind != "assigned" {
-			var muted bool
-			if err := m.q.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM notification_rules WHERE org_id = $1 AND user_id = $2 AND project_id = $3 AND level = 'mute')`,
-				m.org, r, project).Scan(&muted); err != nil {
-				return err
-			}
-			if muted {
-				continue
-			}
+		if state.Muted && kind != "mentioned" && kind != "assigned" && kind != "approval" {
+			continue
 		}
-		pref, err := preference(ctx, m.q, m.org, r, kind)
-		if err != nil {
-			return err
+		pref := notificationDefaults[kind]
+		if state.InApp != nil {
+			pref.inApp, pref.email = *state.InApp, *state.Email
+		}
+		if state.Push != nil {
+			pref.push = *state.Push
 		}
 		emailState := "none"
-		if pref.email && m.q.mail {
-			// Service identities (ADR 0044) have non-routable addresses: in-app only.
-			var person bool
-			if err := m.q.tx.QueryRow(ctx, `SELECT kind = 'person' FROM users WHERE id = $1`, r).Scan(&person); err != nil {
-				return err
-			}
-			if person {
-				emailState = "pending"
-			}
+		// Service identities (ADR 0044) have non-routable addresses: in-app only.
+		if pref.email && m.q.mail && state.Person {
+			emailState = "pending"
 		}
 		// Push needs the in-app channel: the app fetches the notification a push names.
 		var devices []uuid.UUID

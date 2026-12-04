@@ -98,6 +98,101 @@ func (q *Queries) InsertProjectGrant(ctx context.Context, arg InsertProjectGrant
 	return i, err
 }
 
+const listNotificationRecipients = `-- name: ListNotificationRecipients :many
+SELECT m.user_id, m.role, u.status = 'active' AS active, u.kind = 'person' AS person, p.org_id, p.id, p.key, p.name, p.created_at, p.owning_team_id, p.slug, p.visibility, p.archived_at, p.version,
+  COALESCE(own.role, '') AS owning_team_role,
+  COALESCE(direct.role, '') AS user_grant,
+  ARRAY(SELECT g.role FROM project_grants g
+        JOIN team_memberships tm ON tm.org_id = g.org_id AND tm.team_id = g.team_id
+        WHERE g.org_id = p.org_id AND g.project_id = p.id AND tm.user_id = m.user_id)::text[] AS team_grants,
+  EXISTS (SELECT FROM plugin_installs pi WHERE pi.org_id = p.org_id AND pi.user_id = m.user_id) AS grants_only,
+  COALESCE(r.level = 'mute', false)::boolean AS muted, pref.in_app, pref.email, pref.push
+FROM org_memberships m
+JOIN users u ON u.id = m.user_id
+JOIN projects p ON p.org_id = m.org_id AND p.id = $1
+LEFT JOIN team_memberships own ON own.org_id = p.org_id AND own.team_id = p.owning_team_id
+  AND own.user_id = m.user_id
+LEFT JOIN project_grants direct ON direct.org_id = p.org_id AND direct.project_id = p.id
+  AND direct.user_id = m.user_id
+LEFT JOIN notification_rules r ON r.org_id = m.org_id AND r.user_id = m.user_id AND r.project_id = p.id
+LEFT JOIN notification_preferences pref ON pref.org_id = m.org_id AND pref.user_id = m.user_id AND pref.kind = $2
+WHERE m.org_id = $3 AND m.user_id = ANY($4::uuid[])
+`
+
+type ListNotificationRecipientsParams struct {
+	ProjectID uuid.UUID
+	Kind      string
+	OrgID     uuid.UUID
+	UserIds   []uuid.UUID
+}
+
+type ListNotificationRecipientsRow struct {
+	UserID         uuid.UUID
+	Role           string
+	Active         bool
+	Person         bool
+	Project        Project
+	OwningTeamRole string
+	UserGrant      string
+	TeamGrants     []string
+	GrantsOnly     bool
+	Muted          bool
+	InApp          *bool
+	Email          *bool
+	Push           *bool
+}
+
+// ListProjectAccess for many users of one project, with each user's mute rule and channel
+// preferences for a kind: the notification fan-out's one lookup (ADR 0056). Keep the access
+// columns in step with ListProjectAccess.
+func (q *Queries) ListNotificationRecipients(ctx context.Context, arg ListNotificationRecipientsParams) ([]ListNotificationRecipientsRow, error) {
+	rows, err := q.db.Query(ctx, listNotificationRecipients,
+		arg.ProjectID,
+		arg.Kind,
+		arg.OrgID,
+		arg.UserIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNotificationRecipientsRow
+	for rows.Next() {
+		var i ListNotificationRecipientsRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.Role,
+			&i.Active,
+			&i.Person,
+			&i.Project.OrgID,
+			&i.Project.ID,
+			&i.Project.Key,
+			&i.Project.Name,
+			&i.Project.CreatedAt,
+			&i.Project.OwningTeamID,
+			&i.Project.Slug,
+			&i.Project.Visibility,
+			&i.Project.ArchivedAt,
+			&i.Project.Version,
+			&i.OwningTeamRole,
+			&i.UserGrant,
+			&i.TeamGrants,
+			&i.GrantsOnly,
+			&i.Muted,
+			&i.InApp,
+			&i.Email,
+			&i.Push,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProjectAccess = `-- name: ListProjectAccess :many
 SELECT p.org_id, p.id, p.key, p.name, p.created_at, p.owning_team_id, p.slug, p.visibility, p.archived_at, p.version,
   COALESCE(own.role, '') AS owning_team_role,

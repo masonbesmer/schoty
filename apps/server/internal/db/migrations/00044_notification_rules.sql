@@ -12,7 +12,7 @@ CREATE TABLE notification_rules (
   FOREIGN KEY (org_id, project_id) REFERENCES projects (org_id, id) ON DELETE CASCADE,
   FOREIGN KEY (org_id, user_id) REFERENCES org_memberships (org_id, user_id) ON DELETE CASCADE
 );
-CREATE INDEX notification_rules_project ON notification_rules (org_id, project_id) WHERE level = 'all';
+CREATE INDEX notification_rules_project ON notification_rules (org_id, project_id);
 
 CREATE TABLE issue_watchers (
   org_id uuid NOT NULL,
@@ -23,6 +23,9 @@ CREATE TABLE issue_watchers (
   FOREIGN KEY (org_id, issue_id) REFERENCES issues (org_id, id) ON DELETE CASCADE,
   FOREIGN KEY (org_id, user_id) REFERENCES org_memberships (org_id, user_id) ON DELETE CASCADE
 );
+-- Membership cascades look rows up by user.
+CREATE INDEX issue_watchers_user ON issue_watchers (org_id, user_id);
+CREATE INDEX issue_approvals_user ON issue_approvals (org_id, user_id);
 
 -- +goose StatementBegin
 DO $$
@@ -52,4 +55,5 @@ ALTER TABLE notification_preferences DROP CONSTRAINT notification_preferences_ki
 ALTER TABLE notification_preferences ADD CONSTRAINT notification_preferences_kind_check CHECK (kind IN ('assigned', 'mentioned', 'commented', 'status_changed', 'automation', 'agent', 'approval', 'approved'));
 ALTER TABLE notifications DROP CONSTRAINT notifications_kind_check;
 ALTER TABLE notifications ADD CONSTRAINT notifications_kind_check CHECK (kind IN ('assigned', 'mentioned', 'commented', 'status_changed', 'automation', 'agent', 'approval', 'approved'));
+DROP INDEX issue_approvals_user;
 DROP TABLE issue_watchers, notification_rules;

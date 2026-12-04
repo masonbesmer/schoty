@@ -36,12 +36,19 @@ func (s *Service) SetNotificationRule(ctx context.Context, actor, org, project u
 		return IssueFieldError{Field: "level", Code: "invalid_level"}
 	}
 	return s.inOrganization(ctx, actor, org, true, getOrganization, func(q *tenantTx, current Organization) error {
+		if level == nil {
+			// One's own stored rule can always be removed, even for a project no longer
+			// readable; without one, the project must be readable (no existence oracle).
+			tag, err := q.tx.Exec(ctx, `DELETE FROM notification_rules WHERE org_id = $1 AND user_id = $2 AND project_id = $3`, org, actor, project)
+			if err != nil || tag.RowsAffected() > 0 {
+				return err
+			}
+		}
 		if _, err := getProject(ctx, q, actor, org, project, current.policy()); err != nil {
 			return err
 		}
 		if level == nil {
-			_, err := q.tx.Exec(ctx, `DELETE FROM notification_rules WHERE org_id = $1 AND user_id = $2 AND project_id = $3`, org, actor, project)
-			return err
+			return nil
 		}
 		_, err := q.tx.Exec(ctx, `INSERT INTO notification_rules (org_id, user_id, project_id, level) VALUES ($1, $2, $3, $4)
 			ON CONFLICT (org_id, user_id, project_id) DO UPDATE SET level = EXCLUDED.level, updated_at = statement_timestamp()`,

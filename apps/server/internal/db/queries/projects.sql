@@ -17,6 +17,29 @@ WHERE p.org_id = sqlc.arg(org_id) AND p.id > sqlc.arg(after_id)
   AND (sqlc.arg(include_archived)::boolean OR p.archived_at IS NULL)
 ORDER BY p.id LIMIT sqlc.arg(page_size);
 
+-- name: ListNotificationRecipients :many
+-- ListProjectAccess for many users of one project, with each user's mute rule and channel
+-- preferences for a kind: the notification fan-out's one lookup (ADR 0056). Keep the access
+-- columns in step with ListProjectAccess.
+SELECT m.user_id, m.role, u.status = 'active' AS active, u.kind = 'person' AS person, sqlc.embed(p),
+  COALESCE(own.role, '') AS owning_team_role,
+  COALESCE(direct.role, '') AS user_grant,
+  ARRAY(SELECT g.role FROM project_grants g
+        JOIN team_memberships tm ON tm.org_id = g.org_id AND tm.team_id = g.team_id
+        WHERE g.org_id = p.org_id AND g.project_id = p.id AND tm.user_id = m.user_id)::text[] AS team_grants,
+  EXISTS (SELECT FROM plugin_installs pi WHERE pi.org_id = p.org_id AND pi.user_id = m.user_id) AS grants_only,
+  COALESCE(r.level = 'mute', false)::boolean AS muted, pref.in_app, pref.email, pref.push
+FROM org_memberships m
+JOIN users u ON u.id = m.user_id
+JOIN projects p ON p.org_id = m.org_id AND p.id = sqlc.arg(project_id)
+LEFT JOIN team_memberships own ON own.org_id = p.org_id AND own.team_id = p.owning_team_id
+  AND own.user_id = m.user_id
+LEFT JOIN project_grants direct ON direct.org_id = p.org_id AND direct.project_id = p.id
+  AND direct.user_id = m.user_id
+LEFT JOIN notification_rules r ON r.org_id = m.org_id AND r.user_id = m.user_id AND r.project_id = p.id
+LEFT JOIN notification_preferences pref ON pref.org_id = m.org_id AND pref.user_id = m.user_id AND pref.kind = sqlc.arg(kind)
+WHERE m.org_id = sqlc.arg(org_id) AND m.user_id = ANY(sqlc.arg(user_ids)::uuid[]);
+
 -- name: UpdateProjectSettings :one
 UPDATE projects SET name = $3, visibility = $4, owning_team_id = $5, version = version + 1
 WHERE org_id = $1 AND id = $2 RETURNING *;
