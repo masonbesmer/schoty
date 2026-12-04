@@ -36,6 +36,7 @@ type leaseInfo struct {
 	LeaseSecret              string `json:"leaseSecret"`
 	HeartbeatIntervalSeconds int    `json:"heartbeatIntervalSeconds"`
 	NextSeq                  int64  `json:"nextSeq"`
+	Currency                 string `json:"currency"`
 }
 
 type stageDef struct {
@@ -62,10 +63,6 @@ type snapshot struct {
 		ID    string `json:"id"`
 		State string `json:"state"`
 	} `json:"stages"`
-	Approvals []struct {
-		ID    string `json:"id"`
-		State string `json:"state"`
-	} `json:"approvals"`
 	Repositories []struct {
 		FullName string `json:"fullName"`
 	} `json:"repositories"`
@@ -74,6 +71,10 @@ type snapshot struct {
 
 type heartbeat struct {
 	CancelRequested bool `json:"cancelRequested"`
+	Approval        *struct {
+		ID    string `json:"id"`
+		State string `json:"state"`
+	} `json:"approval"`
 }
 
 type pullRequest struct {

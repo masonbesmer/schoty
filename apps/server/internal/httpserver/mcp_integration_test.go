@@ -4,6 +4,7 @@ package httpserver_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -145,7 +146,7 @@ func TestMCPServer(t *testing.T) {
 		}
 	}
 	slices.Sort(names)
-	want := []string{"add_comment", "claim_agent_run", "complete_agent_run", "create_issue", "get_issue", "list_agent_runs", "list_projects",
+	want := []string{"add_comment", "claim_agent_run", "complete_agent_run", "create_issue", "get_issue", "heartbeat_agent_run", "list_agent_runs", "list_projects",
 		"report_agent_run", "search_issues", "transition_issue", "update_issue"}
 	if !slices.Equal(names, want) {
 		t.Fatalf("tools: %v", names)
@@ -322,6 +323,13 @@ func TestMCPAgentProtocol(t *testing.T) {
 	if _, msg := mcpCall(t, cs, "claim_agent_run", map[string]any{"runId": runID}, true); !strings.Contains(msg, "409") {
 		t.Fatalf("second claim: %s", msg)
 	}
+	proof := map[string]any{"runId": runID, "fence": l["fence"], "leaseSecret": l["leaseSecret"]}
+	if beat, _ := mcpCall(t, cs, "heartbeat_agent_run", proof, false); beat["state"] != "leased" || beat["cancelRequested"] != false || beat["leaseExpiresAt"] == "" {
+		t.Fatalf("heartbeat: %v", beat)
+	}
+	if _, msg := mcpCall(t, cs, "heartbeat_agent_run", map[string]any{"runId": runID, "fence": l["fence"], "leaseSecret": "wrong"}, true); !strings.Contains(msg, "stale_lease") {
+		t.Fatalf("heartbeat with a wrong secret: %s", msg)
+	}
 	report := func(seq int, state string) map[string]any {
 		return map[string]any{"runId": runID, "fence": l["fence"], "leaseSecret": l["leaseSecret"], "seq": seq, "stageId": "triage", "stageState": state, "message": "Working"}
 	}
@@ -341,5 +349,73 @@ func TestMCPAgentProtocol(t *testing.T) {
 	}
 	if n := count(t, d, `SELECT count(*) FROM audit_events WHERE actor_user_id = $1 AND details ? 'tokenId' AND action LIKE 'agent_run.%'`, botID); n == 0 {
 		t.Fatal("agent writes audited with the token")
+	}
+}
+
+// MCP review fixes (ADR 0047): session caps and rates per token, a proxied public Host on
+// loopback, and get_issue reading only the latest comments.
+func TestMCPSessionLimits(t *testing.T) {
+	_, owner, org, _, _ := bootServer(t, httpserver.Deps{})
+	srv := owner.srv
+	team := createTeamFixture(t, owner, org, "eng", "Engineering")
+	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
+	bot, _ := issueRequest(t, owner, 201, "POST", org+"/service-identities", fieldObject{"name": "Assistant"}, "", "")
+	botID := bot["id"].(string)
+	grantFixture(t, owner, eng, "userId", botID, "contributor")
+	_, capped := serviceToken(t, owner, org, botID, []string{"mcp"})
+	_, churn := serviceToken(t, owner, org, botID, []string{"mcp"})
+	_, rw := serviceToken(t, owner, org, botID, []string{"mcp", "issues:read", "issues:write"})
+
+	// At most five open sessions per token.
+	for i := range 5 {
+		if resp := mcpPost(t, srv, capped, nil); resp.StatusCode != 200 {
+			t.Fatalf("session %d: %d", i, resp.StatusCode)
+		}
+	}
+	if resp := mcpPost(t, srv, capped, nil); resp.StatusCode != 429 {
+		t.Fatalf("sixth open session: %d", resp.StatusCode)
+	}
+	// At most ten new sessions per token and minute, even when each is closed.
+	for i := range 10 {
+		c := mcp.NewClient(&mcp.Implementation{Name: "churn", Version: "1"}, nil)
+		cs, err := c.Connect(t.Context(), &mcp.StreamableClientTransport{Endpoint: srv.URL + "/mcp",
+			HTTPClient: &http.Client{Transport: bearerTransport{churn}}, MaxRetries: -1}, nil)
+		if err != nil {
+			t.Fatal(i, err)
+		}
+		_ = cs.Close()
+	}
+	if resp := mcpPost(t, srv, churn, nil); resp.StatusCode != 429 {
+		t.Fatalf("eleventh session in a minute: %d", resp.StatusCode)
+	}
+
+	// A reverse proxy on the same host forwards the public Host to loopback.
+	body := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"raw","version":"1"}}}`
+	req, _ := http.NewRequest("POST", srv.URL+"/mcp", strings.NewReader(body))
+	req.Host = "schoty.example.com"
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("Authorization", "Bearer "+rw)
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("proxied Host: %d", resp.StatusCode)
+	}
+
+	// get_issue returns the ten latest comments, oldest first.
+	issue, _ := issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": "Chatty"}, "", "c1")
+	cs := mcpConnect(t, srv, rw)
+	for i := range 12 {
+		got, _ := mcpCall(t, cs, "get_issue", map[string]any{"issue": issue["id"]}, false)
+		mcpCall(t, cs, "add_comment", map[string]any{"issue": issue["id"], "body": fmt.Sprintf("Comment %d", i), "expectedVersion": got["version"]}, false)
+	}
+	got, _ := mcpCall(t, cs, "get_issue", map[string]any{"issue": issue["id"]}, false)
+	comments := got["recentComments"].([]any)
+	if len(comments) != 10 || !strings.Contains(comments[0].(map[string]any)["body"].(string), "Comment 2") ||
+		!strings.Contains(comments[9].(map[string]any)["body"].(string), "Comment 11") {
+		t.Fatalf("recent comments: %v", comments)
 	}
 }

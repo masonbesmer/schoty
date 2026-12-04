@@ -10067,6 +10067,7 @@ extension Components {
                 case running = "running"
                 case succeeded = "succeeded"
                 case failed = "failed"
+                case canceled = "canceled"
             }
             /// - Remark: Generated from `#/components/schemas/AgentRunStage/state`.
             public var state: Components.Schemas.AgentRunStage.StatePayload
@@ -10516,6 +10517,7 @@ extension Components {
                 case running = "running"
                 case succeeded = "succeeded"
                 case failed = "failed"
+                case canceled = "canceled"
             }
             /// - Remark: Generated from `#/components/schemas/AgentRunEvent/stageState`.
             public var stageState: Components.Schemas.AgentRunEvent.StageStatePayload?
@@ -10593,6 +10595,10 @@ extension Components {
         public struct AgentRunPipeline: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/AgentRunPipeline/runId`.
             public var runId: Swift.String
+            /// The run's budget currency; report costMinor in it.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AgentRunPipeline/currency`.
+            public var currency: Swift.String
             /// - Remark: Generated from `#/components/schemas/AgentRunPipeline/state`.
             public var state: Components.Schemas.AgentRunState
             /// - Remark: Generated from `#/components/schemas/AgentRunPipeline/pipelineVersion`.
@@ -10603,6 +10609,8 @@ extension Components {
             public var stages: [Components.Schemas.AgentRunStage]
             /// - Remark: Generated from `#/components/schemas/AgentRunPipeline/approvals`.
             public var approvals: [Components.Schemas.Approval]
+            /// The profile's repositories that are linked to the project; empty when they do not intersect.
+            ///
             /// - Remark: Generated from `#/components/schemas/AgentRunPipeline/repositories`.
             public var repositories: [Components.Schemas.AgentRepository]
             /// - Remark: Generated from `#/components/schemas/AgentRunPipeline/issue`.
@@ -10611,15 +10619,17 @@ extension Components {
             ///
             /// - Parameters:
             ///   - runId:
+            ///   - currency: The run's budget currency; report costMinor in it.
             ///   - state:
             ///   - pipelineVersion:
             ///   - definition:
             ///   - stages:
             ///   - approvals:
-            ///   - repositories:
+            ///   - repositories: The profile's repositories that are linked to the project; empty when they do not intersect.
             ///   - issue:
             public init(
                 runId: Swift.String,
+                currency: Swift.String,
                 state: Components.Schemas.AgentRunState,
                 pipelineVersion: Swift.Int32,
                 definition: Components.Schemas.PipelineDefinition,
@@ -10629,6 +10639,7 @@ extension Components {
                 issue: Components.Schemas.AgentIssueInput
             ) {
                 self.runId = runId
+                self.currency = currency
                 self.state = state
                 self.pipelineVersion = pipelineVersion
                 self.definition = definition
@@ -10639,6 +10650,7 @@ extension Components {
             }
             public enum CodingKeys: String, CodingKey {
                 case runId
+                case currency
                 case state
                 case pipelineVersion
                 case definition
@@ -10728,6 +10740,10 @@ extension Components {
         public struct AgentLease: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/AgentLease/runId`.
             public var runId: Swift.String
+            /// The run's budget currency; report costMinor in it.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AgentLease/currency`.
+            public var currency: Swift.String
             /// Present it with every write; a newer claim makes it stale.
             ///
             /// - Remark: Generated from `#/components/schemas/AgentLease/fence`.
@@ -10748,6 +10764,7 @@ extension Components {
             ///
             /// - Parameters:
             ///   - runId:
+            ///   - currency: The run's budget currency; report costMinor in it.
             ///   - fence: Present it with every write; a newer claim makes it stale.
             ///   - leaseSecret: Shown once; stored only as a hash.
             ///   - leaseExpiresAt:
@@ -10756,6 +10773,7 @@ extension Components {
             ///   - nextSeq:
             public init(
                 runId: Swift.String,
+                currency: Swift.String,
                 fence: Swift.Int64,
                 leaseSecret: Swift.String,
                 leaseExpiresAt: Foundation.Date,
@@ -10764,6 +10782,7 @@ extension Components {
                 nextSeq: Swift.Int64
             ) {
                 self.runId = runId
+                self.currency = currency
                 self.fence = fence
                 self.leaseSecret = leaseSecret
                 self.leaseExpiresAt = leaseExpiresAt
@@ -10773,6 +10792,7 @@ extension Components {
             }
             public enum CodingKeys: String, CodingKey {
                 case runId
+                case currency
                 case fence
                 case leaseSecret
                 case leaseExpiresAt
@@ -10812,25 +10832,83 @@ extension Components {
             public var cancelRequested: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/AgentHeartbeat/leaseExpiresAt`.
             public var leaseExpiresAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/AgentHeartbeat/approval`.
+            public var approval: Components.Schemas.AgentHeartbeatApproval?
             /// Creates a new `AgentHeartbeat`.
             ///
             /// - Parameters:
             ///   - state:
             ///   - cancelRequested:
             ///   - leaseExpiresAt:
+            ///   - approval:
             public init(
                 state: Components.Schemas.AgentRunState,
                 cancelRequested: Swift.Bool,
-                leaseExpiresAt: Foundation.Date
+                leaseExpiresAt: Foundation.Date,
+                approval: Components.Schemas.AgentHeartbeatApproval? = nil
             ) {
                 self.state = state
                 self.cancelRequested = cancelRequested
                 self.leaseExpiresAt = leaseExpiresAt
+                self.approval = approval
             }
             public enum CodingKeys: String, CodingKey {
                 case state
                 case cancelRequested
                 case leaseExpiresAt
+                case approval
+            }
+        }
+        /// The latest approval requested under the current claim; absent when there is none.
+        ///
+        /// - Remark: Generated from `#/components/schemas/AgentHeartbeatApproval`.
+        public struct AgentHeartbeatApproval: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AgentHeartbeatApproval/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AgentHeartbeatApproval/kind`.
+            @frozen public enum KindPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case start = "start"
+                case stage = "stage"
+                case merge = "merge"
+                case custom = "custom"
+            }
+            /// - Remark: Generated from `#/components/schemas/AgentHeartbeatApproval/kind`.
+            public var kind: Components.Schemas.AgentHeartbeatApproval.KindPayload
+            /// - Remark: Generated from `#/components/schemas/AgentHeartbeatApproval/state`.
+            @frozen public enum StatePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case pending = "pending"
+                case approved = "approved"
+                case rejected = "rejected"
+                case expired = "expired"
+                case canceled = "canceled"
+            }
+            /// - Remark: Generated from `#/components/schemas/AgentHeartbeatApproval/state`.
+            public var state: Components.Schemas.AgentHeartbeatApproval.StatePayload
+            /// - Remark: Generated from `#/components/schemas/AgentHeartbeatApproval/stageId`.
+            public var stageId: Swift.String?
+            /// Creates a new `AgentHeartbeatApproval`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - kind:
+            ///   - state:
+            ///   - stageId:
+            public init(
+                id: Swift.String,
+                kind: Components.Schemas.AgentHeartbeatApproval.KindPayload,
+                state: Components.Schemas.AgentHeartbeatApproval.StatePayload,
+                stageId: Swift.String? = nil
+            ) {
+                self.id = id
+                self.kind = kind
+                self.state = state
+                self.stageId = stageId
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case kind
+                case state
+                case stageId
             }
         }
         /// - Remark: Generated from `#/components/schemas/AgentEventInput`.
@@ -10848,6 +10926,7 @@ extension Components {
                 case running = "running"
                 case succeeded = "succeeded"
                 case failed = "failed"
+                case canceled = "canceled"
             }
             /// - Remark: Generated from `#/components/schemas/AgentEventInput/stageState`.
             public var stageState: Components.Schemas.AgentEventInput.StageStatePayload?

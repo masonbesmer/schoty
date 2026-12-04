@@ -300,6 +300,9 @@ func (s *Service) MoveIssue(ctx context.Context, actor, org, id uuid.UUID, meta 
 		if err != nil {
 			return row, target, source.ID, err
 		}
+		if err := m.moveAgentRuns(ctx, id, target.ID, meta); err != nil {
+			return row, target, source.ID, err
+		}
 		return row, target, source.ID, m.alias(ctx, target, row.Number, id)
 	})
 }

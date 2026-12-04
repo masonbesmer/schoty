@@ -6,6 +6,12 @@ import { useAdminAction } from "./admin/common.tsx";
 
 type Token = components["schemas"]["APIToken"];
 type Scope = components["schemas"]["APITokenScope"];
+// A Claude Code MCP config entry that reads the token from the environment, so it stays
+// out of shell history and config files.
+function mcpConfig(url: string): string {
+  return JSON.stringify({ mcpServers: { schoty: { type: "http", url, headers: { Authorization: "Bearer ${SCHOTY_MCP_TOKEN}" } } } });
+}
+
 export type TokenInput = components["schemas"]["APITokenInput"];
 export type TokenCreated = components["schemas"]["APITokenCreated"];
 
@@ -94,8 +100,8 @@ export function Tokens({ owner, load, create, revoke }: {
           <div className="check-row">{scopes.map((scope) => <label key={scope.id} className="check">
             <input type="checkbox" name="scope" value={scope.id} defaultChecked={scope.id === "issues:read"} /> {scope.label} (<code>{scope.id}</code>)
           </label>)}</div>
-          <p className="muted">MCP clients connect to <code>{mcpURL}</code> with a token that has <code>mcp</code> plus the scopes its tools need, for example in Claude Code:</p>
-          <code className="command">{`claude mcp add --transport http schoty ${mcpURL} --header "Authorization: Bearer <token>"`}</code>
+          <p className="muted">MCP clients connect to <code>{mcpURL}</code> with a token that has <code>mcp</code> plus the scopes its tools need. The token is a secret wherever it is stored; for Claude Code, keep it in the <code>SCHOTY_MCP_TOKEN</code> environment variable and add this to the project's <code>.mcp.json</code>:</p>
+          <code className="command">{mcpConfig(mcpURL)}</code>
         </fieldset>
         <label className="field"><span>Expires</span><select name="expires" defaultValue="90">
           {lifetimes.map((d) => <option key={d} value={d}>In {d} days</option>)}

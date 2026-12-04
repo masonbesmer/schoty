@@ -214,6 +214,8 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		}
 	}()
 
+	shutdown, endStreams := context.WithCancel(context.Background())
+	defer endStreams()
 	srv := &http.Server{
 		Addr: cfg.Listen,
 		Handler: httpserver.New(httpserver.Deps{Log: log, Pool: pool, Version: version, MetricsToken: cfg.MetricsToken, Web: web.FS(), Attachments: storage, Backups: backups, Git: gitConfig, AI: aiConfig,
@@ -221,13 +223,14 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 				identity.WithOIDC(identity.OIDCConfig{Issuer: cfg.OIDC.Issuer, ClientID: cfg.OIDC.ClientID, ClientSecret: cfg.OIDC.ClientSecret,
 					RedirectURL: cfg.BaseURL.String() + "/api/v1/auth/oidc/callback"})),
 			OIDCName: cfg.OIDC.DisplayName, Hub: hub, Mail: mailer, ImportMaxBytes: cfg.ImportMaxBytes,
-			AgentHeartbeat: cfg.AgentHeartbeat, AgentLease: cfg.AgentLease, Sec: httpserver.Security{BaseURL: cfg.BaseURL, TrustedProxies: cfg.TrustedProxies}}),
+			AgentHeartbeat: cfg.AgentHeartbeat, AgentLease: cfg.AgentLease, Shutdown: shutdown, Sec: httpserver.Security{BaseURL: cfg.BaseURL, TrustedProxies: cfg.TrustedProxies}}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		MaxHeaderBytes:    64 << 10,
 		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS12},
 	}
+	srv.RegisterOnShutdown(endStreams)
 	errc := make(chan error, 1)
 	go func() {
 		log.Info("listening", "addr", cfg.Listen, "tls", cfg.TLSCertFile != "", "base_url", cfg.BaseURL.String(), "version", version)

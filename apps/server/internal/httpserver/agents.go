@@ -340,7 +340,7 @@ func (h *handlers) ClaimAgentRun(ctx context.Context, req api.ClaimAgentRunReque
 
 func (h *handlers) HeartbeatAgentRun(ctx context.Context, req api.HeartbeatAgentRunRequestObject) (api.HeartbeatAgentRunResponseObject, error) {
 	return agentCall(h, ctx, agentOnly, func(user uuid.UUID) (api.HeartbeatAgentRunResponseObject, error) {
-		v, err := h.tenancy.HeartbeatAgentRun(ctx, user, req.Org, req.AgentRun, tenancy.LeaseProof{Fence: req.Body.Fence, Secret: req.Body.LeaseSecret})
+		v, err := h.tenancy.HeartbeatAgentRun(ctx, user, req.Org, req.AgentRun, tenancyMeta(ctx), tenancy.LeaseProof{Fence: req.Body.Fence, Secret: req.Body.LeaseSecret})
 		return api.HeartbeatAgentRun200JSONResponse(v), err
 	}, func(c int, pb api.Problem) api.HeartbeatAgentRunResponseObject {
 		return api.HeartbeatAgentRundefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}

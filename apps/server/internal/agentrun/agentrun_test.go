@@ -134,6 +134,9 @@ func TestStageTransitions(t *testing.T) {
 		{StagePending, StageSucceeded, 0, 3, false},
 		{StageSucceeded, StageRunning, 1, 3, false},
 		{StageRunning, StageRunning, 1, 3, false},
+		{StageRunning, StageCanceled, 1, 0, true},
+		{StagePending, StageCanceled, 0, 0, false},
+		{StageCanceled, StageRunning, 1, 3, false},
 	}
 	for _, c := range cases {
 		if got := StageTransition(c.from, c.to, c.attempts, c.retries); got != c.want {

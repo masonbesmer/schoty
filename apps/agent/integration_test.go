@@ -441,7 +441,7 @@ func TestCancelStopsTheHarness(t *testing.T) {
 	run := j.runState()
 	events := j.events()
 	last := events[len(events)-1]
-	if run["state"] != "canceled" || run["pullRequestUrl"] != nil || last["stageState"] != "failed" || !strings.Contains(last["message"].(string), "cancel") {
+	if run["state"] != "canceled" || run["pullRequestUrl"] != nil || last["stageState"] != "canceled" || !strings.Contains(last["message"].(string), "cancel") {
 		t.Fatalf("run %v, events %v", run, events)
 	}
 }

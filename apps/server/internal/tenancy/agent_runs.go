@@ -113,24 +113,33 @@ func runChanged(ctx context.Context, q *tenantTx, actor *uuid.UUID, meta AuditMe
 }
 
 // moveRun changes a run's state along the state machine. Ending a run settles or releases
-// its budget reservation and cancels its pending approval.
+// its budget reservation; ending it or leaving waiting_approval other than to running (an
+// approval) cancels its pending approval.
 func moveRun(ctx context.Context, q *tenantTx, org uuid.UUID, r *agentRun, to, reason string) error {
 	if !agentrun.CanTransition(r.State, to) {
 		return ErrAgentRunState
 	}
+	cancelApprovals := agentrun.Terminal(to) || r.State == agentrun.WaitingApproval && to != agentrun.Running
 	if _, err := q.tx.Exec(ctx, `UPDATE agent_runs SET state = $3, error = COALESCE(NULLIF($4, ''), error),
 		finished_at = CASE WHEN $5 THEN now() END, updated_at = now(), version = version + 1 WHERE org_id = $1 AND id = $2`,
 		org, r.ID, to, truncate(reason, 2000), agentrun.Terminal(to)); err != nil {
 		return err
 	}
 	r.State = to
+	if cancelApprovals {
+		if err := cancelPendingApprovals(ctx, q, org, r.ID); err != nil {
+			return err
+		}
+	}
 	if !agentrun.Terminal(to) {
 		return nil
 	}
-	if _, err := q.tx.Exec(ctx, `UPDATE agent_approvals SET state = 'canceled' WHERE org_id = $1 AND run_id = $2 AND state = 'pending'`, org, r.ID); err != nil {
-		return err
-	}
 	return finishReservation(ctx, q, org, r)
+}
+
+func cancelPendingApprovals(ctx context.Context, q *tenantTx, org, run uuid.UUID) error {
+	_, err := q.tx.Exec(ctx, `UPDATE agent_approvals SET state = 'canceled' WHERE org_id = $1 AND run_id = $2 AND state = 'pending'`, org, run)
+	return err
 }
 
 // finishReservation settles the run's open reservation with the usage reported against it
@@ -141,8 +150,8 @@ func finishReservation(ctx context.Context, q *tenantTx, org uuid.UUID, r *agent
 	}
 	var n, tokens int64
 	var minor *int64
-	if err := q.tx.QueryRow(ctx, `SELECT count(*), coalesce(sum(input_tokens + output_tokens), 0)::bigint,
-		CASE WHEN bool_or(cost_minor IS NULL) THEN NULL ELSE coalesce(sum(cost_minor), 0)::bigint END
+	if err := q.tx.QueryRow(ctx, `SELECT count(*), LEAST(coalesce(sum(input_tokens + output_tokens), 0), 4611686018427387903)::bigint,
+		CASE WHEN bool_or(cost_minor IS NULL) THEN NULL ELSE LEAST(coalesce(sum(cost_minor), 0), 4611686018427387903)::bigint END
 		FROM agent_run_usage WHERE org_id = $1 AND run_id = $2 AND reservation_id = $3`, org, r.ID, *r.Reservation).Scan(&n, &tokens, &minor); err != nil {
 		return err
 	}
@@ -328,7 +337,7 @@ func (s *Service) QueueAgentRun(ctx context.Context, actor, org, issue uuid.UUID
 	if in.BudgetEstimate != nil {
 		est = *in.BudgetEstimate
 	}
-	if est.Minor != nil && *est.Minor < 0 || est.Tokens != nil && *est.Tokens < 0 {
+	if est.Minor != nil && (*est.Minor < 0 || *est.Minor > MaxAgentAmount) || est.Tokens != nil && (*est.Tokens < 0 || *est.Tokens > MaxAgentAmount) {
 		return out, IssueFieldError{Field: "budgetEstimate", Code: "out_of_range"}
 	}
 	if est.Currency != nil && !currencyPattern.MatchString(*est.Currency) {
@@ -448,8 +457,8 @@ func (s *Service) runDetail(ctx context.Context, q *tenantTx, org, id uuid.UUID)
 	}
 	u := api.AgentRunUsage{Currency: r.Currency, EstimateMinor: r.EstimateMinor, EstimateTokens: r.EstimateTokens}
 	var cost *int64
-	if err := q.tx.QueryRow(ctx, `SELECT coalesce(sum(input_tokens), 0)::bigint, coalesce(sum(output_tokens), 0)::bigint,
-		CASE WHEN bool_or(cost_minor IS NULL) THEN NULL ELSE coalesce(sum(cost_minor), 0)::bigint END, coalesce(bool_or(cost_minor IS NULL), false)
+	if err := q.tx.QueryRow(ctx, `SELECT LEAST(coalesce(sum(input_tokens), 0), 4611686018427387903)::bigint, LEAST(coalesce(sum(output_tokens), 0), 4611686018427387903)::bigint,
+		CASE WHEN bool_or(cost_minor IS NULL) THEN NULL ELSE LEAST(coalesce(sum(cost_minor), 0), 4611686018427387903)::bigint END, coalesce(bool_or(cost_minor IS NULL), false)
 		FROM agent_run_usage WHERE org_id = $1 AND run_id = $2`, org, id).Scan(&u.InputTokens, &u.OutputTokens, &cost, &u.CostUnknown); err != nil {
 		return v, err
 	}
@@ -645,7 +654,7 @@ func (s *Service) CancelAgentRun(ctx context.Context, actor, org, id uuid.UUID, 
 
 // RequeueAgentRun puts a failed or unknown run back in the queue under a new fence. The
 // profile and its identity are checked again; a finished reservation is replaced by a
-// new one for the run's estimate.
+// new one for the run's estimate; approvals still pending from the old claim are canceled.
 func (s *Service) RequeueAgentRun(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta) (api.AgentRun, error) {
 	var out api.AgentRun
 	err := s.inHumanRun(ctx, actor, org, id, true, func(q *tenantTx, _ Organization, r *agentRun) error {
@@ -690,6 +699,9 @@ func (s *Service) RequeueAgentRun(ctx context.Context, actor, org, id uuid.UUID,
 		if _, err := q.tx.Exec(ctx, `UPDATE agent_runs SET state = $3, fence = fence + 1, lease_hash = NULL, lease_expires_at = NULL, claimed_at = NULL,
 			heartbeat_at = NULL, error = NULL, finished_at = NULL, outputs = NULL, budget_breached = false, reservation_id = $4, updated_at = now(),
 			version = version + 1 WHERE org_id = $1 AND id = $2`, org, id, to, reservation); err != nil {
+			return err
+		}
+		if err := cancelPendingApprovals(ctx, q, org, id); err != nil {
 			return err
 		}
 		if _, err := q.tx.Exec(ctx, `UPDATE agent_run_stages SET state = 'pending', attempts = 0, started_at = NULL, finished_at = NULL
@@ -770,7 +782,8 @@ func (s *Service) DecideApproval(ctx context.Context, actor, org, id uuid.UUID, 
 		if err != nil {
 			return err
 		}
-		if err := q.tx.QueryRow(ctx, `SELECT state, expires_at FROM agent_approvals WHERE org_id = $1 AND id = $2 FOR UPDATE`, org, id).Scan(&state, &expires); err != nil {
+		var created time.Time
+		if err := q.tx.QueryRow(ctx, `SELECT state, expires_at, created_at FROM agent_approvals WHERE org_id = $1 AND id = $2 FOR UPDATE`, org, id).Scan(&state, &expires, &created); err != nil {
 			return err
 		}
 		if actor == r.AgentUser {
@@ -790,8 +803,11 @@ func (s *Service) DecideApproval(ctx context.Context, actor, org, id uuid.UUID, 
 			org, id, decision, actor, comment); err != nil {
 			return err
 		}
+		// Only an approval of the run's current queueing (start) or claim (others) moves it.
+		claimed := kind == "start" && r.State == agentrun.Queued || kind != "start" && r.ClaimedAt != nil && !created.Before(*r.ClaimedAt)
 		switch {
-		case approve && kind == "start" && r.State == agentrun.Queued:
+		case !claimed:
+		case approve && kind == "start":
 			err = moveRun(ctx, q, org, r, agentrun.Ready, "")
 		case approve && r.State == agentrun.WaitingApproval:
 			err = moveRun(ctx, q, org, r, agentrun.Running, "")
@@ -816,4 +832,50 @@ func (s *Service) DecideApproval(ctx context.Context, actor, org, id uuid.UUID, 
 		return err
 	})
 	return out, err
+}
+
+// moveAgentRuns keeps an issue's runs and their approvals in the issue's project after a
+// move, since runs are authorized by the project they are stored in. An unfinished run
+// whose agent cannot edit issues in the new project is canceled, or asked to stop when an
+// agent holds it.
+func (m issueMutation) moveAgentRuns(ctx context.Context, issue, project uuid.UUID, meta AuditMeta) error {
+	rows, err := m.q.tx.Query(ctx, `UPDATE agent_runs SET project_id = $3, updated_at = now(), version = version + 1
+		WHERE org_id = $1 AND issue_id = $2 RETURNING id`, m.org, issue, project)
+	if err != nil {
+		return err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil || len(ids) == 0 {
+		return err
+	}
+	if _, err := m.q.tx.Exec(ctx, `UPDATE agent_approvals SET project_id = $3 WHERE org_id = $1 AND run_id = ANY($2)`, m.org, ids, project); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		r, err := loadRun(ctx, m.q, m.org, id, true)
+		if err != nil {
+			return err
+		}
+		details := map[string]any{"projectId": project}
+		if !agentrun.Terminal(r.State) && r.State != agentrun.CancelRequested {
+			ok, err := canEditIssuesAs(ctx, m.q, r.AgentUser, m.org, project)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				to := agentrun.Canceled
+				if agentrun.HoldsLease(r.State) {
+					to = agentrun.CancelRequested
+				}
+				if err := moveRun(ctx, m.q, m.org, r, to, "The issue moved to a project where the agent cannot edit issues."); err != nil {
+					return err
+				}
+				details["state"] = to
+			}
+		}
+		if err := runChanged(ctx, m.q, &m.actor, meta, m.org, id, "agent_run.moved", details); err != nil {
+			return err
+		}
+	}
+	return nil
 }

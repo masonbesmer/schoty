@@ -8,6 +8,10 @@ SELECT * FROM issue_comments WHERE org_id=$1 AND issue_id=$2 AND id=$3;
 SELECT * FROM issue_comments WHERE org_id=$1 AND issue_id=$2 AND id > sqlc.arg(after_id)
 AND parent_id IS NOT DISTINCT FROM sqlc.narg(parent_id)::uuid ORDER BY id LIMIT sqlc.arg(page_size);
 
+-- name: ListRecentIssueComments :many
+SELECT * FROM issue_comments WHERE org_id=$1 AND issue_id=$2 AND parent_id IS NULL AND deleted_at IS NULL
+ORDER BY id DESC LIMIT sqlc.arg(page_size);
+
 -- name: SaveCommentRevision :exec
 INSERT INTO comment_revisions (org_id,issue_id,comment_id,version,body,edited_by) VALUES ($1,$2,$3,$4,$5,$6);
 
