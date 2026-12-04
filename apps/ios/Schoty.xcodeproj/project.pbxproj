@@ -11,6 +11,7 @@
 		05967C7F95412985DE0F83C1 /* FieldInputs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7899924494262230965EA358 /* FieldInputs.swift */; };
 		09E2D4DFACC0B95CE1750B34 /* AssistSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 573E8A6A209E5777103418B4 /* AssistSection.swift */; };
 		0B21F7B17A0CDD38A8B519C4 /* PluginLinksSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = C229F5F6C40436E7D16FFAE7 /* PluginLinksSection.swift */; };
+		0CF0FFF9926D6945183D2E4D /* V07UITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 410F274C49453B7A268A8A20 /* V07UITests.swift */; };
 		11AC4F42E9C673A12550CA84 /* SchotyWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 7D1709F427FA73C777C06845 /* SchotyWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		145316E89390D3908E4D1BDB /* RescheduleSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 700CA250E79F425F9F4DA7A2 /* RescheduleSheet.swift */; };
 		15C23548A5FF662990CBF4CA /* AdaptivePanes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F26DDA840427C49A559C8161 /* AdaptivePanes.swift */; };
@@ -144,6 +145,7 @@
 		37937149F2554B52E7639978 /* SearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchView.swift; sourceTree = "<group>"; };
 		3ADEA71E1A04A17A752D6355 /* AccentPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccentPalette.swift; sourceTree = "<group>"; };
 		3AFD665F0F8316512ABB6B1E /* IssueLogicTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IssueLogicTests.swift; sourceTree = "<group>"; };
+		410F274C49453B7A268A8A20 /* V07UITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V07UITests.swift; sourceTree = "<group>"; };
 		41FA3E9510066603D6900991 /* NativeSignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeSignIn.swift; sourceTree = "<group>"; };
 		4E03AD2B31C0A542A87D0973 /* SchotyApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SchotyApp.swift; sourceTree = "<group>"; };
 		4F4E8978493D75F15CEE0ED3 /* APISession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APISession.swift; sourceTree = "<group>"; };
@@ -420,6 +422,7 @@
 				81E86FA8FE93B87A411FAFAD /* V03UITests.swift */,
 				BEA3661615CAD43BCACE1407 /* V04UITests.swift */,
 				8F7239389C78D672CA7CDBE3 /* V05UITests.swift */,
+				410F274C49453B7A268A8A20 /* V07UITests.swift */,
 				63BD6C2A2BDCA2C9279CBF9B /* WorkspacePostureTourUITests.swift */,
 			);
 			path = UITests;
@@ -695,6 +698,7 @@
 				042714EE57A09D11CC8F48C9 /* V03UITests.swift in Sources */,
 				481E81087021342A9327F919 /* V04UITests.swift in Sources */,
 				5B053139B2A3C05860D88AC0 /* V05UITests.swift in Sources */,
+				0CF0FFF9926D6945183D2E4D /* V07UITests.swift in Sources */,
 				8CCC7A7FC9DB3CDEDD4ACDD8 /* WorkspacePostureTourUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

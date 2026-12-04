@@ -6,12 +6,18 @@ final class AccessibilityUITests: XCTestCase {
     private var server: Server?
     /// What a test created, removed afterwards so later suites see the sidebar and lists they expect.
     private var created: [String] = []
+    /// The account's accent was changed; tearDown sets the default again.
+    private var accentChanged = false
 
     override func setUp() { continueAfterFailure = true }
 
     override func tearDown() async throws {
         guard let server else { return }
         defer { server.close() }
+        if accentChanged {
+            let (_, status) = try await server.send("PATCH", "me/preferences", ["accent": "blue"])
+            XCTAssertEqual(status, 200, "accent not reset")
+        }
         // Plugins first: an installed plugin would add its links to every later issue detail.
         // One failed removal does not keep the others.
         let plugins = created.filter { $0.contains("/plugins/") }
@@ -356,6 +362,37 @@ final class AccessibilityUITests: XCTestCase {
         app.buttons["accounts"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Sign out on this device"].waitForExistence(timeout: 10), "account screen did not open")
         try audit(app, "dark account", partiallyUnsupported: Self.text)
+    }
+
+    /// A non-default accent (V7-7): its light and dark values on the sidebar, an issue detail with
+    /// the approvals section and watch button, and the account screen with project notification levels.
+    @MainActor
+    func testNonDefaultAccent() async throws {
+        let server = try await product()
+        let (_, status) = try await server.send("PATCH", "me/preferences", ["accent": "purple"])
+        XCTAssertEqual(status, 200)
+        accentChanged = true
+        let org = try await server.organization()
+        let project = try await server.project(org, key: "START")
+        let key = try await createIssue(server, org, project, "Accent \(UUID().uuidString.prefix(6))")
+        for dark in [false, true] {
+            XCUIDevice.shared.appearance = dark ? .dark : .light
+            defer { XCUIDevice.shared.appearance = .light }
+            let mode = dark ? "dark" : "light"
+            let app = try await signedIn(server)
+            ready("project-", "dashboard-", in: app)
+            try audit(app, "\(mode) accent sidebar", partiallyUnsupported: Self.text)
+            open("project-START", in: app)
+            open("issue-\(key)", in: app)
+            XCTAssertTrue(app.navigationBars[key].waitForExistence(timeout: 15), "issue did not open")
+            ready("approveIssue", in: app)
+            try audit(app, "\(mode) accent issue detail", partiallyUnsupported: Self.transition)
+            backToRoot(app)
+            app.buttons["accounts"].firstMatch.tap()
+            XCTAssertTrue(app.buttons["Sign out on this device"].waitForExistence(timeout: 10), "account screen did not open")
+            try audit(app, "\(mode) accent account", partiallyUnsupported: Self.text)
+            app.terminate()
+        }
     }
 
     /// Inbox with an unread and a read notification from another member.
