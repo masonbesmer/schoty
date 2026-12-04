@@ -1,0 +1,257 @@
+import type { components } from "@schoty/sdk";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useId, useState } from "react";
+import { APIError, api, check, data, message, pages, problemCode, versionTag } from "../api.ts";
+import { Alert, val } from "../forms.tsx";
+import { isOrgAdmin, useKey, useScope, type Project } from "../issues.ts";
+import { useAdminAction } from "./common.tsx";
+
+type Publication = components["schemas"]["Publication"];
+type PublicationField = components["schemas"]["PublicationField"];
+type PublicationInput = components["schemas"]["PublicationInput"];
+
+const fieldOptions: { id: PublicationField; label: string }[] = [
+  { id: "key", label: "Key" }, { id: "status", label: "Status" }, { id: "priority", label: "Priority" }, { id: "labels", label: "Labels" },
+  { id: "startDate", label: "Start date" }, { id: "dueDate", label: "Due date" }, { id: "assignees", label: "Assignees (display names)" },
+];
+const maxIssues = 500;
+
+export function useInstance() {
+  return useQuery({
+    queryKey: ["schoty", "instance"],
+    staleTime: 60_000,
+    queryFn: async ({ signal }) => data(await api.GET("/instance", { signal })),
+  });
+}
+
+export function useOrganization() {
+  const { org } = useScope();
+  const key = useKey();
+  return useQuery({
+    queryKey: key("organization"),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}", { params: { path: { org } }, signal })),
+  });
+}
+
+/** The public URL of a just created or rotated publication. The server shows it only once. */
+function OnceURL({ url, onDone }: { url: string; onDone: () => void }) {
+  const [copied, setCopied] = useState("");
+  return <div className="notice" role="status">
+    <p>Copy the public URL now. It won’t be shown again; rotate the link to get a new one.</p>
+    <code className="one-time">{url}</code>
+    <div className="actions">
+      <button type="button" className="secondary" onClick={() => {
+        void navigator.clipboard.writeText(url).then(() => { setCopied("Copied"); }, () => { setCopied("Could not copy. Select the URL and copy it."); });
+      }}>Copy URL</button>
+      <button type="button" className="secondary" onClick={onDone}>Done</button>
+      {copied && <span>{copied}</span>}
+    </div>
+  </div>;
+}
+
+/** Project settings › Public boards (ADR 0052): list, create, rotate, revoke or reactivate, delete. */
+export function Publications({ project }: { project: Project }) {
+  const { org, role } = useScope();
+  const key = useKey()("admin", "publications", project.id);
+  const client = useQueryClient();
+  const instance = useInstance();
+  const organization = useOrganization();
+  const action = useAdminAction();
+  const [url, setURL] = useState<string>();
+  const list = useQuery({
+    queryKey: key,
+    retry: false,
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/projects/{project}/publications", {
+      params: { path: { org, project: project.id }, query: cursor ? { cursor } : {} }, signal,
+    }))),
+  });
+  const refresh = () => client.invalidateQueries({ queryKey: key });
+  // Without the publish right the section is not for this person.
+  if (problemCode(list.error) === "forbidden") return null;
+  const enabled = instance.data?.publicBoardsEnabled === true;
+  const setting = organization.data?.publicBoards ?? "off";
+  const canPublish = enabled && setting !== "off" && Boolean(list.data) && !project.archivedAt;
+  const path = (item: Publication) => ({ path: { org, project: project.id, publication: item.id }, header: { "If-Match": versionTag(item.version) } });
+  const input = (item: Publication, active: boolean): PublicationInput => ({ name: item.name, layout: item.layout, fields: item.fields,
+    issueIds: item.issueIds, slug: item.slug ?? null, indexable: item.indexable, active });
+
+  return <section className="panel" aria-labelledby="publications-title">
+    {action.dialog}
+    <h3 id="publications-title">Public boards</h3>
+    <p className="muted">A public board shows only the issues and fields you pick, read-only, to anyone with its link. Descriptions, comments, attachments and custom fields are never shared.</p>
+    {instance.data && !enabled && <p className="notice">Public boards are turned off on this server.
+      {isOrgAdmin(role) && " You can still revoke and delete existing public boards."}</p>}
+    {enabled && organization.data && setting === "off" && <p className="notice">Public boards are turned off for this organization.
+      {isOrgAdmin(role) && " Turn them on in Settings › Organization."}</p>}
+    {list.error && problemCode(list.error) !== "public_boards_disabled" && <Alert>{message(list.error)}</Alert>}
+    {url && <OnceURL url={url} onDone={() => { setURL(undefined); }} />}
+    <Alert>{action.error}</Alert>
+    {list.data?.length === 0 && <p className="muted">No public boards yet.</p>}
+    {list.data && list.data.length > 0 && <table className="issues">
+      <caption className="visually-hidden">Public boards of {project.name}</caption>
+      <thead><tr><th scope="col">Name</th><th scope="col">Shown</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+      <tbody>{list.data.map((item) => <tr key={item.id}>
+        <td>{item.name}{item.slug && <><br /><code>/p/s/{item.slug}</code></>}</td>
+        <td>{item.issueIds.length} {item.issueIds.length === 1 ? "issue" : "issues"} as a {item.layout}; {item.fields.length > 0 ? item.fields.join(", ") : "titles only"}{item.indexable && "; indexable"}</td>
+        <td>{item.active ? "Shared" : "Revoked"}</td>
+        <td className="actions">
+          {canPublish && item.active && <button className="secondary" disabled={action.busy} onClick={() => {
+            if (!confirm(`Rotate the link of ${item.name}? The current URL stops working.`)) return;
+            action.run(async () => {
+              const rotated = data(await api.POST("/orgs/{org}/projects/{project}/publications/{publication}/rotate-token", { params: path(item) }));
+              setURL(rotated.url);
+              await refresh();
+            });
+          }}>Rotate link<span className="visually-hidden"> of {item.name}</span></button>}
+          {(item.active || canPublish) && <button className={item.active ? "secondary danger" : "secondary"} disabled={action.busy} onClick={() => {
+            action.run(async () => {
+              data(await api.PUT("/orgs/{org}/projects/{project}/publications/{publication}", { params: path(item), body: input(item, !item.active) }));
+              await refresh();
+            });
+          }}>{item.active ? "Revoke" : "Reactivate"}<span className="visually-hidden"> {item.name}</span></button>}
+          <button className="quiet danger" disabled={action.busy} onClick={() => {
+            if (!confirm(`Delete the public board ${item.name}? Its links stop working and it cannot be restored.`)) return;
+            action.run(async () => {
+              check(await api.DELETE("/orgs/{org}/projects/{project}/publications/{publication}", { params: path(item) }));
+              await refresh();
+            });
+          }}>Delete<span className="visually-hidden"> {item.name}</span></button>
+        </td>
+      </tr>)}</tbody>
+    </table>}
+    {canPublish && <NewPublication project={project} onCreated={async (created) => { setURL(created); await refresh(); }} />}
+  </section>;
+}
+
+function NewPublication({ project, onCreated }: { project: Project; onCreated: (url: string) => Promise<void> }) {
+  const { org } = useScope();
+  const key = useKey();
+  const id = useId();
+  const action = useAdminAction();
+  const [errors, setErrors] = useState<{ issues: string[]; slug: string; form: string }>({ issues: [], slug: "", form: "" });
+  const issues = useQuery({
+    queryKey: key("admin", "publication-issues", project.id),
+    queryFn: async ({ signal }) => pages(async (cursor) => {
+      const page = data(await api.GET("/orgs/{org}/issues", { params: { path: { org }, query: { projectId: project.id, limit: 100, ...(cursor && { cursor }) } }, signal }));
+      return { items: page.items, ...(page.nextCursor && { nextCursor: page.nextCursor }) };
+    }),
+  });
+  const describe = (issueId: string) => {
+    const issue = issues.data?.find((item) => item.id === issueId);
+    return issue ? `${issue.key} ${issue.title}` : issueId;
+  };
+  return <form onSubmit={(event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const issueIds = fields.getAll("issue").filter((v): v is string => typeof v === "string");
+    const chosen = fields.getAll("field").filter((v): v is PublicationField => fieldOptions.some((o) => o.id === v));
+    const layout = val(fields, "layout") === "board" ? "board" : "list";
+    const problems = { issues: [] as string[], slug: "", form: "" };
+    if (issueIds.length === 0) problems.issues.push("Choose at least one issue.");
+    if (issueIds.length > maxIssues) problems.issues.push(`Choose at most ${String(maxIssues)} issues.`);
+    if (layout === "board" && !chosen.includes("status")) problems.form = "A board groups issues by status: include the Status field or choose the list layout.";
+    setErrors(problems);
+    if (problems.issues.length > 0 || problems.form) return;
+    const slug = val(fields, "slug").trim();
+    action.run(async () => {
+      try {
+        const created = data(await api.POST("/orgs/{org}/projects/{project}/publications", {
+          params: { path: { org, project: project.id } },
+          body: { name: val(fields, "name").trim(), layout, fields: chosen, issueIds, slug: slug || null, indexable: fields.get("indexable") === "on", active: true },
+        }));
+        form.reset();
+        await onCreated(created.url);
+      } catch (error) {
+        const fieldErrors = error instanceof APIError ? error.problem?.fieldErrors ?? [] : [];
+        const notPublishable = fieldErrors.filter((item) => item.field === "issueIds").map((item) =>
+          `${describe(item.message ?? "")} can’t be published: it is no longer in this project or it is in the trash.`);
+        if (notPublishable.length > 0) { setErrors({ issues: notPublishable, slug: "", form: "" }); return; }
+        if (problemCode(error) === "slug_taken") { setErrors({ issues: [], slug: "That slug is already in use. Choose another.", form: "" }); return; }
+        throw error;
+      }
+    });
+  }}>
+    <fieldset disabled={action.busy}>
+      <legend>New public board</legend>
+      <label className="field"><span>Public board name</span><input name="name" required maxLength={200} /></label>
+      <label className="field"><span>Layout</span><select name="layout" defaultValue="board">
+        <option value="board">Board, by status</option><option value="list">List</option>
+      </select></label>
+      <fieldset>
+        <legend>Fields shown besides the title</legend>
+        <div className="check-row">{fieldOptions.map((option) => <label key={option.id} className="check">
+          <input type="checkbox" name="field" value={option.id} defaultChecked={option.id === "status"} /> {option.label}
+        </label>)}</div>
+      </fieldset>
+      <fieldset aria-describedby={errors.issues.length > 0 ? `${id}-issues` : undefined}>
+        <legend>Issues to publish</legend>
+        {issues.error && <Alert>{message(issues.error)}</Alert>}
+        {issues.isPending && <p role="status">Loading issues…</p>}
+        {issues.data?.length === 0 && <p className="muted">This project has no issues.</p>}
+        <div className="publication-issues">{(issues.data ?? []).map((issue) => <label key={issue.id} className="check">
+          <input type="checkbox" name="issue" value={issue.id} /> <code>{issue.key}</code> {issue.title}
+        </label>)}</div>
+        {errors.issues.length > 0 && <div id={`${id}-issues`} className="notice error" role="alert"><ul>{errors.issues.map((text) => <li key={text}>{text}</li>)}</ul></div>}
+      </fieldset>
+      <label className="field"><span>Slug (optional)</span>
+        <input name="slug" pattern="[a-z0-9\-]{3,40}" title="3 to 40 lowercase letters, digits or hyphens" required={false}
+          aria-describedby={`${id}-slug`} aria-invalid={Boolean(errors.slug) || undefined} />
+      </label>
+      <p id={`${id}-slug`} className={errors.slug ? "notice error" : "muted"} role={errors.slug ? "alert" : undefined}>
+        {errors.slug || "Also serves the board at /p/s/your-slug. Leave empty for the private link only."}</p>
+      <label className="check"><input type="checkbox" name="indexable" /> Allow search engines to index this board</label>
+      <Alert>{errors.form || action.error}</Alert>
+      <button type="submit">Publish</button>
+    </fieldset>
+  </form>;
+}
+
+const settingLabel: Record<components["schemas"]["PublicBoardsSetting"], string> = {
+  off: "Nobody (off)", admins: "Organization owners and admins", managers: "Owners, admins and project managers",
+};
+
+/** Settings › Organization: who may publish public boards. Hidden while the server turns public boards off. */
+export function OrganizationSettings() {
+  const { org, role } = useScope();
+  const client = useQueryClient();
+  const key = useKey();
+  const instance = useInstance();
+  const organization = useOrganization();
+  const action = useAdminAction();
+  const [saved, setSaved] = useState(false);
+  if (!isOrgAdmin(role)) return <p className="notice">Only organization owners and admins manage organization settings.</p>;
+  const current = organization.data;
+  return <section className="panel" aria-labelledby="organization-title">
+    {action.dialog}
+    <h2 id="organization-title">Organization</h2>
+    {(instance.error ?? organization.error) && <Alert>{message(instance.error ?? organization.error)}</Alert>}
+    {instance.data && !instance.data.publicBoardsEnabled && <p className="notice">Public boards are turned off on this server (<code>SCHOTY_PUBLIC_BOARDS</code>).
+      Existing public boards stay unreachable; owners and admins can still revoke and delete them in each project’s settings.</p>}
+    {instance.data?.publicBoardsEnabled && current && <form onSubmit={(event) => {
+      event.preventDefault();
+      const fields = new FormData(event.currentTarget);
+      setSaved(false);
+      action.run(async () => {
+        data(await api.PATCH("/orgs/{org}", {
+          params: { path: { org }, header: { "If-Match": versionTag(current.version) } },
+          body: { name: current.name, publicBoards: val(fields, "publicBoards") as keyof typeof settingLabel },
+        }));
+        await client.invalidateQueries({ queryKey: key("organization") });
+        setSaved(true);
+      });
+    }}>
+      <fieldset disabled={action.busy}>
+        <label className="field"><span>Who may publish public boards</span>
+          <select name="publicBoards" defaultValue={current.publicBoards ?? "off"}>
+            {Object.entries(settingLabel).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+          </select>
+        </label>
+        <p className="muted">Public boards show chosen issues and fields to anyone with the link. Turning this off makes every existing public board unreachable.</p>
+        <Alert>{action.error}</Alert>
+        {saved && <p role="status">Saved.</p>}
+        <button type="submit">Save organization settings</button>
+      </fieldset>
+    </form>}
+  </section>;
+}
