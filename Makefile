@@ -153,6 +153,7 @@ test-perf:
 # npm dependencies including build tooling.
 scan:
 	cd $(SERVER) && go tool govulncheck ./...
+	cd $(SERVER) && go tool govulncheck -C ../agent ./...
 	pnpm audit
 
 # OIDC sign-in against a disposable, pinned Authentik (M02; G0 item 2).
