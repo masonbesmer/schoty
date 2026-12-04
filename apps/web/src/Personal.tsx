@@ -2,7 +2,7 @@ import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { IssueRows } from "./IssueList.tsx";
-import { api, data, message } from "./api.ts";
+import { api, check, data, message } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { useKey, useScope, type Issue } from "./issues.ts";
 import { navigate } from "./route.ts";
@@ -89,6 +89,45 @@ export function Preferences({ open = false }: { open?: boolean }) {
       </tr>)}</tbody></table>
     <Alert>{action.error}</Alert>
   </details>;
+}
+
+type Level = components["schemas"]["NotificationLevel"];
+const levelLabel: Record<Level, string> = { participating: "Participating", all: "All activity", mute: "Mute" };
+
+/** Per-project notification levels (ADR 0056). Participating is the default and stores nothing. */
+export function ProjectLevels() {
+  const { org, projects } = useScope();
+  const key = useKey();
+  const client = useQueryClient();
+  const action = useAction();
+  const rules = useQuery({
+    queryKey: key("notifications", "rules"),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/me/notification-rules", { params: { path: { org } }, signal })).items,
+  });
+  const set = (project: string, level: Level) => void action.run(async () => {
+    const params = { params: { path: { org, project } } };
+    if (level === "participating") check(await api.DELETE("/orgs/{org}/me/notification-rules/projects/{project}", params));
+    else data(await api.PUT("/orgs/{org}/me/notification-rules/projects/{project}", { ...params, body: { level } }));
+    await client.invalidateQueries({ queryKey: key("notifications", "rules") });
+  });
+  return <section className="panel" aria-labelledby="levels-title">
+    <h2 id="levels-title">Project notifications</h2>
+    <p className="muted">Participating: issues you created, are assigned to, are mentioned on or watch. All activity: also every new issue, comment and status change
+      in the project. Mute: only mentions, assignments and agent approval requests.</p>
+    {rules.error && <Alert>{message(rules.error)}</Alert>}
+    {rules.data && (projects.length === 0 ? <p>No projects are available to this account.</p> :
+      <table className="issues"><thead><tr><th scope="col">Project</th><th scope="col">Notify me about</th></tr></thead>
+        <tbody>{projects.map((project) => <tr key={project.id}>
+          <th scope="row">{project.name}</th>
+          <td><select aria-label={`Notifications for ${project.name}`} disabled={action.busy}
+            value={rules.data.find((rule) => rule.projectId === project.id)?.level ?? "participating"}
+            onChange={(event) => { set(project.id, event.target.value as Level); }}>
+            {Object.entries(levelLabel).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+          </select></td>
+        </tr>)}</tbody></table>)}
+    {rules.isPending && <p role="status">Loading project notifications…</p>}
+    <Alert>{action.error}</Alert>
+  </section>;
 }
 
 /** Inbox: notifications about issues the person can still read, newest first. */

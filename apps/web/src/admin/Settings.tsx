@@ -13,7 +13,7 @@ import { TypesAndFields } from "./Config.tsx";
 import { Projects } from "./Projects.tsx";
 import { ServiceIdentities } from "./ServiceIdentities.tsx";
 import { Workflows } from "./Workflows.tsx";
-import { Preferences } from "../Personal.tsx";
+import { Preferences, ProjectLevels } from "../Personal.tsx";
 
 const sections = [
   { id: "projects", label: "Projects", admin: false },
@@ -49,7 +49,7 @@ export function Settings({ section }: { section: string }) {
     case "budgets": content = <Budgets />; break;
     case "agent-profiles": content = <AgentProfiles />; break;
     case "teams": content = <Teams />; break;
-    case "notifications": content = <Preferences open />; break;
+    case "notifications": content = <><ProjectLevels /><Preferences open /></>; break;
     case "fields": content = <TypesAndFields />; break;
     case "workflows": content = <Workflows />; break;
     case "github": content = isOrgAdmin(role) ? <GitHub /> : <p className="notice">Only organization owners and admins manage GitHub.</p>; break;
