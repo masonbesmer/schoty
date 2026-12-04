@@ -170,6 +170,41 @@ private func servers() throws -> (URL, URL) {
     #expect(model.ended?.id == onA.id)
 }
 
+/// V5-5: the widgets' snapshot belongs to one session and organization; a profile switch and
+/// a logout clear it, and a late write from the previous scope is dropped.
+@Test @MainActor func widgetSnapshotIsClearedOnSwitchAndLogout() async throws {
+    let (a, b) = try servers()
+    let api = FixtureAPI(a, b)
+    let store = KeychainAccountStore(service: "schoty.tests.\(UUID())")
+    let accounts = Accounts(api: api, store: store)
+    let onA = try await accounts.completeSignIn(server: a, instanceID: "instance-a", code: "alternate", verifier: "fixture")
+    let onB = try await accounts.completeSignIn(server: b, instanceID: "instance-b", code: "primary", verifier: "fixture")
+    defer { for profile in [onA, onB] { try? store.remove(profile.id) } }
+    let mine = Components.Schemas.PersonalDashboard(today: "2027-01-04", overdue: [], dueToday: [], upcoming: [], later: [],
+                                                    createdByMe: [], unreadNotifications: 0)
+
+    let model = AccountScreenModel(accounts: accounts)
+    model.select(onA)
+    #expect(await eventually { @MainActor in model.projects.map(\.id) == ["A"] })
+    // Other tests switch accounts concurrently; selecting again makes this model's scope current.
+    model.selectOrganization(try #require(model.organization))
+    let scopeA = DeviceData.Scope(session: ObjectIdentifier(try #require(model.session)), org: "A")
+    DeviceData.write(mine, scope: scopeA)
+    #expect(WidgetSnapshotStore.read() != nil)
+
+    model.select(onB)
+    #expect(WidgetSnapshotStore.read() == nil)
+    #expect(await eventually { @MainActor in model.projects.map(\.id) == ["B"] })
+    DeviceData.write(mine, scope: scopeA)
+    #expect(WidgetSnapshotStore.read() == nil, "a write from the previous account was kept")
+    model.selectOrganization(try #require(model.organization))
+    DeviceData.write(mine, scope: .init(session: ObjectIdentifier(try #require(model.session)), org: "B"))
+    #expect(WidgetSnapshotStore.read() != nil)
+
+    await model.remove(onB, locally: false)
+    #expect(WidgetSnapshotStore.read() == nil)
+}
+
 @Test func refreshRotatesOnceAndReplacementServerReceivesNoCredential() async throws {
     let (a, b) = try servers()
     let api = FixtureAPI(a, b)

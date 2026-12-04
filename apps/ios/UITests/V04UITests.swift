@@ -203,6 +203,32 @@ final class V04UITests: XCTestCase {
         XCTAssertTrue(element("agentRunState", in: app).label.contains("Cancel requested"))
     }
 
+    /// V5-5: a Live Activity started from the run view follows the run and ends with it
+    /// (ActivityKit state shown by the run view). Here for the agent fixtures above.
+    @MainActor
+    func testLiveActivityStartsAndEnds() async throws {
+        let f = try await queueRun(UUID().uuidString.prefix(6))
+        let proof = try await claim(f)
+        var (_, status) = try await agent(f, "events", proof.merging(["seq": 1, "stageId": "stage1", "stageState": "running", "message": "Working"]) { a, _ in a })
+        XCTAssertEqual(status, 200)
+
+        let app = try await launch()
+        openIssue(f.issueKey, in: app)
+        element("agentRun-\(f.run)", in: app).tap()
+        element("startLiveActivity", in: app).tap()
+        let state = element("liveActivityState", in: app)
+        XCTAssertTrue(state.label.contains("Following on the Lock Screen"), state.label)
+
+        let pr = "https://github.com/acme/app/pull/\(Int.random(in: 100...9999))"
+        (_, status) = try await agent(f, "events", proof.merging(["seq": 2, "stageId": "stage1", "stageState": "succeeded", "message": "Done"]) { a, _ in a })
+        XCTAssertEqual(status, 200)
+        (_, status) = try await agent(f, "complete", proof.merging(["outcome": "succeeded", "outputs": ["pr": pr]]) { a, _ in a })
+        XCTAssertEqual(status, 200)
+        let ended = NSPredicate(format: "label CONTAINS 'Live Activity ended'")
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: ended, object: state)], timeout: 20), .completed,
+                       "the Live Activity did not end with the run")
+    }
+
     /// V4-7: summarize the issue with the fake model; the result is shown as plain text.
     @MainActor
     func testSummarize() async throws {
