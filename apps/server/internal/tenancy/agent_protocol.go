@@ -148,14 +148,15 @@ func (s *Service) ClaimAgentRun(ctx context.Context, actor, org, id uuid.UUID, m
 			org, id, hash[:], lease.Seconds()).Scan(&out.Fence, &out.LeaseExpiresAt); err != nil {
 			return err
 		}
-		out.RunId, out.LeaseSecret, out.NextSeq = id, secret, r.LastSeq+1
+		out.RunId, out.LeaseSecret, out.NextSeq, out.Currency = id, secret, r.LastSeq+1, r.Currency
 		out.HeartbeatIntervalSeconds, out.LeaseSeconds = int32(heartbeat.Seconds()), int32(lease.Seconds())
 		return runChanged(ctx, q, &actor, meta, org, id, "agent_run.claimed", map[string]any{"fence": out.Fence})
 	})
 	return out, err
 }
 
-// HeartbeatAgentRun extends the lease and reports the run's state. Heartbeats are not
+// HeartbeatAgentRun extends the lease and reports the run's state and the latest approval
+// requested under the current claim. Heartbeats are not
 // audited (one a minute per run); claims, events and completion are. A heartbeat of an
 // agent that lost its project access requests cancellation (audited).
 func (s *Service) HeartbeatAgentRun(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, proof LeaseProof) (api.AgentHeartbeat, error) {
@@ -169,6 +170,14 @@ func (s *Service) HeartbeatAgentRun(ctx context.Context, actor, org, id uuid.UUI
 			return err
 		}
 		out.State, out.CancelRequested = api.AgentRunState(r.State), r.State == agentrun.CancelRequested
+		var a api.AgentHeartbeatApproval
+		err := q.tx.QueryRow(ctx, `SELECT id, kind, state, stage_id FROM agent_approvals WHERE org_id = $1 AND run_id = $2 AND created_at >= $3
+			ORDER BY id DESC LIMIT 1`, org, id, r.ClaimedAt).Scan(&a.Id, &a.Kind, &a.State, &a.StageId)
+		if err == nil {
+			out.Approval = &a
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
 		return q.tx.QueryRow(ctx, `UPDATE agent_runs SET lease_expires_at = now() + make_interval(secs => $3), heartbeat_at = now()
 			WHERE org_id = $1 AND id = $2 RETURNING lease_expires_at`, org, id, lease.Seconds()).Scan(&out.LeaseExpiresAt)
 	})
@@ -658,7 +667,7 @@ func (s *Service) AgentRunPipeline(ctx context.Context, actor, org, id uuid.UUID
 		if err := json.Unmarshal(def, &out.Definition); err != nil {
 			return err
 		}
-		out.RunId, out.State, out.PipelineVersion = id, api.AgentRunState(r.State), r.PipelineVersion
+		out.RunId, out.State, out.PipelineVersion, out.Currency = id, api.AgentRunState(r.State), r.PipelineVersion, r.Currency
 		return nil
 	})
 	return out, err

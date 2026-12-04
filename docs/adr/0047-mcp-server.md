@@ -26,7 +26,7 @@ docs/16 V4-4 and docs/08 ("MCP later") call for a Model Context Protocol endpoin
 | `add_comment` | issues:write | — | `CreateIssueComment` with `expectedVersion` (as REST's `If-Match`) |
 | `list_agent_runs` | agent | read-only | `ListAgentRuns` (own profile only) |
 | `claim_agent_run` | agent | — | `ClaimAgentRun` |
-| `heartbeat_agent_run` | agent | idempotent | `HeartbeatAgentRun` (extends the lease, reports `cancelRequested`; not a write for rate limits) |
+| `heartbeat_agent_run` | agent | idempotent | `HeartbeatAgentRun` (extends the lease, reports `cancelRequested` and the claim's latest approval; not a write for rate limits); `report_agent_run` accepts the stage state `canceled` |
 | `report_agent_run` | agent | idempotent | `ReportAgentRunEvent` |
 | `complete_agent_run` | agent | destructive | `CompleteAgentRun` |
 

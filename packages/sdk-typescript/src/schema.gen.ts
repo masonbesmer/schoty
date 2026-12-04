@@ -5520,7 +5520,7 @@ export interface components {
             capability: string;
             approval: boolean;
             /** @enum {string} */
-            state: "pending" | "running" | "succeeded" | "failed";
+            state: "pending" | "running" | "succeeded" | "failed" | "canceled";
             /** Format: int32 */
             attempts: number;
             /** Format: date-time */
@@ -5627,7 +5627,7 @@ export interface components {
             seq: number;
             stageId?: string;
             /** @enum {string} */
-            stageState?: "running" | "succeeded" | "failed";
+            stageState?: "running" | "succeeded" | "failed" | "canceled";
             /** @description Redacted. */
             message: string;
             artifacts: components["schemas"]["AgentArtifact"][];
@@ -5642,12 +5642,15 @@ export interface components {
         AgentRunPipeline: {
             /** Format: uuid */
             runId: string;
+            /** @description The run's budget currency; report costMinor in it. */
+            currency: string;
             state: components["schemas"]["AgentRunState"];
             /** Format: int32 */
             pipelineVersion: number;
             definition: components["schemas"]["PipelineDefinition"];
             stages: components["schemas"]["AgentRunStage"][];
             approvals: components["schemas"]["Approval"][];
+            /** @description The profile's repositories that are linked to the project; empty when they do not intersect. */
             repositories: components["schemas"]["AgentRepository"][];
             issue: components["schemas"]["AgentIssueInput"];
         };
@@ -5671,6 +5674,8 @@ export interface components {
         AgentLease: {
             /** Format: uuid */
             runId: string;
+            /** @description The run's budget currency; report costMinor in it. */
+            currency: string;
             /**
              * Format: int64
              * @description Present it with every write; a newer claim makes it stale.
@@ -5697,6 +5702,17 @@ export interface components {
             cancelRequested: boolean;
             /** Format: date-time */
             leaseExpiresAt: string;
+            approval?: components["schemas"]["AgentHeartbeatApproval"];
+        };
+        /** @description The latest approval requested under the current claim; absent when there is none. */
+        AgentHeartbeatApproval: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "start" | "stage" | "merge" | "custom";
+            /** @enum {string} */
+            state: "pending" | "approved" | "rejected" | "expired" | "canceled";
+            stageId?: string;
         };
         AgentEventInput: {
             /** Format: int64 */
@@ -5706,7 +5722,7 @@ export interface components {
             seq: number;
             stageId?: string;
             /** @enum {string} */
-            stageState?: "running" | "succeeded" | "failed";
+            stageState?: "running" | "succeeded" | "failed" | "canceled";
             message?: string;
             artifacts?: components["schemas"]["AgentArtifact"][];
             pullRequest?: components["schemas"]["AgentPullRequest"];

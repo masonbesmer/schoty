@@ -485,10 +485,17 @@ type leaseProofIn struct {
 	Fence       int64     `json:"fence"`
 	LeaseSecret string    `json:"leaseSecret"`
 }
+type mcpApprovalState struct {
+	ID      uuid.UUID `json:"id"`
+	Kind    string    `json:"kind"`
+	State   string    `json:"state" jsonschema:"pending, approved, rejected, expired or canceled."`
+	StageID string    `json:"stageId,omitempty"`
+}
 type heartbeatOut struct {
-	State           string    `json:"state"`
-	CancelRequested bool      `json:"cancelRequested" jsonschema:"True when the run should stop: finish and complete it as canceled."`
-	LeaseExpiresAt  time.Time `json:"leaseExpiresAt"`
+	State           string            `json:"state"`
+	CancelRequested bool              `json:"cancelRequested" jsonschema:"True when the run should stop: finish and complete it as canceled."`
+	LeaseExpiresAt  time.Time         `json:"leaseExpiresAt"`
+	Approval        *mcpApprovalState `json:"approval,omitempty" jsonschema:"The latest approval requested under the current claim."`
 }
 
 type mcpArtifact struct {
@@ -871,14 +878,18 @@ func (t *mcpTools) register(s *mcp.Server) {
 			}
 			out, err := agent(t, ctx, func(user uuid.UUID) (heartbeatOut, error) {
 				b, err := t.h.tenancy.HeartbeatAgentRun(ctx, user, p.TokenOrg, in.RunID, tenancyMeta(ctx), tenancy.LeaseProof{Fence: in.Fence, Secret: in.LeaseSecret})
-				return heartbeatOut{State: string(b.State), CancelRequested: b.CancelRequested, LeaseExpiresAt: b.LeaseExpiresAt}, err
+				out := heartbeatOut{State: string(b.State), CancelRequested: b.CancelRequested, LeaseExpiresAt: b.LeaseExpiresAt}
+				if a := b.Approval; a != nil {
+					out.Approval = &mcpApprovalState{a.Id, string(a.Kind), string(a.State), deref(a.StageId)}
+				}
+				return out, err
 			})
 			return nil, out, err
 		})
 
 	addTool(s, &mcp.Tool{Name: "report_agent_run", Title: "Report agent run event", Annotations: hints(false, false, true),
 		Description: "Reports progress on a claimed run: a message, a stage state change, artifacts or a pull request. Events are numbered; resending the same seq and content is idempotent. Needs the agent scope."},
-		map[string]func(*jsonschema.Schema){"stageState": enum("running", "succeeded", "failed")},
+		map[string]func(*jsonschema.Schema){"stageState": enum("running", "succeeded", "failed", "canceled")},
 		func(ctx context.Context, req *mcp.CallToolRequest, in reportAgentRunIn) (*mcp.CallToolResult, reportAgentRunOut, error) {
 			ctx, p, err := t.begin(ctx, req, tenancy.ScopeAgent, true)
 			if err != nil {

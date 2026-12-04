@@ -6762,7 +6762,7 @@ components:
         name: { type: string }
         capability: { type: string }
         approval: { type: boolean }
-        state: { type: string, enum: [pending, running, succeeded, failed] }
+        state: { type: string, enum: [pending, running, succeeded, failed, canceled] }
         attempts: { type: integer, format: int32 }
         startedAt: { type: string, format: date-time }
         finishedAt: { type: string, format: date-time }
@@ -6847,7 +6847,7 @@ components:
       properties:
         seq: { type: integer, format: int64 }
         stageId: { type: string }
-        stageState: { type: string, enum: [running, succeeded, failed] }
+        stageState: { type: string, enum: [running, succeeded, failed, canceled] }
         message: { type: string, description: Redacted. }
         artifacts: { type: array, items: { $ref: "#/components/schemas/AgentArtifact" } }
         pullRequest: { $ref: "#/components/schemas/AgentPullRequest" }
@@ -6860,15 +6860,16 @@ components:
         hasMore: { type: boolean }
     AgentRunPipeline:
       type: object
-      required: [runId, state, pipelineVersion, definition, stages, approvals, repositories, issue]
+      required: [runId, state, pipelineVersion, definition, stages, approvals, repositories, issue, currency]
       properties:
         runId: { type: string, format: uuid }
+        currency: { type: string, pattern: "^[A-Z]{3}$", description: The run's budget currency; report costMinor in it. }
         state: { $ref: "#/components/schemas/AgentRunState" }
         pipelineVersion: { type: integer, format: int32 }
         definition: { $ref: "#/components/schemas/PipelineDefinition" }
         stages: { type: array, items: { $ref: "#/components/schemas/AgentRunStage" } }
         approvals: { type: array, items: { $ref: "#/components/schemas/Approval" } }
-        repositories: { type: array, items: { $ref: "#/components/schemas/AgentRepository" } }
+        repositories: { type: array, description: The profile's repositories that are linked to the project; empty when they do not intersect., items: { $ref: "#/components/schemas/AgentRepository" } }
         issue: { $ref: "#/components/schemas/AgentIssueInput" }
     AgentRepository:
       type: object
@@ -6889,9 +6890,10 @@ components:
         untrusted: { type: boolean, description: Always true. }
     AgentLease:
       type: object
-      required: [runId, fence, leaseSecret, leaseExpiresAt, heartbeatIntervalSeconds, leaseSeconds, nextSeq]
+      required: [runId, fence, leaseSecret, leaseExpiresAt, heartbeatIntervalSeconds, leaseSeconds, nextSeq, currency]
       properties:
         runId: { type: string, format: uuid }
+        currency: { type: string, pattern: "^[A-Z]{3}$", description: The run's budget currency; report costMinor in it. }
         fence: { type: integer, format: int64, description: Present it with every write; a newer claim makes it stale. }
         leaseSecret: { type: string, description: Shown once; stored only as a hash. }
         leaseExpiresAt: { type: string, format: date-time }
@@ -6911,6 +6913,16 @@ components:
         state: { $ref: "#/components/schemas/AgentRunState" }
         cancelRequested: { type: boolean }
         leaseExpiresAt: { type: string, format: date-time }
+        approval: { $ref: "#/components/schemas/AgentHeartbeatApproval" }
+    AgentHeartbeatApproval:
+      type: object
+      description: The latest approval requested under the current claim; absent when there is none.
+      required: [id, kind, state]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [start, stage, merge, custom] }
+        state: { type: string, enum: [pending, approved, rejected, expired, canceled] }
+        stageId: { type: string }
     AgentEventInput:
       type: object
       required: [fence, leaseSecret, seq]
@@ -6919,7 +6931,7 @@ components:
         leaseSecret: { type: string, maxLength: 200 }
         seq: { type: integer, format: int64, minimum: 1 }
         stageId: { type: string }
-        stageState: { type: string, enum: [running, succeeded, failed] }
+        stageState: { type: string, enum: [running, succeeded, failed, canceled] }
         message: { type: string, maxLength: 2000 }
         artifacts: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/AgentArtifact" } }
         pullRequest: { $ref: "#/components/schemas/AgentPullRequest" }

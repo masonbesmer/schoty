@@ -163,4 +163,4 @@ test-oidc:
 test-upgrade:
 	./deploy/upgrade-test.sh
 
-verify: check-generated lint test-unit test-contract test-integration test-e2e test-ios build
+verify: check-generated lint test-unit test-contract test-integration test-agent test-e2e test-ios build

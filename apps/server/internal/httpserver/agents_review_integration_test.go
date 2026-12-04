@@ -219,6 +219,35 @@ func TestAgentRunReviewFixes(t *testing.T) {
 		t.Fatalf("new event after completion: %v", out)
 	}
 
+	// Adapter gaps: claim and pipeline carry the run's currency; heartbeats report the latest
+	// approval of the current claim; a running stage may end canceled.
+	ai := newIssue("Adapter", "ad1")
+	ar := queue(dev, ai, gated, gate, fieldObject{"budgetEstimate": fieldObject{"currency": "EUR"}})["id"].(string)
+	claimed, _ := issueRequest(t, gateAgent, 200, "POST", runs+ar+"/claim", nil, "", "")
+	la := lease{claimed["fence"].(float64), claimed["leaseSecret"].(string)}
+	snapshot, _ := issueRequest(t, gateAgent, 200, "GET", runs+ar+"/pipeline", nil, "", "")
+	if claimed["currency"] != "EUR" || snapshot["currency"] != "EUR" {
+		t.Fatalf("run currency: %v %v", claimed["currency"], snapshot["currency"])
+	}
+	if beat, _ := issueRequest(t, gateAgent, 200, "POST", runs+ar+"/heartbeat", la.with(fieldObject{}), "", ""); beat["approval"] != nil {
+		t.Fatalf("no approval yet: %v", beat)
+	}
+	sa, _ := issueRequest(t, gateAgent, 201, "POST", runs+ar+"/approval-requests", la.with(fieldObject{"kind": "stage", "stageId": "code", "summary": "Go"}), "", "")
+	beat, _ := issueRequest(t, gateAgent, 200, "POST", runs+ar+"/heartbeat", la.with(fieldObject{}), "", "")
+	if a, _ := beat["approval"].(map[string]any); a["id"] != sa["id"] || a["state"] != "pending" || a["stageId"] != "code" || a["kind"] != "stage" {
+		t.Fatalf("pending approval in heartbeat: %v", beat)
+	}
+	issueRequest(t, dev, 200, "POST", org+"/approvals/"+sa["id"].(string)+"/approve", fieldObject{}, "", "")
+	if beat, _ := issueRequest(t, gateAgent, 200, "POST", runs+ar+"/heartbeat", la.with(fieldObject{}), "", ""); beat["approval"].(map[string]any)["state"] != "approved" || beat["state"] != "running" {
+		t.Fatalf("approved in heartbeat: %v", beat)
+	}
+	issueRequest(t, gateAgent, 200, "POST", runs+ar+"/events", la.with(fieldObject{"seq": 1, "stageId": "code", "stageState": "running"}), "", "")
+	issueRequest(t, dev, 200, "POST", runs+ar+"/cancel", nil, "", "")
+	issueRequest(t, gateAgent, 200, "POST", runs+ar+"/events", la.with(fieldObject{"seq": 2, "stageId": "code", "stageState": "canceled", "message": "Stopped"}), "", "")
+	if c, _ := issueRequest(t, gateAgent, 200, "POST", runs+ar+"/complete", la.with(fieldObject{"outcome": "canceled"}), "", ""); c["stages"].([]any)[0].(map[string]any)["state"] != "canceled" {
+		t.Fatalf("canceled stage: %v", c["stages"])
+	}
+
 	// F9: losing project access after the claim requests cancellation.
 	li := newIssue("Access", "l1")
 	lr := queue(dev, li, gated, gate, nil)["id"].(string)

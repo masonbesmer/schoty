@@ -142,21 +142,30 @@ func (x *execution) heartbeats(ctx context.Context) {
 			return
 		case <-t.C:
 		}
-		var hb heartbeat
-		err := x.api.post(ctx, x.run.ID, "heartbeat", x.proof(), &hb)
-		if x.lost(err) {
+		if _, err := x.heartbeat(ctx); errors.Is(err, errLeaseLost) {
 			return
 		}
-		if err != nil {
-			if ctx.Err() == nil {
-				x.log.Printf("run %s: heartbeat: %v", x.run.ID, err)
-			}
-			continue
-		}
-		if hb.CancelRequested {
-			x.cancel(errCanceled)
-		}
 	}
+}
+
+// heartbeat extends the lease once; it stops the run when the lease is lost or
+// cancellation was requested.
+func (x *execution) heartbeat(ctx context.Context) (*heartbeat, error) {
+	var hb heartbeat
+	err := x.api.post(ctx, x.run.ID, "heartbeat", x.proof(), &hb)
+	if x.lost(err) {
+		return nil, errLeaseLost
+	}
+	if err != nil {
+		if ctx.Err() == nil {
+			x.log.Printf("run %s: heartbeat: %v", x.run.ID, err)
+		}
+		return nil, err
+	}
+	if hb.CancelRequested {
+		x.cancel(errCanceled)
+	}
+	return &hb, nil
 }
 
 func truncate(s string, n int) string {
@@ -222,19 +231,13 @@ func (x *execution) reportUsage(ctx context.Context, usageID string, u *usage) {
 	defer cancel()
 	in := x.proof()
 	in["usageId"], in["inputTokens"], in["outputTokens"] = usageID, u.InputTokens, u.OutputTokens
-	if u.CostMinor != nil {
+	if u.CostMinor != nil && x.lease.Currency == "USD" { // the harness reports USD; in another currency the cost is unknown
 		in["costMinor"], in["currency"] = *u.CostMinor, "USD"
 	}
 	var res struct {
 		CancelRequested bool `json:"cancelRequested"`
 	}
 	err = x.api.post(rctx, x.run.ID, "usage", in, &res)
-	var ae *apiError
-	if errors.As(err, &ae) && ae.Status == 422 && u.CostMinor != nil { // the run is in another currency: cost unknown
-		delete(in, "costMinor")
-		delete(in, "currency")
-		err = x.api.post(rctx, x.run.ID, "usage", in, &res)
-	}
 	if err != nil {
 		x.lost(err)
 		x.log.Printf("run %s: usage: %v", x.run.ID, err)
@@ -321,11 +324,14 @@ func (x *execution) stages(ctx context.Context) error {
 				}
 				break
 			}
-			message := "Stage " + st.ID + " failed: " + err.Error()
+			ev := event{StageID: st.ID, StageState: "failed", Message: "Stage " + st.ID + " failed: " + err.Error()}
 			if cause := context.Cause(ctx); cause != nil {
-				message = "Stage " + st.ID + " stopped: " + cause.Error()
+				ev.Message = "Stage " + st.ID + " stopped: " + cause.Error()
+				if errors.Is(cause, errCanceled) {
+					ev.StageState = "canceled"
+				}
 			}
-			if rerr := x.event(ctx, event{StageID: st.ID, StageState: "failed", Message: message}); rerr != nil && ctx.Err() == nil {
+			if rerr := x.event(ctx, ev); rerr != nil && ctx.Err() == nil {
 				return rerr
 			}
 			if ctx.Err() != nil || attempt >= st.Retries {
@@ -336,8 +342,9 @@ func (x *execution) stages(ctx context.Context) error {
 	return nil
 }
 
-// awaitApproval asks people to approve the stage and polls the run's approvals until a
-// person decides; rejection or expiry also ends the run on the server.
+// awaitApproval asks people to approve the stage and heartbeats, which report the latest
+// approval of the claim, until a person decides; rejection or expiry also ends the run on
+// the server.
 func (x *execution) awaitApproval(ctx context.Context, st stageDef, key string, repo *RepoConfig, branch string) error {
 	in := x.proof()
 	in["kind"], in["stageId"] = "stage", st.ID
@@ -359,24 +366,18 @@ func (x *execution) awaitApproval(ctx context.Context, st stageDef, key string, 
 			return context.Cause(ctx)
 		case <-t.C:
 		}
-		snap, err := x.api.pipeline(ctx, x.run.ID)
-		if x.lost(err) {
+		hb, err := x.heartbeat(ctx)
+		if errors.Is(err, errLeaseLost) {
 			return context.Cause(ctx)
-		} else if err != nil {
-			x.log.Printf("run %s: polling approval: %v", x.run.ID, err)
+		} else if err != nil || hb.Approval == nil || hb.Approval.ID != approval.ID {
 			continue
 		}
-		for _, a := range snap.Approvals {
-			if a.ID != approval.ID {
-				continue
-			}
-			switch a.State {
-			case "approved":
-				return nil
-			case "pending":
-			default:
-				return fmt.Errorf("stage %s approval was %s", st.ID, a.State)
-			}
+		switch hb.Approval.State {
+		case "approved":
+			return nil
+		case "pending":
+		default:
+			return fmt.Errorf("stage %s approval was %s", st.ID, hb.Approval.State)
 		}
 	}
 }

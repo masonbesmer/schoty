@@ -53,6 +53,7 @@ const (
 	StageRunning   = "running"
 	StageSucceeded = "succeeded"
 	StageFailed    = "failed"
+	StageCanceled  = "canceled" // the agent stopped it on a cancellation request
 )
 
 // StageTransition reports whether an agent may move a stage from one state to another.
@@ -61,7 +62,7 @@ func StageTransition(from, to string, attempts, retries int) bool {
 	switch {
 	case from == StagePending && to == StageRunning:
 		return true
-	case from == StageRunning && (to == StageSucceeded || to == StageFailed):
+	case from == StageRunning && (to == StageSucceeded || to == StageFailed || to == StageCanceled):
 		return true
 	case from == StageFailed && to == StageRunning:
 		return attempts <= retries
