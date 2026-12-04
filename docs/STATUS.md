@@ -1089,3 +1089,12 @@ Plan: `docs/18-v0.6.md` (tasks V6-1…V6-7, gates E01–E06). Scope from docs/10
 - `SCHOTY_AUTH_PORT=18181 SCHOTY_FAKEGIT_PORT=18190 make test-ios-product` → 0 on the first run (iPhone Duo, iOS 27.2: 84 tests, 80 passed, 0 failed, 4 opt-in skips; web round trip 3/3); the sign-in flake did not occur.
 - `make test-plugin` → 0 (all five steps). `SCHOTY_UPGRADE_FROM=v0.5.0 make test-upgrade` → 0 (v0.5.0 commit fb14d68, schema 38 → 42; old image refuses the upgraded schema; old backup restores into a clean new install). `make compose-smoke` → 0. `make test-restore` → 0 (restored plugin disabled, public board revoked until reactivated). `make scan` → 0 on 5cd68ec and on b361f5c (govulncheck server and adapter: no vulnerabilities; pnpm audit: no known vulnerabilities).
 - `b361f5c` must be merged back into `develop`. Still blocked: real APNs and real-device push/widget/Live Activity runs (operator credentials). Not exercised: a plugin on a public HTTPS host, a screen-reader pass. Push, the PR into `main`, the merge and the `v0.6.0` tag are done by the lead with the operator's authorization.
+
+## v0.7
+
+Plan: `docs/20-v0.7.md` (tasks V7-1…V7-8, gates F01–F06). Roadmap to 1.0: `docs/19-roadmap-1.0.md` (v0.7 remaining committed features and carried follow-ups; v0.8 last features, upgrades, recovery, support and compatibility; v0.9 release candidate; v1.0 public release).
+
+### V7-0 — roadmap and plan (2026-12-04, Claude Code)
+
+- Branch `v7-0-plan` from `develop` at 19a9e09; commit dde9c6c. Audited docs/00, docs/05, docs/07, docs/09, docs/11, this file and the v0.2–v0.6 and G5 release reports for committed scope not delivered and open follow-ups; table in docs/19 "Audit". docs/10 "Later releases" gains the v0.7–v0.9 line. No code change.
+- Next: V7-1.
