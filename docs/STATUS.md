@@ -1,5 +1,7 @@
 # Implementation status
 
+v0.4 (docs/16-v0.4.md) passed its acceptance checks C01–C09 on 2026-12-03, except live issue-to-PR evidence (C07), which awaits operator authorization; see `docs/evidence/v0.4/release-report.md`.
+
 G5 (MVP release) passed on 2026-12-03; see `docs/evidence/g5/release-report.md`. v0.2 (docs/14-v0.2.md) passed its acceptance checks A01–A09 on 2026-12-03; see `docs/evidence/v0.2/release-report.md`. Tagging `v0.2.0`, the release branch, and the pull request into `main` await operator authorization. Open: installs built from the Atlas-named `v0.1.0` tag need a rename before upgrading (report, "Remaining defects").
 
 Phase 4 is complete: G4 (native iOS) passed on the physical iPhone Duo (see "G4 device session"). iOS 26 itself and iPhone Mirroring/resizing remain unverified. P3-5 completes Phase 3. G3 (web MVP) passed locally. G1 passed on the product checkpoint, including physical Duo sign-in over trusted LAN HTTPS. G0 still needs a real OIDC provider and live GitHub integration evidence. See `docs/HANDOFF.md` for Phase 4.
@@ -858,3 +860,8 @@ Plan: `docs/16-v0.4.md` (tasks V4-1…V4-8, gates C01–C09). Scope from docs/10
 - L8 (events): agent profiles are listed only by non-guest members and `organization.agent_profiles_changed` is delivered only to them. Test: `TestAgentProfilesEventSkipsGuests`.
 - Commands (final tree): `make lint` → 0; `make test-unit` → 0; `make test-contract` → 0; `make check-generated` → 0; `make test-integration` → 0 (252 passed including subtests, 0 failed, 0 skipped); `make test-agent` → 0 (19 tests, 27 with subtests, 0 failed; an earlier run failed the four journeys on the pipeline repository 500 above, fixed); `make test-e2e` → 0 (30 passed; no web change, run because profile listing changed for guests); `make scan` → 0 (no vulnerabilities; the adapter module separately with `go tool govulncheck -C ../agent ./...` → 0).
 - Not done here: the rest of V4-8 (`make verify`, `make test-ios-product`, upgrade test, release report).
+
+### V4-8 — v0.4 release checks (2026-12-03, Claude Code)
+
+- On `release/0.4.0`: `make verify` 0 (integration 252 passed, E2E 30, iOS 31 passed/19 skipped, adapter tests), `make test-ios-product` 0 (46 passed, 0 failed, 4 skipped), `SCHOTY_UPGRADE_FROM=v0.3.0 make test-upgrade` 0 (schema 28 → 34), `make compose-smoke` 0, `make test-restore` 0, `make scan` 0 (server and adapter).
+- Release report: `docs/evidence/v0.4/release-report.md`. ADRs in v0.4: 0044–0048. Not pushed; no tag created.
