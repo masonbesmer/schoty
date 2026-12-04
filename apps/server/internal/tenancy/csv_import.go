@@ -44,42 +44,64 @@ func (s *Service) ImportCSV(ctx context.Context, actor, org, project uuid.UUID, 
 	return s.runCSVImport(ctx, actor, org, project, meta, key, in)
 }
 
+// ErrCSVImportBusy: another CSV import or preview runs in the organization (409).
+var ErrCSVImportBusy = errors.New("csv: another import is in progress")
+
 func (s *Service) runCSVImport(ctx context.Context, actor, org, project uuid.UUID, meta AuditMeta, key string, in CSVImportInput) (api.CsvImportResult, error) {
 	commit := key != ""
 	digest := sha256.Sum256(in.File)
 	var result api.CsvImportResult
-	err := s.inOrganization(ctx, actor, org, commit, getOrganization, func(q *tenantTx, current Organization) error {
+	// Authorization (and a repeat) first in a short read transaction, so that a viewer
+	// learns nothing from the file; then the file is parsed outside any lock.
+	replayed := false
+	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
+		m := issueMutation{q: q, actor: actor, org: org, policy: current.policy()}
+		if _, err := m.project(ctx, project, false); err != nil {
+			return err
+		}
+		var err error
+		replayed, err = csvReplay(ctx, m, project, key, digest, &result)
+		return err
+	})
+	if err != nil || replayed {
+		return result, err
+	}
+	plan, err := planCSV(ctx, in.File, in.Mapping, in.Preset)
+	if err != nil {
+		return result, err
+	}
+	err = s.inOrganization(ctx, actor, org, commit, getOrganization, func(q *tenantTx, current Organization) error {
 		m := issueMutation{q: q, actor: actor, org: org, policy: current.policy()}
 		p, err := m.project(ctx, project, false)
 		if err != nil {
 			return err
 		}
-		if commit {
-			var stored []byte
-			var storedProject uuid.UUID
-			err := q.tx.QueryRow(ctx, `SELECT project_id, file_sha256, result FROM csv_imports WHERE org_id = $1 AND user_id = $2 AND request_key = $3`,
-				org, actor, key).Scan(&storedProject, &stored, &result)
-			if err == nil {
-				if storedProject != project || string(stored) != string(digest[:]) {
-					return ErrIssueIdempotency
-				}
-				return nil
-			} else if !errors.Is(err, pgx.ErrNoRows) {
+		if replayed, err = csvReplay(ctx, m, project, key, digest, &result); err != nil || replayed {
+			return err
+		}
+		// One import or preview per organization at a time, bounded in time (ADR 0058).
+		var locked bool
+		if err := q.tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended('csv-import:' || $1::text, 0))`, org).Scan(&locked); err != nil {
+			return err
+		}
+		if !locked {
+			return ErrCSVImportBusy
+		}
+		for _, set := range []string{`SET LOCAL lock_timeout = '10s'`, `SET LOCAL statement_timeout = '30s'`} {
+			if _, err := q.tx.Exec(ctx, set); err != nil {
 				return err
 			}
 		}
-		// The file is checked after authorization so that a viewer learns nothing from it.
-		plan, err := planCSV(in.File, in.Mapping, in.Preset)
-		if err != nil {
-			return err
-		}
 		result = api.CsvImportResult{Headers: plan.headers, Mapping: plan.mapping, Rows: make([]api.CsvRowResult, len(plan.rows))}
-		lookups := csvLookups{m: m, project: p, labels: map[string]uuid.UUID{}, assignees: map[string]*uuid.UUID{}, workflows: map[string]api.WorkflowDefinition{}}
-		if err := lookups.load(ctx); err != nil {
+		lookups := csvLookups{m: m, project: p, labels: map[string]uuid.UUID{}, workflows: map[string]api.WorkflowDefinition{}}
+		if err := lookups.load(ctx, plan); err != nil {
 			return err
 		}
 		failed := false
 		for i, row := range plan.rows {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			out, err := s.importCSVRow(ctx, q, current, meta, &lookups, row, in.StatusFallback, commit)
 			if err != nil {
 				return err
@@ -114,16 +136,55 @@ func (s *Service) runCSVImport(ctx context.Context, actor, org, project uuid.UUI
 	return result, err
 }
 
+// csvReplay loads the committed result of a repeated import. Rows whose issues the caller
+// can no longer read are left out; the others show the issue's current key.
+func csvReplay(ctx context.Context, m issueMutation, project uuid.UUID, key string, digest [32]byte, result *api.CsvImportResult) (bool, error) {
+	if key == "" {
+		return false, nil
+	}
+	var stored []byte
+	var storedProject uuid.UUID
+	err := m.q.tx.QueryRow(ctx, `SELECT project_id, file_sha256, result FROM csv_imports WHERE org_id = $1 AND user_id = $2 AND request_key = $3`,
+		m.org, m.actor, key).Scan(&storedProject, &stored, result)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if storedProject != project || string(stored) != string(digest[:]) {
+		return false, ErrIssueIdempotency
+	}
+	rows := result.Rows[:0]
+	for _, row := range result.Rows {
+		if row.IssueId == nil {
+			continue
+		}
+		issue, p, err := getReadableIssue(ctx, m.q, m.actor, m.org, *row.IssueId, m.policy)
+		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		current := p.Key + "-" + strconv.FormatInt(issue.Number, 10)
+		row.Key = &current
+		rows = append(rows, row)
+	}
+	result.Rows = rows
+	return true, nil
+}
+
 type csvLookups struct {
 	m         issueMutation
 	project   Project
 	types     map[string]string // lower name or key -> key, active project types
 	labels    map[string]uuid.UUID
-	assignees map[string]*uuid.UUID // normalized email -> assignable member, nil if not
+	assignees map[string]uuid.UUID // normalized email -> assignable member
 	workflows map[string]api.WorkflowDefinition
 }
 
-func (l *csvLookups) load(ctx context.Context) error {
+func (l *csvLookups) load(ctx context.Context, plan csvPlan) error {
 	rows, err := l.m.q.tx.Query(ctx, `SELECT t.key, t.name FROM project_type_configs c JOIN org_issue_types t ON (t.org_id, t.key) = (c.org_id, c.type_key)
 		WHERE c.org_id = $1 AND c.project_id = $2 AND c.active`, l.m.org, l.project.ID)
 	if err != nil {
@@ -144,11 +205,55 @@ func (l *csvLookups) load(ctx context.Context) error {
 		return err
 	}
 	var id uuid.UUID
-	_, err = pgx.ForEachRow(rows, []any{&id, &name}, func() error {
+	if _, err = pgx.ForEachRow(rows, []any{&id, &name}, func() error {
 		l.labels[strings.ToLower(name)] = id
 		return nil
-	})
-	return err
+	}); err != nil {
+		return err
+	}
+	return l.loadAssignees(ctx, plan)
+}
+
+// loadAssignees looks up the file's (at most 200) distinct emails among the organization's
+// members in one query and keeps those who pass the normal assignee rule. Unknown
+// addresses and people who cannot be assigned are simply absent, so a row error reveals
+// nothing about other accounts.
+func (l *csvLookups) loadAssignees(ctx context.Context, plan csvPlan) error {
+	l.assignees = map[string]uuid.UUID{}
+	var emails []string
+	for _, row := range plan.rows {
+		for _, e := range row.assignees {
+			if _, normalized, err := emailaddr.Normalize(e); err == nil && !slices.Contains(emails, normalized) {
+				emails = append(emails, normalized)
+			}
+		}
+	}
+	if len(emails) == 0 {
+		return nil
+	}
+	rows, err := l.m.q.tx.Query(ctx, `SELECT u.email_normalized, m.user_id FROM org_memberships m JOIN users u ON u.id = m.user_id
+		WHERE m.org_id = $1 AND u.email_normalized = ANY($2::text[])`, l.m.org, emails)
+	if err != nil {
+		return err
+	}
+	var email string
+	var id uuid.UUID
+	found := map[string]uuid.UUID{}
+	if _, err := pgx.ForEachRow(rows, []any{&email, &id}, func() error {
+		found[email] = id
+		return nil
+	}); err != nil {
+		return err
+	}
+	for email, id := range found {
+		var invalid IssueFieldError
+		if err := l.m.validateAssignees(ctx, l.project.ID, []uuid.UUID{id}); err == nil {
+			l.assignees[email] = id
+		} else if !errors.As(err, &invalid) {
+			return err
+		}
+	}
+	return nil
 }
 
 func (l *csvLookups) workflow(ctx context.Context, typeKey string) (api.WorkflowDefinition, error) {
@@ -160,36 +265,6 @@ func (l *csvLookups) workflow(ctx context.Context, typeKey string) (api.Workflow
 		l.workflows[typeKey] = def
 	}
 	return def, err
-}
-
-// assignee finds an assignable member by email. Unknown addresses and people who cannot be
-// assigned give the same answer, so the result reveals nothing about other accounts.
-func (l *csvLookups) assignee(ctx context.Context, email string) (*uuid.UUID, error) {
-	_, normalized, err := emailaddr.Normalize(email)
-	if err != nil {
-		return nil, nil
-	}
-	if id, ok := l.assignees[normalized]; ok {
-		return id, nil
-	}
-	var id uuid.UUID
-	err = l.m.q.tx.QueryRow(ctx, `SELECT m.user_id FROM org_memberships m JOIN users u ON u.id = m.user_id WHERE m.org_id = $1 AND u.email_normalized = $2`,
-		l.m.org, normalized).Scan(&id)
-	var found *uuid.UUID
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-	case err != nil:
-		return nil, err
-	default:
-		var invalid IssueFieldError
-		if err := l.m.validateAssignees(ctx, l.project.ID, []uuid.UUID{id}); err == nil {
-			found = &id
-		} else if !errors.As(err, &invalid) {
-			return nil, err
-		}
-	}
-	l.assignees[normalized] = found
-	return found, nil
 }
 
 // importCSVRow resolves a row's names and creates its issue (and transition) under a
@@ -251,14 +326,11 @@ func (s *Service) importCSVRow(ctx context.Context, q *tenantTx, current Organiz
 	}
 	assignees := []uuid.UUID{}
 	for _, email := range row.assignees {
-		id, err := l.assignee(ctx, email)
-		if err != nil {
-			return out, err
-		}
-		if id == nil {
+		_, normalized, _ := emailaddr.Normalize(email)
+		if id, ok := l.assignees[normalized]; !ok {
 			fail(api.CsvImportFieldAssignees, "unknown_assignee")
-		} else if !slices.Contains(assignees, *id) {
-			assignees = append(assignees, *id)
+		} else if !slices.Contains(assignees, id) {
+			assignees = append(assignees, id)
 		}
 	}
 	if len(newLabels) > 0 {

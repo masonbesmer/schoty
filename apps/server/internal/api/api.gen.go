@@ -3838,7 +3838,7 @@ type CsvImportField string
 
 // CsvImportForm Send exactly one of `mapping` and `preset`.
 type CsvImportForm struct {
-	// File UTF-8 CSV (RFC 4180, optional BOM), header row first; at most 5 MiB and 5,000 rows.
+	// File UTF-8 CSV (RFC 4180, optional BOM), header row first; at most 5 MiB, 1,000 rows, 1,000 columns, 64 KiB per cell and 200 different assignee emails.
 	File openapi_types.File `json:"file"`
 
 	// Mapping A JSON-encoded CsvImportMapping.

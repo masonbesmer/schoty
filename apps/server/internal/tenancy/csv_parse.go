@@ -2,6 +2,7 @@ package tenancy
 
 import (
 	"bytes"
+	"context"
 	"encoding/csv"
 	"encoding/json"
 	"errors"
@@ -19,10 +20,13 @@ import (
 
 // CSV import limits (docs/20, ADR 0058).
 const (
-	CSVMaxBytes    = 5 << 20
-	csvMaxRows     = 5000
-	csvMaxListSize = 50  // labels and assignees per issue, as validReferenceIDs
-	csvMaxKeyRunes = 255 // externalKey
+	CSVMaxBytes     = 5 << 20
+	csvMaxRows      = 1000
+	csvMaxColumns   = 1000
+	csvMaxCellBytes = 64 << 10
+	csvMaxListSize  = 50  // labels and assignees per issue, as validReferenceIDs
+	csvMaxKeyRunes  = 255 // externalKey
+	csvMaxEmails    = 200 // distinct assignee emails per file
 )
 
 // CSVFileError rejects the whole file or mapping (422 unless Code is csv_too_large).
@@ -66,7 +70,7 @@ type csvPlan struct {
 }
 
 // parseCSV reads an RFC 4180 file (optional UTF-8 BOM, CRLF or LF) with a header row.
-func parseCSV(data []byte) ([]string, [][]string, error) {
+func parseCSV(ctx context.Context, data []byte) ([]string, [][]string, error) {
 	if len(data) > CSVMaxBytes {
 		return nil, nil, CSVFileError{"csv_too_large", "The file is larger than 5 MiB."}
 	}
@@ -82,8 +86,17 @@ func parseCSV(data []byte) ([]string, [][]string, error) {
 	if err != nil {
 		return nil, nil, CSVFileError{"invalid_csv", err.Error()}
 	}
+	if len(headers) > csvMaxColumns {
+		return nil, nil, CSVFileError{"invalid_csv", "The file has more than 1,000 columns."}
+	}
 	for i := range headers {
 		headers[i] = strings.TrimSpace(headers[i])
+	}
+	tooLong := func(record []string) bool {
+		return slices.ContainsFunc(record, func(cell string) bool { return len(cell) > csvMaxCellBytes })
+	}
+	if tooLong(headers) {
+		return nil, nil, CSVFileError{"invalid_csv", "A cell is longer than 64 KiB."}
 	}
 	var records [][]string
 	for {
@@ -94,8 +107,14 @@ func parseCSV(data []byte) ([]string, [][]string, error) {
 		if err != nil {
 			return nil, nil, CSVFileError{"invalid_csv", err.Error()}
 		}
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
 		if len(records) == csvMaxRows {
-			return nil, nil, CSVFileError{"too_many_rows", "The file has more than 5,000 rows."}
+			return nil, nil, CSVFileError{"too_many_rows", "The file has more than 1,000 rows."}
+		}
+		if tooLong(record) {
+			return nil, nil, CSVFileError{"invalid_csv", "A cell is longer than 64 KiB."}
 		}
 		records = append(records, record)
 	}
@@ -123,6 +142,10 @@ func csvColumns(headers []string, rawMapping, preset *string) (api.CsvImportMapp
 			}
 		}
 	default:
+		present := make(map[string]bool, len(headers))
+		for _, h := range headers {
+			present[h] = true
+		}
 		if err := json.Unmarshal([]byte(*rawMapping), &mapping); err != nil {
 			return nil, nil, invalid("The mapping is not a JSON object of header to field.")
 		}
@@ -130,7 +153,7 @@ func csvColumns(headers []string, rawMapping, preset *string) (api.CsvImportMapp
 			if !field.Valid() {
 				return nil, nil, invalid("Unknown field " + strconv.Quote(string(field)) + ".")
 			}
-			if !slices.Contains(headers, h) {
+			if !present[h] {
 				return nil, nil, invalid("No column is named " + strconv.Quote(h) + ".")
 			}
 		}
@@ -161,13 +184,19 @@ func parseCSVDate(s string) (pgtype.Date, bool) {
 	return pgtype.Date{}, false
 }
 
-// csvList splits comma-separated cells, trims, drops empties and case-insensitive repeats.
+// csvList splits comma-separated cells, trims, and drops empties and case-insensitive
+// repeats. It stops after one item more than an issue may have, so callers see too_many.
 func csvList(cells []string) []string {
 	var out []string
+	seen := map[string]bool{}
 	for _, cell := range cells {
-		for _, item := range strings.Split(cell, ",") {
+		for item := range strings.SplitSeq(cell, ",") {
 			item = strings.TrimSpace(item)
-			if item != "" && !slices.ContainsFunc(out, func(o string) bool { return strings.EqualFold(o, item) }) {
+			if key := strings.ToLower(item); item != "" && !seen[key] {
+				if len(out) > csvMaxListSize {
+					return out
+				}
+				seen[key] = true
 				out = append(out, item)
 			}
 		}
@@ -246,8 +275,8 @@ func csvRowOf(record []string, columns map[api.CsvImportField][]int) csvRow {
 }
 
 // planCSV parses the file and mapping and checks each row's values that need no lookups.
-func planCSV(data []byte, rawMapping, preset *string) (csvPlan, error) {
-	headers, records, err := parseCSV(data)
+func planCSV(ctx context.Context, data []byte, rawMapping, preset *string) (csvPlan, error) {
+	headers, records, err := parseCSV(ctx, data)
 	if err != nil {
 		return csvPlan{}, err
 	}
@@ -256,15 +285,23 @@ func planCSV(data []byte, rawMapping, preset *string) (csvPlan, error) {
 		return csvPlan{}, err
 	}
 	plan := csvPlan{headers: headers, mapping: mapping, rows: make([]csvRow, len(records))}
+	emails := map[string]bool{}
 	for i, record := range records {
 		plan.rows[i] = csvRowOf(record, columns)
+		for _, e := range plan.rows[i].assignees {
+			emails[strings.ToLower(e)] = true
+		}
+		if len(emails) > csvMaxEmails {
+			return csvPlan{}, CSVFileError{"too_many_assignees", "The file names more than 200 different assignee emails."}
+		}
 	}
 	return plan, nil
 }
 
-// csvCell guards a spreadsheet cell against formula injection (docs/20).
+// csvCell guards a spreadsheet cell against formula injection (docs/20): a leading
+// formula character, full-width form or control character gets a "'" prefix.
 func csvCell(s string) string {
-	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
+	if r, _ := utf8.DecodeRuneInString(s); s != "" && strings.ContainsRune("=+-@\t\r\n＝＋－＠", r) {
 		return "'" + s
 	}
 	return s

@@ -103,6 +103,10 @@ func (h *handlers) csvImport(ctx context.Context, org, project uuid.UUID, key *s
 		pb.Detail = &file.Detail
 		return result, code, &pb, nil
 	}
+	if errors.Is(err, tenancy.ErrCSVImportBusy) {
+		pb := h.prob(ctx, 409, "import_in_progress", "Another CSV import or preview is running in this organization. Try again when it finishes.")
+		return result, 409, &pb, nil
+	}
 	if code, pb := h.fieldProblem(ctx, err); code != 0 {
 		return result, code, &pb, nil
 	}

@@ -3774,7 +3774,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description The view's issues that the caller can read, in the view's sort, as RFC 4180 CSV (UTF-8, CRLF) with the header `key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt`. At most 10,000 rows; `X-Truncated: true` when more issues match. Assignees are display names (no emails); lists are comma-separated. A cell starting with `=`, `+`, `-`, `@`, tab or carriage return is prefixed with `'`. At most 60 requests a minute per caller, then 429 `rate_limited`. */
+        /** @description The view's issues that the caller can read, in the view's sort, as RFC 4180 CSV (UTF-8, CRLF) with the header `key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt`. At most 10,000 rows; `X-Truncated: true` when more issues match. Assignees are display names (no emails); lists are comma-separated. A cell starting with `=`, `+`, `-`, `@` (or their full-width forms), tab, carriage return or line feed is prefixed with `'`; importing such a file keeps the `'`. At most 60 requests a minute per caller, then 429 `rate_limited`. */
         get: operations["exportSavedViewCsv"];
         put?: never;
         post?: never;
@@ -3796,7 +3796,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Checks a CSV file against the project as `importCsv` would and reports every row's outcome without writing anything. Contributors and above (viewer 403). At most 60 requests a minute per caller. */
+        /** @description Checks a CSV file against the project as `importCsv` would and reports every row's outcome without writing anything. Contributors and above (viewer 403). One import or preview runs per organization at a time (409 `import_in_progress`). At most 60 requests a minute per caller. */
         post: operations["previewCsvImport"];
         delete?: never;
         options?: never;
@@ -3816,7 +3816,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Creates one issue per CSV row through the normal create and transition rules, all or nothing in one transaction (ADR 0058). When any row fails, nothing is created and `committed` is false. A repeat with the same Idempotency-Key and file returns the first committed result; the same key with another file or project is 409 `idempotency_conflict`. Contributors and above (viewer 403). The file is not stored. At most 60 requests a minute per caller. */
+        /** @description Creates one issue per CSV row through the normal create and transition rules, all or nothing in one transaction (ADR 0058). When any row fails, nothing is created and `committed` is false. A repeat with the same Idempotency-Key and file returns the first committed result; the same key with another file or project is 409 `idempotency_conflict`; a repeat lists only rows whose issues the caller can still read, with their current keys. One import or preview runs per organization at a time (409 `import_in_progress`). Contributors and above (viewer 403). The file is not stored. At most 60 requests a minute per caller. */
         post: operations["importCsv"];
         delete?: never;
         options?: never;
@@ -6135,7 +6135,7 @@ export interface components {
         CsvImportForm: {
             /**
              * Format: binary
-             * @description UTF-8 CSV (RFC 4180, optional BOM), header row first; at most 5 MiB and 5,000 rows.
+             * @description UTF-8 CSV (RFC 4180, optional BOM), header row first; at most 5 MiB, 1,000 rows, 1,000 columns, 64 KiB per cell and 200 different assignee emails.
              */
             file: string;
             /** @description A JSON-encoded CsvImportMapping. */
