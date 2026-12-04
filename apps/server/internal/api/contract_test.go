@@ -65,7 +65,7 @@ func TestWorkflowFixtureRoundTrip(t *testing.T) {
 
 func TestCommentFixtureRoundTrip(t *testing.T) {
 	comment := roundTrip[IssueComment](t, "comment.json")
-	if comment.Body == nil || len(comment.Body.Content) != 3 {
+	if comment.Body == nil || len(comment.Body.Content) != 3 || comment.AuthorName == nil || *comment.AuthorName != "Sam" {
 		t.Fatal("missing shared comment body")
 	}
 }
@@ -77,6 +77,22 @@ func TestSavedViewFixtureRoundTrip(t *testing.T) {
 	}
 	if view.Display.Background == nil || *view.Display.Background != Dawn {
 		t.Fatal("missing board background")
+	}
+	if view.Display.Grouping != ViewDisplayGroupingField || view.Display.GroupFieldId == nil || view.Display.GroupFieldId.String() != "00000000-0000-7000-8000-000000000005" {
+		t.Fatal("missing grouping by field")
+	}
+}
+
+func TestPreferencesFixtureRoundTrip(t *testing.T) {
+	if prefs := roundTrip[UserPreferences](t, "preferences.json"); prefs.Accent != Graphite || !prefs.Accent.Valid() || Accent("magenta").Valid() {
+		t.Fatal("accent enum not decoded")
+	}
+}
+
+func TestAssignableUsersFixtureRoundTrip(t *testing.T) {
+	page := roundTrip[AssignableUserPage](t, "assignable-users.json")
+	if len(page.Items) != 2 || page.Items[1].DisplayName != "Kim Ode" || page.NextCursor == nil {
+		t.Fatal("missing assignable users or cursor")
 	}
 }
 

@@ -29,7 +29,8 @@
   },
   "display": {
     "layout": "list",
-    "grouping": "assignee",
+    "grouping": "field",
+    "groupFieldId": "00000000-0000-7000-8000-000000000005",
     "columns": [
       "key",
       "title",

@@ -154,6 +154,7 @@ it("preserves rich comment content through the generated client", async () => {
     params: { path: { org: "o", issue: "i" } },
   });
   expect(result.data?.items).toEqual([comment]);
+  expect(result.data?.items[0]?.authorName).toBe("Sam");
 });
 
 it("reads saved view permissions and a recursive query through the generated client", async () => {
@@ -171,7 +172,38 @@ it("reads saved view permissions and a recursive query through the generated cli
   expect(data).toEqual(view);
   expect(data?.query?.filter?.children?.[1]?.value).toBe("2.5");
   expect(data?.display.background).toBe("dawn");
+  expect(data?.display.grouping).toBe("field");
+  expect(data?.display.groupFieldId).toBe("00000000-0000-7000-8000-000000000005");
   expect(response.headers.get("etag")).toBe('"4"');
+});
+
+it("sends an accent change and reads preferences through the generated client", async () => {
+  const body = fixture("preferences.json");
+  const client = createSchotyClient({
+    baseUrl: "http://test/api/v1",
+    fetch: async (req: Request) => {
+      expect(req.method).toBe("PATCH");
+      expect(new URL(req.url).pathname).toBe("/api/v1/me/preferences");
+      expect(await req.json()).toEqual(body);
+      return Response.json(body);
+    },
+  });
+  const { data } = await client.PATCH("/me/preferences", { body: { accent: "graphite" } });
+  expect(data).toEqual(body);
+});
+
+it("reads assignable users through the generated client", async () => {
+  const body = fixture("assignable-users.json");
+  const client = createSchotyClient({
+    baseUrl: "http://test/api/v1",
+    fetch: async (req: Request) => {
+      expect(new URL(req.url).pathname).toBe("/api/v1/orgs/o/projects/p/assignable-users");
+      return Response.json(body);
+    },
+  });
+  const { data } = await client.GET("/orgs/{org}/projects/{project}/assignable-users", { params: { path: { org: "o", project: "p" } } });
+  expect(data).toEqual(body);
+  expect(data?.items[1]?.displayName).toBe("Kim Ode");
 });
 
 it("reads board columns and mappings through the generated client", async () => {
