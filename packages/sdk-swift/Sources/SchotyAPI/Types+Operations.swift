@@ -6061,7 +6061,7 @@ public enum Operations {
             }
         }
     }
-    /// Requires a current organization membership. The only organization route open to a person refused by the two-factor policy (`requireTwoFactor` true, `callerCompliant` false).
+    /// Requires a current organization membership. Open to a person refused by the two-factor policy (`requireTwoFactor` true, `callerCompliant` false), like listing and revoking their API tokens, removing their push and Live Activity tokens, and leaving the organization; every other organization route answers 403 `two_factor_required` (ADR 0057).
     ///
     /// - Remark: HTTP `GET /orgs/{org}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/get(getOrganization)`.
@@ -9906,7 +9906,7 @@ public enum Operations {
             }
         }
     }
-    /// Requires recent authentication and the current organization ETag. The last active owner cannot be removed.
+    /// Requires recent authentication and the current organization ETag. Owners and admins remove members they may manage; any member may remove themselves (leave). The last active owner cannot be removed.
     ///
     /// - Remark: HTTP `DELETE /orgs/{org}/members/{user}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/members/{user}/delete(removeOrganizationMember)`.

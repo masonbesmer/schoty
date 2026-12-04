@@ -105,7 +105,8 @@ func (m issueMutation) notifyWith(ctx context.Context, kind string, issue, proje
 	}
 	for _, r := range people {
 		state, ok := found[r]
-		if !ok || !state.Active {
+		// The organization's two-factor policy withholds all content from refused people (ADR 0057).
+		if !ok || !state.Active || state.TwoFactorRefused {
 			continue
 		}
 		// The same rules as canRead, on the batched facts.

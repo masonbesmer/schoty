@@ -285,15 +285,17 @@ func (s *Service) deliverPush(ctx context.Context, log *slog.Logger, a pushArgs)
 	err := db.InOrgTx(ctx, s.pool, a.Org, func(tx pgx.Tx) error {
 		q := s.tenantTx(tx)
 		var project uuid.UUID
-		var trashed, active, live bool
+		var trashed, active, live, refused bool
 		err := tx.QueryRow(ctx, `SELECT n.recipient_id, n.kind, i.project_id, i.deleted_at IS NOT NULL, u.status = 'active', d.token, d.environment, d.topic,
-			coalesce((SELECT `+liveSession+` FROM sessions s WHERE s.id = d.session_id AND s.user_id = d.user_id), false)
+			coalesce((SELECT `+liveSession+` FROM sessions s WHERE s.id = d.session_id AND s.user_id = d.user_id), false),
+			o.require_two_factor AND NOT two_factor_compliant(u.id)
 			FROM notifications n
+			JOIN organizations o ON o.id = n.org_id
 			JOIN issues i ON (i.org_id, i.id) = (n.org_id, n.issue_id)
 			JOIN users u ON u.id = n.recipient_id
 			JOIN push_devices d ON d.id = $3 AND d.user_id = n.recipient_id
 			WHERE n.org_id = $1 AND n.id = $2`, a.Org, a.Notification, a.Device).
-			Scan(&recipient, &kind, &project, &trashed, &active, &target.Token, &target.Environment, &target.Topic, &live)
+			Scan(&recipient, &kind, &project, &trashed, &active, &target.Token, &target.Environment, &target.Topic, &live, &refused)
 		if errors.Is(err, pgx.ErrNoRows) {
 			skip = "device removed or moved to another user"
 			return nil
@@ -315,6 +317,8 @@ func (s *Service) deliverPush(ctx context.Context, log *slog.Logger, a pushArgs)
 			return err
 		case !active:
 			skip = "recipient not active"
+		case refused:
+			skip = "two-factor policy refuses the recipient"
 		case !readable:
 			skip = "recipient cannot read the issue"
 		case trashed:
@@ -367,14 +371,15 @@ func (s *Service) deliverLiveActivity(ctx context.Context, log *slog.Logger, a l
 	err := db.InOrgTx(ctx, s.pool, a.Org, func(tx pgx.Tx) error {
 		q := s.tenantTx(tx)
 		var holder, project uuid.UUID
-		var active, live bool
-		err := tx.QueryRow(ctx, `SELECT l.user_id, u.status = 'active', l.token, l.environment, l.topic, r.project_id, r.state, r.updated_at,
+		var active, live, refused bool
+		err := tx.QueryRow(ctx, `SELECT l.user_id, u.status = 'active', o.require_two_factor AND NOT two_factor_compliant(u.id), l.token, l.environment, l.topic, r.project_id, r.state, r.updated_at,
 			(SELECT count(*) FILTER (WHERE state = 'succeeded') FROM agent_run_stages WHERE org_id = r.org_id AND run_id = r.id),
 			(SELECT count(*) FROM agent_run_stages WHERE org_id = r.org_id AND run_id = r.id),
 			coalesce((SELECT `+liveSession+` FROM sessions s WHERE s.id = l.session_id AND s.user_id = l.user_id), false)
 			FROM agent_run_live_activities l JOIN agent_runs r ON (r.org_id, r.id) = (l.org_id, l.run_id) JOIN users u ON u.id = l.user_id
+			JOIN organizations o ON o.id = l.org_id
 			WHERE l.org_id = $1 AND l.id = $2`, a.Org, a.Activity).
-			Scan(&holder, &active, &target.Token, &target.Environment, &target.Topic, &project, &state, &updated, &done, &total, &live)
+			Scan(&holder, &active, &refused, &target.Token, &target.Environment, &target.Topic, &project, &state, &updated, &done, &total, &live)
 		if errors.Is(err, pgx.ErrNoRows) {
 			skip = "token removed"
 			return nil
@@ -391,6 +396,9 @@ func (s *Service) deliverLiveActivity(ctx context.Context, log *slog.Logger, a l
 			skip = "holder not active; token deleted"
 		case !readable:
 			skip = "holder cannot read the run; token deleted"
+		case refused:
+			skip = "two-factor policy refuses the holder"
+			return nil
 		default:
 			return nil
 		}

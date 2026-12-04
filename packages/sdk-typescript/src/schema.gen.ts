@@ -607,7 +607,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Requires a current organization membership. The only organization route open to a person refused by the two-factor policy (`requireTwoFactor` true, `callerCompliant` false). */
+        /** @description Requires a current organization membership. Open to a person refused by the two-factor policy (`requireTwoFactor` true, `callerCompliant` false), like listing and revoking their API tokens, removing their push and Live Activity tokens, and leaving the organization; every other organization route answers 403 `two_factor_required` (ADR 0057). */
         get: operations["getOrganization"];
         put?: never;
         post?: never;
@@ -913,7 +913,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description Requires recent authentication and the current organization ETag. The last active owner cannot be removed. */
+        /** @description Requires recent authentication and the current organization ETag. Owners and admins remove members they may manage; any member may remove themselves (leave). The last active owner cannot be removed. */
         delete: operations["removeOrganizationMember"];
         options?: never;
         head?: never;

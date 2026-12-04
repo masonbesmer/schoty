@@ -1,7 +1,6 @@
 -- name: ListMyOrganizations :many
 SELECT o.id, o.slug, o.name, o.version, m.role, o.public_boards, o.require_two_factor,
-  (u.kind = 'service' OR EXISTS (SELECT 1 FROM totp_factors t WHERE t.user_id = u.id AND t.confirmed_at IS NOT NULL)
-  OR EXISTS (SELECT 1 FROM passkey_credentials k WHERE k.user_id = u.id))::boolean AS caller_compliant
+  two_factor_compliant(u.id)::boolean AS caller_compliant
 FROM organizations o
 JOIN org_memberships m ON m.org_id = o.id
 JOIN users u ON u.id = m.user_id AND u.status = 'active'
@@ -11,8 +10,7 @@ LIMIT sqlc.arg(page_size);
 
 -- name: GetMyOrganization :one
 SELECT o.id, o.slug, o.name, o.version, m.role, o.public_boards, o.require_two_factor,
-  (u.kind = 'service' OR EXISTS (SELECT 1 FROM totp_factors t WHERE t.user_id = u.id AND t.confirmed_at IS NOT NULL)
-  OR EXISTS (SELECT 1 FROM passkey_credentials k WHERE k.user_id = u.id))::boolean AS caller_compliant
+  two_factor_compliant(u.id)::boolean AS caller_compliant
 FROM organizations o
 JOIN org_memberships m ON m.org_id = o.id
 JOIN users u ON u.id = m.user_id AND u.status = 'active'

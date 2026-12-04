@@ -106,8 +106,10 @@ SELECT m.user_id, m.role, u.status = 'active' AS active, u.kind = 'person' AS pe
         JOIN team_memberships tm ON tm.org_id = g.org_id AND tm.team_id = g.team_id
         WHERE g.org_id = p.org_id AND g.project_id = p.id AND tm.user_id = m.user_id)::text[] AS team_grants,
   EXISTS (SELECT FROM plugin_installs pi WHERE pi.org_id = p.org_id AND pi.user_id = m.user_id) AS grants_only,
-  COALESCE(r.level = 'mute', false)::boolean AS muted, pref.in_app, pref.email, pref.push
+  COALESCE(r.level = 'mute', false)::boolean AS muted, pref.in_app, pref.email, pref.push,
+  (o.require_two_factor AND NOT two_factor_compliant(m.user_id))::boolean AS two_factor_refused
 FROM org_memberships m
+JOIN organizations o ON o.id = m.org_id
 JOIN users u ON u.id = m.user_id
 JOIN projects p ON p.org_id = m.org_id AND p.id = $1
 LEFT JOIN team_memberships own ON own.org_id = p.org_id AND own.team_id = p.owning_team_id
@@ -127,24 +129,25 @@ type ListNotificationRecipientsParams struct {
 }
 
 type ListNotificationRecipientsRow struct {
-	UserID         uuid.UUID
-	Role           string
-	Active         bool
-	Person         bool
-	Project        Project
-	OwningTeamRole string
-	UserGrant      string
-	TeamGrants     []string
-	GrantsOnly     bool
-	Muted          bool
-	InApp          *bool
-	Email          *bool
-	Push           *bool
+	UserID           uuid.UUID
+	Role             string
+	Active           bool
+	Person           bool
+	Project          Project
+	OwningTeamRole   string
+	UserGrant        string
+	TeamGrants       []string
+	GrantsOnly       bool
+	Muted            bool
+	InApp            *bool
+	Email            *bool
+	Push             *bool
+	TwoFactorRefused bool
 }
 
 // ListProjectAccess for many users of one project, with each user's mute rule and channel
-// preferences for a kind: the notification fan-out's one lookup (ADR 0056). Keep the access
-// columns in step with ListProjectAccess.
+// preferences for a kind, and whether the two-factor policy refuses them (ADR 0057): the
+// notification fan-out's one lookup (ADR 0056). Keep the access columns in step with ListProjectAccess.
 func (q *Queries) ListNotificationRecipients(ctx context.Context, arg ListNotificationRecipientsParams) ([]ListNotificationRecipientsRow, error) {
 	rows, err := q.db.Query(ctx, listNotificationRecipients,
 		arg.ProjectID,
@@ -182,6 +185,7 @@ func (q *Queries) ListNotificationRecipients(ctx context.Context, arg ListNotifi
 			&i.InApp,
 			&i.Email,
 			&i.Push,
+			&i.TwoFactorRefused,
 		); err != nil {
 			return nil, err
 		}

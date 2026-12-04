@@ -64,7 +64,13 @@ func (s *Service) RemoveOrganizationMember(ctx context.Context, actor, org, user
 func (s *Service) changeOrganizationMember(ctx context.Context, actor, org, user uuid.UUID, meta AuditMeta, next *access.OrgRole, ifMatch *string) (Member, int64, error) {
 	var member Member
 	var version int64
-	err := s.inManagedOrganization(ctx, actor, org, true, func(q *tenantTx, current Organization) error {
+	// Any member may leave (remove their own membership); the last-owner rule still applies.
+	leaving := next == nil && actor == user
+	authorize := managedOrganization
+	if leaving {
+		authorize = getOrganization
+	}
+	err := s.inOrganization(ctx, actor, org, true, authorize, func(q *tenantTx, current Organization) error {
 		target, err := q.GetOrgMember(ctx, sqlcdb.GetOrgMemberParams{OrgID: org, UserID: user})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
@@ -84,7 +90,7 @@ func (s *Service) changeOrganizationMember(ctx context.Context, actor, org, user
 			}
 		}
 		old := access.OrgRole(target.Role)
-		if !current.policy().CanManageRole(old) || next != nil && !current.policy().CanManageRole(*next) {
+		if !leaving && (!current.policy().CanManageRole(old) || next != nil && !current.policy().CanManageRole(*next)) {
 			return ErrForbidden
 		}
 		if err := checkVersion(ifMatch, current.Version); err != nil {

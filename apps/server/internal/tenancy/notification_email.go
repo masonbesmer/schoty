@@ -85,9 +85,11 @@ func (s *Service) sendNotificationEmail(ctx context.Context, org, id uuid.UUID) 
 		var recipient, project uuid.UUID
 		var name, address string
 		var trashed bool
-		err := tx.QueryRow(ctx, `SELECT n.recipient_id, n.kind, n.email_attempts, u.email, u.display_name, u.status = 'active' AND u.kind = 'person',
+		err := tx.QueryRow(ctx, `SELECT n.recipient_id, n.kind, n.email_attempts, u.email, u.display_name, u.status = 'active' AND u.kind = 'person'
+				AND NOT (o.require_two_factor AND NOT two_factor_compliant(u.id)),
 			pr.id, pr.key || '-' || i.number, i.title, i.deleted_at IS NOT NULL, a.display_name
 			FROM notifications n
+			JOIN organizations o ON o.id = n.org_id
 			JOIN users u ON u.id = n.recipient_id
 			JOIN users a ON a.id = n.actor_id
 			JOIN issues i ON (i.org_id, i.id) = (n.org_id, n.issue_id)

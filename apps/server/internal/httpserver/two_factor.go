@@ -13,17 +13,30 @@ const twoFactorRequiredTitle = "This organization requires two-factor authentica
 // orgRoutePrefix marks the organization-scoped routes of the generated API.
 const orgRoutePrefix = "/api/v1/orgs/{org}"
 
+// openWhileRefused are the organization routes a person refused by the two-factor policy
+// may still call: read the organization, list and revoke their API tokens, remove their
+// push and Live Activity tokens. Leaving (DELETE of their own membership) is checked apart.
+var openWhileRefused = map[string]bool{
+	"GET " + orgRoutePrefix:                                             true,
+	"GET " + orgRoutePrefix + "/me/api-tokens":                          true,
+	"DELETE " + orgRoutePrefix + "/me/api-tokens/{token}":               true,
+	"DELETE " + orgRoutePrefix + "/me/push-devices":                     true,
+	"DELETE " + orgRoutePrefix + "/agent-runs/{agentRun}/live-activity": true,
+}
+
 // enforceTwoFactor is the one place the organization two-factor policy (ADR 0057) refuses
 // people on organization routes: sessions, native tokens and personal API tokens alike
 // (admitToken has already put a token's principal in the context). Reading the
-// organization itself stays open so clients can show why. Service identities and plugin
+// organization stays open so clients can show why, and so do the few routes that only
+// remove the person's own access (openWhileRefused, leaving). Service identities and plugin
 // installs are compliant by kind. Non-members and unknown organizations pass through to
 // the route's own 404.
 func (h *handlers) enforceTwoFactor(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		pattern := chi.RouteContext(r.Context()).RoutePattern()
 		p, ok := principalFrom(r.Context())
-		if !ok || p.MFAPending || !strings.HasPrefix(pattern, orgRoutePrefix) || r.Method == http.MethodGet && pattern == orgRoutePrefix {
+		leaving := r.Method == http.MethodDelete && pattern == orgRoutePrefix+"/members/{user}" && chi.URLParam(r, "user") == p.UserID.String()
+		if !ok || p.MFAPending || !strings.HasPrefix(pattern, orgRoutePrefix) || openWhileRefused[r.Method+" "+pattern] || leaving {
 			next.ServeHTTP(w, r)
 			return
 		}
