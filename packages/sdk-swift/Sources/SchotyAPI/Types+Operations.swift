@@ -9301,7 +9301,7 @@ public enum Operations {
             }
         }
     }
-    /// The organization's audit events, as stored (already redacted). Organization owners and admins with a session only; API tokens get 403 token_not_allowed. The actor's display name is included while the actor is a member. A bad cursor, limit or filter is 422 invalid_audit_query.
+    /// The organization's audit events, as stored (already redacted). Organization owners and admins with a session only; API tokens get 403 token_not_allowed. Client addresses are omitted. The actor's display name is included while the actor is a member. A bad cursor, limit or filter is 422 invalid_audit_query.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/audit-events`.
     /// - Remark: Generated from `#/paths//orgs/{org}/audit-events/get(listOrganizationAuditEvents)`.

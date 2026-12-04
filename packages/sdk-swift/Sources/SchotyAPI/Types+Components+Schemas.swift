@@ -91,6 +91,8 @@ extension Components {
             public var targetType: Swift.String?
             /// - Remark: Generated from `#/components/schemas/AuditEvent/targetId`.
             public var targetId: Swift.String?
+            /// Instance route only; the organization route omits client addresses.
+            ///
             /// - Remark: Generated from `#/components/schemas/AuditEvent/clientIp`.
             public var clientIp: Swift.String?
             /// - Remark: Generated from `#/components/schemas/AuditEvent/requestId`.
@@ -125,7 +127,7 @@ extension Components {
             ///   - action:
             ///   - targetType:
             ///   - targetId:
-            ///   - clientIp:
+            ///   - clientIp: Instance route only; the organization route omits client addresses.
             ///   - requestId:
             ///   - details:
             public init(

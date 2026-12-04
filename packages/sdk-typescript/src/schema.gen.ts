@@ -871,7 +871,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description The organization's audit events, as stored (already redacted). Organization owners and admins with a session only; API tokens get 403 token_not_allowed. The actor's display name is included while the actor is a member. A bad cursor, limit or filter is 422 invalid_audit_query. */
+        /** @description The organization's audit events, as stored (already redacted). Organization owners and admins with a session only; API tokens get 403 token_not_allowed. Client addresses are omitted. The actor's display name is included while the actor is a member. A bad cursor, limit or filter is 422 invalid_audit_query. */
         get: operations["listOrganizationAuditEvents"];
         put?: never;
         post?: never;
@@ -3768,6 +3768,7 @@ export interface components {
             action: string;
             targetType?: string;
             targetId?: string;
+            /** @description Instance route only; the organization route omits client addresses. */
             clientIp?: string;
             requestId?: string;
             details: {

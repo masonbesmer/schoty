@@ -27,7 +27,8 @@ type AuditFilter struct {
 }
 
 // ListOrganizationAuditEvents pages the organization's audit events, newest first, for its
-// owners and admins. The actor's display name is shown while the actor is a member.
+// owners and admins, without client addresses. The actor's display name is shown while
+// the actor is a member.
 func (s *Service) ListOrganizationAuditEvents(ctx context.Context, actor, org uuid.UUID, f AuditFilter, cursor *string, limit int32) (api.AuditEventPage, error) {
 	var page api.AuditEventPage
 	if err := checkAuditQuery(f, limit); err != nil {
@@ -37,6 +38,10 @@ func (s *Service) ListOrganizationAuditEvents(ctx context.Context, actor, org uu
 		var err error
 		page, err = auditPage(ctx, q.tx, `LEFT JOIN org_memberships m ON m.org_id = a.org_id AND m.user_id = a.actor_user_id
 			LEFT JOIN users u ON u.id = m.user_id WHERE a.org_id = $1`, org, f, cursor, limit)
+		// Client addresses stay with instance administrators (ADR 0054).
+		for i := range page.Items {
+			page.Items[i].ClientIp = nil
+		}
 		return err
 	})
 	return page, err
@@ -83,6 +88,11 @@ func auditPage(ctx context.Context, tx pgx.Tx, from string, org any, f AuditFilt
 		}
 		at, after = &t, &id
 	}
+	// A generic plan would turn the optional filters and the keyset condition into a
+	// filter step; a custom plan keeps the cursor an index condition (ADR 0054).
+	if _, err := tx.Exec(ctx, `SET LOCAL plan_cache_mode = force_custom_plan`); err != nil {
+		return page, err
+	}
 	rows, err := tx.Query(ctx, `SELECT a.id, a.occurred_at, a.actor_user_id, u.display_name, a.action, a.target_type, a.target_id,
 			host(a.client_ip), a.request_id, a.details
 		FROM audit_events a `+from+`
@@ -126,5 +136,9 @@ func decodeAuditCursor(cursor string) (time.Time, uuid.UUID, error) {
 	if err != nil || len(raw) != 24 {
 		return time.Time{}, uuid.Nil, ErrInvalidAuditQuery
 	}
-	return time.UnixMicro(int64(binary.BigEndian.Uint64(raw))), uuid.UUID(raw[8:]), nil
+	t := time.UnixMicro(int64(binary.BigEndian.Uint64(raw))).UTC()
+	if t.Year() < 1 || t.Year() > 9999 {
+		return time.Time{}, uuid.Nil, ErrInvalidAuditQuery
+	}
+	return t, uuid.UUID(raw[8:]), nil
 }

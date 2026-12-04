@@ -3109,13 +3109,15 @@ type AuditEvent struct {
 	// ActorDisplayName Present while the caller can see the actor.
 	ActorDisplayName *string             `json:"actorDisplayName,omitempty"`
 	ActorId          *openapi_types.UUID `json:"actorId,omitempty"`
-	ClientIp         *string             `json:"clientIp,omitempty"`
-	Details          map[string]any      `json:"details"`
-	Id               openapi_types.UUID  `json:"id"`
-	OccurredAt       time.Time           `json:"occurredAt"`
-	RequestId        *string             `json:"requestId,omitempty"`
-	TargetId         *string             `json:"targetId,omitempty"`
-	TargetType       *string             `json:"targetType,omitempty"`
+
+	// ClientIp Instance route only; the organization route omits client addresses.
+	ClientIp   *string            `json:"clientIp,omitempty"`
+	Details    map[string]any     `json:"details"`
+	Id         openapi_types.UUID `json:"id"`
+	OccurredAt time.Time          `json:"occurredAt"`
+	RequestId  *string            `json:"requestId,omitempty"`
+	TargetId   *string            `json:"targetId,omitempty"`
+	TargetType *string            `json:"targetType,omitempty"`
 }
 
 // AuditEventPage defines model for AuditEventPage.
