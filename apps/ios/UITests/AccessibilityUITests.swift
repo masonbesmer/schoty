@@ -37,9 +37,17 @@ final class AccessibilityUITests: XCTestCase {
     /// screen; testTextGrowsWithDynamicType measures that they grow.
     typealias Match = @MainActor (XCUIElement) -> Bool
     private static let text: Match = { $0.elementType == .staticText }
-    private static let transition: Match = { $0.identifier.hasPrefix("transition-") }
-    /// Issue detail scrolled to its plugin link: also rows below the transitions.
-    private static let scrolledDetail: Match = { transition($0) || ["addPhoto", "noComments"].contains($0.identifier) }
+    /// Status transitions and the approvals rows below them (V7-7).
+    /// The audit does not always report the identifier of these rows, so they are matched by label too.
+    private static let transition: Match = {
+        $0.identifier.hasPrefix("transition-") || ["approveIssue", "noApprovals"].contains($0.identifier)
+            || ["Approve this status", "No one has approved this status yet."].contains($0.label)
+    }
+    /// Issue detail scrolled to its plugin link: also rows below the transitions, and the link.
+    private static let scrolledDetail: Match = {
+        transition($0) || ["addPhoto", "noComments"].contains($0.identifier) || $0.identifier.hasPrefix("pluginLink-")
+            || $0.label.hasPrefix("Open in Links test")
+    }
 
     /// Runs every audit type on what is on screen. Each issue fails the test unless it is one of
     /// the narrow exclusions below, which are listed with their reasons in docs/STATUS.md.
@@ -323,6 +331,7 @@ final class AccessibilityUITests: XCTestCase {
                 self.open("project-START", in: app)
                 self.open("issue-\(key)", in: app)
                 return [height(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'transition-'")).firstMatch, app),
+                        height(app.staticTexts["noApprovals"], app), height(app.buttons["approveIssue"], app),
                         height(app.buttons["addPhoto"], app), height(app.staticTexts["noComments"], app)]
             }),
         ]
@@ -360,7 +369,7 @@ final class AccessibilityUITests: XCTestCase {
         try audit(app, "dark issue detail", partiallyUnsupported: Self.transition)
         backToRoot(app)
         app.buttons["accounts"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Sign out on this device"].waitForExistence(timeout: 10), "account screen did not open")
+        XCTAssertTrue(app.staticTexts["Starter"].firstMatch.waitForExistence(timeout: 10), "account screen did not open")
         try audit(app, "dark account", partiallyUnsupported: Self.text)
     }
 
@@ -389,7 +398,7 @@ final class AccessibilityUITests: XCTestCase {
             try audit(app, "\(mode) accent issue detail", partiallyUnsupported: Self.transition)
             backToRoot(app)
             app.buttons["accounts"].firstMatch.tap()
-            XCTAssertTrue(app.buttons["Sign out on this device"].waitForExistence(timeout: 10), "account screen did not open")
+            XCTAssertTrue(app.staticTexts["Starter"].firstMatch.waitForExistence(timeout: 10), "account screen did not open")
             try audit(app, "\(mode) accent account", partiallyUnsupported: Self.text)
             app.terminate()
         }
@@ -445,7 +454,7 @@ final class AccessibilityUITests: XCTestCase {
     func testAccountSettings() async throws {
         let app = try await signedIn(try await product())
         app.buttons["accounts"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Sign out on this device"].waitForExistence(timeout: 10), "account screen did not open")
+        XCTAssertTrue(app.staticTexts["Starter"].firstMatch.waitForExistence(timeout: 10), "account screen did not open")
         try audit(app, "account", partiallyUnsupported: Self.text)
     }
 }

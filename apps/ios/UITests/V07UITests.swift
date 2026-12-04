@@ -200,10 +200,12 @@ final class V07UITests: XCTestCase {
         let title = "Picked issue \(tag)"
         let field = textInput("createTitle", in: app)
         XCTAssertTrue(field.waitForExistence(timeout: 10))
-        field.tap()
-        field.typeText(title)
+        // Pickers first: with the keyboard up the form scrolls, and the scrolled sheet's bar
+        // buttons lost their identifiers.
         choose("assignees", "Simulator (you)", in: app)
         choose("labels", "Picked \(tag)", in: app)
+        field.tap()
+        field.typeText(title)
         app.buttons["createIssue"].tap()
         var created: [String: Any]?
         try await eventually {
@@ -221,10 +223,16 @@ final class V07UITests: XCTestCase {
         ]], headers: ["If-Match": try await issueVersion(org, id), "Idempotency-Key": UUID().uuidString])
         XCTAssertEqual(commented, 201)
         let key = try XCTUnwrap(issue["key"] as? String)
-        open("issue-\(key)", in: app)
+        // Creating opens the new issue.
         XCTAssertTrue(app.navigationBars[key].waitForExistence(timeout: 15), "issue did not open")
         choose("labels", "Added \(tag)", in: app)
-        app.buttons["saveIssue"].tap()
+        // Scrolled under the bar, its buttons lose their identifiers: back to the top first.
+        let save = app.buttons["saveIssue"]
+        for _ in 0..<6 where !save.exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)))
+        }
+        save.tap()
         try await eventually {
             let (body, _) = try await self.server.send("GET", "orgs/\(org)/issues/\(id)")
             return Set(body["labelIds"] as? [String] ?? []) == Set(labels.values)
