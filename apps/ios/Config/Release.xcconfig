@@ -1,1 +1,3 @@
 #include "Shared.xcconfig"
+SCHOTY_APS_ENVIRONMENT = production
+SCHOTY_PUSH_ENVIRONMENT = production

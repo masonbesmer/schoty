@@ -2,6 +2,8 @@ import SwiftUI
 
 @main
 struct SchotyApp: App {
+    @UIApplicationDelegateAdaptor private var delegate: AppDelegate
+
     var body: some Scene {
         WindowGroup {
             #if DEBUG
@@ -18,14 +20,17 @@ struct SchotyApp: App {
 struct SchotyRoot: View {
     @State private var model = SchotyRoot.makeModel()
     @State private var showingAccounts = false
+    @Environment(\.scenePhase) private var scenePhase
+    private let push = PushCenter.shared
 
     var body: some View {
         Group {
             if let session = model.session, let organization = model.organization, !model.busy {
-                WorkspaceView(store: WorkspaceStore(api: IssueAPI(session: session, org: organization.id), projects: model.projects) {
+                WorkspaceView(store: WorkspaceStore(api: IssueAPI(session: session, org: organization.id), projects: model.projects,
+                                                    pushEnabled: model.pushEnabled == true) {
                                   model.sessionEnded(session)
                               },
-                              organization: organization) { showingAccounts = true }
+                              organization: organization, openRequest: model.openRequest, onOpened: model.openedIssue) { showingAccounts = true }
                     // A new session or organization starts from an empty store.
                     .id("\(ObjectIdentifier(session))-\(organization.id)")
                     .sheet(isPresented: $showingAccounts) { AccountScreen(model: model) }
@@ -33,11 +38,29 @@ struct SchotyRoot: View {
                 AccountScreen(model: model)
             }
         }
+        // `initial`: a tap that launched the app arrives before this view exists.
+        .onChange(of: push.tapped, initial: true) {
+            guard let payload = push.tapped else { return }
+            push.tapped = nil
+            Task { await model.open(payload) }
+        }
+        .onChange(of: push.deviceToken) { Task { await model.registerPush() } }
+        .onChange(of: scenePhase) { if scenePhase == .active { Task { await model.foreground() } } }
+        .alert("Schoty", isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.dismissNotice() } }),
+               presenting: model.notice) { notice in
+            if notice.retryPush { Button("Try again") { Task { await model.registerPush() } } }
+            Button("OK", role: .cancel) { model.dismissNotice() }
+        } message: { notice in Text(notice.message) }
         #if DEBUG
         .task {
             let env = ProcessInfo.processInfo.environment
             if let server = env["SCHOTY_UITEST_SERVER"], let code = env["SCHOTY_UITEST_CODE"], let verifier = env["SCHOTY_UITEST_VERIFIER"] {
                 await model.completeTestSignIn(server: server, code: code, verifier: verifier)
+            }
+            // A notification payload, as a tap would deliver it to the notification center delegate.
+            if let json = env["SCHOTY_UITEST_PUSH"]?.data(using: .utf8),
+               let userInfo = try? JSONSerialization.jsonObject(with: json) as? [String: Any] {
+                push.tapped = PushPayload(userInfo)
             }
         }
         #endif

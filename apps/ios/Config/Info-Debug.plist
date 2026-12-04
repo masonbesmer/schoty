@@ -16,6 +16,9 @@
 	<key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
 	<key>UISupportedInterfaceOrientations</key>
 	<array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+	<key>NSSupportsLiveActivities</key><true/>
+	<key>SchotyAppGroup</key><string>$(SCHOTY_APP_GROUP)</string>
+	<key>SchotyPushEnvironment</key><string>$(SCHOTY_PUSH_ENVIRONMENT)</string>
 	<key>NSLocalNetworkUsageDescription</key><string>Schoty connects to your self-hosted server on the local network.</string>
 	<!-- Debug only: allow plain HTTP to loopback/LAN dev servers. Release builds require TLS. -->
 	<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
