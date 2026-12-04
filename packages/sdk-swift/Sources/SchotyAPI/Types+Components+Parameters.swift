@@ -105,6 +105,8 @@ extension Components {
         public typealias InlineAttachment = Swift.Bool
         /// - Remark: Generated from `#/components/parameters/DashboardID`.
         public typealias DashboardID = Swift.String
+        /// - Remark: Generated from `#/components/parameters/PublicationID`.
+        public typealias PublicationID = Swift.String
         /// - Remark: Generated from `#/components/parameters/ViewID`.
         public typealias ViewID = Swift.String
         /// - Remark: Generated from `#/components/parameters/SearchQuery`.

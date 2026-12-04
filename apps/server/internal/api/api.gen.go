@@ -1713,6 +1713,78 @@ func (e ProjectVisibility) Valid() bool {
 	}
 }
 
+// Defines values for PublicBoardsSetting.
+const (
+	Admins   PublicBoardsSetting = "admins"
+	Managers PublicBoardsSetting = "managers"
+	Off      PublicBoardsSetting = "off"
+)
+
+// Valid indicates whether the value is a known member of the PublicBoardsSetting enum.
+func (e PublicBoardsSetting) Valid() bool {
+	switch e {
+	case Admins:
+		return true
+	case Managers:
+		return true
+	case Off:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PublicationField.
+const (
+	PublicationFieldAssignees PublicationField = "assignees"
+	PublicationFieldDueDate   PublicationField = "dueDate"
+	PublicationFieldKey       PublicationField = "key"
+	PublicationFieldLabels    PublicationField = "labels"
+	PublicationFieldPriority  PublicationField = "priority"
+	PublicationFieldStartDate PublicationField = "startDate"
+	PublicationFieldStatus    PublicationField = "status"
+)
+
+// Valid indicates whether the value is a known member of the PublicationField enum.
+func (e PublicationField) Valid() bool {
+	switch e {
+	case PublicationFieldAssignees:
+		return true
+	case PublicationFieldDueDate:
+		return true
+	case PublicationFieldKey:
+		return true
+	case PublicationFieldLabels:
+		return true
+	case PublicationFieldPriority:
+		return true
+	case PublicationFieldStartDate:
+		return true
+	case PublicationFieldStatus:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PublicationLayout.
+const (
+	PublicationLayoutBoard PublicationLayout = "board"
+	PublicationLayoutList  PublicationLayout = "list"
+)
+
+// Valid indicates whether the value is a known member of the PublicationLayout enum.
+func (e PublicationLayout) Valid() bool {
+	switch e {
+	case PublicationLayoutBoard:
+		return true
+	case PublicationLayoutList:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PushTokenInputEnvironment.
 const (
 	Production PushTokenInputEnvironment = "production"
@@ -2168,16 +2240,16 @@ func (e ViewDisplayGrouping) Valid() bool {
 
 // Defines values for ViewDisplayLayout.
 const (
-	Board ViewDisplayLayout = "board"
-	List  ViewDisplayLayout = "list"
+	ViewDisplayLayoutBoard ViewDisplayLayout = "board"
+	ViewDisplayLayoutList  ViewDisplayLayout = "list"
 )
 
 // Valid indicates whether the value is a known member of the ViewDisplayLayout enum.
 func (e ViewDisplayLayout) Valid() bool {
 	switch e {
-	case Board:
+	case ViewDisplayLayoutBoard:
 		return true
-	case List:
+	case ViewDisplayLayoutList:
 		return true
 	default:
 		return false
@@ -3872,6 +3944,9 @@ type Instance struct {
 	OidcProvider      *string `json:"oidcProvider,omitempty"`
 	PasskeysAvailable bool    `json:"passkeysAvailable"`
 
+	// PublicBoardsEnabled The instance allows public boards (SCHOTY_PUBLIC_BOARDS). Always sent since v0.6 (optional so clients still read older servers).
+	PublicBoardsEnabled *bool `json:"publicBoardsEnabled,omitempty"`
+
 	// PushEnabled The server has APNs credentials and accepts push and Live Activity tokens. Always sent since v0.5 (optional so clients still read older servers).
 	PushEnabled   *bool  `json:"pushEnabled,omitempty"`
 	SetupRequired bool   `json:"setupRequired"`
@@ -4556,11 +4631,14 @@ type OrgRole string
 
 // Organization defines model for Organization.
 type Organization struct {
-	Id      openapi_types.UUID `json:"id"`
-	Name    string             `json:"name"`
-	Role    OrgRole            `json:"role"`
-	Slug    string             `json:"slug"`
-	Version int64              `json:"version"`
+	Id   openapi_types.UUID `json:"id"`
+	Name string             `json:"name"`
+
+	// PublicBoards Who may publish public boards in the organization (docs/03 "Public publish").
+	PublicBoards *PublicBoardsSetting `json:"publicBoards,omitempty"`
+	Role         OrgRole              `json:"role"`
+	Slug         string               `json:"slug"`
+	Version      int64                `json:"version"`
 }
 
 // OrganizationCreate defines model for OrganizationCreate.
@@ -4592,6 +4670,9 @@ type OrganizationPage struct {
 // OrganizationUpdate defines model for OrganizationUpdate.
 type OrganizationUpdate struct {
 	Name string `json:"name"`
+
+	// PublicBoards Who may publish public boards in the organization (docs/03 "Public publish").
+	PublicBoards *PublicBoardsSetting `json:"publicBoards,omitempty"`
 }
 
 // OrganizationUsage defines model for OrganizationUsage.
@@ -4872,6 +4953,87 @@ type ProjectUpdate struct {
 
 // ProjectVisibility defines model for ProjectVisibility.
 type ProjectVisibility string
+
+// PublicBoard Public projection. Only the title and the publication's allowlisted fields of its listed issues.
+type PublicBoard struct {
+	Fields []PublicationField `json:"fields"`
+	Issues []PublicIssue      `json:"issues"`
+	Layout PublicationLayout  `json:"layout"`
+	Name   string             `json:"name"`
+}
+
+// PublicBoardsSetting Who may publish public boards in the organization (docs/03 "Public publish").
+type PublicBoardsSetting string
+
+// PublicIssue defines model for PublicIssue.
+type PublicIssue struct {
+	// Assignees Display names.
+	Assignees *[]string           `json:"assignees,omitempty"`
+	DueDate   *openapi_types.Date `json:"dueDate,omitempty"`
+	Key       *string             `json:"key,omitempty"`
+	Labels    *[]string           `json:"labels,omitempty"`
+	Priority  *Priority           `json:"priority,omitempty"`
+	StartDate *openapi_types.Date `json:"startDate,omitempty"`
+	Status    *WorkflowStatus     `json:"status,omitempty"`
+	Title     string              `json:"title"`
+}
+
+// Publication defines model for Publication.
+type Publication struct {
+	Active      bool                 `json:"active"`
+	CreatedAt   time.Time            `json:"createdAt"`
+	Fields      []PublicationField   `json:"fields"`
+	Id          openapi_types.UUID   `json:"id"`
+	Indexable   bool                 `json:"indexable"`
+	IssueIds    []openapi_types.UUID `json:"issueIds"`
+	Layout      PublicationLayout    `json:"layout"`
+	Name        string               `json:"name"`
+	ProjectId   openapi_types.UUID   `json:"projectId"`
+	PublisherId openapi_types.UUID   `json:"publisherId"`
+	Slug        *string              `json:"slug,omitempty"`
+	UpdatedAt   time.Time            `json:"updatedAt"`
+	Version     int64                `json:"version"`
+}
+
+// PublicationCreated defines model for PublicationCreated.
+type PublicationCreated struct {
+	Publication Publication `json:"publication"`
+
+	// Url The public URL `{base}/p/{token}`. Shown only in this response.
+	Url string `json:"url"`
+}
+
+// PublicationField defines model for PublicationField.
+type PublicationField string
+
+// PublicationInput defines model for PublicationInput.
+type PublicationInput struct {
+	// Active False revokes the public URLs.
+	Active *bool `json:"active,omitempty"`
+
+	// Fields Shown besides the title. The `board` layout needs `status`.
+	Fields []PublicationField `json:"fields"`
+
+	// Indexable Allow search engines (no `X-Robots-Tag: noindex`).
+	Indexable *bool `json:"indexable,omitempty"`
+
+	// IssueIds Issues of this project, in display order.
+	IssueIds []openapi_types.UUID `json:"issueIds"`
+	Layout   PublicationLayout    `json:"layout"`
+	Name     string               `json:"name"`
+
+	// Slug Optional public slug, unique on the instance (`/p/s/{slug}`); absent or null clears it.
+	Slug nullable.Nullable[string] `json:"slug,omitempty"`
+}
+
+// PublicationLayout defines model for PublicationLayout.
+type PublicationLayout string
+
+// PublicationPage defines model for PublicationPage.
+type PublicationPage struct {
+	Items      []Publication `json:"items"`
+	NextCursor *string       `json:"nextCursor,omitempty"`
+}
 
 // PushTokenInput defines model for PushTokenInput.
 type PushTokenInput struct {
@@ -5617,6 +5779,9 @@ type PipelineID = openapi_types.UUID
 // ProjectID defines model for ProjectID.
 type ProjectID = openapi_types.UUID
 
+// PublicationID defines model for PublicationID.
+type PublicationID = openapi_types.UUID
+
 // RecurrenceID defines model for RecurrenceID.
 type RecurrenceID = openapi_types.UUID
 
@@ -6183,6 +6348,30 @@ type PublishPipelineParams struct {
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
 
+// ListPublicationsParams defines parameters for ListPublications.
+type ListPublicationsParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// DeletePublicationParams defines parameters for DeletePublication.
+type DeletePublicationParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// UpdatePublicationParams defines parameters for UpdatePublication.
+type UpdatePublicationParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// RotatePublicationTokenParams defines parameters for RotatePublicationToken.
+type RotatePublicationTokenParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
 // ListRecurrencesParams defines parameters for ListRecurrences.
 type ListRecurrencesParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -6662,6 +6851,12 @@ type CreatePipelineJSONRequestBody = PipelineDraft
 
 // UpdatePipelineJSONRequestBody defines body for UpdatePipeline for application/json ContentType.
 type UpdatePipelineJSONRequestBody = PipelineDraft
+
+// CreatePublicationJSONRequestBody defines body for CreatePublication for application/json ContentType.
+type CreatePublicationJSONRequestBody = PublicationInput
+
+// UpdatePublicationJSONRequestBody defines body for UpdatePublication for application/json ContentType.
+type UpdatePublicationJSONRequestBody = PublicationInput
 
 // CreateRecurrenceJSONRequestBody defines body for CreateRecurrence for application/json ContentType.
 type CreateRecurrenceJSONRequestBody = RecurrenceInput
@@ -7317,6 +7512,24 @@ type ServerInterface interface {
 	// (GET /orgs/{org}/projects/{project}/pipelines/{pipeline}/versions)
 	ListPipelineVersions(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, pipeline PipelineID)
 
+	// (GET /orgs/{org}/projects/{project}/publications)
+	ListPublications(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ListPublicationsParams)
+
+	// (POST /orgs/{org}/projects/{project}/publications)
+	CreatePublication(w http.ResponseWriter, r *http.Request, org Org, project ProjectID)
+
+	// (DELETE /orgs/{org}/projects/{project}/publications/{publication})
+	DeletePublication(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, publication PublicationID, params DeletePublicationParams)
+
+	// (GET /orgs/{org}/projects/{project}/publications/{publication})
+	GetPublication(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, publication PublicationID)
+
+	// (PUT /orgs/{org}/projects/{project}/publications/{publication})
+	UpdatePublication(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, publication PublicationID, params UpdatePublicationParams)
+
+	// (POST /orgs/{org}/projects/{project}/publications/{publication}/rotate-token)
+	RotatePublicationToken(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, publication PublicationID, params RotatePublicationTokenParams)
+
 	// (GET /orgs/{org}/projects/{project}/recurrences)
 	ListRecurrences(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ListRecurrencesParams)
 
@@ -7475,6 +7688,12 @@ type ServerInterface interface {
 
 	// (GET /orgs/{org}/workflows/{workflow}/versions)
 	ListWorkflowVersions(w http.ResponseWriter, r *http.Request, org Org, workflow WorkflowID, params ListWorkflowVersionsParams)
+
+	// (GET /public/boards/s/{slug})
+	GetPublicBoardBySlug(w http.ResponseWriter, r *http.Request, slug string)
+
+	// (GET /public/boards/{token})
+	GetPublicBoard(w http.ResponseWriter, r *http.Request, token string)
 
 	// (GET /ready)
 	GetReadiness(w http.ResponseWriter, r *http.Request)
@@ -8456,6 +8675,36 @@ func (_ Unimplemented) ListPipelineVersions(w http.ResponseWriter, r *http.Reque
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /orgs/{org}/projects/{project}/publications)
+func (_ Unimplemented) ListPublications(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ListPublicationsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/projects/{project}/publications)
+func (_ Unimplemented) CreatePublication(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /orgs/{org}/projects/{project}/publications/{publication})
+func (_ Unimplemented) DeletePublication(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, publication PublicationID, params DeletePublicationParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/projects/{project}/publications/{publication})
+func (_ Unimplemented) GetPublication(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, publication PublicationID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /orgs/{org}/projects/{project}/publications/{publication})
+func (_ Unimplemented) UpdatePublication(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, publication PublicationID, params UpdatePublicationParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/projects/{project}/publications/{publication}/rotate-token)
+func (_ Unimplemented) RotatePublicationToken(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, publication PublicationID, params RotatePublicationTokenParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /orgs/{org}/projects/{project}/recurrences)
 func (_ Unimplemented) ListRecurrences(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ListRecurrencesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -8718,6 +8967,16 @@ func (_ Unimplemented) PublishWorkflow(w http.ResponseWriter, r *http.Request, o
 
 // (GET /orgs/{org}/workflows/{workflow}/versions)
 func (_ Unimplemented) ListWorkflowVersions(w http.ResponseWriter, r *http.Request, org Org, workflow WorkflowID, params ListWorkflowVersionsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /public/boards/s/{slug})
+func (_ Unimplemented) GetPublicBoardBySlug(w http.ResponseWriter, r *http.Request, slug string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /public/boards/{token})
+func (_ Unimplemented) GetPublicBoard(w http.ResponseWriter, r *http.Request, token string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -17067,6 +17326,353 @@ func (siw *ServerInterfaceWrapper) ListPipelineVersions(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// ListPublications operation middleware
+func (siw *ServerInterfaceWrapper) ListPublications(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListPublicationsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPublications(w, r, org, project, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreatePublication operation middleware
+func (siw *ServerInterfaceWrapper) CreatePublication(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreatePublication(w, r, org, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeletePublication operation middleware
+func (siw *ServerInterfaceWrapper) DeletePublication(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "publication" -------------
+	var publication PublicationID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "publication", chi.URLParam(r, "publication"), &publication, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "publication", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeletePublicationParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeletePublication(w, r, org, project, publication, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPublication operation middleware
+func (siw *ServerInterfaceWrapper) GetPublication(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "publication" -------------
+	var publication PublicationID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "publication", chi.URLParam(r, "publication"), &publication, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "publication", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPublication(w, r, org, project, publication)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdatePublication operation middleware
+func (siw *ServerInterfaceWrapper) UpdatePublication(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "publication" -------------
+	var publication PublicationID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "publication", chi.URLParam(r, "publication"), &publication, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "publication", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdatePublicationParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdatePublication(w, r, org, project, publication, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RotatePublicationToken operation middleware
+func (siw *ServerInterfaceWrapper) RotatePublicationToken(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "publication" -------------
+	var publication PublicationID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "publication", chi.URLParam(r, "publication"), &publication, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "publication", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RotatePublicationTokenParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RotatePublicationToken(w, r, org, project, publication, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListRecurrences operation middleware
 func (siw *ServerInterfaceWrapper) ListRecurrences(w http.ResponseWriter, r *http.Request) {
 
@@ -20018,6 +20624,58 @@ func (siw *ServerInterfaceWrapper) ListWorkflowVersions(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// GetPublicBoardBySlug operation middleware
+func (siw *ServerInterfaceWrapper) GetPublicBoardBySlug(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", chi.URLParam(r, "slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPublicBoardBySlug(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPublicBoard operation middleware
+func (siw *ServerInterfaceWrapper) GetPublicBoard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "token" -------------
+	var token string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "token", chi.URLParam(r, "token"), &token, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPublicBoard(w, r, token)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetReadiness operation middleware
 func (siw *ServerInterfaceWrapper) GetReadiness(w http.ResponseWriter, r *http.Request) {
 
@@ -20168,6 +20826,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/instance", wrapper.GetInstance)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/public/boards/{token}", wrapper.GetPublicBoard)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/public/boards/s/{slug}", wrapper.GetPublicBoardBySlug)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/setup", wrapper.CompleteSetup)
@@ -20612,6 +21276,24 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/orgs/{org}/projects/{project}/templates", wrapper.CreateIssueTemplate)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/publications", wrapper.ListPublications)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/projects/{project}/publications", wrapper.CreatePublication)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/orgs/{org}/projects/{project}/publications/{publication}", wrapper.DeletePublication)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/publications/{publication}", wrapper.GetPublication)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/orgs/{org}/projects/{project}/publications/{publication}", wrapper.UpdatePublication)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/projects/{project}/publications/{publication}/rotate-token", wrapper.RotatePublicationToken)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/milestones", wrapper.ListMilestones)
@@ -29797,6 +30479,314 @@ func (response ListPipelineVersionsdefaultApplicationProblemPlusJSONResponse) Vi
 	return err
 }
 
+type ListPublicationsRequestObject struct {
+	Org     Org       `json:"org"`
+	Project ProjectID `json:"project"`
+	Params  ListPublicationsParams
+}
+
+type ListPublicationsResponseObject interface {
+	VisitListPublicationsResponse(w http.ResponseWriter) error
+}
+
+type ListPublications200JSONResponse PublicationPage
+
+func (response ListPublications200JSONResponse) VisitListPublicationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPublicationsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListPublicationsdefaultApplicationProblemPlusJSONResponse) VisitListPublicationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePublicationRequestObject struct {
+	Org     Org       `json:"org"`
+	Project ProjectID `json:"project"`
+	Body    *CreatePublicationJSONRequestBody
+}
+
+type CreatePublicationResponseObject interface {
+	VisitCreatePublicationResponse(w http.ResponseWriter) error
+}
+
+type CreatePublication201ResponseHeaders struct {
+	ETag *string
+}
+
+type CreatePublication201JSONResponse struct {
+	Body    PublicationCreated
+	Headers CreatePublication201ResponseHeaders
+}
+
+func (response CreatePublication201JSONResponse) VisitCreatePublicationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePublicationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreatePublicationdefaultApplicationProblemPlusJSONResponse) VisitCreatePublicationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePublicationRequestObject struct {
+	Org         Org           `json:"org"`
+	Project     ProjectID     `json:"project"`
+	Publication PublicationID `json:"publication"`
+	Params      DeletePublicationParams
+}
+
+type DeletePublicationResponseObject interface {
+	VisitDeletePublicationResponse(w http.ResponseWriter) error
+}
+
+type DeletePublication204Response struct {
+}
+
+func (response DeletePublication204Response) VisitDeletePublicationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeletePublicationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeletePublicationdefaultApplicationProblemPlusJSONResponse) VisitDeletePublicationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPublicationRequestObject struct {
+	Org         Org           `json:"org"`
+	Project     ProjectID     `json:"project"`
+	Publication PublicationID `json:"publication"`
+}
+
+type GetPublicationResponseObject interface {
+	VisitGetPublicationResponse(w http.ResponseWriter) error
+}
+
+type GetPublication200ResponseHeaders struct {
+	ETag *string
+}
+
+type GetPublication200JSONResponse struct {
+	Body    Publication
+	Headers GetPublication200ResponseHeaders
+}
+
+func (response GetPublication200JSONResponse) VisitGetPublicationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPublicationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetPublicationdefaultApplicationProblemPlusJSONResponse) VisitGetPublicationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdatePublicationRequestObject struct {
+	Org         Org           `json:"org"`
+	Project     ProjectID     `json:"project"`
+	Publication PublicationID `json:"publication"`
+	Params      UpdatePublicationParams
+	Body        *UpdatePublicationJSONRequestBody
+}
+
+type UpdatePublicationResponseObject interface {
+	VisitUpdatePublicationResponse(w http.ResponseWriter) error
+}
+
+type UpdatePublication200ResponseHeaders struct {
+	ETag *string
+}
+
+type UpdatePublication200JSONResponse struct {
+	Body    Publication
+	Headers UpdatePublication200ResponseHeaders
+}
+
+func (response UpdatePublication200JSONResponse) VisitUpdatePublicationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdatePublicationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdatePublicationdefaultApplicationProblemPlusJSONResponse) VisitUpdatePublicationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotatePublicationTokenRequestObject struct {
+	Org         Org           `json:"org"`
+	Project     ProjectID     `json:"project"`
+	Publication PublicationID `json:"publication"`
+	Params      RotatePublicationTokenParams
+}
+
+type RotatePublicationTokenResponseObject interface {
+	VisitRotatePublicationTokenResponse(w http.ResponseWriter) error
+}
+
+type RotatePublicationToken200ResponseHeaders struct {
+	ETag *string
+}
+
+type RotatePublicationToken200JSONResponse struct {
+	Body    PublicationCreated
+	Headers RotatePublicationToken200ResponseHeaders
+}
+
+func (response RotatePublicationToken200JSONResponse) VisitRotatePublicationTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotatePublicationTokendefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RotatePublicationTokendefaultApplicationProblemPlusJSONResponse) VisitRotatePublicationTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListRecurrencesRequestObject struct {
 	Org     Org       `json:"org"`
 	Project ProjectID `json:"project"`
@@ -32427,6 +33417,116 @@ func (response ListWorkflowVersionsdefaultApplicationProblemPlusJSONResponse) Vi
 	return err
 }
 
+type GetPublicBoardBySlugRequestObject struct {
+	Slug string `json:"slug"`
+}
+
+type GetPublicBoardBySlugResponseObject interface {
+	VisitGetPublicBoardBySlugResponse(w http.ResponseWriter) error
+}
+
+type GetPublicBoardBySlug200ResponseHeaders struct {
+	XRobotsTag *string
+}
+
+type GetPublicBoardBySlug200JSONResponse struct {
+	Body    PublicBoard
+	Headers GetPublicBoardBySlug200ResponseHeaders
+}
+
+func (response GetPublicBoardBySlug200JSONResponse) VisitGetPublicBoardBySlugResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.XRobotsTag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "X-Robots-Tag", *response.Headers.XRobotsTag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header X-Robots-Tag: %w", err)
+			}
+			w.Header().Set("X-Robots-Tag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPublicBoardBySlugdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetPublicBoardBySlugdefaultApplicationProblemPlusJSONResponse) VisitGetPublicBoardBySlugResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPublicBoardRequestObject struct {
+	Token string `json:"token"`
+}
+
+type GetPublicBoardResponseObject interface {
+	VisitGetPublicBoardResponse(w http.ResponseWriter) error
+}
+
+type GetPublicBoard200ResponseHeaders struct {
+	XRobotsTag *string
+}
+
+type GetPublicBoard200JSONResponse struct {
+	Body    PublicBoard
+	Headers GetPublicBoard200ResponseHeaders
+}
+
+func (response GetPublicBoard200JSONResponse) VisitGetPublicBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.XRobotsTag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "X-Robots-Tag", *response.Headers.XRobotsTag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header X-Robots-Tag: %w", err)
+			}
+			w.Header().Set("X-Robots-Tag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPublicBoarddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetPublicBoarddefaultApplicationProblemPlusJSONResponse) VisitGetPublicBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetReadinessRequestObject struct {
 }
 
@@ -33102,6 +34202,24 @@ type StrictServerInterface interface {
 	// (GET /orgs/{org}/projects/{project}/pipelines/{pipeline}/versions)
 	ListPipelineVersions(ctx context.Context, request ListPipelineVersionsRequestObject) (ListPipelineVersionsResponseObject, error)
 
+	// (GET /orgs/{org}/projects/{project}/publications)
+	ListPublications(ctx context.Context, request ListPublicationsRequestObject) (ListPublicationsResponseObject, error)
+
+	// (POST /orgs/{org}/projects/{project}/publications)
+	CreatePublication(ctx context.Context, request CreatePublicationRequestObject) (CreatePublicationResponseObject, error)
+
+	// (DELETE /orgs/{org}/projects/{project}/publications/{publication})
+	DeletePublication(ctx context.Context, request DeletePublicationRequestObject) (DeletePublicationResponseObject, error)
+
+	// (GET /orgs/{org}/projects/{project}/publications/{publication})
+	GetPublication(ctx context.Context, request GetPublicationRequestObject) (GetPublicationResponseObject, error)
+
+	// (PUT /orgs/{org}/projects/{project}/publications/{publication})
+	UpdatePublication(ctx context.Context, request UpdatePublicationRequestObject) (UpdatePublicationResponseObject, error)
+
+	// (POST /orgs/{org}/projects/{project}/publications/{publication}/rotate-token)
+	RotatePublicationToken(ctx context.Context, request RotatePublicationTokenRequestObject) (RotatePublicationTokenResponseObject, error)
+
 	// (GET /orgs/{org}/projects/{project}/recurrences)
 	ListRecurrences(ctx context.Context, request ListRecurrencesRequestObject) (ListRecurrencesResponseObject, error)
 
@@ -33260,6 +34378,12 @@ type StrictServerInterface interface {
 
 	// (GET /orgs/{org}/workflows/{workflow}/versions)
 	ListWorkflowVersions(ctx context.Context, request ListWorkflowVersionsRequestObject) (ListWorkflowVersionsResponseObject, error)
+
+	// (GET /public/boards/s/{slug})
+	GetPublicBoardBySlug(ctx context.Context, request GetPublicBoardBySlugRequestObject) (GetPublicBoardBySlugResponseObject, error)
+
+	// (GET /public/boards/{token})
+	GetPublicBoard(ctx context.Context, request GetPublicBoardRequestObject) (GetPublicBoardResponseObject, error)
 
 	// (GET /ready)
 	GetReadiness(ctx context.Context, request GetReadinessRequestObject) (GetReadinessResponseObject, error)
@@ -39077,6 +40201,190 @@ func (sh *strictHandler) ListPipelineVersions(w http.ResponseWriter, r *http.Req
 	}
 }
 
+// ListPublications operation middleware
+func (sh *strictHandler) ListPublications(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ListPublicationsParams) {
+	var request ListPublicationsRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListPublications(ctx, request.(ListPublicationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPublications")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPublicationsResponseObject); ok {
+		if err := validResponse.VisitListPublicationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreatePublication operation middleware
+func (sh *strictHandler) CreatePublication(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	var request CreatePublicationRequestObject
+
+	request.Org = org
+	request.Project = project
+
+	var body CreatePublicationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreatePublication(ctx, request.(CreatePublicationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreatePublication")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreatePublicationResponseObject); ok {
+		if err := validResponse.VisitCreatePublicationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeletePublication operation middleware
+func (sh *strictHandler) DeletePublication(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, publication PublicationID, params DeletePublicationParams) {
+	var request DeletePublicationRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Publication = publication
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeletePublication(ctx, request.(DeletePublicationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeletePublication")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeletePublicationResponseObject); ok {
+		if err := validResponse.VisitDeletePublicationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPublication operation middleware
+func (sh *strictHandler) GetPublication(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, publication PublicationID) {
+	var request GetPublicationRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Publication = publication
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetPublication(ctx, request.(GetPublicationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPublication")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPublicationResponseObject); ok {
+		if err := validResponse.VisitGetPublicationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdatePublication operation middleware
+func (sh *strictHandler) UpdatePublication(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, publication PublicationID, params UpdatePublicationParams) {
+	var request UpdatePublicationRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Publication = publication
+	request.Params = params
+
+	var body UpdatePublicationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdatePublication(ctx, request.(UpdatePublicationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdatePublication")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdatePublicationResponseObject); ok {
+		if err := validResponse.VisitUpdatePublicationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RotatePublicationToken operation middleware
+func (sh *strictHandler) RotatePublicationToken(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, publication PublicationID, params RotatePublicationTokenParams) {
+	var request RotatePublicationTokenRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Publication = publication
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RotatePublicationToken(ctx, request.(RotatePublicationTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RotatePublicationToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RotatePublicationTokenResponseObject); ok {
+		if err := validResponse.VisitRotatePublicationTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListRecurrences operation middleware
 func (sh *strictHandler) ListRecurrences(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ListRecurrencesParams) {
 	var request ListRecurrencesRequestObject
@@ -40693,6 +42001,58 @@ func (sh *strictHandler) ListWorkflowVersions(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListWorkflowVersionsResponseObject); ok {
 		if err := validResponse.VisitListWorkflowVersionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPublicBoardBySlug operation middleware
+func (sh *strictHandler) GetPublicBoardBySlug(w http.ResponseWriter, r *http.Request, slug string) {
+	var request GetPublicBoardBySlugRequestObject
+
+	request.Slug = slug
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetPublicBoardBySlug(ctx, request.(GetPublicBoardBySlugRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPublicBoardBySlug")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPublicBoardBySlugResponseObject); ok {
+		if err := validResponse.VisitGetPublicBoardBySlugResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPublicBoard operation middleware
+func (sh *strictHandler) GetPublicBoard(w http.ResponseWriter, r *http.Request, token string) {
+	var request GetPublicBoardRequestObject
+
+	request.Token = token
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetPublicBoard(ctx, request.(GetPublicBoardRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPublicBoard")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPublicBoardResponseObject); ok {
+		if err := validResponse.VisitGetPublicBoardResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

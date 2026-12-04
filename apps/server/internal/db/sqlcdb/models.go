@@ -773,11 +773,12 @@ type OrgMembership struct {
 }
 
 type Organization struct {
-	ID        uuid.UUID
-	Slug      string
-	Name      string
-	CreatedAt time.Time
-	Version   int64
+	ID           uuid.UUID
+	Slug         string
+	Name         string
+	CreatedAt    time.Time
+	Version      int64
+	PublicBoards string
 }
 
 type OutboxDispatch struct {
@@ -888,6 +889,25 @@ type ProjectTypeConfig struct {
 	Active          bool
 	WorkflowID      *uuid.UUID
 	WorkflowVersion *int64
+}
+
+type Publication struct {
+	OrgID       uuid.UUID
+	ID          uuid.UUID
+	ProjectID   uuid.UUID
+	Name        string
+	Layout      string
+	Fields      []string
+	IssueIds    []uuid.UUID
+	TokenHash   []byte
+	Slug        *string
+	Indexable   bool
+	PublisherID uuid.UUID
+	Active      bool
+	Version     int64
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	DeletedAt   *time.Time
 }
 
 type PushDevice struct {

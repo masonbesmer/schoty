@@ -92,6 +92,19 @@ func (p Project) CanRead() bool { return p.EffectiveRole() != "" }
 
 func (p Project) CanAdminister() bool { return p.EffectiveRole() == Manager }
 
+// CanPublish decides "Public publish" (docs/03) under the organization's publicBoards
+// setting: owners and admins when it is admins or managers, project managers only when it
+// is managers. Archived projects are checked by the caller.
+func (p Project) CanPublish(setting string) bool {
+	switch setting {
+	case "admins":
+		return p.Organization.CanManage()
+	case "managers":
+		return p.CanAdminister()
+	}
+	return false
+}
+
 func (p Project) CanMutateIssues() bool {
 	role := p.EffectiveRole()
 	return !p.Archived && (role == Manager || role == Contributor)

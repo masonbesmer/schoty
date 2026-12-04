@@ -49,6 +49,51 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Instance" }
+  /public/boards/{token}:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        schema: { type: string, maxLength: 64 }
+    get:
+      operationId: getPublicBoard
+      tags: [publications]
+      security: []
+      description: >-
+        Anonymous, read-only projection of an active publication, built on every request from its issue and field
+        allowlists. 404 when the token is unknown, the publication is revoked or deleted, its publisher may no
+        longer publish, the organization setting is `off`, the project is archived, or the instance does not allow
+        public boards. Issues that left the project or were trashed are omitted. Cookies are neither read nor set.
+        At most 60 requests a minute per client address, then 429 `rate_limited` with `Retry-After`.
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            X-Robots-Tag: { $ref: "#/components/headers/XRobotsTag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicBoard" }
+        default: { $ref: "#/components/responses/Problem" }
+  /public/boards/s/{slug}:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema: { type: string, maxLength: 64 }
+    get:
+      operationId: getPublicBoardBySlug
+      tags: [publications]
+      security: []
+      description: The same projection as `getPublicBoard`, found by the publication's slug.
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            X-Robots-Tag: { $ref: "#/components/headers/XRobotsTag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicBoard" }
+        default: { $ref: "#/components/responses/Problem" }
   /setup:
     post:
       operationId: completeSetup
@@ -585,7 +630,7 @@ paths:
     patch:
       operationId: updateOrganization
       tags: [organizations]
-      description: Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428.
+      description: Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting.
       parameters:
         - $ref: "#/components/parameters/VersionPrecondition"
       requestBody:
@@ -2572,6 +2617,116 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/IssueTemplate" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/publications:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+    get:
+      operationId: listPublications
+      tags: [publications]
+      description: >-
+        Public board publications of the project, ordered by id. Requires the right to publish in the project
+        (organization setting `publicBoards`: `admins` for organization owners and admins, `managers` also for
+        project managers). 409 `public_boards_disabled` when the instance does not allow public boards.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicationPage" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createPublication
+      tags: [publications]
+      description: >-
+        Publishes the listed issues of this project with the listed fields. Every issue must be in the project and
+        not trashed (else 422 `invalid_publication`). The caller becomes the publisher. The response carries the
+        public URL once; only a hash of its token is stored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PublicationInput" }
+      responses:
+        "201":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicationCreated" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/publications/{publication}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/PublicationID" }
+    get:
+      operationId: getPublication
+      tags: [publications]
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Publication" }
+        default: { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: updatePublication
+      tags: [publications]
+      description: >-
+        Replaces every value; `active: false` revokes the public URLs until it is set again. The caller becomes the
+        publisher. The token is unchanged.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PublicationInput" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Publication" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deletePublication
+      tags: [publications]
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      responses:
+        "204":
+          description: Operation completed.
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/publications/{publication}/rotate-token:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+      - { $ref: "#/components/parameters/PublicationID" }
+    post:
+      operationId: rotatePublicationToken
+      tags: [publications]
+      description: Replaces the token; the old URL stops working at once. The new URL is returned once. The caller becomes the publisher.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicationCreated" }
         default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/projects/{project}/milestones:
     parameters:
@@ -4581,6 +4736,11 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    PublicationID:
+      name: publication
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     ViewID:
       name: view
       in: path
@@ -4638,6 +4798,9 @@ components:
       schema: { type: string }
     ETag:
       description: Strong version tag, e.g. "17".
+      schema: { type: string }
+    XRobotsTag:
+      description: "`noindex, nofollow` unless the publication is indexable, then `all`."
       schema: { type: string }
   responses:
     Problem:
@@ -4726,6 +4889,91 @@ components:
         name: { type: string }
         role: { $ref: "#/components/schemas/OrgRole" }
         version: { type: integer, format: int64 }
+        publicBoards: { $ref: "#/components/schemas/PublicBoardsSetting" }
+    PublicBoardsSetting:
+      description: Who may publish public boards in the organization (docs/03 "Public publish").
+      type: string
+      enum: ["off", admins, managers]
+    PublicationLayout:
+      type: string
+      enum: [board, list]
+    PublicationField:
+      type: string
+      enum: [key, status, priority, labels, startDate, dueDate, assignees]
+    PublicationInput:
+      type: object
+      required: [name, layout, fields, issueIds]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        layout: { $ref: "#/components/schemas/PublicationLayout" }
+        fields:
+          description: Shown besides the title. The `board` layout needs `status`.
+          type: array
+          maxItems: 7
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/PublicationField" }
+        issueIds:
+          description: Issues of this project, in display order.
+          type: array
+          maxItems: 500
+          uniqueItems: true
+          items: { type: string, format: uuid }
+        slug:
+          description: Optional public slug, unique on the instance (`/p/s/{slug}`); absent or null clears it.
+          type: [string, "null"]
+          pattern: '^[a-z0-9-]{3,40}$'
+        indexable: { type: boolean, default: false, description: "Allow search engines (no `X-Robots-Tag: noindex`)." }
+        active: { type: boolean, default: true, description: "False revokes the public URLs." }
+    Publication:
+      type: object
+      required: [id, projectId, name, layout, fields, issueIds, indexable, active, publisherId, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        name: { type: string }
+        layout: { $ref: "#/components/schemas/PublicationLayout" }
+        fields: { type: array, items: { $ref: "#/components/schemas/PublicationField" } }
+        issueIds: { type: array, items: { type: string, format: uuid } }
+        slug: { type: string }
+        indexable: { type: boolean }
+        active: { type: boolean }
+        publisherId: { type: string, format: uuid }
+        version: { type: integer, format: int64 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    PublicationPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Publication" } }
+        nextCursor: { type: string }
+    PublicationCreated:
+      type: object
+      required: [publication, url]
+      properties:
+        publication: { $ref: "#/components/schemas/Publication" }
+        url: { type: string, description: "The public URL `{base}/p/{token}`. Shown only in this response." }
+    PublicBoard:
+      description: Public projection. Only the title and the publication's allowlisted fields of its listed issues.
+      type: object
+      required: [name, layout, fields, issues]
+      properties:
+        name: { type: string }
+        layout: { $ref: "#/components/schemas/PublicationLayout" }
+        fields: { type: array, items: { $ref: "#/components/schemas/PublicationField" } }
+        issues: { type: array, items: { $ref: "#/components/schemas/PublicIssue" } }
+    PublicIssue:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string }
+        key: { type: string }
+        status: { $ref: "#/components/schemas/WorkflowStatus" }
+        priority: { $ref: "#/components/schemas/Priority" }
+        labels: { type: array, items: { type: string } }
+        startDate: { type: string, format: date }
+        dueDate: { type: string, format: date }
+        assignees: { type: array, description: Display names., items: { type: string } }
     OrganizationPage:
       type: object
       required: [items]
@@ -4745,6 +4993,7 @@ components:
       required: [name]
       properties:
         name: { type: string, minLength: 1, maxLength: 200 }
+        publicBoards: { $ref: "#/components/schemas/PublicBoardsSetting" }
     TeamRole:
       type: string
       enum: [lead, member]
@@ -4875,6 +5124,7 @@ components:
         version: { type: string }
         passkeysAvailable: { type: boolean }
         pushEnabled: { type: boolean, description: "The server has APNs credentials and accepts push and Live Activity tokens. Always sent since v0.5 (optional so clients still read older servers)." }
+        publicBoardsEnabled: { type: boolean, description: "The instance allows public boards (SCHOTY_PUBLIC_BOARDS). Always sent since v0.6 (optional so clients still read older servers)." }
         oidcProvider:
           description: Display name of the configured single sign-on provider, if any.
           type: string

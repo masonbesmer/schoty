@@ -69,6 +69,8 @@ type Organization struct {
 	Name    string
 	Version int64
 	Role    string
+	// PublicBoards is who may publish public boards: off, admins or managers (V6-1).
+	PublicBoards string
 }
 
 type OrganizationPage struct {
@@ -226,10 +228,12 @@ func (s *Service) createOrganization(ctx context.Context, tx pgx.Tx, user uuid.U
 		return Organization{}, err
 	}
 	err = record(ctx, q, user, meta, org, "organization.created", "organization", org, row.Version)
-	return Organization{ID: org, Slug: row.Slug, Name: row.Name, Version: row.Version, Role: string(access.Owner)}, err
+	return Organization{ID: org, Slug: row.Slug, Name: row.Name, Version: row.Version, Role: string(access.Owner), PublicBoards: row.PublicBoards}, err
 }
 
-func (s *Service) UpdateOrganization(ctx context.Context, user, org uuid.UUID, meta AuditMeta, name string, ifMatch *string) (Organization, error) {
+// UpdateOrganization changes the name and, when publicBoards is set, who may publish
+// public boards (off, admins or managers).
+func (s *Service) UpdateOrganization(ctx context.Context, user, org uuid.UUID, meta AuditMeta, name string, publicBoards *string, ifMatch *string) (Organization, error) {
 	var result Organization
 	err := s.inManagedOrganization(ctx, user, org, true, func(q *tenantTx, current Organization) error {
 		if err := checkVersion(ifMatch, current.Version); err != nil {
@@ -239,11 +243,18 @@ func (s *Service) UpdateOrganization(ctx context.Context, user, org uuid.UUID, m
 		if err != nil {
 			return err
 		}
-		row, err := q.UpdateOrganizationName(ctx, sqlcdb.UpdateOrganizationNameParams{ID: org, Name: name})
+		setting := current.PublicBoards
+		if publicBoards != nil {
+			setting = *publicBoards
+		}
+		if setting != "off" && setting != "admins" && setting != "managers" {
+			return ErrInvalidPublicBoards
+		}
+		row, err := q.UpdateOrganization(ctx, sqlcdb.UpdateOrganizationParams{ID: org, Name: name, PublicBoards: setting})
 		if err != nil {
 			return err
 		}
-		current.Name, current.Version = row.Name, row.Version
+		current.Name, current.PublicBoards, current.Version = row.Name, row.PublicBoards, row.Version
 		result = current
 		return record(ctx, q, user, meta, org, "organization.updated", "organization", org, row.Version)
 	})

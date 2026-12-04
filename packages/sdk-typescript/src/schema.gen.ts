@@ -52,6 +52,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/boards/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        /** @description Anonymous, read-only projection of an active publication, built on every request from its issue and field allowlists. 404 when the token is unknown, the publication is revoked or deleted, its publisher may no longer publish, the organization setting is `off`, the project is archived, or the instance does not allow public boards. Issues that left the project or were trashed are omitted. Cookies are neither read nor set. At most 60 requests a minute per client address, then 429 `rate_limited` with `Retry-After`. */
+        get: operations["getPublicBoard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/boards/s/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        /** @description The same projection as `getPublicBoard`, found by the publication's slug. */
+        get: operations["getPublicBoardBySlug"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/setup": {
         parameters: {
             query?: never;
@@ -559,7 +597,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** @description Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. */
+        /** @description Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting. */
         patch: operations["updateOrganization"];
         trace?: never;
     };
@@ -2077,6 +2115,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/projects/{project}/publications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        /** @description Public board publications of the project, ordered by id. Requires the right to publish in the project (organization setting `publicBoards`: `admins` for organization owners and admins, `managers` also for project managers). 409 `public_boards_disabled` when the instance does not allow public boards. */
+        get: operations["listPublications"];
+        put?: never;
+        /** @description Publishes the listed issues of this project with the listed fields. Every issue must be in the project and not trashed (else 422 `invalid_publication`). The caller becomes the publisher. The response carries the public URL once; only a hash of its token is stored. */
+        post: operations["createPublication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/publications/{publication}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                publication: components["parameters"]["PublicationID"];
+            };
+            cookie?: never;
+        };
+        get: operations["getPublication"];
+        /** @description Replaces every value; `active: false` revokes the public URLs until it is set again. The caller becomes the publisher. The token is unchanged. */
+        put: operations["updatePublication"];
+        post?: never;
+        delete: operations["deletePublication"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/publications/{publication}/rotate-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                publication: components["parameters"]["PublicationID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Replaces the token; the old URL stops working at once. The new URL is returned once. The caller becomes the publisher. */
+        post: operations["rotatePublicationToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/projects/{project}/milestones": {
         parameters: {
             query?: never;
@@ -3509,6 +3610,86 @@ export interface components {
             role: components["schemas"]["OrgRole"];
             /** Format: int64 */
             version: number;
+            publicBoards?: components["schemas"]["PublicBoardsSetting"];
+        };
+        /**
+         * @description Who may publish public boards in the organization (docs/03 "Public publish").
+         * @enum {string}
+         */
+        PublicBoardsSetting: "off" | "admins" | "managers";
+        /** @enum {string} */
+        PublicationLayout: "board" | "list";
+        /** @enum {string} */
+        PublicationField: "key" | "status" | "priority" | "labels" | "startDate" | "dueDate" | "assignees";
+        PublicationInput: {
+            name: string;
+            layout: components["schemas"]["PublicationLayout"];
+            /** @description Shown besides the title. The `board` layout needs `status`. */
+            fields: components["schemas"]["PublicationField"][];
+            /** @description Issues of this project, in display order. */
+            issueIds: string[];
+            /** @description Optional public slug, unique on the instance (`/p/s/{slug}`); absent or null clears it. */
+            slug?: string | null;
+            /**
+             * @description Allow search engines (no `X-Robots-Tag: noindex`).
+             * @default false
+             */
+            indexable: boolean;
+            /**
+             * @description False revokes the public URLs.
+             * @default true
+             */
+            active: boolean;
+        };
+        Publication: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string;
+            name: string;
+            layout: components["schemas"]["PublicationLayout"];
+            fields: components["schemas"]["PublicationField"][];
+            issueIds: string[];
+            slug?: string;
+            indexable: boolean;
+            active: boolean;
+            /** Format: uuid */
+            publisherId: string;
+            /** Format: int64 */
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        PublicationPage: {
+            items: components["schemas"]["Publication"][];
+            nextCursor?: string;
+        };
+        PublicationCreated: {
+            publication: components["schemas"]["Publication"];
+            /** @description The public URL `{base}/p/{token}`. Shown only in this response. */
+            url: string;
+        };
+        /** @description Public projection. Only the title and the publication's allowlisted fields of its listed issues. */
+        PublicBoard: {
+            name: string;
+            layout: components["schemas"]["PublicationLayout"];
+            fields: components["schemas"]["PublicationField"][];
+            issues: components["schemas"]["PublicIssue"][];
+        };
+        PublicIssue: {
+            title: string;
+            key?: string;
+            status?: components["schemas"]["WorkflowStatus"];
+            priority?: components["schemas"]["Priority"];
+            labels?: string[];
+            /** Format: date */
+            startDate?: string;
+            /** Format: date */
+            dueDate?: string;
+            /** @description Display names. */
+            assignees?: string[];
         };
         OrganizationPage: {
             items: components["schemas"]["Organization"][];
@@ -3520,6 +3701,7 @@ export interface components {
         };
         OrganizationUpdate: {
             name: string;
+            publicBoards?: components["schemas"]["PublicBoardsSetting"];
         };
         /** @enum {string} */
         TeamRole: "lead" | "member";
@@ -3631,6 +3813,8 @@ export interface components {
             passkeysAvailable: boolean;
             /** @description The server has APNs credentials and accepts push and Live Activity tokens. Always sent since v0.5 (optional so clients still read older servers). */
             pushEnabled?: boolean;
+            /** @description The instance allows public boards (SCHOTY_PUBLIC_BOARDS). Always sent since v0.6 (optional so clients still read older servers). */
+            publicBoardsEnabled?: boolean;
             /** @description Display name of the configured single sign-on provider, if any. */
             oidcProvider?: string;
         };
@@ -6248,6 +6432,7 @@ export interface components {
         /** @description Render a verified raster image inline. Other types are always downloads. */
         InlineAttachment: boolean;
         DashboardID: string;
+        PublicationID: string;
         ViewID: string;
         SearchQuery: string;
         SearchKind: components["schemas"]["SearchResultKind"];
@@ -6267,6 +6452,8 @@ export interface components {
         SetCookie: string;
         /** @description Strong version tag, e.g. "17". */
         ETag: string;
+        /** @description `noindex, nofollow` unless the publication is indexable, then `all`. */
+        XRobotsTag: string;
     };
     pathItems: never;
 }
@@ -6339,6 +6526,54 @@ export interface operations {
                     "application/json": components["schemas"]["Instance"];
                 };
             };
+        };
+    };
+    getPublicBoard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    "X-Robots-Tag": components["headers"]["XRobotsTag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicBoard"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getPublicBoardBySlug: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    "X-Robots-Tag": components["headers"]["XRobotsTag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicBoard"];
+                };
+            };
+            default: components["responses"]["Problem"];
         };
     };
     completeSetup: {
@@ -10200,6 +10435,176 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IssueTemplate"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listPublications: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createPublication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicationInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationCreated"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getPublication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                publication: components["parameters"]["PublicationID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Publication"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updatePublication: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                publication: components["parameters"]["PublicationID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicationInput"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Publication"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deletePublication: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                publication: components["parameters"]["PublicationID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    rotatePublicationToken: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+                publication: components["parameters"]["PublicationID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationCreated"];
                 };
             };
             default: components["responses"]["Problem"];

@@ -55,6 +55,8 @@ type Deps struct {
 	Mail tenancy.Mailer
 	// Push, when set, accepts device and Live Activity tokens and queues pushes (V5-3).
 	Push *push.Sender
+	// PublicBoards allows public boards on this instance (SCHOTY_PUBLIC_BOARDS, V6-1).
+	PublicBoards bool
 	// ImportMaxBytes bounds an uploaded organization archive; 0 means DefaultImportMaxBytes.
 	ImportMaxBytes int64
 	// AgentHeartbeat and AgentLease time the agent protocol; zero means 60 s and 3 min.
@@ -122,7 +124,8 @@ func New(d Deps) http.Handler {
 	r.Group(func(g chi.Router) {
 		g.Use(admitToken) // runs once the route is matched, before parameters are parsed
 		api.HandlerWithOptions(strict, api.ChiServerOptions{BaseRouter: g, BaseURL: "/api/v1",
-			Middlewares: []api.MiddlewareFunc{limitJSONBody, limitCostlyReads(ratelimit.New(costlyReadsPerMinute, time.Minute))}, ErrorHandlerFunc: requestProblem})
+			Middlewares: []api.MiddlewareFunc{limitJSONBody, limitCostlyReads(ratelimit.New(costlyReadsPerMinute, time.Minute)),
+				publicBoardHeaders(ratelimit.New(publicBoardsPerMinute, time.Minute))}, ErrorHandlerFunc: requestProblem})
 	})
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
 		if strings.HasPrefix(req.URL.Path, "/api/") {

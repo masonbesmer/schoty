@@ -18,5 +18,9 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/headers/ETag`.
         public typealias ETag = Swift.String
+        /// `noindex, nofollow` unless the publication is indexable, then `all`.
+        ///
+        /// - Remark: Generated from `#/components/headers/XRobotsTag`.
+        public typealias XRobotsTag = Swift.String
     }
 }

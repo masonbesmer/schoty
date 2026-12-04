@@ -1,5 +1,5 @@
 -- name: ListMyOrganizations :many
-SELECT o.id, o.slug, o.name, o.version, m.role
+SELECT o.id, o.slug, o.name, o.version, m.role, o.public_boards
 FROM organizations o
 JOIN org_memberships m ON m.org_id = o.id
 JOIN users u ON u.id = m.user_id AND u.status = 'active'
@@ -8,7 +8,7 @@ ORDER BY o.id
 LIMIT sqlc.arg(page_size);
 
 -- name: GetMyOrganization :one
-SELECT o.id, o.slug, o.name, o.version, m.role
+SELECT o.id, o.slug, o.name, o.version, m.role, o.public_boards
 FROM organizations o
 JOIN org_memberships m ON m.org_id = o.id
 JOIN users u ON u.id = m.user_id AND u.status = 'active'
@@ -23,8 +23,8 @@ SELECT id FROM users WHERE id = $1 AND status = 'active' AND is_instance_admin F
 -- name: CreateOrganization :one
 INSERT INTO organizations (id, slug, name) VALUES ($1, $2, $3) RETURNING *;
 
--- name: UpdateOrganizationName :one
-UPDATE organizations SET name = $2, version = version + 1 WHERE id = $1 RETURNING *;
+-- name: UpdateOrganization :one
+UPDATE organizations SET name = $2, public_boards = $3, version = version + 1 WHERE id = $1 RETURNING *;
 
 -- name: CreateOrgMembership :exec
 INSERT INTO org_memberships (org_id, user_id, role) VALUES ($1, $2, $3);

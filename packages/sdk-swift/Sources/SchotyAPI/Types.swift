@@ -18,6 +18,16 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /instance`.
     /// - Remark: Generated from `#/paths//instance/get(getInstance)`.
     func getInstance(_ input: Operations.GetInstance.Input) async throws -> Operations.GetInstance.Output
+    /// Anonymous, read-only projection of an active publication, built on every request from its issue and field allowlists. 404 when the token is unknown, the publication is revoked or deleted, its publisher may no longer publish, the organization setting is `off`, the project is archived, or the instance does not allow public boards. Issues that left the project or were trashed are omitted. Cookies are neither read nor set. At most 60 requests a minute per client address, then 429 `rate_limited` with `Retry-After`.
+    ///
+    /// - Remark: HTTP `GET /public/boards/{token}`.
+    /// - Remark: Generated from `#/paths//public/boards/{token}/get(getPublicBoard)`.
+    func getPublicBoard(_ input: Operations.GetPublicBoard.Input) async throws -> Operations.GetPublicBoard.Output
+    /// The same projection as `getPublicBoard`, found by the publication's slug.
+    ///
+    /// - Remark: HTTP `GET /public/boards/s/{slug}`.
+    /// - Remark: Generated from `#/paths//public/boards/s/{slug}/get(getPublicBoardBySlug)`.
+    func getPublicBoardBySlug(_ input: Operations.GetPublicBoardBySlug.Input) async throws -> Operations.GetPublicBoardBySlug.Output
     /// Creates the first instance administrator, organization, team, and private project with a one-time token from `schoty admin setup-token`.
     ///
     /// - Remark: HTTP `POST /setup`.
@@ -156,7 +166,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /orgs/{org}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/get(getOrganization)`.
     func getOrganization(_ input: Operations.GetOrganization.Input) async throws -> Operations.GetOrganization.Output
-    /// Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428.
+    /// Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting.
     ///
     /// - Remark: HTTP `PATCH /orgs/{org}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/patch(updateOrganization)`.
@@ -682,6 +692,32 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/templates`.
     /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/templates/post(createIssueTemplate)`.
     func createIssueTemplate(_ input: Operations.CreateIssueTemplate.Input) async throws -> Operations.CreateIssueTemplate.Output
+    /// Public board publications of the project, ordered by id. Requires the right to publish in the project (organization setting `publicBoards`: `admins` for organization owners and admins, `managers` also for project managers). 409 `public_boards_disabled` when the instance does not allow public boards.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/publications`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/get(listPublications)`.
+    func listPublications(_ input: Operations.ListPublications.Input) async throws -> Operations.ListPublications.Output
+    /// Publishes the listed issues of this project with the listed fields. Every issue must be in the project and not trashed (else 422 `invalid_publication`). The caller becomes the publisher. The response carries the public URL once; only a hash of its token is stored.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/publications`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/post(createPublication)`.
+    func createPublication(_ input: Operations.CreatePublication.Input) async throws -> Operations.CreatePublication.Output
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/publications/{publication}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/{publication}/get(getPublication)`.
+    func getPublication(_ input: Operations.GetPublication.Input) async throws -> Operations.GetPublication.Output
+    /// Replaces every value; `active: false` revokes the public URLs until it is set again. The caller becomes the publisher. The token is unchanged.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/publications/{publication}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/{publication}/put(updatePublication)`.
+    func updatePublication(_ input: Operations.UpdatePublication.Input) async throws -> Operations.UpdatePublication.Output
+    /// - Remark: HTTP `DELETE /orgs/{org}/projects/{project}/publications/{publication}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/{publication}/delete(deletePublication)`.
+    func deletePublication(_ input: Operations.DeletePublication.Input) async throws -> Operations.DeletePublication.Output
+    /// Replaces the token; the old URL stops working at once. The new URL is returned once. The caller becomes the publisher.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/publications/{publication}/rotate-token`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/{publication}/rotate-token/post(rotatePublicationToken)`.
+    func rotatePublicationToken(_ input: Operations.RotatePublicationToken.Input) async throws -> Operations.RotatePublicationToken.Output
     /// Milestones of a readable project, open first by target date, with progress counted over issues that are not in the trash.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/milestones`.
@@ -1077,6 +1113,32 @@ extension APIProtocol {
     public func getInstance(headers: Operations.GetInstance.Input.Headers = .init()) async throws -> Operations.GetInstance.Output {
         try await getInstance(Operations.GetInstance.Input(headers: headers))
     }
+    /// Anonymous, read-only projection of an active publication, built on every request from its issue and field allowlists. 404 when the token is unknown, the publication is revoked or deleted, its publisher may no longer publish, the organization setting is `off`, the project is archived, or the instance does not allow public boards. Issues that left the project or were trashed are omitted. Cookies are neither read nor set. At most 60 requests a minute per client address, then 429 `rate_limited` with `Retry-After`.
+    ///
+    /// - Remark: HTTP `GET /public/boards/{token}`.
+    /// - Remark: Generated from `#/paths//public/boards/{token}/get(getPublicBoard)`.
+    public func getPublicBoard(
+        path: Operations.GetPublicBoard.Input.Path,
+        headers: Operations.GetPublicBoard.Input.Headers = .init()
+    ) async throws -> Operations.GetPublicBoard.Output {
+        try await getPublicBoard(Operations.GetPublicBoard.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// The same projection as `getPublicBoard`, found by the publication's slug.
+    ///
+    /// - Remark: HTTP `GET /public/boards/s/{slug}`.
+    /// - Remark: Generated from `#/paths//public/boards/s/{slug}/get(getPublicBoardBySlug)`.
+    public func getPublicBoardBySlug(
+        path: Operations.GetPublicBoardBySlug.Input.Path,
+        headers: Operations.GetPublicBoardBySlug.Input.Headers = .init()
+    ) async throws -> Operations.GetPublicBoardBySlug.Output {
+        try await getPublicBoardBySlug(Operations.GetPublicBoardBySlug.Input(
+            path: path,
+            headers: headers
+        ))
+    }
     /// Creates the first instance administrator, organization, team, and private project with a one-time token from `schoty admin setup-token`.
     ///
     /// - Remark: HTTP `POST /setup`.
@@ -1423,7 +1485,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428.
+    /// Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting.
     ///
     /// - Remark: HTTP `PATCH /orgs/{org}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/patch(updateOrganization)`.
@@ -2957,6 +3019,86 @@ extension APIProtocol {
             path: path,
             headers: headers,
             body: body
+        ))
+    }
+    /// Public board publications of the project, ordered by id. Requires the right to publish in the project (organization setting `publicBoards`: `admins` for organization owners and admins, `managers` also for project managers). 409 `public_boards_disabled` when the instance does not allow public boards.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/publications`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/get(listPublications)`.
+    public func listPublications(
+        path: Operations.ListPublications.Input.Path,
+        query: Operations.ListPublications.Input.Query = .init(),
+        headers: Operations.ListPublications.Input.Headers = .init()
+    ) async throws -> Operations.ListPublications.Output {
+        try await listPublications(Operations.ListPublications.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Publishes the listed issues of this project with the listed fields. Every issue must be in the project and not trashed (else 422 `invalid_publication`). The caller becomes the publisher. The response carries the public URL once; only a hash of its token is stored.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/publications`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/post(createPublication)`.
+    public func createPublication(
+        path: Operations.CreatePublication.Input.Path,
+        headers: Operations.CreatePublication.Input.Headers = .init(),
+        body: Operations.CreatePublication.Input.Body
+    ) async throws -> Operations.CreatePublication.Output {
+        try await createPublication(Operations.CreatePublication.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/publications/{publication}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/{publication}/get(getPublication)`.
+    public func getPublication(
+        path: Operations.GetPublication.Input.Path,
+        headers: Operations.GetPublication.Input.Headers = .init()
+    ) async throws -> Operations.GetPublication.Output {
+        try await getPublication(Operations.GetPublication.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Replaces every value; `active: false` revokes the public URLs until it is set again. The caller becomes the publisher. The token is unchanged.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/projects/{project}/publications/{publication}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/{publication}/put(updatePublication)`.
+    public func updatePublication(
+        path: Operations.UpdatePublication.Input.Path,
+        headers: Operations.UpdatePublication.Input.Headers = .init(),
+        body: Operations.UpdatePublication.Input.Body
+    ) async throws -> Operations.UpdatePublication.Output {
+        try await updatePublication(Operations.UpdatePublication.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `DELETE /orgs/{org}/projects/{project}/publications/{publication}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/{publication}/delete(deletePublication)`.
+    public func deletePublication(
+        path: Operations.DeletePublication.Input.Path,
+        headers: Operations.DeletePublication.Input.Headers = .init()
+    ) async throws -> Operations.DeletePublication.Output {
+        try await deletePublication(Operations.DeletePublication.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Replaces the token; the old URL stops working at once. The new URL is returned once. The caller becomes the publisher.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/publications/{publication}/rotate-token`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/{publication}/rotate-token/post(rotatePublicationToken)`.
+    public func rotatePublicationToken(
+        path: Operations.RotatePublicationToken.Input.Path,
+        headers: Operations.RotatePublicationToken.Input.Headers = .init()
+    ) async throws -> Operations.RotatePublicationToken.Output {
+        try await rotatePublicationToken(Operations.RotatePublicationToken.Input(
+            path: path,
+            headers: headers
         ))
     }
     /// Milestones of a readable project, open first by target date, with progress counted over issues that are not in the trash.

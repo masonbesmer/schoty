@@ -59,6 +59,8 @@ type Config struct {
 	SMTP                       SMTP   // optional notification email
 	APNs                       APNs   // optional direct push (V5-3, ADR 0051)
 	MetricsToken               string // bearer token for /metrics; empty disables the endpoint
+	// PublicBoards allows anonymous public boards (SCHOTY_PUBLIC_BOARDS, default false; V6-1, ADR 0052).
+	PublicBoards bool
 }
 
 // OIDC configures one optional OpenID Connect provider (e.g. Authentik). Discovery and
@@ -208,6 +210,14 @@ func Load(env Getenv) (*Config, error) {
 				bad(name, "10 letters or digits")
 			}
 		}
+	}
+
+	switch get("SCHOTY_PUBLIC_BOARDS", "false") {
+	case "true":
+		c.PublicBoards = true
+	case "false":
+	default:
+		bad("SCHOTY_PUBLIC_BOARDS", "true or false")
 	}
 
 	if err := c.LogLevel.UnmarshalText([]byte(get("SCHOTY_LOG_LEVEL", "info"))); err != nil {
@@ -400,7 +410,8 @@ func (c *Config) Redacted() map[string]string {
 		"ai_private_hosts": strings.Join(c.AIPrivateHosts, ","),
 		"agent_lease":      fmt.Sprintf("heartbeat %s, lease %s", c.AgentHeartbeat, c.AgentLease),
 		"smtp_url":         c.SMTP.URL, "smtp_from": c.SMTP.From, "smtp_password": set(c.SMTP.Password),
-		"apns": set(c.APNs.KeyID), "apns_key_id": c.APNs.KeyID, "apns_topics": strings.Join(c.APNs.Topics, ","),
+		"public_boards": strconv.FormatBool(c.PublicBoards),
+		"apns":          set(c.APNs.KeyID), "apns_key_id": c.APNs.KeyID, "apns_topics": strings.Join(c.APNs.Topics, ","),
 	}
 }
 

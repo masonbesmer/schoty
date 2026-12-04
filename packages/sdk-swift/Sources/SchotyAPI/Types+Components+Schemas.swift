@@ -291,6 +291,8 @@ extension Components {
             public var role: Components.Schemas.OrgRole
             /// - Remark: Generated from `#/components/schemas/Organization/version`.
             public var version: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/Organization/publicBoards`.
+            public var publicBoards: Components.Schemas.PublicBoardsSetting?
             /// Creates a new `Organization`.
             ///
             /// - Parameters:
@@ -299,18 +301,21 @@ extension Components {
             ///   - name:
             ///   - role:
             ///   - version:
+            ///   - publicBoards:
             public init(
                 id: Swift.String,
                 slug: Swift.String,
                 name: Swift.String,
                 role: Components.Schemas.OrgRole,
-                version: Swift.Int64
+                version: Swift.Int64,
+                publicBoards: Components.Schemas.PublicBoardsSetting? = nil
             ) {
                 self.id = id
                 self.slug = slug
                 self.name = name
                 self.role = role
                 self.version = version
+                self.publicBoards = publicBoards
             }
             public enum CodingKeys: String, CodingKey {
                 case id
@@ -318,6 +323,328 @@ extension Components {
                 case name
                 case role
                 case version
+                case publicBoards
+            }
+        }
+        /// Who may publish public boards in the organization (docs/03 "Public publish").
+        ///
+        /// - Remark: Generated from `#/components/schemas/PublicBoardsSetting`.
+        @frozen public enum PublicBoardsSetting: String, Codable, Hashable, Sendable, CaseIterable {
+            case off = "off"
+            case admins = "admins"
+            case managers = "managers"
+        }
+        /// - Remark: Generated from `#/components/schemas/PublicationLayout`.
+        @frozen public enum PublicationLayout: String, Codable, Hashable, Sendable, CaseIterable {
+            case board = "board"
+            case list = "list"
+        }
+        /// - Remark: Generated from `#/components/schemas/PublicationField`.
+        @frozen public enum PublicationField: String, Codable, Hashable, Sendable, CaseIterable {
+            case key = "key"
+            case status = "status"
+            case priority = "priority"
+            case labels = "labels"
+            case startDate = "startDate"
+            case dueDate = "dueDate"
+            case assignees = "assignees"
+        }
+        /// - Remark: Generated from `#/components/schemas/PublicationInput`.
+        public struct PublicationInput: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PublicationInput/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PublicationInput/layout`.
+            public var layout: Components.Schemas.PublicationLayout
+            /// Shown besides the title. The `board` layout needs `status`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PublicationInput/fields`.
+            public var fields: [Components.Schemas.PublicationField]
+            /// Issues of this project, in display order.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PublicationInput/issueIds`.
+            public var issueIds: [Swift.String]
+            /// Optional public slug, unique on the instance (`/p/s/{slug}`); absent or null clears it.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PublicationInput/slug`.
+            public var slug: Swift.String?
+            /// Allow search engines (no `X-Robots-Tag: noindex`).
+            ///
+            /// - Remark: Generated from `#/components/schemas/PublicationInput/indexable`.
+            public var indexable: Swift.Bool?
+            /// False revokes the public URLs.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PublicationInput/active`.
+            public var active: Swift.Bool?
+            /// Creates a new `PublicationInput`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - layout:
+            ///   - fields: Shown besides the title. The `board` layout needs `status`.
+            ///   - issueIds: Issues of this project, in display order.
+            ///   - slug: Optional public slug, unique on the instance (`/p/s/{slug}`); absent or null clears it.
+            ///   - indexable: Allow search engines (no `X-Robots-Tag: noindex`).
+            ///   - active: False revokes the public URLs.
+            public init(
+                name: Swift.String,
+                layout: Components.Schemas.PublicationLayout,
+                fields: [Components.Schemas.PublicationField],
+                issueIds: [Swift.String],
+                slug: Swift.String? = nil,
+                indexable: Swift.Bool? = nil,
+                active: Swift.Bool? = nil
+            ) {
+                self.name = name
+                self.layout = layout
+                self.fields = fields
+                self.issueIds = issueIds
+                self.slug = slug
+                self.indexable = indexable
+                self.active = active
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case layout
+                case fields
+                case issueIds
+                case slug
+                case indexable
+                case active
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/Publication`.
+        public struct Publication: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Publication/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Publication/projectId`.
+            public var projectId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Publication/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Publication/layout`.
+            public var layout: Components.Schemas.PublicationLayout
+            /// - Remark: Generated from `#/components/schemas/Publication/fields`.
+            public var fields: [Components.Schemas.PublicationField]
+            /// - Remark: Generated from `#/components/schemas/Publication/issueIds`.
+            public var issueIds: [Swift.String]
+            /// - Remark: Generated from `#/components/schemas/Publication/slug`.
+            public var slug: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/Publication/indexable`.
+            public var indexable: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/Publication/active`.
+            public var active: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/Publication/publisherId`.
+            public var publisherId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Publication/version`.
+            public var version: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/Publication/createdAt`.
+            public var createdAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/Publication/updatedAt`.
+            public var updatedAt: Foundation.Date
+            /// Creates a new `Publication`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - projectId:
+            ///   - name:
+            ///   - layout:
+            ///   - fields:
+            ///   - issueIds:
+            ///   - slug:
+            ///   - indexable:
+            ///   - active:
+            ///   - publisherId:
+            ///   - version:
+            ///   - createdAt:
+            ///   - updatedAt:
+            public init(
+                id: Swift.String,
+                projectId: Swift.String,
+                name: Swift.String,
+                layout: Components.Schemas.PublicationLayout,
+                fields: [Components.Schemas.PublicationField],
+                issueIds: [Swift.String],
+                slug: Swift.String? = nil,
+                indexable: Swift.Bool,
+                active: Swift.Bool,
+                publisherId: Swift.String,
+                version: Swift.Int64,
+                createdAt: Foundation.Date,
+                updatedAt: Foundation.Date
+            ) {
+                self.id = id
+                self.projectId = projectId
+                self.name = name
+                self.layout = layout
+                self.fields = fields
+                self.issueIds = issueIds
+                self.slug = slug
+                self.indexable = indexable
+                self.active = active
+                self.publisherId = publisherId
+                self.version = version
+                self.createdAt = createdAt
+                self.updatedAt = updatedAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case projectId
+                case name
+                case layout
+                case fields
+                case issueIds
+                case slug
+                case indexable
+                case active
+                case publisherId
+                case version
+                case createdAt
+                case updatedAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PublicationPage`.
+        public struct PublicationPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PublicationPage/items`.
+            public var items: [Components.Schemas.Publication]
+            /// - Remark: Generated from `#/components/schemas/PublicationPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `PublicationPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.Publication],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PublicationCreated`.
+        public struct PublicationCreated: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PublicationCreated/publication`.
+            public var publication: Components.Schemas.Publication
+            /// The public URL `{base}/p/{token}`. Shown only in this response.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PublicationCreated/url`.
+            public var url: Swift.String
+            /// Creates a new `PublicationCreated`.
+            ///
+            /// - Parameters:
+            ///   - publication:
+            ///   - url: The public URL `{base}/p/{token}`. Shown only in this response.
+            public init(
+                publication: Components.Schemas.Publication,
+                url: Swift.String
+            ) {
+                self.publication = publication
+                self.url = url
+            }
+            public enum CodingKeys: String, CodingKey {
+                case publication
+                case url
+            }
+        }
+        /// Public projection. Only the title and the publication's allowlisted fields of its listed issues.
+        ///
+        /// - Remark: Generated from `#/components/schemas/PublicBoard`.
+        public struct PublicBoard: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PublicBoard/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PublicBoard/layout`.
+            public var layout: Components.Schemas.PublicationLayout
+            /// - Remark: Generated from `#/components/schemas/PublicBoard/fields`.
+            public var fields: [Components.Schemas.PublicationField]
+            /// - Remark: Generated from `#/components/schemas/PublicBoard/issues`.
+            public var issues: [Components.Schemas.PublicIssue]
+            /// Creates a new `PublicBoard`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - layout:
+            ///   - fields:
+            ///   - issues:
+            public init(
+                name: Swift.String,
+                layout: Components.Schemas.PublicationLayout,
+                fields: [Components.Schemas.PublicationField],
+                issues: [Components.Schemas.PublicIssue]
+            ) {
+                self.name = name
+                self.layout = layout
+                self.fields = fields
+                self.issues = issues
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case layout
+                case fields
+                case issues
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PublicIssue`.
+        public struct PublicIssue: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PublicIssue/title`.
+            public var title: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PublicIssue/key`.
+            public var key: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/PublicIssue/status`.
+            public var status: Components.Schemas.WorkflowStatus?
+            /// - Remark: Generated from `#/components/schemas/PublicIssue/priority`.
+            public var priority: Components.Schemas.Priority?
+            /// - Remark: Generated from `#/components/schemas/PublicIssue/labels`.
+            public var labels: [Swift.String]?
+            /// - Remark: Generated from `#/components/schemas/PublicIssue/startDate`.
+            public var startDate: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/PublicIssue/dueDate`.
+            public var dueDate: Swift.String?
+            /// Display names.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PublicIssue/assignees`.
+            public var assignees: [Swift.String]?
+            /// Creates a new `PublicIssue`.
+            ///
+            /// - Parameters:
+            ///   - title:
+            ///   - key:
+            ///   - status:
+            ///   - priority:
+            ///   - labels:
+            ///   - startDate:
+            ///   - dueDate:
+            ///   - assignees: Display names.
+            public init(
+                title: Swift.String,
+                key: Swift.String? = nil,
+                status: Components.Schemas.WorkflowStatus? = nil,
+                priority: Components.Schemas.Priority? = nil,
+                labels: [Swift.String]? = nil,
+                startDate: Swift.String? = nil,
+                dueDate: Swift.String? = nil,
+                assignees: [Swift.String]? = nil
+            ) {
+                self.title = title
+                self.key = key
+                self.status = status
+                self.priority = priority
+                self.labels = labels
+                self.startDate = startDate
+                self.dueDate = dueDate
+                self.assignees = assignees
+            }
+            public enum CodingKeys: String, CodingKey {
+                case title
+                case key
+                case status
+                case priority
+                case labels
+                case startDate
+                case dueDate
+                case assignees
             }
         }
         /// - Remark: Generated from `#/components/schemas/OrganizationPage`.
@@ -370,15 +697,23 @@ extension Components {
         public struct OrganizationUpdate: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/OrganizationUpdate/name`.
             public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/OrganizationUpdate/publicBoards`.
+            public var publicBoards: Components.Schemas.PublicBoardsSetting?
             /// Creates a new `OrganizationUpdate`.
             ///
             /// - Parameters:
             ///   - name:
-            public init(name: Swift.String) {
+            ///   - publicBoards:
+            public init(
+                name: Swift.String,
+                publicBoards: Components.Schemas.PublicBoardsSetting? = nil
+            ) {
                 self.name = name
+                self.publicBoards = publicBoards
             }
             public enum CodingKeys: String, CodingKey {
                 case name
+                case publicBoards
             }
         }
         /// - Remark: Generated from `#/components/schemas/TeamRole`.
@@ -882,6 +1217,10 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/Instance/pushEnabled`.
             public var pushEnabled: Swift.Bool?
+            /// The instance allows public boards (SCHOTY_PUBLIC_BOARDS). Always sent since v0.6 (optional so clients still read older servers).
+            ///
+            /// - Remark: Generated from `#/components/schemas/Instance/publicBoardsEnabled`.
+            public var publicBoardsEnabled: Swift.Bool?
             /// Display name of the configured single sign-on provider, if any.
             ///
             /// - Remark: Generated from `#/components/schemas/Instance/oidcProvider`.
@@ -894,6 +1233,7 @@ extension Components {
             ///   - version:
             ///   - passkeysAvailable:
             ///   - pushEnabled: The server has APNs credentials and accepts push and Live Activity tokens. Always sent since v0.5 (optional so clients still read older servers).
+            ///   - publicBoardsEnabled: The instance allows public boards (SCHOTY_PUBLIC_BOARDS). Always sent since v0.6 (optional so clients still read older servers).
             ///   - oidcProvider: Display name of the configured single sign-on provider, if any.
             public init(
                 instanceId: Swift.String,
@@ -901,6 +1241,7 @@ extension Components {
                 version: Swift.String,
                 passkeysAvailable: Swift.Bool,
                 pushEnabled: Swift.Bool? = nil,
+                publicBoardsEnabled: Swift.Bool? = nil,
                 oidcProvider: Swift.String? = nil
             ) {
                 self.instanceId = instanceId
@@ -908,6 +1249,7 @@ extension Components {
                 self.version = version
                 self.passkeysAvailable = passkeysAvailable
                 self.pushEnabled = pushEnabled
+                self.publicBoardsEnabled = publicBoardsEnabled
                 self.oidcProvider = oidcProvider
             }
             public enum CodingKeys: String, CodingKey {
@@ -916,6 +1258,7 @@ extension Components {
                 case version
                 case passkeysAvailable
                 case pushEnabled
+                case publicBoardsEnabled
                 case oidcProvider
             }
         }
