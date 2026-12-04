@@ -29,5 +29,10 @@ docs/16 V4-1 and docs/08 ("AI control plane", automation "scoped service identit
 - A leaked token is limited to one organization and its scopes and can be revoked; it never reaches account or administrative operations.
 - Personal tokens act as the person: a person with broad project access gets a token with the same project reach within its scopes.
 - New operations are unreachable by tokens until they are added to the table.
-- On import into another server, service identities become ordinary members without credentials; an administrator recreates service identities and tokens there.
-- Rolling back migration 00029 leaves former service users as disabled members of their organization (their `kind` is dropped) and rules that had a runAs revert to running as their publisher (owner).
+- On import, service identities become disabled placeholders without access (V4-8); an administrator recreates service identities, grants and tokens on the target.
+- Rolling back migration 00029 leaves former service users as disabled accounts without memberships or grants (their `kind` is dropped; V4-8) and rules that had a runAs revert to running as their publisher (owner).
+
+## V4-8 security review changes
+
+- Down of migration 00029 deletes service users' organization memberships (cascading to team memberships, project grants, assignments and other per-member rows) before dropping `users.kind`, so after another upgrade they are not disabled person members holding roles. v0.4 is unreleased, so the down section was edited in place; the up section is unchanged.
+- Import turns every member whose address is in `service.invalid` (a service identity of the source server, also on another instance) or who matches a non-person account into a disabled placeholder (`former-<id>@import.invalid`, its display name kept), like a former member: no organization membership, team membership, project grant, assignment or user field value is imported for it, and it is not listed in `createdAccounts`.
