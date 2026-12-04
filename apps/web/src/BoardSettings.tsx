@@ -137,12 +137,14 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
       const scopeId = fields.get("scopeId");
+      const grouping = (val(fields, "grouping") || view.display.grouping) as SavedView["display"]["grouping"];
       void action.run(async () => {
         if (!view.query) throw new Error("This view uses filters you can’t read, so only its owner or an admin with access can change it.");
         data(await api.PUT("/orgs/{org}/views/{view}", {
           params: { path: { org, view: view.id }, header: { "If-Match": versionTag(view.version) } },
           body: { name: val(fields, "name").trim(), scope, query: view.query,
-            display: { layout, grouping: (val(fields, "grouping") || view.display.grouping) as SavedView["display"]["grouping"], columns: columns as SavedView["display"]["columns"],
+            // A custom-field grouping is sent back unchanged; choosing the field comes with V7-6.
+            display: { layout, grouping, ...(grouping === "field" && { groupFieldId: view.display.groupFieldId }), columns: columns as SavedView["display"]["columns"],
               ...(background && { background }) },
             ...((scope === "team" || scope === "project") && typeof scopeId === "string" && { scopeId }) },
         }));
@@ -175,6 +177,7 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
           <label className="field"><span>Group by</span><select name="grouping" defaultValue={view.display.grouping}>
             <option value="none">No grouping</option><option value="status">Status</option><option value="assignee">Assignee</option>
             <option value="priority">Priority</option><option value="project">Project</option><option value="label">Label</option>
+            {view.display.grouping === "field" && <option value="field">Custom field</option>}
           </select></label>
           <fieldset className="choices"><legend>Columns</legend>{(Object.keys(columnLabel) as (keyof typeof columnLabel)[]).map((c) =>
             <label key={c}><input type="checkbox" checked={columns.includes(c)} onChange={(event) => {
