@@ -157,10 +157,6 @@ struct IssueDetailView: View {
                 .accessibilityIdentifier("editPriority")
                 OptionalDate(name: "Start date", text: draftBinding(issue).startDate)
                 OptionalDate(name: "Due date", text: draftBinding(issue).dueDate)
-                if store.project(issue.projectId)?.capabilities.mutateIssues ?? false {
-                    Button("Reschedule with dependent issues…", systemImage: "calendar.badge.clock") { rescheduling = true }
-                        .accessibilityIdentifier("reschedule")
-                }
                 let choices = milestones.filter { $0.state == .open || $0.id == issue.milestoneId }
                 if !choices.isEmpty || issue.milestoneId != nil {
                     Picker("Milestone", selection: draftBinding(issue).milestone) {
@@ -176,6 +172,13 @@ struct IssueDetailView: View {
             Section("Description") {
                 if let descriptionEditor { EditorField(controller: descriptionEditor, label: "Description") }
                 else { Text("The editor is unavailable.").foregroundStyle(.secondary) }
+            }
+            // After the description, so the editor keeps its place near the top of the form.
+            if store.project(issue.projectId)?.capabilities.mutateIssues ?? false {
+                Section {
+                    Button("Reschedule with dependent issues…", systemImage: "calendar.badge.clock") { rescheduling = true }
+                        .accessibilityIdentifier("reschedule")
+                }
             }
             if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
             if changes != nil {

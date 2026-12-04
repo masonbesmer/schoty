@@ -18,7 +18,6 @@ struct DashboardView: View {
                 if data.widgets.isEmpty { Text("This dashboard has no widgets.").foregroundStyle(.secondary) }
                 ForEach(Array(data.widgets.enumerated()), id: \.offset) { index, widget in
                     Section(title(index, widget.kind)) { content(widget) }
-                        .accessibilityIdentifier("dashboardWidget-\(index)")
                 }
             } else if error == nil {
                 ProgressView()
