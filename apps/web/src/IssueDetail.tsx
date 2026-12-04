@@ -179,6 +179,24 @@ function Comments({ issue }: { issue: Issue }) {
   </section>;
 }
 
+/** Links of installed plugins (ADR 0053), built by the server from ids only; opened in a new tab without referrer. */
+function PluginLinks({ issue }: { issue: Issue }) {
+  const { org } = useScope();
+  const key = useKey();
+  const links = useQuery({
+    queryKey: key("issue", issue.id, "plugin-links"),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}/plugin-links", { params: { path: { org, issue: issue.id } }, signal })).items,
+  });
+  if (!links.data?.length) return links.error ? <Alert>{message(links.error)}</Alert> : null;
+  return <section aria-labelledby="plugin-links-title">
+    <h3 id="plugin-links-title">Plugin links</h3>
+    <ul className="records">{links.data.map((link) => <li key={`${link.installId}:${link.url}`}>
+      <a href={link.url} target="_blank" rel="noopener noreferrer">{link.label}<span className="visually-hidden"> (opens in a new tab)</span></a>
+      <span className="muted"> · {link.pluginName}</span>
+    </li>)}</ul>
+  </section>;
+}
+
 function Children({ issue }: { issue: Issue }) {
   const { org } = useScope();
   const key = useKey();
@@ -252,6 +270,7 @@ export function IssueDetail({ reference }: { reference: string }) {
       <Assist issue={current} />
       <IssueAgentRuns issue={current} />
       <GitLinks issue={current} />
+      <PluginLinks issue={current} />
       <Comments issue={current} />
       <Alert>{action.error}</Alert>
       <div className="actions">

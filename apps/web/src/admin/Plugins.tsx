@@ -1,0 +1,395 @@
+import type { components } from "@schoty/sdk";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useId, useRef, useState } from "react";
+import { APIError, api, check, data, message, pages, versionTag } from "../api.ts";
+import { Alert, val } from "../forms.tsx";
+import { isOrgAdmin, useKey, useScope } from "../issues.ts";
+import { navigate, useRoute } from "../route.ts";
+import { Forbidden, useAdminAction } from "./common.tsx";
+
+type Install = components["schemas"]["PluginInstall"];
+type Review = components["schemas"]["PluginReview"];
+type Manifest = components["schemas"]["PluginManifest"];
+type ConfigSchema = components["schemas"]["PluginConfigSchema"];
+type Grant = components["schemas"]["PluginGrant"];
+type FieldErrors = Record<string, string>;
+
+const scopeLabel: Record<string, string> = {
+  "issues:read": "Read issues, projects and comments", "issues:write": "Create and edit issues, transitions and comments",
+  agent: "Agent protocol", mcp: "MCP server",
+};
+const eventLabel: Record<string, string> = {
+  "issue.created": "Issue created", "issue.updated": "Issue updated", "issue.transitioned": "Issue status changed",
+  "issue.deleted": "Issue deleted or trashed", "comment.created": "Comment added", "plugin.ping": "Ping",
+};
+const fieldErrorText: Record<string, string> = { required: "Required.", invalid: "Not a valid value for this field.", unknown: "Not a field of this plugin." };
+
+/** Field errors of a 422 answer, keyed by field (`config.name`, `projects`, `grant`, `endpoint`, …). */
+function fieldErrors(error: unknown): FieldErrors {
+  if (!(error instanceof APIError)) return {};
+  return Object.fromEntries((error.problem?.fieldErrors ?? []).map((item) => [item.field, item.message ?? fieldErrorText[item.code] ?? item.code]));
+}
+
+/** Moves focus to a region that replaces the control the user just used. */
+function useFocusOnMount<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  useEffect(() => { ref.current?.focus(); }, []);
+  return ref;
+}
+
+const host = (manifest: Manifest) => { try { return new URL(manifest.endpoint).host; } catch { return manifest.endpoint; } };
+
+/** Values of the generated configuration fields; empty optional text and numbers are left out. */
+function readConfig(schema: ConfigSchema, fields: FormData): Record<string, unknown> {
+  const config: Record<string, unknown> = {};
+  for (const [name, property] of Object.entries(schema.properties)) {
+    const raw = val(fields, `config:${name}`);
+    if (property.type === "boolean") config[name] = fields.get(`config:${name}`) === "on";
+    else if (raw === "" && !schema.required?.includes(name)) continue;
+    else config[name] = property.type === "number" ? Number(raw) : raw;
+  }
+  return config;
+}
+
+/** A form section generated from a plugin's configSchema (string, number, boolean, enum). */
+function ConfigFields({ schema, values, errors }: { schema: ConfigSchema; values: Record<string, unknown>; errors: FieldErrors }) {
+  const id = useId();
+  const entries = Object.entries(schema.properties);
+  if (entries.length === 0) return <p className="muted">This plugin has no settings.</p>;
+  return <fieldset>
+    <legend>Plugin settings</legend>
+    {entries.map(([name, property]) => {
+      const fieldId = `${id}-${name}`;
+      const error = errors[`config.${name}`];
+      const required = schema.required?.includes(name) ?? false;
+      const current = values[name];
+      const describedBy = [property.description && `${fieldId}-hint`, error && `${fieldId}-error`].filter(Boolean).join(" ") || undefined;
+      const common = { id: fieldId, name: `config:${name}`, "aria-describedby": describedBy, "aria-invalid": error ? true : undefined };
+      let input;
+      if (property.type === "boolean") {
+        input = <label className="check"><input type="checkbox" {...common} defaultChecked={current === true} /> {property.title}</label>;
+      } else {
+        const control = property.enum
+          ? <select {...common} required={required} defaultValue={typeof current === "string" ? current : ""}>
+            {!required && <option value="">Not set</option>}
+            {required && current === undefined && <option value="" disabled>Choose…</option>}
+            {property.enum.map((option) => <option key={option} value={option}>{option}</option>)}
+          </select>
+          : property.type === "number"
+            ? <input {...common} type="number" step="any" required={required} min={property.minimum} max={property.maximum}
+              defaultValue={typeof current === "number" ? current : ""} />
+            : <input {...common} required={required} minLength={property.minLength} maxLength={property.maxLength ?? 1000}
+              defaultValue={typeof current === "string" ? current : ""} />;
+        input = <div className="field"><label htmlFor={fieldId}>{property.title}{required ? "" : " (optional)"}</label>{control}</div>;
+      }
+      return <div key={name}>
+        {input}
+        {property.description && <p id={`${fieldId}-hint`} className="muted">{property.description}</p>}
+        {error && <p id={`${fieldId}-error`} className="notice error">{error}</p>}
+      </div>;
+    })}
+  </fieldset>;
+}
+
+function ProjectPicker({ projects, chosen, grant, errors }: {
+  projects: { id: string; key: string; name: string }[]; chosen: string[]; grant: Grant; errors: FieldErrors;
+}) {
+  const id = useId();
+  const projectError = errors.projects;
+  return <>
+    <fieldset aria-describedby={projectError ? `${id}-projects` : undefined}>
+      <legend>Projects the plugin can access</legend>
+      {projects.length === 0 && <p className="muted">No projects can be granted.</p>}
+      <div className="check-row">{projects.map((project) => <label key={project.id} className="check">
+        <input type="checkbox" name="project" value={project.id} defaultChecked={chosen.includes(project.id)} /> <code>{project.key}</code> {project.name}
+      </label>)}</div>
+      {projectError && <p id={`${id}-projects`} className="notice error">{projectError}</p>}
+    </fieldset>
+    <fieldset aria-describedby={errors.grant ? `${id}-grant` : undefined}>
+      <legend>Access in those projects</legend>
+      <label className="check"><input type="radio" name="grant" value="viewer" defaultChecked={grant === "viewer"} /> Viewer: read only</label>
+      <label className="check"><input type="radio" name="grant" value="contributor" defaultChecked={grant === "contributor"} /> Contributor: may also change issues within its scopes</label>
+      {errors.grant && <p id={`${id}-grant`} className="notice error">{errors.grant}</p>}
+    </fieldset>
+  </>;
+}
+
+const chosenProjects = (fields: FormData) => fields.getAll("project").filter((v): v is string => typeof v === "string");
+const chosenGrant = (fields: FormData): Grant => val(fields, "grant") === "contributor" ? "contributor" : "viewer";
+
+function Secret({ label, value }: { label: string; value: string }) {
+  const [copied, setCopied] = useState("");
+  return <div>
+    <p><strong>{label}</strong></p>
+    <code className="one-time">{value}</code>
+    <button type="button" className="secondary" onClick={() => {
+      void navigator.clipboard.writeText(value).then(() => { setCopied("Copied"); }, () => { setCopied("Could not copy. Select the text and copy it."); });
+    }}>Copy {label.toLowerCase()}</button> {copied && <span>{copied}</span>}
+  </div>;
+}
+
+/** One-time secrets after install or rotation. */
+function Secrets({ token, secret, onDone }: { token?: string | undefined; secret: string; onDone: () => void }) {
+  const ref = useFocusOnMount<HTMLDivElement>();
+  return <div className="notice" role="status" tabIndex={-1} ref={ref}>
+    <p><strong>Copy {token ? "these secrets" : "this secret"} into the plugin’s configuration now. {token ? "They" : "It"} won’t be shown again.</strong> Anyone who has {token ? "them" : "it"} can act as this plugin.</p>
+    {token && <Secret label="API token" value={token} />}
+    <Secret label="Webhook secret" value={secret} />
+    <div className="actions"><button type="button" onClick={onDone}>Done, I stored {token ? "them" : "it"}</button></div>
+  </div>;
+}
+
+function ManifestFacts({ manifest, endpointHost }: { manifest: Manifest; endpointHost: string }) {
+  return <dl className="facts plugin-facts">
+    <div><dt>Name</dt><dd>{manifest.name}</dd></div>
+    <div><dt>Publisher</dt><dd>{manifest.publisher}</dd></div>
+    <div><dt>Plugin id and version</dt><dd><code>{manifest.id}</code> {manifest.version}</dd></div>
+    {manifest.description && <div><dt>Description</dt><dd>{manifest.description}</dd></div>}
+    <div><dt>Sends data to</dt><dd><code>{endpointHost}</code></dd></div>
+    <div><dt>Scopes</dt><dd><ul>{manifest.scopes.map((scope) => <li key={scope}>{scopeLabel[scope] ?? scope} (<code>{scope}</code>)</li>)}</ul></dd></div>
+    <div><dt>Events</dt><dd>{manifest.events.length === 0 ? "None" : <ul>{manifest.events.map((event) => <li key={event}>{eventLabel[event] ?? event} (<code>{event}</code>)</li>)}</ul>}</dd></div>
+    <div><dt>Issue links</dt><dd>{manifest.links.length === 0 ? "None" : <ul>{manifest.links.map((link) => <li key={link.url}>{link.label}: <code>{link.url}</code></li>)}</ul>}</dd></div>
+  </dl>;
+}
+
+/** Organization settings › Plugins (ADR 0053): review and install manifests, manage installs. */
+export function Plugins() {
+  const { org, role } = useScope();
+  const route = useRoute();
+  const key = useKey()("admin", "plugins");
+  const client = useQueryClient();
+  const action = useAdminAction();
+  const [pasted, setPasted] = useState<{ manifest: Record<string, unknown>; review: Review }>();
+  const [pasteError, setPasteError] = useState<{ text: string; fields: FieldErrors }>({ text: "", fields: {} });
+  const [installed, setInstalled] = useState<components["schemas"]["PluginInstallCreated"]>();
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const list = useQuery({
+    queryKey: key,
+    enabled: isOrgAdmin(role),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/plugins", { params: { path: { org } }, signal })).items,
+  });
+  if (!isOrgAdmin(role)) return <Forbidden />;
+  const refresh = () => client.invalidateQueries({ queryKey: key });
+  const selected = list.data?.find((item) => item.id === route.item);
+
+  return <>
+    {action.dialog}
+    <section className="panel" aria-labelledby="plugins-title">
+      <h2 id="plugins-title">Plugins</h2>
+      <p className="muted">Plugins are external services. Each install gets its own service identity and API token, limited to the scopes and projects you approve, and receives signed webhooks with ids only.</p>
+      {list.error && <Alert>{message(list.error)}</Alert>}
+      {installed && <Secrets token={installed.token} secret={installed.webhookSecret} onDone={() => {
+        navigate({ org, settings: "plugins", item: installed.install.id });
+        setInstalled(undefined);
+      }} />}
+      {list.data?.length === 0 && <p className="muted">No plugins installed.</p>}
+      {list.data && list.data.length > 0 && <table className="issues">
+        <caption className="visually-hidden">Installed plugins</caption>
+        <thead><tr><th scope="col">Plugin</th><th scope="col">Publisher</th><th scope="col">Sends data to</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+        <tbody>{list.data.map((item) => <tr key={item.id}>
+          <td>{item.manifest.name} <span className="muted">{item.manifest.version}</span></td>
+          <td>{item.manifest.publisher}</td>
+          <td><code>{host(item.manifest)}</code></td>
+          <td>{item.enabled ? "Enabled" : "Disabled"}</td>
+          <td><button className="secondary" aria-current={item.id === route.item ? "true" : undefined}
+            onClick={() => { navigate({ org, settings: "plugins", item: item.id }); }}>Manage<span className="visually-hidden"> {item.manifest.name}</span></button></td>
+        </tr>)}</tbody>
+      </table>}
+    </section>
+    {!pasted && !installed && <section className="panel" aria-labelledby="plugin-install-title">
+      <h3 id="plugin-install-title">Install a plugin</h3>
+      <form onSubmit={(event) => {
+        event.preventDefault();
+        const text = val(new FormData(event.currentTarget), "manifest");
+        let manifest: unknown;
+        try { manifest = JSON.parse(text); } catch { setPasteError({ text: "The manifest is not valid JSON.", fields: {} }); return; }
+        if (typeof manifest !== "object" || manifest === null || Array.isArray(manifest)) { setPasteError({ text: "The manifest must be a JSON object.", fields: {} }); return; }
+        const object = manifest as Record<string, unknown>;
+        setPasteError({ text: "", fields: {} });
+        action.run(async () => {
+          try {
+            const review = data(await api.POST("/orgs/{org}/plugins/review", { params: { path: { org } }, body: { manifest: object } }));
+            setErrors({});
+            setPasted({ manifest: object, review });
+          } catch (error) {
+            const fields = fieldErrors(error);
+            if (Object.keys(fields).length === 0) throw error;
+            setPasteError({ text: message(error), fields });
+          }
+        });
+      }}>
+        <fieldset disabled={action.busy}>
+          <label className="field"><span>Plugin manifest (JSON)</span>
+            <textarea name="manifest" rows={10} required spellCheck={false} aria-describedby="plugin-manifest-help"
+              aria-invalid={pasteError.text ? true : undefined} /></label>
+          <p id="plugin-manifest-help" className="muted">Paste the manifest the plugin’s publisher gives you. Schoty does not fetch it and never runs plugin code; you review what it asks for before installing.</p>
+          {pasteError.text && <div className="notice error" role="alert"><p>{pasteError.text}</p>
+            {Object.keys(pasteError.fields).length > 0 && <ul>{Object.entries(pasteError.fields).map(([field, text]) =>
+              <li key={field}><code>{field}</code>: {text}</li>)}</ul>}</div>}
+          <Alert>{action.error}</Alert>
+          <button type="submit">Review plugin</button>
+        </fieldset>
+      </form>
+    </section>}
+    {pasted && <section className="panel" aria-labelledby="plugin-review-title">
+      <ReviewHeading name={pasted.review.manifest.name} />
+      <p>Check what this plugin asks for. Installing gives it an API token with these scopes in the projects you choose, and sends the chosen events to its endpoint.</p>
+      <ManifestFacts manifest={pasted.review.manifest} endpointHost={pasted.review.endpointHost} />
+      <form onSubmit={(event) => {
+        event.preventDefault();
+        const fields = new FormData(event.currentTarget);
+        const { manifest, review } = pasted;
+        action.run(async () => {
+          try {
+            const created = data(await api.POST("/orgs/{org}/plugins", {
+              params: { path: { org } },
+              body: { manifest, scopes: review.manifest.scopes, events: review.manifest.events, projects: chosenProjects(fields), grant: chosenGrant(fields),
+                config: readConfig(review.manifest.configSchema, fields) },
+            }));
+            setPasted(undefined);
+            setErrors({});
+            setInstalled(created);
+            await refresh();
+          } catch (error) {
+            setErrors(fieldErrors(error));
+            throw error;
+          }
+        });
+      }}>
+        <fieldset disabled={action.busy}>
+          <ProjectPicker projects={pasted.review.projects} chosen={[]} grant="viewer" errors={errors} />
+          <ConfigFields schema={pasted.review.manifest.configSchema} values={{}} errors={errors} />
+          <Alert>{action.error}</Alert>
+          <div className="actions">
+            <button type="submit">Install {pasted.review.manifest.name}</button>
+            <button type="button" className="secondary" onClick={() => { setPasted(undefined); setErrors({}); }}>Cancel</button>
+          </div>
+        </fieldset>
+      </form>
+    </section>}
+    {selected && <PluginDetail key={selected.id} install={selected} onChanged={refresh} />}
+  </>;
+}
+
+function ReviewHeading({ name }: { name: string }) {
+  const ref = useFocusOnMount<HTMLHeadingElement>();
+  return <h3 id="plugin-review-title" tabIndex={-1} ref={ref}>Review {name}</h3>;
+}
+
+function PluginDetail({ install, onChanged }: { install: Install; onChanged: () => Promise<void> }) {
+  const { org } = useScope();
+  const key = useKey();
+  const action = useAdminAction();
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [secret, setSecret] = useState<string>();
+  const [notice, setNotice] = useState("");
+  const [confirmName, setConfirmName] = useState("");
+  const name = install.manifest.name;
+  const params = { path: { org, install: install.id }, header: { "If-Match": versionTag(install.version) } };
+  const projects = useQuery({
+    queryKey: key("admin", "plugin-projects"),
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/projects", {
+      params: { path: { org }, query: cursor ? { cursor } : {} }, signal,
+    }))),
+  });
+  const deliveries = useQuery({
+    queryKey: key("admin", "plugin-deliveries", install.id),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/plugins/{install}/deliveries", { params: { path: { org, install: install.id } }, signal })).items,
+  });
+  // Projects granted earlier stay listed even if the caller cannot see them in the project list.
+  const grantable = [...install.projects, ...(projects.data ?? []).filter((p) => !p.archivedAt && !install.projects.some((g) => g.id === p.id))];
+  const patch = (body: components["schemas"]["PluginInstallPatch"], done: string) => {
+    setNotice("");
+    action.run(async () => {
+      try {
+        data(await api.PATCH("/orgs/{org}/plugins/{install}", { params, body }));
+      } catch (error) {
+        setErrors(fieldErrors(error));
+        throw error;
+      }
+      setErrors({});
+      setNotice(done);
+      await onChanged();
+    });
+  };
+
+  return <section className="panel" aria-labelledby="plugin-detail-title">
+    <h3 id="plugin-detail-title">{name}</h3>
+    <ManifestFacts manifest={install.manifest} endpointHost={host(install.manifest)} />
+    <p>{install.enabled ? "Enabled" : "Disabled: no webhooks are sent and its token is suspended."} Token <code>{install.tokenPrefix}…</code></p>
+    <Alert>{action.error}</Alert>
+    {notice && <p role="status">{notice}</p>}
+    {secret && <Secrets secret={secret} onDone={() => { setSecret(undefined); }} />}
+    <div className="actions">
+      <button className={install.enabled ? "secondary danger" : "secondary"} disabled={action.busy} onClick={() => {
+        patch({ enabled: !install.enabled }, install.enabled ? `${name} is disabled.` : `${name} is enabled.`);
+      }}>{install.enabled ? "Disable" : "Enable"} {name}</button>
+      <button className="secondary" disabled={action.busy} onClick={() => {
+        if (!confirm(`Rotate the webhook secret of ${name}? Webhooks are signed with the new secret from now on.`)) return;
+        setNotice("");
+        action.run(async () => {
+          const rotated = data(await api.POST("/orgs/{org}/plugins/{install}/rotate-secret", { params }));
+          setSecret(rotated.webhookSecret);
+          await onChanged();
+        });
+      }}>Rotate webhook secret</button>
+      <button className="secondary" disabled={action.busy || !install.enabled} onClick={() => {
+        setNotice("");
+        action.run(async () => {
+          check(await api.POST("/orgs/{org}/plugins/{install}/ping", { params: { path: { org, install: install.id } } }));
+          setNotice("Ping queued. Its delivery appears below.");
+          await deliveries.refetch();
+        });
+      }}>Send ping</button>
+    </div>
+    <form onSubmit={(event) => {
+      event.preventDefault();
+      patch({ config: readConfig(install.manifest.configSchema, new FormData(event.currentTarget)) }, "Settings saved.");
+    }}>
+      <fieldset disabled={action.busy}>
+        <ConfigFields schema={install.manifest.configSchema} values={install.config} errors={errors} />
+        {Object.keys(install.manifest.configSchema.properties).length > 0 && <button type="submit">Save settings</button>}
+      </fieldset>
+    </form>
+    <form onSubmit={(event) => {
+      event.preventDefault();
+      const fields = new FormData(event.currentTarget);
+      patch({ projects: chosenProjects(fields), grant: chosenGrant(fields) }, "Project access saved.");
+    }}>
+      <fieldset disabled={action.busy}>
+        {projects.error && <Alert>{message(projects.error)}</Alert>}
+        <ProjectPicker projects={grantable} chosen={install.projects.map((p) => p.id)} grant={install.grant} errors={errors} />
+        <button type="submit">Save project access</button>
+      </fieldset>
+    </form>
+    <h4>Recent deliveries</h4>
+    {deliveries.error && <Alert>{message(deliveries.error)}</Alert>}
+    {deliveries.data?.length === 0 && <p className="muted">No deliveries yet.</p>}
+    {deliveries.data && deliveries.data.length > 0 && <table className="issues">
+      <caption className="visually-hidden">Recent deliveries of {name}</caption>
+      <thead><tr><th scope="col">Event</th><th scope="col">Status</th><th scope="col">Attempts</th><th scope="col">Response</th><th scope="col">Updated</th></tr></thead>
+      <tbody>{deliveries.data.map((item) => <tr key={item.id}>
+        <td>{eventLabel[item.eventType] ?? item.eventType}</td><td>{item.status}</td><td>{item.attempts}</td>
+        <td>{item.responseCode ?? "—"}</td><td><time dateTime={item.updatedAt}>{new Date(item.updatedAt).toLocaleString()}</time></td>
+      </tr>)}</tbody>
+    </table>}
+    <button className="secondary" disabled={deliveries.isFetching} onClick={() => void deliveries.refetch()}>Refresh deliveries</button>
+    <form className="danger-zone" onSubmit={(event) => {
+      event.preventDefault();
+      if (confirmName !== name) return;
+      action.run(async () => {
+        check(await api.DELETE("/orgs/{org}/plugins/{install}", { params }));
+        navigate({ org, settings: "plugins" });
+        await onChanged();
+      });
+    }}>
+      <fieldset disabled={action.busy}>
+        <legend>Uninstall</legend>
+        <p>Uninstalling revokes the plugin’s token, removes its project access, settings and webhook secret, and deletes its delivery log.</p>
+        <label className="field"><span>Type {name} to confirm</span>
+          <input value={confirmName} autoComplete="off" onChange={(event) => { setConfirmName(event.target.value); }} /></label>
+        <button type="submit" className="secondary danger" disabled={confirmName !== name}>Uninstall {name}</button>
+      </fieldset>
+    </form>
+  </section>;
+}
