@@ -154,8 +154,8 @@ func TestRedact(t *testing.T) {
 		"sk-" + strings.Repeat("k", 24),
 		"xoxb-1234567890-abcdef",
 		"AKIA" + strings.Repeat("Q", 16),
-		"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlLXZhbHVl",
-		"Bearer abcdefghijklmnopqrstuvwx",
+		"eyJ" + strings.Repeat("h", 12) + ".eyJ" + strings.Repeat("p", 16) + "." + strings.Repeat("s", 16),
+		"Bearer " + strings.Repeat("w", 24),
 		"https://user:hunter2hunter2@example.com/repo.git",
 		"-----BEGIN RSA PRIVATE KEY-----\nMIIabc\n-----END RSA PRIVATE KEY-----",
 	}

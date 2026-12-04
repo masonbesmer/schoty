@@ -164,7 +164,7 @@ func TestMain(m *testing.M) {
 	serverEnv := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + tmp,
 		"SCHOTY_BASE_URL=" + env.base, fmt.Sprintf("SCHOTY_LISTEN=127.0.0.1:%d", port),
 		"SCHOTY_DB_HOST=127.0.0.1", "SCHOTY_DB_PORT=" + dbPort, "SCHOTY_DB_NAME=schoty", "SCHOTY_DB_OWNER_USER=schoty_owner",
-		"SCHOTY_DB_OWNER_PASSWORD_FILE=" + writeSecret(tmp, "owner", "schoty-agent-test-only"),
+		"SCHOTY_DB_OWNER_PASSWORD_FILE=" + writeSecret(tmp, "owner", os.Getenv("SCHOTY_AGENT_TEST_DB_PASSWORD")),
 		"SCHOTY_DB_APP_PASSWORD_FILE=" + writeSecret(tmp, "app", base64.RawURLEncoding.EncodeToString(key[:16])),
 		"SCHOTY_MASTER_KEY_FILE=" + writeSecret(tmp, "master", base64.StdEncoding.EncodeToString(key)),
 		"SCHOTY_ATTACHMENT_ROOT=" + filepath.Join(tmp, "attachments"), "SCHOTY_LOG_LEVEL=warn",
