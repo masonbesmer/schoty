@@ -23,8 +23,8 @@ func fixture(t *testing.T, name string, v any) {
 
 type manifestCases struct {
 	Valid []struct {
-		Name     string
-		Manifest json.RawMessage
+		Name, NormalizedEndpoint string
+		Manifest                 json.RawMessage
 	}
 	Invalid []struct {
 		Name, Field string
@@ -55,6 +55,9 @@ func TestManifestFixtures(t *testing.T) {
 		if err != nil {
 			t.Errorf("%s: %v", c.Name, err)
 			continue
+		}
+		if c.NormalizedEndpoint != "" && m.Endpoint != c.NormalizedEndpoint {
+			t.Errorf("%s: endpoint %s", c.Name, m.Endpoint)
 		}
 		// The normalized form parses to the same manifest.
 		again, _, err := ParseManifest(normal)

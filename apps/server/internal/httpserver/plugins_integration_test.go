@@ -34,6 +34,8 @@ type receiver struct {
 	mu      sync.Mutex
 	got     []hit
 	answers []int
+	// inFlight and maxInFlight count concurrent requests; each takes 30 ms.
+	inFlight, maxInFlight int
 }
 
 type hit struct {
@@ -47,6 +49,12 @@ func startReceiver(t *testing.T) *receiver {
 	r.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		body, _ := io.ReadAll(req.Body)
 		r.mu.Lock()
+		r.inFlight++
+		r.maxInFlight = max(r.maxInFlight, r.inFlight)
+		r.mu.Unlock()
+		time.Sleep(30 * time.Millisecond)
+		r.mu.Lock()
+		r.inFlight--
 		r.got = append(r.got, hit{path: req.URL.Path, header: req.Header.Clone(), body: body})
 		status := 200
 		if len(r.answers) > 0 {
@@ -185,6 +193,20 @@ func TestPlugins(t *testing.T) {
 		out["fieldErrors"].([]any)[0].(map[string]any)["field"] != "endpoint" {
 		t.Fatalf("http endpoint: %v", out)
 	}
+	// Placeholders only after the origin; hosts returned in IDNA ASCII form (review fixes F2, F4).
+	bad = testManifest("https://org.example.com/hook", []string{"issues:read"}, nil)
+	bad["links"] = []fieldObject{{"label": "Open", "url": "https://{org}.example.com/x"}}
+	if out, _ := issueRequest(t, owner, 422, "POST", plugins+"/review", fieldObject{"manifest": bad}, "", ""); out["fieldErrors"].([]any)[0].(map[string]any)["field"] != "links[0].url" {
+		t.Fatalf("placeholder in host: %v", out)
+	}
+	bad = testManifest("https://Bücher.example/hook", []string{"issues:read"}, nil)
+	bad["name"] = "Hello\u202egnp.exe"
+	issueRequest(t, owner, 422, "POST", plugins+"/review", fieldObject{"manifest": bad}, "", "")
+	bad["name"] = "Hello"
+	if out, _ := issueRequest(t, owner, 200, "POST", plugins+"/review", fieldObject{"manifest": bad}, "", ""); out["endpointHost"] != "xn--bcher-kva.example" ||
+		out["manifest"].(map[string]any)["links"].([]any)[0].(map[string]any)["url"] != "https://xn--bcher-kva.example/o/{org}/p/{project}/i/{issue}" {
+		t.Fatalf("IDN review: %v", out)
+	}
 	bad = testManifest("https://10.1.2.3/hook", []string{"issues:read"}, nil)
 	if out, _ := issueRequest(t, owner, 422, "POST", plugins+"/review", fieldObject{"manifest": bad}, "", ""); out["code"] != "endpoint_not_allowed" {
 		t.Fatalf("private endpoint: %v", out)
@@ -278,6 +300,29 @@ func TestPlugins(t *testing.T) {
 		t.Fatalf("identity patch: %v", out)
 	}
 	issueRequest(t, owner, 409, "POST", org+"/service-identities/"+identity+"/tokens", fieldObject{"name": "x", "scopes": []string{"issues:read"}}, "", "")
+	// Nor team membership, automation runAs or an agent profile (review fix F7).
+	teamPath := org + "/teams/" + team
+	if out, _ := orgRequest(t, owner, 422, "PUT", teamPath+"/members/"+identity, map[string]string{"role": "member"},
+		orgPrecondition(orgVersion(t, owner, teamPath))); out["code"] != "ineligible_member" {
+		t.Fatalf("team member: %v", out)
+	}
+	runAs, _ := issueRequest(t, owner, 422, "POST", granted+"/automations", fieldObject{"name": "As plugin", "runAs": identity,
+		"draft": definition(map[string]any{"type": "issue.created"}, []map[string]any{{"id": "note", "type": "action",
+			"action": map[string]any{"type": "issue.comment", "text": "x"}}}, [3]string{"trigger", "note", ""})}, "", "")
+	if runAs["fieldErrors"].([]any)[0].(map[string]any)["code"] != "invalid_service_identity" {
+		t.Fatalf("runAs: %v", runAs)
+	}
+	profile, _ := issueRequest(t, owner, 422, "POST", org+"/agent-profiles", fieldObject{"serviceIdentityId": identity, "displayName": "Plugin",
+		"avatarColor": "#336699", "capabilities": []string{}, "startApproval": false}, "", "")
+	if profile["fieldErrors"].([]any)[0].(map[string]any)["code"] != "managed_by_plugin" {
+		t.Fatalf("agent profile: %v", profile)
+	}
+	// Changing, uninstalling or re-keying an install needs recent authentication (F1).
+	for _, call := range [][3]string{{"PATCH", installPath, `{"enabled":false}`}, {"DELETE", installPath, ""}, {"POST", installPath + "/rotate-secret", ""}} {
+		if code, out, _ := admin.do(call[0], call[1], call[2], orgPrecondition(`"1"`)); code != 403 || out["code"] != "recent_auth_required" {
+			t.Fatalf("%s %s with stale authentication: %d %v", call[0], call[1], code, out)
+		}
+	}
 
 	// Events: one signed delivery with ids only, for the granted project only.
 	deliverWebhooks(t, d, cfg)
@@ -309,19 +354,29 @@ func TestPlugins(t *testing.T) {
 		t.Fatalf("comment payload %s", hits[0].body)
 	}
 
-	// Trashing is delivered as issue.deleted.
+	// Trashing is delivered as issue.deleted; an earlier event of the now trashed issue is
+	// skipped (review fix F6).
 	_, trashPath := createGraphIssue(t, owner, org, granted, "Trash-me", nil)
+	createdDelivery := lastDelivery(t, d)
 	issueRequest(t, owner, 204, "DELETE", trashPath, nil, issueTag(t, owner, trashPath), "trash")
 	deliverWebhooks(t, d, cfg)
-	var types []string
-	for _, h := range recv.take() {
-		if body = verifyWebhook(t, h, secret); body["issue"] != leafID(trashPath) {
-			t.Fatalf("trash payload %s", h.body)
-		}
-		types = append(types, body["type"].(string))
+	if hits = recv.take(); len(hits) != 1 {
+		t.Fatalf("trash hits %d", len(hits))
 	}
-	if slices.Sort(types); !slices.Equal(types, []string{"issue.created", "issue.deleted"}) {
-		t.Fatalf("trash events %v", types)
+	if body = verifyWebhook(t, hits[0], secret); body["type"] != "issue.deleted" || body["issue"] != leafID(trashPath) {
+		t.Fatalf("trash payload %s", hits[0].body)
+	}
+	if status, _, _ := deliveryRow(t, d, createdDelivery); status != "skipped" {
+		t.Fatalf("created event of a trashed issue: %s", status)
+	}
+
+	// One delivery per install in flight at a time (F5).
+	for i := range 4 {
+		createGraphIssue(t, owner, org, granted, "Serial-"+strconv.Itoa(i), nil)
+	}
+	deliverWebhooks(t, d, cfg)
+	if hits = recv.take(); len(hits) != 4 || recv.maxInFlight != 1 {
+		t.Fatalf("serial hits %d, at most %d in flight", len(hits), recv.maxInFlight)
 	}
 
 	// Access lost before delivery: skipped, nothing sent; restoring the grant delivers again.
@@ -431,6 +486,21 @@ func TestPlugins(t *testing.T) {
 	issueRequest(t, owner, 200, "PATCH", installPath, fieldObject{"enabled": true}, tag.Header.Get("ETag"), "")
 	issueRequest(t, bot, 200, "GET", plugins+"/self", nil, "", "")
 
+	// A delivery whose preparation fails on its last attempt is marked failed (F8).
+	if _, err := d.Owner.Exec(t.Context(), `UPDATE plugin_installs SET secret = '\x00'::bytea WHERE id = $1`, inst["id"]); err != nil {
+		t.Fatal(err)
+	}
+	broken, _ := issueRequest(t, owner, 202, "POST", installPath+"/ping", nil, "", "")
+	deliverWebhooks(t, d, cfg)
+	if hits = recv.take(); len(hits) != 0 {
+		t.Fatal("sent without a secret")
+	}
+	if status, _, _ := deliveryRow(t, d, broken["id"].(string)); status != "failed" {
+		t.Fatalf("broken delivery: %s", status)
+	}
+	_, tag = issueRequest(t, owner, 200, "GET", installPath, nil, "", "")
+	issueRequest(t, owner, 200, "POST", installPath+"/rotate-secret", nil, tag.Header.Get("ETag"), "")
+
 	// Keep the last 100 deliveries.
 	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO plugin_deliveries (org_id, install_id, event_type, event_id, occurred_at, status, attempts)
 		SELECT $1, $2, 'plugin.ping', uuidv7(), now(), 'delivered', 1 FROM generate_series(1, 120)`, leafID(org), inst["id"]); err != nil {
@@ -476,7 +546,7 @@ func TestPlugins(t *testing.T) {
 
 	// Audit of every change, without secrets.
 	for action, want := range map[string]int{"plugin.installed": 2, "plugin.updated": 2, "plugin.disabled": 1, "plugin.enabled": 1,
-		"plugin.secret_rotated": 1, "plugin.uninstalled": 1} {
+		"plugin.secret_rotated": 2, "plugin.uninstalled": 1} {
 		if n := count(t, d, `SELECT count(*) FROM audit_events WHERE action = $1 AND strpos(details::text, 'schoty_') = 0`, action); n != want {
 			t.Errorf("%s: %d audit rows, want %d", action, n, want)
 		}
