@@ -181,6 +181,8 @@ struct IssueDetailView: View {
             hierarchySection(issue)
             AttachmentsSection(store: store, issue: issue) { insertImage($0) }
             GitLinksSection(store: store, issue: issue)
+            AgentRunsSection(store: store, issue: issue)
+            AssistSection(store: store, issue: issue)
             if let composer { CommentsSection(store: store, issue: issue, composer: composer) }
             Section {
                 Button("Move to trash", role: .destructive) { confirmTrash = true }.disabled(busy)

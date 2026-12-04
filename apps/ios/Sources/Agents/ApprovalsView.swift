@@ -1,0 +1,131 @@
+import SchotyAPI
+import SwiftUI
+
+/// Pending approvals of agent runs in projects where the person contributes (V4-7).
+/// Reloads when the event stream reports a change (run and approval events bump the
+/// store's revision) and on pull to refresh.
+struct ApprovalsView: View {
+    let store: WorkspaceStore
+    @Binding var selection: String?
+    @State private var items: [Approval] = []
+    /// Runs of the listed approvals, for the issue title and pipeline name.
+    @State private var runs: [String: AgentRun] = [:]
+    @State private var loading = true
+    @State private var error: String?
+
+    var body: some View {
+        List {
+            if let error {
+                Section {
+                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                        .accessibilityIdentifier("approvalsError")
+                }
+            }
+            ForEach(items, id: \.id) { approval in
+                ApprovalRow(store: store, approval: approval, run: runs[approval.runId], selection: $selection) { message in
+                    // A refused decision (expired, decided elsewhere) reloads the list and keeps the reason on screen.
+                    if let message { Task { await load(); error = message } } else { store.changed() }
+                }
+            }
+            if loading && items.isEmpty {
+                ProgressView()
+            } else if items.isEmpty && error == nil {
+                Text("Nothing waits for your approval.").foregroundStyle(.secondary).accessibilityIdentifier("approvalsEmpty")
+            }
+        }
+        .navigationTitle("Approvals")
+        .refreshable { await load() }
+        .task(id: store.revision) { await load() }
+    }
+
+    private func load() async {
+        loading = true
+        defer { loading = false }
+        do {
+            let pending = try await store.api.pendingApprovals()
+            var found: [String: AgentRun] = [:]
+            for id in Set(pending.map(\.runId)) {
+                if let known = runs[id] { found[id] = known } else { found[id] = try? await store.api.agentRun(id) }
+            }
+            items = pending
+            runs = found
+            error = nil
+        } catch {
+            if !Task.isCancelled { self.error = describe(error) }
+        }
+    }
+}
+
+private struct ApprovalRow: View {
+    let store: WorkspaceStore
+    let approval: Approval
+    let run: AgentRun?
+    @Binding var selection: String?
+    /// Reports the decision's error, or nil when it was recorded.
+    let decided: (String?) -> Void
+    @State private var comment = ""
+    @State private var busy = false
+
+    var body: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(approval.summary).font(.headline)
+                Button {
+                    selection = approval.issueKey
+                } label: {
+                    Text(verbatim: [approval.issueKey, run?.issueTitle].compactMap { $0 }.joined(separator: " "))
+                }
+                .buttonStyle(.borderless)
+                .accessibilityHint("Opens the issue")
+                .accessibilityIdentifier("approvalIssue-\(approval.id)")
+                Text(verbatim: [approval.agentName, run.map { "\($0.pipelineName) v\($0.pipelineVersion)" }, approval.stageId.map { "stage \($0)" }]
+                    .compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary)
+                Text("Expires \(approval.expiresAt, format: .relative(presentation: .named))")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("approval-\(approval.id)")
+            DisclosureGroup("Payload") {
+                // Verbatim: agent-supplied text is never interpreted as Markdown.
+                Text(verbatim: Self.json(approval.payload))
+                    .font(.footnote.monospaced())
+                    .textSelection(.enabled)
+                    .accessibilityIdentifier("approvalPayload-\(approval.id)")
+                Text(verbatim: "SHA-256 \(approval.payloadHash)").font(.caption2.monospaced()).foregroundStyle(.secondary)
+            }
+            TextField("Comment (optional)", text: $comment, axis: .vertical)
+                .accessibilityIdentifier("approvalComment-\(approval.id)")
+            HStack {
+                Button("Approve", systemImage: "checkmark") { decide(true) }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityLabel("Approve \(approval.kind.label.lowercased()) for \(approval.issueKey)")
+                    .accessibilityIdentifier("approve-\(approval.id)")
+                Button("Reject", systemImage: "xmark", role: .destructive) { decide(false) }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Reject \(approval.kind.label.lowercased()) for \(approval.issueKey)")
+                    .accessibilityIdentifier("reject-\(approval.id)")
+            }
+            .disabled(busy)
+        } header: {
+            Text(approval.kind.label)
+        }
+    }
+
+    private func decide(_ approve: Bool) {
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                try await store.api.decide(approval.id, approve: approve, comment: comment)
+                decided(nil)
+            } catch { decided(describe(error)) }
+        }
+    }
+
+    static func json(_ payload: Approval.PayloadPayload) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        return (try? String(decoding: encoder.encode(payload.additionalProperties), as: UTF8.self)) ?? "{}"
+    }
+}
