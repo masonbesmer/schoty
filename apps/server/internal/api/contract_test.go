@@ -100,3 +100,10 @@ func TestDashboardDataFixtureRoundTrip(t *testing.T) {
 		t.Fatal("missing dashboard widget status, count groups, list flags, calendar or my work")
 	}
 }
+
+func TestPushTokenFixtureRoundTrip(t *testing.T) {
+	in := roundTrip[PushTokenInput](t, "push-token.json")
+	if in.Environment != Sandbox || in.Topic != "app.schoty.ios" || len(in.Token) != 64 {
+		t.Fatalf("push token: %+v", in)
+	}
+}

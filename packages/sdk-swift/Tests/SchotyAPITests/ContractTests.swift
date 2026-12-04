@@ -248,3 +248,16 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     #expect(try json(JSONEncoder().encode(value)) == json(fixture("dashboard-data")))
     #expect(transport.sent?.0.path?.hasSuffix("/dashboards/d/data?timeZone=Europe%2FBerlin") == true)
 }
+
+@Test func pushDeviceTokenTravelsInTheBody() async throws {
+    let input = try JSONDecoder().decode(Components.Schemas.PushTokenInput.self, from: fixture("push-token"))
+    #expect(input.environment == .sandbox && input.topic == "app.schoty.ios")
+    let transport = FixtureTransport(Data(), status: .noContent)
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
+    _ = try await client.registerPushDevice(path: .init(org: "o"), body: .json(input)).noContent
+    #expect(try json(#require(transport.sent?.1)) == json(fixture("push-token")))
+    _ = try await client.removePushDevice(path: .init(org: "o"), body: .json(.init(token: input.token))).noContent
+    #expect(transport.sent?.0.method == .delete)
+    #expect(transport.sent?.0.path?.hasSuffix("/orgs/o/me/push-devices") == true)
+    #expect(try json(#require(transport.sent?.1)) == ["token": input.token])
+}

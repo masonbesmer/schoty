@@ -238,3 +238,20 @@ it("reads dashboard data with a forbidden widget through the generated client", 
   expect(data?.widgets[1]?.count?.groups?.[0]).toEqual({ key: "high", count: 2 });
   expect(data?.widgets[5]).toEqual({ kind: "view_count", status: "error", reason: "invalid_filter" });
 });
+
+it("registers and removes a push device with the token in the body, not the URL", async () => {
+  const body = fixture("push-token.json") as { token: string; environment: "sandbox" | "production"; topic: string };
+  const seen: string[] = [];
+  const client = createSchotyClient({
+    baseUrl: "http://test/api/v1",
+    fetch: async (req: Request) => {
+      expect(new URL(req.url).pathname).toBe("/api/v1/orgs/o/me/push-devices");
+      seen.push(req.method);
+      expect(await req.json()).toEqual(req.method === "POST" ? body : { token: body.token });
+      return new Response(null, { status: 204 });
+    },
+  });
+  await client.POST("/orgs/{org}/me/push-devices", { params: { path: { org: "o" } }, body });
+  await client.DELETE("/orgs/{org}/me/push-devices", { params: { path: { org: "o" } }, body: { token: body.token } });
+  expect(seen).toEqual(["POST", "DELETE"]);
+});
