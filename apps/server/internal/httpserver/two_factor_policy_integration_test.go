@@ -411,3 +411,30 @@ func TestTwoFactorPolicyWithholdsNotifications(t *testing.T) {
 		t.Fatal("not delivered after enrolling")
 	}
 }
+
+// V77-F3: an approval by a person the two-factor policy refuses does not count.
+func TestTwoFactorPolicyRefusedApprovals(t *testing.T) {
+	_, owner, org, _, _ := bootServer(t, httpserver.Deps{})
+	team := createTeamFixture(t, owner, org, "eng", "Engineering")
+	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
+	alice, aliceID := registerOrgMember(t, owner, org, "alice@example.test", "member")
+	bob, bobID := registerOrgMember(t, owner, org, "bob@example.test", "member")
+	putTeamFixture(t, owner, org, team, aliceID, "member")
+	putTeamFixture(t, owner, org, team, bobID, "member")
+	statuses := []fieldObject{workflowStatus("backlog", "backlog"), workflowStatus("active", "active")}
+	flow := draftWorkflow(t, owner, org, workflowBody("backlog", statuses, []fieldObject{
+		{"id": approveStart, "name": "Start", "from": "backlog", "to": "active", "condition": fieldObject{"kind": "approvals", "count": 1}}}))
+	publishWorkflow(t, owner, flow, `"1"`, "initial", nil)
+	bindWorkflow(t, owner, eng, flow, 1)
+	_, path := createGraphIssue(t, owner, org, eng, "Approved", nil)
+	issueRequest(t, bob, 200, "POST", path+"/approvals", nil, issueTag(t, bob, path), "")
+	if listed, _ := issueRequest(t, alice, 200, "GET", path+"/transitions", nil, "", ""); len(listed["items"].([]any)) != 1 {
+		t.Fatalf("before the policy: %v", listed)
+	}
+	enrollTOTP(t, owner)
+	enrollTOTP(t, alice)
+	setTwoFactor(t, owner, org, true, 200)
+	transitionFails(t, alice, path, approveStart, "transition_unavailable", []string{"approvals"})
+	enrollTOTP(t, bob)
+	transitionTo(t, alice, path, approveStart, "active")
+}

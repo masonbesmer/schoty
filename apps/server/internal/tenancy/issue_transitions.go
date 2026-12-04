@@ -24,7 +24,8 @@ type transitionState struct {
 	rules  map[uuid.UUID]issueFieldRule
 	policy access.Project
 	// pulls are the issue's stored pull/merge request links; approvers are the current
-	// project roles of everyone but the acting user who approved the current status.
+	// project roles of the people who approved the current status, except the actor and
+	// those behind it, and people the two-factor policy refuses.
 	pulls     []pullLink
 	approvers []access.ProjectRole
 }
@@ -76,20 +77,40 @@ func (m issueMutation) transitionState(ctx context.Context, row sqlcdb.Issue, p 
 		}
 	}
 	if kinds["approvals"] {
-		rows, err := m.q.tx.Query(ctx, `SELECT user_id FROM issue_approvals WHERE org_id = $1 AND issue_id = $2 AND user_id <> $3`, m.org, row.ID, m.actor)
+		// Approvals by the actor, or by the person behind it, do not count (ADR 0055): an agent's
+		// unfinished runs' requesters, the creators of the actor's live tokens, and the owner
+		// and publisher of the automation rule whose step this is.
+		rows, err := m.q.tx.Query(ctx, `SELECT a.user_id FROM issue_approvals a WHERE a.org_id = $1 AND a.issue_id = $2 AND a.user_id <> $3
+			AND NOT EXISTS (SELECT FROM agent_runs r WHERE r.org_id = $1 AND r.agent_user_id = $3 AND r.requested_by = a.user_id
+				AND r.state NOT IN ('succeeded', 'failed', 'canceled', 'unknown'))
+			AND NOT EXISTS (SELECT FROM api_tokens t WHERE t.org_id = $1 AND t.user_id = $3 AND t.created_by = a.user_id AND t.revoked_at IS NULL)
+			AND NOT EXISTS (SELECT FROM automation_runs ar JOIN automation_rules ru ON (ru.org_id, ru.id) = (ar.org_id, ar.rule_id)
+				JOIN automation_rule_versions v ON (v.org_id, v.rule_id, v.number) = (ar.org_id, ar.rule_id, ar.rule_version)
+				WHERE ar.org_id = $1 AND ar.id = $4 AND a.user_id IN (ru.owner_id, v.published_by))`,
+			m.org, row.ID, m.actor, automationRunOf(ctx))
 		if err != nil {
 			return state, err
 		}
 		users, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		if err != nil || len(users) == 0 {
+			return state, err
+		}
+		// One lookup for every approver's current role (the notification fan-out's, ADR 0056);
+		// people the two-factor policy refuses do not count (ADR 0057).
+		approvers, err := m.q.ListNotificationRecipients(ctx, sqlcdb.ListNotificationRecipientsParams{OrgID: m.org, ProjectID: p.ID, Kind: "approved", UserIds: users})
 		if err != nil {
 			return state, err
 		}
-		for _, user := range users {
-			role, err := m.projectRole(ctx, user, p.ID)
-			if err != nil {
-				return state, err
+		for _, a := range approvers {
+			if !a.Active || a.TwoFactorRefused {
+				continue
 			}
-			state.approvers = append(state.approvers, role)
+			policy := access.ProjectFromRow(sqlcdb.ListProjectAccessRow{Project: a.Project, OwningTeamRole: a.OwningTeamRole,
+				UserGrant: a.UserGrant, TeamGrants: a.TeamGrants, GrantsOnly: a.GrantsOnly},
+				access.Organization{Active: true, Role: access.OrgRole(a.Role)})
+			if policy.CanRead() {
+				state.approvers = append(state.approvers, policy.EffectiveRole())
+			}
 		}
 	}
 	return state, nil

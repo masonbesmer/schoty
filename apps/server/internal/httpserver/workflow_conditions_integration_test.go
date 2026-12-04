@@ -362,3 +362,66 @@ func TestWorkflowApprovals(t *testing.T) {
 		t.Fatalf("automation transition: %v, approvals %v", row["status"], approvers(owner, i4Path))
 	}
 }
+
+// V77-F1: an approval by the person behind a service identity does not count when that
+// identity transitions: the requester of its unfinished agent runs, the creator of its
+// live tokens, and the owner of an automation rule that runs as it.
+func TestWorkflowApprovalsBehindServiceIdentity(t *testing.T) {
+	d, owner, org, _, _ := bootServer(t, httpserver.Deps{})
+	svc := tenancy.New(d.App)
+	team := createTeamFixture(t, owner, org, "eng", "Engineering")
+	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
+	carol, carolID := registerOrgMember(t, owner, org, "carol@example.test", "member")
+	dave, daveID := registerOrgMember(t, owner, org, "dave@example.test", "member")
+	grantFixture(t, owner, eng, "userId", carolID, "contributor")
+	grantFixture(t, owner, eng, "userId", daveID, "contributor")
+	botID, bot := agentToken(t, owner, org, "Bot", []string{"agent", "issues:read", "issues:write"}, eng)
+	profile, _ := issueRequest(t, owner, 201, "POST", org+"/agent-profiles", fieldObject{"serviceIdentityId": botID, "displayName": "Bot",
+		"avatarColor": "#336699", "capabilities": []string{"planning"}}, "", "")
+	pipeline := publishedPipeline(t, owner, eng, "Plan", pipelineDef(stage("plan", "planning", nil, false, nil, nil)))
+
+	statuses := []fieldObject{workflowStatus("backlog", "backlog"), workflowStatus("active", "active")}
+	flow := draftWorkflow(t, owner, org, workflowBody("backlog", statuses, []fieldObject{
+		{"id": approveStart, "name": "Start", "from": "backlog", "to": "active", "condition": fieldObject{"kind": "approvals", "count": 1}}}))
+	publishWorkflow(t, owner, flow, `"1"`, "initial", nil)
+	bindWorkflow(t, owner, eng, flow, 1)
+	approve := func(c *client, path string) {
+		t.Helper()
+		issueRequest(t, c, 200, "POST", path+"/approvals", nil, issueTag(t, c, path), "")
+	}
+
+	// Carol's approval counts for the agent until she queues one of its runs.
+	_, before := createGraphIssue(t, owner, org, eng, "Before-run", nil)
+	approve(carol, before)
+	transitionTo(t, bot, before, approveStart, "active")
+	issue, path := createGraphIssue(t, owner, org, eng, "Agent-run", nil)
+	approve(carol, path)
+	issueRequest(t, carol, 201, "POST", org+"/issues/"+issue["id"].(string)+"/agent-runs", fieldObject{"pipelineId": pipeline, "agentProfileId": profile["id"]}, "", "")
+	transitionFails(t, bot, path, approveStart, "transition_unavailable", []string{"approvals"})
+	// The owner created the agent's token: their approval does not count either.
+	approve(owner, path)
+	transitionFails(t, bot, path, approveStart, "transition_unavailable", []string{"approvals"})
+	approve(dave, path)
+	transitionTo(t, bot, path, approveStart, "active")
+
+	// An automation rule running as the agent: its owner's approval does not count.
+	lead, leadID := registerOrgMember(t, owner, org, "lead@example.test", "member")
+	grantFixture(t, owner, eng, "userId", leadID, "manager")
+	rules := eng + "/automations"
+	def := definition(map[string]any{"type": "issue.updated"}, []map[string]any{
+		{"id": "urgent", "type": "condition", "condition": map[string]any{"field": "priority", "op": "in", "values": []string{"urgent"}}},
+		{"id": "start", "type": "action", "action": map[string]any{"type": "issue.transition", "toStatus": "active"}},
+	}, [3]string{"trigger", "urgent", ""}, [3]string{"urgent", "start", "true"})
+	r, _ := issueRequest(t, lead, 201, "POST", rules, fieldObject{"name": "Start urgent", "draft": def, "runAs": botID}, "", "")
+	publish(t, lead, rules+"/"+r["id"].(string), r["version"])
+	automated, automatedPath := createGraphIssue(t, owner, org, eng, "Automated", nil)
+	approve(lead, automatedPath)
+	issueRequest(t, dave, 200, "PATCH", automatedPath, fieldObject{"priority": "urgent"}, issueTag(t, dave, automatedPath), "")
+	drain(t, d, svc)
+	if row, _ := issueRequest(t, owner, 200, "GET", automatedPath, nil, "", ""); row["status"] != "backlog" {
+		t.Fatal("the rule's owner approved their own rule's transition")
+	}
+	if n := count(t, d, `SELECT count(*) FROM automation_runs WHERE issue_id = $1 AND status = 'failed'`, automated["id"]); n != 1 {
+		t.Fatalf("blocked automation runs: %d", n)
+	}
+}
