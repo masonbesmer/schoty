@@ -15,7 +15,7 @@ import (
 
 func organizationValue(org tenancy.Organization) api.Organization {
 	return api.Organization{Id: org.ID, Slug: org.Slug, Name: org.Name, Role: api.OrgRole(org.Role), Version: org.Version,
-		PublicBoards: new(api.PublicBoardsSetting(org.PublicBoards))}
+		PublicBoards: new(api.PublicBoardsSetting(org.PublicBoards)), RequireTwoFactor: &org.RequireTwoFactor, CallerCompliant: &org.CallerCompliant}
 }
 
 func versionTag(v int64) *string {
@@ -51,6 +51,10 @@ func (h *handlers) tenancyProblem(ctx context.Context, err error) (int, api.Prob
 		status, code, message = http.StatusUnprocessableEntity, "invalid_slug", "Use 2 to 63 lowercase letters, digits, or hyphens. Start with a letter or digit."
 	case errors.Is(err, tenancy.ErrInvalidPublicBoards):
 		status, code, message = http.StatusUnprocessableEntity, "invalid_public_boards", "Choose off, admins or managers."
+	case errors.Is(err, tenancy.ErrTwoFactorRequired):
+		status, code, message = http.StatusForbidden, "two_factor_required", twoFactorRequiredTitle
+	case errors.Is(err, tenancy.ErrTwoFactorNotEnrolled):
+		status, code, message = http.StatusUnprocessableEntity, "two_factor_not_enrolled", "Set up an authenticator app or a passkey before requiring two-factor authentication."
 	case errors.Is(err, tenancy.ErrSlugTaken):
 		status, code, message = http.StatusConflict, "slug_taken", "That slug is already in use."
 	case errors.Is(err, tenancy.ErrVersionMissing):
@@ -154,7 +158,7 @@ func (h *handlers) UpdateOrganization(ctx context.Context, req api.UpdateOrganiz
 	if problem != nil {
 		return api.UpdateOrganizationdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	org, err := h.tenancy.UpdateOrganization(ctx, p.UserID, req.Org, tenancyMeta(ctx), req.Body.Name, (*string)(req.Body.PublicBoards), req.Params.IfMatch,
+	org, err := h.tenancy.UpdateOrganization(ctx, p.UserID, req.Org, tenancyMeta(ctx), req.Body.Name, (*string)(req.Body.PublicBoards), req.Body.RequireTwoFactor, req.Params.IfMatch,
 		h.Identity.RequireRecentAuth(p))
 	if code, problem := h.tenancyProblem(ctx, err); code != 0 {
 		return api.UpdateOrganizationdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil

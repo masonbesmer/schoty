@@ -13,9 +13,13 @@ import (
 // AccessFingerprint summarizes what the actor can read in an organization: the
 // organization role and the readable project set. Realtime transports compare it
 // between deliveries to tell clients to discard cached data after access changes.
+// It returns ErrTwoFactorRequired while the two-factor policy refuses the actor.
 func (s *Service) AccessFingerprint(ctx context.Context, actor, org uuid.UUID) (string, error) {
 	var fingerprint string
 	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
+		if current.TwoFactorBlocked() {
+			return ErrTwoFactorRequired
+		}
 		projects, _, err := issueProjects(ctx, q, actor, org, current.policy(), nil, false)
 		if err != nil {
 			return err

@@ -4869,14 +4869,19 @@ type OrgRole string
 
 // Organization defines model for Organization.
 type Organization struct {
-	Id   openapi_types.UUID `json:"id"`
-	Name string             `json:"name"`
+	// CallerCompliant The caller has TOTP or a passkey, or is a service identity. Read-only.
+	CallerCompliant *bool              `json:"callerCompliant,omitempty"`
+	Id              openapi_types.UUID `json:"id"`
+	Name            string             `json:"name"`
 
 	// PublicBoards Who may publish public boards in the organization (docs/03 "Public publish").
 	PublicBoards *PublicBoardsSetting `json:"publicBoards,omitempty"`
-	Role         OrgRole              `json:"role"`
-	Slug         string               `json:"slug"`
-	Version      int64                `json:"version"`
+
+	// RequireTwoFactor Members and guests must have TOTP or a passkey (ADR 0057). While true, a person without either gets 403 `two_factor_required` on every organization route except reading the organization, and on the event stream.
+	RequireTwoFactor *bool   `json:"requireTwoFactor,omitempty"`
+	Role             OrgRole `json:"role"`
+	Slug             string  `json:"slug"`
+	Version          int64   `json:"version"`
 }
 
 // OrganizationCreate defines model for OrganizationCreate.
@@ -4910,7 +4915,8 @@ type OrganizationUpdate struct {
 	Name string `json:"name"`
 
 	// PublicBoards Who may publish public boards in the organization (docs/03 "Public publish").
-	PublicBoards *PublicBoardsSetting `json:"publicBoards,omitempty"`
+	PublicBoards     *PublicBoardsSetting `json:"publicBoards,omitempty"`
+	RequireTwoFactor *bool                `json:"requireTwoFactor,omitempty"`
 }
 
 // OrganizationUsage defines model for OrganizationUsage.

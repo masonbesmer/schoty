@@ -795,12 +795,13 @@ type OrgMembership struct {
 }
 
 type Organization struct {
-	ID           uuid.UUID
-	Slug         string
-	Name         string
-	CreatedAt    time.Time
-	Version      int64
-	PublicBoards string
+	ID               uuid.UUID
+	Slug             string
+	Name             string
+	CreatedAt        time.Time
+	Version          int64
+	PublicBoards     string
+	RequireTwoFactor bool
 }
 
 type OutboxDispatch struct {

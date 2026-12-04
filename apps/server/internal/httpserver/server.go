@@ -131,7 +131,7 @@ func New(d Deps) http.Handler {
 	// One limit for the public API and the public web pages (/p/…), per client address.
 	publicLimit := ratelimit.New(publicBoardsPerMinute, time.Minute)
 	r.Group(func(g chi.Router) {
-		g.Use(admitToken) // runs once the route is matched, before parameters are parsed
+		g.Use(admitToken, h.enforceTwoFactor) // run once the route is matched, before parameters are parsed
 		api.HandlerWithOptions(strict, api.ChiServerOptions{BaseRouter: g, BaseURL: "/api/v1",
 			Middlewares: []api.MiddlewareFunc{limitJSONBody, limitCostlyReads(ratelimit.New(costlyReadsPerMinute, time.Minute)),
 				publicBoardHeaders(publicLimit)}, ErrorHandlerFunc: requestProblem})

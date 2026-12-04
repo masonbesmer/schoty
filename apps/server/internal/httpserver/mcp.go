@@ -145,6 +145,13 @@ func mcpHandler(h *handlers) http.Handler {
 	// New sessions are rate-limited and capped per token; the session id the SDK returns
 	// is remembered with the token that opened it.
 	limited := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The whole endpoint is the token's organization: its two-factor policy (ADR 0057)
+		// applies to every request of a person's token.
+		if info := auth.TokenInfoFromContext(r.Context()); info != nil {
+			if c, ok := info.Extra["caller"].(mcpCaller); ok && !h.twoFactorAllowed(w, r, c.p.UserID, c.p.TokenOrg) {
+				return
+			}
+		}
 		if id := r.Header.Get("Mcp-Session-Id"); r.Method == http.MethodDelete && id != "" {
 			rec := &statusWriter{ResponseWriter: w}
 			stream.ServeHTTP(rec, r)

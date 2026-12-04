@@ -607,14 +607,14 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Requires a current organization membership. */
+        /** @description Requires a current organization membership. The only organization route open to a person refused by the two-factor policy (`requireTwoFactor` true, `callerCompliant` false). */
         get: operations["getOrganization"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** @description Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` → `managers`) requires recent authentication (403 `recent_auth_required`). */
+        /** @description Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` → `managers`) requires recent authentication (403 `recent_auth_required`). An absent `requireTwoFactor` keeps the current setting; changing it needs an owner (else 403 `forbidden`) with recent authentication, and turning it on needs the caller to have TOTP or a passkey (else 422 `two_factor_not_enrolled`). */
         patch: operations["updateOrganization"];
         trace?: never;
     };
@@ -3932,6 +3932,10 @@ export interface components {
             /** Format: int64 */
             version: number;
             publicBoards?: components["schemas"]["PublicBoardsSetting"];
+            /** @description Members and guests must have TOTP or a passkey (ADR 0057). While true, a person without either gets 403 `two_factor_required` on every organization route except reading the organization, and on the event stream. */
+            requireTwoFactor?: boolean;
+            /** @description The caller has TOTP or a passkey, or is a service identity. Read-only. */
+            callerCompliant?: boolean;
         };
         /**
          * @description Who may publish public boards in the organization (docs/03 "Public publish").
@@ -4025,6 +4029,7 @@ export interface components {
         OrganizationUpdate: {
             name: string;
             publicBoards?: components["schemas"]["PublicBoardsSetting"];
+            requireTwoFactor?: boolean;
         };
         /** @enum {string} */
         TeamRole: "lead" | "member";

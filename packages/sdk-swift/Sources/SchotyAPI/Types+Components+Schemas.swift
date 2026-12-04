@@ -409,6 +409,14 @@ extension Components {
             public var version: Swift.Int64
             /// - Remark: Generated from `#/components/schemas/Organization/publicBoards`.
             public var publicBoards: Components.Schemas.PublicBoardsSetting?
+            /// Members and guests must have TOTP or a passkey (ADR 0057). While true, a person without either gets 403 `two_factor_required` on every organization route except reading the organization, and on the event stream.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Organization/requireTwoFactor`.
+            public var requireTwoFactor: Swift.Bool?
+            /// The caller has TOTP or a passkey, or is a service identity. Read-only.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Organization/callerCompliant`.
+            public var callerCompliant: Swift.Bool?
             /// Creates a new `Organization`.
             ///
             /// - Parameters:
@@ -418,13 +426,17 @@ extension Components {
             ///   - role:
             ///   - version:
             ///   - publicBoards:
+            ///   - requireTwoFactor: Members and guests must have TOTP or a passkey (ADR 0057). While true, a person without either gets 403 `two_factor_required` on every organization route except reading the organization, and on the event stream.
+            ///   - callerCompliant: The caller has TOTP or a passkey, or is a service identity. Read-only.
             public init(
                 id: Swift.String,
                 slug: Swift.String,
                 name: Swift.String,
                 role: Components.Schemas.OrgRole,
                 version: Swift.Int64,
-                publicBoards: Components.Schemas.PublicBoardsSetting? = nil
+                publicBoards: Components.Schemas.PublicBoardsSetting? = nil,
+                requireTwoFactor: Swift.Bool? = nil,
+                callerCompliant: Swift.Bool? = nil
             ) {
                 self.id = id
                 self.slug = slug
@@ -432,6 +444,8 @@ extension Components {
                 self.role = role
                 self.version = version
                 self.publicBoards = publicBoards
+                self.requireTwoFactor = requireTwoFactor
+                self.callerCompliant = callerCompliant
             }
             public enum CodingKeys: String, CodingKey {
                 case id
@@ -440,6 +454,8 @@ extension Components {
                 case role
                 case version
                 case publicBoards
+                case requireTwoFactor
+                case callerCompliant
             }
         }
         /// Who may publish public boards in the organization (docs/03 "Public publish").
@@ -823,21 +839,27 @@ extension Components {
             public var name: Swift.String
             /// - Remark: Generated from `#/components/schemas/OrganizationUpdate/publicBoards`.
             public var publicBoards: Components.Schemas.PublicBoardsSetting?
+            /// - Remark: Generated from `#/components/schemas/OrganizationUpdate/requireTwoFactor`.
+            public var requireTwoFactor: Swift.Bool?
             /// Creates a new `OrganizationUpdate`.
             ///
             /// - Parameters:
             ///   - name:
             ///   - publicBoards:
+            ///   - requireTwoFactor:
             public init(
                 name: Swift.String,
-                publicBoards: Components.Schemas.PublicBoardsSetting? = nil
+                publicBoards: Components.Schemas.PublicBoardsSetting? = nil,
+                requireTwoFactor: Swift.Bool? = nil
             ) {
                 self.name = name
                 self.publicBoards = publicBoards
+                self.requireTwoFactor = requireTwoFactor
             }
             public enum CodingKeys: String, CodingKey {
                 case name
                 case publicBoards
+                case requireTwoFactor
             }
         }
         /// - Remark: Generated from `#/components/schemas/TeamRole`.

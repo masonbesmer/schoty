@@ -37,6 +37,10 @@ var (
 	ErrVersionMissing = errors.New("tenancy: version required")
 	ErrVersionInvalid = errors.New("tenancy: invalid version")
 	ErrVersionStale   = errors.New("tenancy: stale version")
+	// ErrTwoFactorRequired: the organization requires two factors and the caller has none.
+	ErrTwoFactorRequired = errors.New("tenancy: two-factor authentication required")
+	// ErrTwoFactorNotEnrolled: turning the policy on needs the caller to have two factors.
+	ErrTwoFactorNotEnrolled = errors.New("tenancy: caller has no second factor")
 )
 
 var slugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,62}$`)
@@ -71,7 +75,14 @@ type Organization struct {
 	Role    string
 	// PublicBoards is who may publish public boards: off, admins or managers (V6-1).
 	PublicBoards string
+	// RequireTwoFactor refuses people without TOTP or a passkey (V7-3, ADR 0057);
+	// CallerCompliant says whether the caller has one (service identities always do).
+	RequireTwoFactor bool
+	CallerCompliant  bool
 }
+
+// TwoFactorBlocked reports whether the organization's two-factor policy refuses the caller.
+func (o Organization) TwoFactorBlocked() bool { return o.RequireTwoFactor && !o.CallerCompliant }
 
 type OrganizationPage struct {
 	Items      []Organization
@@ -178,6 +189,16 @@ func (s *Service) GetOrganization(ctx context.Context, user, org uuid.UUID) (Org
 	return result, err
 }
 
+// TwoFactorBlocked reports whether org's two-factor policy refuses user. A non-member is
+// not blocked here: the route itself answers 404 as before.
+func (s *Service) TwoFactorBlocked(ctx context.Context, user, org uuid.UUID) (bool, error) {
+	current, err := s.GetOrganization(ctx, user, org)
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	return current.TwoFactorBlocked(), err
+}
+
 func getOrganization(ctx context.Context, q *tenantTx, user, org uuid.UUID) (Organization, error) {
 	row, err := q.GetMyOrganization(ctx, sqlcdb.GetMyOrganizationParams{OrgID: org, UserID: user})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -229,16 +250,18 @@ func (s *Service) createOrganization(ctx context.Context, tx pgx.Tx, user uuid.U
 	if err := q.CreateOrgMembership(ctx, sqlcdb.CreateOrgMembershipParams{OrgID: org, UserID: user, Role: string(access.Owner)}); err != nil {
 		return Organization{}, err
 	}
-	err = record(ctx, q, user, meta, org, "organization.created", "organization", org, row.Version)
-	return Organization{ID: org, Slug: row.Slug, Name: row.Name, Version: row.Version, Role: string(access.Owner), PublicBoards: row.PublicBoards}, err
+	if err := record(ctx, q, user, meta, org, "organization.created", "organization", org, row.Version); err != nil {
+		return Organization{}, err
+	}
+	return getOrganization(ctx, q, user, org)
 }
 
-// UpdateOrganization changes the name and, when publicBoards is set, who may publish
-// public boards (off, admins or managers).
-// UpdateOrganization renames the organization and sets who may publish public boards.
-// Widening publishing (off → admins or managers, admins → managers) returns recentAuth,
-// the caller's recent-authentication error (nil when recent).
-func (s *Service) UpdateOrganization(ctx context.Context, user, org uuid.UUID, meta AuditMeta, name string, publicBoards *string, ifMatch *string, recentAuth error) (Organization, error) {
+// UpdateOrganization renames the organization and sets who may publish public boards
+// and whether two factors are required. Widening publishing (off → admins or managers,
+// admins → managers) or changing the two-factor policy returns recentAuth, the caller's
+// recent-authentication error (nil when recent). Only owners change the policy, and only
+// a caller with two factors turns it on.
+func (s *Service) UpdateOrganization(ctx context.Context, user, org uuid.UUID, meta AuditMeta, name string, publicBoards *string, requireTwoFactor *bool, ifMatch *string, recentAuth error) (Organization, error) {
 	var result Organization
 	err := s.inManagedOrganization(ctx, user, org, true, func(q *tenantTx, current Organization) error {
 		if err := checkVersion(ifMatch, current.Version); err != nil {
@@ -256,15 +279,33 @@ func (s *Service) UpdateOrganization(ctx context.Context, user, org uuid.UUID, m
 		if _, ok := rank[setting]; !ok {
 			return ErrInvalidPublicBoards
 		}
-		if rank[setting] > rank[current.PublicBoards] && recentAuth != nil {
+		policyChanged := requireTwoFactor != nil && *requireTwoFactor != current.RequireTwoFactor
+		if policyChanged && current.Role != string(access.Owner) {
+			return ErrForbidden
+		}
+		if (policyChanged || rank[setting] > rank[current.PublicBoards]) && recentAuth != nil {
 			return recentAuth
 		}
-		row, err := q.UpdateOrganization(ctx, sqlcdb.UpdateOrganizationParams{ID: org, Name: name, PublicBoards: setting})
+		if policyChanged && *requireTwoFactor && !current.CallerCompliant {
+			return ErrTwoFactorNotEnrolled
+		}
+		row, err := q.UpdateOrganization(ctx, sqlcdb.UpdateOrganizationParams{ID: org, Name: name, PublicBoards: setting,
+			RequireTwoFactor: current.RequireTwoFactor != policyChanged})
 		if err != nil {
 			return err
 		}
-		current.Name, current.PublicBoards, current.Version = row.Name, row.PublicBoards, row.Version
+		current.Name, current.PublicBoards, current.RequireTwoFactor, current.Version = row.Name, row.PublicBoards, row.RequireTwoFactor, row.Version
 		result = current
+		if policyChanged {
+			details, _ := json.Marshal(map[string]bool{"requireTwoFactor": row.RequireTwoFactor})
+			target := org.String()
+			audit := sqlcdb.InsertAuditParams{ActorUserID: &user, OrgID: &org, Action: "organization.two_factor_policy_changed",
+				TargetType: new("organization"), TargetID: &target, Details: details}
+			meta.apply(&audit)
+			if err := q.InsertAudit(ctx, audit); err != nil {
+				return err
+			}
+		}
 		return record(ctx, q, user, meta, org, "organization.updated", "organization", org, row.Version)
 	})
 	return result, err

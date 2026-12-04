@@ -1,5 +1,7 @@
 -- name: ListMyOrganizations :many
-SELECT o.id, o.slug, o.name, o.version, m.role, o.public_boards
+SELECT o.id, o.slug, o.name, o.version, m.role, o.public_boards, o.require_two_factor,
+  (u.kind = 'service' OR EXISTS (SELECT 1 FROM totp_factors t WHERE t.user_id = u.id AND t.confirmed_at IS NOT NULL)
+  OR EXISTS (SELECT 1 FROM passkey_credentials k WHERE k.user_id = u.id))::boolean AS caller_compliant
 FROM organizations o
 JOIN org_memberships m ON m.org_id = o.id
 JOIN users u ON u.id = m.user_id AND u.status = 'active'
@@ -8,7 +10,9 @@ ORDER BY o.id
 LIMIT sqlc.arg(page_size);
 
 -- name: GetMyOrganization :one
-SELECT o.id, o.slug, o.name, o.version, m.role, o.public_boards
+SELECT o.id, o.slug, o.name, o.version, m.role, o.public_boards, o.require_two_factor,
+  (u.kind = 'service' OR EXISTS (SELECT 1 FROM totp_factors t WHERE t.user_id = u.id AND t.confirmed_at IS NOT NULL)
+  OR EXISTS (SELECT 1 FROM passkey_credentials k WHERE k.user_id = u.id))::boolean AS caller_compliant
 FROM organizations o
 JOIN org_memberships m ON m.org_id = o.id
 JOIN users u ON u.id = m.user_id AND u.status = 'active'
@@ -24,7 +28,7 @@ SELECT id FROM users WHERE id = $1 AND status = 'active' AND is_instance_admin F
 INSERT INTO organizations (id, slug, name) VALUES ($1, $2, $3) RETURNING *;
 
 -- name: UpdateOrganization :one
-UPDATE organizations SET name = $2, public_boards = $3, version = version + 1 WHERE id = $1 RETURNING *;
+UPDATE organizations SET name = $2, public_boards = $3, require_two_factor = $4, version = version + 1 WHERE id = $1 RETURNING *;
 
 -- name: CreateOrgMembership :exec
 INSERT INTO org_memberships (org_id, user_id, role) VALUES ($1, $2, $3);
