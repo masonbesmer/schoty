@@ -150,6 +150,16 @@ Members then see **AI assist** on an issue they can read: **Summarize** and **Su
 
 Agents are external programs that act as a service identity through an API token with the `agent` scope; Schoty never runs them (ADR 0046). An organization admin creates a service identity, grants it contributor access to the projects it may work in, creates an agent-scoped token for it, and adds an agent profile (Organization settings › Agent profiles) with its capabilities, repositories, concurrency and whether runs need a start approval. Project managers publish pipelines (Project settings › Pipelines). The agent polls `GET /api/v1/orgs/{org}/agent-runs?state=ready`, claims a run, heartbeats every `SCHOTY_AGENT_HEARTBEAT_SECONDS` (default 60) and loses the lease after `SCHOTY_AGENT_LEASE_SECONDS` without one (default 180, at least twice the heartbeat). A run whose lease expires becomes `unknown` and is never dispatched again on its own: a person requeues or cancels it. Revoking the token or disabling the identity stops the agent at its next request.
 
+## MCP clients
+
+Schoty serves the Model Context Protocol over streamable HTTP at `<SCHOTY_BASE_URL>/mcp` (ADR 0047). Create an API token (Account › API tokens, or a service identity's tokens) with the `mcp` scope plus the scopes its tools need: `issues:read` for `list_projects`, `search_issues` and `get_issue`; `issues:write` for `create_issue`, `update_issue`, `transition_issue` and `add_comment`; `agent` (an agent profile's identity) for `list_agent_runs`, `claim_agent_run`, `report_agent_run` and `complete_agent_run`. The token works only in its organization and with its user's project access. For Claude Code:
+
+```sh
+claude mcp add --transport http schoty https://schoty.example.com/mcp --header "Authorization: Bearer <token>"
+```
+
+Other clients take the same URL and header. Keep the token out of shared config files; revoking it stops the client at its next request. Each token may make 120 tool calls a minute, 30 of them writes. Requests carrying a browser `Origin` other than `SCHOTY_BASE_URL` are refused, so a reverse proxy must pass `/mcp` (including `GET` streams and `DELETE`) through unchanged and must not buffer `text/event-stream` responses. `make test-mcp-client` checks the endpoint with a logged-in Claude Code against a disposable instance (port `SCHOTY_MCP_PORT`, default 18082; model `SCHOTY_MCP_CLIENT_MODEL`, default haiku).
+
 ## Exporting an organization
 
 Organization owners and admins can download the organization's data under **Settings › Data › Download data only** (or `GET /api/v1/orgs/{org}/export`). The file is newline-delimited JSON: a header line with the format version and what is left out, one line per record, and a footer with row counts; a file without the footer is incomplete. It lists attachments with their checksums but not their bytes, and never contains passwords, sessions, tokens, or personal views. ADR 0031 describes the format (version 2 since v0.2). **Download archive** adds the attachment files and can be imported; see "Moving an organization between servers" above and ADR 0038.

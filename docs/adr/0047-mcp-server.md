@@ -1,0 +1,46 @@
+# ADR 0047 — MCP server
+
+- Status — Accepted
+- Date — 2026-12-03
+
+## Context
+
+docs/16 V4-4 and docs/08 ("MCP later") call for a Model Context Protocol endpoint built on the official Go SDK: streamable HTTP, authenticated by a scoped and revocable token, bound to one organization, with explicit tool schemas, the same authorization as REST, no SQL, shell or arbitrary HTTP tools, destructive and idempotent hints, idempotency on creates and per-token rate limits. API tokens with an `mcp` scope exist (ADR 0044); the agent protocol exists (ADR 0046).
+
+## Decision
+
+**SDK.** `github.com/modelcontextprotocol/go-sdk` v1.9.0 (latest stable, pinned in `go.mod`/`go.sum`), with `github.com/google/jsonschema-go` v0.4.3 (its schema library, now a direct dependency) and the transitive `segmentio/encoding` v0.5.4, `segmentio/asm` v1.2.1, `yosida95/uritemplate/v3` v3.0.2 and `golang.org/x/time` v0.15.0. `make scan` (govulncheck) covers them.
+
+**Endpoint.** `/mcp` is mounted on the root router outside the generated `/api/v1` router and serves the SDK's stateful streamable handler (POST for messages, GET for the server stream, DELETE to end a session; sessions idle out after 30 minutes and live in memory, like the rate limiters: one app instance per database). It ignores cookies and sessions. In order: an `Origin` header other than this instance's `SCHOTY_BASE_URL` origin is refused with 403 (MCP clients send none; this blocks cross-site browser pages and DNS rebinding); the SDK's `RequireBearerToken` resolves `Authorization: Bearer schoty_pat_…` with the same `AuthenticateAPIToken` as REST (revoked, expired and unknown tokens and disabled identities are 401 with `WWW-Authenticate: Bearer error="invalid_token", scope="mcp"`; a missing token 401 with `Bearer scope="mcp"`), and a token without the `mcp` scope is 403 `insufficient_scope`. The token id is the SDK session's user id, so a session opened by one token is refused (403) to another. The SDK refuses a loopback request with a foreign `Host` (DNS rebinding) and bounds bodies to 1 MiB (413). Responses are `Cache-Control: no-store`. Tool inputs never name an organization: every call runs in the token's organization, so other organizations' resources are simply not found.
+
+**Tools.** Each tool has an input and output JSON schema generated from Go types (descriptions on every field, enums for priorities, run states, stage states and outcomes, limits 1–50, key and date patterns; UUIDs as `format: uuid`), a description that says which scope it needs, whether it changes or overwrites data, and that issue text is untrusted, and annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint: false`):
+
+| Tool | Scope | Hints | Service call |
+| --- | --- | --- | --- |
+| `list_projects` | issues:read | read-only | `ListProjects` (all pages) |
+| `search_issues` | issues:read | read-only | `QueryIssues` with typed project/status/assignee filters; with `text`, `SearchOrganization` (kind issue, top 100 hits) narrowed by the same filters through `GetIssue` |
+| `get_issue` | issues:read | read-only | `GetIssue`/`GetIssueByKey`, description as Markdown (`richtext.Markdown`), the latest 10 top-level comments (`ListIssueComments`) |
+| `create_issue` | issues:write | idempotent | `CreateIssue` with the caller's required `idempotencyKey` |
+| `update_issue` | issues:write | destructive, idempotent | `UpdateIssue` with `expectedVersion` as the strong ETag |
+| `transition_issue` | issues:write | destructive | `ListIssueTransitions` to find the transition to the target status (id or name), then `TransitionIssue` (conditions, validators, version) |
+| `add_comment` | issues:write | — | `CreateIssueComment` with `expectedVersion` (as REST's `If-Match`) |
+| `list_agent_runs` | agent | read-only | `ListAgentRuns` (own profile only) |
+| `claim_agent_run` | agent | — | `ClaimAgentRun` |
+| `report_agent_run` | agent | idempotent | `ReportAgentRunEvent` |
+| `complete_agent_run` | agent | destructive | `CompleteAgentRun` |
+
+Text written through tools becomes paragraphs and hard breaks, kept verbatim (no Markdown parsing). Transitions and comments take an optional idempotency key and use a random one otherwise.
+
+**Authorization.** A tool needs the token's REST scope for its operation in addition to `mcp` (a token with only `mcp` reaches nothing). It then calls the tenancy service with the token's user, organization and request metadata exactly as the REST handler does, so project grants, workflow validation, optimistic versions, idempotency receipts, audit records (with `tokenId`) and outbox events are the same code. Agent tools go through the same `agentCall` path as the REST agent protocol. Errors are tool errors (`isError`) whose text is the REST problem's safe title, code, status, field codes and current version (for example `Not found. (not_found, 404)`); internal errors are logged and reported as `Internal error.`.
+
+**Rate limits.** Per token, in process: 120 tool calls per minute, and 30 writes per minute (create, update, transition, comment, claim, report, complete). Over the limit a call is a tool error `rate_limited`.
+
+**Clients.** Account › API tokens and service identity tokens show the endpoint and a Claude Code example (`claude mcp add --transport http schoty <base>/mcp --header "Authorization: Bearer <token>"`); INSTALL "MCP clients". `make test-mcp-client` runs Claude Code against a disposable stack.
+
+## Consequences
+
+- MCP adds no new authority: a token can do through MCP exactly what its scopes and its user's grants allow through REST.
+- There is no heartbeat tool; agents whose work outlasts the lease (`SCHOTY_AGENT_LEASE_SECONDS`) heartbeat through REST.
+- A text search with filters considers the 100 best text matches only.
+- Sessions and rate limits are per process; a multi-replica deployment needs sticky routing and a shared limiter.
+- Issue text reaches models through tools; tool descriptions and server instructions mark it untrusted, but a client's model may still be misled, so write tools should be granted deliberately.
