@@ -1,7 +1,10 @@
 package tenancy
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"time"
 	"os"
 	"slices"
 	"strings"
@@ -19,7 +22,7 @@ func csvCode(err error) string {
 }
 
 func TestParseCSV(t *testing.T) {
-	headers, records, err := parseCSV([]byte("\xef\xbb\xbfTitle,Body\r\n\"a, \"\"quoted\"\" title\",\"two\r\nlines\"\r\nplain,\r\n"))
+	headers, records, err := parseCSV(context.Background(), []byte("\xef\xbb\xbfTitle,Body\r\n\"a, \"\"quoted\"\" title\",\"two\r\nlines\"\r\nplain,\r\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,14 +43,16 @@ func TestParseCSV(t *testing.T) {
 		"ragged row":     {"Title,Body\nonly\n", "invalid_csv"},
 		"unclosed quote": {"Title\n\"abc\n", "invalid_csv"},
 		"too many rows":  {"Title\n" + strings.Repeat("x\n", csvMaxRows+1), "too_many_rows"},
+		"long cell":      {"Title\n" + strings.Repeat("x", csvMaxCellBytes+1) + "\n", "invalid_csv"},
+		"many columns":   {strings.Repeat("c,", csvMaxColumns) + "c\n" + strings.Repeat("x,", csvMaxColumns) + "x\n", "invalid_csv"},
 		"too large":      {"Title\n" + strings.Repeat("x", CSVMaxBytes), "csv_too_large"},
 	} {
-		if _, _, err := parseCSV([]byte(tc.data)); csvCode(err) != tc.code {
+		if _, _, err := parseCSV(context.Background(), []byte(tc.data)); csvCode(err) != tc.code {
 			t.Errorf("%s: got %v, want %s", name, err, tc.code)
 		}
 	}
-	if _, records, err := parseCSV([]byte("Title\n" + strings.Repeat("x\n", csvMaxRows))); err != nil || len(records) != csvMaxRows {
-		t.Fatalf("5,000 rows: %d %v", len(records), err)
+	if _, records, err := parseCSV(context.Background(), []byte("Title\n" + strings.Repeat("x\n", csvMaxRows))); err != nil || len(records) != csvMaxRows {
+		t.Fatalf("1,000 rows: %d %v", len(records), err)
 	}
 }
 
@@ -93,7 +98,7 @@ func TestCSVPresets(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		plan, err := planCSV(data, nil, &preset)
+		plan, err := planCSV(context.Background(), data, nil, &preset)
 		if err != nil {
 			t.Fatalf("%s: %v", preset, err)
 		}
@@ -159,10 +164,41 @@ func TestCSVRowChecks(t *testing.T) {
 func TestCSVFormulaGuard(t *testing.T) {
 	for in, want := range map[string]string{
 		"=SUM(A1)": "'=SUM(A1)", "+1": "'+1", "-2": "'-2", "@cmd": "'@cmd", "\tx": "'\tx", "\rx": "'\rx",
-		"plain": "plain", "": "", "a=b": "a=b", " =x": " =x",
+		"\nx": "'\nx", "＝1": "'＝1", "＋1": "'＋1", "－1": "'－1", "＠x": "'＠x",
+		"plain": "plain", "": "", "a=b": "a=b", " =x": " =x", "éa": "éa",
 	} {
 		if got := csvCell(in); got != want {
 			t.Errorf("csvCell(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// Lists stop after 51 items and each cell is at most 64 KiB, so even a file full of
+// maximal label cells plans quickly (review F1: the list dedupe was quadratic).
+func TestCSVPlanLargeCells(t *testing.T) {
+	var cell strings.Builder
+	for i := 0; cell.Len() < csvMaxCellBytes-16; i++ {
+		fmt.Fprintf(&cell, "l%d,", i)
+	}
+	file := "Title,Labels\n" + strings.Repeat("x,\""+cell.String()+"\"\n", 75)
+	mapping := `{"Title":"title","Labels":"labels"}`
+	start := time.Now()
+	plan, err := planCSV(context.Background(), []byte(file), &mapping, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("planning took %s", elapsed)
+	}
+	if len(plan.rows[0].labels) != csvMaxListSize+1 || plan.rows[0].errors[0].Code != "too_many" {
+		t.Fatalf("row %d labels, errors %v", len(plan.rows[0].labels), plan.rows[0].errors)
+	}
+	emails := "Title,Owner\n"
+	for i := range csvMaxEmails + 1 {
+		emails += fmt.Sprintf("t,p%d@example.test\n", i)
+	}
+	owner := `{"Title":"title","Owner":"assignees"}`
+	if _, err := planCSV(context.Background(), []byte(emails), &owner, nil); csvCode(err) != "too_many_assignees" {
+		t.Fatalf("201 emails: %v", err)
 	}
 }

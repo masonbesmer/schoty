@@ -211,6 +211,32 @@ func TestCSVImport(t *testing.T) {
 	}
 	csvImport(t, lead, 409, imports, "lead-1", strings.Replace(jira, "Quarterly roadmap", "Other", 1), fallback)
 
+	// A repeat lists only issues the caller can still read, with current keys (review F6).
+	secretTeam := createTeamFixture(t, owner, a, "sec", "Security")
+	secret := createProjectFixture(t, owner, a, secretTeam, "sec", "SEC", "Security")
+	third := a + "/issues/" + out["rows"].([]any)[2].(map[string]any)["issueId"].(string)
+	issueRequest(t, owner, 200, "POST", third+"/move", fieldObject{"projectId": leafID(secret)}, issueTag(t, owner, third), "mv-secret")
+	again = csvImport(t, lead, 200, imports, "lead-1", jira, fallback)
+	if r := again["rows"].([]any); len(r) != 2 || strings.Contains(fmt.Sprint(again), "SEC-") || again["committed"] != true {
+		t.Fatalf("replay after move: %v", again)
+	}
+
+	// One import or preview per organization at a time (review F3).
+	held, err := d.Owner.Begin(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = held.Rollback(context.Background()) })
+	if _, err := held.Exec(context.Background(), `SELECT pg_advisory_xact_lock(hashtextextended('csv-import:' || $1::text, 0))`, leafID(a)); err != nil {
+		t.Fatal(err)
+	}
+	if p := csvImport(t, writer, 409, preview, "", jira, fallback); p["code"] != "import_in_progress" {
+		t.Fatalf("busy: %v", p)
+	}
+	csvImport(t, lead, 409, imports, "lead-busy", jira, fallback)
+	_ = held.Rollback(context.Background())
+	csvImport(t, writer, 200, preview, "", jira, fallback)
+
 	// Assignees: only assignable members by email; anyone else is the same row error.
 	// (the normal assignee rule: active non-guest members who can read the project, ADR 0058).
 	file := "Title,Owner\r\nMine,\"Writer@Example.test, viewer@example.test\"\r\nOutside,outsider@example.test\r\nNobody,nobody@example.test\r\nGuest,guest@example.test\r\nBad,not-an-email\r\n"
@@ -228,7 +254,7 @@ func TestCSVImport(t *testing.T) {
 	csvImport(t, writer, 422, preview, "", "Title\r\n", map[string]string{"preset": "jira"})
 	csvImport(t, writer, 422, preview, "", jira, map[string]string{"mapping": `{"Nope":"title"}`})
 	csvImport(t, writer, 422, preview, "", jira, nil)
-	if p := csvImport(t, writer, 422, preview, "", "Summary\n"+strings.Repeat("x\n", 5001), map[string]string{"preset": "jira"}); p["code"] != "too_many_rows" {
+	if p := csvImport(t, writer, 422, preview, "", "Summary\n"+strings.Repeat("x\n", 1001), map[string]string{"preset": "jira"}); p["code"] != "too_many_rows" {
 		t.Fatalf("rows: %v", p)
 	}
 	if p := csvImport(t, writer, 413, preview, "", "Summary\n"+strings.Repeat("x", 5<<20), map[string]string{"preset": "jira"}); p["code"] != "csv_too_large" {
@@ -295,14 +321,14 @@ func TestCSVImportWorkflowRules(t *testing.T) {
 	}
 }
 
-// A 5,000-row import (the limit) commits in one transaction; its duration is logged (ADR 0058).
-func TestCSVImportFiveThousandRows(t *testing.T) {
+// A 1,000-row import (the limit) commits in one transaction; its duration is logged (ADR 0058).
+func TestCSVImportThousandRows(t *testing.T) {
 	d, owner, a, _, _ := bootMembershipServer(t)
 	team := createTeamFixture(t, owner, a, "bulk", "Bulk")
 	project := createProjectFixture(t, owner, a, team, "bulk", "BULK", "Bulk")
 	var file strings.Builder
 	file.WriteString("Title,Status,Priority,Labels,Owner,Due\r\n")
-	for i := range 5000 {
+	for i := range 1000 {
 		fmt.Fprintf(&file, "Issue %d,To do,%s,\"one, two\",owner@example.com,2027-01-%02d\r\n", i, []string{"low", "high"}[i%2], i%28+1)
 	}
 	mapping := map[string]string{"mapping": `{"Title":"title","Status":"status","Priority":"priority","Labels":"labels","Owner":"assignees","Due":"dueDate"}`}
@@ -321,13 +347,13 @@ func TestCSVImportFiveThousandRows(t *testing.T) {
 	start := time.Now()
 	out := csvImport(t, owner, 200, project+"/imports/csv", "big", file.String(), mapping)
 	elapsed := time.Since(start)
-	if out["committed"] != true || len(out["rows"].([]any)) != 5000 {
+	if out["committed"] != true || len(out["rows"].([]any)) != 1000 {
 		t.Fatalf("import: committed %v", out["committed"])
 	}
-	if n := countRows(t, d, `SELECT count(*) FROM issues WHERE project_id = $1 AND status = 'todo'`, leafID(project)); n != 5000 {
+	if n := countRows(t, d, `SELECT count(*) FROM issues WHERE project_id = $1 AND status = 'todo'`, leafID(project)); n != 1000 {
 		t.Fatalf("issues %d", n)
 	}
-	t.Logf("5,000-row CSV import took %s", elapsed.Round(time.Millisecond))
+	t.Logf("1,000-row CSV import took %s", elapsed.Round(time.Millisecond))
 }
 
 func csvExport(t *testing.T, c *client, want int, path string) ([][]string, http.Header) {
