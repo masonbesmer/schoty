@@ -1,0 +1,190 @@
+// Package push sends notifications to Apple Push Notification service (APNs) directly,
+// with token-based (.p8) provider authentication (V5-3, ADR 0051).
+package push
+
+import (
+	"bytes"
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"sync"
+	"time"
+)
+
+// APNs hosts. Tests point a Sender at a local TLS server instead.
+const (
+	ProductionURL = "https://api.push.apple.com"
+	SandboxURL    = "https://api.sandbox.push.apple.com"
+)
+
+// Apple rejects provider tokens older than an hour and refreshes more often than every
+// 20 minutes; 50 minutes keeps a margin on both sides.
+const tokenLifetime = 50 * time.Minute
+
+// Delivery outcomes the caller acts on.
+var (
+	// ErrUnregistered: the device token is no longer valid; delete it.
+	ErrUnregistered = errors.New("push: device token unregistered")
+	// ErrRetry: temporary failure (429, 5xx, transport, expired provider token); retry later.
+	ErrRetry = errors.New("push: temporary failure")
+	// ErrRejected: APNs refused the request permanently; drop it.
+	ErrRejected = errors.New("push: rejected")
+)
+
+// ParseKey reads an APNs auth key (.p8: PEM-encoded PKCS#8 P-256 private key).
+func ParseKey(p8 []byte) (*ecdsa.PrivateKey, error) {
+	block, _ := pem.Decode(p8)
+	if block == nil || block.Type != "PRIVATE KEY" {
+		return nil, errors.New("not a PEM PRIVATE KEY")
+	}
+	k, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if err != nil {
+		return nil, err
+	}
+	ec, ok := k.(*ecdsa.PrivateKey)
+	if !ok || ec.Curve != elliptic.P256() {
+		return nil, errors.New("not a P-256 key")
+	}
+	return ec, nil
+}
+
+// Sender signs and sends APNs requests over HTTP/2. It never logs tokens or the key.
+type Sender struct {
+	keyID, teamID string
+	key           *ecdsa.PrivateKey
+	// Client, ProductionURL and SandboxURL default to an HTTP/2 client with system roots and
+	// Apple's hosts; tests replace them (the test server's CA, never skipped verification).
+	Client                    *http.Client
+	ProductionURL, SandboxURL string
+	now                       func() time.Time
+	mu                        sync.Mutex
+	jwt                       string
+	issued                    time.Time
+}
+
+func New(key *ecdsa.PrivateKey, keyID, teamID string) *Sender {
+	return &Sender{keyID: keyID, teamID: teamID, key: key, ProductionURL: ProductionURL, SandboxURL: SandboxURL, now: time.Now,
+		Client: &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{ForceAttemptHTTP2: true,
+			TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}}}}
+}
+
+// providerToken returns the cached ES256 provider JWT, signing a new one when it is
+// missing or at least 50 minutes old.
+func (s *Sender) providerToken() (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	if s.jwt != "" && now.Sub(s.issued) < tokenLifetime {
+		return s.jwt, nil
+	}
+	enc := base64.RawURLEncoding
+	header, _ := json.Marshal(map[string]string{"alg": "ES256", "kid": s.keyID})
+	claims, _ := json.Marshal(map[string]any{"iss": s.teamID, "iat": now.Unix()})
+	signing := enc.EncodeToString(header) + "." + enc.EncodeToString(claims)
+	digest := sha256.Sum256([]byte(signing))
+	r, sig, err := ecdsa.Sign(rand.Reader, s.key, digest[:])
+	if err != nil {
+		return "", err
+	}
+	raw := make([]byte, 64)
+	r.FillBytes(raw[:32])
+	sig.FillBytes(raw[32:])
+	s.jwt, s.issued = signing+"."+enc.EncodeToString(raw), now
+	return s.jwt, nil
+}
+
+func (s *Sender) expire(token string) {
+	s.mu.Lock()
+	if s.jwt == token {
+		s.jwt = ""
+	}
+	s.mu.Unlock()
+}
+
+// Request is one push. Topic is the full apns-topic (the bundle ID, with
+// ".push-type.liveactivity" for Live Activities).
+type Request struct {
+	Token, Topic, PushType string
+	Sandbox                bool
+	CollapseID             string
+	Expiration             time.Time
+	Priority               int
+	Payload                []byte
+}
+
+// Send delivers one request and maps the response to nil, ErrUnregistered, ErrRetry or
+// ErrRejected (wrapped with the status and APNs reason, never the token).
+func (s *Sender) Send(ctx context.Context, r Request) error {
+	jwt, err := s.providerToken()
+	if err != nil {
+		return err
+	}
+	base := s.ProductionURL
+	if r.Sandbox {
+		base = s.SandboxURL
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/3/device/"+r.Token, bytes.NewReader(r.Payload))
+	if err != nil {
+		return fmt.Errorf("%w: build request", ErrRejected)
+	}
+	req.Header.Set("authorization", "bearer "+jwt)
+	req.Header.Set("apns-topic", r.Topic)
+	req.Header.Set("apns-push-type", r.PushType)
+	req.Header.Set("apns-priority", strconv.Itoa(r.Priority))
+	req.Header.Set("apns-expiration", strconv.FormatInt(r.Expiration.Unix(), 10))
+	if r.CollapseID != "" {
+		req.Header.Set("apns-collapse-id", r.CollapseID)
+	}
+	req.Header.Set("content-type", "application/json")
+	res, err := s.Client.Do(req)
+	if err != nil {
+		var uerr *url.Error
+		if errors.As(err, &uerr) {
+			err = uerr.Err // drop the URL, which holds the device token
+		}
+		return fmt.Errorf("%w: %v", ErrRetry, err)
+	}
+	defer res.Body.Close()
+	var body struct {
+		Reason string `json:"reason"`
+	}
+	_ = json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&body)
+	return classify(res.StatusCode, body.Reason, func() { s.expire(jwt) })
+}
+
+func classify(status int, reason string, expire func()) error {
+	switch {
+	case status == http.StatusOK:
+		return nil
+	case status == http.StatusGone, reason == "BadDeviceToken", reason == "Unregistered":
+		return fmt.Errorf("%w: %d %s", ErrUnregistered, status, reason)
+	case status == http.StatusForbidden && reason == "ExpiredProviderToken":
+		expire()
+		return fmt.Errorf("%w: %d %s", ErrRetry, status, reason)
+	case status == http.StatusTooManyRequests, status >= 500:
+		return fmt.Errorf("%w: %d %s", ErrRetry, status, reason)
+	default:
+		return fmt.Errorf("%w: %d %s", ErrRejected, status, reason)
+	}
+}
+
+// Redact shortens a device token for logs.
+func Redact(token string) string {
+	if len(token) <= 8 {
+		return "…"
+	}
+	return token[:8] + "…"
+}

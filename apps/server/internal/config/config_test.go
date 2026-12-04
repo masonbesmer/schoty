@@ -1,7 +1,12 @@
 package config
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
 	"encoding/base64"
+	"encoding/pem"
 	"os"
 	"path/filepath"
 	"strings"
@@ -152,6 +157,44 @@ func TestAIPrivateHosts(t *testing.T) {
 		env["SCHOTY_AI_PRIVATE_HOSTS"] = bad
 		if _, err := load(env); err == nil || !strings.Contains(err.Error(), "SCHOTY_AI_PRIVATE_HOSTS") {
 			t.Fatalf("%s: %v", bad, err)
+		}
+	}
+}
+
+// APNs needs the key file, key ID and team ID together; a partial or invalid set fails.
+func TestAPNs(t *testing.T) {
+	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	der, _ := x509.MarshalPKCS8PrivateKey(k)
+	p8 := write(t, "AuthKey.p8", string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})))
+	env := validEnv(t)
+	if c, err := load(env); err != nil || c.APNs.Enabled() {
+		t.Fatalf("unset: %v %v", c.APNs, err)
+	}
+	env["SCHOTY_APNS_KEY_FILE"], env["SCHOTY_APNS_KEY_ID"], env["SCHOTY_APNS_TEAM_ID"] = p8, "ABC123DEFG", "TEAM123456"
+	c, err := load(env)
+	if err != nil || !c.APNs.Enabled() || !c.APNs.Key.Equal(k) {
+		t.Fatalf("complete: %v", err)
+	}
+	for k, v := range c.Redacted() {
+		if strings.Contains(v, "PRIVATE") {
+			t.Fatalf("%s leaks the key", k)
+		}
+	}
+	for name, change := range map[string]map[string]string{
+		"no team":   {"SCHOTY_APNS_TEAM_ID": ""},
+		"no key":    {"SCHOTY_APNS_KEY_FILE": ""},
+		"bad key":   {"SCHOTY_APNS_KEY_FILE": write(t, "bad.p8", "not a key")},
+		"bad id":    {"SCHOTY_APNS_KEY_ID": "short"},
+		"inline":    {"SCHOTY_APNS_KEY": "-----BEGIN PRIVATE KEY-----"},
+		"only team": {"SCHOTY_APNS_KEY_FILE": "", "SCHOTY_APNS_KEY_ID": ""},
+	} {
+		e := validEnv(t)
+		e["SCHOTY_APNS_KEY_FILE"], e["SCHOTY_APNS_KEY_ID"], e["SCHOTY_APNS_TEAM_ID"] = p8, "ABC123DEFG", "TEAM123456"
+		for k, v := range change {
+			e[k] = v
+		}
+		if _, err := load(e); err == nil || !strings.Contains(err.Error(), "SCHOTY_APNS") {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }
