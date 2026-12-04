@@ -79,10 +79,12 @@ type SMTP struct {
 func (s SMTP) Enabled() bool { return s.URL != "" }
 
 // APNs configures direct push with a token-based (.p8) key: SCHOTY_APNS_KEY_FILE,
-// SCHOTY_APNS_KEY_ID and SCHOTY_APNS_TEAM_ID, all or none.
+// SCHOTY_APNS_KEY_ID, SCHOTY_APNS_TEAM_ID and SCHOTY_APNS_TOPICS (the app bundle IDs
+// devices may register for), all or none.
 type APNs struct {
 	Key           *ecdsa.PrivateKey
 	KeyID, TeamID string
+	Topics        []string
 }
 
 func (a APNs) Enabled() bool { return a.Key != nil }
@@ -185,9 +187,17 @@ func Load(env Getenv) (*Config, error) {
 
 	apnsKey := secret("SCHOTY_APNS_KEY_FILE", false)
 	c.APNs.KeyID, c.APNs.TeamID = get("SCHOTY_APNS_KEY_ID", ""), get("SCHOTY_APNS_TEAM_ID", "")
-	if apnsKey != "" || c.APNs.KeyID != "" || c.APNs.TeamID != "" {
-		if apnsKey == "" || c.APNs.KeyID == "" || c.APNs.TeamID == "" {
-			bad("SCHOTY_APNS_KEY_FILE/SCHOTY_APNS_KEY_ID/SCHOTY_APNS_TEAM_ID", "set all three or none")
+	for _, t := range strings.Split(get("SCHOTY_APNS_TOPICS", ""), ",") {
+		if t = strings.TrimSpace(t); t == "" {
+			continue
+		} else if !push.ValidBundleID(t) {
+			bad("SCHOTY_APNS_TOPICS", "invalid bundle ID "+strconv.Quote(t))
+		}
+		c.APNs.Topics = append(c.APNs.Topics, t)
+	}
+	if apnsKey != "" || c.APNs.KeyID != "" || c.APNs.TeamID != "" || len(c.APNs.Topics) > 0 {
+		if apnsKey == "" || c.APNs.KeyID == "" || c.APNs.TeamID == "" || len(c.APNs.Topics) == 0 {
+			bad("SCHOTY_APNS_KEY_FILE/SCHOTY_APNS_KEY_ID/SCHOTY_APNS_TEAM_ID/SCHOTY_APNS_TOPICS", "set all four or none")
 		} else if key, err := push.ParseKey([]byte(apnsKey)); err != nil {
 			bad("SCHOTY_APNS_KEY_FILE", "must be an APNs auth key (.p8, PKCS#8 P-256)")
 		} else {
@@ -390,7 +400,7 @@ func (c *Config) Redacted() map[string]string {
 		"ai_private_hosts": strings.Join(c.AIPrivateHosts, ","),
 		"agent_lease":      fmt.Sprintf("heartbeat %s, lease %s", c.AgentHeartbeat, c.AgentLease),
 		"smtp_url":         c.SMTP.URL, "smtp_from": c.SMTP.From, "smtp_password": set(c.SMTP.Password),
-		"apns": set(c.APNs.KeyID), "apns_key_id": c.APNs.KeyID,
+		"apns": set(c.APNs.KeyID), "apns_key_id": c.APNs.KeyID, "apns_topics": strings.Join(c.APNs.Topics, ","),
 	}
 }
 

@@ -4881,7 +4881,7 @@ type PushTokenInput struct {
 	// Token The APNs token in hex.
 	Token string `json:"token"`
 
-	// Topic The app's bundle ID.
+	// Topic The app's bundle ID; the server accepts only its operator's (SCHOTY_APNS_TOPICS).
 	Topic string `json:"topic"`
 }
 

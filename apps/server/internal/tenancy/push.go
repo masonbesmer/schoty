@@ -25,17 +25,15 @@ import (
 var (
 	ErrPushNotConfigured = errors.New("push: not configured on this server")
 	ErrPushSession       = errors.New("push: a signed-in session is required")
+	// ErrPushTopic: the bundle ID is not one of the operator's (SCHOTY_APNS_TOPICS).
+	ErrPushTopic = errors.New("push: bundle ID not allowed on this server")
 )
 
-var (
-	deviceToken = regexp.MustCompile(`^[0-9a-f]{1,200}$`)
-	bundleTopic = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,154}$`)
-)
+var deviceToken = regexp.MustCompile(`^[0-9a-f]{1,200}$`)
 
 const (
-	pushQueue       = "push"
-	pushExpiry      = 24 * time.Hour
-	liveTopicSuffix = ".push-type.liveactivity"
+	pushQueue  = "push"
+	pushExpiry = 24 * time.Hour
 )
 
 // EnablePush turns on push: registration is accepted, and notifications and run changes
@@ -50,15 +48,19 @@ type PushTarget struct {
 	Token, Environment, Topic string
 }
 
-func (t *PushTarget) validate() error {
+// validate checks the fields and that the topic is one of the operator's bundle IDs. A
+// Live Activity's topic is derived from it when sending, never taken from the client.
+func (t *PushTarget) validate(sender *push.Sender) error {
 	t.Token = strings.ToLower(t.Token)
 	switch {
 	case !deviceToken.MatchString(t.Token):
 		return IssueFieldError{Field: "token", Code: "invalid"}
 	case t.Environment != "sandbox" && t.Environment != "production":
 		return IssueFieldError{Field: "environment", Code: "invalid"}
-	case !bundleTopic.MatchString(t.Topic) || strings.HasSuffix(t.Topic, liveTopicSuffix):
+	case !push.ValidBundleID(t.Topic):
 		return IssueFieldError{Field: "topic", Code: "invalid"}
+	case !sender.TopicAllowed(t.Topic):
+		return ErrPushTopic
 	}
 	return nil
 }
@@ -82,7 +84,7 @@ func (s *Service) RegisterPushDevice(ctx context.Context, actor, session, org uu
 	if session == uuid.Nil {
 		return ErrPushSession
 	}
-	if err := t.validate(); err != nil {
+	if err := t.validate(s.push); err != nil {
 		return err
 	}
 	return s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, _ Organization) error {
@@ -128,7 +130,7 @@ func (s *Service) RegisterLiveActivity(ctx context.Context, actor, session, org,
 	if session == uuid.Nil {
 		return ErrPushSession
 	}
-	if err := t.validate(); err != nil {
+	if err := t.validate(s.push); err != nil {
 		return err
 	}
 	return s.inHumanRun(ctx, actor, org, run, false, func(q *tenantTx, _ Organization, _ *agentRun) error {
@@ -236,10 +238,11 @@ func runPushed(ctx context.Context, q *tenantTx, org uuid.UUID, r *agentRun) err
 	return nil
 }
 
-// sendResult acts on a delivery outcome: an unregistered or invalid token is deleted, a
-// provider authentication failure is logged as an error and retried (the configuration
-// is at fault, not the token), a temporary failure is retried by River, a refusal is
-// logged and dropped.
+// sendResult acts on a delivery outcome: an unregistered or invalid token is deleted (as
+// is one whose bundle ID left SCHOTY_APNS_TOPICS and got a 403), a provider
+// authentication failure is logged as an error and retried (the configuration is at
+// fault, not the token), a temporary failure is retried by River, a refusal is logged
+// and dropped.
 func sendResult(ctx context.Context, log *slog.Logger, err error, environment string, drop func() error, attrs ...any) error {
 	attrs = append(attrs, "environment", environment)
 	switch {
@@ -406,7 +409,7 @@ func (s *Service) deliverLiveActivity(ctx context.Context, log *slog.Logger, a l
 		priority = 10
 	}
 	now := time.Now()
-	err = s.push.Send(ctx, push.Request{Token: target.Token, Topic: target.Topic + liveTopicSuffix, PushType: "liveactivity",
+	err = s.push.Send(ctx, push.Request{Token: target.Token, Topic: target.Topic + push.LiveActivitySuffix, PushType: "liveactivity",
 		Sandbox: target.Environment == "sandbox", Expiration: now.Add(time.Hour), Priority: priority,
 		Payload: push.LiveActivityPayload(state, done, total, updated, end, now)})
 	attrs = append(attrs, "token", push.Redact(target.Token))

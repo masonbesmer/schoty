@@ -89,6 +89,8 @@ func agentCall[T any](h *handlers, ctx context.Context, who int, fn func(uuid.UU
 		return conflict("stages_incomplete", "A run succeeds only when every stage succeeded.")
 	case errors.Is(err, tenancy.ErrPushNotConfigured):
 		return conflict("push_not_configured", "Push notifications are not configured on this server.")
+	case errors.Is(err, tenancy.ErrPushTopic):
+		return fail(422, h.prob(ctx, 422, "push_topic_not_allowed", "This app's bundle ID is not allowed on this server. The server operator can add it to SCHOTY_APNS_TOPICS.")), nil
 	case errors.Is(err, tenancy.ErrPushSession):
 		return fail(403, h.prob(ctx, 403, "session_required", "Register push tokens from a signed-in app or browser session.")), nil
 	}

@@ -19,7 +19,9 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -55,6 +57,16 @@ var (
 var providerAuthReasons = map[string]bool{"InvalidProviderToken": true, "MissingProviderToken": true, "MissingTopic": true,
 	"BadCertificate": true, "BadCertificateEnvironment": true, "Forbidden": true}
 
+// LiveActivitySuffix turns a bundle ID into the apns-topic of its Live Activities.
+const LiveActivitySuffix = ".push-type.liveactivity"
+
+var bundleID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,154}$`)
+
+// ValidBundleID reports whether s can be an app's bundle ID (an alert topic).
+func ValidBundleID(s string) bool {
+	return bundleID.MatchString(s) && !strings.HasSuffix(s, LiveActivitySuffix)
+}
+
 // ParseKey reads an APNs auth key (.p8: PEM-encoded PKCS#8 P-256 private key).
 func ParseKey(p8 []byte) (*ecdsa.PrivateKey, error) {
 	block, _ := pem.Decode(p8)
@@ -76,6 +88,7 @@ func ParseKey(p8 []byte) (*ecdsa.PrivateKey, error) {
 type Sender struct {
 	keyID, teamID string
 	key           *ecdsa.PrivateKey
+	topics        map[string]bool
 	// Client, ProductionURL and SandboxURL default to an HTTP/2 client with system roots and
 	// Apple's hosts; tests replace them (the test server's CA, never skipped verification).
 	Client                    *http.Client
@@ -96,11 +109,20 @@ func (s *Sender) LastAuthFailure() (time.Time, string) {
 	return s.authFailedAt, s.authFailure
 }
 
-func New(key *ecdsa.PrivateKey, keyID, teamID string) *Sender {
-	return &Sender{keyID: keyID, teamID: teamID, key: key, ProductionURL: ProductionURL, SandboxURL: SandboxURL, now: time.Now,
+// New returns a sender for the team's key. topics are the bundle IDs (SCHOTY_APNS_TOPICS)
+// devices may register for.
+func New(key *ecdsa.PrivateKey, keyID, teamID string, topics []string) *Sender {
+	allowed := map[string]bool{}
+	for _, t := range topics {
+		allowed[t] = true
+	}
+	return &Sender{keyID: keyID, teamID: teamID, key: key, topics: allowed, ProductionURL: ProductionURL, SandboxURL: SandboxURL, now: time.Now,
 		Client: &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{ForceAttemptHTTP2: true,
 			TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}}}}
 }
+
+// TopicAllowed reports whether bundle is one of the operator's bundle IDs.
+func (s *Sender) TopicAllowed(bundle string) bool { return s.topics[bundle] }
 
 // providerToken returns the cached ES256 provider JWT, signing a new one when it is
 // missing or at least 50 minutes old.
@@ -189,6 +211,11 @@ func (s *Sender) Send(ctx context.Context, r Request) error {
 	}
 	_ = json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&body)
 	err = classify(res.StatusCode, body.Reason, func() { s.expire(jwt) })
+	if errors.Is(err, ErrProviderAuth) && !s.TopicAllowed(strings.TrimSuffix(r.Topic, LiveActivitySuffix)) {
+		// A registration from before its bundle ID left SCHOTY_APNS_TOPICS: the
+		// registration is at fault, not the server's credentials.
+		return fmt.Errorf("%w: %d %s (bundle ID not in SCHOTY_APNS_TOPICS)", ErrInvalidToken, res.StatusCode, body.Reason)
+	}
 	if errors.Is(err, ErrProviderAuth) {
 		s.mu.Lock()
 		s.authFailedAt, s.authFailure = s.now(), body.Reason

@@ -877,7 +877,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /orgs/{org}/me/api-tokens/{token}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/me/api-tokens/{token}/delete(revokeMyAPIToken)`.
     func revokeMyAPIToken(_ input: Operations.RevokeMyAPIToken.Input) async throws -> Operations.RevokeMyAPIToken.Output
-    /// Registers an APNs device token for the caller's session (browser or native, not API tokens). A token is unique on the instance: registering one another user holds moves it to the caller. It is removed when that session ends or the account is disabled. 409 `push_not_configured` when the server has no APNs credentials.
+    /// Registers an APNs device token for the caller's session (browser or native, not API tokens). A token is unique on the instance: registering one another user holds moves it to the caller. It is removed when that session ends or the account is disabled. 409 `push_not_configured` when the server has no APNs credentials; 422 `push_topic_not_allowed` when the topic is not one of the server's bundle IDs.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/me/push-devices`.
     /// - Remark: Generated from `#/paths//orgs/{org}/me/push-devices/post(registerPushDevice)`.
@@ -887,7 +887,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /orgs/{org}/me/push-devices`.
     /// - Remark: Generated from `#/paths//orgs/{org}/me/push-devices/delete(removePushDevice)`.
     func removePushDevice(_ input: Operations.RemovePushDevice.Input) async throws -> Operations.RemovePushDevice.Output
-    /// Registers an ActivityKit push token for the run's Live Activity; the caller must be able to read the run, which must not have finished. The topic is the app's bundle ID. State changes are pushed until the run ends. 409 `push_not_configured` without APNs credentials.
+    /// Registers an ActivityKit push token for the run's Live Activity; the caller must be able to read the run, which must not have finished. The topic is the app's bundle ID; the server derives the Live Activity topic from it. State changes are pushed until the run ends. 409 `push_not_configured` without APNs credentials; 422 `push_topic_not_allowed` when the topic is not one of the server's bundle IDs.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/agent-runs/{agentRun}/live-activity`.
     /// - Remark: Generated from `#/paths//orgs/{org}/agent-runs/{agentRun}/live-activity/post(registerLiveActivity)`.
@@ -3540,7 +3540,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Registers an APNs device token for the caller's session (browser or native, not API tokens). A token is unique on the instance: registering one another user holds moves it to the caller. It is removed when that session ends or the account is disabled. 409 `push_not_configured` when the server has no APNs credentials.
+    /// Registers an APNs device token for the caller's session (browser or native, not API tokens). A token is unique on the instance: registering one another user holds moves it to the caller. It is removed when that session ends or the account is disabled. 409 `push_not_configured` when the server has no APNs credentials; 422 `push_topic_not_allowed` when the topic is not one of the server's bundle IDs.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/me/push-devices`.
     /// - Remark: Generated from `#/paths//orgs/{org}/me/push-devices/post(registerPushDevice)`.
@@ -3570,7 +3570,7 @@ extension APIProtocol {
             body: body
         ))
     }
-    /// Registers an ActivityKit push token for the run's Live Activity; the caller must be able to read the run, which must not have finished. The topic is the app's bundle ID. State changes are pushed until the run ends. 409 `push_not_configured` without APNs credentials.
+    /// Registers an ActivityKit push token for the run's Live Activity; the caller must be able to read the run, which must not have finished. The topic is the app's bundle ID; the server derives the Live Activity topic from it. State changes are pushed until the run ends. 409 `push_not_configured` without APNs credentials; 422 `push_topic_not_allowed` when the topic is not one of the server's bundle IDs.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/agent-runs/{agentRun}/live-activity`.
     /// - Remark: Generated from `#/paths//orgs/{org}/agent-runs/{agentRun}/live-activity/post(registerLiveActivity)`.

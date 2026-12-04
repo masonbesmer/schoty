@@ -175,7 +175,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	}
 	var pusher *push.Sender
 	if cfg.APNs.Enabled() {
-		pusher = push.New(cfg.APNs.Key, cfg.APNs.KeyID, cfg.APNs.TeamID)
+		pusher = push.New(cfg.APNs.Key, cfg.APNs.KeyID, cfg.APNs.TeamID, cfg.APNs.Topics)
 	}
 	queue, err := outbox.NewNotifyingQueue(pool, log, hub.Notify, func(rc *river.Config) {
 		storage.Register(pool, rc)

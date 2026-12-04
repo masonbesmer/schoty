@@ -101,7 +101,7 @@ func testSender(t *testing.T, sandbox, production *fakeAPNs) *push.Sender {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := push.New(key, "KEY1234567", "TEAM123456")
+	s := push.New(key, "KEY1234567", "TEAM123456", []string{testTopic})
 	caFile := filepath.Join(t.TempDir(), "apns-test-ca.pem")
 	var bundle []byte
 	for _, f := range []*fakeAPNs{sandbox, production} {
@@ -207,6 +207,13 @@ func TestPushDevices(t *testing.T) {
 	for _, bad := range []fieldObject{pushBody("xyz", "sandbox"), pushBody(strings.Repeat("a", 201), "sandbox"), pushBody(tokA, "staging"),
 		{"token": tokA, "environment": "sandbox", "topic": "bad topic"}, {"token": tokA, "environment": "sandbox", "topic": testTopic + ".push-type.liveactivity"}} {
 		issueRequest(t, member, 422, "POST", devices, bad, "", "")
+	}
+	// Only the operator's bundle IDs (SCHOTY_APNS_TOPICS) may register.
+	if out, _ := issueRequest(t, member, 422, "POST", devices, fieldObject{"token": tokA, "environment": "sandbox", "topic": "app.schoty.other"}, "", ""); out["code"] != "push_topic_not_allowed" {
+		t.Fatalf("topic outside the allowlist: %v", out)
+	}
+	if tokenCount(t, d, `token = $1`, tokA) != 0 {
+		t.Fatal("token stored for a topic outside the allowlist")
 	}
 	issueRequest(t, member, 404, "POST", strings.Replace(devices, org, orgB, 1), pushBody(tokA, "sandbox"), "", "")
 	_, bot := agentToken(t, owner, org, "Bot", []string{"issues:read", "agent"})
@@ -408,6 +415,39 @@ func TestPushDelivery(t *testing.T) {
 	}
 	issueRequest(t, idle, 401, "GET", org+"/notification-preferences", nil, "", "")
 
+	metrics := func() string {
+		t.Helper()
+		req, _ := http.NewRequest("GET", owner.srv.URL+"/metrics", nil)
+		req.Header.Set("Authorization", "Bearer "+metricsToken)
+		resp, err := owner.srv.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		raw, _ := io.ReadAll(resp.Body)
+		return string(raw)
+	}
+
+	// A registration from before its bundle ID left the allowlist: a 403 deletes it
+	// instead of raising the provider credentials alarm.
+	legacy := hexToken(5)
+	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO push_devices (token, user_id, session_id, environment, topic)
+		SELECT $1, user_id, session_id, 'production', 'app.schoty.legacy' FROM push_devices WHERE token = $2`, legacy, tokP); err != nil {
+		t.Fatal(err)
+	}
+	production.answer(legacy, apnsAnswer{403, "InvalidProviderToken"})
+	assign(memberID, "Legacy topic")
+	deliverPushes(t, d, sender)
+	if got := production.take(); len(got) != 2 || len(sandbox.take()) != 1 {
+		t.Fatalf("legacy attempts: %d", len(got))
+	}
+	if tokenCount(t, d, `token = $1`, legacy) != 0 || tokenCount(t, d, `token = $1`, tokP) != 1 {
+		t.Fatal("403 for a topic outside the allowlist must delete only that registration")
+	}
+	if strings.Contains(metrics(), "schoty_push_provider_auth_failure_timestamp_seconds") {
+		t.Fatal("403 for a topic outside the allowlist raised the provider auth alarm")
+	}
+
 	// 410 deletes; 503 retries; 403 provider auth retries, keeps the token and is reported.
 	sandbox.answer(tokS, apnsAnswer{410, "Unregistered"})
 	production.answer(tokP, apnsAnswer{503, "ServiceUnavailable"})
@@ -425,15 +465,7 @@ func TestPushDelivery(t *testing.T) {
 	if tokenCount(t, d, `token = $1`, tokS) != 0 || tokenCount(t, d, `token = $1`, tokP) != 1 {
 		t.Fatal("410 must delete, 503 and 403 must keep")
 	}
-	req, _ := http.NewRequest("GET", owner.srv.URL+"/metrics", nil)
-	req.Header.Set("Authorization", "Bearer "+metricsToken)
-	resp, err := owner.srv.Client().Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	metrics, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
-	if !strings.Contains(string(metrics), `schoty_push_provider_auth_failure_timestamp_seconds{reason="InvalidProviderToken"}`) {
+	if !strings.Contains(metrics(), `schoty_push_provider_auth_failure_timestamp_seconds{reason="InvalidProviderToken"}`) {
 		t.Fatal("provider auth failure not in /metrics")
 	}
 
@@ -495,6 +527,11 @@ func TestLiveActivityPush(t *testing.T) {
 	// Registration: readable runs only; at most two tokens per run and user (oldest evicted).
 	issueRequest(t, outsider, 404, "POST", live, pushBody(tokM, "sandbox"), "", "")
 	issueRequest(t, member, 422, "POST", live, pushBody("nothex", "sandbox"), "", "")
+	// The bundle ID must be allowed; the Live Activity topic is derived from it, never sent.
+	if out, _ := issueRequest(t, member, 422, "POST", live, fieldObject{"token": tokM, "environment": "sandbox", "topic": "app.schoty.other"}, "", ""); out["code"] != "push_topic_not_allowed" {
+		t.Fatalf("live activity topic outside the allowlist: %v", out)
+	}
+	issueRequest(t, member, 422, "POST", live, fieldObject{"token": tokM, "environment": "sandbox", "topic": testTopic + ".push-type.liveactivity"}, "", "")
 	for i := range 3 {
 		issueRequest(t, member, 204, "POST", live, pushBody(numberedToken(i), "sandbox"), "", "")
 	}

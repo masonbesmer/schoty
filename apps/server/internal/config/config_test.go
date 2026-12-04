@@ -161,7 +161,7 @@ func TestAIPrivateHosts(t *testing.T) {
 	}
 }
 
-// APNs needs the key file, key ID and team ID together; a partial or invalid set fails.
+// APNs needs the key file, key ID, team ID and topics together; a partial or invalid set fails.
 func TestAPNs(t *testing.T) {
 	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	der, _ := x509.MarshalPKCS8PrivateKey(k)
@@ -171,9 +171,13 @@ func TestAPNs(t *testing.T) {
 		t.Fatalf("unset: %v %v", c.APNs, err)
 	}
 	env["SCHOTY_APNS_KEY_FILE"], env["SCHOTY_APNS_KEY_ID"], env["SCHOTY_APNS_TEAM_ID"] = p8, "ABC123DEFG", "TEAM123456"
+	env["SCHOTY_APNS_TOPICS"] = " com.example.schoty, dev.schoty.local.schoty "
 	c, err := load(env)
 	if err != nil || !c.APNs.Enabled() || !c.APNs.Key.Equal(k) {
 		t.Fatalf("complete: %v", err)
+	}
+	if strings.Join(c.APNs.Topics, ",") != "com.example.schoty,dev.schoty.local.schoty" || c.Redacted()["apns_topics"] != "com.example.schoty,dev.schoty.local.schoty" {
+		t.Fatalf("topics: %v", c.APNs.Topics)
 	}
 	for k, v := range c.Redacted() {
 		if strings.Contains(v, "PRIVATE") {
@@ -181,17 +185,23 @@ func TestAPNs(t *testing.T) {
 		}
 	}
 	for name, change := range map[string]map[string]string{
-		"no team":   {"SCHOTY_APNS_TEAM_ID": ""},
-		"no key id": {"SCHOTY_APNS_KEY_ID": ""},
-		"bad team":  {"SCHOTY_APNS_TEAM_ID": "team-12345"},
-		"no key":    {"SCHOTY_APNS_KEY_FILE": ""},
-		"bad key":   {"SCHOTY_APNS_KEY_FILE": write(t, "bad.p8", "not a key")},
-		"bad id":    {"SCHOTY_APNS_KEY_ID": "short"},
-		"inline":    {"SCHOTY_APNS_KEY": "-----BEGIN PRIVATE KEY-----"},
-		"only team": {"SCHOTY_APNS_KEY_FILE": "", "SCHOTY_APNS_KEY_ID": ""},
+		"no team":    {"SCHOTY_APNS_TEAM_ID": ""},
+		"no key id":  {"SCHOTY_APNS_KEY_ID": ""},
+		"bad team":   {"SCHOTY_APNS_TEAM_ID": "team-12345"},
+		"no key":     {"SCHOTY_APNS_KEY_FILE": ""},
+		"bad key":    {"SCHOTY_APNS_KEY_FILE": write(t, "bad.p8", "not a key")},
+		"bad id":     {"SCHOTY_APNS_KEY_ID": "short"},
+		"inline":     {"SCHOTY_APNS_KEY": "-----BEGIN PRIVATE KEY-----"},
+		"only team":  {"SCHOTY_APNS_KEY_FILE": "", "SCHOTY_APNS_KEY_ID": ""},
+		"no topics":  {"SCHOTY_APNS_TOPICS": ""},
+		"blank":      {"SCHOTY_APNS_TOPICS": " , "},
+		"bad topic":  {"SCHOTY_APNS_TOPICS": "com.example.schoty,bad topic"},
+		"live":       {"SCHOTY_APNS_TOPICS": "com.example.schoty.push-type.liveactivity"},
+		"only topic": {"SCHOTY_APNS_KEY_FILE": "", "SCHOTY_APNS_KEY_ID": "", "SCHOTY_APNS_TEAM_ID": ""},
 	} {
 		e := validEnv(t)
 		e["SCHOTY_APNS_KEY_FILE"], e["SCHOTY_APNS_KEY_ID"], e["SCHOTY_APNS_TEAM_ID"] = p8, "ABC123DEFG", "TEAM123456"
+		e["SCHOTY_APNS_TOPICS"] = "com.example.schoty"
 		for k, v := range change {
 			e[k] = v
 		}

@@ -8836,7 +8836,7 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/PushTokenInput/environment`.
             public var environment: Components.Schemas.PushTokenInput.EnvironmentPayload
-            /// The app's bundle ID.
+            /// The app's bundle ID; the server accepts only its operator's (SCHOTY_APNS_TOPICS).
             ///
             /// - Remark: Generated from `#/components/schemas/PushTokenInput/topic`.
             public var topic: Swift.String
@@ -8845,7 +8845,7 @@ extension Components {
             /// - Parameters:
             ///   - token: The APNs token in hex.
             ///   - environment: The APNs environment the app build uses.
-            ///   - topic: The app's bundle ID.
+            ///   - topic: The app's bundle ID; the server accepts only its operator's (SCHOTY_APNS_TOPICS).
             public init(
                 token: Swift.String,
                 environment: Components.Schemas.PushTokenInput.EnvironmentPayload,

@@ -54,7 +54,7 @@ func TestParseKey(t *testing.T) {
 // reused until 50 minutes have passed.
 func TestProviderToken(t *testing.T) {
 	k, _ := testKey(t)
-	s := New(k, "KEY1234567", "TEAM123456")
+	s := New(k, "KEY1234567", "TEAM123456", []string{"app.schoty"})
 	now := time.Unix(1_800_000_000, 0)
 	s.now = func() time.Time { return now }
 	tok, err := s.providerToken()
@@ -178,7 +178,7 @@ func TestSend(t *testing.T) {
 	srv.StartTLS()
 	defer srv.Close()
 	k, _ := testKey(t)
-	s := New(k, "KEY1234567", "TEAM123456")
+	s := New(k, "KEY1234567", "TEAM123456", []string{"app.schoty"})
 	roots := x509.NewCertPool()
 	roots.AddCert(srv.Certificate())
 	s.Client.Transport.(*http.Transport).TLSClientConfig.RootCAs = roots
@@ -203,13 +203,26 @@ func TestSend(t *testing.T) {
 	if at, why := s.LastAuthFailure(); at.IsZero() || why != "InvalidProviderToken" {
 		t.Fatalf("auth failure not recorded: %v %q", at, why)
 	}
+	// A 403 for a bundle ID outside the allowlist blames the registration, not the key.
+	recorded, _ := s.LastAuthFailure()
+	status, reason = 403, "Forbidden"
+	for _, topic := range []string{"app.other", "app.other" + LiveActivitySuffix} {
+		other := req
+		other.Topic = topic
+		if err := s.Send(t.Context(), other); !errors.Is(err, ErrInvalidToken) {
+			t.Fatalf("403 for %s: %v", topic, err)
+		}
+	}
+	if at, why := s.LastAuthFailure(); !at.Equal(recorded) || why != "InvalidProviderToken" {
+		t.Fatalf("auth failure recorded for a topic outside the allowlist: %v %q", at, why)
+	}
 	status, reason = 410, "Unregistered"
 	if err := s.Send(t.Context(), req); !errors.Is(err, ErrUnregistered) || strings.Contains(err.Error(), token) {
 		t.Fatalf("410: %v", err)
 	}
 	// A certificate the client does not trust is a failure, never skipped.
 	trusted := s.Client
-	s.Client = New(k, "KEY1234567", "TEAM123456").Client
+	s.Client = New(k, "KEY1234567", "TEAM123456", []string{"app.schoty"}).Client
 	if err := s.Send(t.Context(), req); !errors.Is(err, ErrRetry) || !strings.Contains(err.Error(), "certificate") || strings.Contains(err.Error(), token) {
 		t.Fatalf("untrusted server: %v", err)
 	}
