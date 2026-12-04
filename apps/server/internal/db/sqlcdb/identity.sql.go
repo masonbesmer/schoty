@@ -953,6 +953,17 @@ func (q *Queries) RevokeSessionByID(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const revokeUserAPITokens = `-- name: RevokeUserAPITokens :one
+SELECT revoke_user_api_tokens($1::uuid)::integer AS revoked
+`
+
+func (q *Queries) RevokeUserAPITokens(ctx context.Context, userID uuid.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, revokeUserAPITokens, userID)
+	var revoked int32
+	err := row.Scan(&revoked)
+	return revoked, err
+}
+
 const setInviteUser = `-- name: SetInviteUser :exec
 UPDATE invites SET redeemed_user_id = $2 WHERE id = $1
 `

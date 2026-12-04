@@ -94,6 +94,19 @@ func TestNotificationEmail(t *testing.T) {
 	if len(sink.Messages()) != 1 {
 		t.Fatal("rejected email retried")
 	}
+
+	// Service identities get in-app notifications only (their addresses are not routable).
+	bot, _ := issueRequest(t, owner, 201, "POST", a+"/service-identities", fieldObject{"name": "Bot"}, "", "")
+	botID := bot["id"].(string)
+	grantFixture(t, owner, project, "userId", botID, "contributor")
+	issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(project), "title": "Fifth", "assigneeIds": []string{botID}}, "", "five")
+	run()
+	if len(sink.Messages()) != 1 {
+		t.Fatal("email sent to a service identity")
+	}
+	if n := count(t, db, `SELECT count(*) FROM notifications WHERE recipient_id = $1 AND in_app AND email_state = 'none'`, botID); n != 1 {
+		t.Fatalf("service identity notification: %d", n)
+	}
 }
 
 // Without SMTP nothing is queued or sent, and clients are told email is unavailable.

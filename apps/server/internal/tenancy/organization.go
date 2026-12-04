@@ -4,6 +4,7 @@ package tenancy
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/netip"
 	"net/url"
@@ -41,6 +42,23 @@ var slugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,62}$`)
 type AuditMeta struct {
 	IP        netip.Addr
 	RequestID string
+	TokenID   *uuid.UUID // the API token that authenticated the request (ADR 0044)
+}
+
+// apply copies the request context into an audit row; a token's id goes into its details.
+func (m AuditMeta) apply(row *sqlcdb.InsertAuditParams) {
+	if m.IP.IsValid() {
+		row.ClientIp = &m.IP
+	}
+	if m.RequestID != "" {
+		row.RequestID = &m.RequestID
+	}
+	if m.TokenID != nil {
+		details := map[string]any{}
+		_ = json.Unmarshal(row.Details, &details)
+		details["tokenId"] = m.TokenID
+		row.Details, _ = json.Marshal(details)
+	}
 }
 
 type Organization struct {
@@ -316,12 +334,7 @@ func recordEvent(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMet
 	}
 	target := id.String()
 	row := sqlcdb.InsertAuditParams{ActorUserID: &user, OrgID: &org, Action: action, TargetType: &resource, TargetID: &target, Details: []byte("{}")}
-	if meta.IP.IsValid() {
-		row.ClientIp = &meta.IP
-	}
-	if meta.RequestID != "" {
-		row.RequestID = &meta.RequestID
-	}
+	meta.apply(&row)
 	if err := q.InsertAudit(ctx, row); err != nil {
 		return err
 	}

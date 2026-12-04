@@ -80,7 +80,14 @@ func (m issueMutation) notifyWith(ctx context.Context, kind string, issue, proje
 		}
 		emailState := "none"
 		if pref.email && m.q.mail {
-			emailState = "pending"
+			// Service identities (ADR 0044) have non-routable addresses: in-app only.
+			var person bool
+			if err := m.q.tx.QueryRow(ctx, `SELECT kind = 'person' FROM users WHERE id = $1`, r).Scan(&person); err != nil {
+				return err
+			}
+			if person {
+				emailState = "pending"
+			}
 		}
 		if !pref.inApp && emailState == "none" {
 			continue

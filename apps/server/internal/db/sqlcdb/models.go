@@ -121,6 +121,7 @@ type AutomationRuleVersion struct {
 	Definition  []byte
 	PublishedBy uuid.UUID
 	PublishedAt time.Time
+	RunAs       *uuid.UUID
 }
 
 type AutomationRun struct {

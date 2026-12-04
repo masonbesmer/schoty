@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"schoty/internal/attachment"
 	"schoty/internal/httpserver"
 	"schoty/internal/tenancy"
 )
@@ -96,8 +97,11 @@ func TestServiceIdentitiesAndTokens(t *testing.T) {
 	issueRequest(t, botClient, 200, "GET", org+"/issues/"+issue["id"].(string), nil, "", "")
 	issueRequest(t, botClient, 201, "POST", org+"/issues/"+issue["id"].(string)+"/comments",
 		fieldObject{"body": document(paragraph(fieldObject{"type": "text", "text": "Hello"}))}, `"1"`, "b2")
-	if n := count(t, d, `SELECT count(*) FROM audit_events WHERE action = 'issue.created' AND actor_user_id = $1`, botID); n != 1 {
-		t.Fatalf("issue created as the service identity: %d", n)
+	if n := count(t, d, `SELECT count(*) FROM audit_events WHERE action = 'issue.created' AND actor_user_id = $1 AND details->>'tokenId' = $2`, botID, rw["id"]); n != 1 {
+		t.Fatalf("issue created as the service identity, audited with its token: %d", n)
+	}
+	if n := count(t, d, `SELECT count(*) FROM audit_events WHERE action = 'issue.created' AND actor_user_id <> $1 AND details ? 'tokenId'`, botID); n != 0 {
+		t.Fatalf("session writes carry no token: %d", n)
 	}
 	if n := count(t, d, `SELECT count(*) FROM api_tokens WHERE id = $1 AND last_used_at IS NOT NULL`, rw["id"]); n != 1 {
 		t.Fatal("last use recorded")
@@ -174,19 +178,27 @@ func TestAutomationRunAs(t *testing.T) {
 	issueRequest(t, manager, 422, "POST", rules, fieldObject{"name": "Triage", "draft": def, "runAs": botID}, "", "")
 	issueRequest(t, manager, 422, "POST", rules, fieldObject{"name": "Triage", "draft": def, "runAs": managerID}, "", "")
 	grant := grantFixture(t, owner, eng, "userId", botID, "contributor")
-	r, _ := issueRequest(t, manager, 201, "POST", rules, fieldObject{"name": "Triage", "draft": def, "runAs": botID}, "", "")
+	r, _ := issueRequest(t, manager, 201, "POST", rules, fieldObject{"name": "Triage", "draft": def}, "", "")
+	path := rules + "/" + r["id"].(string)
+	r = publish(t, manager, path, r["version"])
+	commentBy := func(title, key, author string) {
+		t.Helper()
+		issue, _ := issueRequest(t, manager, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": title}, "", key)
+		drain(t, d, svc)
+		comments, _ := issueRequest(t, manager, 200, "GET", org+"/issues/"+issue["id"].(string)+"/comments", nil, "", "")
+		if items := comments["items"].([]any); len(items) != 1 || items[0].(map[string]any)["authorId"] != author {
+			t.Fatalf("%s: comment by %s: %v", title, author, comments)
+		}
+	}
+
+	// Saving runAs in the draft does not change the live rule until it is published.
+	r, _ = issueRequest(t, manager, 200, "PUT", path, fieldObject{"name": "Triage", "draft": def, "runAs": botID}, fmt.Sprintf(`"%v"`, r["version"]), "")
 	if r["runAs"] != botID {
 		t.Fatalf("rule: %v", r)
 	}
-	path := rules + "/" + r["id"].(string)
-	publish(t, manager, path, r["version"])
-
-	first, _ := issueRequest(t, manager, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": "One"}, "", "a1")
-	drain(t, d, svc)
-	comments, _ := issueRequest(t, manager, 200, "GET", org+"/issues/"+first["id"].(string)+"/comments", nil, "", "")
-	if items := comments["items"].([]any); len(items) != 1 || items[0].(map[string]any)["authorId"] != botID {
-		t.Fatalf("comment by the service identity: %v", comments)
-	}
+	commentBy("Zero", "a0", managerID)
+	issueRequest(t, manager, 200, "POST", path+"/publish", nil, fmt.Sprintf(`"%v"`, r["version"]), "")
+	commentBy("One", "a1", botID)
 
 	// The identity loses access: the next run fails and disables the rule.
 	orgRequest(t, owner, 204, "DELETE", eng+"/grants/"+grant, nil, orgPrecondition(orgVersion(t, owner, eng)))
@@ -196,4 +208,56 @@ func TestAutomationRunAs(t *testing.T) {
 	if got["enabled"] != false || got["disabledReason"] != "run_as_lost_access" {
 		t.Fatalf("rule after losing access: %v", got)
 	}
+}
+
+// A password reset revokes the account's API tokens; importing an archive never attaches
+// another organization's service identity, and a service user left without an identity
+// can be removed.
+func TestTokenRevocationAndImportedServiceUsers(t *testing.T) {
+	storage, err := attachment.Open(t.TempDir(), 1<<20, 8<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = storage.Close() })
+	d, owner, org, _, _ := bootServer(t, httpserver.Deps{Attachments: storage})
+	member, memberID := registerOrgMember(t, owner, org, "member@example.com", "member")
+	personal, _ := issueRequest(t, member, 201, "POST", org+"/me/api-tokens", fieldObject{"name": "laptop", "scopes": []string{"issues:read"}}, "", "")
+	token := &client{t: t, srv: owner.srv, bearer: personal["secret"].(string)}
+	issueRequest(t, token, 200, "GET", org, nil, "", "")
+	reset, _ := orgRequest(t, owner, 201, "POST", "/api/v1/admin/users/"+memberID+"/password-reset", nil, sameOrigin)
+	orgRequest(t, &client{t: t, srv: owner.srv}, 204, "POST", "/api/v1/auth/password-reset", map[string]string{"token": reset["token"].(string), "password": "a brand new long password"}, sameOrigin)
+	issueRequest(t, token, 401, "GET", org, nil, "", "")
+	if n := count(t, d, `SELECT count(*) FROM audit_events WHERE action = 'api_token.revoked_all' AND target_id = $1 AND details->>'count' = '1'`, memberID); n != 1 {
+		t.Fatalf("token revocation audit: %d", n)
+	}
+
+	bot, _ := issueRequest(t, owner, 201, "POST", org+"/service-identities", fieldObject{"name": "Import bot"}, "", "")
+	botID := bot["id"].(string)
+	code, archive := rawRequest(t, owner, "GET", org+"/export?format=archive", "", nil)
+	if code != 200 {
+		t.Fatalf("export: %d", code)
+	}
+	if code, body := rawRequest(t, owner, "POST", "/api/v1/orgs/import?slug=copy&name=Copy", "application/zip", archive); code != 201 {
+		t.Fatalf("import: %d %s", code, body)
+	}
+	var copyID string
+	if err := d.Owner.QueryRow(t.Context(), `SELECT id FROM organizations WHERE slug = 'copy'`).Scan(&copyID); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, d, `SELECT count(*) FROM org_memberships WHERE org_id = $1 AND user_id = $2`, copyID, botID); n != 0 {
+		t.Fatal("the service identity became a member of the imported organization")
+	}
+	if n := count(t, d, `SELECT count(*) FROM org_memberships m JOIN users u ON u.id = m.user_id
+		WHERE m.org_id = $1 AND u.display_name = 'Import bot' AND u.kind = 'person' AND u.status = 'disabled'`, copyID); n != 1 {
+		t.Fatalf("placeholder for the service identity: %d", n)
+	}
+
+	// A service user that is a member without an identity here (an older import).
+	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO org_memberships (org_id, user_id, role) VALUES ($1, $2, 'member')`, copyID, botID); err != nil {
+		t.Fatal(err)
+	}
+	copyOrg := "/api/v1/orgs/" + copyID
+	orgRequest(t, owner, 403, "PATCH", copyOrg+"/members/"+botID, map[string]string{"role": "admin"}, orgPrecondition(orgVersion(t, owner, copyOrg)))
+	orgRequest(t, owner, 204, "DELETE", copyOrg+"/members/"+botID, nil, orgPrecondition(orgVersion(t, owner, copyOrg)))
+	orgRequest(t, owner, 403, "DELETE", org+"/members/"+botID, nil, orgPrecondition(orgVersion(t, owner, org)))
 }

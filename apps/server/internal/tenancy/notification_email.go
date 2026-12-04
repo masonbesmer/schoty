@@ -84,7 +84,7 @@ func (s *Service) sendNotificationEmail(ctx context.Context, org, id uuid.UUID) 
 		var recipient, project uuid.UUID
 		var name, address string
 		var trashed bool
-		err := tx.QueryRow(ctx, `SELECT n.recipient_id, n.kind, n.email_attempts, u.email, u.display_name, u.status = 'active',
+		err := tx.QueryRow(ctx, `SELECT n.recipient_id, n.kind, n.email_attempts, u.email, u.display_name, u.status = 'active' AND u.kind = 'person',
 			pr.id, pr.key || '-' || i.number, i.title, i.deleted_at IS NOT NULL, a.display_name
 			FROM notifications n
 			JOIN users u ON u.id = n.recipient_id
