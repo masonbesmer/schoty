@@ -5252,9 +5252,10 @@ components:
     PublicBoard:
       description: Public projection. Only the title and the publication's allowlisted fields of its listed issues.
       type: object
-      required: [name, layout, fields, issues]
+      required: [name, organizationName, layout, fields, issues]
       properties:
         name: { type: string }
+        organizationName: { type: string, description: "Display name of the organization that published the board." }
         layout: { $ref: "#/components/schemas/PublicationLayout" }
         fields: { type: array, items: { $ref: "#/components/schemas/PublicationField" } }
         issues: { type: array, items: { $ref: "#/components/schemas/PublicIssue" } }

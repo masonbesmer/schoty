@@ -22,3 +22,9 @@ V6-1 (docs/18) adds anonymous, read-only public boards. docs/00 and docs/03 requ
 - Revocation, rotation, moves, trash, archive, demotion and the setting changes take effect on the next request without cache invalidation, at the cost of one projection query per public request (bounded by 500 issues and the rate limit).
 - A publication stops working when its last editor loses the right to publish, even if others could; another publisher re-saves it to take it over.
 - A multi-replica deployment needs a shared store for the rate limit, as for the other in-process limits.
+
+## V6-7 review changes
+
+- F4: the `/p/` web pages decide `X-Robots-Tag` with `PublicBoardIndexable`, which runs the same lookup and rechecks as the public API but not the projection.
+- F6: the public response carries `organizationName`, the display name of the publishing organization, and the page shows "Published by <organization>".
+- F7: new tokens are `schoty_pub_` followed by 32 random bytes in base64url (54 characters); the SHA-256 of the whole string is stored. Tokens issued before (43 characters) keep working. `agentrun.Redact` removes `schoty_pub_…` and `schoty_whs_…` values.

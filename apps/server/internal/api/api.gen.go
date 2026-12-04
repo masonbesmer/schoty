@@ -5303,6 +5303,9 @@ type PublicBoard struct {
 	Issues []PublicIssue      `json:"issues"`
 	Layout PublicationLayout  `json:"layout"`
 	Name   string             `json:"name"`
+
+	// OrganizationName Display name of the organization that published the board.
+	OrganizationName string `json:"organizationName"`
 }
 
 // PublicBoardsSetting Who may publish public boards in the organization (docs/03 "Public publish").

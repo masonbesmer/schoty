@@ -185,7 +185,7 @@ func TestPublicBoards(t *testing.T) {
 	path := pubs + "/" + pub["id"].(string)
 	publicURL := created["url"].(string)
 	token := strings.TrimPrefix(publicURL, origin+"/p/")
-	if res.Header.Get("ETag") != `"1"` || len(token) != 43 || strings.Contains(mustJSON(t, pub), token) || pub["active"] != true ||
+	if res.Header.Get("ETag") != `"1"` || !strings.HasPrefix(token, "schoty_pub_") || len(token) != 54 || strings.Contains(mustJSON(t, pub), token) || pub["active"] != true ||
 		pub["indexable"] != false || pub["slug"] != "eng-roadmap" || len(pub["issueIds"].([]any)) != 3 {
 		t.Fatalf("created publication: %v %q", created, res.Header.Get("ETag"))
 	}
@@ -231,7 +231,7 @@ func TestPublicBoards(t *testing.T) {
 		!strings.Contains(header.Get("Content-Security-Policy"), "default-src 'none'") || header.Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatalf("public response: %d %v %v", code, header, body)
 	}
-	if body["name"] != "Public roadmap" || body["layout"] != "board" || mustJSON(t, body["fields"]) != `["key","status"]` ||
+	if body["name"] != "Public roadmap" || body["organizationName"] != "Primary" || body["layout"] != "board" || mustJSON(t, body["fields"]) != `["key","status"]` ||
 		!slices.Equal(publicTitles(body), []string{"Published one", "Published two", "Published three"}) {
 		t.Fatalf("public board: %v", body)
 	}
@@ -253,6 +253,7 @@ func TestPublicBoards(t *testing.T) {
 		t.Fatalf("slug board differs: %v", slugBody)
 	}
 	expect("/api/v1/public/boards/not-a-token")
+	expect("/api/v1/public/boards/schoty_pub_" + strings.Repeat("A", 43))
 	expect("/api/v1/public/boards/" + strings.Repeat("A", 43))
 	expect("/api/v1/public/boards/s/unknown-slug")
 
@@ -402,13 +403,24 @@ func TestPublicBoards(t *testing.T) {
 	before := tagOf()
 	rotated, res := issueRequest(t, owner, 200, "POST", path+"/rotate-token", nil, before, "")
 	newToken := strings.TrimPrefix(rotated["url"].(string), origin+"/p/")
-	if newToken == token || len(newToken) != 43 || res.Header.Get("ETag") == before || rotated["publication"].(map[string]any)["publisherId"] != ownerID {
+	if newToken == token || !strings.HasPrefix(newToken, "schoty_pub_") || len(newToken) != 54 || res.Header.Get("ETag") == before || rotated["publication"].(map[string]any)["publisherId"] != ownerID {
 		t.Fatalf("rotate: %v", rotated)
 	}
 	issueRequest(t, owner, 428, "POST", path+"/rotate-token", nil, "", "")
 	expect(board)
 	newBoard := "/api/v1/public/boards/" + newToken
 	expect(newBoard, "Published one")
+
+	// A token issued before the schoty_pub_ prefix (43 base64url characters) still works (V6-7 F7).
+	legacy := strings.Repeat("L", 42) + "A"
+	if _, err := d.Owner.Exec(t.Context(), `UPDATE publications SET token_hash = sha256($1::bytea) WHERE id = $2`, []byte(legacy), pub["id"]); err != nil {
+		t.Fatal(err)
+	}
+	expect("/api/v1/public/boards/"+legacy, "Published one")
+	expect(newBoard)
+	if _, err := d.Owner.Exec(t.Context(), `UPDATE publications SET token_hash = sha256($1::bytea) WHERE id = $2`, []byte(newToken), pub["id"]); err != nil {
+		t.Fatal(err)
+	}
 
 	// Archived project: 404, and no edits.
 	orgRequest(t, owner, 200, "POST", eng+"/archive", nil, orgPrecondition(orgVersion(t, owner, eng)))

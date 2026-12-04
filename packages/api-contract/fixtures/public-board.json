@@ -1,5 +1,6 @@
 {
   "name": "Public roadmap",
+  "organizationName": "Acme",
   "layout": "board",
   "fields": ["key", "status", "priority", "labels", "dueDate", "assignees"],
   "issues": [

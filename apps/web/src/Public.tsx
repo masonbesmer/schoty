@@ -46,6 +46,7 @@ export function PublicBoardPage({ source }: { source: string | undefined }) {
       <button onClick={() => { setState({ kind: "loading" }); setRetry(retry + 1); }}>Try again</button></>; break;
     case "ok": content = <>
       <h1>{state.board.name}</h1>
+      <p className="muted">Published by {state.board.organizationName}</p>
       {state.board.issues.length === 0 ? <p>No issues are shared on this board.</p> :
         state.board.layout === "board" ? <Columns board={state.board} /> : <List board={state.board} />}
     </>;

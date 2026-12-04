@@ -59,6 +59,7 @@ let org = "";
 let project = "";
 let issues: Record<"roadmap" | "release" | "hidden" | "trashed", Issue>;
 let publicURL = "";
+let orgName = "";
 
 test.beforeAll(async ({ browser }) => {
   page = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } })).newPage();
@@ -67,6 +68,7 @@ test.beforeAll(async ({ browser }) => {
   await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
   const orgs = await api<{ items: { id: string; slug: string }[] }>(page, "GET", "/orgs");
   org = orgs.items.find((item) => item.slug === "workspace")?.id ?? orgs.items[0]?.id ?? "";
+  orgName = (await api<{ name: string }>(page, "GET", `/orgs/${org}`)).name;
   const team = (await api<{ items: { id: string }[] }>(page, "GET", `/orgs/${org}/teams`)).items[0]?.id;
   project = (await api<{ id: string }>(page, "POST", `/orgs/${org}/projects`, { owningTeamId: team, slug: "public-demo", key: "PUB", name: "Public demo" }, {}, 201)).id;
   const create = (title: string, extra: object = {}) => api<Issue>(page, "POST", `/orgs/${org}/issues`,
@@ -129,8 +131,8 @@ async function expectAnonymous({ requests, sockets }: Recording, apiOnly = false
 /** The public API answer has exactly the board keys, and each issue the title plus the chosen fields. */
 async function expectProjection(recording: Recording, fields: string[]) {
   expect(recording.boards.length).toBeGreaterThan(0);
-  const body = await recording.boards[0] as { name: string; layout: string; fields: string[]; issues: object[] };
-  expect(Object.keys(body).sort()).toEqual(["fields", "issues", "layout", "name"]);
+  const body = await recording.boards[0] as { name: string; organizationName: string; layout: string; fields: string[]; issues: object[] };
+  expect(Object.keys(body).sort()).toEqual(["fields", "issues", "layout", "name", "organizationName"]);
   expect(body.issues.length).toBeGreaterThan(0);
   for (const issue of body.issues) expect(Object.keys(issue).sort()).toEqual(["title", ...fields].sort());
   return body;
@@ -145,7 +147,7 @@ test("keyboard-only publishing: two issues, two fields; public page shows exactl
   await page.keyboard.type("Organization owners");
   await expect(setting).toHaveValue("admins");
   await pressOn(page, page.getByRole("button", { name: "Save organization settings" }));
-  await expect(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+  await reauthIfAsked(page, page.getByRole("status").filter({ hasText: "Saved." }));
   await noViolations(page, "organization settings", ".settings");
   expect((await api<{ publicBoards: string }>(page, "GET", `/orgs/${org}`)).publicBoards).toBe("admins");
 
@@ -178,9 +180,10 @@ test("keyboard-only publishing: two issues, two fields; public page shows exactl
   await pressOn(page, form.getByRole("checkbox", { name: new RegExp(`^${issues.trashed.key} `, "u") }), "Space");
   await pressOn(page, form.getByRole("button", { name: "Publish" }));
   const once = section.getByRole("status").filter({ hasText: "won’t be shown again" });
+  await reauthIfAsked(page, once);
   await expect(once).toBeFocused();
   publicURL = (await once.locator("code").textContent()) ?? "";
-  expect(publicURL).toMatch(new RegExp(`^${base}/p/[A-Za-z0-9_-]{43}$`, "u"));
+  expect(publicURL).toMatch(new RegExp(`^${base}/p/schoty_pub_[A-Za-z0-9_-]{43}$`, "u"));
   await expect(section.getByRole("row", { name: /Roadmap/u })).toContainText("2 issues as a list; key, priority");
   await noViolations(page, "public boards settings", ".settings");
   await pressOn(page, once.getByRole("button", { name: "Done" }));
@@ -191,6 +194,7 @@ test("keyboard-only publishing: two issues, two fields; public page shows exactl
   const visit = await openPublic(browser, publicURL);
   const { visitor } = visit;
   await expect(visitor.getByRole("heading", { level: 1 })).toHaveText("Roadmap");
+  await expect(visitor.getByText(`Published by ${orgName}`)).toBeVisible();
   const table = visitor.getByRole("table", { name: "Roadmap" });
   await expect(table.getByRole("columnheader")).toHaveText(["Title", "Key", "Priority"]);
   await expect(table.locator("tbody tr")).toHaveCount(2);
@@ -201,7 +205,7 @@ test("keyboard-only publishing: two issues, two fields; public page shows exactl
   await expect(visitor.getByRole("navigation")).toHaveCount(0);
   await expectAnonymous(visit.recording);
   const listBody = await expectProjection(visit.recording, ["key", "priority"]);
-  expect(listBody).toEqual({ name: "Roadmap", layout: "list", fields: ["key", "priority"], issues: [
+  expect(listBody).toEqual({ name: "Roadmap", organizationName: orgName, layout: "list", fields: ["key", "priority"], issues: [
     { title: "Public roadmap item", key: issues.roadmap.key, priority: "high" }, { title: "Public release date", key: issues.release.key, priority: "low" }] });
   await noViolations(visitor, "public board");
   await visit.close();
@@ -229,12 +233,14 @@ test("public boards: reactivate, rotate shows a new URL once, slug, slow down, d
   await page.goto(`/?org=${org}&settings=projects&item=${project}`);
   const section = page.getByRole("region", { name: "Public boards" });
   await section.getByRole("button", { name: "Reactivate Roadmap" }).click();
+  await reauthIfAsked(page, section.getByRole("button", { name: "Rotate link of Roadmap" }));
   await expect(section.getByRole("row", { name: /Roadmap/u })).toContainText("Shared");
   page.once("dialog", (dialog) => { void dialog.accept(); });
   await section.getByRole("button", { name: "Rotate link of Roadmap" }).click();
   const once = section.getByRole("status").filter({ hasText: "won’t be shown again" });
+  await reauthIfAsked(page, once);
   const rotated = (await once.locator("code").textContent()) ?? "";
-  expect(rotated).toMatch(/\/p\/[A-Za-z0-9_-]{43}$/u);
+  expect(rotated).toMatch(/\/p\/schoty_pub_[A-Za-z0-9_-]{43}$/u);
   expect(rotated).not.toBe(publicURL);
   await once.getByRole("button", { name: "Done" }).click();
   const old = await openPublic(browser, publicURL);
@@ -256,7 +262,7 @@ test("public boards: reactivate, rotate shows a new URL once, slug, slow down, d
   await form.getByRole("checkbox", { name: /Public roadmap item/u }).check();
   await form.getByLabel("Slug (optional)").fill("pub-status");
   await form.getByRole("button", { name: "Publish" }).click();
-  await expect(section.getByRole("status").filter({ hasText: "won’t be shown again" })).toBeVisible();
+  await reauthIfAsked(page, section.getByRole("status").filter({ hasText: "won’t be shown again" }));
   const slug = await openPublic(browser, `${base}/p/s/pub-status`);
   await expect(slug.visitor.getByRole("heading", { level: 1 })).toHaveText("Status board");
   await expect(slug.visitor.getByRole("region", { name: / 1 issues$/u })).toContainText("Public roadmap item");

@@ -671,6 +671,10 @@ extension Components {
         public struct PublicBoard: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/PublicBoard/name`.
             public var name: Swift.String
+            /// Display name of the organization that published the board.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PublicBoard/organizationName`.
+            public var organizationName: Swift.String
             /// - Remark: Generated from `#/components/schemas/PublicBoard/layout`.
             public var layout: Components.Schemas.PublicationLayout
             /// - Remark: Generated from `#/components/schemas/PublicBoard/fields`.
@@ -681,22 +685,26 @@ extension Components {
             ///
             /// - Parameters:
             ///   - name:
+            ///   - organizationName: Display name of the organization that published the board.
             ///   - layout:
             ///   - fields:
             ///   - issues:
             public init(
                 name: Swift.String,
+                organizationName: Swift.String,
                 layout: Components.Schemas.PublicationLayout,
                 fields: [Components.Schemas.PublicationField],
                 issues: [Components.Schemas.PublicIssue]
             ) {
                 self.name = name
+                self.organizationName = organizationName
                 self.layout = layout
                 self.fields = fields
                 self.issues = issues
             }
             public enum CodingKeys: String, CodingKey {
                 case name
+                case organizationName
                 case layout
                 case fields
                 case issues

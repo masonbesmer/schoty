@@ -3892,6 +3892,8 @@ export interface components {
         /** @description Public projection. Only the title and the publication's allowlisted fields of its listed issues. */
         PublicBoard: {
             name: string;
+            /** @description Display name of the organization that published the board. */
+            organizationName: string;
             layout: components["schemas"]["PublicationLayout"];
             fields: components["schemas"]["PublicationField"][];
             issues: components["schemas"]["PublicIssue"][];

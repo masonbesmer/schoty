@@ -207,11 +207,11 @@ func (h *handlers) servePublicPage(w http.ResponseWriter, r *http.Request, limit
 		serveWeb(h.Web, &fixedStatus{ResponseWriter: w, status: http.StatusTooManyRequests}, r)
 		return
 	}
-	if token, slug, ok := publicPagePath(r.URL.Path); ok {
-		_, robots, pr, err := h.publicBoard(r.Context(), token, slug)
-		if err != nil {
+	if token, slug, ok := publicPagePath(r.URL.Path); ok && h.PublicBoards {
+		indexable, err := h.tenancy.PublicBoardIndexable(r.Context(), token, slug)
+		if err != nil && !errors.Is(err, tenancy.ErrNotFound) {
 			h.Log.Error("public page lookup", "err", err, "request_id", RequestID(r.Context()))
-		} else if pr == nil && robots != nil {
+		} else if indexable {
 			header.Del("X-Robots-Tag")
 		}
 	}

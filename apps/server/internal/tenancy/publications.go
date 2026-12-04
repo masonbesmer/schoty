@@ -66,13 +66,18 @@ func publicationValue(row sqlcdb.Publication) api.Publication {
 		PublisherId: row.PublisherID, Version: row.Version, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
 }
 
-// newPublicationToken returns a 32-byte random token (base64url) and its SHA-256.
+// publicationTokenPrefix marks new tokens so secret scanners and Redact recognize them;
+// tokens issued before it (43 base64url characters) keep working.
+const publicationTokenPrefix = "schoty_pub_"
+
+// newPublicationToken returns schoty_pub_ plus 32 random bytes (base64url) and the
+// SHA-256 of that string.
 func newPublicationToken() (string, []byte, error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
 		return "", nil, err
 	}
-	token := base64.RawURLEncoding.EncodeToString(raw)
+	token := publicationTokenPrefix + base64.RawURLEncoding.EncodeToString(raw)
 	sum := sha256.Sum256([]byte(token))
 	return token, sum[:], nil
 }
@@ -308,35 +313,58 @@ func (m issueMutation) unpublishMovedIssue(ctx context.Context, issue, from uuid
 }
 
 // PublicBoard builds the anonymous projection of the publication named by token or slug.
-// Every request rechecks that the publication is active, its publisher may still publish
-// in the project under the organization's current setting, and the project is not
-// archived; issues that left the project or were trashed are skipped. Anything else is
-// ErrNotFound. The second result reports whether the publication may be indexed.
+// The second result reports whether the publication may be indexed.
 func (s *Service) PublicBoard(ctx context.Context, token, slug string) (api.PublicBoard, bool, error) {
 	var board api.PublicBoard
+	var indexable bool
+	err := s.livePublication(ctx, token, slug, func(tx pgx.Tx, row sqlcdb.Publication, publisher Organization) error {
+		var err error
+		indexable = row.Indexable
+		board, err = publicProjection(ctx, tx, row)
+		board.OrganizationName = publisher.Name
+		return err
+	})
+	return board, indexable, err
+}
+
+// PublicBoardIndexable reports whether token or slug names a live indexable publication,
+// with the same rechecks as PublicBoard but without the projection.
+func (s *Service) PublicBoardIndexable(ctx context.Context, token, slug string) (bool, error) {
+	var indexable bool
+	err := s.livePublication(ctx, token, slug, func(_ pgx.Tx, row sqlcdb.Publication, _ Organization) error {
+		indexable = row.Indexable
+		return nil
+	})
+	return indexable, err
+}
+
+// livePublication runs fn for the publication named by token or slug. Every request
+// rechecks that the publication is active, its publisher may still publish in the project
+// under the organization's current setting, and the project is not archived. Anything
+// else is ErrNotFound.
+func (s *Service) livePublication(ctx context.Context, token, slug string, fn func(pgx.Tx, sqlcdb.Publication, Organization) error) error {
 	var hash []byte
 	var name *string
 	switch {
 	case token != "":
-		if raw, err := base64.RawURLEncoding.Strict().DecodeString(token); err != nil || len(raw) != 32 {
-			return board, false, ErrNotFound
+		if raw, err := base64.RawURLEncoding.Strict().DecodeString(strings.TrimPrefix(token, publicationTokenPrefix)); err != nil || len(raw) != 32 {
+			return ErrNotFound
 		}
 		sum := sha256.Sum256([]byte(token))
 		hash = sum[:]
 	case publicationSlug.MatchString(slug):
 		name = &slug
 	default:
-		return board, false, ErrNotFound
+		return ErrNotFound
 	}
 	var org, id uuid.UUID
 	err := s.pool.QueryRow(ctx, `SELECT org_id, id FROM public_publication($1, $2)`, hash, name).Scan(&org, &id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return board, false, ErrNotFound
+		return ErrNotFound
 	} else if err != nil {
-		return board, false, err
+		return err
 	}
-	var indexable bool
-	err = db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
+	return db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
 		q := s.tenantTx(tx)
 		row, err := q.GetPublication(ctx, sqlcdb.GetPublicationParams{OrgID: org, ID: id})
 		if errors.Is(err, pgx.ErrNoRows) || err == nil && (!row.Active || row.DeletedAt != nil) {
@@ -355,11 +383,8 @@ func (s *Service) PublicBoard(ctx context.Context, token, slug string) (api.Publ
 		if project.Policy.Archived || !project.Policy.CanPublish(publisher.PublicBoards) {
 			return ErrNotFound
 		}
-		indexable = row.Indexable
-		board, err = publicProjection(ctx, tx, row)
-		return err
+		return fn(tx, row, publisher)
 	})
-	return board, indexable, err
 }
 
 // publicProjection reads only the publication's listed issues that are still in its project
