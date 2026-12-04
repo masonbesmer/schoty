@@ -245,3 +245,157 @@ test("run an agent on an issue: profile, pipeline, start approval, agent protoco
   result = await new AxeBuilder({ page }).include(".detail").withTags(wcag).analyze();
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 });
+
+test("agents dashboard: keyboard-published pipeline, start and stage approvals, events, pull request, cancel (V4-6, C08)", async ({ page }) => {
+  test.setTimeout(90_000);
+  const org = await signIn(page);
+  const axe = async (include: string) => {
+    const result = await new AxeBuilder({ page }).include(include).withTags(wcag).analyze();
+    expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+  };
+  const json = async <T,>(response: Awaited<ReturnType<typeof page.request.get>>) => {
+    expect(response.ok(), await response.text()).toBe(true);
+    return await response.json() as T;
+  };
+  const projects = await json<{ items: { id: string }[] }>(await page.request.get(`/api/v1/orgs/${org}/projects`));
+  const project = projects.items[0]?.id ?? "";
+
+  // The agent's identity and its agent-scoped token, created in settings and shown once.
+  await page.goto(`/?org=${org}&settings=service-identities`);
+  const settings = page.getByRole("region", { name: "Service identities" });
+  await settings.getByLabel("Service identity name").fill("Release agent");
+  await settings.getByRole("button", { name: "Create service identity" }).click();
+  await expect(page.getByRole("region", { name: "Tokens of Release agent" })).toBeVisible();
+  const tokenForm = page.getByRole("group", { name: "New token" });
+  await tokenForm.getByLabel("Token name").fill("adapter");
+  await tokenForm.getByRole("checkbox", { name: /issues:read/u }).uncheck();
+  await tokenForm.getByRole("checkbox", { name: /Agent protocol/u }).check();
+  await tokenForm.getByRole("button", { name: "Create token" }).click();
+  const shown = page.getByRole("status").filter({ hasText: "won’t be shown again" });
+  const secret = (await shown.locator("code").textContent()) ?? "";
+  expect(secret).toMatch(/^schoty_pat_/u);
+  await shown.getByRole("button", { name: "Done" }).click();
+  const agent = { headers: { Authorization: `Bearer ${secret}` } };
+  const identities = await json<{ items: { id: string; name: string }[] }>(await page.request.get(`/api/v1/orgs/${org}/service-identities`));
+  const identity = identities.items.find((i) => i.name === "Release agent")?.id ?? "";
+  const projectRes = await page.request.get(`/api/v1/orgs/${org}/projects/${project}`);
+  await json(await page.request.post(`/api/v1/orgs/${org}/projects/${project}/grants`, {
+    headers: { Origin: base, "If-Match": projectRes.headers().etag ?? "" }, data: { userId: identity, role: "contributor" } }));
+  const profile = await json<{ id: string }>(await post(page, `/orgs/${org}/agent-profiles`,
+    { serviceIdentityId: identity, displayName: "Releaser", avatarColor: "#336699", capabilities: ["coding"], concurrency: 2, startApproval: true, enabled: true }));
+
+  // A two-stage pipeline with a stage approval, edited and published with the keyboard only.
+  await page.goto(`/?org=${org}&settings=projects&item=${project}`);
+  const pipelines = page.getByRole("region", { name: "Pipelines" });
+  await pipelines.getByLabel("New pipeline name").focus();
+  await page.keyboard.type("Review and ship");
+  await page.keyboard.press("Enter");
+  const editor = page.getByRole("region", { name: "Edit Review and ship" });
+  const first = editor.getByRole("group", { name: /^Stage 1/u });
+  await first.getByLabel("Stage name").focus();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.type("Implement");
+  await editor.getByRole("button", { name: "Add stage" }).focus();
+  await page.keyboard.press("Enter");
+  const second = editor.getByRole("group", { name: /^Stage 2/u });
+  await second.getByLabel("Stage name").focus();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.type("Ship");
+  await second.getByRole("checkbox", { name: "Implement" }).focus();
+  await page.keyboard.press("Space");
+  await second.getByRole("checkbox", { name: "Needs approval before it starts" }).focus();
+  await page.keyboard.press("Space");
+  const preview = editor.getByRole("figure");
+  await expect(preview.locator(".react-flow__node")).toHaveCount(2);
+  await expect(preview.locator(".react-flow__edge")).toHaveCount(1);
+  await editor.getByRole("button", { name: "Publish" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(editor.getByRole("list", { name: "Published versions" })).toContainText("Version 1: Implement → Ship");
+  await axe(".settings");
+  const pipelineList = await json<{ items: { id: string; name: string }[] }>(await page.request.get(`/api/v1/orgs/${org}/projects/${project}/pipelines`));
+  const pipeline = pipelineList.items.find((p) => p.name === "Review and ship")?.id ?? "";
+
+  // Two issues: one run queued from the issue, one through the API to cancel later.
+  const newIssue = async (title: string) => json<{ id: string; key: string }>(await page.request.post(`/api/v1/orgs/${org}/issues`,
+    { headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() }, data: { projectId: project, title } }));
+  const issue = await newIssue("Release notes miss the date");
+  const other = await newIssue("Changelog has duplicates");
+  await page.goto(`/?org=${org}&project=${project}&issue=${issue.id}`);
+  await page.getByRole("region", { name: "Agent runs" }).getByRole("button", { name: "Run agent" }).click();
+  const dialog = page.getByRole("dialog", { name: "Run agent" });
+  await dialog.getByLabel("Agent").selectOption({ label: "Releaser (needs start approval)" });
+  await dialog.getByLabel("Pipeline").selectOption({ label: "Review and ship (version 1)" });
+  await dialog.getByRole("button", { name: "Queue run" }).click();
+  await expect(dialog).toHaveCount(0);
+  await post(page, `/orgs/${org}/issues/${other.id}/agent-runs`, { agentProfileId: profile.id, pipelineId: pipeline });
+
+  // The dashboard lists both, filtered by agent; the approvals badge counts pending approvals.
+  await page.getByRole("link", { name: "Agents", exact: true }).click();
+  await expect(page.getByRole("link", { name: /Approvals \d+ pending/u })).toBeVisible();
+  await page.getByRole("combobox", { name: "Agent", exact: true }).selectOption({ label: "Releaser" });
+  const table = page.getByRole("table");
+  await expect(table.getByRole("row")).toHaveCount(3);
+  await expect(table.getByRole("row", { name: new RegExp(issue.key, "u") })).toContainText("Queued");
+  await axe("#main-content");
+
+  await page.getByRole("link", { name: "Approvals" }).click();
+  await expect(page.getByRole("article", { name: `Start approval for ${other.key}` })).toBeVisible();
+  await axe("#main-content");
+
+  // Run detail: approve the start; the agent claims and reports through the protocol.
+  await page.getByRole("link", { name: "Agents", exact: true }).click();
+  await page.getByRole("row", { name: new RegExp(issue.key, "u") }).getByRole("link", { name: /Releaser/u }).click();
+  const detail = page.getByRole("region", { name: /Releaser · Review and ship v1/u });
+  await expect(detail.getByRole("heading", { level: 2 })).toBeFocused();
+  const start = detail.getByRole("article", { name: `Start approval for ${issue.key}` });
+  await start.getByLabel("Comment").fill("Go");
+  await start.getByRole("button", { name: /^Approve/u }).click();
+  await expect(detail.getByRole("list", { name: "Decided approvals" })).toContainText("approved");
+
+  const ready = await json<{ items: { id: string; issueId: string }[] }>(await page.request.get(`/api/v1/orgs/${org}/agent-runs?state=ready`, agent));
+  const run = ready.items.find((r) => r.issueId === issue.id)?.id ?? "";
+  const call = async (path: string, body: object) => json<Record<string, unknown>>(await page.request.post(`/api/v1/orgs/${org}/agent-runs/${run}/${path}`, { ...agent, data: body }));
+  const lease = await call("claim", {}) as { fence: number; leaseSecret: string };
+  const proof = { fence: lease.fence, leaseSecret: lease.leaseSecret };
+  await call("heartbeat", proof);
+  await call("events", { ...proof, seq: 1, stageId: "stage1", stageState: "running", message: "Implementing <b>not markup</b>" });
+  await call("events", { ...proof, seq: 2, stageId: "stage1", stageState: "succeeded", message: "Opened a pull request",
+    artifacts: [{ kind: "log", url: "https://ci.example.com/build/7", label: "Build log" }], pullRequest: { url: "https://github.com/acme/app/pull/77", number: 77 } });
+  await call("approval-requests", { ...proof, kind: "stage", stageId: "stage2", summary: "Ship to staging", payload: { target: "staging", note: "<script>alert(1)</script>" } });
+
+  const stageApproval = detail.getByRole("article", { name: `Stage approval for ${issue.key}` });
+  await expect(stageApproval).toBeVisible({ timeout: 15_000 });
+  await expect(detail).toContainText("Waiting for approval");
+  await stageApproval.locator("summary").click();
+  await expect(stageApproval.locator("pre")).toContainText('"note": "<script>alert(1)</script>"');
+  await expect(detail.getByRole("list", { name: "Stages" })).toContainText("Implement (stage1): Succeeded");
+  await axe("#main-content");
+  await stageApproval.getByLabel("Comment").fill("Ship it");
+  await stageApproval.getByRole("button", { name: /^Approve/u }).click();
+  await expect(detail.getByRole("list", { name: "Decided approvals" })).toContainText("Ship it");
+
+  await call("heartbeat", proof);
+  await call("events", { ...proof, seq: 3, stageId: "stage2", stageState: "running", message: "Shipping" });
+  await call("events", { ...proof, seq: 4, stageId: "stage2", stageState: "succeeded", message: "Shipped" });
+  await call("usage", { ...proof, usageId: "u1", inputTokens: 500, outputTokens: 100 });
+  await call("complete", { ...proof, outcome: "succeeded" });
+
+  const stages = detail.getByRole("list", { name: "Stages" });
+  await expect(stages).toContainText("Ship (stage2): Succeeded", { timeout: 15_000 });
+  await expect(detail.locator("p .run-state")).toHaveText("Succeeded");
+  await expect(detail.getByRole("figure").locator(".react-flow__edge")).toHaveCount(1);
+  const events = detail.getByRole("table");
+  await expect(events.getByRole("row")).toHaveCount(5);
+  await expect(events).toContainText("Implementing <b>not markup</b>");
+  await expect(events.getByRole("link", { name: "Build log" })).toHaveAttribute("href", "https://ci.example.com/build/7");
+  await expect(detail.getByRole("link", { name: "Pull request #77" }).first()).toHaveAttribute("href", "https://github.com/acme/app/pull/77");
+  await expect(detail.getByRole("region", { name: "Usage and budget" })).toContainText("500 in · 100 out");
+  await expect(detail.getByRole("region", { name: "Usage and budget" })).toContainText(/Cost\s*unknown/u);
+  await axe("#main-content");
+
+  // Cancel the other run from its detail page.
+  await detail.getByRole("link", { name: "All runs" }).click();
+  await page.getByRole("row", { name: new RegExp(other.key, "u") }).getByRole("link", { name: /Releaser/u }).click();
+  await page.getByRole("button", { name: "Cancel run of Review and ship" }).click();
+  await expect(page.locator("#main-content p .run-state")).toHaveText("Canceled");
+});

@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Dialog } from "./Dialog.tsx";
-import { approvalKindLabel, runStateLabel, useAgentProfiles, usePipelines, type AgentRun, type Approval } from "./agents.ts";
+import { approvalKindLabel, isHttps, runStateLabel, useAgentProfiles, usePendingApprovals, usePipelines, type AgentRun, type Approval } from "./agents.ts";
 import { api, data, message } from "./api.ts";
 import { Alert, useAction, val } from "./forms.tsx";
 import { useKey, useRefresh, useScope, type Issue } from "./issues.ts";
+import { useStreamStatus } from "./realtime.tsx";
+import { href, navigate } from "./route.ts";
 
 const holdsLease = (s: AgentRun["state"]) => s === "leased" || s === "running" || s === "waiting_approval";
 
@@ -12,18 +14,53 @@ const holdsLease = (s: AgentRun["state"]) => s === "leased" || s === "running" |
 export function IssueAgentRuns({ issue }: { issue: Issue }) {
   const { org, projects } = useScope();
   const key = useKey();
-  const refresh = useRefresh();
-  const action = useAction();
   const [open, setOpen] = useState(false);
   const project = projects.find((p) => p.id === issue.projectId);
   const runs = useQuery({
     queryKey: key("agent-runs", "issue", issue.id),
     queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}/agent-runs", { params: { path: { org, issue: issue.id } }, signal })).items,
+    refetchInterval: usePoll(),
   });
   const hasAgents = (useAgentProfiles().data ?? []).length > 0;
   const canRun = (project?.capabilities.mutateIssues ?? false) && hasAgents;
   if (!canRun && (runs.data?.length ?? 0) === 0) return null; // like AI assist: nothing to show without agents
-  const control = (run: AgentRun, op: "cancel" | "requeue") => {
+  return <section aria-labelledby="agent-runs-title">
+    <h3 id="agent-runs-title">Agent runs</h3>
+    {runs.error && <Alert>{message(runs.error)}</Alert>}
+    {(runs.data?.length ?? 0) > 0 && <ul className="plain" aria-label="Agent runs">{runs.data?.map((run) => <li key={run.id} className="agent-run">
+      <span className="avatar-dot" style={{ background: run.avatarColor }} aria-hidden="true" />
+      <span><strong>{run.agentName}</strong> · {run.pipelineName} v{run.pipelineVersion}: <RunState run={run} />
+        {isHttps(run.pullRequestUrl) && <> · <a href={run.pullRequestUrl} target="_blank" rel="noreferrer">Pull request #{run.pullRequestNumber}</a></>}
+        {run.error && <span className="muted"> — {run.error}</span>}
+        {" · "}<a href={href({ org, page: "agents", item: run.id })} onClick={(e) => { e.preventDefault(); navigate({ org, page: "agents", item: run.id }); }}>
+          Details<span className="visually-hidden"> of the run of {run.pipelineName}</span></a></span>
+      {canRun && <RunControls run={run} />}
+    </li>)}</ul>}
+    {canRun && <button type="button" className="secondary" onClick={() => { setOpen(true); }}>Run agent</button>}
+    {open && <RunAgentDialog issue={issue} onClose={() => { setOpen(false); }} />}
+  </section>;
+}
+
+/** Refetch interval when the event stream is not live (polling fallback). */
+export function usePoll(): number | false {
+  return useStreamStatus() === "live" ? false : 10_000;
+}
+
+/** State badge with the stale and budget flags; text, not color, carries the meaning. */
+export function RunState({ run }: { run: AgentRun }) {
+  return <>
+    <span className={`run-state run-${run.state}`}>{runStateLabel[run.state]}</span>
+    {run.stale && <> <span className="badge warn">No heartbeat</span></>}
+    {run.budgetBreached && <> <span className="badge warn">Budget exceeded</span></>}
+  </>;
+}
+
+/** Cancel and requeue for people who can edit issues in the run's project. */
+export function RunControls({ run }: { run: AgentRun }) {
+  const { org } = useScope();
+  const refresh = useRefresh();
+  const action = useAction();
+  const control = (op: "cancel" | "requeue") => {
     void action.run(async () => {
       const path = { org, agentRun: run.id };
       data(op === "cancel" ? await api.POST("/orgs/{org}/agent-runs/{agentRun}/cancel", { params: { path } })
@@ -31,25 +68,14 @@ export function IssueAgentRuns({ issue }: { issue: Issue }) {
       await refresh();
     });
   };
-  return <section aria-labelledby="agent-runs-title">
-    <h3 id="agent-runs-title">Agent runs</h3>
-    {runs.error && <Alert>{message(runs.error)}</Alert>}
+  const cancelable = run.state === "queued" || run.state === "ready" || run.state === "unknown" || holdsLease(run.state);
+  const requeueable = run.state === "failed" || run.state === "unknown";
+  if (!cancelable && !requeueable) return null;
+  return <span className="actions">
+    {cancelable && <button className="quiet danger" disabled={action.busy} onClick={() => { control("cancel"); }}>Cancel<span className="visually-hidden"> run of {run.pipelineName}</span></button>}
+    {requeueable && <button className="quiet" disabled={action.busy} onClick={() => { control("requeue"); }}>Requeue<span className="visually-hidden"> run of {run.pipelineName}</span></button>}
     <Alert>{action.error}</Alert>
-    {(runs.data?.length ?? 0) > 0 && <ul className="plain" aria-label="Agent runs">{runs.data?.map((run) => <li key={run.id} className="agent-run">
-      <span className="avatar-dot" style={{ background: run.avatarColor }} aria-hidden="true" />
-      <span><strong>{run.agentName}</strong> · {run.pipelineName} v{run.pipelineVersion}: <span className="run-state">{runStateLabel[run.state]}</span>
-        {run.stale && <> <span className="badge">No heartbeat</span></>}
-        {run.budgetBreached && <> <span className="badge">Budget exceeded</span></>}
-        {run.pullRequestUrl && <> · <a href={run.pullRequestUrl} target="_blank" rel="noreferrer">Pull request #{run.pullRequestNumber}</a></>}
-        {run.error && <span className="muted"> — {run.error}</span>}</span>
-      {canRun && (run.state === "queued" || run.state === "ready" || run.state === "unknown" || holdsLease(run.state)) &&
-        <button className="quiet danger" disabled={action.busy} onClick={() => { control(run, "cancel"); }}>Cancel<span className="visually-hidden"> run of {run.pipelineName}</span></button>}
-      {canRun && (run.state === "failed" || run.state === "unknown") &&
-        <button className="quiet" disabled={action.busy} onClick={() => { control(run, "requeue"); }}>Requeue<span className="visually-hidden"> run of {run.pipelineName}</span></button>}
-    </li>)}</ul>}
-    {canRun && <button type="button" className="secondary" onClick={() => { setOpen(true); }}>Run agent</button>}
-    {open && <RunAgentDialog issue={issue} onClose={() => { setOpen(false); }} />}
-  </section>;
+  </span>;
 }
 
 function RunAgentDialog({ issue, onClose }: { issue: Issue; onClose: () => void }) {
@@ -86,12 +112,7 @@ function RunAgentDialog({ issue, onClose }: { issue: Issue; onClose: () => void 
 
 /** Approvals: pending agent approvals in projects where the person contributes. */
 export function Approvals() {
-  const { org } = useScope();
-  const key = useKey();
-  const list = useQuery({
-    queryKey: key("approvals", "pending"),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/approvals", { params: { path: { org }, query: { state: "pending" } }, signal })).items,
-  });
+  const list = usePendingApprovals();
   return <section aria-labelledby="approvals-title">
     <h2 id="approvals-title">Pending approvals</h2>
     {list.error && <Alert>{message(list.error)}</Alert>}
@@ -100,7 +121,7 @@ export function Approvals() {
   </section>;
 }
 
-function ApprovalItem({ approval: a }: { approval: Approval }) {
+export function ApprovalItem({ approval: a }: { approval: Approval }) {
   const { org } = useScope();
   const refresh = useRefresh();
   const action = useAction();
@@ -119,7 +140,7 @@ function ApprovalItem({ approval: a }: { approval: Approval }) {
     <article aria-label={label}>
       <h3>{approvalKindLabel[a.kind]}{a.stageId && <> · stage <code>{a.stageId}</code></>} · <code>{a.issueKey}</code>{a.agentName && <> · {a.agentName}</>}</h3>
       <p>{a.summary}</p>
-      {Object.keys(a.payload).length > 0 && <details><summary>Payload</summary><pre>{JSON.stringify(a.payload, null, 2)}</pre></details>}
+      {Object.keys(a.payload).length > 0 && <details><summary>Payload<span className="visually-hidden"> of {label}</span></summary><pre tabIndex={0}>{JSON.stringify(a.payload, null, 2)}</pre></details>}
       <p className="muted">Payload hash <code>{a.payloadHash.slice(0, 16)}</code> · expires <time dateTime={a.expiresAt}>{new Date(a.expiresAt).toLocaleString()}</time></p>
       <label className="field"><span>Comment</span><input value={comment} maxLength={1000} onChange={(e) => { setComment(e.target.value); }} /></label>
       <Alert>{action.error}</Alert>
