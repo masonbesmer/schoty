@@ -75,6 +75,8 @@ func StageTransition(from, to string, attempts, retries int) bool {
 var secretPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)`),
 	regexp.MustCompile(`\bschoty_pat_[A-Za-z0-9_-]+`),
+	regexp.MustCompile(`\bschoty_whs_[A-Za-z0-9_-]+`),
+	regexp.MustCompile(`\bschoty_pub_[A-Za-z0-9_-]+`),
 	regexp.MustCompile(`\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})`),
 	regexp.MustCompile(`\bglpat-[A-Za-z0-9_-]{20,}`),
 	regexp.MustCompile(`\bsk-[A-Za-z0-9_-]{16,}`),
