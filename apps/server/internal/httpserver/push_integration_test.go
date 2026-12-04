@@ -194,13 +194,13 @@ func TestPushDevices(t *testing.T) {
 	if prefs["pushAvailable"] != true || prefs["items"].([]any)[0].(map[string]any)["push"] != true {
 		t.Fatalf("preferences: %v", prefs)
 	}
-	// All seven kinds in one request (the contract's maxItems).
+	// All kinds in one request (the contract's maxItems).
 	var all []any
 	for _, kind := range tenancy.NotificationKinds {
 		all = append(all, fieldObject{"kind": kind, "inApp": true, "email": false, "push": true})
 	}
-	if out, _ := issueRequest(t, member, 200, "PUT", org+"/notification-preferences", fieldObject{"items": all}, "", ""); len(out["items"].([]any)) != 7 {
-		t.Fatalf("seven kinds: %v", out)
+	if out, _ := issueRequest(t, member, 200, "PUT", org+"/notification-preferences", fieldObject{"items": all}, "", ""); len(out["items"].([]any)) != len(tenancy.NotificationKinds) {
+		t.Fatalf("all kinds: %v", out)
 	}
 
 	tokA, tokB, tokC := hexToken(1), hexToken(2), hexToken(3)
