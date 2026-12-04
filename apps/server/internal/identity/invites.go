@@ -153,8 +153,8 @@ func (s *Service) CreatePasswordReset(ctx context.Context, m Meta, p Principal, 
 	if err := s.RequireRecentAuth(p); err != nil {
 		return "", time.Time{}, err
 	}
-	if _, err := s.q.GetUser(ctx, user); errors.Is(err, pgx.ErrNoRows) {
-		return "", time.Time{}, ErrNotFound
+	if u, err := s.q.GetUser(ctx, user); errors.Is(err, pgx.ErrNoRows) || err == nil && u.Kind != "person" {
+		return "", time.Time{}, ErrNotFound // service identities have no password to reset
 	} else if err != nil {
 		return "", time.Time{}, err
 	}
@@ -187,6 +187,9 @@ func (s *Service) ResetPassword(ctx context.Context, m Meta, token, password str
 			return ErrInvalidToken
 		} else if err != nil {
 			return err
+		}
+		if u, err := q.GetUser(ctx, user); err != nil || u.Kind != "person" {
+			return ErrInvalidToken
 		}
 		if err := q.UpsertPassword(ctx, sqlcdb.UpsertPasswordParams{UserID: user, Hash: hash}); err != nil {
 			return err

@@ -266,6 +266,32 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /orgs/{org}/members/{user}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/members/{user}/delete(removeOrganizationMember)`.
     func removeOrganizationMember(_ input: Operations.RemoveOrganizationMember.Input) async throws -> Operations.RemoveOrganizationMember.Output
+    /// Service identities of the organization. Organization owners and admins only.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/service-identities`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/service-identities/get(listServiceIdentities)`.
+    func listServiceIdentities(_ input: Operations.ListServiceIdentities.Input) async throws -> Operations.ListServiceIdentities.Output
+    /// Creates a service identity: a member of the organization (role member) that cannot sign in. Give it project access with project grants. Organization owners and admins only.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/service-identities`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/service-identities/post(createServiceIdentity)`.
+    func createServiceIdentity(_ input: Operations.CreateServiceIdentity.Input) async throws -> Operations.CreateServiceIdentity.Output
+    /// Renames, describes, disables or enables a service identity. Disabling revokes all of its tokens.
+    ///
+    /// - Remark: HTTP `PATCH /orgs/{org}/service-identities/{serviceIdentity}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/service-identities/{serviceIdentity}/patch(updateServiceIdentity)`.
+    func updateServiceIdentity(_ input: Operations.UpdateServiceIdentity.Input) async throws -> Operations.UpdateServiceIdentity.Output
+    /// - Remark: HTTP `GET /orgs/{org}/service-identities/{serviceIdentity}/tokens`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/service-identities/{serviceIdentity}/tokens/get(listServiceIdentityTokens)`.
+    func listServiceIdentityTokens(_ input: Operations.ListServiceIdentityTokens.Input) async throws -> Operations.ListServiceIdentityTokens.Output
+    /// Creates a token for an active service identity. Requires recent authentication. The secret is returned once.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/service-identities/{serviceIdentity}/tokens`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/service-identities/{serviceIdentity}/tokens/post(createServiceIdentityToken)`.
+    func createServiceIdentityToken(_ input: Operations.CreateServiceIdentityToken.Input) async throws -> Operations.CreateServiceIdentityToken.Output
+    /// - Remark: HTTP `DELETE /orgs/{org}/service-identities/{serviceIdentity}/tokens/{token}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/service-identities/{serviceIdentity}/tokens/{token}/delete(revokeServiceIdentityToken)`.
+    func revokeServiceIdentityToken(_ input: Operations.RevokeServiceIdentityToken.Input) async throws -> Operations.RevokeServiceIdentityToken.Output
     /// Active invitations visible to the organization owner or admin.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/invites`.
@@ -611,6 +637,19 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /orgs/{org}/me/dashboard`.
     /// - Remark: Generated from `#/paths//orgs/{org}/me/dashboard/get(getPersonalDashboard)`.
     func getPersonalDashboard(_ input: Operations.GetPersonalDashboard.Input) async throws -> Operations.GetPersonalDashboard.Output
+    /// The caller's own API tokens for this organization.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/me/api-tokens`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/api-tokens/get(listMyAPITokens)`.
+    func listMyAPITokens(_ input: Operations.ListMyAPITokens.Input) async throws -> Operations.ListMyAPITokens.Output
+    /// Creates a personal API token that acts as the caller inside this organization only, limited to its scopes. Requires recent authentication. The secret is returned once.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/me/api-tokens`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/api-tokens/post(createMyAPIToken)`.
+    func createMyAPIToken(_ input: Operations.CreateMyAPIToken.Input) async throws -> Operations.CreateMyAPIToken.Output
+    /// - Remark: HTTP `DELETE /orgs/{org}/me/api-tokens/{token}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/api-tokens/{token}/delete(revokeMyAPIToken)`.
+    func revokeMyAPIToken(_ input: Operations.RevokeMyAPIToken.Input) async throws -> Operations.RevokeMyAPIToken.Output
     /// Copies a view the caller can read into a new personal view owned by the caller, with the same query and display. Board columns are not copied. Fails with 409 when the caller cannot inspect every reference in the view's filter.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/views/{view}/duplicate`.
@@ -1439,6 +1478,86 @@ extension APIProtocol {
         headers: Operations.RemoveOrganizationMember.Input.Headers = .init()
     ) async throws -> Operations.RemoveOrganizationMember.Output {
         try await removeOrganizationMember(Operations.RemoveOrganizationMember.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Service identities of the organization. Organization owners and admins only.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/service-identities`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/service-identities/get(listServiceIdentities)`.
+    public func listServiceIdentities(
+        path: Operations.ListServiceIdentities.Input.Path,
+        headers: Operations.ListServiceIdentities.Input.Headers = .init()
+    ) async throws -> Operations.ListServiceIdentities.Output {
+        try await listServiceIdentities(Operations.ListServiceIdentities.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Creates a service identity: a member of the organization (role member) that cannot sign in. Give it project access with project grants. Organization owners and admins only.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/service-identities`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/service-identities/post(createServiceIdentity)`.
+    public func createServiceIdentity(
+        path: Operations.CreateServiceIdentity.Input.Path,
+        headers: Operations.CreateServiceIdentity.Input.Headers = .init(),
+        body: Operations.CreateServiceIdentity.Input.Body
+    ) async throws -> Operations.CreateServiceIdentity.Output {
+        try await createServiceIdentity(Operations.CreateServiceIdentity.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Renames, describes, disables or enables a service identity. Disabling revokes all of its tokens.
+    ///
+    /// - Remark: HTTP `PATCH /orgs/{org}/service-identities/{serviceIdentity}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/service-identities/{serviceIdentity}/patch(updateServiceIdentity)`.
+    public func updateServiceIdentity(
+        path: Operations.UpdateServiceIdentity.Input.Path,
+        headers: Operations.UpdateServiceIdentity.Input.Headers = .init(),
+        body: Operations.UpdateServiceIdentity.Input.Body
+    ) async throws -> Operations.UpdateServiceIdentity.Output {
+        try await updateServiceIdentity(Operations.UpdateServiceIdentity.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `GET /orgs/{org}/service-identities/{serviceIdentity}/tokens`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/service-identities/{serviceIdentity}/tokens/get(listServiceIdentityTokens)`.
+    public func listServiceIdentityTokens(
+        path: Operations.ListServiceIdentityTokens.Input.Path,
+        headers: Operations.ListServiceIdentityTokens.Input.Headers = .init()
+    ) async throws -> Operations.ListServiceIdentityTokens.Output {
+        try await listServiceIdentityTokens(Operations.ListServiceIdentityTokens.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Creates a token for an active service identity. Requires recent authentication. The secret is returned once.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/service-identities/{serviceIdentity}/tokens`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/service-identities/{serviceIdentity}/tokens/post(createServiceIdentityToken)`.
+    public func createServiceIdentityToken(
+        path: Operations.CreateServiceIdentityToken.Input.Path,
+        headers: Operations.CreateServiceIdentityToken.Input.Headers = .init(),
+        body: Operations.CreateServiceIdentityToken.Input.Body
+    ) async throws -> Operations.CreateServiceIdentityToken.Output {
+        try await createServiceIdentityToken(Operations.CreateServiceIdentityToken.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `DELETE /orgs/{org}/service-identities/{serviceIdentity}/tokens/{token}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/service-identities/{serviceIdentity}/tokens/{token}/delete(revokeServiceIdentityToken)`.
+    public func revokeServiceIdentityToken(
+        path: Operations.RevokeServiceIdentityToken.Input.Path,
+        headers: Operations.RevokeServiceIdentityToken.Input.Headers = .init()
+    ) async throws -> Operations.RevokeServiceIdentityToken.Output {
+        try await revokeServiceIdentityToken(Operations.RevokeServiceIdentityToken.Input(
             path: path,
             headers: headers
         ))
@@ -2473,6 +2592,45 @@ extension APIProtocol {
         try await getPersonalDashboard(Operations.GetPersonalDashboard.Input(
             path: path,
             query: query,
+            headers: headers
+        ))
+    }
+    /// The caller's own API tokens for this organization.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/me/api-tokens`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/api-tokens/get(listMyAPITokens)`.
+    public func listMyAPITokens(
+        path: Operations.ListMyAPITokens.Input.Path,
+        headers: Operations.ListMyAPITokens.Input.Headers = .init()
+    ) async throws -> Operations.ListMyAPITokens.Output {
+        try await listMyAPITokens(Operations.ListMyAPITokens.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Creates a personal API token that acts as the caller inside this organization only, limited to its scopes. Requires recent authentication. The secret is returned once.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/me/api-tokens`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/api-tokens/post(createMyAPIToken)`.
+    public func createMyAPIToken(
+        path: Operations.CreateMyAPIToken.Input.Path,
+        headers: Operations.CreateMyAPIToken.Input.Headers = .init(),
+        body: Operations.CreateMyAPIToken.Input.Body
+    ) async throws -> Operations.CreateMyAPIToken.Output {
+        try await createMyAPIToken(Operations.CreateMyAPIToken.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `DELETE /orgs/{org}/me/api-tokens/{token}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/api-tokens/{token}/delete(revokeMyAPIToken)`.
+    public func revokeMyAPIToken(
+        path: Operations.RevokeMyAPIToken.Input.Path,
+        headers: Operations.RevokeMyAPIToken.Input.Headers = .init()
+    ) async throws -> Operations.RevokeMyAPIToken.Output {
+        try await revokeMyAPIToken(Operations.RevokeMyAPIToken.Input(
+            path: path,
             headers: headers
         ))
     }

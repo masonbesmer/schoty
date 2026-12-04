@@ -95,6 +95,11 @@ type Principal struct {
 	RecentAuth      time.Time
 	AuthMethod      string     // how the session was established (password, passkey, ...)
 	AccessExpiresAt *time.Time // present for a verified native access token
+	// API token principals (ADR 0044): the token, its organization and scopes. The HTTP
+	// layer admits them only to operations their scopes list, inside TokenOrg.
+	TokenID  uuid.UUID
+	TokenOrg uuid.UUID
+	Scopes   []string
 }
 
 // SessionResult is returned to the HTTP layer, which sets the cookie.
@@ -228,6 +233,9 @@ func randomHandle() []byte {
 }
 
 func (s *Service) newBrowserSession(ctx context.Context, q *sqlcdb.Queries, u sqlcdb.User, method string, mfaPending bool, m Meta) (SessionResult, error) {
+	if u.Kind != "person" {
+		return SessionResult{}, ErrInvalidLogin // service identities never sign in
+	}
 	secret, hash := NewSecret()
 	now := s.now()
 	abs := now.Add(SessionAbsolute)
@@ -285,7 +293,7 @@ func (s *Service) Login(ctx context.Context, m Meta, email, password string) (Se
 		return SessionResult{}, uerr
 	}
 	ok, rehash := VerifyPassword(hash, password)
-	if uerr != nil || !ok || hash == dummyHash || u.Status != "active" {
+	if uerr != nil || !ok || hash == dummyHash || u.Status != "active" || u.Kind != "person" {
 		fail()
 		var actor *uuid.UUID
 		if uerr == nil {

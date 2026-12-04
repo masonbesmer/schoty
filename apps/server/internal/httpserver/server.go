@@ -100,8 +100,11 @@ func New(d Deps) http.Handler {
 			problem(w, r, 500, "internal", "Internal error.")
 		},
 	})
-	api.HandlerWithOptions(strict, api.ChiServerOptions{BaseRouter: r, BaseURL: "/api/v1",
-		Middlewares: []api.MiddlewareFunc{limitJSONBody}, ErrorHandlerFunc: requestProblem})
+	r.Group(func(g chi.Router) {
+		g.Use(admitToken) // runs once the route is matched, before parameters are parsed
+		api.HandlerWithOptions(strict, api.ChiServerOptions{BaseRouter: g, BaseURL: "/api/v1",
+			Middlewares: []api.MiddlewareFunc{limitJSONBody}, ErrorHandlerFunc: requestProblem})
+	})
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
 		if strings.HasPrefix(req.URL.Path, "/api/") {
 			problem(w, req, 404, "not_found", "Not found.")

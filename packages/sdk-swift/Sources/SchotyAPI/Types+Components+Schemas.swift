@@ -29,6 +29,17 @@ extension Components {
             public var role: Components.Schemas.OrgRole
             /// - Remark: Generated from `#/components/schemas/OrgMember/active`.
             public var active: Swift.Bool
+            /// Service identities cannot sign in; their role and membership are fixed.
+            ///
+            /// - Remark: Generated from `#/components/schemas/OrgMember/kind`.
+            @frozen public enum KindPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case person = "person"
+                case service = "service"
+            }
+            /// Service identities cannot sign in; their role and membership are fixed.
+            ///
+            /// - Remark: Generated from `#/components/schemas/OrgMember/kind`.
+            public var kind: Components.Schemas.OrgMember.KindPayload
             /// Creates a new `OrgMember`.
             ///
             /// - Parameters:
@@ -37,18 +48,21 @@ extension Components {
             ///   - displayName:
             ///   - role:
             ///   - active:
+            ///   - kind: Service identities cannot sign in; their role and membership are fixed.
             public init(
                 userId: Swift.String,
                 email: Swift.String,
                 displayName: Swift.String,
                 role: Components.Schemas.OrgRole,
-                active: Swift.Bool
+                active: Swift.Bool,
+                kind: Components.Schemas.OrgMember.KindPayload
             ) {
                 self.userId = userId
                 self.email = email
                 self.displayName = displayName
                 self.role = role
                 self.active = active
+                self.kind = kind
             }
             public enum CodingKeys: String, CodingKey {
                 case userId
@@ -56,6 +70,7 @@ extension Components {
                 case displayName
                 case role
                 case active
+                case kind
             }
         }
         /// - Remark: Generated from `#/components/schemas/OrgMemberPage`.
@@ -952,6 +967,289 @@ extension Components {
             public enum CodingKeys: String, CodingKey {
                 case email
                 case password
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ServiceIdentity`.
+        public struct ServiceIdentity: Codable, Hashable, Sendable {
+            /// The service identity's user id; use it in project grants
+            ///
+            /// - Remark: Generated from `#/components/schemas/ServiceIdentity/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ServiceIdentity/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ServiceIdentity/description`.
+            public var description: Swift.String
+            /// Non-routable address; it cannot receive mail or sign in.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ServiceIdentity/email`.
+            public var email: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ServiceIdentity/active`.
+            public var active: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/ServiceIdentity/disabledAt`.
+            public var disabledAt: Foundation.Date?
+            /// - Remark: Generated from `#/components/schemas/ServiceIdentity/createdBy`.
+            public var createdBy: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ServiceIdentity/createdAt`.
+            public var createdAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/ServiceIdentity/version`.
+            public var version: Swift.Int64
+            /// Creates a new `ServiceIdentity`.
+            ///
+            /// - Parameters:
+            ///   - id: The service identity's user id; use it in project grants
+            ///   - name:
+            ///   - description:
+            ///   - email: Non-routable address; it cannot receive mail or sign in.
+            ///   - active:
+            ///   - disabledAt:
+            ///   - createdBy:
+            ///   - createdAt:
+            ///   - version:
+            public init(
+                id: Swift.String,
+                name: Swift.String,
+                description: Swift.String,
+                email: Swift.String,
+                active: Swift.Bool,
+                disabledAt: Foundation.Date? = nil,
+                createdBy: Swift.String,
+                createdAt: Foundation.Date,
+                version: Swift.Int64
+            ) {
+                self.id = id
+                self.name = name
+                self.description = description
+                self.email = email
+                self.active = active
+                self.disabledAt = disabledAt
+                self.createdBy = createdBy
+                self.createdAt = createdAt
+                self.version = version
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case description
+                case email
+                case active
+                case disabledAt
+                case createdBy
+                case createdAt
+                case version
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ServiceIdentityList`.
+        public struct ServiceIdentityList: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ServiceIdentityList/items`.
+            public var items: [Components.Schemas.ServiceIdentity]
+            /// Creates a new `ServiceIdentityList`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            public init(items: [Components.Schemas.ServiceIdentity]) {
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ServiceIdentityInput`.
+        public struct ServiceIdentityInput: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ServiceIdentityInput/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ServiceIdentityInput/description`.
+            public var description: Swift.String?
+            /// Creates a new `ServiceIdentityInput`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - description:
+            public init(
+                name: Swift.String,
+                description: Swift.String? = nil
+            ) {
+                self.name = name
+                self.description = description
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case description
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ServiceIdentityUpdate`.
+        public struct ServiceIdentityUpdate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ServiceIdentityUpdate/name`.
+            public var name: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/ServiceIdentityUpdate/description`.
+            public var description: Swift.String?
+            /// false disables the identity and revokes its tokens.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ServiceIdentityUpdate/active`.
+            public var active: Swift.Bool?
+            /// Creates a new `ServiceIdentityUpdate`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - description:
+            ///   - active: false disables the identity and revokes its tokens.
+            public init(
+                name: Swift.String? = nil,
+                description: Swift.String? = nil,
+                active: Swift.Bool? = nil
+            ) {
+                self.name = name
+                self.description = description
+                self.active = active
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case description
+                case active
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/APITokenScope`.
+        @frozen public enum APITokenScope: String, Codable, Hashable, Sendable, CaseIterable {
+            case issues_colon_read = "issues:read"
+            case issues_colon_write = "issues:write"
+            case agent = "agent"
+            case mcp = "mcp"
+        }
+        /// - Remark: Generated from `#/components/schemas/APIToken`.
+        public struct APIToken: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/APIToken/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/APIToken/name`.
+            public var name: Swift.String
+            /// The first characters of the secret
+            ///
+            /// - Remark: Generated from `#/components/schemas/APIToken/prefix`.
+            public var prefix: Swift.String
+            /// - Remark: Generated from `#/components/schemas/APIToken/scopes`.
+            public var scopes: [Components.Schemas.APITokenScope]
+            /// - Remark: Generated from `#/components/schemas/APIToken/expiresAt`.
+            public var expiresAt: Foundation.Date?
+            /// - Remark: Generated from `#/components/schemas/APIToken/lastUsedAt`.
+            public var lastUsedAt: Foundation.Date?
+            /// - Remark: Generated from `#/components/schemas/APIToken/revokedAt`.
+            public var revokedAt: Foundation.Date?
+            /// - Remark: Generated from `#/components/schemas/APIToken/createdBy`.
+            public var createdBy: Swift.String
+            /// - Remark: Generated from `#/components/schemas/APIToken/createdAt`.
+            public var createdAt: Foundation.Date
+            /// Creates a new `APIToken`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - name:
+            ///   - prefix: The first characters of the secret
+            ///   - scopes:
+            ///   - expiresAt:
+            ///   - lastUsedAt:
+            ///   - revokedAt:
+            ///   - createdBy:
+            ///   - createdAt:
+            public init(
+                id: Swift.String,
+                name: Swift.String,
+                prefix: Swift.String,
+                scopes: [Components.Schemas.APITokenScope],
+                expiresAt: Foundation.Date? = nil,
+                lastUsedAt: Foundation.Date? = nil,
+                revokedAt: Foundation.Date? = nil,
+                createdBy: Swift.String,
+                createdAt: Foundation.Date
+            ) {
+                self.id = id
+                self.name = name
+                self.prefix = prefix
+                self.scopes = scopes
+                self.expiresAt = expiresAt
+                self.lastUsedAt = lastUsedAt
+                self.revokedAt = revokedAt
+                self.createdBy = createdBy
+                self.createdAt = createdAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case prefix
+                case scopes
+                case expiresAt
+                case lastUsedAt
+                case revokedAt
+                case createdBy
+                case createdAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/APITokenList`.
+        public struct APITokenList: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/APITokenList/items`.
+            public var items: [Components.Schemas.APIToken]
+            /// Creates a new `APITokenList`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            public init(items: [Components.Schemas.APIToken]) {
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/APITokenInput`.
+        public struct APITokenInput: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/APITokenInput/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/APITokenInput/scopes`.
+            public var scopes: [Components.Schemas.APITokenScope]
+            /// Optional; at most one year ahead.
+            ///
+            /// - Remark: Generated from `#/components/schemas/APITokenInput/expiresAt`.
+            public var expiresAt: Foundation.Date?
+            /// Creates a new `APITokenInput`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - scopes:
+            ///   - expiresAt: Optional; at most one year ahead.
+            public init(
+                name: Swift.String,
+                scopes: [Components.Schemas.APITokenScope],
+                expiresAt: Foundation.Date? = nil
+            ) {
+                self.name = name
+                self.scopes = scopes
+                self.expiresAt = expiresAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case scopes
+                case expiresAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/APITokenCreated`.
+        public struct APITokenCreated: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/APITokenCreated/token`.
+            public var token: Components.Schemas.APIToken
+            /// The bearer token (schoty_pat_…), shown once.
+            ///
+            /// - Remark: Generated from `#/components/schemas/APITokenCreated/secret`.
+            public var secret: Swift.String
+            /// Creates a new `APITokenCreated`.
+            ///
+            /// - Parameters:
+            ///   - token:
+            ///   - secret: The bearer token (schoty_pat_…), shown once.
+            public init(
+                token: Components.Schemas.APIToken,
+                secret: Swift.String
+            ) {
+                self.token = token
+                self.secret = secret
+            }
+            public enum CodingKeys: String, CodingKey {
+                case token
+                case secret
             }
         }
         /// - Remark: Generated from `#/components/schemas/LoginResult`.
@@ -6105,6 +6403,7 @@ extension Components {
                 case manual = "manual"
                 case ownerLostAccess = "owner_lost_access"
                 case invalid = "invalid"
+                case runAsLostAccess = "run_as_lost_access"
             }
             /// - Remark: Generated from `#/components/schemas/AutomationRule/disabledReason`.
             public var disabledReason: Components.Schemas.AutomationRule.DisabledReasonPayload?
@@ -6118,10 +6417,14 @@ extension Components {
             public var publishedVersion: Swift.Int32?
             /// - Remark: Generated from `#/components/schemas/AutomationRule/published`.
             public var published: Components.Schemas.AutomationDefinition?
-            /// The rule runs as this person.
+            /// The person who published or enabled the rule; it runs as them unless runAs is set.
             ///
             /// - Remark: Generated from `#/components/schemas/AutomationRule/ownerId`.
             public var ownerId: Swift.String?
+            /// The service identity the rule runs as instead of its owner.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AutomationRule/runAs`.
+            public var runAs: Swift.String?
             /// Next scheduled run.
             ///
             /// - Remark: Generated from `#/components/schemas/AutomationRule/nextRunAt`.
@@ -6161,7 +6464,8 @@ extension Components {
             ///   - draftProblems: Empty when the draft can be published.
             ///   - publishedVersion:
             ///   - published:
-            ///   - ownerId: The rule runs as this person.
+            ///   - ownerId: The person who published or enabled the rule; it runs as them unless runAs is set.
+            ///   - runAs: The service identity the rule runs as instead of its owner.
             ///   - nextRunAt: Next scheduled run.
             ///   - hasWebhookSecret:
             ///   - webhookPath: Path on this server for the inbound webhook trigger.
@@ -6181,6 +6485,7 @@ extension Components {
                 publishedVersion: Swift.Int32? = nil,
                 published: Components.Schemas.AutomationDefinition? = nil,
                 ownerId: Swift.String? = nil,
+                runAs: Swift.String? = nil,
                 nextRunAt: Foundation.Date? = nil,
                 hasWebhookSecret: Swift.Bool,
                 webhookPath: Swift.String? = nil,
@@ -6200,6 +6505,7 @@ extension Components {
                 self.publishedVersion = publishedVersion
                 self.published = published
                 self.ownerId = ownerId
+                self.runAs = runAs
                 self.nextRunAt = nextRunAt
                 self.hasWebhookSecret = hasWebhookSecret
                 self.webhookPath = webhookPath
@@ -6220,6 +6526,7 @@ extension Components {
                 case publishedVersion
                 case published
                 case ownerId
+                case runAs
                 case nextRunAt
                 case hasWebhookSecret
                 case webhookPath
@@ -6251,21 +6558,29 @@ extension Components {
             public var name: Swift.String
             /// - Remark: Generated from `#/components/schemas/AutomationRuleInput/draft`.
             public var draft: Components.Schemas.AutomationDefinition
+            /// A service identity of the organization that can edit issues in the project; the rule then runs as it. Omit to run as the owner (replaces the stored value).
+            ///
+            /// - Remark: Generated from `#/components/schemas/AutomationRuleInput/runAs`.
+            public var runAs: Swift.String?
             /// Creates a new `AutomationRuleInput`.
             ///
             /// - Parameters:
             ///   - name:
             ///   - draft:
+            ///   - runAs: A service identity of the organization that can edit issues in the project; the rule then runs as it. Omit to run as the owner (replaces the stored value).
             public init(
                 name: Swift.String,
-                draft: Components.Schemas.AutomationDefinition
+                draft: Components.Schemas.AutomationDefinition,
+                runAs: Swift.String? = nil
             ) {
                 self.name = name
                 self.draft = draft
+                self.runAs = runAs
             }
             public enum CodingKeys: String, CodingKey {
                 case name
                 case draft
+                case runAs
             }
         }
         /// - Remark: Generated from `#/components/schemas/AutomationStateInput`.

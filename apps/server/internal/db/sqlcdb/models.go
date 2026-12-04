@@ -12,6 +12,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type ApiToken struct {
+	OrgID      uuid.UUID
+	ID         uuid.UUID
+	UserID     uuid.UUID
+	Name       string
+	Prefix     string
+	TokenHash  []byte
+	Scopes     []string
+	ExpiresAt  *time.Time
+	LastUsedAt *time.Time
+	RevokedAt  *time.Time
+	CreatedBy  uuid.UUID
+	CreatedAt  time.Time
+}
+
 type AuditEvent struct {
 	ID          uuid.UUID
 	OccurredAt  time.Time
@@ -63,6 +78,7 @@ type AutomationRule struct {
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
 	Version          int64
+	RunAs            *uuid.UUID
 }
 
 type AutomationRuleVersion struct {
@@ -700,6 +716,17 @@ type SavedView struct {
 	Display      []byte
 }
 
+type ServiceIdentity struct {
+	OrgID       uuid.UUID
+	UserID      uuid.UUID
+	Description string
+	CreatedBy   uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	DisabledAt  *time.Time
+	Version     int64
+}
+
 type Session struct {
 	ID                uuid.UUID
 	UserID            uuid.UUID
@@ -756,6 +783,7 @@ type User struct {
 	WebauthnHandle  []byte
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	Kind            string
 }
 
 type ViewCreationReceipt struct {

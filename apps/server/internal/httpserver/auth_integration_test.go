@@ -29,6 +29,7 @@ type client struct {
 	t      *testing.T
 	srv    *httptest.Server
 	cookie string
+	bearer string // an API token (ADR 0044)
 }
 
 func (c *client) do(method, path, body string, hdr map[string]string) (int, map[string]any, *http.Response) {
@@ -37,6 +38,9 @@ func (c *client) do(method, path, body string, hdr map[string]string) (int, map[
 	req.Header.Set("Content-Type", "application/json")
 	if c.cookie != "" {
 		req.Header.Set("Cookie", c.cookie)
+	}
+	if c.bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+c.bearer)
 	}
 	for k, v := range hdr {
 		req.Header.Set(k, v)

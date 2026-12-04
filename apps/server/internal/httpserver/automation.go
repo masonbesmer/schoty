@@ -53,7 +53,7 @@ func problemsValue(p automation.Problems) []api.AutomationProblem {
 
 func ruleValue(org uuid.UUID, r tenancy.AutomationRule) api.AutomationRule {
 	v := api.AutomationRule{Id: r.ID, ProjectId: r.ProjectID, Name: r.Name, Enabled: r.Enabled, Draft: apiDefinition(r.Draft),
-		DraftProblems: problemsValue(r.DraftProblems), PublishedVersion: r.PublishedVersion, OwnerId: r.OwnerID, NextRunAt: r.NextRunAt,
+		DraftProblems: problemsValue(r.DraftProblems), PublishedVersion: r.PublishedVersion, OwnerId: r.OwnerID, RunAs: r.RunAs, NextRunAt: r.NextRunAt,
 		HasWebhookSecret: r.HasSecret, SkippedRuns: r.SkippedRuns, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Version: r.Version}
 	if r.DisabledReason != nil {
 		reason := api.AutomationRuleDisabledReason(*r.DisabledReason)
@@ -137,7 +137,7 @@ func (h *handlers) CreateAutomation(ctx context.Context, req api.CreateAutomatio
 		if err != nil {
 			return nil, err
 		}
-		r, err := h.tenancy.CreateAutomation(ctx, user, req.Org, req.Project, tenancyMeta(ctx), req.Body.Name, d)
+		r, err := h.tenancy.CreateAutomation(ctx, user, req.Org, req.Project, tenancyMeta(ctx), req.Body.Name, d, req.Body.RunAs)
 		return api.CreateAutomation201JSONResponse{Body: ruleValue(req.Org, r), Headers: api.CreateAutomation201ResponseHeaders{ETag: versionTag(r.Version)}}, err
 	}, func(c int, pb api.Problem) api.CreateAutomationResponseObject {
 		return api.CreateAutomationdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -159,7 +159,7 @@ func (h *handlers) UpdateAutomation(ctx context.Context, req api.UpdateAutomatio
 		if err != nil {
 			return nil, err
 		}
-		r, err := h.tenancy.UpdateAutomation(ctx, user, req.Org, req.Project, req.Automation, tenancyMeta(ctx), req.Params.IfMatch, req.Body.Name, d)
+		r, err := h.tenancy.UpdateAutomation(ctx, user, req.Org, req.Project, req.Automation, tenancyMeta(ctx), req.Params.IfMatch, req.Body.Name, d, req.Body.RunAs)
 		return api.UpdateAutomation200JSONResponse{Body: ruleValue(req.Org, r), Headers: api.UpdateAutomation200ResponseHeaders{ETag: versionTag(r.Version)}}, err
 	}, func(c int, pb api.Problem) api.UpdateAutomationResponseObject {
 		return api.UpdateAutomationdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}

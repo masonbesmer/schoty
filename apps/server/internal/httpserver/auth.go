@@ -12,6 +12,7 @@ import (
 
 	"schoty/internal/api"
 	"schoty/internal/identity"
+	"schoty/internal/tenancy"
 
 	"github.com/google/uuid"
 )
@@ -154,8 +155,14 @@ func authenticate(sec Security, ids *identity.Service) func(http.Handler) http.H
 				problem(w, r.WithContext(ctx), http.StatusForbidden, "csrf_origin_mismatch", "Cross-site request refused.")
 				return
 			}
-			if bearer && ids != nil {
-				if p, err := ids.AuthenticateBearer(ctx, strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")); err == nil {
+			token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+			if bearer && ids != nil && strings.HasPrefix(token, tenancy.TokenPrefix) {
+				// API tokens are admitted per operation by admitToken (ADR 0044).
+				if p, err := ids.AuthenticateAPIToken(ctx, token); err == nil {
+					ctx = context.WithValue(ctx, tokenKey{}, p)
+				}
+			} else if bearer && ids != nil {
+				if p, err := ids.AuthenticateBearer(ctx, token); err == nil {
 					ctx = context.WithValue(ctx, principalKey{}, p)
 				}
 			} else if c, err := r.Cookie(sec.cookieName()); err == nil && ids != nil {

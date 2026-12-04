@@ -928,6 +928,105 @@ paths:
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/service-identities:
+    parameters:
+      - $ref: "#/components/parameters/Org"
+    get:
+      operationId: listServiceIdentities
+      tags: [serviceIdentities]
+      description: Service identities of the organization. Organization owners and admins only.
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceIdentityList" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createServiceIdentity
+      tags: [serviceIdentities]
+      description: >-
+        Creates a service identity: a member of the organization (role member) that cannot
+        sign in. Give it project access with project grants. Organization owners and admins only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServiceIdentityInput" }
+      responses:
+        "201":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceIdentity" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/service-identities/{serviceIdentity}:
+    parameters:
+      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/ServiceIdentityID"
+    patch:
+      operationId: updateServiceIdentity
+      tags: [serviceIdentities]
+      description: Renames, describes, disables or enables a service identity. Disabling revokes all of its tokens.
+      parameters:
+        - $ref: "#/components/parameters/VersionPrecondition"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServiceIdentityUpdate" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceIdentity" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/service-identities/{serviceIdentity}/tokens:
+    parameters:
+      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/ServiceIdentityID"
+    get:
+      operationId: listServiceIdentityTokens
+      tags: [serviceIdentities]
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/APITokenList" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createServiceIdentityToken
+      tags: [serviceIdentities]
+      description: Creates a token for an active service identity. Requires recent authentication. The secret is returned once.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/APITokenInput" }
+      responses:
+        "201":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/APITokenCreated" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/service-identities/{serviceIdentity}/tokens/{token}:
+    parameters:
+      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/ServiceIdentityID"
+      - $ref: "#/components/parameters/APITokenID"
+    delete:
+      operationId: revokeServiceIdentityToken
+      tags: [serviceIdentities]
+      responses:
+        "204": { description: Revoked. }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/invites:
     parameters:
       - $ref: "#/components/parameters/Org"
@@ -2318,6 +2417,48 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PersonalDashboard" }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/me/api-tokens:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      operationId: listMyAPITokens
+      tags: [auth]
+      description: The caller's own API tokens for this organization.
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/APITokenList" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createMyAPIToken
+      tags: [auth]
+      description: >-
+        Creates a personal API token that acts as the caller inside this organization only,
+        limited to its scopes. Requires recent authentication. The secret is returned once.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/APITokenInput" }
+      responses:
+        "201":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/APITokenCreated" }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/me/api-tokens/{token}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/APITokenID" }
+    delete:
+      operationId: revokeMyAPIToken
+      tags: [auth]
+      responses:
+        "204": { description: Revoked. }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/views/{view}/duplicate:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -3299,10 +3440,21 @@ components:
     bearer:
       type: http
       scheme: bearer
-      description: Native-app access token.
+      description: Native-app access token, or an API token (`schoty_pat_…`) limited to its organization and scopes.
   parameters:
     Org:
       name: org
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ServiceIdentityID:
+      name: serviceIdentity
+      in: path
+      required: true
+      description: The service identity's user id.
+      schema: { type: string, format: uuid }
+    APITokenID:
+      name: token
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -3508,13 +3660,14 @@ components:
       enum: [owner, admin, member, guest]
     OrgMember:
       type: object
-      required: [userId, email, displayName, role, active]
+      required: [userId, email, displayName, role, active, kind]
       properties:
         userId: { type: string, format: uuid }
         email: { type: string }
         displayName: { type: string }
         role: { $ref: "#/components/schemas/OrgRole" }
         active: { type: boolean }
+        kind: { type: string, enum: [person, service], description: Service identities cannot sign in; their role and membership are fixed. }
     OrgMemberPage:
       type: object
       required: [items]
@@ -3747,6 +3900,70 @@ components:
       properties:
         email: { type: string, maxLength: 320 }
         password: { type: string, maxLength: 256 }
+    ServiceIdentity:
+      type: object
+      required: [id, name, description, email, active, createdBy, createdAt, version]
+      properties:
+        id: { type: string, format: uuid, description: The service identity's user id; use it in project grants, assignments and automation runAs. }
+        name: { type: string }
+        description: { type: string }
+        email: { type: string, description: Non-routable address; it cannot receive mail or sign in. }
+        active: { type: boolean }
+        disabledAt: { type: string, format: date-time }
+        createdBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        version: { type: integer, format: int64 }
+    ServiceIdentityList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ServiceIdentity" } }
+    ServiceIdentityInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: string, maxLength: 1000 }
+    ServiceIdentityUpdate:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: string, maxLength: 1000 }
+        active: { type: boolean, description: false disables the identity and revokes its tokens. }
+    APITokenScope:
+      type: string
+      enum: ["issues:read", "issues:write", agent, mcp]
+    APIToken:
+      type: object
+      required: [id, name, prefix, scopes, createdBy, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        prefix: { type: string, description: The first characters of the secret, for recognizing it. }
+        scopes: { type: array, items: { $ref: "#/components/schemas/APITokenScope" } }
+        expiresAt: { type: string, format: date-time }
+        lastUsedAt: { type: string, format: date-time }
+        revokedAt: { type: string, format: date-time }
+        createdBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+    APITokenList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/APIToken" } }
+    APITokenInput:
+      type: object
+      required: [name, scopes]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        scopes: { type: array, minItems: 1, maxItems: 4, items: { $ref: "#/components/schemas/APITokenScope" } }
+        expiresAt: { type: string, format: date-time, description: Optional; at most one year ahead. }
+    APITokenCreated:
+      type: object
+      required: [token, secret]
+      properties:
+        token: { $ref: "#/components/schemas/APIToken" }
+        secret: { type: string, description: "The bearer token (schoty_pat_…), shown once." }
     LoginResult:
       type: object
       required: [mfaRequired]
@@ -4998,12 +5215,13 @@ components:
         projectId: { type: string, format: uuid }
         name: { type: string }
         enabled: { type: boolean }
-        disabledReason: { type: string, enum: [manual, owner_lost_access, invalid] }
+        disabledReason: { type: string, enum: [manual, owner_lost_access, invalid, run_as_lost_access] }
         draft: { $ref: "#/components/schemas/AutomationDefinition" }
         draftProblems: { type: array, items: { $ref: "#/components/schemas/AutomationProblem" }, description: Empty when the draft can be published. }
         publishedVersion: { type: integer, format: int32 }
         published: { $ref: "#/components/schemas/AutomationDefinition" }
-        ownerId: { type: string, format: uuid, description: The rule runs as this person. }
+        ownerId: { type: string, format: uuid, description: The person who published or enabled the rule; it runs as them unless runAs is set. }
+        runAs: { type: string, format: uuid, description: The service identity the rule runs as instead of its owner. }
         nextRunAt: { type: string, format: date-time, description: Next scheduled run. }
         hasWebhookSecret: { type: boolean }
         webhookPath: { type: string, description: Path on this server for the inbound webhook trigger. }
@@ -5023,6 +5241,7 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 100 }
         draft: { $ref: "#/components/schemas/AutomationDefinition" }
+        runAs: { type: string, format: uuid, description: "A service identity of the organization that can edit issues in the project; the rule then runs as it. Omit to run as the owner (replaces the stored value)." }
     AutomationStateInput:
       type: object
       required: [enabled]

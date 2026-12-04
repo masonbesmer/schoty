@@ -26,7 +26,8 @@ export default defineConfig({
     // v0.2 journeys run after the baselines so their data cannot change them.
     { name: "v02", testMatch: "v02.spec.ts", dependencies: ["visual"] },
     { name: "v03", testMatch: "v03.spec.ts", dependencies: ["v02"] },
-    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["v03"] }] : []),
-    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["v03"] },
+    { name: "v04", testMatch: "v04.spec.ts", dependencies: ["v03"] },
+    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["v04"] }] : []),
+    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["v04"] },
   ],
 });
