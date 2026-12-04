@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"schoty/internal/access"
@@ -83,6 +84,8 @@ type Service struct {
 	mail        bool
 	mailer      Mailer
 	baseURL     *url.URL
+	// Agent lease timing (V4-3); zero means the defaults.
+	agentHeartbeat, agentLease time.Duration
 }
 
 // SetBaseURL records the instance's public URL (links, and refusing self-webhooks).

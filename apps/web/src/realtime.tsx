@@ -14,6 +14,7 @@ type Message = {
 const issueKeys = new Set(["issues", "board", "search", "trash", "issue", "home", "notifications"]);
 const viewKeys = new Set(["views", "view", "board"]);
 const notificationKeys = new Set(["notifications", "home"]);
+const agentRunKeys = new Set(["agent-runs", "approvals"]);
 
 /**
  * One WebSocket per signed-in workspace. It subscribes to the current
@@ -144,7 +145,7 @@ class Stream {
           this.versions.set(m.resourceId, m.version);
         }
         this.invalidate(m.resourceType === "issue" ? issueKeys : m.resourceType === "view" ? viewKeys
-          : m.resourceType === "notification" ? notificationKeys : undefined);
+          : m.resourceType === "notification" ? notificationKeys : m.resourceType === "agent_run" ? agentRunKeys : undefined);
         return;
       }
       default:

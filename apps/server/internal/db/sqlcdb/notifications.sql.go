@@ -11,6 +11,22 @@ import (
 	"github.com/google/uuid"
 )
 
+const getAgentRunDeliveryScope = `-- name: GetAgentRunDeliveryScope :one
+SELECT project_id FROM agent_runs WHERE org_id = $1 AND id = $2
+`
+
+type GetAgentRunDeliveryScopeParams struct {
+	OrgID uuid.UUID
+	ID    uuid.UUID
+}
+
+func (q *Queries) GetAgentRunDeliveryScope(ctx context.Context, arg GetAgentRunDeliveryScopeParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getAgentRunDeliveryScope, arg.OrgID, arg.ID)
+	var project_id uuid.UUID
+	err := row.Scan(&project_id)
+	return project_id, err
+}
+
 const getNotificationDeliveryScope = `-- name: GetNotificationDeliveryScope :one
 SELECT n.recipient_id, i.project_id, (i.deleted_at IS NOT NULL)::boolean AS trashed FROM notifications n
 JOIN issues i ON (i.org_id, i.id) = (n.org_id, n.issue_id)

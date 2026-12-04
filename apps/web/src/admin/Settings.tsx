@@ -1,5 +1,6 @@
 import { isOrgAdmin, useScope } from "../issues.ts";
 import { href, navigate, useRoute } from "../route.ts";
+import { AgentProfiles } from "./AgentProfiles.tsx";
 import { AIProviders, Budgets } from "./AI.tsx";
 import { Members, Teams } from "./Access.tsx";
 import { Backups } from "./Backups.tsx";
@@ -17,6 +18,7 @@ const sections = [
   { id: "service-identities", label: "Service identities", admin: true },
   { id: "ai-providers", label: "AI providers", admin: true },
   { id: "budgets", label: "Budgets", admin: true },
+  { id: "agent-profiles", label: "Agent profiles", admin: true },
   { id: "fields", label: "Types and fields", admin: true },
   { id: "workflows", label: "Workflows", admin: true },
   { id: "github", label: "Git", admin: true },
@@ -34,6 +36,7 @@ export function Settings({ section }: { section: string }) {
     case "service-identities": content = <ServiceIdentities />; break;
     case "ai-providers": content = <AIProviders />; break;
     case "budgets": content = <Budgets />; break;
+    case "agent-profiles": content = <AgentProfiles />; break;
     case "teams": content = <Teams />; break;
     case "fields": content = <TypesAndFields />; break;
     case "workflows": content = <Workflows />; break;

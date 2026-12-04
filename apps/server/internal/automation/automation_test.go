@@ -140,3 +140,24 @@ func TestEvaluateAndWalk(t *testing.T) {
 		t.Fatalf("refs: %+v", refs)
 	}
 }
+
+func TestAgentQueueAction(t *testing.T) {
+	profile, pipeline := uuid.New(), uuid.New()
+	ok := Action{Type: ActionAgentQueue, AgentProfileID: &profile, PipelineID: &pipeline}
+	if err := validateAction(ok); err != nil {
+		t.Fatal(err)
+	}
+	if !ok.needsIssue() {
+		t.Fatal("agent.queue runs on the triggering issue")
+	}
+	for _, bad := range []Action{
+		{Type: ActionAgentQueue, AgentProfileID: &profile},
+		{Type: ActionAgentQueue, PipelineID: &pipeline},
+		{Type: ActionAgentQueue, AgentProfileID: &profile, PipelineID: &pipeline, Text: "extra"},
+		{Type: ActionComment, Text: "hi", AgentProfileID: &profile},
+	} {
+		if validateAction(bad) == nil {
+			t.Errorf("accepted %+v", bad)
+		}
+	}
+}

@@ -15,6 +15,7 @@ import (
 	"schoty/internal/git"
 	"strconv"
 	"strings"
+	"time"
 
 	"schoty/internal/mail"
 
@@ -47,10 +48,13 @@ type Config struct {
 	// and resolve to private or loopback addresses (SCHOTY_AI_PRIVATE_HOSTS, ADR 0045).
 	// Every other provider must be https on a public address; GitRoots applies.
 	AIPrivateHosts []string
-	gitCAFile      string
-	OIDC           OIDC   // optional single external identity provider
-	SMTP           SMTP   // optional notification email
-	MetricsToken   string // bearer token for /metrics; empty disables the endpoint
+	// AgentHeartbeat and AgentLease time the agent protocol (V4-3, ADR 0046):
+	// SCHOTY_AGENT_HEARTBEAT_SECONDS (default 60) and SCHOTY_AGENT_LEASE_SECONDS (default 180).
+	AgentHeartbeat, AgentLease time.Duration
+	gitCAFile                  string
+	OIDC                       OIDC   // optional single external identity provider
+	SMTP                       SMTP   // optional notification email
+	MetricsToken               string // bearer token for /metrics; empty disables the endpoint
 }
 
 // OIDC configures one optional OpenID Connect provider (e.g. Authentik). Discovery and
@@ -239,6 +243,16 @@ func Load(env Getenv) (*Config, error) {
 			c.AIPrivateHosts = append(c.AIPrivateHosts, strings.ToLower(h))
 		}
 	}
+	heartbeat, herr := strconv.Atoi(get("SCHOTY_AGENT_HEARTBEAT_SECONDS", "60"))
+	lease, lerr := strconv.Atoi(get("SCHOTY_AGENT_LEASE_SECONDS", "180"))
+	switch {
+	case herr != nil || heartbeat < 5 || heartbeat > 600:
+		bad("SCHOTY_AGENT_HEARTBEAT_SECONDS", "seconds from 5 to 600")
+	case lerr != nil || lease < 2*heartbeat || lease > 3600:
+		bad("SCHOTY_AGENT_LEASE_SECONDS", "seconds, at least twice the heartbeat and at most 3600")
+	default:
+		c.AgentHeartbeat, c.AgentLease = time.Duration(heartbeat)*time.Second, time.Duration(lease)*time.Second
+	}
 	if path := get("SCHOTY_GIT_CA_FILE", ""); path != "" {
 		c.gitCAFile = path
 		raw, err := os.ReadFile(path)
@@ -342,6 +356,7 @@ func (c *Config) Redacted() map[string]string {
 		"backup_encryption": fmt.Sprintf("%d age recipients", len(c.Backup.Recipients)),
 		"git_private_hosts": strings.Join(c.GitPrivateHosts, ","), "git_ca_file": c.gitCAFile,
 		"ai_private_hosts": strings.Join(c.AIPrivateHosts, ","),
+		"agent_lease":      fmt.Sprintf("heartbeat %s, lease %s", c.AgentHeartbeat, c.AgentLease),
 		"smtp_url":         c.SMTP.URL, "smtp_from": c.SMTP.From, "smtp_password": set(c.SMTP.Password),
 	}
 }

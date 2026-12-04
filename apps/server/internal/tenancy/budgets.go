@@ -192,6 +192,36 @@ func Settle(ctx context.Context, tx pgx.Tx, org, reservation uuid.UUID, actualMi
 	return nil
 }
 
+// growReservation raises an open reservation's estimate to cover the usage reported so far
+// (minor nil: unknown cost, which leaves the money estimate as it is) and returns the
+// applicable budgets whose spend is now over a limit. A finished reservation is left alone.
+func growReservation(ctx context.Context, tx pgx.Tx, org, reservation uuid.UUID, minor *int64, tokens int64) ([]api.Budget, error) {
+	var scopes BudgetScopes
+	err := tx.QueryRow(ctx, `UPDATE ai_reservations SET estimate_minor = GREATEST(estimate_minor, coalesce($3, 0)), estimate_tokens = GREATEST(estimate_tokens, $4)
+		WHERE org_id = $1 AND id = $2 AND status = 'reserved' RETURNING project_id, user_id, agent_id`, org, reservation, minor, tokens).
+		Scan(&scopes.Project, &scopes.User, &scopes.Agent)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, budgetSpend+` WHERE `+applicableBudgets+` ORDER BY b.id`, org, scopes.Project, scopes.User, scopes.Agent)
+	if err != nil {
+		return nil, err
+	}
+	budgets, err := pgx.CollectRows(rows, scanBudget)
+	if err != nil {
+		return nil, err
+	}
+	var over []api.Budget
+	for _, b := range budgets {
+		if b.LimitMinor != nil && b.SpentMinor > *b.LimitMinor || b.LimitTokens != nil && b.SpentTokens > *b.LimitTokens {
+			over = append(over, b)
+		}
+	}
+	return over, nil
+}
+
 // Release frees an open reservation that used nothing.
 func Release(ctx context.Context, tx pgx.Tx, org, reservation uuid.UUID) error {
 	tag, err := tx.Exec(ctx, `UPDATE ai_reservations SET status = 'released', settled_at = now()

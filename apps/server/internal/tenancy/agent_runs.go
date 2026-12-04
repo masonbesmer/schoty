@@ -1,0 +1,819 @@
+package tenancy
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"schoty/internal/agentrun"
+	"schoty/internal/api"
+	"schoty/internal/db/sqlcdb"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+// Agent runs and approvals (V4-3, ADR 0046). People queue runs of a published pipeline on
+// an issue for an agent profile; the agent (its service identity, through an agent-scoped
+// API token) claims, reports and completes them under a fenced lease (agent_protocol.go).
+
+var (
+	ErrAgentRunState        = errors.New("agent: the run is not in a state that allows this")
+	ErrApprovalDecided      = errors.New("agent: the approval was already decided")
+	ErrApprovalExpired      = errors.New("agent: the approval expired")
+	ErrApprovalPending      = errors.New("agent: the run already waits for an approval")
+	ErrAgentProfileDisabled = errors.New("agent: the profile is disabled")
+)
+
+// Lease timing defaults (docs/08): agents heartbeat every minute and lose a lease after
+// three minutes without one.
+const (
+	DefaultAgentHeartbeat = 60 * time.Second
+	DefaultAgentLease     = 3 * time.Minute
+	approvalLifetime      = 24 * time.Hour
+	maxAgentJSON          = 16 << 10
+)
+
+// SetAgentLease overrides the heartbeat interval and lease length (SCHOTY_AGENT_*).
+func (s *Service) SetAgentLease(heartbeat, lease time.Duration) {
+	s.agentHeartbeat, s.agentLease = heartbeat, lease
+}
+
+func (s *Service) leaseTimes() (time.Duration, time.Duration) {
+	h, l := s.agentHeartbeat, s.agentLease
+	if h <= 0 {
+		h = DefaultAgentHeartbeat
+	}
+	if l <= 0 {
+		l = DefaultAgentLease
+	}
+	return h, l
+}
+
+func appendEvent(org uuid.UUID, kind, resource string, id uuid.UUID) sqlcdb.AppendTenantEventParams {
+	return sqlcdb.AppendTenantEventParams{OrgID: org, Type: kind, ResourceType: resource, ResourceID: id}
+}
+
+// agentRun is the stored run as the service works with it.
+type agentRun struct {
+	ID, ProjectID, IssueID, ProfileID, AgentUser, PipelineID, RequestedBy uuid.UUID
+	PipelineVersion                                                       int32
+	Def                                                                   agentrun.Definition
+	State                                                                 string
+	Fence                                                                 int64
+	LeaseHash                                                             []byte
+	LeaseExpires, ClaimedAt                                               *time.Time
+	LastSeq                                                               int64
+	Reservation                                                           *uuid.UUID
+	Currency                                                              string
+	EstimateMinor, EstimateTokens                                         int64
+	Breached                                                              bool
+}
+
+func loadRun(ctx context.Context, q *tenantTx, org, id uuid.UUID, lock bool) (*agentRun, error) {
+	query := `SELECT id, project_id, issue_id, profile_id, agent_user_id, pipeline_id, requested_by, pipeline_version, definition, state, fence,
+		lease_hash, lease_expires_at, claimed_at, last_seq, reservation_id, currency, estimate_minor, estimate_tokens, budget_breached
+		FROM agent_runs WHERE org_id = $1 AND id = $2`
+	if lock {
+		query += ` FOR UPDATE`
+	}
+	var r agentRun
+	var def []byte
+	err := q.tx.QueryRow(ctx, query, org, id).Scan(&r.ID, &r.ProjectID, &r.IssueID, &r.ProfileID, &r.AgentUser, &r.PipelineID, &r.RequestedBy,
+		&r.PipelineVersion, &def, &r.State, &r.Fence, &r.LeaseHash, &r.LeaseExpires, &r.ClaimedAt, &r.LastSeq, &r.Reservation, &r.Currency,
+		&r.EstimateMinor, &r.EstimateTokens, &r.Breached)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	} else if err != nil {
+		return nil, err
+	}
+	return &r, json.Unmarshal(def, &r.Def)
+}
+
+// runChanged audits an action on a run and tells readers of its project to refetch it.
+func runChanged(ctx context.Context, q *tenantTx, actor *uuid.UUID, meta AuditMeta, org, run uuid.UUID, action string, details map[string]any) error {
+	raw := []byte("{}")
+	if details != nil {
+		raw, _ = json.Marshal(details)
+	}
+	target, resource := run.String(), "agent_run"
+	row := sqlcdb.InsertAuditParams{ActorUserID: actor, OrgID: &org, Action: action, TargetType: &resource, TargetID: &target, Details: raw}
+	meta.apply(&row)
+	if err := q.InsertAudit(ctx, row); err != nil {
+		return err
+	}
+	return q.writer.Append(ctx, q.tx, appendEvent(org, "agent_run.changed", "agent_run", run))
+}
+
+// moveRun changes a run's state along the state machine. Ending a run settles or releases
+// its budget reservation and cancels its pending approval.
+func moveRun(ctx context.Context, q *tenantTx, org uuid.UUID, r *agentRun, to, reason string) error {
+	if !agentrun.CanTransition(r.State, to) {
+		return ErrAgentRunState
+	}
+	if _, err := q.tx.Exec(ctx, `UPDATE agent_runs SET state = $3, error = COALESCE(NULLIF($4, ''), error),
+		finished_at = CASE WHEN $5 THEN now() END, updated_at = now(), version = version + 1 WHERE org_id = $1 AND id = $2`,
+		org, r.ID, to, truncate(reason, 2000), agentrun.Terminal(to)); err != nil {
+		return err
+	}
+	r.State = to
+	if !agentrun.Terminal(to) {
+		return nil
+	}
+	if _, err := q.tx.Exec(ctx, `UPDATE agent_approvals SET state = 'canceled' WHERE org_id = $1 AND run_id = $2 AND state = 'pending'`, org, r.ID); err != nil {
+		return err
+	}
+	return finishReservation(ctx, q, org, r)
+}
+
+// finishReservation settles the run's open reservation with the usage reported against it
+// (unknown cost stays null), or releases it when nothing was reported.
+func finishReservation(ctx context.Context, q *tenantTx, org uuid.UUID, r *agentRun) error {
+	if r.Reservation == nil {
+		return nil
+	}
+	var n, tokens int64
+	var minor *int64
+	if err := q.tx.QueryRow(ctx, `SELECT count(*), coalesce(sum(input_tokens + output_tokens), 0)::bigint,
+		CASE WHEN bool_or(cost_minor IS NULL) THEN NULL ELSE coalesce(sum(cost_minor), 0)::bigint END
+		FROM agent_run_usage WHERE org_id = $1 AND run_id = $2 AND reservation_id = $3`, org, r.ID, *r.Reservation).Scan(&n, &tokens, &minor); err != nil {
+		return err
+	}
+	var err error
+	if n == 0 {
+		err = Release(ctx, q.tx, org, *r.Reservation)
+	} else {
+		err = Settle(ctx, q.tx, org, *r.Reservation, minor, &tokens)
+	}
+	if errors.Is(err, ErrNotFound) {
+		return nil // already settled
+	}
+	return err
+}
+
+func truncate(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n])
+}
+
+// notifyRun notifies people about a run on its issue, from the agent's identity unless
+// actor is set. Recipients who cannot read the issue get nothing.
+func notifyRun(ctx context.Context, q *tenantTx, org uuid.UUID, r *agentRun, kind, message string, actor *uuid.UUID, recipients ...uuid.UUID) error {
+	from := r.AgentUser
+	if actor != nil {
+		from = *actor
+	}
+	m := issueMutation{q: q, actor: from, org: org}
+	message = truncate(message, 500)
+	return m.notifyWith(ctx, kind, r.IssueID, r.ProjectID, nil, recipients, &message)
+}
+
+// --- queueing (REST and automation) ---
+
+// queuePlan is a checked request to queue a run.
+type queuePlan struct {
+	issue                       sqlcdb.Issue
+	project                     Project
+	profile                     api.AgentProfile
+	pipelineID                  uuid.UUID
+	pipelineName                string
+	version                     int32
+	def                         agentrun.Definition
+	issueKey                    string
+	estimateMinor, estimateToks int64
+	currency                    *string
+}
+
+// planAgentRun applies every check of the queue operation as m.actor, without writing:
+// the actor contributes to the issue's project; the profile is enabled, has every
+// capability the pipeline needs, and its service identity can edit issues in the project;
+// the pipeline is published in that project.
+func (m issueMutation) planAgentRun(ctx context.Context, issue, pipeline, profile uuid.UUID) (queuePlan, error) {
+	var plan queuePlan
+	row, p, err := m.readIssue(ctx, issue)
+	if err != nil {
+		return plan, err
+	}
+	if !p.Policy.CanMutateIssues() {
+		return plan, ErrForbidden
+	}
+	plan.issue, plan.project, plan.issueKey = row, p, fmt.Sprintf("%s-%d", p.Key, row.Number)
+	plan.profile, err = getAgentProfile(ctx, m.q, m.org, profile, true)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return plan, IssueFieldError{Field: "agentProfileId", Code: "not_found"}
+	case err != nil:
+		return plan, err
+	case !plan.profile.Enabled:
+		return plan, IssueFieldError{Field: "agentProfileId", Code: "disabled"}
+	case !plan.profile.ServiceIdentityActive:
+		return plan, IssueFieldError{Field: "agentProfileId", Code: "identity_disabled"}
+	}
+	if ok, err := canEditIssuesAs(ctx, m.q, plan.profile.ServiceIdentityId, m.org, p.ID); err != nil {
+		return plan, err
+	} else if !ok {
+		return plan, IssueFieldError{Field: "agentProfileId", Code: "no_project_access"}
+	}
+	var raw []byte
+	var version *int32
+	err = m.q.tx.QueryRow(ctx, `SELECT pl.name, pl.published_version, v.definition FROM pipelines pl
+		LEFT JOIN pipeline_versions v ON (v.org_id, v.pipeline_id, v.number) = (pl.org_id, pl.id, pl.published_version)
+		WHERE pl.org_id = $1 AND pl.project_id = $2 AND pl.id = $3`, m.org, p.ID, pipeline).Scan(&plan.pipelineName, &version, &raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return plan, IssueFieldError{Field: "pipelineId", Code: "not_found"}
+	} else if err != nil {
+		return plan, err
+	}
+	if version == nil {
+		return plan, IssueFieldError{Field: "pipelineId", Code: "unpublished"}
+	}
+	plan.version = *version
+	if err := json.Unmarshal(raw, &plan.def); err != nil {
+		return plan, err
+	}
+	for _, c := range plan.def.Capabilities() {
+		if !slices.Contains(plan.profile.Capabilities, c) {
+			return plan, IssueFieldError{Field: "agentProfileId", Code: "missing_capability"}
+		}
+	}
+	plan.pipelineID = pipeline
+	return plan, nil
+}
+
+// queueAgentRun stores a planned run: it reserves the estimate against every applicable
+// budget, snapshots the pipeline version, and asks for a start approval when the profile
+// requires one. It returns the run id.
+func (m issueMutation) queueAgentRun(ctx context.Context, plan queuePlan, automationRun *uuid.UUID, meta AuditMeta) (uuid.UUID, error) {
+	agent := plan.profile.ServiceIdentityId
+	scopes := BudgetScopes{Project: &plan.project.ID, User: &m.actor, Agent: &agent}
+	currency := "USD"
+	if plan.currency != nil {
+		currency = *plan.currency
+	} else if err := m.q.tx.QueryRow(ctx, `SELECT currency FROM ai_budgets b WHERE `+applicableBudgets+` AND limit_minor IS NOT NULL ORDER BY id LIMIT 1`,
+		m.org, scopes.Project, scopes.User, scopes.Agent).Scan(&currency); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, err
+	}
+	reservation, err := Reserve(ctx, m.q.tx, m.org, SubjectAgentRun, uuid.Must(uuid.NewV7()), scopes,
+		Estimate{Minor: plan.estimateMinor, Tokens: plan.estimateToks, Currency: currency})
+	if err != nil {
+		return uuid.Nil, err
+	}
+	state := agentrun.Ready
+	if plan.profile.StartApproval {
+		state = agentrun.Queued
+	}
+	def, _ := json.Marshal(plan.def)
+	var id uuid.UUID
+	if err := m.q.tx.QueryRow(ctx, `INSERT INTO agent_runs (org_id, project_id, issue_id, profile_id, agent_user_id, pipeline_id, pipeline_version, definition,
+		requested_by, automation_run_id, state, reservation_id, currency, estimate_minor, estimate_tokens)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id`,
+		m.org, plan.project.ID, plan.issue.ID, plan.profile.Id, agent, plan.pipelineID, plan.version, def, m.actor, automationRun, state, reservation,
+		currency, plan.estimateMinor, plan.estimateToks).Scan(&id); err != nil {
+		return uuid.Nil, err
+	}
+	for i, st := range plan.def.Stages {
+		if _, err := m.q.tx.Exec(ctx, `INSERT INTO agent_run_stages (org_id, run_id, stage_id, position) VALUES ($1, $2, $3, $4)`, m.org, id, st.ID, i); err != nil {
+			return uuid.Nil, err
+		}
+	}
+	if state == agentrun.Queued {
+		if err := startApproval(ctx, m.q, m.org, id, plan.project.ID, m.actor, plan.pipelineID, plan.version, plan.profile.Id, plan.issueKey,
+			plan.pipelineName, plan.profile.DisplayName); err != nil {
+			return uuid.Nil, err
+		}
+	}
+	return id, runChanged(ctx, m.q, &m.actor, meta, m.org, id, "agent_run.queued", map[string]any{"issueId": plan.issue.ID, "pipelineId": plan.pipelineID,
+		"pipelineVersion": plan.version, "agentProfileId": plan.profile.Id, "state": state, "automationRunId": automationRun,
+		"estimateMinor": plan.estimateMinor, "estimateTokens": plan.estimateToks, "currency": currency})
+}
+
+func startApproval(ctx context.Context, q *tenantTx, org, run, project, requester, pipeline uuid.UUID, version int32, profile uuid.UUID, key, pipelineName, agentName string) error {
+	payload := map[string]any{"pipelineId": pipeline, "pipelineVersion": version, "agentProfileId": profile, "issueKey": key}
+	_, err := insertApproval(ctx, q, org, run, project, nil, "start", "Start "+pipelineName+" by "+agentName+" on "+key, payload, requester)
+	return err
+}
+
+func insertApproval(ctx context.Context, q *tenantTx, org, run, project uuid.UUID, stage *string, kind, summary string, payload map[string]any, requester uuid.UUID) (uuid.UUID, error) {
+	if payload == nil {
+		payload = map[string]any{}
+	}
+	raw, err := json.Marshal(payload) // map keys are sorted: a canonical encoding
+	if err != nil {
+		return uuid.Nil, err
+	}
+	hash := sha256.Sum256(raw)
+	var id uuid.UUID
+	err = q.tx.QueryRow(ctx, `INSERT INTO agent_approvals (org_id, run_id, project_id, stage_id, kind, summary, payload, payload_hash, requested_by, expires_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now() + make_interval(secs => $10)) RETURNING id`,
+		org, run, project, stage, kind, truncate(summary, 1000), raw, hash[:], requester, approvalLifetime.Seconds()).Scan(&id)
+	if isUniqueViolation(err) {
+		return id, ErrApprovalPending
+	}
+	return id, err
+}
+
+// QueueAgentRun queues a run on an issue (REST).
+func (s *Service) QueueAgentRun(ctx context.Context, actor, org, issue uuid.UUID, meta AuditMeta, in api.AgentRunQueue) (api.AgentRun, error) {
+	var out api.AgentRun
+	var est api.AgentBudgetEstimate
+	if in.BudgetEstimate != nil {
+		est = *in.BudgetEstimate
+	}
+	if est.Minor != nil && *est.Minor < 0 || est.Tokens != nil && *est.Tokens < 0 {
+		return out, IssueFieldError{Field: "budgetEstimate", Code: "out_of_range"}
+	}
+	if est.Currency != nil && !currencyPattern.MatchString(*est.Currency) {
+		return out, IssueFieldError{Field: "budgetEstimate.currency", Code: "invalid"}
+	}
+	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
+		m := issueMutation{q: q, actor: actor, org: org, policy: current.policy()}
+		plan, err := m.planAgentRun(ctx, issue, in.PipelineId, in.AgentProfileId)
+		if err != nil {
+			return err
+		}
+		plan.estimateMinor, plan.estimateToks, plan.currency = deref(est.Minor), deref(est.Tokens), est.Currency
+		id, err := m.queueAgentRun(ctx, plan, nil, meta)
+		if err != nil {
+			return err
+		}
+		out, err = s.runDetail(ctx, q, org, id)
+		return err
+	})
+	return out, err
+}
+
+// --- reading ---
+
+const runSummaryColumns = `r.id, r.project_id, r.issue_id, p.key || '-' || i.number, i.title, r.profile_id, ap.display_name, ap.avatar_color,
+	r.pipeline_id, pl.name, r.pipeline_version, r.state,
+	r.state IN ('leased', 'running', 'waiting_approval', 'cancel_requested') AND coalesce(r.heartbeat_at, r.claimed_at) < now() - make_interval(secs => $2),
+	r.requested_by, r.automation_run_id, r.pull_request_url, r.pull_request_number, r.budget_breached, r.error, r.created_at, r.updated_at, r.finished_at, r.version
+	FROM agent_runs r JOIN issues i ON (i.org_id, i.id) = (r.org_id, r.issue_id) JOIN projects p ON (p.org_id, p.id) = (i.org_id, i.project_id)
+	JOIN agent_profiles ap ON (ap.org_id, ap.id) = (r.org_id, r.profile_id) JOIN pipelines pl ON (pl.org_id, pl.id) = (r.org_id, r.pipeline_id)`
+
+func scanRunSummary(row pgx.CollectableRow) (api.AgentRun, error) {
+	var v api.AgentRun
+	err := row.Scan(&v.Id, &v.ProjectId, &v.IssueId, &v.IssueKey, &v.IssueTitle, &v.AgentProfileId, &v.AgentName, &v.AvatarColor, &v.PipelineId,
+		&v.PipelineName, &v.PipelineVersion, &v.State, &v.Stale, &v.RequestedBy, &v.AutomationRunId, &v.PullRequestUrl, &v.PullRequestNumber,
+		&v.BudgetBreached, &v.Error, &v.CreatedAt, &v.UpdatedAt, &v.FinishedAt, &v.Version)
+	return v, err
+}
+
+const approvalColumns = `a.id, a.run_id, a.project_id, r.issue_id, p.key || '-' || i.number, ap.display_name, a.stage_id, a.kind, a.summary, a.payload,
+	a.payload_hash, a.state, a.requested_by, a.expires_at, a.decided_by, a.decided_at, a.comment, a.created_at
+	FROM agent_approvals a JOIN agent_runs r ON (r.org_id, r.id) = (a.org_id, a.run_id)
+	JOIN issues i ON (i.org_id, i.id) = (r.org_id, r.issue_id) JOIN projects p ON (p.org_id, p.id) = (i.org_id, i.project_id)
+	JOIN agent_profiles ap ON (ap.org_id, ap.id) = (r.org_id, r.profile_id)`
+
+func scanApproval(row pgx.CollectableRow) (api.Approval, error) {
+	var v api.Approval
+	var payload, hash []byte
+	var name string
+	if err := row.Scan(&v.Id, &v.RunId, &v.ProjectId, &v.IssueId, &v.IssueKey, &name, &v.StageId, &v.Kind, &v.Summary, &payload, &hash, &v.State,
+		&v.RequestedBy, &v.ExpiresAt, &v.DecidedBy, &v.DecidedAt, &v.Comment, &v.CreatedAt); err != nil {
+		return v, err
+	}
+	v.AgentName, v.PayloadHash = &name, hex.EncodeToString(hash)
+	return v, json.Unmarshal(payload, &v.Payload)
+}
+
+func (s *Service) leaseSeconds() float64 {
+	_, l := s.leaseTimes()
+	return l.Seconds()
+}
+
+func (s *Service) runSummary(ctx context.Context, q *tenantTx, org, id uuid.UUID) (api.AgentRun, error) {
+	rows, err := q.tx.Query(ctx, `SELECT `+runSummaryColumns+` WHERE r.org_id = $1 AND r.id = $3`, org, s.leaseSeconds(), id)
+	if err != nil {
+		return api.AgentRun{}, err
+	}
+	v, err := pgx.CollectExactlyOneRow(rows, scanRunSummary)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return v, err
+}
+
+func runStages(ctx context.Context, q *tenantTx, org uuid.UUID, r *agentRun) ([]api.AgentRunStage, error) {
+	rows, err := q.tx.Query(ctx, `SELECT stage_id, state, attempts, started_at, finished_at FROM agent_run_stages
+		WHERE org_id = $1 AND run_id = $2 ORDER BY position`, org, r.ID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (api.AgentRunStage, error) {
+		var v api.AgentRunStage
+		if err := row.Scan(&v.Id, &v.State, &v.Attempts, &v.StartedAt, &v.FinishedAt); err != nil {
+			return v, err
+		}
+		st, _ := r.Def.Stage(v.Id)
+		v.Name, v.Capability, v.Approval = st.Name, st.Capability, st.Approval
+		return v, nil
+	})
+}
+
+func runApprovals(ctx context.Context, q *tenantTx, org, run uuid.UUID) ([]api.Approval, error) {
+	rows, err := q.tx.Query(ctx, `SELECT `+approvalColumns+` WHERE a.org_id = $1 AND a.run_id = $2 ORDER BY a.id`, org, run)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, scanApproval)
+}
+
+// runDetail is a run with stages, approvals, usage, budget and lease (no secret).
+func (s *Service) runDetail(ctx context.Context, q *tenantTx, org, id uuid.UUID) (api.AgentRun, error) {
+	v, err := s.runSummary(ctx, q, org, id)
+	if err != nil {
+		return v, err
+	}
+	r, err := loadRun(ctx, q, org, id, false)
+	if err != nil {
+		return v, err
+	}
+	stages, err := runStages(ctx, q, org, r)
+	if err != nil {
+		return v, err
+	}
+	approvals, err := runApprovals(ctx, q, org, id)
+	if err != nil {
+		return v, err
+	}
+	u := api.AgentRunUsage{Currency: r.Currency, EstimateMinor: r.EstimateMinor, EstimateTokens: r.EstimateTokens}
+	var cost *int64
+	if err := q.tx.QueryRow(ctx, `SELECT coalesce(sum(input_tokens), 0)::bigint, coalesce(sum(output_tokens), 0)::bigint,
+		CASE WHEN bool_or(cost_minor IS NULL) THEN NULL ELSE coalesce(sum(cost_minor), 0)::bigint END, coalesce(bool_or(cost_minor IS NULL), false)
+		FROM agent_run_usage WHERE org_id = $1 AND run_id = $2`, org, id).Scan(&u.InputTokens, &u.OutputTokens, &cost, &u.CostUnknown); err != nil {
+		return v, err
+	}
+	u.CostMinor = cost
+	if r.Reservation != nil {
+		var status api.AgentRunUsageReservation
+		if err := q.tx.QueryRow(ctx, `SELECT status FROM ai_reservations WHERE org_id = $1 AND id = $2`, org, *r.Reservation).Scan(&status); err == nil {
+			u.Reservation = &status
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return v, err
+		}
+	}
+	lease := api.AgentRunLease{Fence: r.Fence, ClaimedAt: r.ClaimedAt, ExpiresAt: r.LeaseExpires}
+	var outputs []byte
+	if err := q.tx.QueryRow(ctx, `SELECT heartbeat_at, outputs FROM agent_runs WHERE org_id = $1 AND id = $2`, org, id).Scan(&lease.HeartbeatAt, &outputs); err != nil {
+		return v, err
+	}
+	if outputs != nil {
+		if err := json.Unmarshal(outputs, &v.Outputs); err != nil {
+			return v, err
+		}
+	}
+	v.Stages, v.Approvals, v.Usage, v.Lease, v.LastSeq = &stages, &approvals, &u, &lease, &r.LastSeq
+	return v, nil
+}
+
+// AgentRunFilter narrows a run list.
+type AgentRunFilter struct {
+	State                       *string
+	Project, Issue, Profile     *uuid.UUID
+	Cursor                      *string
+	Limit                       int32
+	OwnProfile                  bool // an agent token: only runs of the actor's own profile
+	ReadableOnly, Contributable bool
+}
+
+// ListAgentRuns lists runs in projects the actor can read, newest first, or, for an
+// agent, the runs of the profile its identity has.
+func (s *Service) ListAgentRuns(ctx context.Context, actor, org uuid.UUID, f AgentRunFilter) ([]api.AgentRun, *string, error) {
+	after, err := pageStart(f.Cursor, f.Limit)
+	if err != nil {
+		return nil, nil, err
+	}
+	if f.State != nil && !slices.Contains(agentrun.States, *f.State) {
+		return nil, nil, IssueFieldError{Field: "state", Code: "invalid"}
+	}
+	out := []api.AgentRun{}
+	var next *string
+	err = s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
+		projects, _, err := issueProjects(ctx, q, actor, org, current.policy(), nil, false)
+		if err != nil {
+			return err
+		}
+		var cursor *uuid.UUID
+		if after != uuid.Nil {
+			cursor = &after
+		}
+		rows, err := q.tx.Query(ctx, `SELECT `+runSummaryColumns+` WHERE r.org_id = $1 AND r.project_id = ANY($3)
+			AND ($4::text IS NULL OR r.state = $4) AND ($5::uuid IS NULL OR r.project_id = $5) AND ($6::uuid IS NULL OR r.issue_id = $6)
+			AND ($7::uuid IS NULL OR r.profile_id = $7) AND (NOT $8 OR ap.service_identity_id = $9) AND ($10::uuid IS NULL OR r.id < $10)
+			ORDER BY r.id DESC LIMIT $11`, org, s.leaseSeconds(), projects, f.State, f.Project, f.Issue, f.Profile, f.OwnProfile, actor, cursor, f.Limit+1)
+		if err != nil {
+			return err
+		}
+		if out, err = pgx.CollectRows(rows, scanRunSummary); err != nil {
+			return err
+		}
+		if len(out) > int(f.Limit) {
+			out = out[:f.Limit]
+			next = encodeCursor(out[len(out)-1].Id)
+		}
+		return nil
+	})
+	return out, next, err
+}
+
+// ListIssueAgentRuns lists the runs on an issue the actor can read.
+func (s *Service) ListIssueAgentRuns(ctx context.Context, actor, org, issue uuid.UUID) ([]api.AgentRun, error) {
+	out := []api.AgentRun{}
+	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
+		row, err := q.GetIssue(ctx, sqlcdb.GetIssueParams{OrgID: org, ID: issue})
+		if err != nil {
+			return missingIssue(err)
+		}
+		if row.DeletedAt != nil {
+			return ErrNotFound
+		}
+		if _, err := getProject(ctx, q, actor, org, row.ProjectID, current.policy()); err != nil {
+			return err
+		}
+		rows, err := q.tx.Query(ctx, `SELECT `+runSummaryColumns+` WHERE r.org_id = $1 AND r.issue_id = $3 ORDER BY r.id DESC LIMIT 100`, org, s.leaseSeconds(), issue)
+		if err != nil {
+			return err
+		}
+		out, err = pgx.CollectRows(rows, scanRunSummary)
+		return err
+	})
+	return out, err
+}
+
+// inHumanRun runs fn on a locked run in a project the actor can read (contribute to, with
+// write). Others get not found (unreadable) or forbidden.
+func (s *Service) inHumanRun(ctx context.Context, actor, org, id uuid.UUID, write bool, fn func(*tenantTx, Organization, *agentRun) error) error {
+	return s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
+		r, err := loadRun(ctx, q, org, id, write)
+		if err != nil {
+			return err
+		}
+		p, err := getProject(ctx, q, actor, org, r.ProjectID, current.policy())
+		if err != nil {
+			return err
+		}
+		if write && !p.Policy.CanMutateIssues() {
+			return ErrForbidden
+		}
+		return fn(q, current, r)
+	})
+}
+
+func (s *Service) GetAgentRun(ctx context.Context, actor, org, id uuid.UUID) (api.AgentRun, error) {
+	var out api.AgentRun
+	err := s.inHumanRun(ctx, actor, org, id, false, func(q *tenantTx, _ Organization, _ *agentRun) error {
+		var err error
+		out, err = s.runDetail(ctx, q, org, id)
+		return err
+	})
+	return out, err
+}
+
+func (s *Service) ListAgentRunEvents(ctx context.Context, actor, org, id uuid.UUID, after int64, limit int32) (api.AgentRunEventList, error) {
+	out := api.AgentRunEventList{Items: []api.AgentRunEvent{}}
+	if limit < 1 || limit > 100 || after < 0 {
+		return out, ErrInvalidPage
+	}
+	err := s.inHumanRun(ctx, actor, org, id, false, func(q *tenantTx, _ Organization, _ *agentRun) error {
+		rows, err := q.tx.Query(ctx, `SELECT seq, stage_id, stage_state, message, artifacts, pull_request, created_at FROM agent_run_events
+			WHERE org_id = $1 AND run_id = $2 AND seq > $3 ORDER BY seq LIMIT $4`, org, id, after, limit+1)
+		if err != nil {
+			return err
+		}
+		if out.Items, err = pgx.CollectRows(rows, scanRunEvent); err != nil {
+			return err
+		}
+		if len(out.Items) > int(limit) {
+			out.Items, out.HasMore = out.Items[:limit], true
+		}
+		return nil
+	})
+	return out, err
+}
+
+func scanRunEvent(row pgx.CollectableRow) (api.AgentRunEvent, error) {
+	var v api.AgentRunEvent
+	var artifacts, pr []byte
+	if err := row.Scan(&v.Seq, &v.StageId, &v.StageState, &v.Message, &artifacts, &pr, &v.CreatedAt); err != nil {
+		return v, err
+	}
+	if err := json.Unmarshal(artifacts, &v.Artifacts); err != nil {
+		return v, err
+	}
+	if pr != nil {
+		v.PullRequest = &api.AgentPullRequest{}
+		return v, json.Unmarshal(pr, v.PullRequest)
+	}
+	return v, nil
+}
+
+// --- human control ---
+
+// CancelAgentRun cancels a run that no agent holds, or asks the agent holding it to stop.
+func (s *Service) CancelAgentRun(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta) (api.AgentRun, error) {
+	var out api.AgentRun
+	err := s.inHumanRun(ctx, actor, org, id, true, func(q *tenantTx, _ Organization, r *agentRun) error {
+		to, action := agentrun.Canceled, "agent_run.canceled"
+		if agentrun.HoldsLease(r.State) {
+			to, action = agentrun.CancelRequested, "agent_run.cancel_requested"
+		}
+		if r.State == agentrun.CancelRequested {
+			return ErrAgentRunState
+		}
+		if err := moveRun(ctx, q, org, r, to, ""); err != nil {
+			return err
+		}
+		if err := runChanged(ctx, q, &actor, meta, org, id, action, nil); err != nil {
+			return err
+		}
+		var err error
+		out, err = s.runDetail(ctx, q, org, id)
+		return err
+	})
+	return out, err
+}
+
+// RequeueAgentRun puts a failed or unknown run back in the queue under a new fence. The
+// profile and its identity are checked again; a finished reservation is replaced by a
+// new one for the run's estimate.
+func (s *Service) RequeueAgentRun(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta) (api.AgentRun, error) {
+	var out api.AgentRun
+	err := s.inHumanRun(ctx, actor, org, id, true, func(q *tenantTx, _ Organization, r *agentRun) error {
+		if r.State != agentrun.Failed && r.State != agentrun.Unknown {
+			return ErrAgentRunState
+		}
+		profile, err := getAgentProfile(ctx, q, org, r.ProfileID, false)
+		if err != nil {
+			return err
+		}
+		if !profile.Enabled || !profile.ServiceIdentityActive {
+			return IssueFieldError{Field: "agentProfileId", Code: "disabled"}
+		}
+		if ok, err := canEditIssuesAs(ctx, q, profile.ServiceIdentityId, org, r.ProjectID); err != nil {
+			return err
+		} else if !ok {
+			return IssueFieldError{Field: "agentProfileId", Code: "no_project_access"}
+		}
+		var status string
+		if r.Reservation != nil {
+			if err := q.tx.QueryRow(ctx, `SELECT status FROM ai_reservations WHERE org_id = $1 AND id = $2`, org, *r.Reservation).Scan(&status); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+		}
+		reservation := r.Reservation
+		if status != "reserved" {
+			agent := profile.ServiceIdentityId
+			res, err := Reserve(ctx, q.tx, org, SubjectAgentRun, uuid.Must(uuid.NewV7()), BudgetScopes{Project: &r.ProjectID, User: &actor, Agent: &agent},
+				Estimate{Minor: r.EstimateMinor, Tokens: r.EstimateTokens, Currency: r.Currency})
+			if err != nil {
+				return err
+			}
+			reservation = &res
+		}
+		to := agentrun.Ready
+		if profile.StartApproval {
+			to = agentrun.Queued
+		}
+		if !agentrun.CanTransition(r.State, to) {
+			return ErrAgentRunState
+		}
+		if _, err := q.tx.Exec(ctx, `UPDATE agent_runs SET state = $3, fence = fence + 1, lease_hash = NULL, lease_expires_at = NULL, claimed_at = NULL,
+			heartbeat_at = NULL, error = NULL, finished_at = NULL, outputs = NULL, budget_breached = false, reservation_id = $4, updated_at = now(),
+			version = version + 1 WHERE org_id = $1 AND id = $2`, org, id, to, reservation); err != nil {
+			return err
+		}
+		if _, err := q.tx.Exec(ctx, `UPDATE agent_run_stages SET state = 'pending', attempts = 0, started_at = NULL, finished_at = NULL
+			WHERE org_id = $1 AND run_id = $2 AND state <> 'succeeded'`, org, id); err != nil {
+			return err
+		}
+		if to == agentrun.Queued {
+			var key, pipelineName string
+			if err := q.tx.QueryRow(ctx, `SELECT p.key || '-' || i.number, pl.name FROM agent_runs r JOIN issues i ON (i.org_id, i.id) = (r.org_id, r.issue_id)
+				JOIN projects p ON (p.org_id, p.id) = (i.org_id, i.project_id) JOIN pipelines pl ON (pl.org_id, pl.id) = (r.org_id, r.pipeline_id)
+				WHERE r.org_id = $1 AND r.id = $2`, org, id).Scan(&key, &pipelineName); err != nil {
+				return err
+			}
+			if err := startApproval(ctx, q, org, id, r.ProjectID, actor, r.PipelineID, r.PipelineVersion, r.ProfileID, key, pipelineName, profile.DisplayName); err != nil {
+				return err
+			}
+		}
+		if err := runChanged(ctx, q, &actor, meta, org, id, "agent_run.requeued", map[string]any{"from": r.State, "state": to, "fence": r.Fence + 1}); err != nil {
+			return err
+		}
+		out, err = s.runDetail(ctx, q, org, id)
+		return err
+	})
+	return out, err
+}
+
+// --- approvals ---
+
+// ListApprovals lists approvals of runs in projects where the actor contributes.
+func (s *Service) ListApprovals(ctx context.Context, actor, org uuid.UUID, state *string, run *uuid.UUID) ([]api.Approval, error) {
+	out := []api.Approval{}
+	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
+		projects, _, err := issueProjects(ctx, q, actor, org, current.policy(), nil, true) // readable and contributable
+		if err != nil {
+			return err
+		}
+		rows, err := q.tx.Query(ctx, `SELECT `+approvalColumns+` WHERE a.org_id = $1 AND a.project_id = ANY($2)
+			AND ($3::text IS NULL OR a.state = $3) AND ($4::uuid IS NULL OR a.run_id = $4) ORDER BY a.id DESC LIMIT 200`, org, projects, state, run)
+		if err != nil {
+			return err
+		}
+		out, err = pgx.CollectRows(rows, scanApproval)
+		return err
+	})
+	return out, err
+}
+
+// DecideApproval approves or rejects a pending approval. Only a person who contributes
+// to the run's project decides: never the agent, a service identity or an expired request.
+func (s *Service) DecideApproval(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, approve bool, comment *string) (api.Approval, error) {
+	var out api.Approval
+	if comment != nil && (utf8.RuneCountInString(*comment) > 1000 || strings.ContainsRune(*comment, 0)) {
+		return out, IssueFieldError{Field: "comment", Code: "too_long"}
+	}
+	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
+		var run, project uuid.UUID
+		var kind, state string
+		var expires time.Time
+		err := q.tx.QueryRow(ctx, `SELECT run_id, project_id, kind, state, expires_at FROM agent_approvals WHERE org_id = $1 AND id = $2`, org, id).
+			Scan(&run, &project, &kind, &state, &expires)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		p, err := getProject(ctx, q, actor, org, project, current.policy())
+		if err != nil {
+			return err
+		}
+		var person bool
+		if err := q.tx.QueryRow(ctx, `SELECT kind = 'person' FROM users WHERE id = $1`, actor).Scan(&person); err != nil {
+			return err
+		}
+		if !p.Policy.CanMutateIssues() || !person {
+			return ErrForbidden
+		}
+		r, err := loadRun(ctx, q, org, run, true) // the run first, then the approval: the lock order of agent writes
+		if err != nil {
+			return err
+		}
+		if err := q.tx.QueryRow(ctx, `SELECT state, expires_at FROM agent_approvals WHERE org_id = $1 AND id = $2 FOR UPDATE`, org, id).Scan(&state, &expires); err != nil {
+			return err
+		}
+		if actor == r.AgentUser {
+			return ErrForbidden
+		}
+		if state != "pending" {
+			return ErrApprovalDecided
+		}
+		if !expires.After(time.Now()) {
+			return ErrApprovalExpired
+		}
+		decision := "rejected"
+		if approve {
+			decision = "approved"
+		}
+		if _, err := q.tx.Exec(ctx, `UPDATE agent_approvals SET state = $3, decided_by = $4, decided_at = now(), comment = $5 WHERE org_id = $1 AND id = $2`,
+			org, id, decision, actor, comment); err != nil {
+			return err
+		}
+		switch {
+		case approve && kind == "start" && r.State == agentrun.Queued:
+			err = moveRun(ctx, q, org, r, agentrun.Ready, "")
+		case approve && r.State == agentrun.WaitingApproval:
+			err = moveRun(ctx, q, org, r, agentrun.Running, "")
+		case !approve && agentrun.CanTransition(r.State, agentrun.Failed):
+			reason := "The " + kind + " approval was rejected."
+			if comment != nil && *comment != "" {
+				reason += " " + *comment
+			}
+			err = moveRun(ctx, q, org, r, agentrun.Failed, reason)
+		}
+		if err != nil {
+			return err
+		}
+		if err := runChanged(ctx, q, &actor, meta, org, run, "approval."+decision, map[string]any{"approvalId": id, "kind": kind}); err != nil {
+			return err
+		}
+		rows, err := q.tx.Query(ctx, `SELECT `+approvalColumns+` WHERE a.org_id = $1 AND a.id = $2`, org, id)
+		if err != nil {
+			return err
+		}
+		out, err = pgx.CollectExactlyOneRow(rows, scanApproval)
+		return err
+	})
+	return out, err
+}

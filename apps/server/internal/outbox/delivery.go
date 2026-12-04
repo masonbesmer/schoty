@@ -314,6 +314,28 @@ func canDeliver(ctx context.Context, q *sqlcdb.Queries, org, user uuid.UUID, cur
 		}
 		policy, err := deliveryProject(ctx, q, org, user, event.ResourceID, current)
 		return policy.CanMutateIssues(), err
+	case "agent_run.changed":
+		// Readers of the run's project (V4-3); the event carries no run content.
+		if event.ResourceType != "agent_run" {
+			return false, nil
+		}
+		project, err := q.GetAgentRunDeliveryScope(ctx, sqlcdb.GetAgentRunDeliveryScopeParams{OrgID: org, ID: event.ResourceID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		policy, err := deliveryProject(ctx, q, org, user, project, current)
+		return policy.CanRead(), err
+	case "project.pipelines_changed":
+		if event.ResourceType != "project" {
+			return false, nil
+		}
+		policy, err := deliveryProject(ctx, q, org, user, event.ResourceID, current)
+		return policy.CanMutateIssues() || policy.CanAdminister(), err
+	case "organization.agent_profiles_changed":
+		return event.ResourceType == "organization" && event.ResourceID == org && current.CanRead(), nil
 	case "project.automations_changed":
 		if event.ResourceType != "project" {
 			return false, nil

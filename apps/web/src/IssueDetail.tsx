@@ -1,3 +1,4 @@
+import { IssueAgentRuns } from "./AgentRuns.tsx";
 import { Assist } from "./Assist.tsx";
 import { GitLinks } from "./GitLinks.tsx";
 import type { IssuePatch, RichTextDoc } from "@schoty/sdk";
@@ -249,6 +250,7 @@ export function IssueDetail({ reference }: { reference: string }) {
       <Properties key={current.id} issue={current} onSaved={refresh} />
       <Children issue={current} />
       <Assist issue={current} />
+      <IssueAgentRuns issue={current} />
       <GitLinks issue={current} />
       <Comments issue={current} />
       <Alert>{action.error}</Alert>

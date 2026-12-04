@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { base, login } from "./helpers.ts";
+import { base, login, post } from "./helpers.ts";
 
 // v0.4 journeys (docs/16-v0.4.md). Runs after the v0.3 journeys.
 test.describe.configure({ mode: "serial" });
@@ -142,4 +142,103 @@ test("configure an AI provider and a budget, then summarize and suggest subtasks
 
   await page.goto(`/?org=${org}&settings=budgets`);
   await expect(budgets.getByRole("row", { name: /Organization/u })).toContainText("3,000 tokens"); // two calls of 1,500 reported tokens
+});
+
+test("run an agent on an issue: profile, pipeline, start approval, agent protocol to a pull request (V4-3, C04, C05)", async ({ page }) => {
+  const org = await signIn(page);
+  const json = async <T,>(response: Awaited<ReturnType<typeof page.request.get>>, status: number) => {
+    expect(response.status(), await response.text()).toBe(status);
+    return await response.json() as T;
+  };
+  const projects = await json<{ items: { id: string; name: string }[] }>(await page.request.get(`/api/v1/orgs/${org}/projects`), 200);
+  const project = projects.items[0];
+  if (!project) throw new Error("no project");
+
+  // The agent's service identity, its project grant and its agent-scoped token.
+  const identity = await json<{ id: string }>(await post(page, `/orgs/${org}/service-identities`, { name: "Coding agent" }), 201);
+  const projectRes = await page.request.get(`/api/v1/orgs/${org}/projects/${project.id}`);
+  await json(await page.request.post(`/api/v1/orgs/${org}/projects/${project.id}/grants`, {
+    headers: { Origin: base, "If-Match": projectRes.headers().etag ?? "" }, data: { userId: identity.id, role: "contributor" } }), 201);
+  const token = await json<{ secret: string }>(await post(page, `/orgs/${org}/service-identities/${identity.id}/tokens`, { name: "agent", scopes: ["agent"] }), 201);
+  const agent = { headers: { Authorization: `Bearer ${token.secret}` } };
+
+  // Organization settings › Agent profiles.
+  await page.goto(`/?org=${org}&settings=agent-profiles`);
+  const profiles = page.getByRole("region", { name: "Agent profiles" });
+  await profiles.getByRole("button", { name: "Add agent profile" }).click();
+  const form = profiles.getByRole("group", { name: "New agent profile" });
+  await form.getByLabel("Service identity").selectOption({ label: "Coding agent" });
+  await form.getByLabel("Agent name").fill("Coder");
+  await form.getByLabel("Capabilities (comma-separated)").fill("coding");
+  await form.getByLabel("Harness").fill("claude-code");
+  await form.getByRole("button", { name: "Create agent profile" }).click();
+  await expect(profiles.getByRole("row", { name: /Coder/u })).toContainText("Required");
+  let result = await new AxeBuilder({ page }).include(".settings").withTags(wcag).analyze();
+  expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+
+  // Project settings › Pipelines, edited and published with the keyboard.
+  await page.goto(`/?org=${org}&settings=projects&item=${project.id}`);
+  const pipelines = page.getByRole("region", { name: "Pipelines" });
+  await pipelines.getByLabel("New pipeline name").fill("Fix the issue");
+  await pipelines.getByLabel("New pipeline name").press("Enter");
+  const editor = page.getByRole("region", { name: "Edit Fix the issue" });
+  const stage = editor.getByRole("group", { name: /Stage 1/u });
+  await stage.getByLabel("Stage name").fill("Implement");
+  await stage.getByRole("button", { name: "Add output to stage 1" }).press("Enter");
+  await stage.getByLabel("Output name").fill("pr");
+  await stage.getByLabel("Type").selectOption("pull_request");
+  await editor.getByRole("button", { name: "Publish" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("list", { name: "Published versions" }).first()).toContainText("Version 1: Implement");
+  result = await new AxeBuilder({ page }).include(".settings").withTags(wcag).analyze();
+  expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+
+  // Run the agent on an issue; the start approval gates it.
+  const issue = await json<{ id: string }>(await page.request.post(`/api/v1/orgs/${org}/issues`, { headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() },
+    data: { projectId: project.id, title: "Search ignores accents" } }), 201);
+  await page.goto(`/?org=${org}&project=${project.id}&issue=${issue.id}`);
+  const runs = page.getByRole("region", { name: "Agent runs" });
+  await runs.getByRole("button", { name: "Run agent" }).click();
+  const dialog = page.getByRole("dialog", { name: "Run agent" });
+  await dialog.getByLabel("Agent").selectOption({ label: "Coder (needs start approval)" });
+  await dialog.getByLabel("Pipeline").selectOption({ label: "Fix the issue (version 1)" });
+  result = await new AxeBuilder({ page }).include("dialog").withTags(wcag).analyze();
+  expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+  await dialog.getByRole("button", { name: "Queue run" }).click();
+  await expect(runs.getByRole("list", { name: "Agent runs" })).toContainText("Queued");
+  const ready = await json<{ items: unknown[] }>(await page.request.get(`/api/v1/orgs/${org}/agent-runs?state=ready`, agent), 200);
+  expect(ready.items).toHaveLength(0);
+
+  await page.getByRole("link", { name: "Approvals" }).click();
+  const approval = page.getByRole("article", { name: /Start approval for/u });
+  await expect(approval).toContainText("Start Fix the issue by Coder");
+  result = await new AxeBuilder({ page }).include("#main-content").withTags(wcag).analyze();
+  expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+  await approval.getByLabel("Comment").fill("Go ahead");
+  await approval.getByRole("button", { name: /^Approve/u }).click();
+  await expect(page.getByText("Nothing waits for your approval.")).toBeVisible();
+
+  // The agent side: poll, claim, report the stage and the pull request, complete.
+  const list = await json<{ items: { id: string }[] }>(await page.request.get(`/api/v1/orgs/${org}/agent-runs?state=ready`, agent), 200);
+  const run = list.items[0]?.id ?? "";
+  expect(list.items).toHaveLength(1);
+  const call = (path: string, data: object) => page.request.post(`/api/v1/orgs/${org}/agent-runs/${run}/${path}`, { ...agent, data });
+  const snapshot = await json<{ issue: { title: string; untrusted: boolean } }>(await page.request.get(`/api/v1/orgs/${org}/agent-runs/${run}/pipeline`, agent), 200);
+  expect(snapshot.issue).toMatchObject({ title: "Search ignores accents", untrusted: true });
+  const lease = await json<{ fence: number; leaseSecret: string }>(await call("claim", {}), 200);
+  const proof = { fence: lease.fence, leaseSecret: lease.leaseSecret };
+  await json(await call("heartbeat", proof), 200);
+  await json(await call("events", { ...proof, seq: 1, stageId: "stage1", stageState: "running", message: "Working on it" }), 200);
+  await json(await call("events", { ...proof, seq: 2, stageId: "stage1", stageState: "succeeded", message: "Opened a pull request",
+    pullRequest: { url: "https://github.com/acme/app/pull/42", number: 42 } }), 200);
+  await json(await call("usage", { ...proof, usageId: "u1", inputTokens: 1200, outputTokens: 300 }), 200);
+  const done = await json<{ state: string }>(await call("complete", { ...proof, outcome: "succeeded", outputs: { pr: "https://github.com/acme/app/pull/42" } }), 200);
+  expect(done.state).toBe("succeeded");
+
+  await page.goto(`/?org=${org}&project=${project.id}&issue=${issue.id}`);
+  const item = runs.getByRole("list", { name: "Agent runs" });
+  await expect(item).toContainText("Succeeded");
+  await expect(item.getByRole("link", { name: "Pull request #42" })).toHaveAttribute("href", "https://github.com/acme/app/pull/42");
+  result = await new AxeBuilder({ page }).include(".detail").withTags(wcag).analyze();
+  expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 });

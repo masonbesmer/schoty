@@ -4,10 +4,10 @@ import { useEffect, useState } from "react";
 export type Route = {
   org?: string | undefined; project?: string | undefined; view?: string | undefined; issue?: string | undefined;
   q?: string | undefined; trash?: boolean | undefined; settings?: string | undefined; item?: string | undefined;
-  page?: "home" | "inbox" | undefined;
+  page?: "home" | "inbox" | "approvals" | undefined;
 };
 
-const pageOf = (value: string | undefined) => value === "home" || value === "inbox" ? value : undefined;
+const pageOf = (value: string | undefined) => value === "home" || value === "inbox" || value === "approvals" ? value : undefined;
 
 function read(): Route {
   const params = new URLSearchParams(location.search);

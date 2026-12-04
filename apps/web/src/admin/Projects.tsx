@@ -10,6 +10,7 @@ import { useFields, useWorkflows } from "./Config.tsx";
 import { Recurrences } from "./Recurrences.tsx";
 import { Milestones } from "../Milestones.tsx";
 import { Automations } from "./Automations.tsx";
+import { Pipelines } from "./Pipelines.tsx";
 import { Templates } from "./Templates.tsx";
 
 type ProjectType = components["schemas"]["ProjectIssueType"];
@@ -282,6 +283,7 @@ export function Projects() {
       <Recurrences project={selected} />
       <Milestones project={selected} />
       <Automations project={selected} />
+      <Pipelines project={selected} />
     </div>}
   </>;
 }
