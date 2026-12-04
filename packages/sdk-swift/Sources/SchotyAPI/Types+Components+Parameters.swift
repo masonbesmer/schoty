@@ -18,6 +18,10 @@ extension Components {
         public typealias ServiceIdentityID = Swift.String
         /// - Remark: Generated from `#/components/parameters/APITokenID`.
         public typealias APITokenID = Swift.String
+        /// - Remark: Generated from `#/components/parameters/ModelProviderID`.
+        public typealias ModelProviderID = Swift.String
+        /// - Remark: Generated from `#/components/parameters/BudgetID`.
+        public typealias BudgetID = Swift.String
         /// - Remark: Generated from `#/components/parameters/TeamID`.
         public typealias TeamID = Swift.String
         /// - Remark: Generated from `#/components/parameters/TeamUserID`.

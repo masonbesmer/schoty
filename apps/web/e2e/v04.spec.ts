@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { login } from "./helpers.ts";
+import { base, login } from "./helpers.ts";
 
 // v0.4 journeys (docs/16-v0.4.md). Runs after the v0.3 journeys.
 test.describe.configure({ mode: "serial" });
@@ -77,4 +77,69 @@ test("create and revoke a personal API token (V4-1)", async ({ page }) => {
   await section.getByRole("button", { name: "Revoke issues:write token" }).click();
   await expect(section).toContainText("Revoked");
   expect((await page.request.get(`/api/v1/orgs/${org}`, auth)).status()).toBe(401);
+});
+
+test("configure an AI provider and a budget, then summarize and suggest subtasks (V4-2)", async ({ page }) => {
+  const org = await signIn(page);
+  await page.goto(`/?org=${org}&settings=ai-providers`);
+  const providers = page.getByRole("region", { name: "AI providers" });
+  await providers.getByRole("button", { name: "Add provider" }).click();
+  const form = providers.getByRole("group", { name: "New provider" });
+  await form.getByLabel("Provider name").fill("Fake model");
+  await form.getByLabel("Kind").selectOption("openai_compatible");
+  await form.getByLabel("Base URL").fill("https://fakegit:8443");
+  await form.getByLabel("Model").fill("fake-1");
+  await form.getByLabel(/API key/u).fill("fake-ai-key");
+  await form.getByLabel("Input price per million tokens (minor units)").fill("300");
+  await form.getByLabel("Output price per million tokens (minor units)").fill("1500");
+  await form.getByRole("checkbox", { name: "Description" }).check();
+  await form.getByRole("button", { name: "Create provider" }).click();
+  const row = providers.getByRole("row", { name: /Fake model/u });
+  await expect(row).toContainText("Stored");
+  await expect(row).toContainText("Title, Description");
+  await expect(page.getByText("fake-ai-key")).toHaveCount(0);
+  let result = await new AxeBuilder({ page }).include(".settings").withTags(wcag).analyze();
+  expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+
+  await page.goto(`/?org=${org}&settings=budgets`);
+  const budgets = page.getByRole("region", { name: "Budgets" });
+  const create = budgets.getByRole("group", { name: "New budget" });
+  await create.getByLabel("Token limit").fill("1000000");
+  await create.getByRole("button", { name: "Create budget" }).click();
+  await expect(budgets.getByRole("row", { name: /Organization/u })).toContainText("1,000,000 tokens");
+  result = await new AxeBuilder({ page }).include(".settings").withTags(wcag).analyze();
+  expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+
+  const projects = await (await page.request.get(`/api/v1/orgs/${org}/projects`)).json() as { items: { id: string }[] };
+  const project = projects.items[0]?.id ?? "";
+  const created = await page.request.post(`/api/v1/orgs/${org}/issues`, { headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() },
+    data: { projectId: project, title: "Export fails for large files" } });
+  expect(created.status()).toBe(201);
+  const issue = await created.json() as { id: string; key: string };
+  await page.goto(`/?org=${org}&project=${project}&issue=${issue.id}`);
+  const assist = page.getByRole("region", { name: "AI assist" });
+  await assist.getByRole("button", { name: "Summarize" }).click();
+  const dialog = page.getByRole("dialog", { name: "Summarize issue" });
+  await expect(dialog.getByRole("checkbox", { name: "Title" })).toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: "Comments" })).toHaveCount(0); // not allowed by the provider
+  await dialog.getByRole("checkbox", { name: "Description" }).check();
+  await dialog.getByRole("button", { name: "Summarize" }).click();
+  await expect(dialog.getByRole("status", { name: "Result" })).toContainText("fix it and add a test");
+  await expect(dialog.getByRole("status", { name: "Result" })).toContainText("1,500 tokens");
+  result = await new AxeBuilder({ page }).include("dialog").withTags(wcag).analyze();
+  expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+  await dialog.getByRole("button", { name: "Close" }).click();
+
+  await assist.getByRole("button", { name: "Suggest subtasks" }).click();
+  const suggest = page.getByRole("dialog", { name: "Suggest subtasks" });
+  await suggest.getByRole("button", { name: "Suggest subtasks" }).click();
+  const list = suggest.getByRole("list", { name: "Suggested subtasks" });
+  await expect(list).toContainText("Write a regression test");
+  await list.getByRole("button", { name: "Create subtask Reproduce the defect" }).click();
+  await expect(list).toContainText(/Created [A-Z0-9]+-\d+/u);
+  await suggest.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("region", { name: "Child issues" })).toContainText("Reproduce the defect");
+
+  await page.goto(`/?org=${org}&settings=budgets`);
+  await expect(budgets.getByRole("row", { name: /Organization/u })).toContainText("3,000 tokens"); // two calls of 1,500 reported tokens
 });

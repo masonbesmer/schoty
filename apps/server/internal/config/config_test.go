@@ -137,3 +137,21 @@ func TestSMTPConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestAIPrivateHosts(t *testing.T) {
+	env := validEnv(t)
+	env["SCHOTY_AI_PRIVATE_HOSTS"] = " Ollama.lan, 192.168.1.20 ,fd00::1"
+	c, err := load(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(c.AIPrivateHosts, ",") != "ollama.lan,192.168.1.20,fd00::1" || c.Redacted()["ai_private_hosts"] == "" {
+		t.Fatalf("hosts %v", c.AIPrivateHosts)
+	}
+	for _, bad := range []string{"http://ollama.lan", "ollama.lan:11434"} {
+		env["SCHOTY_AI_PRIVATE_HOSTS"] = bad
+		if _, err := load(env); err == nil || !strings.Contains(err.Error(), "SCHOTY_AI_PRIVATE_HOSTS") {
+			t.Fatalf("%s: %v", bad, err)
+		}
+	}
+}

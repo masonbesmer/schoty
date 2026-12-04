@@ -1,0 +1,287 @@
+import type { components } from "@schoty/sdk";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { api, check, data, message, pages, versionTag } from "../api.ts";
+import { Alert, val } from "../forms.tsx";
+import { isOrgAdmin, useKey, useScope } from "../issues.ts";
+import { Forbidden, useAdminAction } from "./common.tsx";
+
+type Provider = components["schemas"]["ModelProvider"];
+type Kind = components["schemas"]["ModelProviderKind"];
+type Field = components["schemas"]["AssistField"];
+type Budget = components["schemas"]["Budget"];
+
+export const assistFields: { id: Field; label: string }[] = [
+  { id: "title", label: "Title" }, { id: "description", label: "Description" }, { id: "labels", label: "Labels" },
+  { id: "status", label: "Status" }, { id: "comments", label: "Comments (latest 20)" },
+];
+const kinds: { id: Kind; label: string; base: string }[] = [
+  { id: "openai", label: "OpenAI", base: "https://api.openai.com" },
+  { id: "anthropic", label: "Anthropic", base: "https://api.anthropic.com" },
+  { id: "gemini", label: "Google Gemini", base: "https://generativelanguage.googleapis.com" },
+  { id: "ollama", label: "Ollama", base: "http://127.0.0.1:11434" },
+  { id: "openai_compatible", label: "OpenAI-compatible", base: "https://" },
+];
+const kindLabel = (kind: Kind) => kinds.find((k) => k.id === kind)?.label ?? kind;
+
+/** Formats minor units of currency, e.g. 1234 USD → $12.34. */
+export function money(minor: number, currency: string) {
+  try {
+    const format = new Intl.NumberFormat(undefined, { style: "currency", currency });
+    return format.format(minor / 10 ** (format.resolvedOptions().maximumFractionDigits ?? 2));
+  } catch {
+    return `${String(minor)} ${currency}`;
+  }
+}
+
+/** Organization settings › AI providers (ADR 0045). Keys are write-only. */
+export function AIProviders() {
+  const { org, role } = useScope();
+  const key = useKey()("admin", "model-providers");
+  const client = useQueryClient();
+  const action = useAdminAction();
+  const [editing, setEditing] = useState<Provider | "new">();
+  const list = useQuery({
+    queryKey: key,
+    enabled: isOrgAdmin(role),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/model-providers", { params: { path: { org } }, signal })).items,
+  });
+  if (!isOrgAdmin(role)) return <Forbidden />;
+  const refresh = () => client.invalidateQueries({ queryKey: ["schoty"] });
+
+  return <section className="panel" aria-labelledby="ai-providers-title">
+    {action.dialog}
+    <h2 id="ai-providers-title">AI providers</h2>
+    <p className="muted">Members can send the issue fields a provider allows for summaries and subtask suggestions.
+      Plain http works only for hosts the server operator lists in SCHOTY_AI_PRIVATE_HOSTS. Keys are stored encrypted and never shown again.</p>
+    <Alert>{action.error}</Alert>
+    {list.error && <Alert>{message(list.error)}</Alert>}
+    {list.data && list.data.length > 0 && <table className="issues">
+      <thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Model</th><th scope="col">Base URL</th><th scope="col">Key</th>
+        <th scope="col">Price per million tokens</th><th scope="col">Allowed fields</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+      <tbody>{list.data.map((p) => <tr key={p.id}>
+        <td>{p.name}</td><td>{kindLabel(p.kind)}</td><td><code>{p.model}</code></td><td><code>{p.baseUrl}</code></td>
+        <td>{p.hasKey ? "Stored" : "None"}</td>
+        <td>{money(p.inputPriceMinor, p.currency)} in · {money(p.outputPriceMinor, p.currency)} out{p.priceVersion && ` (${p.priceVersion})`}</td>
+        <td>{p.allowedFields.length ? assistFields.filter((a) => p.allowedFields.includes(a.id)).map((a) => a.label).join(", ") : "None"}</td>
+        <td>{p.enabled ? "Enabled" : "Disabled"}</td>
+        <td className="actions">
+          <button className="secondary" onClick={() => { setEditing(p); }}>Edit<span className="visually-hidden"> {p.name}</span></button>
+          <button className="quiet danger" disabled={action.busy} onClick={() => {
+            if (!confirm(`Delete the provider ${p.name}? Its key is deleted; usage records stay.`)) return;
+            action.run(async () => {
+              check(await api.DELETE("/orgs/{org}/model-providers/{provider}", { params: { path: { org, provider: p.id }, header: { "If-Match": versionTag(p.version) } } }));
+              if (editing !== "new" && editing?.id === p.id) setEditing(undefined);
+              await refresh();
+            });
+          }}>Delete<span className="visually-hidden"> {p.name}</span></button>
+        </td>
+      </tr>)}</tbody>
+    </table>}
+    {list.data?.length === 0 && <p className="muted">No providers yet.</p>}
+    {editing === undefined
+      ? <button type="button" onClick={() => { setEditing("new"); }}>Add provider</button>
+      : <ProviderForm key={editing === "new" ? "new" : editing.id} provider={editing === "new" ? undefined : editing} busy={action.busy}
+        onCancel={() => { setEditing(undefined); }}
+        onSubmit={(body) => {
+          action.run(async () => {
+            if (editing === "new") {
+              data(await api.POST("/orgs/{org}/model-providers", { params: { path: { org } }, body: body as components["schemas"]["ModelProviderInput"] }));
+            } else {
+              data(await api.PATCH("/orgs/{org}/model-providers/{provider}", {
+                params: { path: { org, provider: editing.id }, header: { "If-Match": versionTag(editing.version) } }, body,
+              }));
+            }
+            setEditing(undefined);
+            await refresh();
+          });
+        }} />}
+  </section>;
+}
+
+type ProviderBody = components["schemas"]["ModelProviderUpdate"] & { kind?: Kind };
+
+function ProviderForm({ provider, busy, onSubmit, onCancel }: {
+  provider: Provider | undefined; busy: boolean; onSubmit: (body: ProviderBody) => void; onCancel: () => void;
+}) {
+  const [kind, setKind] = useState<Kind>(provider?.kind ?? "openai");
+  const keyOptional = kind === "ollama" || kind === "openai_compatible";
+  return <form onSubmit={(event) => {
+    event.preventDefault();
+    const f = new FormData(event.currentTarget);
+    const apiKey = val(f, "apiKey");
+    const baseUrl = val(f, "baseUrl").trim();
+    const body: ProviderBody = {
+      name: val(f, "name").trim(), model: val(f, "model").trim(), currency: val(f, "currency").trim().toUpperCase(),
+      inputPriceMinor: Number(val(f, "inputPrice")), outputPriceMinor: Number(val(f, "outputPrice")), priceVersion: val(f, "priceVersion").trim(),
+      allowedFields: f.getAll("field").filter((x): x is Field => assistFields.some((a) => a.id === x)), enabled: f.get("enabled") === "on",
+      ...(apiKey && { apiKey }), ...(f.get("clearKey") === "on" && { clearApiKey: true }),
+    };
+    if (!provider) body.kind = kind;
+    if (!provider || baseUrl !== provider.baseUrl) body.baseUrl = baseUrl; // changing it needs a recent sign-in
+    onSubmit(body);
+  }}>
+    <fieldset disabled={busy}>
+      <legend>{provider ? `Edit ${provider.name}` : "New provider"}</legend>
+      <div className="row">
+        <label className="field"><span>Provider name</span><input name="name" required maxLength={100} defaultValue={provider?.name} /></label>
+        <label className="field"><span>Kind</span>
+          <select name="kind" value={kind} disabled={!!provider} onChange={(event) => { setKind(event.target.value as Kind); }}>
+            {kinds.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
+          </select>
+        </label>
+      </div>
+      <label className="field"><span>Base URL</span>
+        <input name="baseUrl" type="url" required maxLength={2000} key={kind} defaultValue={provider?.baseUrl ?? kinds.find((k) => k.id === kind)?.base} />
+      </label>
+      <label className="field"><span>Model</span><input name="model" required maxLength={200} defaultValue={provider?.model} placeholder={kind === "ollama" ? "gemma3:12b" : undefined} /></label>
+      <label className="field"><span>API key{keyOptional ? " (optional)" : ""}</span>
+        <input name="apiKey" type="password" autoComplete="off" maxLength={4000} required={!provider && !keyOptional}
+          placeholder={provider?.hasKey ? "Stored — leave blank to keep it" : undefined} />
+      </label>
+      {provider?.hasKey && keyOptional && <label className="check"><input type="checkbox" name="clearKey" /> Remove the stored key</label>}
+      <div className="row">
+        <label className="field"><span>Input price per million tokens (minor units)</span>
+          <input name="inputPrice" type="number" min={0} max={1_000_000_000} step={1} required defaultValue={provider?.inputPriceMinor ?? 0} /></label>
+        <label className="field"><span>Output price per million tokens (minor units)</span>
+          <input name="outputPrice" type="number" min={0} max={1_000_000_000} step={1} required defaultValue={provider?.outputPriceMinor ?? 0} /></label>
+        <label className="field"><span>Currency</span><input name="currency" required pattern="[A-Za-z]{3}" maxLength={3} defaultValue={provider?.currency ?? "USD"} /></label>
+        <label className="field"><span>Price version</span><input name="priceVersion" maxLength={100} defaultValue={provider?.priceVersion} /></label>
+      </div>
+      <fieldset className="checks">
+        <legend>Issue fields this provider may receive</legend>
+        <div className="check-row">{assistFields.map((a) => <label key={a.id} className="check">
+          <input type="checkbox" name="field" value={a.id} defaultChecked={provider ? provider.allowedFields.includes(a.id) : a.id === "title"} /> {a.label}
+        </label>)}</div>
+      </fieldset>
+      <label className="check"><input type="checkbox" name="enabled" defaultChecked={provider?.enabled ?? true} /> Enabled</label>
+      <div className="actions">
+        <button type="submit">{provider ? "Save provider" : "Create provider"}</button>
+        <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
+      </div>
+    </fieldset>
+  </form>;
+}
+
+const scopeLabel = { org: "Organization", project: "Project", user: "Member", agent: "Agent" } as const;
+
+/** Organization settings › Budgets: limits with current spend (ADR 0045). */
+export function Budgets() {
+  const { org, role, projects } = useScope();
+  const makeKey = useKey();
+  const key = makeKey("admin", "budgets");
+  const client = useQueryClient();
+  const action = useAdminAction();
+  const [scope, setScope] = useState<Budget["scope"]>("org");
+  const [editing, setEditing] = useState<string>();
+  const admin = isOrgAdmin(role);
+  const list = useQuery({
+    queryKey: key, enabled: admin,
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/budgets", { params: { path: { org } }, signal })).items,
+  });
+  const members = useQuery({
+    queryKey: makeKey("admin", "members"), enabled: admin,
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/members", { params: { path: { org }, query: cursor ? { cursor } : {} }, signal }))),
+  });
+  if (!admin) return <Forbidden />;
+  const refresh = () => client.invalidateQueries({ queryKey: key });
+  const people = (members.data ?? []).filter((m) => m.kind === "person");
+  const agents = (members.data ?? []).filter((m) => m.kind === "service");
+  const target = (b: Budget) => {
+    if (!b.scopeId) return "";
+    return projects.find((p) => p.id === b.scopeId)?.name ?? members.data?.find((m) => m.userId === b.scopeId)?.displayName ?? b.scopeId;
+  };
+  const limits = (f: FormData) => {
+    const minor = val(f, "limitMinor"), tokens = val(f, "limitTokens");
+    return { currency: val(f, "currency").trim().toUpperCase(), ...(minor !== "" && { limitMinor: Number(minor) }), ...(tokens !== "" && { limitTokens: Number(tokens) }) };
+  };
+  const options = scope === "project" ? projects.map((p) => ({ id: p.id, name: p.name }))
+    : (scope === "user" ? people : agents).map((m) => ({ id: m.userId, name: m.displayName }));
+
+  return <section className="panel" aria-labelledby="budgets-title">
+    {action.dialog}
+    <h2 id="budgets-title">Budgets</h2>
+    <p className="muted">Every AI request and agent run reserves its estimated cost against every budget that applies before it starts,
+      and is refused if any would be exceeded. Spend includes open reservations; unknown costs count their estimate.</p>
+    <Alert>{action.error}</Alert>
+    {list.error && <Alert>{message(list.error)}</Alert>}
+    {list.data && list.data.length > 0 && <table className="issues">
+      <thead><tr><th scope="col">Scope</th><th scope="col">Period</th><th scope="col">Spent</th><th scope="col">Limit</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+      <tbody>{list.data.map((b) => {
+        const name = `${scopeLabel[b.scope]}${b.scopeId ? ` ${target(b)}` : ""} ${b.period}`;
+        return <tr key={b.id}>
+          <td>{scopeLabel[b.scope]}{b.scopeId && <> · {target(b)}</>}</td>
+          <td>{b.period === "monthly" ? "This month" : "Total"}</td>
+          <td>{money(b.spentMinor, b.currency)} · {b.spentTokens.toLocaleString()} tokens</td>
+          <td>{editing === b.id
+            ? <form className="inline-form" aria-label={`Limits of ${name}`} onSubmit={(event) => {
+              event.preventDefault();
+              const body = limits(new FormData(event.currentTarget));
+              action.run(async () => {
+                data(await api.PUT("/orgs/{org}/budgets/{budget}", { params: { path: { org, budget: b.id }, header: { "If-Match": versionTag(b.version) } }, body }));
+                setEditing(undefined);
+                await refresh();
+              });
+            }}>
+              <LimitFields budget={b} />
+              <button type="submit" disabled={action.busy}>Save limits</button>
+              <button type="button" className="secondary" onClick={() => { setEditing(undefined); }}>Cancel</button>
+            </form>
+            : <>{b.limitMinor !== undefined && money(b.limitMinor, b.currency)}{b.limitMinor !== undefined && b.limitTokens !== undefined && " · "}
+              {b.limitTokens !== undefined && `${b.limitTokens.toLocaleString()} tokens`}</>}</td>
+          <td className="actions">
+            {editing !== b.id && <button className="secondary" onClick={() => { setEditing(b.id); }}>Edit<span className="visually-hidden"> {name}</span></button>}
+            <button className="quiet danger" disabled={action.busy} onClick={() => {
+              if (!confirm(`Delete the ${name} budget?`)) return;
+              action.run(async () => {
+                check(await api.DELETE("/orgs/{org}/budgets/{budget}", { params: { path: { org, budget: b.id }, header: { "If-Match": versionTag(b.version) } } }));
+                await refresh();
+              });
+            }}>Delete<span className="visually-hidden"> {name}</span></button>
+          </td>
+        </tr>;
+      })}</tbody>
+    </table>}
+    {list.data?.length === 0 && <p className="muted">No budgets. AI requests are not limited.</p>}
+    <form onSubmit={(event) => {
+      event.preventDefault();
+      const f = new FormData(event.currentTarget);
+      const form = event.currentTarget;
+      const scopeId = val(f, "scopeId");
+      const body = { ...limits(f), scope, period: val(f, "period") as "monthly" | "total", ...(scope !== "org" && scopeId && { scopeId }) };
+      action.run(async () => {
+        data(await api.POST("/orgs/{org}/budgets", { params: { path: { org } }, body }));
+        form.reset();
+        setScope("org");
+        await refresh();
+      });
+    }}>
+      <fieldset disabled={action.busy}>
+        <legend>New budget</legend>
+        <div className="row">
+          <label className="field"><span>Applies to</span>
+            <select name="scope" value={scope} onChange={(event) => { setScope(event.target.value as Budget["scope"]); }}>
+              {Object.entries(scopeLabel).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </label>
+          {scope !== "org" && <label className="field"><span>{scopeLabel[scope]}</span>
+            <select name="scopeId" required>{options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select>
+          </label>}
+          <label className="field"><span>Period</span>
+            <select name="period" defaultValue="monthly"><option value="monthly">Monthly (UTC)</option><option value="total">Total</option></select>
+          </label>
+        </div>
+        <div className="row"><LimitFields /></div>
+        <button type="submit">Create budget</button>
+      </fieldset>
+    </form>
+  </section>;
+}
+
+function LimitFields({ budget }: { budget?: Budget }) {
+  return <>
+    <label className="field"><span>Cost limit (minor units)</span><input name="limitMinor" type="number" min={0} step={1} defaultValue={budget?.limitMinor} /></label>
+    <label className="field"><span>Token limit</span><input name="limitTokens" type="number" min={0} step={1} defaultValue={budget?.limitTokens} /></label>
+    <label className="field"><span>Currency</span><input name="currency" required pattern="[A-Za-z]{3}" maxLength={3} defaultValue={budget?.currency ?? "USD"} /></label>
+  </>;
+}

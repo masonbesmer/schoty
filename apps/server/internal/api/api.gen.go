@@ -20,22 +20,49 @@ import (
 
 // Defines values for APITokenScope.
 const (
-	Agent       APITokenScope = "agent"
-	IssuesRead  APITokenScope = "issues:read"
-	IssuesWrite APITokenScope = "issues:write"
-	Mcp         APITokenScope = "mcp"
+	APITokenScopeAgent       APITokenScope = "agent"
+	APITokenScopeIssuesRead  APITokenScope = "issues:read"
+	APITokenScopeIssuesWrite APITokenScope = "issues:write"
+	APITokenScopeMcp         APITokenScope = "mcp"
 )
 
 // Valid indicates whether the value is a known member of the APITokenScope enum.
 func (e APITokenScope) Valid() bool {
 	switch e {
-	case Agent:
+	case APITokenScopeAgent:
 		return true
-	case IssuesRead:
+	case APITokenScopeIssuesRead:
 		return true
-	case IssuesWrite:
+	case APITokenScopeIssuesWrite:
 		return true
-	case Mcp:
+	case APITokenScopeMcp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AssistField.
+const (
+	AssistFieldComments    AssistField = "comments"
+	AssistFieldDescription AssistField = "description"
+	AssistFieldLabels      AssistField = "labels"
+	AssistFieldStatus      AssistField = "status"
+	AssistFieldTitle       AssistField = "title"
+)
+
+// Valid indicates whether the value is a known member of the AssistField enum.
+func (e AssistField) Valid() bool {
+	switch e {
+	case AssistFieldComments:
+		return true
+	case AssistFieldDescription:
+		return true
+	case AssistFieldLabels:
+		return true
+	case AssistFieldStatus:
+		return true
+	case AssistFieldTitle:
 		return true
 	default:
 		return false
@@ -531,6 +558,66 @@ func (e BackupStatusSettingsSource) Valid() bool {
 	}
 }
 
+// Defines values for BudgetPeriod.
+const (
+	BudgetPeriodMonthly BudgetPeriod = "monthly"
+	BudgetPeriodTotal   BudgetPeriod = "total"
+)
+
+// Valid indicates whether the value is a known member of the BudgetPeriod enum.
+func (e BudgetPeriod) Valid() bool {
+	switch e {
+	case BudgetPeriodMonthly:
+		return true
+	case BudgetPeriodTotal:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BudgetInputPeriod.
+const (
+	BudgetInputPeriodMonthly BudgetInputPeriod = "monthly"
+	BudgetInputPeriodTotal   BudgetInputPeriod = "total"
+)
+
+// Valid indicates whether the value is a known member of the BudgetInputPeriod enum.
+func (e BudgetInputPeriod) Valid() bool {
+	switch e {
+	case BudgetInputPeriodMonthly:
+		return true
+	case BudgetInputPeriodTotal:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BudgetScope.
+const (
+	BudgetScopeAgent   BudgetScope = "agent"
+	BudgetScopeOrg     BudgetScope = "org"
+	BudgetScopeProject BudgetScope = "project"
+	BudgetScopeUser    BudgetScope = "user"
+)
+
+// Valid indicates whether the value is a known member of the BudgetScope enum.
+func (e BudgetScope) Valid() bool {
+	switch e {
+	case BudgetScopeAgent:
+		return true
+	case BudgetScopeOrg:
+		return true
+	case BudgetScopeProject:
+		return true
+	case BudgetScopeUser:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FieldKind.
 const (
 	FieldKindBoolean      FieldKind = "boolean"
@@ -1002,6 +1089,33 @@ func (e MilestoneState) Valid() bool {
 	case MilestoneStateClosed:
 		return true
 	case MilestoneStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ModelProviderKind.
+const (
+	Anthropic        ModelProviderKind = "anthropic"
+	Gemini           ModelProviderKind = "gemini"
+	Ollama           ModelProviderKind = "ollama"
+	Openai           ModelProviderKind = "openai"
+	OpenaiCompatible ModelProviderKind = "openai_compatible"
+)
+
+// Valid indicates whether the value is a known member of the ModelProviderKind enum.
+func (e ModelProviderKind) Valid() bool {
+	switch e {
+	case Anthropic:
+		return true
+	case Gemini:
+		return true
+	case Ollama:
+		return true
+	case Openai:
+		return true
+	case OpenaiCompatible:
 		return true
 	default:
 		return false
@@ -1817,6 +1931,54 @@ type APITokenList struct {
 // APITokenScope defines model for APITokenScope.
 type APITokenScope string
 
+// AssistField defines model for AssistField.
+type AssistField string
+
+// AssistInput defines model for AssistInput.
+type AssistInput struct {
+	// Fields Issue fields to send; each must be allowed by the provider.
+	Fields     []AssistField      `json:"fields"`
+	ProviderId openapi_types.UUID `json:"providerId"`
+}
+
+// AssistProvider defines model for AssistProvider.
+type AssistProvider struct {
+	AllowedFields []AssistField      `json:"allowedFields"`
+	Id            openapi_types.UUID `json:"id"`
+	Kind          ModelProviderKind  `json:"kind"`
+	Model         string             `json:"model"`
+	Name          string             `json:"name"`
+}
+
+// AssistProviderList defines model for AssistProviderList.
+type AssistProviderList struct {
+	Items []AssistProvider `json:"items"`
+}
+
+// AssistSubtasks defines model for AssistSubtasks.
+type AssistSubtasks struct {
+	Subtasks []string    `json:"subtasks"`
+	Usage    AssistUsage `json:"usage"`
+}
+
+// AssistSummary defines model for AssistSummary.
+type AssistSummary struct {
+	Summary string      `json:"summary"`
+	Usage   AssistUsage `json:"usage"`
+}
+
+// AssistUsage defines model for AssistUsage.
+type AssistUsage struct {
+	// CostMinor Absent when unknown.
+	CostMinor *int64 `json:"costMinor,omitempty"`
+	Currency  string `json:"currency"`
+
+	// InputTokens Absent when the provider did not report usage.
+	InputTokens  *int64 `json:"inputTokens,omitempty"`
+	OutputTokens *int64 `json:"outputTokens,omitempty"`
+	PriceVersion string `json:"priceVersion"`
+}
+
 // AttachmentInitiate defines model for AttachmentInitiate.
 type AttachmentInitiate struct {
 	ByteSize int64  `json:"byteSize"`
@@ -2261,6 +2423,61 @@ type BoardReorder struct {
 	NextId     *openapi_types.UUID `json:"nextId,omitempty"`
 	PreviousId *openapi_types.UUID `json:"previousId,omitempty"`
 }
+
+// Budget defines model for Budget.
+type Budget struct {
+	CreatedAt time.Time          `json:"createdAt"`
+	Currency  string             `json:"currency"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// LimitMinor Limit in minor units of currency.
+	LimitMinor  *int64 `json:"limitMinor,omitempty"`
+	LimitTokens *int64 `json:"limitTokens,omitempty"`
+
+	// Period Monthly budgets count from the first of the current month (UTC).
+	Period BudgetPeriod `json:"period"`
+	Scope  BudgetScope  `json:"scope"`
+
+	// ScopeId The project, user, or agent (service identity) id; absent for org.
+	ScopeId *openapi_types.UUID `json:"scopeId,omitempty"`
+
+	// SpentMinor Settled cost plus open reservations in the period; unknown costs count their estimate.
+	SpentMinor  int64     `json:"spentMinor"`
+	SpentTokens int64     `json:"spentTokens"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+	Version     int64     `json:"version"`
+}
+
+// BudgetPeriod Monthly budgets count from the first of the current month (UTC).
+type BudgetPeriod string
+
+// BudgetInput defines model for BudgetInput.
+type BudgetInput struct {
+	Currency    string              `json:"currency"`
+	LimitMinor  *int64              `json:"limitMinor,omitempty"`
+	LimitTokens *int64              `json:"limitTokens,omitempty"`
+	Period      BudgetInputPeriod   `json:"period"`
+	Scope       BudgetScope         `json:"scope"`
+	ScopeId     *openapi_types.UUID `json:"scopeId,omitempty"`
+}
+
+// BudgetInputPeriod defines model for BudgetInput.Period.
+type BudgetInputPeriod string
+
+// BudgetLimits At least one of limitMinor and limitTokens.
+type BudgetLimits struct {
+	Currency    string `json:"currency"`
+	LimitMinor  *int64 `json:"limitMinor,omitempty"`
+	LimitTokens *int64 `json:"limitTokens,omitempty"`
+}
+
+// BudgetList defines model for BudgetList.
+type BudgetList struct {
+	Items []Budget `json:"items"`
+}
+
+// BudgetScope defines model for BudgetScope.
+type BudgetScope string
 
 // CodeRequest defines model for CodeRequest.
 type CodeRequest struct {
@@ -3056,6 +3273,81 @@ type MilestoneRelease struct {
 // MilestoneState defines model for MilestoneState.
 type MilestoneState string
 
+// ModelProvider defines model for ModelProvider.
+type ModelProvider struct {
+	// AllowedFields Issue fields that may be sent to this provider.
+	AllowedFields []AssistField `json:"allowedFields"`
+
+	// BaseUrl API root; Schoty appends /v1/chat/completions, /v1/messages or /v1beta/models/{model}:generateContent.
+	BaseUrl   string             `json:"baseUrl"`
+	CreatedAt time.Time          `json:"createdAt"`
+	CreatedBy openapi_types.UUID `json:"createdBy"`
+
+	// Currency ISO 4217 code.
+	Currency string `json:"currency"`
+	Enabled  bool   `json:"enabled"`
+
+	// HasKey Whether an API key is stored. The key itself is never returned.
+	HasKey bool               `json:"hasKey"`
+	Id     openapi_types.UUID `json:"id"`
+
+	// InputPriceMinor Price per million input tokens in minor units of currency.
+	InputPriceMinor int64             `json:"inputPriceMinor"`
+	Kind            ModelProviderKind `json:"kind"`
+	Model           string            `json:"model"`
+	Name            string            `json:"name"`
+
+	// OutputPriceMinor Price per million output tokens in minor units of currency.
+	OutputPriceMinor int64     `json:"outputPriceMinor"`
+	PriceVersion     string    `json:"priceVersion"`
+	UpdatedAt        time.Time `json:"updatedAt"`
+	Version          int64     `json:"version"`
+}
+
+// ModelProviderInput defines model for ModelProviderInput.
+type ModelProviderInput struct {
+	AllowedFields *[]AssistField `json:"allowedFields,omitempty"`
+
+	// ApiKey Required except for ollama and openai_compatible.
+	ApiKey           *string           `json:"apiKey,omitempty"`
+	BaseUrl          string            `json:"baseUrl"`
+	Currency         string            `json:"currency"`
+	Enabled          *bool             `json:"enabled,omitempty"`
+	InputPriceMinor  int64             `json:"inputPriceMinor"`
+	Kind             ModelProviderKind `json:"kind"`
+	Model            string            `json:"model"`
+	Name             string            `json:"name"`
+	OutputPriceMinor int64             `json:"outputPriceMinor"`
+	PriceVersion     *string           `json:"priceVersion,omitempty"`
+}
+
+// ModelProviderKind defines model for ModelProviderKind.
+type ModelProviderKind string
+
+// ModelProviderList defines model for ModelProviderList.
+type ModelProviderList struct {
+	Items []ModelProvider `json:"items"`
+}
+
+// ModelProviderUpdate defines model for ModelProviderUpdate.
+type ModelProviderUpdate struct {
+	AllowedFields *[]AssistField `json:"allowedFields,omitempty"`
+
+	// ApiKey Replaces the stored key.
+	ApiKey  *string `json:"apiKey,omitempty"`
+	BaseUrl *string `json:"baseUrl,omitempty"`
+
+	// ClearApiKey Removes the stored key (ollama and openai_compatible only).
+	ClearApiKey      *bool   `json:"clearApiKey,omitempty"`
+	Currency         *string `json:"currency,omitempty"`
+	Enabled          *bool   `json:"enabled,omitempty"`
+	InputPriceMinor  *int64  `json:"inputPriceMinor,omitempty"`
+	Model            *string `json:"model,omitempty"`
+	Name             *string `json:"name,omitempty"`
+	OutputPriceMinor *int64  `json:"outputPriceMinor,omitempty"`
+	PriceVersion     *string `json:"priceVersion,omitempty"`
+}
+
 // NativeApproval defines model for NativeApproval.
 type NativeApproval struct {
 	ClientId            string                            `json:"clientId"`
@@ -3313,6 +3605,8 @@ type Priority string
 
 // Problem defines model for Problem.
 type Problem struct {
+	// BudgetId With budget_exceeded: the budget that would be exceeded.
+	BudgetId       *openapi_types.UUID    `json:"budgetId,omitempty"`
 	Code           string                 `json:"code"`
 	CurrentVersion *int64                 `json:"currentVersion,omitempty"`
 	Detail         *string                `json:"detail,omitempty"`
@@ -3975,6 +4269,9 @@ type AttachmentID = openapi_types.UUID
 // AutomationID defines model for AutomationID.
 type AutomationID = openapi_types.UUID
 
+// BudgetID defines model for BudgetID.
+type BudgetID = openapi_types.UUID
+
 // CommentID defines model for CommentID.
 type CommentID = openapi_types.UUID
 
@@ -4040,6 +4337,9 @@ type Limit = int32
 
 // MilestoneID defines model for MilestoneID.
 type MilestoneID = openapi_types.UUID
+
+// ModelProviderID defines model for ModelProviderID.
+type ModelProviderID = openapi_types.UUID
 
 // Org defines model for Org.
 type Org = openapi_types.UUID
@@ -4125,6 +4425,18 @@ type ImportOrganizationParams struct {
 
 // UpdateOrganizationParams defines parameters for UpdateOrganization.
 type UpdateOrganizationParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// DeleteBudgetParams defines parameters for DeleteBudget.
+type DeleteBudgetParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// UpdateBudgetParams defines parameters for UpdateBudget.
+type UpdateBudgetParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
@@ -4393,6 +4705,18 @@ type RemoveOrganizationMemberParams struct {
 
 // UpdateOrganizationMemberParams defines parameters for UpdateOrganizationMember.
 type UpdateOrganizationMemberParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// DeleteModelProviderParams defines parameters for DeleteModelProvider.
+type DeleteModelProviderParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// UpdateModelProviderParams defines parameters for UpdateModelProvider.
+type UpdateModelProviderParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
@@ -4787,6 +5111,12 @@ type CreateOrganizationJSONRequestBody = OrganizationCreate
 // UpdateOrganizationJSONRequestBody defines body for UpdateOrganization for application/json ContentType.
 type UpdateOrganizationJSONRequestBody = OrganizationUpdate
 
+// CreateBudgetJSONRequestBody defines body for CreateBudget for application/json ContentType.
+type CreateBudgetJSONRequestBody = BudgetInput
+
+// UpdateBudgetJSONRequestBody defines body for UpdateBudget for application/json ContentType.
+type UpdateBudgetJSONRequestBody = BudgetLimits
+
 // CreateFieldDefinitionJSONRequestBody defines body for CreateFieldDefinition for application/json ContentType.
 type CreateFieldDefinitionJSONRequestBody = FieldDefinitionInput
 
@@ -4829,6 +5159,12 @@ type QueryIssuesJSONRequestBody = IssueQuery
 // UpdateIssueJSONRequestBody defines body for UpdateIssue for application/json ContentType.
 type UpdateIssueJSONRequestBody = IssuePatch
 
+// SuggestSubtasksJSONRequestBody defines body for SuggestSubtasks for application/json ContentType.
+type SuggestSubtasksJSONRequestBody = AssistInput
+
+// SummarizeIssueJSONRequestBody defines body for SummarizeIssue for application/json ContentType.
+type SummarizeIssueJSONRequestBody = AssistInput
+
 // InitiateIssueAttachmentJSONRequestBody defines body for InitiateIssueAttachment for application/json ContentType.
 type InitiateIssueAttachmentJSONRequestBody = AttachmentInitiate
 
@@ -4861,6 +5197,12 @@ type CreateMyAPITokenJSONRequestBody = APITokenInput
 
 // UpdateOrganizationMemberJSONRequestBody defines body for UpdateOrganizationMember for application/json ContentType.
 type UpdateOrganizationMemberJSONRequestBody = OrgMemberUpdate
+
+// CreateModelProviderJSONRequestBody defines body for CreateModelProvider for application/json ContentType.
+type CreateModelProviderJSONRequestBody = ModelProviderInput
+
+// UpdateModelProviderJSONRequestBody defines body for UpdateModelProvider for application/json ContentType.
+type UpdateModelProviderJSONRequestBody = ModelProviderUpdate
 
 // SetNotificationPreferencesJSONRequestBody defines body for SetNotificationPreferences for application/json ContentType.
 type SetNotificationPreferencesJSONRequestBody SetNotificationPreferencesJSONBody
@@ -5102,6 +5444,21 @@ type ServerInterface interface {
 	// (PATCH /orgs/{org})
 	UpdateOrganization(w http.ResponseWriter, r *http.Request, org Org, params UpdateOrganizationParams)
 
+	// (GET /orgs/{org}/assist-providers)
+	ListAssistProviders(w http.ResponseWriter, r *http.Request, org Org)
+
+	// (GET /orgs/{org}/budgets)
+	ListBudgets(w http.ResponseWriter, r *http.Request, org Org)
+
+	// (POST /orgs/{org}/budgets)
+	CreateBudget(w http.ResponseWriter, r *http.Request, org Org)
+
+	// (DELETE /orgs/{org}/budgets/{budget})
+	DeleteBudget(w http.ResponseWriter, r *http.Request, org Org, budget BudgetID, params DeleteBudgetParams)
+
+	// (PUT /orgs/{org}/budgets/{budget})
+	UpdateBudget(w http.ResponseWriter, r *http.Request, org Org, budget BudgetID, params UpdateBudgetParams)
+
 	// (GET /orgs/{org}/export)
 	ExportOrganization(w http.ResponseWriter, r *http.Request, org Org, params ExportOrganizationParams)
 
@@ -5188,6 +5545,12 @@ type ServerInterface interface {
 
 	// (GET /orgs/{org}/issues/{issue}/activity)
 	ListIssueActivity(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params ListIssueActivityParams)
+
+	// (POST /orgs/{org}/issues/{issue}/ai/subtasks)
+	SuggestSubtasks(w http.ResponseWriter, r *http.Request, org Org, issue IssueID)
+
+	// (POST /orgs/{org}/issues/{issue}/ai/summary)
+	SummarizeIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID)
 
 	// (GET /orgs/{org}/issues/{issue}/attachments)
 	ListIssueAttachments(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params ListIssueAttachmentsParams)
@@ -5293,6 +5656,18 @@ type ServerInterface interface {
 
 	// (PATCH /orgs/{org}/members/{user})
 	UpdateOrganizationMember(w http.ResponseWriter, r *http.Request, org Org, user openapi_types.UUID, params UpdateOrganizationMemberParams)
+
+	// (GET /orgs/{org}/model-providers)
+	ListModelProviders(w http.ResponseWriter, r *http.Request, org Org)
+
+	// (POST /orgs/{org}/model-providers)
+	CreateModelProvider(w http.ResponseWriter, r *http.Request, org Org)
+
+	// (DELETE /orgs/{org}/model-providers/{provider})
+	DeleteModelProvider(w http.ResponseWriter, r *http.Request, org Org, provider ModelProviderID, params DeleteModelProviderParams)
+
+	// (PATCH /orgs/{org}/model-providers/{provider})
+	UpdateModelProvider(w http.ResponseWriter, r *http.Request, org Org, provider ModelProviderID, params UpdateModelProviderParams)
 
 	// (GET /orgs/{org}/notification-preferences)
 	GetNotificationPreferences(w http.ResponseWriter, r *http.Request, org Org)
@@ -5782,6 +6157,31 @@ func (_ Unimplemented) UpdateOrganization(w http.ResponseWriter, r *http.Request
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /orgs/{org}/assist-providers)
+func (_ Unimplemented) ListAssistProviders(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/budgets)
+func (_ Unimplemented) ListBudgets(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/budgets)
+func (_ Unimplemented) CreateBudget(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /orgs/{org}/budgets/{budget})
+func (_ Unimplemented) DeleteBudget(w http.ResponseWriter, r *http.Request, org Org, budget BudgetID, params DeleteBudgetParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /orgs/{org}/budgets/{budget})
+func (_ Unimplemented) UpdateBudget(w http.ResponseWriter, r *http.Request, org Org, budget BudgetID, params UpdateBudgetParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /orgs/{org}/export)
 func (_ Unimplemented) ExportOrganization(w http.ResponseWriter, r *http.Request, org Org, params ExportOrganizationParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -5924,6 +6324,16 @@ func (_ Unimplemented) UpdateIssue(w http.ResponseWriter, r *http.Request, org O
 
 // (GET /orgs/{org}/issues/{issue}/activity)
 func (_ Unimplemented) ListIssueActivity(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params ListIssueActivityParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/issues/{issue}/ai/subtasks)
+func (_ Unimplemented) SuggestSubtasks(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/issues/{issue}/ai/summary)
+func (_ Unimplemented) SummarizeIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -6099,6 +6509,26 @@ func (_ Unimplemented) RemoveOrganizationMember(w http.ResponseWriter, r *http.R
 
 // (PATCH /orgs/{org}/members/{user})
 func (_ Unimplemented) UpdateOrganizationMember(w http.ResponseWriter, r *http.Request, org Org, user openapi_types.UUID, params UpdateOrganizationMemberParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/model-providers)
+func (_ Unimplemented) ListModelProviders(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/model-providers)
+func (_ Unimplemented) CreateModelProvider(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /orgs/{org}/model-providers/{provider})
+func (_ Unimplemented) DeleteModelProvider(w http.ResponseWriter, r *http.Request, org Org, provider ModelProviderID, params DeleteModelProviderParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PATCH /orgs/{org}/model-providers/{provider})
+func (_ Unimplemented) UpdateModelProvider(w http.ResponseWriter, r *http.Request, org Org, provider ModelProviderID, params UpdateModelProviderParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -7458,6 +7888,202 @@ func (siw *ServerInterfaceWrapper) UpdateOrganization(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ListAssistProviders operation middleware
+func (siw *ServerInterfaceWrapper) ListAssistProviders(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAssistProviders(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBudgets operation middleware
+func (siw *ServerInterfaceWrapper) ListBudgets(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBudgets(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateBudget operation middleware
+func (siw *ServerInterfaceWrapper) CreateBudget(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateBudget(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteBudget operation middleware
+func (siw *ServerInterfaceWrapper) DeleteBudget(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "budget" -------------
+	var budget BudgetID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "budget", chi.URLParam(r, "budget"), &budget, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "budget", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteBudgetParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteBudget(w, r, org, budget, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateBudget operation middleware
+func (siw *ServerInterfaceWrapper) UpdateBudget(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "budget" -------------
+	var budget BudgetID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "budget", chi.URLParam(r, "budget"), &budget, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "budget", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateBudgetParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateBudget(w, r, org, budget, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ExportOrganization operation middleware
 func (siw *ServerInterfaceWrapper) ExportOrganization(w http.ResponseWriter, r *http.Request) {
 
@@ -8787,6 +9413,76 @@ func (siw *ServerInterfaceWrapper) ListIssueActivity(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListIssueActivity(w, r, org, issue, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SuggestSubtasks operation middleware
+func (siw *ServerInterfaceWrapper) SuggestSubtasks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SuggestSubtasks(w, r, org, issue)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SummarizeIssue operation middleware
+func (siw *ServerInterfaceWrapper) SummarizeIssue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SummarizeIssue(w, r, org, issue)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10807,6 +11503,176 @@ func (siw *ServerInterfaceWrapper) UpdateOrganizationMember(w http.ResponseWrite
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateOrganizationMember(w, r, org, user, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListModelProviders operation middleware
+func (siw *ServerInterfaceWrapper) ListModelProviders(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListModelProviders(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateModelProvider operation middleware
+func (siw *ServerInterfaceWrapper) CreateModelProvider(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateModelProvider(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteModelProvider operation middleware
+func (siw *ServerInterfaceWrapper) DeleteModelProvider(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "provider" -------------
+	var provider ModelProviderID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "provider", chi.URLParam(r, "provider"), &provider, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteModelProviderParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteModelProvider(w, r, org, provider, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateModelProvider operation middleware
+func (siw *ServerInterfaceWrapper) UpdateModelProvider(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "provider" -------------
+	var provider ModelProviderID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "provider", chi.URLParam(r, "provider"), &provider, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateModelProviderParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateModelProvider(w, r, org, provider, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -16030,6 +16896,39 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Delete(options.BaseURL+"/orgs/{org}/service-identities/{serviceIdentity}/tokens/{token}", wrapper.RevokeServiceIdentityToken)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/model-providers", wrapper.ListModelProviders)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/model-providers", wrapper.CreateModelProvider)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/orgs/{org}/model-providers/{provider}", wrapper.DeleteModelProvider)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/orgs/{org}/model-providers/{provider}", wrapper.UpdateModelProvider)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/assist-providers", wrapper.ListAssistProviders)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/budgets", wrapper.ListBudgets)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/budgets", wrapper.CreateBudget)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/orgs/{org}/budgets/{budget}", wrapper.DeleteBudget)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/orgs/{org}/budgets/{budget}", wrapper.UpdateBudget)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/issues/{issue}/ai/summary", wrapper.SummarizeIssue)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/issues/{issue}/ai/subtasks", wrapper.SuggestSubtasks)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/invites", wrapper.ListOrganizationInvites)
 	})
 	r.Group(func(r chi.Router) {
@@ -18072,6 +18971,233 @@ func (response UpdateOrganizationdefaultApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type ListAssistProvidersRequestObject struct {
+	Org Org `json:"org"`
+}
+
+type ListAssistProvidersResponseObject interface {
+	VisitListAssistProvidersResponse(w http.ResponseWriter) error
+}
+
+type ListAssistProviders200JSONResponse AssistProviderList
+
+func (response ListAssistProviders200JSONResponse) VisitListAssistProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAssistProvidersdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListAssistProvidersdefaultApplicationProblemPlusJSONResponse) VisitListAssistProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBudgetsRequestObject struct {
+	Org Org `json:"org"`
+}
+
+type ListBudgetsResponseObject interface {
+	VisitListBudgetsResponse(w http.ResponseWriter) error
+}
+
+type ListBudgets200JSONResponse BudgetList
+
+func (response ListBudgets200JSONResponse) VisitListBudgetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBudgetsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListBudgetsdefaultApplicationProblemPlusJSONResponse) VisitListBudgetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBudgetRequestObject struct {
+	Org  Org `json:"org"`
+	Body *CreateBudgetJSONRequestBody
+}
+
+type CreateBudgetResponseObject interface {
+	VisitCreateBudgetResponse(w http.ResponseWriter) error
+}
+
+type CreateBudget201ResponseHeaders struct {
+	ETag *string
+}
+
+type CreateBudget201JSONResponse struct {
+	Body    Budget
+	Headers CreateBudget201ResponseHeaders
+}
+
+func (response CreateBudget201JSONResponse) VisitCreateBudgetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBudgetdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateBudgetdefaultApplicationProblemPlusJSONResponse) VisitCreateBudgetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteBudgetRequestObject struct {
+	Org    Org      `json:"org"`
+	Budget BudgetID `json:"budget"`
+	Params DeleteBudgetParams
+}
+
+type DeleteBudgetResponseObject interface {
+	VisitDeleteBudgetResponse(w http.ResponseWriter) error
+}
+
+type DeleteBudget204Response struct {
+}
+
+func (response DeleteBudget204Response) VisitDeleteBudgetResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteBudgetdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteBudgetdefaultApplicationProblemPlusJSONResponse) VisitDeleteBudgetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateBudgetRequestObject struct {
+	Org    Org      `json:"org"`
+	Budget BudgetID `json:"budget"`
+	Params UpdateBudgetParams
+	Body   *UpdateBudgetJSONRequestBody
+}
+
+type UpdateBudgetResponseObject interface {
+	VisitUpdateBudgetResponse(w http.ResponseWriter) error
+}
+
+type UpdateBudget200ResponseHeaders struct {
+	ETag *string
+}
+
+type UpdateBudget200JSONResponse struct {
+	Body    Budget
+	Headers UpdateBudget200ResponseHeaders
+}
+
+func (response UpdateBudget200JSONResponse) VisitUpdateBudgetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateBudgetdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateBudgetdefaultApplicationProblemPlusJSONResponse) VisitUpdateBudgetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ExportOrganizationRequestObject struct {
 	Org    Org `json:"org"`
 	Params ExportOrganizationParams
@@ -19456,6 +20582,88 @@ type ListIssueActivitydefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ListIssueActivitydefaultApplicationProblemPlusJSONResponse) VisitListIssueActivityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SuggestSubtasksRequestObject struct {
+	Org   Org     `json:"org"`
+	Issue IssueID `json:"issue"`
+	Body  *SuggestSubtasksJSONRequestBody
+}
+
+type SuggestSubtasksResponseObject interface {
+	VisitSuggestSubtasksResponse(w http.ResponseWriter) error
+}
+
+type SuggestSubtasks200JSONResponse AssistSubtasks
+
+func (response SuggestSubtasks200JSONResponse) VisitSuggestSubtasksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SuggestSubtasksdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SuggestSubtasksdefaultApplicationProblemPlusJSONResponse) VisitSuggestSubtasksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SummarizeIssueRequestObject struct {
+	Org   Org     `json:"org"`
+	Issue IssueID `json:"issue"`
+	Body  *SummarizeIssueJSONRequestBody
+}
+
+type SummarizeIssueResponseObject interface {
+	VisitSummarizeIssueResponse(w http.ResponseWriter) error
+}
+
+type SummarizeIssue200JSONResponse AssistSummary
+
+func (response SummarizeIssue200JSONResponse) VisitSummarizeIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SummarizeIssuedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SummarizeIssuedefaultApplicationProblemPlusJSONResponse) VisitSummarizeIssueResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -21208,6 +22416,194 @@ type UpdateOrganizationMemberdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response UpdateOrganizationMemberdefaultApplicationProblemPlusJSONResponse) VisitUpdateOrganizationMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListModelProvidersRequestObject struct {
+	Org Org `json:"org"`
+}
+
+type ListModelProvidersResponseObject interface {
+	VisitListModelProvidersResponse(w http.ResponseWriter) error
+}
+
+type ListModelProviders200JSONResponse ModelProviderList
+
+func (response ListModelProviders200JSONResponse) VisitListModelProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListModelProvidersdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListModelProvidersdefaultApplicationProblemPlusJSONResponse) VisitListModelProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateModelProviderRequestObject struct {
+	Org  Org `json:"org"`
+	Body *CreateModelProviderJSONRequestBody
+}
+
+type CreateModelProviderResponseObject interface {
+	VisitCreateModelProviderResponse(w http.ResponseWriter) error
+}
+
+type CreateModelProvider201ResponseHeaders struct {
+	ETag *string
+}
+
+type CreateModelProvider201JSONResponse struct {
+	Body    ModelProvider
+	Headers CreateModelProvider201ResponseHeaders
+}
+
+func (response CreateModelProvider201JSONResponse) VisitCreateModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateModelProviderdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateModelProviderdefaultApplicationProblemPlusJSONResponse) VisitCreateModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteModelProviderRequestObject struct {
+	Org      Org             `json:"org"`
+	Provider ModelProviderID `json:"provider"`
+	Params   DeleteModelProviderParams
+}
+
+type DeleteModelProviderResponseObject interface {
+	VisitDeleteModelProviderResponse(w http.ResponseWriter) error
+}
+
+type DeleteModelProvider204Response struct {
+}
+
+func (response DeleteModelProvider204Response) VisitDeleteModelProviderResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteModelProviderdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteModelProviderdefaultApplicationProblemPlusJSONResponse) VisitDeleteModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateModelProviderRequestObject struct {
+	Org      Org             `json:"org"`
+	Provider ModelProviderID `json:"provider"`
+	Params   UpdateModelProviderParams
+	Body     *UpdateModelProviderJSONRequestBody
+}
+
+type UpdateModelProviderResponseObject interface {
+	VisitUpdateModelProviderResponse(w http.ResponseWriter) error
+}
+
+type UpdateModelProvider200ResponseHeaders struct {
+	ETag *string
+}
+
+type UpdateModelProvider200JSONResponse struct {
+	Body    ModelProvider
+	Headers UpdateModelProvider200ResponseHeaders
+}
+
+func (response UpdateModelProvider200JSONResponse) VisitUpdateModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateModelProviderdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateModelProviderdefaultApplicationProblemPlusJSONResponse) VisitUpdateModelProviderResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -25921,6 +27317,21 @@ type StrictServerInterface interface {
 	// (PATCH /orgs/{org})
 	UpdateOrganization(ctx context.Context, request UpdateOrganizationRequestObject) (UpdateOrganizationResponseObject, error)
 
+	// (GET /orgs/{org}/assist-providers)
+	ListAssistProviders(ctx context.Context, request ListAssistProvidersRequestObject) (ListAssistProvidersResponseObject, error)
+
+	// (GET /orgs/{org}/budgets)
+	ListBudgets(ctx context.Context, request ListBudgetsRequestObject) (ListBudgetsResponseObject, error)
+
+	// (POST /orgs/{org}/budgets)
+	CreateBudget(ctx context.Context, request CreateBudgetRequestObject) (CreateBudgetResponseObject, error)
+
+	// (DELETE /orgs/{org}/budgets/{budget})
+	DeleteBudget(ctx context.Context, request DeleteBudgetRequestObject) (DeleteBudgetResponseObject, error)
+
+	// (PUT /orgs/{org}/budgets/{budget})
+	UpdateBudget(ctx context.Context, request UpdateBudgetRequestObject) (UpdateBudgetResponseObject, error)
+
 	// (GET /orgs/{org}/export)
 	ExportOrganization(ctx context.Context, request ExportOrganizationRequestObject) (ExportOrganizationResponseObject, error)
 
@@ -26007,6 +27418,12 @@ type StrictServerInterface interface {
 
 	// (GET /orgs/{org}/issues/{issue}/activity)
 	ListIssueActivity(ctx context.Context, request ListIssueActivityRequestObject) (ListIssueActivityResponseObject, error)
+
+	// (POST /orgs/{org}/issues/{issue}/ai/subtasks)
+	SuggestSubtasks(ctx context.Context, request SuggestSubtasksRequestObject) (SuggestSubtasksResponseObject, error)
+
+	// (POST /orgs/{org}/issues/{issue}/ai/summary)
+	SummarizeIssue(ctx context.Context, request SummarizeIssueRequestObject) (SummarizeIssueResponseObject, error)
 
 	// (GET /orgs/{org}/issues/{issue}/attachments)
 	ListIssueAttachments(ctx context.Context, request ListIssueAttachmentsRequestObject) (ListIssueAttachmentsResponseObject, error)
@@ -26112,6 +27529,18 @@ type StrictServerInterface interface {
 
 	// (PATCH /orgs/{org}/members/{user})
 	UpdateOrganizationMember(ctx context.Context, request UpdateOrganizationMemberRequestObject) (UpdateOrganizationMemberResponseObject, error)
+
+	// (GET /orgs/{org}/model-providers)
+	ListModelProviders(ctx context.Context, request ListModelProvidersRequestObject) (ListModelProvidersResponseObject, error)
+
+	// (POST /orgs/{org}/model-providers)
+	CreateModelProvider(ctx context.Context, request CreateModelProviderRequestObject) (CreateModelProviderResponseObject, error)
+
+	// (DELETE /orgs/{org}/model-providers/{provider})
+	DeleteModelProvider(ctx context.Context, request DeleteModelProviderRequestObject) (DeleteModelProviderResponseObject, error)
+
+	// (PATCH /orgs/{org}/model-providers/{provider})
+	UpdateModelProvider(ctx context.Context, request UpdateModelProviderRequestObject) (UpdateModelProviderResponseObject, error)
 
 	// (GET /orgs/{org}/notification-preferences)
 	GetNotificationPreferences(ctx context.Context, request GetNotificationPreferencesRequestObject) (GetNotificationPreferencesResponseObject, error)
@@ -27549,6 +28978,154 @@ func (sh *strictHandler) UpdateOrganization(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+// ListAssistProviders operation middleware
+func (sh *strictHandler) ListAssistProviders(w http.ResponseWriter, r *http.Request, org Org) {
+	var request ListAssistProvidersRequestObject
+
+	request.Org = org
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAssistProviders(ctx, request.(ListAssistProvidersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAssistProviders")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAssistProvidersResponseObject); ok {
+		if err := validResponse.VisitListAssistProvidersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListBudgets operation middleware
+func (sh *strictHandler) ListBudgets(w http.ResponseWriter, r *http.Request, org Org) {
+	var request ListBudgetsRequestObject
+
+	request.Org = org
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListBudgets(ctx, request.(ListBudgetsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListBudgets")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListBudgetsResponseObject); ok {
+		if err := validResponse.VisitListBudgetsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateBudget operation middleware
+func (sh *strictHandler) CreateBudget(w http.ResponseWriter, r *http.Request, org Org) {
+	var request CreateBudgetRequestObject
+
+	request.Org = org
+
+	var body CreateBudgetJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateBudget(ctx, request.(CreateBudgetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateBudget")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateBudgetResponseObject); ok {
+		if err := validResponse.VisitCreateBudgetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteBudget operation middleware
+func (sh *strictHandler) DeleteBudget(w http.ResponseWriter, r *http.Request, org Org, budget BudgetID, params DeleteBudgetParams) {
+	var request DeleteBudgetRequestObject
+
+	request.Org = org
+	request.Budget = budget
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteBudget(ctx, request.(DeleteBudgetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteBudget")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteBudgetResponseObject); ok {
+		if err := validResponse.VisitDeleteBudgetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateBudget operation middleware
+func (sh *strictHandler) UpdateBudget(w http.ResponseWriter, r *http.Request, org Org, budget BudgetID, params UpdateBudgetParams) {
+	var request UpdateBudgetRequestObject
+
+	request.Org = org
+	request.Budget = budget
+	request.Params = params
+
+	var body UpdateBudgetJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateBudget(ctx, request.(UpdateBudgetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateBudget")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateBudgetResponseObject); ok {
+		if err := validResponse.VisitUpdateBudgetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ExportOrganization operation middleware
 func (sh *strictHandler) ExportOrganization(w http.ResponseWriter, r *http.Request, org Org, params ExportOrganizationParams) {
 	var request ExportOrganizationRequestObject
@@ -28421,6 +29998,74 @@ func (sh *strictHandler) ListIssueActivity(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListIssueActivityResponseObject); ok {
 		if err := validResponse.VisitListIssueActivityResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SuggestSubtasks operation middleware
+func (sh *strictHandler) SuggestSubtasks(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	var request SuggestSubtasksRequestObject
+
+	request.Org = org
+	request.Issue = issue
+
+	var body SuggestSubtasksJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SuggestSubtasks(ctx, request.(SuggestSubtasksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SuggestSubtasks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SuggestSubtasksResponseObject); ok {
+		if err := validResponse.VisitSuggestSubtasksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SummarizeIssue operation middleware
+func (sh *strictHandler) SummarizeIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	var request SummarizeIssueRequestObject
+
+	request.Org = org
+	request.Issue = issue
+
+	var body SummarizeIssueJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SummarizeIssue(ctx, request.(SummarizeIssueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SummarizeIssue")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SummarizeIssueResponseObject); ok {
+		if err := validResponse.VisitSummarizeIssueResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -29471,6 +31116,128 @@ func (sh *strictHandler) UpdateOrganizationMember(w http.ResponseWriter, r *http
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateOrganizationMemberResponseObject); ok {
 		if err := validResponse.VisitUpdateOrganizationMemberResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListModelProviders operation middleware
+func (sh *strictHandler) ListModelProviders(w http.ResponseWriter, r *http.Request, org Org) {
+	var request ListModelProvidersRequestObject
+
+	request.Org = org
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListModelProviders(ctx, request.(ListModelProvidersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListModelProviders")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListModelProvidersResponseObject); ok {
+		if err := validResponse.VisitListModelProvidersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateModelProvider operation middleware
+func (sh *strictHandler) CreateModelProvider(w http.ResponseWriter, r *http.Request, org Org) {
+	var request CreateModelProviderRequestObject
+
+	request.Org = org
+
+	var body CreateModelProviderJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateModelProvider(ctx, request.(CreateModelProviderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateModelProvider")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateModelProviderResponseObject); ok {
+		if err := validResponse.VisitCreateModelProviderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteModelProvider operation middleware
+func (sh *strictHandler) DeleteModelProvider(w http.ResponseWriter, r *http.Request, org Org, provider ModelProviderID, params DeleteModelProviderParams) {
+	var request DeleteModelProviderRequestObject
+
+	request.Org = org
+	request.Provider = provider
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteModelProvider(ctx, request.(DeleteModelProviderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteModelProvider")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteModelProviderResponseObject); ok {
+		if err := validResponse.VisitDeleteModelProviderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateModelProvider operation middleware
+func (sh *strictHandler) UpdateModelProvider(w http.ResponseWriter, r *http.Request, org Org, provider ModelProviderID, params UpdateModelProviderParams) {
+	var request UpdateModelProviderRequestObject
+
+	request.Org = org
+	request.Provider = provider
+	request.Params = params
+
+	var body UpdateModelProviderJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateModelProvider(ctx, request.(UpdateModelProviderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateModelProvider")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateModelProviderResponseObject); ok {
+		if err := validResponse.VisitUpdateModelProviderResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

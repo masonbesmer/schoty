@@ -1,4 +1,4 @@
-# Test-only overlay: a fake GitHub API on a private address behind its own CA, trusted by
+# Test-only overlay: a fake GitHub API (and OpenAI-compatible model) on a private address behind its own CA, trusted by
 # the app through SCHOTY_GIT_PRIVATE_HOSTS and SCHOTY_GIT_CA_FILE (docs/15 B02). Used by
 # deploy/test-client-auth.sh; never for production.
 services:
@@ -21,6 +21,7 @@ services:
       fakegit: { condition: service_healthy }
     environment:
       SCHOTY_GIT_PRIVATE_HOSTS: fakegit
+      SCHOTY_AI_PRIVATE_HOSTS: fakegit
       SCHOTY_GIT_CA_FILE: /fakegit/ca.pem
     volumes: [fakegit-ca:/fakegit:ro]
 

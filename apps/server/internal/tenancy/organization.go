@@ -61,6 +61,7 @@ type Service struct {
 	writer      *outbox.Writer
 	attachments *attachment.Store
 	git         *gitState
+	ai          *aiState
 	mail        bool
 	mailer      Mailer
 	baseURL     *url.URL

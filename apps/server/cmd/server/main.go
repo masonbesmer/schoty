@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/riverqueue/river"
+	"schoty/internal/ai"
 	"schoty/internal/attachment"
 	"schoty/internal/backup"
 	"schoty/internal/config"
@@ -159,6 +160,10 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		gitConfig = &tenancy.GitConfig{MasterKey: cfg.MasterKey, HTTP: git.HTTPClient(cfg.GitPrivateHosts, cfg.GitRoots),
 			WebhookHTTP: git.HTTPClient(nil, cfg.GitRoots)}
 	}
+	var aiConfig *tenancy.AIConfig
+	if len(cfg.MasterKey) == 32 {
+		aiConfig = &tenancy.AIConfig{MasterKey: cfg.MasterKey, HTTP: ai.HTTPClient(cfg.AIPrivateHosts, cfg.GitRoots), PrivateHosts: cfg.AIPrivateHosts}
+	}
 	var mailer tenancy.Mailer
 	if cfg.SMTP.Enabled() {
 		sender, err := mail.New(cfg.SMTP.URL, cfg.SMTP.Password, cfg.SMTP.From)
@@ -209,7 +214,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr: cfg.Listen,
-		Handler: httpserver.New(httpserver.Deps{Log: log, Pool: pool, Version: version, MetricsToken: cfg.MetricsToken, Web: web.FS(), Attachments: storage, Backups: backups, Git: gitConfig,
+		Handler: httpserver.New(httpserver.Deps{Log: log, Pool: pool, Version: version, MetricsToken: cfg.MetricsToken, Web: web.FS(), Attachments: storage, Backups: backups, Git: gitConfig, AI: aiConfig,
 			Identity: identity.New(pool, identity.WithMasterKey(cfg.MasterKey), identity.WithWebAuthn(cfg.BaseURL),
 				identity.WithOIDC(identity.OIDCConfig{Issuer: cfg.OIDC.Issuer, ClientID: cfg.OIDC.ClientID, ClientSecret: cfg.OIDC.ClientSecret,
 					RedirectURL: cfg.BaseURL.String() + "/api/v1/auth/oidc/callback"})),

@@ -292,6 +292,59 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /orgs/{org}/service-identities/{serviceIdentity}/tokens/{token}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/service-identities/{serviceIdentity}/tokens/{token}/delete(revokeServiceIdentityToken)`.
     func revokeServiceIdentityToken(_ input: Operations.RevokeServiceIdentityToken.Input) async throws -> Operations.RevokeServiceIdentityToken.Output
+    /// Model providers of the organization. Organization owners and admins only. Keys are never returned.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/model-providers`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/model-providers/get(listModelProviders)`.
+    func listModelProviders(_ input: Operations.ListModelProviders.Input) async throws -> Operations.ListModelProviders.Output
+    /// Adds a model provider. The base URL must be https, or http for a host the server operator lists in SCHOTY_AI_PRIVATE_HOSTS. The API key is sealed with the instance master key and never returned. Organization owners and admins only; requires recent authentication.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/model-providers`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/model-providers/post(createModelProvider)`.
+    func createModelProvider(_ input: Operations.CreateModelProvider.Input) async throws -> Operations.CreateModelProvider.Output
+    /// Changes a provider. Changing the base URL or the key requires recent authentication.
+    ///
+    /// - Remark: HTTP `PATCH /orgs/{org}/model-providers/{provider}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/model-providers/{provider}/patch(updateModelProvider)`.
+    func updateModelProvider(_ input: Operations.UpdateModelProvider.Input) async throws -> Operations.UpdateModelProvider.Output
+    /// Deletes a provider and its sealed key. Requires recent authentication. Usage records keep their numbers.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/model-providers/{provider}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/model-providers/{provider}/delete(deleteModelProvider)`.
+    func deleteModelProvider(_ input: Operations.DeleteModelProvider.Input) async throws -> Operations.DeleteModelProvider.Output
+    /// Enabled providers any organization member may use for AI assist, with the issue fields each may receive.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/assist-providers`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/assist-providers/get(listAssistProviders)`.
+    func listAssistProviders(_ input: Operations.ListAssistProviders.Input) async throws -> Operations.ListAssistProviders.Output
+    /// AI budgets with current spend. Organization owners and admins only.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/budgets`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/budgets/get(listBudgets)`.
+    func listBudgets(_ input: Operations.ListBudgets.Input) async throws -> Operations.ListBudgets.Output
+    /// Adds a budget for the organization, a project, a member (user) or an agent (service identity). Every model call and agent run reserves an estimate against all applicable budgets first and is refused (402 budget_exceeded) if any would be exceeded. One budget per scope and period.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/budgets`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/budgets/post(createBudget)`.
+    func createBudget(_ input: Operations.CreateBudget.Input) async throws -> Operations.CreateBudget.Output
+    /// Replaces the budget's limits and currency; scope and period are fixed.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/budgets/{budget}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/budgets/{budget}/put(updateBudget)`.
+    func updateBudget(_ input: Operations.UpdateBudget.Input) async throws -> Operations.UpdateBudget.Output
+    /// - Remark: HTTP `DELETE /orgs/{org}/budgets/{budget}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/budgets/{budget}/delete(deleteBudget)`.
+    func deleteBudget(_ input: Operations.DeleteBudget.Input) async throws -> Operations.DeleteBudget.Output
+    /// Sends the chosen fields of a readable issue to the provider and returns a summary. The fields must be allowed by the provider. Nothing is stored except usage. A budget estimate is reserved first (402 budget_exceeded when a budget would be exceeded). Not available to API tokens.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/ai/summary`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/ai/summary/post(summarizeIssue)`.
+    func summarizeIssue(_ input: Operations.SummarizeIssue.Input) async throws -> Operations.SummarizeIssue.Output
+    /// Like the summary, but returns up to 10 suggested subtask titles. Suggestions are not stored; create the ones you want as child issues with the ordinary create operation.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/ai/subtasks`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/ai/subtasks/post(suggestSubtasks)`.
+    func suggestSubtasks(_ input: Operations.SuggestSubtasks.Input) async throws -> Operations.SuggestSubtasks.Output
     /// Active invitations visible to the organization owner or admin.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/invites`.
@@ -1560,6 +1613,159 @@ extension APIProtocol {
         try await revokeServiceIdentityToken(Operations.RevokeServiceIdentityToken.Input(
             path: path,
             headers: headers
+        ))
+    }
+    /// Model providers of the organization. Organization owners and admins only. Keys are never returned.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/model-providers`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/model-providers/get(listModelProviders)`.
+    public func listModelProviders(
+        path: Operations.ListModelProviders.Input.Path,
+        headers: Operations.ListModelProviders.Input.Headers = .init()
+    ) async throws -> Operations.ListModelProviders.Output {
+        try await listModelProviders(Operations.ListModelProviders.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Adds a model provider. The base URL must be https, or http for a host the server operator lists in SCHOTY_AI_PRIVATE_HOSTS. The API key is sealed with the instance master key and never returned. Organization owners and admins only; requires recent authentication.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/model-providers`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/model-providers/post(createModelProvider)`.
+    public func createModelProvider(
+        path: Operations.CreateModelProvider.Input.Path,
+        headers: Operations.CreateModelProvider.Input.Headers = .init(),
+        body: Operations.CreateModelProvider.Input.Body
+    ) async throws -> Operations.CreateModelProvider.Output {
+        try await createModelProvider(Operations.CreateModelProvider.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Changes a provider. Changing the base URL or the key requires recent authentication.
+    ///
+    /// - Remark: HTTP `PATCH /orgs/{org}/model-providers/{provider}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/model-providers/{provider}/patch(updateModelProvider)`.
+    public func updateModelProvider(
+        path: Operations.UpdateModelProvider.Input.Path,
+        headers: Operations.UpdateModelProvider.Input.Headers = .init(),
+        body: Operations.UpdateModelProvider.Input.Body
+    ) async throws -> Operations.UpdateModelProvider.Output {
+        try await updateModelProvider(Operations.UpdateModelProvider.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Deletes a provider and its sealed key. Requires recent authentication. Usage records keep their numbers.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/model-providers/{provider}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/model-providers/{provider}/delete(deleteModelProvider)`.
+    public func deleteModelProvider(
+        path: Operations.DeleteModelProvider.Input.Path,
+        headers: Operations.DeleteModelProvider.Input.Headers = .init()
+    ) async throws -> Operations.DeleteModelProvider.Output {
+        try await deleteModelProvider(Operations.DeleteModelProvider.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Enabled providers any organization member may use for AI assist, with the issue fields each may receive.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/assist-providers`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/assist-providers/get(listAssistProviders)`.
+    public func listAssistProviders(
+        path: Operations.ListAssistProviders.Input.Path,
+        headers: Operations.ListAssistProviders.Input.Headers = .init()
+    ) async throws -> Operations.ListAssistProviders.Output {
+        try await listAssistProviders(Operations.ListAssistProviders.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// AI budgets with current spend. Organization owners and admins only.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/budgets`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/budgets/get(listBudgets)`.
+    public func listBudgets(
+        path: Operations.ListBudgets.Input.Path,
+        headers: Operations.ListBudgets.Input.Headers = .init()
+    ) async throws -> Operations.ListBudgets.Output {
+        try await listBudgets(Operations.ListBudgets.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Adds a budget for the organization, a project, a member (user) or an agent (service identity). Every model call and agent run reserves an estimate against all applicable budgets first and is refused (402 budget_exceeded) if any would be exceeded. One budget per scope and period.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/budgets`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/budgets/post(createBudget)`.
+    public func createBudget(
+        path: Operations.CreateBudget.Input.Path,
+        headers: Operations.CreateBudget.Input.Headers = .init(),
+        body: Operations.CreateBudget.Input.Body
+    ) async throws -> Operations.CreateBudget.Output {
+        try await createBudget(Operations.CreateBudget.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Replaces the budget's limits and currency; scope and period are fixed.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/budgets/{budget}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/budgets/{budget}/put(updateBudget)`.
+    public func updateBudget(
+        path: Operations.UpdateBudget.Input.Path,
+        headers: Operations.UpdateBudget.Input.Headers = .init(),
+        body: Operations.UpdateBudget.Input.Body
+    ) async throws -> Operations.UpdateBudget.Output {
+        try await updateBudget(Operations.UpdateBudget.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `DELETE /orgs/{org}/budgets/{budget}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/budgets/{budget}/delete(deleteBudget)`.
+    public func deleteBudget(
+        path: Operations.DeleteBudget.Input.Path,
+        headers: Operations.DeleteBudget.Input.Headers = .init()
+    ) async throws -> Operations.DeleteBudget.Output {
+        try await deleteBudget(Operations.DeleteBudget.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Sends the chosen fields of a readable issue to the provider and returns a summary. The fields must be allowed by the provider. Nothing is stored except usage. A budget estimate is reserved first (402 budget_exceeded when a budget would be exceeded). Not available to API tokens.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/ai/summary`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/ai/summary/post(summarizeIssue)`.
+    public func summarizeIssue(
+        path: Operations.SummarizeIssue.Input.Path,
+        headers: Operations.SummarizeIssue.Input.Headers = .init(),
+        body: Operations.SummarizeIssue.Input.Body
+    ) async throws -> Operations.SummarizeIssue.Output {
+        try await summarizeIssue(Operations.SummarizeIssue.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Like the summary, but returns up to 10 suggested subtask titles. Suggestions are not stored; create the ones you want as child issues with the ordinary create operation.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/ai/subtasks`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/ai/subtasks/post(suggestSubtasks)`.
+    public func suggestSubtasks(
+        path: Operations.SuggestSubtasks.Input.Path,
+        headers: Operations.SuggestSubtasks.Input.Headers = .init(),
+        body: Operations.SuggestSubtasks.Input.Body
+    ) async throws -> Operations.SuggestSubtasks.Output {
+        try await suggestSubtasks(Operations.SuggestSubtasks.Input(
+            path: path,
+            headers: headers,
+            body: body
         ))
     }
     /// Active invitations visible to the organization owner or admin.

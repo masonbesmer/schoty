@@ -1,3 +1,4 @@
+import { Assist } from "./Assist.tsx";
 import { GitLinks } from "./GitLinks.tsx";
 import type { IssuePatch, RichTextDoc } from "@schoty/sdk";
 import { useQuery } from "@tanstack/react-query";
@@ -247,6 +248,7 @@ export function IssueDetail({ reference }: { reference: string }) {
       <Transitions issue={current} onChanged={refresh} />
       <Properties key={current.id} issue={current} onSaved={refresh} />
       <Children issue={current} />
+      <Assist issue={current} />
       <GitLinks issue={current} />
       <Comments issue={current} />
       <Alert>{action.error}</Alert>
