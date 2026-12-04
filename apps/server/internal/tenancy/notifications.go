@@ -19,10 +19,10 @@ import (
 // addressed to the person directly.
 var notificationDefaults = map[string]struct{ inApp, email bool }{
 	"assigned": {true, true}, "mentioned": {true, true}, "commented": {true, false}, "status_changed": {true, false},
-	"automation": {true, false},
+	"automation": {true, false}, "agent": {true, false}, "approval": {true, true},
 }
 
-var NotificationKinds = []string{"assigned", "mentioned", "commented", "status_changed", "automation"}
+var NotificationKinds = []string{"assigned", "mentioned", "commented", "status_changed", "automation", "agent", "approval"}
 
 // canRead reports whether user can read the project now, by the same rules as everyone else.
 func (m issueMutation) canRead(ctx context.Context, user, project uuid.UUID) (bool, error) {
@@ -80,7 +80,14 @@ func (m issueMutation) notifyWith(ctx context.Context, kind string, issue, proje
 		}
 		emailState := "none"
 		if pref.email && m.q.mail {
-			emailState = "pending"
+			// Service identities (ADR 0044) have non-routable addresses: in-app only.
+			var person bool
+			if err := m.q.tx.QueryRow(ctx, `SELECT kind = 'person' FROM users WHERE id = $1`, r).Scan(&person); err != nil {
+				return err
+			}
+			if person {
+				emailState = "pending"
+			}
 		}
 		if !pref.inApp && emailState == "none" {
 			continue

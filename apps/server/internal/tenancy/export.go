@@ -83,6 +83,9 @@ var ExportExcluded = []struct {
 	{"saved_views (personal)", "Personal views are private to their owners."},
 	{"org_invites", "Open invitations carry secret token hashes."},
 	{"automation_rules, automation_rule_versions, automation_runs, automation_steps", "Rules run as a person of the source server and may call its network; export them one at a time as JSON (ADR 0043)."},
+	{"service_identities, api_tokens", "Service identities are exported as members (their users have kind service on this server only); tokens are credentials and are never exported (ADR 0044)."},
+	{"model_providers, ai_budgets, ai_reservations, model_invocations", "Providers hold sealed API keys and endpoints of the source server; budgets and usage are its accounting (ADR 0045)."},
+	{"agent_profiles, pipelines, pipeline_versions, agent_runs, agent_run_stages, agent_run_events, agent_run_usage, agent_approvals", "Agent profiles belong to service identities of the source server; runs, leases, usage and approvals are its execution records (ADR 0046)."},
 	{"git_checks", "Individual CI checks are read again from the Git host; each link's combined CI status is exported."},
 	{"git_connections, git_deliveries", "Connections hold sealed credentials and webhook secrets; deliveries are replay protection. Repositories, mappings, and links are exported."},
 	{"audit_events", "The security audit log is instance data, not organization content."},
@@ -100,12 +103,7 @@ func (s *Service) BeginExport(ctx context.Context, actor, org uuid.UUID, meta Au
 		row := sqlcdb.InsertAuditParams{ActorUserID: &actor, OrgID: &org, Action: "organization.exported",
 			TargetType: new(string), TargetID: &target, Details: details}
 		*row.TargetType = "organization"
-		if meta.IP.IsValid() {
-			row.ClientIp = &meta.IP
-		}
-		if meta.RequestID != "" {
-			row.RequestID = &meta.RequestID
-		}
+		meta.apply(&row)
 		return q.InsertAudit(ctx, row)
 	})
 	if err != nil {

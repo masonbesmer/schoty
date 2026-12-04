@@ -9,7 +9,7 @@ import (
 )
 
 func memberValue(m tenancy.Member) api.OrgMember {
-	return api.OrgMember{UserId: m.UserID, Email: m.Email, DisplayName: m.DisplayName, Role: api.OrgRole(m.Role), Active: m.Active}
+	return api.OrgMember{UserId: m.UserID, Email: m.Email, DisplayName: m.DisplayName, Role: api.OrgRole(m.Role), Active: m.Active, Kind: api.OrgMemberKind(m.Kind)}
 }
 
 func (h *handlers) ListOrganizationMembers(ctx context.Context, req api.ListOrganizationMembersRequestObject) (api.ListOrganizationMembersResponseObject, error) {

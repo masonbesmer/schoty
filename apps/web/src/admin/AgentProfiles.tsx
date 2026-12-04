@@ -1,0 +1,128 @@
+import type { components } from "@schoty/sdk";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useAgentProfiles, type AgentProfile } from "../agents.ts";
+import { api, check, data, message, versionTag } from "../api.ts";
+import { Alert, val } from "../forms.tsx";
+import { isOrgAdmin, useKey, useScope } from "../issues.ts";
+import { Forbidden, useAdminAction } from "./common.tsx";
+
+type ProfileBody = components["schemas"]["AgentProfileUpdate"] & { serviceIdentityId?: string };
+
+/** Organization settings › Agent profiles (ADR 0046): the agents that act as service identities. */
+export function AgentProfiles() {
+  const { org, role } = useScope();
+  const client = useQueryClient();
+  const action = useAdminAction();
+  const [editing, setEditing] = useState<AgentProfile | "new">();
+  const profiles = useAgentProfiles();
+  const identities = useQuery({
+    queryKey: useKey()("admin", "service-identities"),
+    enabled: isOrgAdmin(role),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/service-identities", { params: { path: { org } }, signal })).items,
+  });
+  const repositories = useQuery({
+    queryKey: useKey()("admin", "git-repositories"),
+    enabled: isOrgAdmin(role),
+    queryFn: async ({ signal }) => {
+      const { data: body, response } = await api.GET("/orgs/{org}/git/repositories", { params: { path: { org } }, signal });
+      return response.ok && body ? body.items : []; // Git may not be configured on this server
+    },
+  });
+  if (!isOrgAdmin(role)) return <Forbidden />;
+  const refresh = () => client.invalidateQueries({ queryKey: ["schoty"] });
+  const free = (identities.data ?? []).filter((i) => i.active && !profiles.data?.some((p) => p.serviceIdentityId === i.id));
+
+  return <section className="panel" aria-labelledby="agent-profiles-title">
+    {action.dialog}
+    <h2 id="agent-profiles-title">Agent profiles</h2>
+    <p className="muted">An agent acts as a service identity through an API token with the agent scope; its project grants decide where it may work.
+      Schoty never runs agents: it leases runs to them and records their progress.</p>
+    <Alert>{action.error}</Alert>
+    {profiles.error && <Alert>{message(profiles.error)}</Alert>}
+    {profiles.data && profiles.data.length > 0 && <table className="issues">
+      <thead><tr><th scope="col">Agent</th><th scope="col">Service identity</th><th scope="col">Capabilities</th><th scope="col">Concurrency</th>
+        <th scope="col">Start approval</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+      <tbody>{profiles.data.map((p) => <tr key={p.id}>
+        <td><span className="avatar-dot" style={{ background: p.avatarColor }} aria-hidden="true" /> {p.displayName}{p.harness && <> <span className="muted">({p.harness})</span></>}</td>
+        <td>{p.serviceIdentityName}{!p.serviceIdentityActive && " (disabled)"}</td>
+        <td>{p.capabilities.join(", ") || "None"}</td>
+        <td>{p.concurrency}</td>
+        <td>{p.startApproval ? "Required" : "Not required"}</td>
+        <td>{p.enabled ? "Enabled" : "Disabled"}</td>
+        <td className="actions">
+          <button className="secondary" onClick={() => { setEditing(p); }}>Edit<span className="visually-hidden"> {p.displayName}</span></button>
+          <button className="quiet danger" disabled={action.busy} onClick={() => {
+            if (!confirm(`Delete the agent profile ${p.displayName}? Profiles with runs can only be disabled.`)) return;
+            action.run(async () => {
+              check(await api.DELETE("/orgs/{org}/agent-profiles/{agentProfile}", { params: { path: { org, agentProfile: p.id }, header: { "If-Match": versionTag(p.version) } } }));
+              await refresh();
+            });
+          }}>Delete<span className="visually-hidden"> {p.displayName}</span></button>
+        </td>
+      </tr>)}</tbody>
+    </table>}
+    {profiles.data?.length === 0 && <p className="muted">No agent profiles yet.</p>}
+    {editing === undefined
+      ? <button type="button" onClick={() => { setEditing("new"); }} disabled={free.length === 0}>Add agent profile</button>
+      : <ProfileForm key={editing === "new" ? "new" : editing.id} profile={editing === "new" ? undefined : editing} identities={free}
+        repositories={repositories.data ?? []} busy={action.busy} onCancel={() => { setEditing(undefined); }}
+        onSubmit={(body) => {
+          action.run(async () => {
+            if (editing === "new") {
+              data(await api.POST("/orgs/{org}/agent-profiles", { params: { path: { org } }, body: body as components["schemas"]["AgentProfileInput"] }));
+            } else {
+              data(await api.PATCH("/orgs/{org}/agent-profiles/{agentProfile}", {
+                params: { path: { org, agentProfile: editing.id }, header: { "If-Match": versionTag(editing.version) } }, body,
+              }));
+            }
+            setEditing(undefined);
+            await refresh();
+          });
+        }} />}
+    {free.length === 0 && editing === undefined && <p className="muted">Every active service identity has a profile. Create a service identity first.</p>}
+  </section>;
+}
+
+function ProfileForm({ profile, identities, repositories, busy, onSubmit, onCancel }: {
+  profile: AgentProfile | undefined; identities: components["schemas"]["ServiceIdentity"][]; repositories: components["schemas"]["GitRepository"][];
+  busy: boolean; onSubmit: (body: ProfileBody) => void; onCancel: () => void;
+}) {
+  return <form onSubmit={(event) => {
+    event.preventDefault();
+    const f = new FormData(event.currentTarget);
+    const body: ProfileBody = {
+      displayName: val(f, "displayName").trim(), avatarColor: val(f, "avatarColor"), harness: val(f, "harness").trim(),
+      capabilities: val(f, "capabilities").split(",").map((c) => c.trim().toLowerCase()).filter(Boolean),
+      repositoryIds: f.getAll("repository").filter((x): x is string => typeof x === "string"),
+      concurrency: Number(val(f, "concurrency")), startApproval: f.get("startApproval") === "on", enabled: f.get("enabled") === "on",
+    };
+    if (!profile) body.serviceIdentityId = val(f, "serviceIdentityId");
+    onSubmit(body);
+  }}>
+    <fieldset disabled={busy}>
+      <legend>{profile ? `Edit ${profile.displayName}` : "New agent profile"}</legend>
+      {!profile && <label className="field"><span>Service identity</span><select name="serviceIdentityId" required>
+        {identities.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select></label>}
+      <div className="row">
+        <label className="field"><span>Agent name</span><input name="displayName" required maxLength={100} defaultValue={profile?.displayName} /></label>
+        <label className="field"><span>Avatar color</span><input name="avatarColor" type="color" defaultValue={profile?.avatarColor ?? "#336699"} /></label>
+      </div>
+      <label className="field"><span>Capabilities (comma-separated)</span>
+        <input name="capabilities" defaultValue={profile?.capabilities.join(", ")} placeholder="planning, coding, review" pattern="[a-z0-9_.\-, ]*" /></label>
+      <label className="field"><span>Harness</span><input name="harness" maxLength={100} defaultValue={profile?.harness} placeholder="claude-code" /></label>
+      <label className="field"><span>Concurrent runs</span><input name="concurrency" type="number" min={1} max={10} required defaultValue={profile?.concurrency ?? 1} /></label>
+      {repositories.length > 0 && <fieldset>
+        <legend>Repositories</legend>
+        {repositories.map((r) => <label key={r.id} className="check"><input type="checkbox" name="repository" value={r.id}
+          defaultChecked={profile?.repositoryIds.includes(r.id)} /> {r.fullName}</label>)}
+      </fieldset>}
+      <label className="check"><input type="checkbox" name="startApproval" defaultChecked={profile?.startApproval ?? true} /> Runs need a start approval</label>
+      <label className="check"><input type="checkbox" name="enabled" defaultChecked={profile?.enabled ?? true} /> Enabled</label>
+      <div className="actions">
+        <button type="submit">{profile ? "Save agent profile" : "Create agent profile"}</button>
+        <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
+      </div>
+    </fieldset>
+  </form>;
+}

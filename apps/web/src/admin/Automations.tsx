@@ -6,7 +6,8 @@ import { useMemo, useState } from "react";
 import { api, check, data, message, versionTag } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
 import { useMilestones } from "../Milestones.tsx";
-import { priorities, priorityLabel, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Project } from "../issues.ts";
+import { isOrgAdmin, priorities, priorityLabel, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Project } from "../issues.ts";
+import { useAgentProfiles, usePipelines } from "../agents.ts";
 import { useAdminAction } from "./common.tsx";
 
 type Rule = components["schemas"]["AutomationRule"];
@@ -24,7 +25,7 @@ const triggerLabel: Record<Trigger["type"], string> = {
 };
 const actionLabel: Record<Action["type"], string> = {
   "issue.update": "Update issue", "issue.transition": "Move to status", "issue.comment": "Add comment",
-  "issue.create": "Create issue", notify: "Notify", webhook: "Send webhook",
+  "issue.create": "Create issue", notify: "Notify", webhook: "Send webhook", "agent.queue": "Queue agent run",
 };
 const fieldLabel: Record<NonNullable<Condition["field"]>, string> = {
   priority: "Priority", status: "Status", statusCategory: "Status category", type: "Type", labels: "Labels",
@@ -117,7 +118,7 @@ export function Automations({ project }: { project: Project }) {
     <Alert>{action.error}</Alert>
     {rules.error && <Alert>{message(rules.error)}</Alert>}
     <ul className="records">{rules.data?.map((r) => <li key={r.id} aria-label={r.name}>
-      <p><strong>{r.name}</strong> · {r.enabled ? "Enabled" : r.disabledReason === "owner_lost_access" ? "Disabled: its owner lost access" : "Disabled"}
+      <p><strong>{r.name}</strong> · {r.enabled ? "Enabled" : r.disabledReason === "owner_lost_access" ? "Disabled: its owner lost access" : r.disabledReason === "run_as_lost_access" ? "Disabled: its service identity lost access" : "Disabled"}
         {r.publishedVersion ? ` · version ${String(r.publishedVersion)}` : " · not published"}
         {r.skippedRuns > 0 && <span className="danger"> · {String(r.skippedRuns)} triggers skipped ({r.lastSkipReason === "depth_limit" ? "loop limit" : "run limit"})</span>}</p>
       <button className="quiet" onClick={() => { setOpen(open === r.id ? undefined : r.id); }} aria-expanded={open === r.id}>{open === r.id ? "Close" : "Open"}</button>
@@ -158,9 +159,10 @@ function RuleEditor({ project, rule, onClose }: { project: Project; rule: Rule; 
   const action = useAdminAction();
   const [name, setName] = useState(rule.name);
   const [def, setDef] = useState<Definition>(rule.draft);
+  const [runAs, setRunAs] = useState(rule.runAs ?? "");
   const [selected, setSelected] = useState<string>("trigger");
   const [secret, setSecret] = useState<string>();
-  const dirty = name !== rule.name || JSON.stringify(def) !== JSON.stringify(rule.draft);
+  const dirty = name !== rule.name || runAs !== (rule.runAs ?? "") || JSON.stringify(def) !== JSON.stringify(rule.draft);
   const path = { org, project: project.id, automation: rule.id };
   const header = { "If-Match": versionTag(rule.version) };
   const problems = useMemo(() => new Map(rule.draftProblems.filter((p) => p.nodeId).map((p) => [p.nodeId ?? "", p.message])), [rule.draftProblems]);
@@ -191,10 +193,11 @@ function RuleEditor({ project, rule, onClose }: { project: Project; rule: Rule; 
     {action.dialog}
     <div className="section-head">
       <label className="field"><span>Rule name</span><input value={name} maxLength={100} onChange={(e) => { setName(e.target.value); }} /></label>
+      <RunAs value={runAs} onChange={setRunAs} />
       <div className="actions">
         <button disabled={action.busy || !dirty} onClick={() => {
           action.run(async () => {
-            data(await api.PUT("/orgs/{org}/projects/{project}/automations/{automation}", { params: { path, header }, body: { name: name.trim(), draft: def } }));
+            data(await api.PUT("/orgs/{org}/projects/{project}/automations/{automation}", { params: { path, header }, body: { name: name.trim(), draft: def, ...(runAs && { runAs }) } }));
             await refresh();
           });
         }}>Save draft</button>
@@ -284,6 +287,24 @@ function RuleEditor({ project, rule, onClose }: { project: Project; rule: Rule; 
     <DryRun project={project} rule={rule} />
     <Runs project={project} rule={rule} />
   </div>;
+}
+
+/**
+ * Who the rule acts as (V4-1): its publisher, or a service identity. Only
+ * organization admins can list identities; others keep the stored choice.
+ */
+function RunAs({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const { org, role } = useScope();
+  const identities = useQuery({
+    queryKey: useKey()("admin", "service-identities"), enabled: isOrgAdmin(role),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/service-identities", { params: { path: { org } }, signal })).items,
+  });
+  if (!isOrgAdmin(role)) return value ? <p className="muted">Runs as a service identity. An organization admin can change it.</p> : null;
+  const options = (identities.data ?? []).filter((i) => i.active || i.id === value);
+  return <label className="field"><span>Run as</span><select value={value} onChange={(e) => { onChange(e.target.value); }}>
+    <option value="">The person who publishes or enables it</option>
+    {options.map((i) => <option key={i.id} value={i.id}>{i.name}{i.active ? "" : " (disabled)"}</option>)}
+  </select></label>;
 }
 
 /** Outgoing connections of a step, editable without a pointer. */
@@ -415,11 +436,14 @@ function useOptions(project: Project): Partial<Record<NonNullable<Condition["fie
 function ActionForm({ project, action: a, onChange }: { project: Project; action: Action; onChange: (a: Action) => void }) {
   const options = useOptions(project);
   const templates = useTemplates(project.id).data ?? [];
+  const profiles = useAgentProfiles().data ?? [];
+  const pipelines = (usePipelines(project.id, a.type === "agent.queue").data ?? []).filter((p) => p.publishedVersion !== undefined);
   return <>
     <label className="field"><span>Action</span><select value={a.type} onChange={(e) => {
       const type = e.target.value as Action["type"];
       onChange(type === "issue.update" ? { type, priority: "high" } : type === "issue.transition" ? { type, toStatus: options.status?.[0]?.[0] ?? "done" }
         : type === "notify" ? { type, recipients: ["assignees"], text: "Please take a look." } : type === "webhook" ? { type, url: "https://" }
+        : type === "agent.queue" ? patch<Action>({ type }, { agentProfileId: profiles[0]?.id, pipelineId: pipelines[0]?.id })
         : { type, text: type === "issue.create" ? "New issue" : "Automated note" });
     }}>{Object.entries(actionLabel).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
     {a.type === "issue.update" && <>
@@ -447,6 +471,12 @@ function ActionForm({ project, action: a, onChange }: { project: Project; action
       <label className="field"><span>Title</span><input value={a.text ?? ""} maxLength={500} onChange={(e) => { onChange({ ...a, text: e.target.value }); }} /></label>
       <label className="field"><span>Template</span><select value={a.templateId ?? ""} onChange={(e) => { onChange(patch(a, { templateId: e.target.value || undefined })); }}>
         <option value="">None</option>{templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+    </>}
+    {a.type === "agent.queue" && <>
+      <label className="field"><span>Agent</span><select value={a.agentProfileId ?? ""} onChange={(e) => { onChange(patch(a, { agentProfileId: e.target.value || undefined })); }}>
+        <option value="">Choose…</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}</select></label>
+      <label className="field"><span>Pipeline</span><select value={a.pipelineId ?? ""} onChange={(e) => { onChange(patch(a, { pipelineId: e.target.value || undefined })); }}>
+        <option value="">Choose…</option>{pipelines.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
     </>}
     {a.type === "webhook" && <label className="field"><span>URL (https)</span><input type="url" value={a.url ?? ""} onChange={(e) => { onChange({ ...a, url: e.target.value }); }} /></label>}
   </>;

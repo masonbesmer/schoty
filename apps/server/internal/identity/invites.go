@@ -153,8 +153,8 @@ func (s *Service) CreatePasswordReset(ctx context.Context, m Meta, p Principal, 
 	if err := s.RequireRecentAuth(p); err != nil {
 		return "", time.Time{}, err
 	}
-	if _, err := s.q.GetUser(ctx, user); errors.Is(err, pgx.ErrNoRows) {
-		return "", time.Time{}, ErrNotFound
+	if u, err := s.q.GetUser(ctx, user); errors.Is(err, pgx.ErrNoRows) || err == nil && u.Kind != "person" {
+		return "", time.Time{}, ErrNotFound // service identities have no password to reset
 	} else if err != nil {
 		return "", time.Time{}, err
 	}
@@ -188,11 +188,24 @@ func (s *Service) ResetPassword(ctx context.Context, m Meta, token, password str
 		} else if err != nil {
 			return err
 		}
+		if u, err := q.GetUser(ctx, user); err != nil || u.Kind != "person" {
+			return ErrInvalidToken
+		}
 		if err := q.UpsertPassword(ctx, sqlcdb.UpsertPasswordParams{UserID: user, Hash: hash}); err != nil {
 			return err
 		}
 		if err := q.RevokeAllUserSessions(ctx, user); err != nil {
 			return err
+		}
+		// Signing out everywhere includes the account's API tokens in every organization.
+		revoked, err := q.RevokeUserAPITokens(ctx, user)
+		if err != nil {
+			return err
+		}
+		if revoked > 0 {
+			if err := s.audit(ctx, q, m, &user, "api_token.revoked_all", "user", user.String(), map[string]any{"count": revoked, "reason": "password_reset"}); err != nil {
+				return err
+			}
 		}
 		// Other reset links and pending native sign-in codes die with the old password;
 		// single sign-on links are removed too, so access can only resume through this

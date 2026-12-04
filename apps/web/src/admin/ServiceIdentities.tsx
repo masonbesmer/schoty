@@ -1,0 +1,93 @@
+import type { components } from "@schoty/sdk";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
+import { api, check, data, message, versionTag } from "../api.ts";
+import { Alert, val } from "../forms.tsx";
+import { isOrgAdmin, useKey, useScope } from "../issues.ts";
+import { navigate, useRoute } from "../route.ts";
+import { Tokens, type TokenInput } from "../Tokens.tsx";
+import { Forbidden, useAdminAction } from "./common.tsx";
+
+type Identity = components["schemas"]["ServiceIdentity"];
+
+/** Organization settings › Service identities: create, disable, and manage tokens (ADR 0044). */
+export function ServiceIdentities() {
+  const { org, role } = useScope();
+  const route = useRoute();
+  const key = useKey()("admin", "service-identities");
+  const client = useQueryClient();
+  const action = useAdminAction();
+  const list = useQuery({
+    queryKey: key,
+    enabled: isOrgAdmin(role),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/service-identities", { params: { path: { org } }, signal })).items,
+  });
+  if (!isOrgAdmin(role)) return <Forbidden />;
+  const refresh = () => client.invalidateQueries({ queryKey: key });
+  const selected = list.data?.find((item) => item.id === route.item);
+
+  return <>
+    {action.dialog}
+    <section className="panel" aria-labelledby="service-identities-title">
+      <h2 id="service-identities-title">Service identities</h2>
+      <p className="muted">Automations and agents act as service identities. They are organization members that cannot sign in;
+        give them project access with project grants and use them through API tokens.</p>
+      <Alert>{action.error}</Alert>
+      {list.error && <Alert>{message(list.error)}</Alert>}
+      <table className="issues">
+        <thead><tr><th scope="col">Name</th><th scope="col">Description</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+        <tbody>{(list.data ?? []).map((item) => <tr key={item.id}>
+          <td>{item.name}</td>
+          <td>{item.description}</td>
+          <td>{item.active ? "Active" : "Disabled"}</td>
+          <td className="actions">
+            <button className="secondary" aria-current={item.id === route.item ? "true" : undefined}
+              onClick={() => { navigate({ org, settings: "service-identities", item: item.id }); }}>Tokens<span className="visually-hidden"> of {item.name}</span></button>
+            <button className={item.active ? "quiet danger" : "quiet"} disabled={action.busy} onClick={() => {
+              if (item.active && !confirm(`Disable ${item.name}? All of its tokens are revoked.`)) return;
+              action.run(async () => {
+                data(await api.PATCH("/orgs/{org}/service-identities/{serviceIdentity}", {
+                  params: { path: { org, serviceIdentity: item.id }, header: { "If-Match": versionTag(item.version) } }, body: { active: !item.active },
+                }));
+                await refresh();
+              });
+            }}>{item.active ? "Disable" : "Enable"}<span className="visually-hidden"> {item.name}</span></button>
+          </td>
+        </tr>)}</tbody>
+      </table>
+      {list.data?.length === 0 && <p className="muted">No service identities yet.</p>}
+      <form className="inline-form" onSubmit={(event) => {
+        event.preventDefault();
+        const fields = new FormData(event.currentTarget);
+        const form = event.currentTarget;
+        action.run(async () => {
+          const created = data(await api.POST("/orgs/{org}/service-identities", {
+            params: { path: { org } }, body: { name: val(fields, "name").trim(), description: val(fields, "description").trim() },
+          }));
+          form.reset();
+          await refresh();
+          navigate({ org, settings: "service-identities", item: created.id });
+        });
+      }}>
+        <label className="field"><span>Service identity name</span><input name="name" required maxLength={100} /></label>
+        <label className="field"><span>Description</span><input name="description" maxLength={1000} /></label>
+        <button type="submit" disabled={action.busy}>Create service identity</button>
+      </form>
+    </section>
+    {selected && <IdentityTokens key={selected.id} identity={selected} />}
+  </>;
+}
+
+function IdentityTokens({ identity }: { identity: Identity }) {
+  const { org } = useScope();
+  const path = { org, serviceIdentity: identity.id };
+  const load = useCallback(async () => data(await api.GET("/orgs/{org}/service-identities/{serviceIdentity}/tokens", { params: { path: { org, serviceIdentity: identity.id } } })).items,
+    [org, identity.id]);
+  return <section className="panel" aria-labelledby="identity-tokens-title">
+    <h3 id="identity-tokens-title">Tokens of {identity.name}</h3>
+    {!identity.active && <p className="notice">This service identity is disabled. Enable it to create tokens.</p>}
+    <Tokens owner={identity.name} load={load}
+      create={async (body: TokenInput) => data(await api.POST("/orgs/{org}/service-identities/{serviceIdentity}/tokens", { params: { path }, body }))}
+      revoke={async (token) => { check(await api.DELETE("/orgs/{org}/service-identities/{serviceIdentity}/tokens/{token}", { params: { path: { ...path, token } } })); }} />
+  </section>;
+}

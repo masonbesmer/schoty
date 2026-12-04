@@ -1,0 +1,153 @@
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { Dialog } from "./Dialog.tsx";
+import { approvalKindLabel, isHttps, runStateLabel, useAgentProfiles, usePendingApprovals, usePipelines, type AgentRun, type Approval } from "./agents.ts";
+import { api, data, message } from "./api.ts";
+import { Alert, useAction, val } from "./forms.tsx";
+import { useKey, useRefresh, useScope, type Issue } from "./issues.ts";
+import { useStreamStatus } from "./realtime.tsx";
+import { href, navigate } from "./route.ts";
+
+const holdsLease = (s: AgentRun["state"]) => s === "leased" || s === "running" || s === "waiting_approval";
+
+/** Issue › Agent runs (ADR 0046): queue a run and follow its state and pull request. */
+export function IssueAgentRuns({ issue }: { issue: Issue }) {
+  const { org, projects } = useScope();
+  const key = useKey();
+  const [open, setOpen] = useState(false);
+  const project = projects.find((p) => p.id === issue.projectId);
+  const runs = useQuery({
+    queryKey: key("agent-runs", "issue", issue.id),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}/agent-runs", { params: { path: { org, issue: issue.id } }, signal })).items,
+    refetchInterval: usePoll(),
+  });
+  const hasAgents = (useAgentProfiles().data ?? []).length > 0;
+  const canRun = (project?.capabilities.mutateIssues ?? false) && hasAgents;
+  if (!canRun && (runs.data?.length ?? 0) === 0) return null; // like AI assist: nothing to show without agents
+  return <section aria-labelledby="agent-runs-title">
+    <h3 id="agent-runs-title">Agent runs</h3>
+    {runs.error && <Alert>{message(runs.error)}</Alert>}
+    {(runs.data?.length ?? 0) > 0 && <ul className="plain" aria-label="Agent runs">{runs.data?.map((run) => <li key={run.id} className="agent-run">
+      <span className="avatar-dot" style={{ background: run.avatarColor }} aria-hidden="true" />
+      <span><strong>{run.agentName}</strong> · {run.pipelineName} v{run.pipelineVersion}: <RunState run={run} />
+        {isHttps(run.pullRequestUrl) && <> · <a href={run.pullRequestUrl} target="_blank" rel="noreferrer">Pull request #{run.pullRequestNumber}</a></>}
+        {run.error && <span className="muted"> — {run.error}</span>}
+        {" · "}<a href={href({ org, page: "agents", item: run.id })} onClick={(e) => { e.preventDefault(); navigate({ org, page: "agents", item: run.id }); }}>
+          Details<span className="visually-hidden"> of the run of {run.pipelineName}</span></a></span>
+      {canRun && <RunControls run={run} />}
+    </li>)}</ul>}
+    {canRun && <button type="button" className="secondary" onClick={() => { setOpen(true); }}>Run agent</button>}
+    {open && <RunAgentDialog issue={issue} onClose={() => { setOpen(false); }} />}
+  </section>;
+}
+
+/** Refetch interval when the event stream is not live (polling fallback). */
+export function usePoll(): number | false {
+  return useStreamStatus() === "live" ? false : 10_000;
+}
+
+/** State badge with the stale and budget flags; text, not color, carries the meaning. */
+export function RunState({ run }: { run: AgentRun }) {
+  return <>
+    <span className={`run-state run-${run.state}`}>{runStateLabel[run.state]}</span>
+    {run.stale && <> <span className="badge warn">No heartbeat</span></>}
+    {run.budgetBreached && <> <span className="badge warn">Budget exceeded</span></>}
+  </>;
+}
+
+/** Cancel and requeue for people who can edit issues in the run's project. */
+export function RunControls({ run }: { run: AgentRun }) {
+  const { org } = useScope();
+  const refresh = useRefresh();
+  const action = useAction();
+  const control = (op: "cancel" | "requeue") => {
+    void action.run(async () => {
+      const path = { org, agentRun: run.id };
+      data(op === "cancel" ? await api.POST("/orgs/{org}/agent-runs/{agentRun}/cancel", { params: { path } })
+        : await api.POST("/orgs/{org}/agent-runs/{agentRun}/requeue", { params: { path } }));
+      await refresh();
+    });
+  };
+  const cancelable = run.state === "queued" || run.state === "ready" || run.state === "unknown" || holdsLease(run.state);
+  const requeueable = run.state === "failed" || run.state === "unknown";
+  if (!cancelable && !requeueable) return null;
+  return <span className="actions">
+    {cancelable && <button className="quiet danger" disabled={action.busy} onClick={() => { control("cancel"); }}>Cancel<span className="visually-hidden"> run of {run.pipelineName}</span></button>}
+    {requeueable && <button className="quiet" disabled={action.busy} onClick={() => { control("requeue"); }}>Requeue<span className="visually-hidden"> run of {run.pipelineName}</span></button>}
+    <Alert>{action.error}</Alert>
+  </span>;
+}
+
+function RunAgentDialog({ issue, onClose }: { issue: Issue; onClose: () => void }) {
+  const { org } = useScope();
+  const refresh = useRefresh();
+  const action = useAction();
+  const profiles = (useAgentProfiles().data ?? []).filter((p) => p.enabled && p.serviceIdentityActive);
+  const pipelines = (usePipelines(issue.projectId).data ?? []).filter((p) => p.publishedVersion !== undefined);
+  return <Dialog title="Run agent" onClose={onClose}>
+    <form onSubmit={(event) => {
+      event.preventDefault();
+      const f = new FormData(event.currentTarget);
+      void action.run(async () => {
+        data(await api.POST("/orgs/{org}/issues/{issue}/agent-runs", { params: { path: { org, issue: issue.id } },
+          body: { agentProfileId: val(f, "profile"), pipelineId: val(f, "pipeline") } }));
+        await refresh();
+        onClose();
+      });
+    }}>
+      <fieldset disabled={action.busy}>
+        {profiles.length === 0 && <p className="notice">No enabled agent profiles. An organization admin adds them in settings.</p>}
+        {pipelines.length === 0 && <p className="notice">This project has no published pipelines. A project manager publishes them in project settings.</p>}
+        <label className="field"><span>Agent</span><select name="profile" required data-autofocus>
+          {profiles.map((p) => <option key={p.id} value={p.id}>{p.displayName}{p.startApproval ? " (needs start approval)" : ""}</option>)}</select></label>
+        <label className="field"><span>Pipeline</span><select name="pipeline" required>
+          {pipelines.map((p) => <option key={p.id} value={p.id}>{p.name} (version {p.publishedVersion})</option>)}</select></label>
+        <p className="muted">The agent reads this issue as untrusted input and acts as its service identity.</p>
+        <Alert>{action.error}</Alert>
+        <button type="submit" disabled={profiles.length === 0 || pipelines.length === 0}>Queue run</button>
+      </fieldset>
+    </form>
+  </Dialog>;
+}
+
+/** Approvals: pending agent approvals in projects where the person contributes. */
+export function Approvals() {
+  const list = usePendingApprovals();
+  return <section aria-labelledby="approvals-title">
+    <h2 id="approvals-title">Pending approvals</h2>
+    {list.error && <Alert>{message(list.error)}</Alert>}
+    {list.data?.length === 0 && <p className="muted">Nothing waits for your approval.</p>}
+    <ul className="plain" aria-label="Pending approvals">{(list.data ?? []).map((a) => <ApprovalItem key={a.id} approval={a} />)}</ul>
+  </section>;
+}
+
+export function ApprovalItem({ approval: a }: { approval: Approval }) {
+  const { org } = useScope();
+  const refresh = useRefresh();
+  const action = useAction();
+  const [comment, setComment] = useState("");
+  const decide = (approve: boolean) => {
+    void action.run(async () => {
+      const params = { path: { org, approval: a.id } };
+      const body = comment.trim() ? { comment: comment.trim() } : {};
+      data(approve ? await api.POST("/orgs/{org}/approvals/{approval}/approve", { params, body })
+        : await api.POST("/orgs/{org}/approvals/{approval}/reject", { params, body }));
+      await refresh();
+    });
+  };
+  const label = `${approvalKindLabel[a.kind]} approval for ${a.issueKey}`;
+  return <li className="panel">
+    <article aria-label={label}>
+      <h3>{approvalKindLabel[a.kind]}{a.stageId && <> · stage <code>{a.stageId}</code></>} · <code>{a.issueKey}</code>{a.agentName && <> · {a.agentName}</>}</h3>
+      <p>{a.summary}</p>
+      {Object.keys(a.payload).length > 0 && <details><summary>Payload<span className="visually-hidden"> of {label}</span></summary><pre tabIndex={0}>{JSON.stringify(a.payload, null, 2)}</pre></details>}
+      <p className="muted">Payload hash <code>{a.payloadHash.slice(0, 16)}</code> · expires <time dateTime={a.expiresAt}>{new Date(a.expiresAt).toLocaleString()}</time></p>
+      <label className="field"><span>Comment</span><input value={comment} maxLength={1000} onChange={(e) => { setComment(e.target.value); }} /></label>
+      <Alert>{action.error}</Alert>
+      <div className="actions">
+        <button disabled={action.busy} onClick={() => { decide(true); }}>Approve<span className="visually-hidden"> {label}</span></button>
+        <button className="secondary danger" disabled={action.busy} onClick={() => { decide(false); }}>Reject<span className="visually-hidden"> {label}</span></button>
+      </div>
+    </article>
+  </li>;
+}

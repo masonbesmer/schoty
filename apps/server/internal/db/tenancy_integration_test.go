@@ -131,30 +131,21 @@ func TestOrganizationInviteMigrationPreservesPendingInstanceInvites(t *testing.T
 		t.Fatal(err)
 	}
 
-	service := identity.New(d.App)
-	meta := identity.Meta{}
-	const password = "correct horse battery staple"
-	token, err := service.CreateSetupToken(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	setup, err := service.Setup(ctx, meta, token, "owner@example.com", "Owner", password)
-	if err != nil {
-		t.Fatal(err)
-	}
-	owner, err := service.Authenticate(ctx, setup.Secret)
-	if err != nil {
-		t.Fatal(err)
-	}
-	invite, err := service.CreateInvite(ctx, meta, owner, "legacy@example.com")
-	if err != nil {
+	// The schema is old, so the legacy rows are written directly (current queries expect
+	// newer columns, such as users.kind from migration 00029).
+	token, hash := identity.NewSecret()
+	if _, err := d.Owner.Exec(ctx, `WITH owner AS (
+		INSERT INTO users (email, email_normalized, display_name, is_instance_admin, webauthn_handle)
+		VALUES ('owner@example.com', 'owner@example.com', 'Owner', true, sha256('legacy-owner'::bytea)) RETURNING id)
+		INSERT INTO invites (token_hash, email_normalized, created_by, expires_at)
+		SELECT $1, 'legacy@example.com', id, now() + interval '1 day' FROM owner`, hash); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Migrate(ctx, d.Owner); err != nil {
 		t.Fatal(err)
 	}
 
-	legacy, err := service.RedeemInvite(ctx, meta, invite.Token, "Legacy Invitee", password)
+	legacy, err := identity.New(d.App).RedeemInvite(ctx, identity.Meta{}, token, "Legacy Invitee", "correct horse battery staple")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -535,5 +526,55 @@ func TestBoardMigrationKeepsProofRanksAndRollsBack(t *testing.T) {
 	var ranks int
 	if err := d.Owner.QueryRow(ctx, `SELECT count(*) FROM board_ranks WHERE view_id=$1 AND issue_id=$2 AND rank='V'`, view, issue).Scan(&ranks); err != nil || ranks != 1 {
 		t.Fatalf("rollback dropped proof rank: %d %v", ranks, err)
+	}
+}
+
+// V4-8 L6: rolling back service identities leaves service users without memberships or
+// grants, so after the next upgrade they are not disabled persons holding roles.
+func TestServiceIdentityRollbackRemovesServiceUsersAccess(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := t.Context()
+	f := seed(t, d)
+	var team, bot uuid.UUID
+	if err := d.Owner.QueryRow(ctx, `SELECT owning_team_id FROM projects WHERE id = $1`, f.projA).Scan(&team); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Owner.QueryRow(ctx, `INSERT INTO users (email,email_normalized,display_name,webauthn_handle,kind)
+		VALUES ('bot@service.invalid','bot@service.invalid','Bot',decode(repeat('22',32),'hex'),'service') RETURNING id`).Scan(&bot); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO org_memberships (org_id,user_id,role) VALUES ($1,$2,'member')`, []any{f.orgA, bot}},
+		{`INSERT INTO team_memberships (org_id,team_id,user_id,role) VALUES ($1,$2,$3,'member')`, []any{f.orgA, team, bot}},
+		{`INSERT INTO project_grants (org_id,project_id,user_id,role) VALUES ($1,$2,$3,'contributor')`, []any{f.orgA, f.projA, bot}},
+		{`INSERT INTO service_identities (org_id,user_id,created_by) VALUES ($1,$2,$2)`, []any{f.orgA, bot}},
+	} {
+		if _, err := d.Owner.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatalf("%s: %v", q.sql, err)
+		}
+	}
+	sqlDB := stdlib.OpenDBFromPool(d.Owner)
+	defer sqlDB.Close()
+	migrations, err := goose.NewProvider(goose.DialectPostgres, sqlDB, os.DirFS("migrations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := migrations.DownTo(ctx, 28); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(ctx, d.Owner); err != nil {
+		t.Fatal(err)
+	}
+	var memberships, grants, teams int
+	var kind, status string
+	if err := d.Owner.QueryRow(ctx, `SELECT (SELECT count(*) FROM org_memberships WHERE user_id = $1), (SELECT count(*) FROM project_grants WHERE user_id = $1),
+		(SELECT count(*) FROM team_memberships WHERE user_id = $1), kind, status FROM users WHERE id = $1`, bot).Scan(&memberships, &grants, &teams, &kind, &status); err != nil {
+		t.Fatal(err)
+	}
+	if memberships != 0 || grants != 0 || teams != 0 || status != "disabled" {
+		t.Fatalf("after rollback and upgrade: %d memberships, %d grants, %d teams, %s %s", memberships, grants, teams, kind, status)
 	}
 }

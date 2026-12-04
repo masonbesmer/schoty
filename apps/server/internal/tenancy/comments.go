@@ -106,6 +106,27 @@ func (s *Service) ListIssueComments(ctx context.Context, actor, org, id uuid.UUI
 	return page, err
 }
 
+// RecentIssueComments returns the latest n top-level comments that are not deleted,
+// oldest first.
+func (s *Service) RecentIssueComments(ctx context.Context, actor, org, id uuid.UUID, n int32) ([]api.IssueComment, error) {
+	out := []api.IssueComment{}
+	err := s.inCollaboration(ctx, actor, org, id, false, func(m issueMutation, issue sqlcdb.Issue, _ Project) error {
+		rows, err := m.q.ListRecentIssueComments(ctx, sqlcdb.ListRecentIssueCommentsParams{OrgID: org, IssueID: id, PageSize: n})
+		if err != nil {
+			return err
+		}
+		for i := len(rows) - 1; i >= 0; i-- {
+			value, err := m.commentValue(ctx, issue, rows[i])
+			if err != nil {
+				return err
+			}
+			out = append(out, value)
+		}
+		return nil
+	})
+	return out, err
+}
+
 func (s *Service) CreateIssueComment(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, key string, input api.CommentCreate) (api.IssueComment, error) {
 	var value api.IssueComment
 	digest, err := issueRequestDigest(key, struct {

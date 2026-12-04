@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/riverqueue/river"
+	"schoty/internal/ai"
 	"schoty/internal/attachment"
 	"schoty/internal/backup"
 	"schoty/internal/config"
@@ -159,6 +160,10 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		gitConfig = &tenancy.GitConfig{MasterKey: cfg.MasterKey, HTTP: git.HTTPClient(cfg.GitPrivateHosts, cfg.GitRoots),
 			WebhookHTTP: git.HTTPClient(nil, cfg.GitRoots)}
 	}
+	var aiConfig *tenancy.AIConfig
+	if len(cfg.MasterKey) == 32 {
+		aiConfig = &tenancy.AIConfig{MasterKey: cfg.MasterKey, HTTP: ai.HTTPClient(cfg.AIPrivateHosts, cfg.GitRoots), PrivateHosts: cfg.AIPrivateHosts}
+	}
 	var mailer tenancy.Mailer
 	if cfg.SMTP.Enabled() {
 		sender, err := mail.New(cfg.SMTP.URL, cfg.SMTP.Password, cfg.SMTP.From)
@@ -175,6 +180,8 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 			jobs.RegisterNotificationEmail(rc)
 		}
 		jobs.RegisterRecurrences(rc)
+		jobs.RegisterAIReconciliation(rc)
+		jobs.RegisterAgentReaper(rc)
 		auto := tenancy.NewWithAttachments(pool, storage)
 		if mailer != nil {
 			auto.EnableEmail(mailer, cfg.BaseURL)
@@ -207,19 +214,23 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		}
 	}()
 
+	shutdown, endStreams := context.WithCancel(context.Background())
+	defer endStreams()
 	srv := &http.Server{
 		Addr: cfg.Listen,
-		Handler: httpserver.New(httpserver.Deps{Log: log, Pool: pool, Version: version, MetricsToken: cfg.MetricsToken, Web: web.FS(), Attachments: storage, Backups: backups, Git: gitConfig,
+		Handler: httpserver.New(httpserver.Deps{Log: log, Pool: pool, Version: version, MetricsToken: cfg.MetricsToken, Web: web.FS(), Attachments: storage, Backups: backups, Git: gitConfig, AI: aiConfig,
 			Identity: identity.New(pool, identity.WithMasterKey(cfg.MasterKey), identity.WithWebAuthn(cfg.BaseURL),
 				identity.WithOIDC(identity.OIDCConfig{Issuer: cfg.OIDC.Issuer, ClientID: cfg.OIDC.ClientID, ClientSecret: cfg.OIDC.ClientSecret,
 					RedirectURL: cfg.BaseURL.String() + "/api/v1/auth/oidc/callback"})),
-			OIDCName: cfg.OIDC.DisplayName, Hub: hub, Mail: mailer, ImportMaxBytes: cfg.ImportMaxBytes, Sec: httpserver.Security{BaseURL: cfg.BaseURL, TrustedProxies: cfg.TrustedProxies}}),
+			OIDCName: cfg.OIDC.DisplayName, Hub: hub, Mail: mailer, ImportMaxBytes: cfg.ImportMaxBytes,
+			AgentHeartbeat: cfg.AgentHeartbeat, AgentLease: cfg.AgentLease, Shutdown: shutdown, Sec: httpserver.Security{BaseURL: cfg.BaseURL, TrustedProxies: cfg.TrustedProxies}}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		MaxHeaderBytes:    64 << 10,
 		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS12},
 	}
+	srv.RegisterOnShutdown(endStreams)
 	errc := make(chan error, 1)
 	go func() {
 		log.Info("listening", "addr", cfg.Listen, "tls", cfg.TLSCertFile != "", "base_url", cfg.BaseURL.String(), "version", version)

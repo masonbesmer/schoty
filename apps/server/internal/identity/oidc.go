@@ -197,6 +197,9 @@ func (s *Service) OIDCCallback(ctx context.Context, m Meta, code, state, binding
 		if row.UserID == nil {
 			return OIDCResult{}, ErrOIDCFailed
 		}
+		if u, err := s.q.GetUser(ctx, *row.UserID); err != nil || u.Kind != "person" {
+			return OIDCResult{}, ErrOIDCFailed // service identities cannot link single sign-on
+		}
 		err := s.tx(ctx, func(q *sqlcdb.Queries) error {
 			err := q.InsertOIDCIdentity(ctx, sqlcdb.InsertOIDCIdentityParams{Issuer: issuer, Subject: idt.Subject, UserID: *row.UserID})
 			var pe *pgconn.PgError

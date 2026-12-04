@@ -4,12 +4,14 @@ package tenancy
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/netip"
 	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"schoty/internal/access"
@@ -41,6 +43,23 @@ var slugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,62}$`)
 type AuditMeta struct {
 	IP        netip.Addr
 	RequestID string
+	TokenID   *uuid.UUID // the API token that authenticated the request (ADR 0044)
+}
+
+// apply copies the request context into an audit row; a token's id goes into its details.
+func (m AuditMeta) apply(row *sqlcdb.InsertAuditParams) {
+	if m.IP.IsValid() {
+		row.ClientIp = &m.IP
+	}
+	if m.RequestID != "" {
+		row.RequestID = &m.RequestID
+	}
+	if m.TokenID != nil {
+		details := map[string]any{}
+		_ = json.Unmarshal(row.Details, &details)
+		details["tokenId"] = m.TokenID
+		row.Details, _ = json.Marshal(details)
+	}
 }
 
 type Organization struct {
@@ -61,9 +80,12 @@ type Service struct {
 	writer      *outbox.Writer
 	attachments *attachment.Store
 	git         *gitState
+	ai          *aiState
 	mail        bool
 	mailer      Mailer
 	baseURL     *url.URL
+	// Agent lease timing (V4-3); zero means the defaults.
+	agentHeartbeat, agentLease time.Duration
 }
 
 // SetBaseURL records the instance's public URL (links, and refusing self-webhooks).
@@ -315,12 +337,7 @@ func recordEvent(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMet
 	}
 	target := id.String()
 	row := sqlcdb.InsertAuditParams{ActorUserID: &user, OrgID: &org, Action: action, TargetType: &resource, TargetID: &target, Details: []byte("{}")}
-	if meta.IP.IsValid() {
-		row.ClientIp = &meta.IP
-	}
-	if meta.RequestID != "" {
-		row.RequestID = &meta.RequestID
-	}
+	meta.apply(&row)
 	if err := q.InsertAudit(ctx, row); err != nil {
 		return err
 	}
@@ -329,7 +346,7 @@ func recordEvent(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMet
 	}
 	// Automation triggers are matched in the cause's transaction (ADR 0043).
 	if resource == "issue" && (action == "issue.created" || action == "issue.updated" || action == "issue.transitioned") {
-		return matchAutomations(ctx, q, org, action, id, "")
+		return matchAutomations(ctx, q, org, &user, action, id, "")
 	}
 	return nil
 }

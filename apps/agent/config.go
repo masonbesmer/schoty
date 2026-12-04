@@ -1,0 +1,222 @@
+package main
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// defaultHarness runs Claude Code non-interactively in the worktree; {prompt} is replaced
+// by the stage prompt.
+var defaultHarness = []string{"claude", "-p", "{prompt}", "--permission-mode", "acceptEdits", "--output-format", "json"}
+
+// Config is the adapter's JSON configuration file. Secrets are only read from files.
+type Config struct {
+	Server              string       `json:"server"`
+	OrgID               string       `json:"orgId"`
+	TokenFile           string       `json:"tokenFile"`
+	ProfileID           string       `json:"profileId,omitempty"`
+	CAFile              string       `json:"caFile,omitempty"`
+	PollIntervalSeconds int          `json:"pollIntervalSeconds,omitempty"`
+	MaxConcurrentRuns   int          `json:"maxConcurrentRuns,omitempty"`
+	Harness             []string     `json:"harness,omitempty"`
+	BranchTemplate      string       `json:"branchTemplate,omitempty"`
+	CommitEmail         string       `json:"commitEmail,omitempty"`
+	WorkDir             string       `json:"workDir,omitempty"`
+	Repositories        []RepoConfig `json:"repositories"`
+
+	token string
+	http  *http.Client
+}
+
+// RepoConfig maps a Schoty repository (fullName from the run's pipeline snapshot: one the
+// profile may use in the issue's project) to a local clone.
+type RepoConfig struct {
+	Repository   string `json:"repository"`
+	Path         string `json:"path"`
+	Remote       string `json:"remote,omitempty"`
+	Provider     string `json:"provider"`
+	APIBase      string `json:"apiBase,omitempty"`
+	ProviderRepo string `json:"providerRepo,omitempty"`
+	TokenFile    string `json:"tokenFile"`
+
+	token       string
+	gitDir      string // Path/.git, a directory
+	fingerprint string // gitFingerprint at startup
+}
+
+func readSecret(path string) (string, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	v := strings.TrimSpace(string(b))
+	if v == "" {
+		return "", errors.New("file is empty")
+	}
+	return v, nil
+}
+
+// checkURL accepts https, or http only for loopback hosts (local development).
+func checkURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" {
+		return errors.New("must be an absolute URL without credentials or query")
+	}
+	if u.Scheme == "https" {
+		return nil
+	}
+	host := u.Hostname()
+	if ip := net.ParseIP(host); u.Scheme == "http" && (host == "localhost" || ip != nil && ip.IsLoopback()) {
+		return nil
+	}
+	return errors.New("must be https (http only for loopback)")
+}
+
+func loadConfig(path string) (*Config, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	c := &Config{}
+	dec := json.NewDecoder(strings.NewReader(string(raw)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(c); err != nil {
+		return nil, fmt.Errorf("config: %w", err)
+	}
+	var errs []error
+	bad := func(field string, err error) { errs = append(errs, fmt.Errorf("%s: %w", field, err)) }
+	c.Server = strings.TrimSuffix(c.Server, "/")
+	if err := checkURL(c.Server); err != nil {
+		bad("server", err)
+	}
+	if c.OrgID == "" {
+		bad("orgId", errors.New("required"))
+	}
+	if c.token, err = readSecret(c.TokenFile); err != nil {
+		bad("tokenFile", err)
+	}
+	if c.PollIntervalSeconds == 0 {
+		c.PollIntervalSeconds = 30
+	}
+	if c.MaxConcurrentRuns == 0 {
+		c.MaxConcurrentRuns = 1
+	}
+	if c.PollIntervalSeconds < 1 || c.MaxConcurrentRuns < 1 {
+		bad("pollIntervalSeconds/maxConcurrentRuns", errors.New("must be positive"))
+	}
+	if len(c.Harness) == 0 {
+		c.Harness = defaultHarness
+	}
+	if c.BranchTemplate == "" {
+		c.BranchTemplate = "{key}-{title}"
+	}
+	if err := validateBranchTemplate(c.BranchTemplate); err != nil {
+		bad("branchTemplate", err)
+	}
+	if c.CommitEmail == "" {
+		c.CommitEmail = "schoty-agent@users.noreply.invalid"
+	}
+	if c.WorkDir == "" {
+		c.WorkDir = filepath.Join(os.TempDir(), "schoty-agent")
+	}
+	if len(c.Repositories) == 0 {
+		bad("repositories", errors.New("at least one is required"))
+	}
+	for i := range c.Repositories {
+		r := &c.Repositories[i]
+		field := fmt.Sprintf("repositories[%d]", i)
+		if r.Repository == "" {
+			bad(field+".repository", errors.New("required"))
+		}
+		if r.Remote == "" {
+			r.Remote = "origin"
+		}
+		if r.ProviderRepo == "" {
+			r.ProviderRepo = r.Repository
+		}
+		switch r.Provider {
+		case "github":
+			if r.APIBase == "" {
+				r.APIBase = "https://api.github.com"
+			}
+		case "gitlab":
+			if r.APIBase == "" {
+				r.APIBase = "https://gitlab.com/api/v4"
+			}
+		default:
+			bad(field+".provider", errors.New("github or gitlab"))
+		}
+		r.APIBase = strings.TrimSuffix(r.APIBase, "/")
+		if err := checkURL(r.APIBase); err != nil {
+			bad(field+".apiBase", err)
+		}
+		if strings.Count(r.ProviderRepo, "/") < 1 {
+			bad(field+".providerRepo", errors.New("owner/name is required"))
+		}
+		if r.Path, err = filepath.Abs(r.Path); err == nil {
+			r.gitDir = filepath.Join(r.Path, ".git")
+		}
+		if st, err := os.Stat(r.gitDir); err != nil || !st.IsDir() {
+			bad(field+".path", errors.New("must be a git clone with a .git directory"))
+		} else if r.fingerprint, err = gitFingerprint(context.Background(), r.gitDir); err != nil {
+			bad(field+".path", err)
+		}
+		if r.token, err = readSecret(r.TokenFile); err != nil {
+			bad(field+".tokenFile", err)
+		}
+	}
+	roots, err := x509.SystemCertPool()
+	if err != nil {
+		roots = x509.NewCertPool()
+	}
+	if c.CAFile != "" {
+		pem, err := os.ReadFile(c.CAFile)
+		if err != nil || !roots.AppendCertsFromPEM(pem) {
+			bad("caFile", errors.New("cannot read a PEM certificate"))
+		}
+	}
+	if len(errs) > 0 {
+		return nil, errors.Join(errs...)
+	}
+	// TLS verification is always on; a private CA is added, never a skip. Redirects are
+	// refused so no token header is ever replayed to another host or over http.
+	c.http = &http.Client{Timeout: 60 * time.Second, Transport: &http.Transport{
+		Proxy: http.ProxyFromEnvironment, TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12},
+	}, CheckRedirect: refuseRedirect}
+	return c, nil
+}
+
+// secrets lists every credential the adapter holds, for log redaction and env scrubbing.
+func (c *Config) secrets() []string {
+	s := []string{c.token}
+	for _, r := range c.Repositories {
+		s = append(s, r.token)
+	}
+	return s
+}
+
+func refuseRedirect(*http.Request, []*http.Request) error { return errors.New("redirect refused") }
+
+// selectRepo picks the clone for a run: a configured repository the profile may use in the
+// issue's project, as the server lists them in the pipeline snapshot.
+func (c *Config) selectRepo(snap *snapshot) (*RepoConfig, error) {
+	for _, allowed := range snap.Repositories {
+		for i := range c.Repositories {
+			if c.Repositories[i].Repository == allowed.FullName {
+				return &c.Repositories[i], nil
+			}
+		}
+	}
+	return nil, errors.New("no configured repository matches the repositories the profile may use in the issue's project")
+}

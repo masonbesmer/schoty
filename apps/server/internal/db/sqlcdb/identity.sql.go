@@ -364,7 +364,7 @@ func (q *Queries) GetTOTPForUpdate(ctx context.Context, userID uuid.UUID) (TotpF
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, email, email_normalized, display_name, status, is_instance_admin, webauthn_handle, created_at, updated_at FROM users WHERE id = $1
+SELECT id, email, email_normalized, display_name, status, is_instance_admin, webauthn_handle, created_at, updated_at, kind FROM users WHERE id = $1
 `
 
 func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
@@ -380,12 +380,13 @@ func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.WebauthnHandle,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Kind,
 	)
 	return i, err
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, email_normalized, display_name, status, is_instance_admin, webauthn_handle, created_at, updated_at FROM users WHERE email_normalized = $1
+SELECT id, email, email_normalized, display_name, status, is_instance_admin, webauthn_handle, created_at, updated_at, kind FROM users WHERE email_normalized = $1
 `
 
 func (q *Queries) GetUserByEmail(ctx context.Context, emailNormalized string) (User, error) {
@@ -401,12 +402,13 @@ func (q *Queries) GetUserByEmail(ctx context.Context, emailNormalized string) (U
 		&i.WebauthnHandle,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Kind,
 	)
 	return i, err
 }
 
 const getUserByWebAuthnHandle = `-- name: GetUserByWebAuthnHandle :one
-SELECT id, email, email_normalized, display_name, status, is_instance_admin, webauthn_handle, created_at, updated_at FROM users WHERE webauthn_handle = $1
+SELECT id, email, email_normalized, display_name, status, is_instance_admin, webauthn_handle, created_at, updated_at, kind FROM users WHERE webauthn_handle = $1
 `
 
 func (q *Queries) GetUserByWebAuthnHandle(ctx context.Context, webauthnHandle []byte) (User, error) {
@@ -422,6 +424,7 @@ func (q *Queries) GetUserByWebAuthnHandle(ctx context.Context, webauthnHandle []
 		&i.WebauthnHandle,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Kind,
 	)
 	return i, err
 }
@@ -721,7 +724,7 @@ func (q *Queries) InsertSetupToken(ctx context.Context, arg InsertSetupTokenPara
 
 const insertUser = `-- name: InsertUser :one
 INSERT INTO users (email, email_normalized, display_name, is_instance_admin, webauthn_handle)
-VALUES ($1, $2, $3, $4, $5) RETURNING id, email, email_normalized, display_name, status, is_instance_admin, webauthn_handle, created_at, updated_at
+VALUES ($1, $2, $3, $4, $5) RETURNING id, email, email_normalized, display_name, status, is_instance_admin, webauthn_handle, created_at, updated_at, kind
 `
 
 type InsertUserParams struct {
@@ -751,6 +754,7 @@ func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) (User, e
 		&i.WebauthnHandle,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Kind,
 	)
 	return i, err
 }
@@ -947,6 +951,17 @@ UPDATE sessions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL
 func (q *Queries) RevokeSessionByID(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, revokeSessionByID, id)
 	return err
+}
+
+const revokeUserAPITokens = `-- name: RevokeUserAPITokens :one
+SELECT revoke_user_api_tokens($1::uuid)::integer AS revoked
+`
+
+func (q *Queries) RevokeUserAPITokens(ctx context.Context, userID uuid.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, revokeUserAPITokens, userID)
+	var revoked int32
+	err := row.Scan(&revoked)
+	return revoked, err
 }
 
 const setInviteUser = `-- name: SetInviteUser :exec

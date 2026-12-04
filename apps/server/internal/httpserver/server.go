@@ -1,5 +1,5 @@
 // Package httpserver assembles the HTTP surface: /api/v1 (generated strict handlers),
-// /metrics (bearer token), and the embedded web app. Cross-cutting middleware lives here.
+// /mcp (MCP over streamable HTTP), /metrics (bearer token), and the embedded web app. Cross-cutting middleware lives here.
 package httpserver
 
 import (
@@ -43,6 +43,7 @@ type Deps struct {
 	Attachments  *attachment.Store
 	Backups      *backup.Admin      // nil disables the backup admin endpoints
 	Git          *tenancy.GitConfig // nil disables the GitHub integration
+	AI           *tenancy.AIConfig  // nil disables model providers and AI assist
 	OIDCName     string             // provider display name for the login page
 	// Hub receives staging wake-ups and holds presence. New creates one when nil.
 	Hub *realtime.Hub
@@ -52,6 +53,11 @@ type Deps struct {
 	Mail tenancy.Mailer
 	// ImportMaxBytes bounds an uploaded organization archive; 0 means DefaultImportMaxBytes.
 	ImportMaxBytes int64
+	// AgentHeartbeat and AgentLease time the agent protocol; zero means 60 s and 3 min.
+	AgentHeartbeat, AgentLease time.Duration
+	// Shutdown is canceled when the server begins shutting down; long-lived MCP streams end
+	// with it instead of holding Shutdown until its timeout. Nil means never.
+	Shutdown context.Context
 }
 
 // New returns the root handler.
@@ -82,7 +88,11 @@ func New(d Deps) http.Handler {
 	if d.Git != nil {
 		service.EnableGit(*d.Git)
 	}
+	if d.AI != nil {
+		service.EnableAI(*d.AI)
+	}
 	service.SetBaseURL(d.Sec.BaseURL)
+	service.SetAgentLease(d.AgentHeartbeat, d.AgentLease)
 	events, err := realtime.NewHandler(realtime.Handler{Log: d.Log, Hub: d.Hub, Delivery: outbox.NewDelivery(d.Pool), Tenancy: service,
 		Identity: d.Identity, Origin: d.Sec.origin(), Principal: principalFrom, Heartbeat: d.EventHeartbeat})
 	if err != nil {
@@ -93,15 +103,20 @@ func New(d Deps) http.Handler {
 	r.Post("/api/v1/orgs/{org}/git/connections/{connection}/webhook", gitWebhook(service, limits))
 	r.Post("/api/v1/orgs/{org}/automations/{rule}/webhook", automationWebhook(service, limits))
 
-	strict := api.NewStrictHandlerWithOptions(&handlers{Deps: d, tenancy: service}, nil, api.StrictHTTPServerOptions{
+	h := &handlers{Deps: d, tenancy: service}
+	r.Handle("/mcp", mcpHandler(h))
+	strict := api.NewStrictHandlerWithOptions(h, nil, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: requestProblem,
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			d.Log.Error("handler error", "err", err, "request_id", RequestID(r.Context()))
 			problem(w, r, 500, "internal", "Internal error.")
 		},
 	})
-	api.HandlerWithOptions(strict, api.ChiServerOptions{BaseRouter: r, BaseURL: "/api/v1",
-		Middlewares: []api.MiddlewareFunc{limitJSONBody}, ErrorHandlerFunc: requestProblem})
+	r.Group(func(g chi.Router) {
+		g.Use(admitToken) // runs once the route is matched, before parameters are parsed
+		api.HandlerWithOptions(strict, api.ChiServerOptions{BaseRouter: g, BaseURL: "/api/v1",
+			Middlewares: []api.MiddlewareFunc{limitJSONBody}, ErrorHandlerFunc: requestProblem})
+	})
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
 		if strings.HasPrefix(req.URL.Path, "/api/") {
 			problem(w, req, 404, "not_found", "Not found.")

@@ -467,6 +467,48 @@ func (q *Queries) ListIssueComments(ctx context.Context, arg ListIssueCommentsPa
 	return items, nil
 }
 
+const listRecentIssueComments = `-- name: ListRecentIssueComments :many
+SELECT org_id, issue_id, id, parent_id, author_id, body, version, created_at, updated_at, deleted_at FROM issue_comments WHERE org_id=$1 AND issue_id=$2 AND parent_id IS NULL AND deleted_at IS NULL
+ORDER BY id DESC LIMIT $3
+`
+
+type ListRecentIssueCommentsParams struct {
+	OrgID    uuid.UUID
+	IssueID  uuid.UUID
+	PageSize int32
+}
+
+func (q *Queries) ListRecentIssueComments(ctx context.Context, arg ListRecentIssueCommentsParams) ([]IssueComment, error) {
+	rows, err := q.db.Query(ctx, listRecentIssueComments, arg.OrgID, arg.IssueID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IssueComment
+	for rows.Next() {
+		var i IssueComment
+		if err := rows.Scan(
+			&i.OrgID,
+			&i.IssueID,
+			&i.ID,
+			&i.ParentID,
+			&i.AuthorID,
+			&i.Body,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const saveCollaborationReceipt = `-- name: SaveCollaborationReceipt :exec
 INSERT INTO collaboration_receipts (org_id,actor_id,operation,request_key,digest,issue_id,resource_id,version)
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8)

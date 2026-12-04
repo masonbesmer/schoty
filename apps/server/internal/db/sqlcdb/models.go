@@ -12,6 +12,163 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AgentApproval struct {
+	OrgID       uuid.UUID
+	ID          uuid.UUID
+	RunID       uuid.UUID
+	ProjectID   uuid.UUID
+	StageID     *string
+	Kind        string
+	Summary     string
+	Payload     []byte
+	PayloadHash []byte
+	RequestedBy uuid.UUID
+	State       string
+	ExpiresAt   time.Time
+	DecidedBy   *uuid.UUID
+	DecidedAt   *time.Time
+	Comment     *string
+	CreatedAt   time.Time
+}
+
+type AgentProfile struct {
+	OrgID             uuid.UUID
+	ID                uuid.UUID
+	ServiceIdentityID uuid.UUID
+	DisplayName       string
+	AvatarColor       string
+	Capabilities      []string
+	Harness           string
+	RepositoryIds     []uuid.UUID
+	Concurrency       int32
+	StartApproval     bool
+	Enabled           bool
+	CreatedBy         uuid.UUID
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	Version           int64
+}
+
+type AgentRun struct {
+	OrgID             uuid.UUID
+	ID                uuid.UUID
+	ProjectID         uuid.UUID
+	IssueID           uuid.UUID
+	ProfileID         uuid.UUID
+	AgentUserID       uuid.UUID
+	PipelineID        uuid.UUID
+	PipelineVersion   int32
+	Definition        []byte
+	RequestedBy       uuid.UUID
+	AutomationRunID   *uuid.UUID
+	State             string
+	Fence             int64
+	LeaseHash         []byte
+	LeaseExpiresAt    *time.Time
+	ClaimedAt         *time.Time
+	HeartbeatAt       *time.Time
+	LastSeq           int64
+	ReservationID     *uuid.UUID
+	Currency          string
+	EstimateMinor     int64
+	EstimateTokens    int64
+	BudgetBreached    bool
+	Outputs           []byte
+	Error             *string
+	PullRequestUrl    *string
+	PullRequestNumber *int32
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	FinishedAt        *time.Time
+	Version           int64
+}
+
+type AgentRunEvent struct {
+	OrgID       uuid.UUID
+	RunID       uuid.UUID
+	Seq         int64
+	Fence       int64
+	StageID     *string
+	StageState  *string
+	Message     string
+	Artifacts   []byte
+	PullRequest []byte
+	PayloadHash []byte
+	CreatedAt   time.Time
+}
+
+type AgentRunStage struct {
+	OrgID      uuid.UUID
+	RunID      uuid.UUID
+	StageID    string
+	Position   int32
+	State      string
+	Attempts   int32
+	StartedAt  *time.Time
+	FinishedAt *time.Time
+}
+
+type AgentRunUsage struct {
+	OrgID         uuid.UUID
+	RunID         uuid.UUID
+	UsageID       string
+	ReservationID uuid.UUID
+	InputTokens   int64
+	OutputTokens  int64
+	CostMinor     *int64
+	Currency      *string
+	CreatedAt     time.Time
+}
+
+type AiBudget struct {
+	OrgID       uuid.UUID
+	ID          uuid.UUID
+	Scope       string
+	ScopeID     *uuid.UUID
+	Period      string
+	LimitMinor  *int64
+	LimitTokens *int64
+	Currency    string
+	CreatedBy   uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	Version     int64
+	BreachedAt  *time.Time
+}
+
+type AiReservation struct {
+	OrgID          uuid.UUID
+	ID             uuid.UUID
+	SubjectKind    string
+	SubjectID      uuid.UUID
+	ProjectID      *uuid.UUID
+	UserID         *uuid.UUID
+	AgentID        *uuid.UUID
+	Currency       string
+	EstimateMinor  int64
+	EstimateTokens int64
+	ActualMinor    *int64
+	ActualTokens   *int64
+	Status         string
+	CreatedAt      time.Time
+	SettledAt      *time.Time
+}
+
+type ApiToken struct {
+	OrgID      uuid.UUID
+	ID         uuid.UUID
+	UserID     uuid.UUID
+	Name       string
+	Prefix     string
+	TokenHash  []byte
+	Scopes     []string
+	ExpiresAt  *time.Time
+	LastUsedAt *time.Time
+	RevokedAt  *time.Time
+	CreatedBy  uuid.UUID
+	CreatedAt  time.Time
+}
+
 type AuditEvent struct {
 	ID          uuid.UUID
 	OccurredAt  time.Time
@@ -63,6 +220,7 @@ type AutomationRule struct {
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
 	Version          int64
+	RunAs            *uuid.UUID
 }
 
 type AutomationRuleVersion struct {
@@ -72,6 +230,7 @@ type AutomationRuleVersion struct {
 	Definition  []byte
 	PublishedBy uuid.UUID
 	PublishedAt time.Time
+	RunAs       *uuid.UUID
 }
 
 type AutomationRun struct {
@@ -474,6 +633,43 @@ type Milestone struct {
 	Version     int64
 }
 
+type ModelInvocation struct {
+	OrgID        uuid.UUID
+	ID           uuid.UUID
+	ProviderID   *uuid.UUID
+	UserID       uuid.UUID
+	IssueID      uuid.UUID
+	Purpose      string
+	InputTokens  *int64
+	OutputTokens *int64
+	CostMinor    *int64
+	Currency     string
+	PriceVersion string
+	Status       string
+	ErrorCode    *string
+	CreatedAt    time.Time
+}
+
+type ModelProvider struct {
+	OrgID            uuid.UUID
+	ID               uuid.UUID
+	Name             string
+	Kind             string
+	BaseUrl          string
+	ApiKey           []byte
+	Model            string
+	InputPriceMinor  int64
+	OutputPriceMinor int64
+	Currency         string
+	PriceVersion     string
+	AllowedFields    []string
+	Enabled          bool
+	CreatedBy        uuid.UUID
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	Version          int64
+}
+
 type NativeAccessToken struct {
 	TokenHash []byte
 	SessionID uuid.UUID
@@ -600,6 +796,27 @@ type PasswordReset struct {
 	UsedAt    *time.Time
 }
 
+type Pipeline struct {
+	OrgID            uuid.UUID
+	ID               uuid.UUID
+	ProjectID        uuid.UUID
+	Name             string
+	Draft            []byte
+	PublishedVersion *int32
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	Version          int64
+}
+
+type PipelineVersion struct {
+	OrgID       uuid.UUID
+	PipelineID  uuid.UUID
+	Number      int32
+	Definition  []byte
+	PublishedBy uuid.UUID
+	PublishedAt time.Time
+}
+
 type Project struct {
 	OrgID        uuid.UUID
 	ID           uuid.UUID
@@ -700,6 +917,17 @@ type SavedView struct {
 	Display      []byte
 }
 
+type ServiceIdentity struct {
+	OrgID       uuid.UUID
+	UserID      uuid.UUID
+	Description string
+	CreatedBy   uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	DisabledAt  *time.Time
+	Version     int64
+}
+
 type Session struct {
 	ID                uuid.UUID
 	UserID            uuid.UUID
@@ -756,6 +984,7 @@ type User struct {
 	WebauthnHandle  []byte
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	Kind            string
 }
 
 type ViewCreationReceipt struct {

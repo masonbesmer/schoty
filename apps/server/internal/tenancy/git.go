@@ -80,10 +80,26 @@ func (g *gitState) webhookClient() *http.Client {
 }
 
 func (g *gitState) seal(plain []byte, aad string) ([]byte, error) {
-	if g == nil || len(g.MasterKey) != 32 {
+	if g == nil {
 		return nil, ErrGitUnavailable
 	}
-	block, _ := aes.NewCipher(g.MasterKey)
+	return sealSecret(g.MasterKey, plain, aad, ErrGitUnavailable)
+}
+
+func (g *gitState) open(sealed []byte, aad string) ([]byte, error) {
+	if g == nil {
+		return nil, ErrGitUnavailable
+	}
+	return openSecret(g.MasterKey, sealed, aad, ErrGitUnavailable)
+}
+
+// sealSecret encrypts plain with the instance master key (AES-256-GCM, random nonce,
+// aad binding it to its row); missing is returned without a 32-byte key.
+func sealSecret(key, plain []byte, aad string, missing error) ([]byte, error) {
+	if len(key) != 32 {
+		return nil, missing
+	}
+	block, _ := aes.NewCipher(key)
 	gcm, err := cipher.NewGCM(block)
 	if err != nil {
 		return nil, err
@@ -93,14 +109,14 @@ func (g *gitState) seal(plain []byte, aad string) ([]byte, error) {
 	return gcm.Seal(nonce, nonce, plain, []byte(aad)), nil
 }
 
-func (g *gitState) open(sealed []byte, aad string) ([]byte, error) {
-	if g == nil || len(g.MasterKey) != 32 {
-		return nil, ErrGitUnavailable
+func openSecret(key, sealed []byte, aad string, missing error) ([]byte, error) {
+	if len(key) != 32 {
+		return nil, missing
 	}
-	block, _ := aes.NewCipher(g.MasterKey)
+	block, _ := aes.NewCipher(key)
 	gcm, err := cipher.NewGCM(block)
 	if err != nil || len(sealed) < gcm.NonceSize() {
-		return nil, errors.New("git: corrupt sealed value")
+		return nil, errors.New("tenancy: corrupt sealed value")
 	}
 	return gcm.Open(nil, sealed[:gcm.NonceSize()], sealed[gcm.NonceSize():], []byte(aad))
 }
@@ -303,12 +319,7 @@ func gitAudit(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta,
 	}
 	target := id.String()
 	row := sqlcdb.InsertAuditParams{ActorUserID: &actor, OrgID: &org, Action: action, TargetType: &resource, TargetID: &target, Details: raw}
-	if meta.IP.IsValid() {
-		row.ClientIp = &meta.IP
-	}
-	if meta.RequestID != "" {
-		row.RequestID = &meta.RequestID
-	}
+	meta.apply(&row)
 	return q.InsertAudit(ctx, row)
 }
 
@@ -770,7 +781,7 @@ func upsertLink(ctx context.Context, q *tenantTx, org, issue, repository uuid.UU
 	}
 	// A pull request reaching a new state triggers automation (ADR 0043).
 	if l.Kind == "pull_request" && newState != nil && (oldState == nil || *oldState != *newState) {
-		err = matchAutomations(ctx, q, org, automation.GitPullRequest, issue, *newState)
+		err = matchAutomations(ctx, q, org, nil, automation.GitPullRequest, issue, *newState)
 	}
 	return id, err
 }

@@ -86,9 +86,36 @@ func withCausation(ctx context.Context, run uuid.UUID, depth int) context.Contex
 	return context.WithValue(ctx, causationKey{}, causation{run, depth})
 }
 
+// automationRunOf is the automation run a step belongs to, if any.
+func automationRunOf(ctx context.Context) *uuid.UUID {
+	if c, ok := ctx.Value(causationKey{}).(causation); ok {
+		return &c.run
+	}
+	return nil
+}
+
+// agentCausation gives a write by actor the causation of the automation run that queued a
+// run actor (an agent identity) holds a lease on, the deepest if several, so a loop through
+// automation and agents still reaches automation.MaxDepth.
+func agentCausation(ctx context.Context, q *tenantTx, org, actor uuid.UUID) (context.Context, error) {
+	var run uuid.UUID
+	var depth int
+	err := q.tx.QueryRow(ctx, `SELECT a.id, a.depth FROM agent_runs r JOIN automation_runs a ON (a.org_id, a.id) = (r.org_id, r.automation_run_id)
+		WHERE r.org_id = $1 AND r.agent_user_id = $2 AND r.state IN ('leased', 'running', 'waiting_approval', 'cancel_requested')
+		ORDER BY a.depth DESC LIMIT 1`, org, actor).Scan(&run, &depth)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ctx, nil
+	} else if err != nil {
+		return ctx, err
+	}
+	return withCausation(ctx, run, depth), nil
+}
+
 // matchAutomations starts runs of enabled rules in the issue's project whose trigger
 // matches. It runs inside the cause's transaction, so a rolled-back change starts nothing.
-func matchAutomations(ctx context.Context, q *tenantTx, org uuid.UUID, trigger string, issue uuid.UUID, detail string) error {
+// actor (nil for provider deliveries) is who made the change; outside an automation step
+// an agent's change carries its run's automation depth (agentCausation).
+func matchAutomations(ctx context.Context, q *tenantTx, org uuid.UUID, actor *uuid.UUID, trigger string, issue uuid.UUID, detail string) error {
 	rows, err := q.tx.Query(ctx, `SELECT r.id, r.published_version, v.definition->'trigger' FROM automation_rules r
 		JOIN automation_rule_versions v ON (v.org_id, v.rule_id, v.number) = (r.org_id, r.id, r.published_version)
 		WHERE r.org_id = $1 AND r.enabled AND r.trigger_type = $2
@@ -111,6 +138,11 @@ func matchAutomations(ctx context.Context, q *tenantTx, org uuid.UUID, trigger s
 	})
 	if err != nil || len(matches) == 0 {
 		return err
+	}
+	if actor != nil && automationRunOf(ctx) == nil {
+		if ctx, err = agentCausation(ctx, q, org, *actor); err != nil {
+			return err
+		}
 	}
 	var xact int64
 	if err := q.tx.QueryRow(ctx, `SELECT pg_current_xact_id()::text::bigint`).Scan(&xact); err != nil {
@@ -310,6 +342,15 @@ func (m issueMutation) describeAction(ctx context.Context, project uuid.UUID, a 
 	case automation.ActionWebhook:
 		u, _ := url.Parse(a.URL)
 		return "Would send a signed POST to " + u.Host + " (not sent in a dry run).", nil
+	case automation.ActionAgentQueue:
+		if s == nil {
+			return "Would queue an agent run on the triggering issue.", ErrNotFound
+		}
+		plan, err := m.planAgentRun(ctx, s.Row.ID, *a.PipelineID, *a.AgentProfileID)
+		if err != nil {
+			return "Would queue an agent run on " + s.Key + ".", err
+		}
+		return "Would queue " + plan.pipelineName + " for " + plan.profile.DisplayName + " on " + s.Key + ".", nil
 	}
 	return "", errors.New("unknown action")
 }
@@ -319,6 +360,7 @@ func (m issueMutation) describeAction(ctx context.Context, project uuid.UUID, a 
 func (s *Service) ExecuteAutomationRun(ctx context.Context, org, runID uuid.UUID, final bool) error {
 	type loaded struct {
 		rule, project, owner uuid.UUID
+		runAs                *uuid.UUID
 		enabled              bool
 		def                  automation.Definition
 		issue                *uuid.UUID
@@ -329,10 +371,10 @@ func (s *Service) ExecuteAutomationRun(ctx context.Context, org, runID uuid.UUID
 	err := db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
 		var raw []byte
 		var owner *uuid.UUID
-		err := tx.QueryRow(ctx, `SELECT r.rule_id, a.project_id, a.owner_id, a.enabled, v.definition, r.issue_id, r.depth, r.status
+		err := tx.QueryRow(ctx, `SELECT r.rule_id, a.project_id, a.owner_id, v.run_as, a.enabled, v.definition, r.issue_id, r.depth, r.status
 			FROM automation_runs r JOIN automation_rules a ON (a.org_id, a.id) = (r.org_id, r.rule_id)
 			JOIN automation_rule_versions v ON (v.org_id, v.rule_id, v.number) = (r.org_id, r.rule_id, r.rule_version)
-			WHERE r.org_id = $1 AND r.id = $2`, org, runID).Scan(&l.rule, &l.project, &owner, &l.enabled, &raw, &l.issue, &l.depth, &l.status)
+			WHERE r.org_id = $1 AND r.id = $2`, org, runID).Scan(&l.rule, &l.project, &owner, &l.runAs, &l.enabled, &raw, &l.issue, &l.depth, &l.status)
 		if err != nil {
 			return err
 		}
@@ -355,18 +397,23 @@ func (s *Service) ExecuteAutomationRun(ctx context.Context, org, runID uuid.UUID
 	}
 	ctx = withCausation(ctx, runID, l.depth)
 	meta := AuditMeta{RequestID: "automation-" + runID.String()}
+	// A rule runs as its service identity when it has one (ADR 0044), else as its owner.
+	actor, reason, lostMessage := l.owner, "owner_lost_access", "The rule's owner can no longer administer the project; the rule was disabled."
+	if l.runAs != nil {
+		actor, reason, lostMessage = *l.runAs, "run_as_lost_access", "The rule's service identity is disabled or can no longer edit issues in the project; the rule was disabled."
+	}
 	for range automation.MaxNodes + 2 {
-		next, err := s.automationStep(ctx, org, runID, l.rule, l.project, l.owner, l.def, l.issue, meta)
+		next, err := s.automationStep(ctx, org, runID, l.rule, l.project, actor, l.runAs != nil, l.def, l.issue, meta)
 		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
-			err = errOwnerLost{} // the owner is no longer an active member of the organization
+			err = errOwnerLost{} // the identity is no longer an active member of the organization
 		}
 		var lost errOwnerLost
 		switch {
 		case errors.As(err, &lost):
-			if err := s.disableRule(ctx, org, l.rule, "owner_lost_access"); err != nil {
+			if err := s.disableRule(ctx, org, l.rule, reason); err != nil {
 				return err
 			}
-			return s.finishRun(ctx, org, runID, "failed", "The rule's owner can no longer administer the project; the rule was disabled.")
+			return s.finishRun(ctx, org, runID, "failed", lostMessage)
 		case err != nil && final:
 			slog.Warn("automation step failed", "org", org, "run", runID, "err", err)
 			return s.finishRun(ctx, org, runID, "failed", "A step kept failing: "+automationErrorText(err))
@@ -411,16 +458,17 @@ func (s *Service) disableRule(ctx context.Context, org, rule uuid.UUID, reason s
 
 var errWebhookFailed = errors.New("webhook failed")
 
-// automationStep performs the next ready step in its own transaction, as the rule owner.
-// It returns false when the run is finished, waiting, or failed.
-func (s *Service) automationStep(ctx context.Context, org, runID, ruleID, project, owner uuid.UUID, def automation.Definition, issueID *uuid.UUID, meta AuditMeta) (bool, error) {
+// automationStep performs the next ready step in its own transaction, as the rule owner
+// (who must administer the project) or its service identity (which must be able to edit
+// issues in it). It returns false when the run is finished, waiting, or failed.
+func (s *Service) automationStep(ctx context.Context, org, runID, ruleID, project, owner uuid.UUID, service bool, def automation.Definition, issueID *uuid.UUID, meta AuditMeta) (bool, error) {
 	// Outbound webhooks are sent outside the transaction; the step is then recorded.
 	var webhook *pendingWebhook
 	next := false
 	err := s.inOrganization(ctx, owner, org, true, getOrganization, func(q *tenantTx, current Organization) error {
 		m := issueMutation{q: q, actor: owner, org: org, policy: current.policy()}
 		p, err := getProject(ctx, q, owner, org, project, current.policy())
-		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) || err == nil && !p.Policy.CanAdminister() {
+		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) || err == nil && !(service && p.Policy.CanMutateIssues() || !service && p.Policy.CanAdminister()) {
 			return errOwnerLost{}
 		} else if err != nil {
 			return err
@@ -616,6 +664,15 @@ func (s *Service) applyAction(ctx context.Context, m issueMutation, current Orga
 	case automation.ActionNotify:
 		message := a.Text
 		return m.notifyWith(ctx, "automation", snap.Row.ID, project, nil, automationRecipients{a.Recipients, a.UserIDs}.resolve(*snap), &message)
+	case automation.ActionAgentQueue:
+		// The same checks and queueing as the REST operation, as the rule's identity.
+		plan, err := m.planAgentRun(ctx, snap.Row.ID, *a.PipelineID, *a.AgentProfileID)
+		if err != nil {
+			return err
+		}
+		run := automationRunOf(ctx)
+		_, err = m.queueAgentRun(ctx, plan, run, meta)
+		return err
 	}
 	return errors.New("unknown action")
 }
