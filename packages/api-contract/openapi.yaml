@@ -5614,6 +5614,10 @@ components:
         id: { type: string, format: uuid, description: "The `Schoty-Webhook-Id`, the same on every attempt." }
         eventType: { $ref: "#/components/schemas/PluginEvent" }
         status: { type: string, enum: [pending, retrying, delivered, failed, dropped, skipped] }
+        dropReason:
+          type: string
+          enum: [backlog_full]
+          description: "Why a `dropped` delivery was never sent: `backlog_full` when the install already had 1,000 pending or retrying deliveries."
         attempts: { type: integer, format: int32 }
         responseCode: { type: integer, format: int32 }
         createdAt: { type: string, format: date-time }

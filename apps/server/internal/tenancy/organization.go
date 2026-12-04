@@ -364,7 +364,7 @@ func recordEvent(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMet
 	if err := q.InsertAudit(ctx, row); err != nil {
 		return err
 	}
-	if err := q.writer.Append(ctx, q.tx, sqlcdb.AppendTenantEventParams{OrgID: org, Type: action, ResourceType: resource, ResourceID: id, Version: version}); err != nil {
+	if err := q.writer.AppendBy(ctx, q.tx, user, sqlcdb.AppendTenantEventParams{OrgID: org, Type: action, ResourceType: resource, ResourceID: id, Version: version}); err != nil {
 		return err
 	}
 	// Automation triggers are matched in the cause's transaction (ADR 0043).

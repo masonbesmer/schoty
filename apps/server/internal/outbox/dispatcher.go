@@ -49,6 +49,12 @@ func NewWriter() *Writer {
 }
 
 func (w *Writer) Append(ctx context.Context, tx pgx.Tx, event sqlcdb.AppendTenantEventParams) error {
+	return w.AppendBy(ctx, tx, uuid.Nil, event)
+}
+
+// AppendBy appends an event caused by actor. A plugin install receives no webhook for
+// an event its own identity caused, so a plugin reacting to its own changes cannot loop.
+func (w *Writer) AppendBy(ctx context.Context, tx pgx.Tx, actor uuid.UUID, event sqlcdb.AppendTenantEventParams) error {
 	seq, err := sqlcdb.New(tx).AppendTenantEvent(ctx, event)
 	if err != nil {
 		return err
@@ -57,15 +63,21 @@ func (w *Writer) Append(ctx context.Context, tx pgx.Tx, event sqlcdb.AppendTenan
 		return err
 	}
 	if kind := plugin.WebhookEvent(event.Type); kind != "" {
-		return w.queueWebhooks(ctx, tx, event.OrgID, seq, kind)
+		return w.queueWebhooks(ctx, tx, event.OrgID, seq, kind, actor)
 	}
 	return nil
 }
 
+// MaxPluginBacklog is the most unfinished (pending or retrying) deliveries an install
+// may have; later events are recorded dropped with reason backlog_full.
+const MaxPluginBacklog = 1000
+
 // queueWebhooks records one delivery per enabled install subscribed to the event whose
-// identity has a grant on the event's project, and queues a job for each; the jobs run
-// once this transaction commits (V6-2, ADR 0053). Access is checked again at delivery.
-func (w *Writer) queueWebhooks(ctx context.Context, tx pgx.Tx, org uuid.UUID, seq int64, kind string) error {
+// identity has a grant on the event's project and did not cause it, and queues a job for
+// each; the jobs run once this transaction commits (V6-2, ADR 0053). Access is checked
+// again at delivery. An install whose backlog is full gets the delivery recorded dropped
+// (no job), and an audit entry at most once an hour.
+func (w *Writer) queueWebhooks(ctx context.Context, tx pgx.Tx, org uuid.UUID, seq int64, kind string, actor uuid.UUID) error {
 	rows, err := tx.Query(ctx, `WITH e AS (
 		SELECT e.org_id, e.event_id, e.occurred_at,
 			CASE WHEN e.resource_type = 'issue' THEN e.resource_id ELSE c.issue_id END AS issue_id,
@@ -74,26 +86,49 @@ func (w *Writer) queueWebhooks(ctx context.Context, tx pgx.Tx, org uuid.UUID, se
 		FROM outbox_events e
 		LEFT JOIN issue_comments c ON e.resource_type = 'comment' AND (c.org_id, c.id) = (e.org_id, e.resource_id)
 		LEFT JOIN issues i ON (i.org_id, i.id) = (c.org_id, c.issue_id)
-		WHERE e.org_id = $1 AND e.seq = $2 AND e.resource_type IN ('issue', 'comment'))
-	INSERT INTO plugin_deliveries (org_id, install_id, event_type, event_id, occurred_at, project_id, issue_id, comment_id)
-	SELECT e.org_id, p.id, $3, e.event_id, e.occurred_at, e.project_id, e.issue_id, e.comment_id
-	FROM e JOIN plugin_installs p ON p.org_id = e.org_id AND p.enabled AND p.uninstalled_at IS NULL AND $3 = ANY (p.events)
-	WHERE EXISTS (SELECT FROM project_grants g WHERE g.org_id = e.org_id AND g.project_id = e.project_id AND g.user_id = p.user_id)
+		WHERE e.org_id = $1 AND e.seq = $2 AND e.resource_type IN ('issue', 'comment')),
+	target AS (
+		SELECT e.*, p.id AS install_id, (SELECT count(*) FROM (SELECT FROM plugin_deliveries b WHERE b.org_id = p.org_id AND b.install_id = p.id
+			AND b.status IN ('pending', 'retrying') LIMIT $5) n) >= $5 AS at_limit
+		FROM e JOIN plugin_installs p ON p.org_id = e.org_id AND p.enabled AND p.uninstalled_at IS NULL AND $3 = ANY (p.events)
+		WHERE p.user_id <> $4 AND EXISTS (SELECT FROM project_grants g WHERE g.org_id = e.org_id AND g.project_id = e.project_id AND g.user_id = p.user_id))
+	INSERT INTO plugin_deliveries (org_id, install_id, event_type, event_id, occurred_at, project_id, issue_id, comment_id, status, drop_reason)
+	SELECT org_id, install_id, $3, event_id, occurred_at, project_id, issue_id, comment_id,
+		CASE WHEN at_limit THEN 'dropped' ELSE 'pending' END, CASE WHEN at_limit THEN 'backlog_full' END
+	FROM target
 	ON CONFLICT (install_id, event_id) DO NOTHING
-	RETURNING id`, org, seq, kind)
+	RETURNING id, install_id, status`, org, seq, kind, actor, MaxPluginBacklog)
 	if err != nil {
 		return err
 	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	type queued struct {
+		ID, Install uuid.UUID
+		Status      string
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[queued])
 	if err != nil {
 		return err
 	}
-	for _, id := range ids {
-		if _, err := w.client.InsertTx(ctx, tx, plugin.DeliveryArgs{Org: org, Delivery: id}, nil); err != nil {
+	var full []uuid.UUID
+	for _, d := range out {
+		if d.Status != "pending" {
+			full = append(full, d.Install)
+			continue
+		}
+		if _, err := w.client.InsertTx(ctx, tx, plugin.DeliveryArgs{Org: org, Delivery: d.ID}, nil); err != nil {
 			return err
 		}
 	}
-	return nil
+	if len(full) == 0 {
+		return nil
+	}
+	_, err = tx.Exec(ctx, `WITH marked AS (
+		UPDATE plugin_installs SET backlog_full_at = now() WHERE org_id = $1 AND id = ANY ($2)
+			AND (backlog_full_at IS NULL OR backlog_full_at < now() - interval '1 hour') RETURNING id)
+	INSERT INTO audit_events (org_id, action, target_type, target_id, details)
+	SELECT $1, 'plugin.deliveries_dropped', 'plugin_install', id::text, jsonb_build_object('reason', 'backlog_full', 'limit', $3::int) FROM marked`,
+		org, full, MaxPluginBacklog)
+	return err
 }
 
 // NewQueue registers a bounded worker using the existing app role. River owns

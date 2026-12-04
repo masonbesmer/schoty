@@ -637,3 +637,63 @@ func TestPluginWebhooksSmallPool(t *testing.T) {
 		t.Fatalf("%d webhooks", len(hits))
 	}
 }
+
+// Webhook backlog limits (V6-7 F2): no delivery for an event the install's own identity
+// caused; beyond 1,000 unfinished deliveries an install's events are recorded dropped
+// with reason backlog_full, without a job, and audited at most once an hour.
+func TestPluginWebhookBacklog(t *testing.T) {
+	recv := startReceiver(t)
+	cfg := pluginConfig(recv, "127.0.0.1")
+	d, owner, org, _, _ := bootServer(t, httpserver.Deps{Plugins: cfg})
+	team := createTeamFixture(t, owner, org, "eng", "Engineering")
+	project := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
+	scopes := []string{"issues:read", "issues:write"}
+	created, _ := issueRequest(t, owner, 201, "POST", org+"/plugins", fieldObject{"manifest": testManifest(recv.URL+"/hook", scopes, []string{"issue.created"}),
+		"scopes": scopes, "events": []string{"issue.created"}, "projects": []string{leafID(project)}, "grant": "contributor",
+		"config": fieldObject{"greeting": "hi"}}, "", "")
+	install := created["install"].(map[string]any)["id"].(string)
+	bot := &client{t: t, srv: owner.srv, bearer: created["token"].(string)}
+	deliveries := func(status string) int {
+		return count(t, d, `SELECT count(*) FROM plugin_deliveries WHERE install_id = $1 AND status = $2`, install, status)
+	}
+
+	if code, out, _ := bot.do("POST", org+"/issues", mustJSON(t, fieldObject{"projectId": leafID(project), "title": "By the plugin"}), map[string]string{"Idempotency-Key": "plugin-own-issue"}); code != 201 {
+		t.Fatalf("plugin issue: %d %v", code, out)
+	}
+	if n := count(t, d, `SELECT count(*) FROM plugin_deliveries WHERE install_id = $1`, install); n != 0 {
+		t.Fatalf("%d deliveries for the plugin's own issue", n)
+	}
+	createGraphIssue(t, owner, org, project, "By-a-person", nil)
+	if deliveries("pending") != 1 {
+		t.Fatal("no delivery for a person's issue")
+	}
+
+	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO plugin_deliveries (org_id, install_id, event_type, event_id, occurred_at, status)
+		SELECT $1, $2, 'issue.created', uuidv7(), now(), 'retrying' FROM generate_series(1, 999)`, leafID(org), install); err != nil {
+		t.Fatal(err)
+	}
+	jobs := `SELECT count(*) FROM river_job WHERE kind = 'schoty_plugin_webhook'`
+	before := count(t, d, jobs)
+	createGraphIssue(t, owner, org, project, "Over-the-limit", nil)
+	createGraphIssue(t, owner, org, project, "Still-over", nil)
+	if deliveries("dropped") != 2 || count(t, d, `SELECT count(*) FROM plugin_deliveries WHERE install_id = $1 AND drop_reason = 'backlog_full'`, install) != 2 ||
+		count(t, d, jobs) != before {
+		t.Fatalf("over the limit: %d dropped, %d jobs (was %d)", deliveries("dropped"), count(t, d, jobs), before)
+	}
+	if n := count(t, d, `SELECT count(*) FROM audit_events WHERE action = 'plugin.deliveries_dropped' AND target_id = $1
+		AND actor_user_id IS NULL AND details = '{"limit": 1000, "reason": "backlog_full"}'`, install); n != 1 {
+		t.Fatalf("%d audit entries", n)
+	}
+	list, _ := issueRequest(t, owner, 200, "GET", org+"/plugins/"+install+"/deliveries", nil, "", "")
+	if first := list["items"].([]any)[0].(map[string]any); first["status"] != "dropped" || first["dropReason"] != "backlog_full" || first["attempts"] != float64(0) {
+		t.Fatalf("dropped delivery %v", first)
+	}
+	// Below the limit again: queued normally.
+	if _, err := d.Owner.Exec(t.Context(), `UPDATE plugin_deliveries SET status = 'failed' WHERE install_id = $1 AND status = 'retrying'`, install); err != nil {
+		t.Fatal(err)
+	}
+	createGraphIssue(t, owner, org, project, "Room-again", nil)
+	if deliveries("pending") != 2 || count(t, d, jobs) != before+1 {
+		t.Fatalf("after the backlog cleared: %d pending", deliveries("pending"))
+	}
+}

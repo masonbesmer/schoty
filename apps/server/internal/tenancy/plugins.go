@@ -463,12 +463,12 @@ func (s *Service) RotatePluginSecret(ctx context.Context, actor, org, id uuid.UU
 	return out.PluginInstall, secret, err
 }
 
-const deliveryColumns = `id, event_type, status, attempts, response_code, created_at, updated_at`
+const deliveryColumns = `id, event_type, status, drop_reason, attempts, response_code, created_at, updated_at`
 
 func scanDelivery(row pgx.CollectableRow) (api.PluginDelivery, error) {
 	var d api.PluginDelivery
 	var kind, status string
-	err := row.Scan(&d.Id, &kind, &status, &d.Attempts, &d.ResponseCode, &d.CreatedAt, &d.UpdatedAt)
+	err := row.Scan(&d.Id, &kind, &status, &d.DropReason, &d.Attempts, &d.ResponseCode, &d.CreatedAt, &d.UpdatedAt)
 	d.EventType, d.Status = api.PluginEvent(kind), api.PluginDeliveryStatus(status)
 	return d, err
 }
@@ -663,7 +663,7 @@ func webhookReadable(ctx context.Context, q *tenantTx, org, user uuid.UUID, kind
 // redirects included, and endpoints the address policy refuses are dropped.
 //
 // At most one delivery per install is in flight across all workers and servers (a
-// session advisory lock; others are snoozed), so one slow endpoint holds one
+// session advisory lock; others are snoozed with backoff), so one slow endpoint holds one
 // worker. The delivery is loaded and access rechecked under that lock right before
 // sending; a disable, uninstall or grant removal committed while the request is in
 // flight (at most 10 s) cannot recall it.
@@ -693,7 +693,7 @@ func (s *Service) deliverWebhook(ctx context.Context, log *slog.Logger, job *riv
 		return lastAttemptFailed(ctx, conn, job, err)
 	}
 	if !locked {
-		return river.JobSnooze(time.Second)
+		return river.JobSnooze(lockMissSnooze(job.Metadata))
 	}
 	defer func() {
 		if _, err := conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock($1, hashtext($2))`, pluginLockClass, install.String()); err != nil {
@@ -764,6 +764,17 @@ func (s *Service) deliverWebhook(ctx context.Context, log *slog.Logger, job *riv
 
 // pluginLockClass is the first key of the per-install advisory lock.
 const pluginLockClass = 0x5c0e
+
+// lockMissSnooze doubles the wait for each earlier snooze of the job (River counts them
+// in its metadata): 1 s, 2 s, 4 s … up to a minute, so a backlog behind one slow
+// endpoint does not poll it every second.
+func lockMissSnooze(metadata []byte) time.Duration {
+	var m struct {
+		Snoozes int `json:"snoozes"`
+	}
+	_ = json.Unmarshal(metadata, &m)
+	return min(time.Second<<min(max(m.Snoozes, 0), 6), time.Minute)
+}
 
 // lastAttemptFailed marks the delivery failed when err ends its last attempt, so it is
 // pruned like other finished deliveries, and returns err for River.

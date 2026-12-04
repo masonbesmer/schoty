@@ -2278,6 +2278,16 @@ extension Components {
             }
             /// - Remark: Generated from `#/components/schemas/PluginDelivery/status`.
             public var status: Components.Schemas.PluginDelivery.StatusPayload
+            /// Why a `dropped` delivery was never sent: `backlog_full` when the install already had 1,000 pending or retrying deliveries.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PluginDelivery/dropReason`.
+            @frozen public enum DropReasonPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case backlogFull = "backlog_full"
+            }
+            /// Why a `dropped` delivery was never sent: `backlog_full` when the install already had 1,000 pending or retrying deliveries.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PluginDelivery/dropReason`.
+            public var dropReason: Components.Schemas.PluginDelivery.DropReasonPayload?
             /// - Remark: Generated from `#/components/schemas/PluginDelivery/attempts`.
             public var attempts: Swift.Int32
             /// - Remark: Generated from `#/components/schemas/PluginDelivery/responseCode`.
@@ -2292,6 +2302,7 @@ extension Components {
             ///   - id: The `Schoty-Webhook-Id`, the same on every attempt.
             ///   - eventType:
             ///   - status:
+            ///   - dropReason: Why a `dropped` delivery was never sent: `backlog_full` when the install already had 1,000 pending or retrying deliveries.
             ///   - attempts:
             ///   - responseCode:
             ///   - createdAt:
@@ -2300,6 +2311,7 @@ extension Components {
                 id: Swift.String,
                 eventType: Components.Schemas.PluginEvent,
                 status: Components.Schemas.PluginDelivery.StatusPayload,
+                dropReason: Components.Schemas.PluginDelivery.DropReasonPayload? = nil,
                 attempts: Swift.Int32,
                 responseCode: Swift.Int32? = nil,
                 createdAt: Foundation.Date,
@@ -2308,6 +2320,7 @@ extension Components {
                 self.id = id
                 self.eventType = eventType
                 self.status = status
+                self.dropReason = dropReason
                 self.attempts = attempts
                 self.responseCode = responseCode
                 self.createdAt = createdAt
@@ -2317,6 +2330,7 @@ extension Components {
                 case id
                 case eventType
                 case status
+                case dropReason
                 case attempts
                 case responseCode
                 case createdAt

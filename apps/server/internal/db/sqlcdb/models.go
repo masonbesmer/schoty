@@ -860,6 +860,7 @@ type PluginDelivery struct {
 	ResponseCode *int32
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	DropReason   *string
 }
 
 type PluginInstall struct {
@@ -880,6 +881,7 @@ type PluginInstall struct {
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 	UninstalledAt *time.Time
+	BacklogFullAt *time.Time
 }
 
 type Project struct {

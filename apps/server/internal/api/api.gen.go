@@ -1680,6 +1680,21 @@ func (e PluginConfigSchemaType) Valid() bool {
 	}
 }
 
+// Defines values for PluginDeliveryDropReason.
+const (
+	BacklogFull PluginDeliveryDropReason = "backlog_full"
+)
+
+// Valid indicates whether the value is a known member of the PluginDeliveryDropReason enum.
+func (e PluginDeliveryDropReason) Valid() bool {
+	switch e {
+	case BacklogFull:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PluginDeliveryStatus.
 const (
 	PluginDeliveryStatusDelivered PluginDeliveryStatus = "delivered"
@@ -4995,9 +5010,12 @@ type PluginConfigSchemaType string
 
 // PluginDelivery defines model for PluginDelivery.
 type PluginDelivery struct {
-	Attempts  int32       `json:"attempts"`
-	CreatedAt time.Time   `json:"createdAt"`
-	EventType PluginEvent `json:"eventType"`
+	Attempts  int32     `json:"attempts"`
+	CreatedAt time.Time `json:"createdAt"`
+
+	// DropReason Why a `dropped` delivery was never sent: `backlog_full` when the install already had 1,000 pending or retrying deliveries.
+	DropReason *PluginDeliveryDropReason `json:"dropReason,omitempty"`
+	EventType  PluginEvent               `json:"eventType"`
 
 	// Id The `Schoty-Webhook-Id`, the same on every attempt.
 	Id           openapi_types.UUID   `json:"id"`
@@ -5005,6 +5023,9 @@ type PluginDelivery struct {
 	Status       PluginDeliveryStatus `json:"status"`
 	UpdatedAt    time.Time            `json:"updatedAt"`
 }
+
+// PluginDeliveryDropReason Why a `dropped` delivery was never sent: `backlog_full` when the install already had 1,000 pending or retrying deliveries.
+type PluginDeliveryDropReason string
 
 // PluginDeliveryStatus defines model for PluginDelivery.Status.
 type PluginDeliveryStatus string

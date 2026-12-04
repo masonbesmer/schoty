@@ -4220,6 +4220,11 @@ export interface components {
             eventType: components["schemas"]["PluginEvent"];
             /** @enum {string} */
             status: "pending" | "retrying" | "delivered" | "failed" | "dropped" | "skipped";
+            /**
+             * @description Why a `dropped` delivery was never sent: `backlog_full` when the install already had 1,000 pending or retrying deliveries.
+             * @enum {string}
+             */
+            dropReason?: "backlog_full";
             /** Format: int32 */
             attempts: number;
             /** Format: int32 */
