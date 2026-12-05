@@ -6363,6 +6363,10 @@ extension Components {
             public var columns: Components.Schemas.ViewDisplay.ColumnsPayload
             /// - Remark: Generated from `#/components/schemas/ViewDisplay/background`.
             public var background: Components.Schemas.ViewBackground?
+            /// Opaque id of the view's uploaded background image (ADR 0061), served by `getViewBackgroundImage`. At most one of `background` and `backgroundImage` is set (422 `invalid_saved_view` otherwise). Set and cleared only by the background-image endpoints: saving a view may send back the stored id or omit it (both keep it); any other id is 422. Public boards never show it.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ViewDisplay/backgroundImage`.
+            public var backgroundImage: Swift.String?
             /// Creates a new `ViewDisplay`.
             ///
             /// - Parameters:
@@ -6371,18 +6375,21 @@ extension Components {
             ///   - groupFieldId: Required when grouping is `field`, forbidden otherwise. A single-select, multi-select, user, multi-user or boolean field, active and applicable in at least one project the view's author can read when saved. A field deactivated or unbound later stays stored; clients then show the view ungrouped (ADR 0059).
             ///   - columns: List columns in order. Empty means the default set.
             ///   - background:
+            ///   - backgroundImage: Opaque id of the view's uploaded background image (ADR 0061), served by `getViewBackgroundImage`. At most one of `background` and `backgroundImage` is set (422 `invalid_saved_view` otherwise). Set and cleared only by the background-image endpoints: saving a view may send back the stored id or omit it (both keep it); any other id is 422. Public boards never show it.
             public init(
                 layout: Components.Schemas.ViewDisplay.LayoutPayload,
                 grouping: Components.Schemas.ViewDisplay.GroupingPayload,
                 groupFieldId: Swift.String? = nil,
                 columns: Components.Schemas.ViewDisplay.ColumnsPayload,
-                background: Components.Schemas.ViewBackground? = nil
+                background: Components.Schemas.ViewBackground? = nil,
+                backgroundImage: Swift.String? = nil
             ) {
                 self.layout = layout
                 self.grouping = grouping
                 self.groupFieldId = groupFieldId
                 self.columns = columns
                 self.background = background
+                self.backgroundImage = backgroundImage
             }
             public enum CodingKeys: String, CodingKey {
                 case layout
@@ -6390,6 +6397,7 @@ extension Components {
                 case groupFieldId
                 case columns
                 case background
+                case backgroundImage
             }
         }
         /// - Remark: Generated from `#/components/schemas/SavedView`.
@@ -10327,6 +10335,22 @@ extension Components {
             public func encode(to encoder: any Swift.Encoder) throws {
                 try encoder.encodeAdditionalProperties(additionalProperties)
             }
+        }
+        /// - Remark: Generated from `#/components/schemas/BackgroundImageForm`.
+        @frozen public enum BackgroundImageForm: Sendable, Hashable {
+            /// - Remark: Generated from `#/components/schemas/BackgroundImageForm/file`.
+            public struct FilePayload: Sendable, Hashable {
+                public var body: OpenAPIRuntime.HTTPBody
+                /// Creates a new `FilePayload`.
+                ///
+                /// - Parameters:
+                ///   - body:
+                public init(body: OpenAPIRuntime.HTTPBody) {
+                    self.body = body
+                }
+            }
+            case file(OpenAPIRuntime.MultipartPart<Components.Schemas.BackgroundImageForm.FilePayload>)
+            case undocumented(OpenAPIRuntime.MultipartRawPart)
         }
         /// - Remark: Generated from `#/components/schemas/CsvImportForm`.
         @frozen public enum CsvImportForm: Sendable, Hashable {

@@ -486,3 +486,33 @@ func (q *Queries) UpdateView(ctx context.Context, arg UpdateViewParams) (SavedVi
 	)
 	return i, err
 }
+
+const updateViewDisplay = `-- name: UpdateViewDisplay :one
+UPDATE saved_views SET display=$3,version=version+1 WHERE org_id=$1 AND id=$2 RETURNING org_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version, display
+`
+
+type UpdateViewDisplayParams struct {
+	OrgID   uuid.UUID
+	ID      uuid.UUID
+	Display []byte
+}
+
+func (q *Queries) UpdateViewDisplay(ctx context.Context, arg UpdateViewDisplayParams) (SavedView, error) {
+	row := q.db.QueryRow(ctx, updateViewDisplay, arg.OrgID, arg.ID, arg.Display)
+	var i SavedView
+	err := row.Scan(
+		&i.OrgID,
+		&i.ID,
+		&i.Name,
+		&i.Version,
+		&i.OwnerID,
+		&i.Scope,
+		&i.TeamID,
+		&i.ProjectID,
+		&i.Query,
+		&i.DeletedAt,
+		&i.BoardVersion,
+		&i.Display,
+	)
+	return i, err
+}

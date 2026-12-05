@@ -554,7 +554,7 @@ type IssueAssignee struct {
 
 type IssueAttachment struct {
 	OrgID      uuid.UUID
-	IssueID    uuid.UUID
+	IssueID    *uuid.UUID
 	ID         uuid.UUID
 	UploaderID uuid.UUID
 	Name       string
@@ -565,6 +565,7 @@ type IssueAttachment struct {
 	Version    int64
 	CreatedAt  time.Time
 	ExpiresAt  *time.Time
+	ViewID     *uuid.UUID
 }
 
 type IssueComment struct {

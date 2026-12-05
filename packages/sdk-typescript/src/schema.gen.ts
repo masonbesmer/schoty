@@ -3803,6 +3803,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/views/{view}/background-image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        /** @description The view's background image bytes, to whoever may read the view (other organization, unreadable view or no image 404). `Content-Type` is the type sniffed at upload; `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`, `Cache-Control: private`. */
+        get: operations["getViewBackgroundImage"];
+        put?: never;
+        /** @description Sets the view's background image (ADR 0061), replacing any previous image and clearing a preset `background`, with a new view version. Whoever may edit the view (403 otherwise); API tokens cannot. PNG, JPEG or WebP by content (the file name and part type are ignored; anything else 422 `invalid_background_image`), at most 4096×4096 pixels (422 `invalid_background_image`) and 5 MiB (413 `background_image_too_large`). Counts against the organization attachment quota (409 `attachment_quota`). */
+        post: operations["uploadViewBackgroundImage"];
+        /** @description Clears the view's background image (404 when it has none), with a new view version. */
+        delete: operations["deleteViewBackgroundImage"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/views/{view}/results": {
         parameters: {
             query?: never;
@@ -5360,6 +5382,11 @@ export interface components {
             /** @description List columns in order. Empty means the default set. */
             columns: ("key" | "title" | "type" | "status" | "priority" | "assignees" | "labels" | "start-date" | "due-date" | "updated-at")[];
             background?: components["schemas"]["ViewBackground"];
+            /**
+             * Format: uuid
+             * @description Opaque id of the view's uploaded background image (ADR 0061), served by `getViewBackgroundImage`. At most one of `background` and `backgroundImage` is set (422 `invalid_saved_view` otherwise). Set and cleared only by the background-image endpoints: saving a view may send back the stored id or omit it (both keep it); any other id is 422. Public boards never show it.
+             */
+            backgroundImage?: string;
         };
         SavedView: {
             /** Format: uuid */
@@ -6245,6 +6272,13 @@ export interface components {
         /** @description Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. `title` is required; unmapped columns are ignored. */
         CsvImportMapping: {
             [key: string]: components["schemas"]["CsvImportField"];
+        };
+        BackgroundImageForm: {
+            /**
+             * Format: binary
+             * @description PNG, JPEG or WebP; at most 5 MiB and 4096×4096 pixels.
+             */
+            file: string;
         };
         /** @description Send exactly one of `mapping` and `preset`. */
         CsvImportForm: {
@@ -14678,6 +14712,93 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getViewBackgroundImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Image bytes. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                    "image/jpeg": string;
+                    "image/webp": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    uploadViewBackgroundImage: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["BackgroundImageForm"];
+            };
+        };
+        responses: {
+            /** @description The updated view. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedView"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteViewBackgroundImage: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The updated view. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedView"];
+                };
             };
             default: components["responses"]["Problem"];
         };

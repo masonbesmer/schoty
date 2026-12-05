@@ -203,6 +203,12 @@ func limitJSONBody(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		if r.Method == http.MethodPost && chi.RouteContext(r.Context()).RoutePattern() == "/api/v1/orgs/{org}/views/{view}/background-image" {
+			// The handler reports an oversized image as 413 background_image_too_large (ADR 0061).
+			r.Body = http.MaxBytesReader(w, r.Body, backgroundBodyMaxBytes)
+			next.ServeHTTP(w, r)
+			return
+		}
 		if r.ContentLength > maxBodyBytes {
 			requestProblem(w, r, &http.MaxBytesError{Limit: maxBodyBytes})
 			return

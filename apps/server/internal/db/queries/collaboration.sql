@@ -89,3 +89,10 @@ FROM issue_references r JOIN issues i ON (i.org_id, i.id) = (r.org_id, r.source_
 WHERE r.org_id=$1 AND r.target_issue_id=$2 AND i.deleted_at IS NULL AND i.project_id = ANY(sqlc.arg(readable_project_ids)::uuid[])
 AND (sqlc.arg(before_id)::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR r.id < sqlc.arg(before_id)::uuid)
 ORDER BY r.id DESC LIMIT sqlc.arg(page_size);
+
+-- name: InitiateViewBackground :one
+INSERT INTO issue_attachments (org_id,view_id,uploader_id,name,byte_size,sha256,media_type) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *;
+
+-- name: ReleaseViewBackgrounds :many
+UPDATE issue_attachments SET state='deleting', version=version+1
+WHERE org_id=$1 AND view_id=$2 AND state='ready' RETURNING id;

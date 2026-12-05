@@ -72,7 +72,7 @@ func (m issueMutation) documentReference(ctx context.Context, issue sqlcdb.Issue
 		if err != nil {
 			return documentReference{}, err
 		}
-		return documentReference{visible: row.IssueID == issue.ID && row.State == "ready" && inlineMedia(row.MediaType)}, nil
+		return documentReference{visible: row.IssueID != nil && *row.IssueID == issue.ID && row.State == "ready" && inlineMedia(row.MediaType)}, nil
 	default:
 		return documentReference{}, nil
 	}

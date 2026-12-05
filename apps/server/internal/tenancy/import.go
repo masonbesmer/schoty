@@ -421,7 +421,7 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 				}
 			case "saved_views":
 				var display api.ViewDisplay
-				if raw, ok := row["display"]; ok && (json.Unmarshal(raw, &display) != nil || display.Background != nil && !display.Background.Valid()) {
+				if raw, ok := row["display"]; ok && (json.Unmarshal(raw, &display) != nil || display.Background != nil && (!display.Background.Valid() || display.BackgroundImage != nil)) {
 					return archiveError("a saved_views row has an invalid display")
 				}
 			}

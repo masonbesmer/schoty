@@ -100,3 +100,6 @@ SELECT * FROM view_creation_receipts WHERE org_id=$1 AND actor_id=$2 AND request
 
 -- name: SaveViewReceipt :exec
 INSERT INTO view_creation_receipts (org_id,actor_id,request_key,digest,view_id,version) VALUES ($1,$2,$3,$4,$5,$6);
+
+-- name: UpdateViewDisplay :one
+UPDATE saved_views SET display=$3,version=version+1 WHERE org_id=$1 AND id=$2 RETURNING *;

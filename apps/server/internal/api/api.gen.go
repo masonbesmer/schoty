@@ -3690,6 +3690,12 @@ type AvailableTransition struct {
 	To   string             `json:"to"`
 }
 
+// BackgroundImageForm defines model for BackgroundImageForm.
+type BackgroundImageForm struct {
+	// File PNG, JPEG or WebP; at most 5 MiB and 4096×4096 pixels.
+	File openapi_types.File `json:"file"`
+}
+
 // BackupRun defines model for BackupRun.
 type BackupRun struct {
 	Archive     *string            `json:"archive,omitempty"`
@@ -6284,6 +6290,9 @@ type ViewDisplay struct {
 	// Background Board background preset (ADR 0050 lists the colors, chosen to keep card and header text contrast). Absent means the default surface.
 	Background *ViewBackground `json:"background,omitempty"`
 
+	// BackgroundImage Opaque id of the view's uploaded background image (ADR 0061), served by `getViewBackgroundImage`. At most one of `background` and `backgroundImage` is set (422 `invalid_saved_view` otherwise). Set and cleared only by the background-image endpoints: saving a view may send back the stored id or omit it (both keep it); any other id is 422. Public boards never show it.
+	BackgroundImage *openapi_types.UUID `json:"backgroundImage,omitempty"`
+
 	// Columns List columns in order. Empty means the default set.
 	Columns []ViewDisplayColumns `json:"columns"`
 
@@ -7406,6 +7415,18 @@ type UpdateSavedViewParams struct {
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
 
+// DeleteViewBackgroundImageParams defines parameters for DeleteViewBackgroundImage.
+type DeleteViewBackgroundImageParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// UploadViewBackgroundImageParams defines parameters for UploadViewBackgroundImage.
+type UploadViewBackgroundImageParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
 // ListBoardCardsParams defines parameters for ListBoardCards.
 type ListBoardCardsParams struct {
 	// Column Column ID. Omit to list the unmapped group.
@@ -7806,6 +7827,9 @@ type CreateSavedViewJSONRequestBody = SavedViewInput
 
 // UpdateSavedViewJSONRequestBody defines body for UpdateSavedView for application/json ContentType.
 type UpdateSavedViewJSONRequestBody = SavedViewInput
+
+// UploadViewBackgroundImageMultipartRequestBody defines body for UploadViewBackgroundImage for multipart/form-data ContentType.
+type UploadViewBackgroundImageMultipartRequestBody = BackgroundImageForm
 
 // ReplaceBoardColumnsJSONRequestBody defines body for ReplaceBoardColumns for application/json ContentType.
 type ReplaceBoardColumnsJSONRequestBody = BoardColumnsInput
@@ -8634,6 +8658,15 @@ type ServerInterface interface {
 
 	// (PUT /orgs/{org}/views/{view})
 	UpdateSavedView(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params UpdateSavedViewParams)
+
+	// (DELETE /orgs/{org}/views/{view}/background-image)
+	DeleteViewBackgroundImage(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params DeleteViewBackgroundImageParams)
+
+	// (GET /orgs/{org}/views/{view}/background-image)
+	GetViewBackgroundImage(w http.ResponseWriter, r *http.Request, org Org, view ViewID)
+
+	// (POST /orgs/{org}/views/{view}/background-image)
+	UploadViewBackgroundImage(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params UploadViewBackgroundImageParams)
 
 	// (GET /orgs/{org}/views/{view}/cards)
 	ListBoardCards(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params ListBoardCardsParams)
@@ -10026,6 +10059,21 @@ func (_ Unimplemented) GetSavedView(w http.ResponseWriter, r *http.Request, org 
 
 // (PUT /orgs/{org}/views/{view})
 func (_ Unimplemented) UpdateSavedView(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params UpdateSavedViewParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /orgs/{org}/views/{view}/background-image)
+func (_ Unimplemented) DeleteViewBackgroundImage(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params DeleteViewBackgroundImageParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/views/{view}/background-image)
+func (_ Unimplemented) GetViewBackgroundImage(w http.ResponseWriter, r *http.Request, org Org, view ViewID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/views/{view}/background-image)
+func (_ Unimplemented) UploadViewBackgroundImage(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params UploadViewBackgroundImageParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -22071,6 +22119,159 @@ func (siw *ServerInterfaceWrapper) UpdateSavedView(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteViewBackgroundImage operation middleware
+func (siw *ServerInterfaceWrapper) DeleteViewBackgroundImage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "view" -------------
+	var view ViewID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "view", chi.URLParam(r, "view"), &view, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteViewBackgroundImageParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteViewBackgroundImage(w, r, org, view, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetViewBackgroundImage operation middleware
+func (siw *ServerInterfaceWrapper) GetViewBackgroundImage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "view" -------------
+	var view ViewID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "view", chi.URLParam(r, "view"), &view, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetViewBackgroundImage(w, r, org, view)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UploadViewBackgroundImage operation middleware
+func (siw *ServerInterfaceWrapper) UploadViewBackgroundImage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "view" -------------
+	var view ViewID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "view", chi.URLParam(r, "view"), &view, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UploadViewBackgroundImageParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UploadViewBackgroundImage(w, r, org, view, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListBoardCards operation middleware
 func (siw *ServerInterfaceWrapper) ListBoardCards(w http.ResponseWriter, r *http.Request) {
 
@@ -24082,6 +24283,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/orgs/{org}/views/{view}", wrapper.UpdateSavedView)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/orgs/{org}/views/{view}/background-image", wrapper.DeleteViewBackgroundImage)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/views/{view}/background-image", wrapper.GetViewBackgroundImage)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/views/{view}/background-image", wrapper.UploadViewBackgroundImage)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/views/{view}/results", wrapper.ListSavedViewResults)
@@ -36368,6 +36578,241 @@ func (response UpdateSavedViewdefaultApplicationProblemPlusJSONResponse) VisitUp
 	return err
 }
 
+type DeleteViewBackgroundImageRequestObject struct {
+	Org    Org    `json:"org"`
+	View   ViewID `json:"view"`
+	Params DeleteViewBackgroundImageParams
+}
+
+type DeleteViewBackgroundImageResponseObject interface {
+	VisitDeleteViewBackgroundImageResponse(w http.ResponseWriter) error
+}
+
+type DeleteViewBackgroundImage200ResponseHeaders struct {
+	ETag *string
+}
+
+type DeleteViewBackgroundImage200JSONResponse struct {
+	Body    SavedView
+	Headers DeleteViewBackgroundImage200ResponseHeaders
+}
+
+func (response DeleteViewBackgroundImage200JSONResponse) VisitDeleteViewBackgroundImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteViewBackgroundImagedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteViewBackgroundImagedefaultApplicationProblemPlusJSONResponse) VisitDeleteViewBackgroundImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetViewBackgroundImageRequestObject struct {
+	Org  Org    `json:"org"`
+	View ViewID `json:"view"`
+}
+
+type GetViewBackgroundImageResponseObject interface {
+	VisitGetViewBackgroundImageResponse(w http.ResponseWriter) error
+}
+
+type GetViewBackgroundImage200ResponseHeaders struct {
+	ETag *string
+}
+
+type GetViewBackgroundImage200ImagejpegResponse struct {
+	Body          io.Reader
+	Headers       GetViewBackgroundImage200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetViewBackgroundImage200ImagejpegResponse) VisitGetViewBackgroundImageResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/jpeg")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetViewBackgroundImage200ImagepngResponse struct {
+	Body          io.Reader
+	Headers       GetViewBackgroundImage200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetViewBackgroundImage200ImagepngResponse) VisitGetViewBackgroundImageResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/png")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetViewBackgroundImage200ImagewebpResponse struct {
+	Body          io.Reader
+	Headers       GetViewBackgroundImage200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetViewBackgroundImage200ImagewebpResponse) VisitGetViewBackgroundImageResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/webp")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetViewBackgroundImagedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetViewBackgroundImagedefaultApplicationProblemPlusJSONResponse) VisitGetViewBackgroundImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadViewBackgroundImageRequestObject struct {
+	Org    Org    `json:"org"`
+	View   ViewID `json:"view"`
+	Params UploadViewBackgroundImageParams
+	Body   *multipart.Reader
+}
+
+type UploadViewBackgroundImageResponseObject interface {
+	VisitUploadViewBackgroundImageResponse(w http.ResponseWriter) error
+}
+
+type UploadViewBackgroundImage200ResponseHeaders struct {
+	ETag *string
+}
+
+type UploadViewBackgroundImage200JSONResponse struct {
+	Body    SavedView
+	Headers UploadViewBackgroundImage200ResponseHeaders
+}
+
+func (response UploadViewBackgroundImage200JSONResponse) VisitUploadViewBackgroundImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadViewBackgroundImagedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UploadViewBackgroundImagedefaultApplicationProblemPlusJSONResponse) VisitUploadViewBackgroundImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListBoardCardsRequestObject struct {
 	Org    Org    `json:"org"`
 	View   ViewID `json:"view"`
@@ -38217,6 +38662,15 @@ type StrictServerInterface interface {
 
 	// (PUT /orgs/{org}/views/{view})
 	UpdateSavedView(ctx context.Context, request UpdateSavedViewRequestObject) (UpdateSavedViewResponseObject, error)
+
+	// (DELETE /orgs/{org}/views/{view}/background-image)
+	DeleteViewBackgroundImage(ctx context.Context, request DeleteViewBackgroundImageRequestObject) (DeleteViewBackgroundImageResponseObject, error)
+
+	// (GET /orgs/{org}/views/{view}/background-image)
+	GetViewBackgroundImage(ctx context.Context, request GetViewBackgroundImageRequestObject) (GetViewBackgroundImageResponseObject, error)
+
+	// (POST /orgs/{org}/views/{view}/background-image)
+	UploadViewBackgroundImage(ctx context.Context, request UploadViewBackgroundImageRequestObject) (UploadViewBackgroundImageResponseObject, error)
 
 	// (GET /orgs/{org}/views/{view}/cards)
 	ListBoardCards(ctx context.Context, request ListBoardCardsRequestObject) (ListBoardCardsResponseObject, error)
@@ -46217,6 +46671,96 @@ func (sh *strictHandler) UpdateSavedView(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateSavedViewResponseObject); ok {
 		if err := validResponse.VisitUpdateSavedViewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteViewBackgroundImage operation middleware
+func (sh *strictHandler) DeleteViewBackgroundImage(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params DeleteViewBackgroundImageParams) {
+	var request DeleteViewBackgroundImageRequestObject
+
+	request.Org = org
+	request.View = view
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteViewBackgroundImage(ctx, request.(DeleteViewBackgroundImageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteViewBackgroundImage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteViewBackgroundImageResponseObject); ok {
+		if err := validResponse.VisitDeleteViewBackgroundImageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetViewBackgroundImage operation middleware
+func (sh *strictHandler) GetViewBackgroundImage(w http.ResponseWriter, r *http.Request, org Org, view ViewID) {
+	var request GetViewBackgroundImageRequestObject
+
+	request.Org = org
+	request.View = view
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetViewBackgroundImage(ctx, request.(GetViewBackgroundImageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetViewBackgroundImage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetViewBackgroundImageResponseObject); ok {
+		if err := validResponse.VisitGetViewBackgroundImageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UploadViewBackgroundImage operation middleware
+func (sh *strictHandler) UploadViewBackgroundImage(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params UploadViewBackgroundImageParams) {
+	var request UploadViewBackgroundImageRequestObject
+
+	request.Org = org
+	request.View = view
+	request.Params = params
+
+	if reader, err := r.MultipartReader(); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode multipart body: %w", err))
+		return
+	} else {
+		request.Body = reader
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UploadViewBackgroundImage(ctx, request.(UploadViewBackgroundImageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UploadViewBackgroundImage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UploadViewBackgroundImageResponseObject); ok {
+		if err := validResponse.VisitUploadViewBackgroundImageResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

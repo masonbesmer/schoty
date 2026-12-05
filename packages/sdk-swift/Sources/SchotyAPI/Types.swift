@@ -1204,6 +1204,21 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /orgs/{org}/views/{view}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/delete(deleteSavedView)`.
     func deleteSavedView(_ input: Operations.DeleteSavedView.Input) async throws -> Operations.DeleteSavedView.Output
+    /// The view's background image bytes, to whoever may read the view (other organization, unreadable view or no image 404). `Content-Type` is the type sniffed at upload; `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`, `Cache-Control: private`.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/views/{view}/background-image`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/background-image/get(getViewBackgroundImage)`.
+    func getViewBackgroundImage(_ input: Operations.GetViewBackgroundImage.Input) async throws -> Operations.GetViewBackgroundImage.Output
+    /// Sets the view's background image (ADR 0061), replacing any previous image and clearing a preset `background`, with a new view version. Whoever may edit the view (403 otherwise); API tokens cannot. PNG, JPEG or WebP by content (the file name and part type are ignored; anything else 422 `invalid_background_image`), at most 4096×4096 pixels (422 `invalid_background_image`) and 5 MiB (413 `background_image_too_large`). Counts against the organization attachment quota (409 `attachment_quota`).
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/views/{view}/background-image`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/background-image/post(uploadViewBackgroundImage)`.
+    func uploadViewBackgroundImage(_ input: Operations.UploadViewBackgroundImage.Input) async throws -> Operations.UploadViewBackgroundImage.Output
+    /// Clears the view's background image (404 when it has none), with a new view version.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/views/{view}/background-image`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/background-image/delete(deleteViewBackgroundImage)`.
+    func deleteViewBackgroundImage(_ input: Operations.DeleteViewBackgroundImage.Input) async throws -> Operations.DeleteViewBackgroundImage.Output
     /// - Remark: HTTP `GET /orgs/{org}/views/{view}/results`.
     /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/results/get(listSavedViewResults)`.
     func listSavedViewResults(_ input: Operations.ListSavedViewResults.Input) async throws -> Operations.ListSavedViewResults.Output
@@ -4794,6 +4809,47 @@ extension APIProtocol {
         headers: Operations.DeleteSavedView.Input.Headers = .init()
     ) async throws -> Operations.DeleteSavedView.Output {
         try await deleteSavedView(Operations.DeleteSavedView.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// The view's background image bytes, to whoever may read the view (other organization, unreadable view or no image 404). `Content-Type` is the type sniffed at upload; `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`, `Cache-Control: private`.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/views/{view}/background-image`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/background-image/get(getViewBackgroundImage)`.
+    public func getViewBackgroundImage(
+        path: Operations.GetViewBackgroundImage.Input.Path,
+        headers: Operations.GetViewBackgroundImage.Input.Headers = .init()
+    ) async throws -> Operations.GetViewBackgroundImage.Output {
+        try await getViewBackgroundImage(Operations.GetViewBackgroundImage.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Sets the view's background image (ADR 0061), replacing any previous image and clearing a preset `background`, with a new view version. Whoever may edit the view (403 otherwise); API tokens cannot. PNG, JPEG or WebP by content (the file name and part type are ignored; anything else 422 `invalid_background_image`), at most 4096×4096 pixels (422 `invalid_background_image`) and 5 MiB (413 `background_image_too_large`). Counts against the organization attachment quota (409 `attachment_quota`).
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/views/{view}/background-image`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/background-image/post(uploadViewBackgroundImage)`.
+    public func uploadViewBackgroundImage(
+        path: Operations.UploadViewBackgroundImage.Input.Path,
+        headers: Operations.UploadViewBackgroundImage.Input.Headers = .init(),
+        body: Operations.UploadViewBackgroundImage.Input.Body
+    ) async throws -> Operations.UploadViewBackgroundImage.Output {
+        try await uploadViewBackgroundImage(Operations.UploadViewBackgroundImage.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Clears the view's background image (404 when it has none), with a new view version.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/views/{view}/background-image`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/background-image/delete(deleteViewBackgroundImage)`.
+    public func deleteViewBackgroundImage(
+        path: Operations.DeleteViewBackgroundImage.Input.Path,
+        headers: Operations.DeleteViewBackgroundImage.Input.Headers = .init()
+    ) async throws -> Operations.DeleteViewBackgroundImage.Output {
+        try await deleteViewBackgroundImage(Operations.DeleteViewBackgroundImage.Input(
             path: path,
             headers: headers
         ))
