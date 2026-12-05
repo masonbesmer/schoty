@@ -239,6 +239,8 @@ test("pickers: assignee and labels chosen with the keyboard", async () => {
   await owner.keyboard.press("Tab");
   await expect(detail.getByRole("combobox", { name: "Labels" })).toBeFocused();
   await owner.keyboard.type("front");
+  // The labels load alongside the rest of the panel; Enter picks only a listed option.
+  await expect(detail.getByRole("option", { name: `frontend-${run}` })).toBeVisible();
   await owner.keyboard.press("Enter");
   await owner.keyboard.press("ArrowDown");
   await owner.keyboard.press("ArrowDown");
@@ -253,8 +255,9 @@ test("pickers: assignee and labels chosen with the keyboard", async () => {
   await detail.getByRole("button", { name: "Save changes" }).focus();
   await owner.keyboard.press("Enter");
   await expect(detail.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  // Disabled also while saving, so wait for the saved issue rather than read it once.
+  await expect.poll(async () => (await api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`)).assigneeIds).toEqual([people.avery.id]);
   const saved = await api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`);
-  expect(saved.assigneeIds).toEqual([people.avery.id]);
   expect(saved.labelIds).toHaveLength(2);
   // Removing a chosen label is one button per label; focus moves on to the next chip or the input.
   await detail.getByRole("button", { name: `Remove frontend-${run}` }).click();
