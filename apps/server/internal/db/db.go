@@ -151,6 +151,10 @@ func ConnectApp(ctx context.Context, app, host, port, name, sslmode, user, passw
 	cfg.ConnConfig.User = user
 	cfg.ConnConfig.Password = password
 	cfg.ConnConfig.RuntimeParams["application_name"] = app
+	if app == WorkerApplicationName {
+		// The app role can lock backup_runs; a worker waits at most this long per statement.
+		cfg.ConnConfig.RuntimeParams["lock_timeout"] = "30s"
+	}
 	if maxConns > 0 {
 		cfg.MaxConns = maxConns
 	}

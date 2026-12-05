@@ -1394,3 +1394,8 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
   - V10S-9: the backup barrier is taken with `pg_try_advisory_lock`, retried each second for at most 10 minutes, then the backup fails with "backup barrier held by another session" (test with the lock held on another connection).
   - N1 worker liveness compared in SQL (database clock); N3 `backup_worker` not archived (test); N4 two-workers test runs with the schedule off; N5 SIGTERM sets `seen_at` to `-infinity` (admin page: "has stopped"); G2 `backupStore` checks `StoreComplete`, so `admin backup` and `admin upgrade check` refuse incomplete S3 settings.
 - Commands (logs `.build/v10r3`, on 3652b28): `make lint` → 0; `make test-unit` → 0; `make test-integration` → 0 (395 PASS lines, 0 FAIL); `make compose-smoke` → 0; `make test-restore` → 0; `SCHOTY_UPGRADE_FROM=v0.9.0 make test-upgrade` → 0 (schema 51 -> 52, API backup through the worker succeeded); `make test-rollback` → 0; `make test-upgrade-matrix` → 0 (10 sources, all PASS to schema 52); `make test-restore-cross-arch` → 0.
+
+### V10-1 — V10S-10 (2026-12-05, Claude Code)
+
+- Security re-review V10S-10 fixed: the app role can lock `backup_runs`; the backup worker's connections set `lock_timeout` to 30 s, and recording a run's result is bounded to one minute. Test `TestBackupWorkerLockTimeout` (app role holds `LOCK TABLE backup_runs`; the worker tick fails with a lock timeout). ADR 0069: app code can stall backups while it holds such a lock (monitor archive ages); a worker beside a native server with `SCHOTY_BACKUP_RUNNER=serve` is unsupported.
+- Commands (logs `.build/v10r4`): `make lint` → 0; `make test-unit` → 0; `make test-integration` → 0 (396 PASS lines, 0 FAIL).

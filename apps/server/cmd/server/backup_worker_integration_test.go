@@ -284,6 +284,33 @@ func TestBackupSchedulerConcurrencyAndCancel(t *testing.T) {
 	}
 }
 
+// The app role locking backup_runs stalls a worker tick for lock_timeout, not for the
+// 6-hour run timeout (V10S-10).
+func TestBackupWorkerLockTimeout(t *testing.T) {
+	d := dbtest.New(t)
+	o := d.Owner.Config().ConnConfig
+	worker, err := db.ConnectApp(t.Context(), db.WorkerApplicationName, o.Host, strconv.Itoa(int(o.Port)), o.Database, "disable", o.User, o.Password, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer worker.Close()
+	tx, err := d.App.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if _, err := tx.Exec(t.Context(), `LOCK TABLE backup_runs`); err != nil {
+		t.Fatal(err)
+	}
+	s := scheduler(t, d, nil)
+	s.Admin.Pool = worker
+	start := time.Now()
+	err = s.Tick(t.Context())
+	if err == nil || !strings.Contains(err.Error(), "lock timeout") || time.Since(start) > time.Minute {
+		t.Fatalf("tick under a held lock: %v after %s", err, time.Since(start))
+	}
+}
+
 // The backup barrier held by another session fails the backup instead of stalling it
 // (V10S-9; the wait is 10 minutes, cut short here by the context).
 func TestBackupBarrierHeldElsewhere(t *testing.T) {

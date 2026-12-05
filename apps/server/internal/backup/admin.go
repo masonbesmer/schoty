@@ -343,7 +343,10 @@ func (s *Scheduler) Tick(ctx context.Context) error {
 	if runErr != nil {
 		a.Job.Log.Error("backup failed", "run", run.ID, "trigger", run.Trigger, "err", runErr)
 	}
-	return s.finish(context.WithoutCancel(ctx), *run, name, res, runErr)
+	// Recorded even after SIGTERM, but bounded: the app role can lock backup_runs.
+	fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+	defer cancel()
+	return s.finish(fctx, *run, name, res, runErr)
 }
 
 func (s *Scheduler) claim(ctx context.Context) (*Run, error) {
