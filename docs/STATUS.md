@@ -1439,3 +1439,10 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
 - Run by the operator, verified by the lead: private vulnerability reporting enabled (`gh api repos/masonbesmer/schoty/private-vulnerability-reporting` → enabled true); Actions policy allows `pull_request_target`; `release-gate` run 47567295844 (`pull_request_target`) passed on PR #9 at `980b7fe`. PR #9 checks at sign-off: apple ×2, backend-web ×2, image ×2, release-gate, GitGuardian all pass.
 - App Store status: pending operator submission; no approval claimed. Nothing published.
 - Release: PR #9 merged into `main` with a merge commit; signed tag `v1.0.0` on the merge commit; `main` merged back into `develop` (ids in the release PR and the orchestrator report).
+
+## v1.0.1 (docs/24-v1.0.1.md)
+
+### V101-0 — plan (2026-12-06, Claude Code)
+
+- Operator decisions relayed by the orchestrator session: publish signed images to `ghcr.io/masonbesmer/schoty` now (CL-7); never officially support screen readers and remove every reference. Plan docs/24-v1.0.1.md (tasks V101-0…4, gates K01–K04).
+- Next: V101-1 (publish workflow, ADR 0070) and V101-2 (screen-reader references, ADR 0071), then V101-3 versions and V101-4 release.
