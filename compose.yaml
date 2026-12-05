@@ -1,8 +1,33 @@
-# Schoty: two required services. Before first start:
+# Schoty: the database, a one-shot migrate service, the app and a backup worker.
+# Only migrate and backup hold the database owner credentials; the app runs as a role
+# that row-level security binds (ADR 0069). Before first start:
 #   ./deploy/init-secrets.sh          # generates ./secrets (never commit it)
 #   cp .env.example .env && edit SCHOTY_BASE_URL
 #   docker compose up -d
 name: schoty
+x-schoty-env: &schoty-env
+  SCHOTY_BASE_URL: ${SCHOTY_BASE_URL:?set SCHOTY_BASE_URL in .env}
+  SCHOTY_LOG_LEVEL: ${SCHOTY_LOG_LEVEL:-info}
+  SCHOTY_ATTACHMENT_ROOT: /var/lib/schoty-attachments
+  SCHOTY_DB_HOST: db
+  SCHOTY_DB_APP_PASSWORD_FILE: /run/secrets/db_app_password
+  SCHOTY_MASTER_KEY_FILE: /run/secrets/master_key
+x-owner-env: &owner-env
+  SCHOTY_DB_OWNER_USER: schoty_owner
+  SCHOTY_DB_OWNER_PASSWORD_FILE: /run/secrets/db_owner_password
+# Daily archives on the backup-data volume (docs/INSTALL.md "Backups"). The app reads
+# these for the admin page; the backup service runs them.
+x-backup-env: &backup-env
+  SCHOTY_BACKUP_TARGET: ${SCHOTY_BACKUP_TARGET:-/var/lib/schoty-backups}
+  SCHOTY_BACKUP_SCHEDULE: ${SCHOTY_BACKUP_SCHEDULE:-daily@02:00}
+  SCHOTY_BACKUP_KEEP_DAILY: ${SCHOTY_BACKUP_KEEP_DAILY:-7}
+  SCHOTY_BACKUP_KEEP_WEEKLY: ${SCHOTY_BACKUP_KEEP_WEEKLY:-4}
+  SCHOTY_BACKUP_AGE_RECIPIENTS: ${SCHOTY_BACKUP_AGE_RECIPIENTS:-}
+x-image: &image
+  image: ${SCHOTY_IMAGE:-schoty:local}
+  build:
+    context: .
+    dockerfile: deploy/Dockerfile
 services:
   db:
     image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
@@ -19,32 +44,35 @@ services:
       retries: 20
     restart: unless-stopped
     stop_grace_period: 30s
-    # Not published: only the app reaches the database.
+    # Not published: only the Schoty services reach the database.
 
-  app:
-    image: ${SCHOTY_IMAGE:-schoty:local}
-    build:
-      context: .
-      dockerfile: deploy/Dockerfile
+  # Applies migrations and sets the app role's password, then exits; runs on every
+  # `docker compose up`. Owner-role admin commands run here too (docs/INSTALL.md).
+  migrate:
+    <<: *image
+    command: ["migrate"]
     depends_on:
       db: { condition: service_healthy }
     environment:
-      SCHOTY_BASE_URL: ${SCHOTY_BASE_URL:?set SCHOTY_BASE_URL in .env}
+      <<: [*schoty-env, *owner-env]
+    secrets: [db_owner_password, db_app_password, master_key]
+    restart: "no"
+
+  app:
+    <<: *image
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    environment:
+      <<: [*schoty-env, *backup-env]
       SCHOTY_LISTEN: ":8080"
-      SCHOTY_ATTACHMENT_ROOT: /var/lib/schoty-attachments
       SCHOTY_ATTACHMENT_MAX_BYTES: ${SCHOTY_ATTACHMENT_MAX_BYTES:-26214400}
       SCHOTY_ATTACHMENT_QUOTA_BYTES: ${SCHOTY_ATTACHMENT_QUOTA_BYTES:-2147483648}
-      SCHOTY_LOG_LEVEL: ${SCHOTY_LOG_LEVEL:-info}
       SCHOTY_TRUSTED_PROXIES: ${SCHOTY_TRUSTED_PROXIES:-}
       SCHOTY_TLS_CERT_FILE: ${SCHOTY_TLS_CERT_FILE:-}
       SCHOTY_TLS_KEY_FILE: ${SCHOTY_TLS_KEY_FILE:-}
-      SCHOTY_DB_HOST: db
-      SCHOTY_DB_OWNER_USER: schoty_owner
-      SCHOTY_DB_OWNER_PASSWORD_FILE: /run/secrets/db_owner_password
-      SCHOTY_DB_APP_PASSWORD_FILE: /run/secrets/db_app_password
       # Database connections of the server (docs/INSTALL.md); PostgreSQL allows 100 by default.
       SCHOTY_DB_MAX_CONNS: ${SCHOTY_DB_MAX_CONNS:-50}
-      SCHOTY_MASTER_KEY_FILE: /run/secrets/master_key
       SCHOTY_METRICS_TOKEN_FILE: /run/secrets/metrics_token
       # Model provider hosts allowed over http/private addresses (docs/INSTALL.md "AI providers").
       SCHOTY_AI_PRIVATE_HOSTS: ${SCHOTY_AI_PRIVATE_HOSTS:-}
@@ -54,24 +82,35 @@ services:
       SCHOTY_PUBLIC_BOARDS: ${SCHOTY_PUBLIC_BOARDS:-false}
       SCHOTY_AGENT_HEARTBEAT_SECONDS: ${SCHOTY_AGENT_HEARTBEAT_SECONDS:-60}
       SCHOTY_AGENT_LEASE_SECONDS: ${SCHOTY_AGENT_LEASE_SECONDS:-180}
-      # Daily archives on the backup-data volume (docs/INSTALL.md "Backups").
-      SCHOTY_BACKUP_TARGET: ${SCHOTY_BACKUP_TARGET:-/var/lib/schoty-backups}
-      SCHOTY_BACKUP_SCHEDULE: ${SCHOTY_BACKUP_SCHEDULE:-daily@02:00}
-      SCHOTY_BACKUP_KEEP_DAILY: ${SCHOTY_BACKUP_KEEP_DAILY:-7}
-      SCHOTY_BACKUP_KEEP_WEEKLY: ${SCHOTY_BACKUP_KEEP_WEEKLY:-4}
-      SCHOTY_BACKUP_AGE_RECIPIENTS: ${SCHOTY_BACKUP_AGE_RECIPIENTS:-}
-      SCHOTY_BACKUP_S3_ENDPOINT: ${SCHOTY_BACKUP_S3_ENDPOINT:-}
-      SCHOTY_BACKUP_S3_REGION: ${SCHOTY_BACKUP_S3_REGION:-}
-      SCHOTY_BACKUP_S3_ACCESS_KEY_ID: ${SCHOTY_BACKUP_S3_ACCESS_KEY_ID:-}
-    secrets: [db_owner_password, db_app_password, master_key, metrics_token]
+      # Backups are run by the backup service; the app only queues them.
+      SCHOTY_BACKUP_RUNNER: worker
+    secrets: [db_app_password, master_key, metrics_token]
     ports: ["${SCHOTY_PORT:-8080}:8080"]
-    volumes: [app-data:/var/lib/schoty, attachment-data:/var/lib/schoty-attachments, backup-data:/var/lib/schoty-backups]
+    volumes: [app-data:/var/lib/schoty, attachment-data:/var/lib/schoty-attachments]
     healthcheck:
       test: ["CMD", "/usr/local/bin/schoty", "healthcheck"]
       interval: 10s
       timeout: 5s
       retries: 6
       start_period: 20s
+    restart: unless-stopped
+    stop_grace_period: 30s
+
+  # Runs queued and scheduled backups with the owner role (`schoty backup-worker`).
+  # Attachments are mounted writable for `admin backup restore` (docs/INSTALL.md).
+  backup:
+    <<: *image
+    command: ["backup-worker"]
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    environment:
+      <<: [*schoty-env, *owner-env, *backup-env]
+      SCHOTY_BACKUP_S3_ENDPOINT: ${SCHOTY_BACKUP_S3_ENDPOINT:-}
+      SCHOTY_BACKUP_S3_REGION: ${SCHOTY_BACKUP_S3_REGION:-}
+      SCHOTY_BACKUP_S3_ACCESS_KEY_ID: ${SCHOTY_BACKUP_S3_ACCESS_KEY_ID:-}
+    secrets: [db_owner_password, db_app_password, master_key]
+    volumes: [attachment-data:/var/lib/schoty-attachments, backup-data:/var/lib/schoty-backups]
     restart: unless-stopped
     stop_grace_period: 30s
 

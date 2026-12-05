@@ -3,6 +3,7 @@
 # an encrypted backup while serving, then a fresh install B (new volumes, new database
 # passwords, A's master key only) restores it offline and must serve the same data. A
 # plugin install and a public board of A come back disabled and revoked (V6-7 F3).
+# Backup commands run in the backup service, which holds the owner role (ADR 0069).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 work="$PWD/.build/restore-drill"
@@ -12,15 +13,14 @@ as_a() { SCHOTY_PUBLIC_BOARDS=true COMPOSE_PROJECT_NAME=schoty-drill-a SCHOTY_PO
 as_b() { SCHOTY_PUBLIC_BOARDS=true COMPOSE_PROJECT_NAME=schoty-drill-b SCHOTY_PORT=$port_b SCHOTY_BASE_URL="http://localhost:$port_b" SCHOTY_SECRETS_DIR="$work/secrets-b" "$@"; }
 cleanup() {
   status=$?
-  if [ $status -ne 0 ]; then as_a dc schoty-drill-a logs --no-color --tail 40 app || true; as_b dc schoty-drill-b logs --no-color --tail 40 app || true; fi
+  if [ $status -ne 0 ]; then as_a dc schoty-drill-a logs --no-color --tail 40 migrate app backup || true; as_b dc schoty-drill-b logs --no-color --tail 40 migrate app backup || true; fi
   as_a dc schoty-drill-a down -v --remove-orphans >/dev/null 2>&1 || true
   as_b dc schoty-drill-b down -v --remove-orphans >/dev/null 2>&1 || true
   [ $status -ne 0 ] && cat "$work/refused.log" 2>/dev/null; rm -rf "$work"
   exit $status
 }
 trap cleanup EXIT
-step() { printf '\n== %s\n' "$*"; }
-json() { python3 -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
+source deploy/drill-lib.sh
 
 rm -rf "$work"; mkdir -p "$work/restore"
 ./deploy/init-secrets.sh "$work/secrets-a" >/dev/null
@@ -66,22 +66,22 @@ post -o /dev/null -H 'Idempotency-Key: drill-webhook' --data "{\"projectId\":\"$
 test "$(curl -fsS -b "$jar_a" "$a/api/v1/orgs/$org/plugins/$plugin" | json 'd["enabled"]')" = True
 
 step "online backup of A to its backup volume"
-as_a dc schoty-drill-a exec -T app /usr/local/bin/schoty admin backup create | tee "$work/create.json"
+as_a dc schoty-drill-a exec -T backup /usr/local/bin/schoty admin backup create | tee "$work/create.json"
 archive="$(json 'd["archive"]' < "$work/create.json")"
 test "$(json 'd["encrypted"] and d["attachments"]' < "$work/create.json")" = 1
 curl -fsS -b "$jar_a" "$a/api/v1/orgs/$org/issues/$issue" >/dev/null # A kept serving
-as_a dc schoty-drill-a cp "app:/var/lib/schoty-backups/$archive" "$work/restore/$archive"
+as_a dc schoty-drill-a cp "backup:/var/lib/schoty-backups/$archive" "$work/restore/$archive"
 chmod 0644 "$work/restore/"*
-as_a dc schoty-drill-a exec -T app /usr/local/bin/schoty admin backup list | grep -q "$archive"
+as_a dc schoty-drill-a exec -T backup /usr/local/bin/schoty admin backup list | grep -q "$archive"
 
 step "install B: fresh volumes and database passwords, A's master key"
 cp "$work/secrets-a/master_key" "$work/secrets-b/master_key"
 as_b docker compose -p schoty-drill-b build -q
 as_b dc schoty-drill-b up -d --wait db
-run_b() { as_b dc schoty-drill-b run --rm --no-deps -T -v "$work/restore:/restore:ro" app "$@"; }
+run_b() { as_b dc schoty-drill-b run --rm --no-deps -T -v "$work/restore:/restore:ro" backup "$@"; }
 
 step "verify refuses without the identity, then passes with it (authenticated by the master key)"
-! run_b admin backup verify --input "/restore/$archive" 2>"$work/refused.log"
+refuses "$work/refused.log" run_b admin backup verify --input "/restore/$archive"
 grep -q "an age identity is required" "$work/refused.log"
 run_b admin backup verify --input "/restore/$archive" --identity /restore/identity.txt > "$work/verify.json"
 test "$(json 'd["authenticated"]' < "$work/verify.json")" = True
@@ -115,9 +115,12 @@ curl -fsS -o /dev/null -b "$jar_b" -X PUT -H "Origin: $origin_b" -H 'Content-Typ
 test "$(curl -fsS "$b/api/v1/public/boards/$board" | json 'd["issues"][0]["title"]')" = "Drill issue"
 
 step "B refuses a second restore while running and into used data"
-! run_b admin backup restore --input "/restore/$archive" --identity /restore/identity.txt 2>"$work/refused.log"
+refuses "$work/refused.log" run_b admin backup restore --input "/restore/$archive" --identity /restore/identity.txt
 grep -q "Schoty server is connected" "$work/refused.log"
 as_b dc schoty-drill-b stop app
-! run_b admin backup restore --input "/restore/$archive" --identity /restore/identity.txt 2>"$work/refused.log"
+refuses "$work/refused.log" run_b admin backup restore --input "/restore/$archive" --identity /restore/identity.txt
+grep -q "the backup worker" "$work/refused.log" # the backup service is still running
+as_b dc schoty-drill-b stop backup
+refuses "$work/refused.log" run_b admin backup restore --input "/restore/$archive" --identity /restore/identity.txt
 grep -q "restore target is not empty" "$work/refused.log"
 step "test-restore: PASS"

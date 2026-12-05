@@ -13,6 +13,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"schoty/internal/db"
@@ -43,13 +44,14 @@ type Result struct {
 }
 
 // tables lists data tables in foreign-key dependency order (parents first).
-// Migration bookkeeping is recreated by migrations, not copied.
+// Migration bookkeeping is recreated by migrations, not copied; backup_worker describes
+// the running worker of this installation, not data.
 func tables(ctx context.Context, q pgx.Tx) ([]Table, error) {
 	rows, err := q.Query(ctx, `
 SELECT c.relname, array(SELECT a.attname::text FROM pg_attribute a
   WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped AND a.attgenerated = '' ORDER BY a.attnum)
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname NOT IN ('goose_db_version', 'river_migration')
+WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname NOT IN ('goose_db_version', 'river_migration', 'backup_worker')
 ORDER BY c.relname`)
 	if err != nil {
 		return nil, err
@@ -117,6 +119,31 @@ func (h *hashingWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
+// barrierWait bounds the wait for the backup barrier: deleters hold it only for their
+// transaction, so a longer hold is another session that must not stall backups for good.
+const barrierWait = 10 * time.Minute
+
+func holdBarrier(ctx context.Context, conn *pgx.Conn) error {
+	deadline := time.Now().Add(barrierWait)
+	for {
+		var held bool
+		if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, db.BackupBarrier).Scan(&held); err != nil {
+			return fmt.Errorf("acquire backup barrier: %w", err)
+		}
+		if held {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return errors.New("acquire backup barrier: backup barrier held by another session")
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("acquire backup barrier: backup barrier held by another session: %w", ctx.Err())
+		case <-time.After(time.Second):
+		}
+	}
+}
+
 // Create writes a consistent archive to out. It holds the backup barrier, so attachment
 // deletion waits, and reads the database from one repeatable-read snapshot, so other
 // writes continue (ADR 0029).
@@ -131,8 +158,8 @@ func Create(ctx context.Context, src Source, out io.Writer) (*Result, error) {
 		return nil, err
 	}
 	defer conn.Release()
-	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock($1)`, db.BackupBarrier); err != nil {
-		return nil, fmt.Errorf("acquire backup barrier: %w", err)
+	if err := holdBarrier(ctx, conn.Conn()); err != nil {
+		return nil, err
 	}
 	defer func() {
 		if _, err := conn.Exec(context.Background(), `SELECT pg_advisory_unlock($1)`, db.BackupBarrier); err != nil {
@@ -235,12 +262,17 @@ WHERE state IN ('staged', 'ready', 'deleting') ORDER BY org_id, id`)
 	}
 	for _, o := range objects {
 		name := fileEntry(o.org, o.id)
-		f, err := root.Open(o.org.String() + "/" + o.id.String() + ".blob")
+		// Non-blocking, so a FIFO planted under the root cannot stall the backup.
+		f, err := root.OpenFile(o.org.String()+"/"+o.id.String()+".blob", os.O_RDONLY|syscall.O_NONBLOCK, 0)
 		if err != nil {
 			return nil, fmt.Errorf("attachment %s: %w", name, err)
 		}
 		info, err := f.Stat()
-		if err != nil || !info.Mode().IsRegular() || info.Size() != o.size {
+		if err == nil && !info.Mode().IsRegular() {
+			f.Close()
+			return nil, fmt.Errorf("attachment %s: not a regular file", name)
+		}
+		if err != nil || info.Size() != o.size {
 			f.Close()
 			return nil, fmt.Errorf("attachment %s: size does not match its record", name)
 		}

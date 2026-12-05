@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 logs="$PWD/.build/upgrade-matrix"
 rm -rf "$logs"; mkdir -p "$logs"
 failed=0 rows=()
-for from in ${SCHOTY_UPGRADE_SOURCES:-v0.1.0 3d15abf 852bc16 v0.3.0 v0.4.0 v0.5.0 v0.6.0 v0.7.0 v0.8.0}; do
+for from in ${SCHOTY_UPGRADE_SOURCES:-v0.1.0 3d15abf 852bc16 v0.3.0 v0.4.0 v0.5.0 v0.6.0 v0.7.0 v0.8.0 v0.9.0}; do
   printf '== %s ' "$from"
   started=$(date +%s) result=PASS
   SCHOTY_UPGRADE_FROM=$from ./deploy/upgrade-test.sh >"$logs/$from.log" 2>&1 || { result=FAIL failed=1; }
