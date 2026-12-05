@@ -28,6 +28,20 @@ func TestSharedRichTextFixtureAndUnsafeLinks(t *testing.T) {
 	}
 }
 
+func TestStripReadOnly(t *testing.T) {
+	var doc api.RichTextDoc
+	_ = json.Unmarshal([]byte(`{"type":"doc","schemaVersion":1,"content":[{"type":"paragraph","content":[
+		{"type":"issueRef","attrs":{"id":"0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11","key":"ENG-1","title":"Forged","statusName":"x","statusCategory":"done"}},
+		{"type":"mention","attrs":{"id":"31f95ee0-7503-4393-9e4a-0ab4d6d4ada8","label":"Sam"}}]}]}`), &doc)
+	if err := StripReadOnly(&doc); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := json.Marshal(doc.Content[0].Content)
+	if want := `[{"attrs":{"id":"0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11","key":"ENG-1"},"type":"issueRef"},{"attrs":{"id":"31f95ee0-7503-4393-9e4a-0ab4d6d4ada8","label":"Sam"},"type":"mention"}]`; string(out) != want {
+		t.Fatalf("stripped = %s", out)
+	}
+}
+
 func TestRewriteIssueRefAttributes(t *testing.T) {
 	raw := `{"type":"doc","schemaVersion":1,"content":[{"type":"paragraph","content":[
 		{"type":"issueRef","attrs":{"id":"0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11","key":"OLD-1","title":"Forged","statusName":"Done","statusCategory":"done"}},
@@ -61,7 +75,12 @@ func TestRewriteIssueRefAttributes(t *testing.T) {
 	if want := `[{"attrs":{"id":"0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11","key":"ENG-12","statusCategory":"todo","statusName":"To do","title":"Board"},"type":"issueRef"},{"text":"Unavailable reference","type":"text"}]`; string(out) != want {
 		t.Fatalf("read = %s", out)
 	}
-	for _, bad := range []string{`{"title":7}`, `{"statusName":"` + strings.Repeat("x", 501) + `"}`} {
+	// Read-only values are dropped, so any string without NUL passes, however long in bytes.
+	long := map[string]any{"id": "0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11", "title": strings.Repeat("ж", 500), "statusName": strings.Repeat("ж", 300)}
+	if !validAttrs("issueRef", &long) {
+		t.Error("refused a 500-character Cyrillic title")
+	}
+	for _, bad := range []string{`{"title":7}`, `{"statusName":"a\u0000b"}`, `{"statusCategory":null,"title":["x"]}`} {
 		var attrs map[string]any
 		_ = json.Unmarshal([]byte(bad), &attrs)
 		attrs["id"] = "0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11"

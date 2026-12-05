@@ -79,12 +79,22 @@ func (m issueMutation) documentReference(ctx context.Context, issue sqlcdb.Issue
 }
 
 // issueStatus is the issue's status in its bound workflow, nil if the workflow lacks it.
+// Statuses are cached per project and type for the transaction; they are only displayed.
 func (m issueMutation) issueStatus(ctx context.Context, row sqlcdb.Issue) (*api.WorkflowStatus, error) {
-	definition, err := m.boundWorkflow(ctx, row.ProjectID, row.TypeKey, true)
-	if err != nil {
-		return nil, err
+	key := [2]string{row.ProjectID.String(), row.TypeKey}
+	statuses, ok := m.q.statuses[key]
+	if !ok {
+		definition, err := m.boundWorkflow(ctx, row.ProjectID, row.TypeKey, true)
+		if err != nil {
+			return nil, err
+		}
+		if m.q.statuses == nil {
+			m.q.statuses = map[[2]string][]api.WorkflowStatus{}
+		}
+		statuses = definition.Statuses
+		m.q.statuses[key] = statuses
 	}
-	for _, status := range definition.Statuses {
+	for _, status := range statuses {
 		if status.Id == row.Status {
 			return &status, nil
 		}
@@ -152,6 +162,7 @@ func (m issueMutation) readDocument(ctx context.Context, issue sqlcdb.Issue, raw
 // indexDocument replaces the mentions and issue references of a description (comment nil)
 // or comment; empty links remove them.
 func (m issueMutation) indexDocument(ctx context.Context, issue uuid.UUID, comment *uuid.UUID, links documentLinks) error {
+	// keep must not be nil: a nil slice is sent as NULL, and `<> ALL(NULL)` deletes nothing.
 	keep := append([]uuid.UUID{}, links.issues...)
 	if err := m.q.DeleteIssueReferences(ctx, sqlcdb.DeleteIssueReferencesParams{OrgID: m.org, SourceIssueID: issue, CommentID: comment, KeepIds: keep}); err != nil {
 		return err

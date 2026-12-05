@@ -56,7 +56,6 @@ var exportTables = []struct{ name, where string }{
 	{"issue_field_user_values", "org_id = $1"},
 	{"issue_relations", "org_id = $1"},
 	{"issue_comments", "org_id = $1"},
-	{"issue_references", "org_id = $1"},
 	{"comment_revisions", "org_id = $1"},
 	{"issue_activity", "org_id = $1"},
 	{"issue_templates", "org_id = $1"},
@@ -99,6 +98,7 @@ var ExportExcluded = []struct {
 	{"audit_events", "The security audit log is instance data, not organization content."},
 	{"outbox_events, outbox_dispatches", "Event delivery state."},
 	{"document_mentions", "Derived from descriptions and comments."},
+	{"issue_references", "Derived from descriptions and comments; rebuilt on import (ADR 0060)."},
 	{"issue_mutation_receipts, workflow_mutation_receipts, collaboration_receipts, view_creation_receipts", "Request idempotency records."},
 	{"csv_imports", "CSV import idempotency records: file SHA-256 and created issue keys, no file contents (ADR 0058)."},
 }

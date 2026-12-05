@@ -85,6 +85,21 @@ func TestIssueChecklistProgress(t *testing.T) {
 			t.Fatalf("%s checklist %s", name, got)
 		}
 	}
+	// Board cards and a dashboard view_list widget.
+	view, _ := issueRequest(t, owner, 201, "POST", org+"/views", fieldObject{"name": "Board", "scope": "organization", "query": fieldObject{}}, "", "board")
+	board := org + "/views/" + view["id"].(string)
+	columns, _ := issueRequest(t, owner, 200, "PUT", board+"/columns", fieldObject{"columns": []fieldObject{
+		boardColumn(nil, "Backlog", boardMapping(project, "backlog", true))}}, `"1"`, "")
+	if got := checklistOf(find(boardCards(t, owner, board, columnIDs(columns)[0])["items"])); got != "2/4" {
+		t.Fatalf("board card checklist %s", got)
+	}
+	dash, _ := issueRequest(t, owner, 201, "POST", org+"/dashboards", fieldObject{"name": "Mine", "scope": "personal",
+		"widgets": []fieldObject{widget("view_list", 0, 0, 4, 4, fieldObject{"viewId": view["id"], "limit": 10})}}, "", "")
+	data, _ := issueRequest(t, owner, 200, "GET", org+"/dashboards/"+dash["id"].(string)+"/data?timeZone=UTC", nil, "", "")
+	listWidget := data["widgets"].([]any)[0].(map[string]any)["list"].(map[string]any)
+	if got := checklistOf(find(listWidget["items"])); got != "2/4" {
+		t.Fatalf("view_list checklist %s", got)
+	}
 
 	// Edit.
 	edited, _ := issueRequest(t, owner, 200, "PATCH", path, fieldObject{"description": document(taskList(taskItem(true, "a"), taskItem(true, "b")))}, `"1"`, "")
@@ -96,9 +111,18 @@ func TestIssueChecklistProgress(t *testing.T) {
 		t.Fatalf("cleared checklist %s", got)
 	}
 
-	// Template.
+	// Template; read-only reference attributes sent with it are not stored.
+	forged := fieldObject{"type": "issueRef", "attrs": fieldObject{"id": plain["id"], "title": "Forged title", "statusName": "Forged", "statusCategory": "done"}}
 	tpl, _ := issueRequest(t, owner, 201, "POST", project+"/templates", fieldObject{"name": "Release", "type": "task", "title": "Release",
-		"description": document(taskList(taskItem(false, "tag"), taskItem(true, "notes")))}, "", "")
+		"description": document(paragraph(forged), taskList(taskItem(false, "tag"), taskItem(true, "notes")))}, "", "")
+	readTpl, _ := issueRequest(t, owner, 200, "GET", project+"/templates/"+tpl["id"].(string), nil, "", "")
+	var storedTpl string
+	if err := d.Owner.QueryRow(t.Context(), `SELECT description::text FROM issue_templates WHERE id = $1`, tpl["id"]).Scan(&storedTpl); err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := json.Marshal(readTpl); strings.Contains(storedTpl, "Forged") || strings.Contains(string(raw), "Forged") || !strings.Contains(storedTpl, plain["id"].(string)) {
+		t.Fatalf("template kept client attributes: %s", storedTpl)
+	}
 	fromTemplate, _ := issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(project), "templateId": tpl["id"]}, "", "tpl")
 	if got := checklistOf(fromTemplate); got != "1/2" {
 		t.Fatalf("template checklist %s", got)
@@ -193,6 +217,14 @@ func TestIssueReferencesAndReferencedBy(t *testing.T) {
 		}
 	}
 
+	// A document read with a long non-Latin title saves again unchanged (the attributes are dropped).
+	cyrillic, _ := issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(core), "title": strings.Repeat("ж", 300)}, "", "cyrillic")
+	roundTrip, roundTripPath := refIssue(t, owner, org, core, "Round trip", fieldObject{"description": document(paragraph(issueRef(cyrillic["id"])))})
+	if !strings.Contains(fmt.Sprint(roundTrip["description"]), strings.Repeat("ж", 300)) {
+		t.Fatalf("no title on read: %v", roundTrip["description"])
+	}
+	issueRequest(t, owner, 200, "PATCH", roundTripPath, fieldObject{"description": roundTrip["description"]}, `"1"`, "")
+
 	// referenced-by: sources in the description and comments, newest first, paged.
 	ref := document(paragraph(richText("see "), issueRef(target["id"])))
 	s1, s1Path := refIssue(t, owner, org, core, "S1 core description", fieldObject{"description": ref})
@@ -209,7 +241,7 @@ func TestIssueReferencesAndReferencedBy(t *testing.T) {
 		return out, page
 	}
 	all, _ := backlinks(owner, "")
-	if want := []string{"OPS-3:description:Backlog:OPS", "OPS-2:comment:Backlog:OPS", "CORE-4:description:Backlog:CORE"}; !slices.Equal(all, want) {
+	if want := []string{"OPS-3:description:Backlog:OPS", "OPS-2:comment:Backlog:OPS", "CORE-6:description:Backlog:CORE"}; !slices.Equal(all, want) {
 		t.Fatalf("referenced-by %v, want %v", all, want)
 	}
 	first, page := backlinks(owner, "?limit=2")

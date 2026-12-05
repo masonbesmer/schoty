@@ -484,6 +484,10 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 		if err != nil {
 			return err
 		}
+		// Issue references are derived from the imported documents (ADR 0060).
+		if _, err := tx.Exec(ctx, `SELECT schoty_index_issue_references($1)`, org); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `INSERT INTO org_memberships (org_id, user_id, role) VALUES ($1, $2, 'owner')
 			ON CONFLICT (org_id, user_id) DO UPDATE SET role = 'owner'`, org, actor); err != nil {
 			return err

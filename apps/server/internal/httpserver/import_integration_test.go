@@ -113,10 +113,12 @@ func TestOrganizationArchiveRoundTrip(t *testing.T) {
 	issueRequest(t, owner, 201, "POST", a+"/dashboards", fieldObject{"name": "Mine", "scope": "personal", "widgets": []any{}}, "", "")
 	projectBoard, _ := issueRequest(t, owner, 201, "POST", a+"/dashboards", fieldObject{"name": "Ops board", "scope": "project", "scopeId": leafID(project),
 		"widgets": []fieldObject{{"kind": "my_work", "x": 0, "y": 0, "w": 4, "h": 4}}}, "", "")
-	// An issue referencing OPS-1 with a checklist (V8-1): the reference index is exported.
-	issueRequest(t, owner, 201, "POST", a+"/issues", fieldObject{"projectId": leafID(project), "title": "Linked", "description": document(
-		paragraph(fieldObject{"type": "issueRef", "attrs": fieldObject{"id": issue["id"]}}),
+	// An issue referencing OPS-1 from its description and a comment, with a checklist (V8-1):
+	// the reference index is not exported and is rebuilt from the imported documents.
+	opsRef := paragraph(fieldObject{"type": "issueRef", "attrs": fieldObject{"id": issue["id"]}})
+	linked, _ := issueRequest(t, owner, 201, "POST", a+"/issues", fieldObject{"projectId": leafID(project), "title": "Linked", "description": document(opsRef,
 		fieldObject{"type": "taskList", "content": []fieldObject{{"type": "taskItem", "attrs": fieldObject{"checked": true}, "content": []fieldObject{paragraph(richText("x"))}}}})}, "", "linked")
+	linkedComment, _ := issueRequest(t, owner, 201, "POST", a+"/issues/"+linked["id"].(string)+"/comments", fieldObject{"body": document(opsRef)}, `"1"`, "linked-comment")
 	code, archive := rawRequest(t, owner, "GET", a+"/export?format=archive", "", nil)
 	if code != 200 {
 		t.Fatalf("archive export: %d %s", code, archive)
@@ -143,7 +145,7 @@ func TestOrganizationArchiveRoundTrip(t *testing.T) {
 	if len(archive) <= 1<<20 {
 		t.Fatalf("archive should exceed 1 MiB, is %d bytes", len(archive))
 	}
-	if result.Rows["issues"] != 2 || result.Rows["issue_references"] != 1 || result.Rows["issue_attachments"] != 2 || result.Rows["issue_comments"] != 2 || result.Matched != 2 {
+	if result.Rows["issues"] != 2 || result.Rows["issue_references"] != 0 || result.Rows["issue_attachments"] != 2 || result.Rows["issue_comments"] != 3 || result.Matched != 2 {
 		t.Fatalf("import result: %s", body)
 	}
 	// Same data, new identities; the member keeps access, the source is untouched.
@@ -151,11 +153,18 @@ func TestOrganizationArchiveRoundTrip(t *testing.T) {
 	if copied["title"] != "Restorable" || copied["id"] == issue["id"] || copied["milestoneId"] == nil || copied["milestoneId"] == ms["id"] || result.Rows["milestones"] != 1 {
 		t.Fatalf("copied issue: %v", copied)
 	}
-	if refs, _ := issueRequest(t, member, 200, "GET", b+"/issues/"+copied["id"].(string)+"/referenced-by", nil, "", ""); len(refs["items"].([]any)) != 1 {
+	refs, _ := issueRequest(t, member, 200, "GET", b+"/issues/"+copied["id"].(string)+"/referenced-by", nil, "", "")
+	if items := refs["items"].([]any); len(items) != 2 || items[0].(map[string]any)["source"] != "comment" || items[1].(map[string]any)["source"] != "description" ||
+		items[0].(map[string]any)["issueId"] != items[1].(map[string]any)["issueId"] || items[0].(map[string]any)["issueId"] == linked["id"] {
 		t.Fatalf("imported references: %v", refs)
-	} else if linked, _ := issueRequest(t, member, 200, "GET", b+"/issues/"+refs["items"].([]any)[0].(map[string]any)["issueId"].(string), nil, "", ""); linked["title"] != "Linked" ||
-		checklistOf(linked) != "1/1" || !strings.Contains(fmt.Sprint(linked["description"]), copied["id"].(string)) {
-		t.Fatalf("imported referencing issue: %v", linked)
+	}
+	copiedLinked := refs["items"].([]any)[1].(map[string]any)["issueId"].(string)
+	imported, _ := issueRequest(t, member, 200, "GET", b+"/issues/"+copiedLinked, nil, "", "")
+	importedComments, _ := issueRequest(t, member, 200, "GET", b+"/issues/"+copiedLinked+"/comments", nil, "", "")
+	commentID := importedComments["items"].([]any)[0].(map[string]any)["id"]
+	if imported["title"] != "Linked" || checklistOf(imported) != "1/1" || !strings.Contains(fmt.Sprint(imported["description"]), copied["id"].(string)) ||
+		refs["items"].([]any)[0].(map[string]any)["commentId"] != commentID || commentID == linkedComment["id"] {
+		t.Fatalf("imported referencing issue: %v %v", imported, importedComments)
 	}
 	boards, _ := issueRequest(t, member, 200, "GET", b+"/dashboards", nil, "", "")
 	var board, copiedBoard map[string]any

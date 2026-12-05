@@ -41,10 +41,10 @@ CREATE TABLE issue_references (
 );
 CREATE INDEX issue_references_target ON issue_references (org_id, target_issue_id, id);
 
--- Backfill, oldest source first so ids (uuidv7) order references by when their document was last written.
+-- issueRef ids of a document (unchecked text).
 -- +goose StatementBegin
-CREATE FUNCTION pg_temp.issue_ref_ids(doc jsonb) RETURNS SETOF text
-LANGUAGE sql IMMUTABLE AS $$
+CREATE FUNCTION schoty_issue_ref_ids(doc jsonb) RETURNS SETOF text
+LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path = pg_catalog AS $$
   WITH RECURSIVE nodes(node) AS (
     SELECT doc
     UNION ALL
@@ -55,20 +55,31 @@ LANGUAGE sql IMMUTABLE AS $$
   SELECT node->'attrs'->>'id' FROM nodes WHERE node->>'type'='issueRef';
 $$;
 -- +goose StatementEnd
-INSERT INTO issue_references (org_id, source_issue_id, source_comment_id, target_issue_id)
-SELECT org_id, source_issue_id, source_comment_id, target_issue_id FROM (
-  SELECT DISTINCT ON (s.org_id, s.issue_id, s.comment_id, t.id)
-    s.org_id, s.issue_id AS source_issue_id, s.comment_id AS source_comment_id, t.id AS target_issue_id, s.written_at
-  FROM (
-    SELECT org_id, id AS issue_id, NULL::uuid AS comment_id, description AS doc, updated_at AS written_at FROM issues
-    UNION ALL
-    SELECT org_id, issue_id, id, body, updated_at FROM issue_comments WHERE deleted_at IS NULL AND body IS NOT NULL
-  ) s
-  CROSS JOIN LATERAL pg_temp.issue_ref_ids(s.doc) AS r(id)
-  JOIN issues t ON t.org_id = s.org_id AND t.id::text = r.id
-  WHERE t.id <> s.issue_id
-) refs ORDER BY written_at, source_issue_id, source_comment_id NULLS FIRST, target_issue_id;
-DROP FUNCTION pg_temp.issue_ref_ids(jsonb);
+
+-- Indexes an organization's descriptions and live comments (targets in the same organization;
+-- unknown or malformed ids, duplicates and self-references left out), oldest written source
+-- first so ids (uuidv7) order references by when their document was last written. Used by
+-- this backfill and after an organization import; existing rows are kept.
+-- +goose StatementBegin
+CREATE FUNCTION schoty_index_issue_references(scope_org uuid) RETURNS void
+LANGUAGE sql SET search_path = pg_catalog, public AS $$
+  INSERT INTO issue_references (org_id, source_issue_id, source_comment_id, target_issue_id)
+  SELECT org_id, source_issue_id, source_comment_id, target_issue_id FROM (
+    SELECT DISTINCT ON (s.issue_id, s.comment_id, t.id)
+      s.org_id, s.issue_id AS source_issue_id, s.comment_id AS source_comment_id, t.id AS target_issue_id, s.written_at
+    FROM (
+      SELECT org_id, id AS issue_id, NULL::uuid AS comment_id, description AS doc, updated_at AS written_at FROM issues WHERE org_id = scope_org
+      UNION ALL
+      SELECT org_id, issue_id, id, body, updated_at FROM issue_comments WHERE org_id = scope_org AND deleted_at IS NULL AND body IS NOT NULL
+    ) s
+    CROSS JOIN LATERAL schoty_issue_ref_ids(s.doc) AS r(id)
+    JOIN issues t ON t.org_id = s.org_id AND t.id::text = r.id
+    WHERE t.id <> s.issue_id
+  ) refs ORDER BY written_at, source_issue_id, source_comment_id NULLS FIRST, target_issue_id
+  ON CONFLICT DO NOTHING;
+$$;
+-- +goose StatementEnd
+SELECT schoty_index_issue_references(id) FROM organizations;
 
 ALTER TABLE issue_references ENABLE ROW LEVEL SECURITY;
 ALTER TABLE issue_references FORCE ROW LEVEL SECURITY;
@@ -80,4 +91,6 @@ GRANT SELECT, INSERT, DELETE ON issue_references TO schoty_app;
 -- +goose Down
 DROP TABLE issue_references;
 ALTER TABLE issues DROP COLUMN checklist_done, DROP COLUMN checklist_total;
+DROP FUNCTION schoty_index_issue_references(uuid);
+DROP FUNCTION schoty_issue_ref_ids(jsonb);
 DROP FUNCTION schoty_checklist(jsonb, boolean);

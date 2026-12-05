@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"schoty/internal/access"
+	"schoty/internal/api"
 	"schoty/internal/attachment"
 	"schoty/internal/db"
 	"schoty/internal/db/sqlcdb"
@@ -122,6 +123,8 @@ type tenantTx struct {
 	writer *outbox.Writer
 	mail   bool // email notifications are delivered (V2-5)
 	push   bool // push notifications are delivered (V5-3)
+	// statuses caches workflow statuses by project and type for displaying references (ADR 0060).
+	statuses map[[2]string][]api.WorkflowStatus
 }
 
 func (s *Service) tenantTx(tx pgx.Tx) *tenantTx {

@@ -150,7 +150,7 @@ func validAttrs(kind string, raw *map[string]any) bool {
 			// title, statusName and statusCategory are read-only: accepted so documents
 			// round-trip, then dropped by Rewrite.
 			valid = key == "id" && idValid(value) || key == "key" && safeText(value, 64) ||
-				slices.Contains(readOnlyRefAttrs, key) && safeText(value, 500)
+				slices.Contains(readOnlyRefAttrs, key) && droppedText(value)
 		case "image":
 			switch key {
 			case "src":
@@ -193,6 +193,13 @@ func validAttrs(kind string, raw *map[string]any) bool {
 	return true
 }
 
+// droppedText accepts any string without NUL: the value is never stored (Rewrite drops it),
+// and the document size limit bounds it.
+func droppedText(value any) bool {
+	text, ok := value.(string)
+	return ok && !strings.ContainsRune(text, 0)
+}
+
 func integer(value any, min, max float64) bool {
 	n, ok := value.(float64)
 	return ok && n >= min && n <= max && n == math.Trunc(n)
@@ -233,6 +240,12 @@ func urlAllowed(raw string, image bool) bool {
 
 // readOnlyRefAttrs are issueRef attributes the server adds at read time and never stores.
 var readOnlyRefAttrs = []string{"title", "statusName", "statusCategory"}
+
+// StripReadOnly drops the read-only issueRef attributes from a validated document that is
+// stored without resolving its references (issue templates).
+func StripReadOnly(doc *api.RichTextDoc) error {
+	return Rewrite(doc, func(Reference) (map[string]any, bool, error) { return nil, true, nil })
+}
 
 // Rewrite projects reference attributes from current authorization: resolve returns
 // the attributes to set and whether the reference is visible. Read-only issueRef
