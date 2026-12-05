@@ -2,7 +2,7 @@
 
 Date: 2026-12-05. Prepared by Claude Code (docs/23-v1.0.md, task V10-6). Built by a lead agent with one implementer subagent per task, a separate reviewer per task and, for FS-1, an independent code reviewer and a security reviewer per docs/13. v1.0 is the public release of docs/19: FS-1 fixed, name and license, community documents, versions, App Store readiness and the final acceptance rerun.
 
-**Verdict: v1.0 release branch ready; not tagged — awaiting operator sign-off (J07).** Release candidate 2 (`e3e36f7`) ran every release command once, in order; all 16 exited 0. J01–J06 pass. Every M, A–I gate passes on that commit, 14 of them on the automated part only with the live part blocked on a named operator step (no fail). App Store status: **pending operator submission** (no approval claimed). `release/1.0.0` is not pushed, merged or tagged by this task; the merge into `main` and the signed `v1.0.0` tag follow only after every item of `docs/evidence/v1.0/operator-signoff.md` is signed, run or waived in writing.
+**Verdict: v1.0 released.** Operator sign-off recorded 2026-12-06 (J07, docs/evidence/v1.0/operator-signoff.md): groups 1, 2 and 3.1–3.2 signed; runbook step 1, private vulnerability reporting and the release-gate policy run; trademark search, domain, runbook steps 2–14, App Store steps and image signing/publishing waived post-1.0 ("1.0 ships as self-hosted source; App Store, published images and live hardware checks follow"). Release branch at sign-off: Release candidate 2 (`e3e36f7`) ran every release command once, in order; all 16 exited 0. J01–J06 pass. Every M, A–I gate passes on that commit, 14 of them on the automated part only with the live part waived post-1.0 by the operator (no fail). App Store status: **pending operator submission** (no approval claimed). The lead merges PR #9 into `main` and tags `v1.0.0` on the merge commit after this sign-off (ids in docs/STATUS.md).
 
 ## Scope delivered
 
@@ -64,23 +64,23 @@ Gate matrix: `docs/evidence/v1.0/gate-matrix.md` (every M, A–I and J gate with
 | Gate | Result |
 |---|---|
 | M01–M12, M19 | pass |
-| M13 GitHub | pass (automated) / blocked (live: steps 13, 14; G5 waiver for GHES) |
-| M14 Native project | pass (automated) / blocked (iOS 26 runtime: step 8; G5 waiver) |
-| M15 Duo | pass (simulator) / blocked (Mirroring and resizing: step 9; G5 waiver) |
-| M16 Backups | pass (automated) / blocked (encrypted off-site DR: step 10) |
-| M17 Hosting | pass (automated) / blocked (Pi-class: step 7; G5 waiver) |
-| M18 UX | pass (automated) / blocked (screen readers: step 2; ADR 0024 waiver) |
-| M20 Performance | pass on the recorded host over the LAN address / blocked (second machine: step 11) |
+| M13 GitHub | pass (automated) / waived post-1.0, operator 2026-12-06 (live: steps 13, 14; G5 waiver for GHES) |
+| M14 Native project | pass (automated) / waived post-1.0, operator 2026-12-06 (iOS 26 runtime: step 8; G5 waiver) |
+| M15 Duo | pass (simulator) / waived post-1.0, operator 2026-12-06 (Mirroring and resizing: step 9; G5 waiver) |
+| M16 Backups | pass (automated) / waived post-1.0, operator 2026-12-06 (encrypted off-site DR: step 10) |
+| M17 Hosting | pass (automated) / waived post-1.0, operator 2026-12-06 (Pi-class: step 7; G5 waiver) |
+| M18 UX | pass (automated) / waived post-1.0, operator 2026-12-06 (screen readers: step 2; ADR 0024 waiver) |
+| M20 Performance | pass on the recorded host over the LAN address / waived post-1.0, operator 2026-12-06 (second machine: step 11) |
 | A01–A09, B02–B09, C01–C06, C08, C09, D01–D03, D06, E01, E02, E05, E06, F01–F06, H01–H05, H07, H08 | pass (F04: Linear preset still unverified, step 12) |
-| B01, C07, D04, D05, E03, E04, H06 | pass (automated) / blocked (live: steps 4, 3, 6, 6, 5, 5, 10) |
+| B01, C07, D04, D05, E03, E04, H06 | pass (automated) / waived post-1.0, operator 2026-12-06 (live: steps 4, 3, 6, 6, 5, 5, 10) |
 | I01–I06 | pass |
 | J01 FS-1 fixed | pass |
 | J02 Name and license | pass (ADR 0067, 0068 await operator review) |
 | J03 Community documents | pass (private vulnerability reporting: operator) |
 | J04 Versions | pass |
 | J05 App Store readiness | pass (readiness); App Store status **pending operator submission**; iPhone Duo screenshots pending |
-| J06 Final acceptance | pass: 86 gates, no fail; 14 blocked only on named operator steps |
-| J07 Operator sign-off | **pending operator sign-off** (`docs/evidence/v1.0/operator-signoff.md`) |
+| J06 Final acceptance | pass: 86 gates, no fail; 14 live parts waived post-1.0 by the operator 2026-12-06 |
+| J07 Operator sign-off | pass: signed, run or waived 2026-12-06 (`docs/evidence/v1.0/operator-signoff.md`) |
 
 ## Performance (M20, I03)
 
@@ -124,7 +124,7 @@ Status: **pending operator submission**. Ready without an Apple account: privacy
 
 ## Operator sign-off (J07)
 
-`docs/evidence/v1.0/operator-signoff.md`, every item **pending operator sign-off**: ADR 0065 rows ID-3, ID-6, ID-7, ID-8, FS-6, OB-3, OB-4, OB-5, OB-6, OB-8; ADR 0066 recovery gap; ADR 0067 name and ADR 0068 license; USPTO/EUIPO trademark search (classes 9, 42); domain purchase (optional); runbook steps 1–14 (`docs/evidence/v0.9/operator-steps.md`) run or waived in writing; GitHub private vulnerability reporting; release-gate Actions policy (step 1); App Store steps; image signing and publishing (CL-7); then the v1.0.0 merge into `main` and signed tag.
+`docs/evidence/v1.0/operator-signoff.md`, decided by the operator 2026-12-06: signed 1.1–1.10, 2.1, 3.1, 3.2; run 4.1, 5.1, 5.2 (release-gate run 47567295844 passed on PR #9; private vulnerability reporting enabled); waived post-1.0 3.3, 3.4, 4.2–4.14, 6.1–6.7, 7.1. The list as prepared: ADR 0065 rows ID-3, ID-6, ID-7, ID-8, FS-6, OB-3, OB-4, OB-5, OB-6, OB-8; ADR 0066 recovery gap; ADR 0067 name and ADR 0068 license; USPTO/EUIPO trademark search (classes 9, 42); domain purchase (optional); runbook steps 1–14 (`docs/evidence/v0.9/operator-steps.md`) run or waived in writing; GitHub private vulnerability reporting; release-gate Actions policy (step 1); App Store steps; image signing and publishing (CL-7); then the v1.0.0 merge into `main` and signed tag.
 
 ## Remaining defects and notes
 

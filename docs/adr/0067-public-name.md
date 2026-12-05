@@ -1,6 +1,6 @@
 # ADR 0067 — Public name: keep "Schoty"
 
-- Status — Accepted by the lead agent; operator review required
+- Status — Accepted; signed by the operator 2026-12-06 (docs/evidence/v1.0/operator-signoff.md item 3.1; trademark search and domain waived post-1.0)
 - Date — 2026-12-05
 
 ## Context

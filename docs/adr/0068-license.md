@@ -1,6 +1,6 @@
 # ADR 0068 — License: keep Apache-2.0
 
-- Status — Accepted by the lead agent; operator review required
+- Status — Accepted; signed by the operator 2026-12-06 (docs/evidence/v1.0/operator-signoff.md item 3.2)
 - Date — 2026-12-05
 
 ## Context
