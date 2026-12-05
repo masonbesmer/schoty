@@ -26696,6 +26696,189 @@ public enum Operations {
             }
         }
     }
+    /// Issues whose description or comments reference this issue, newest reference first. Only non-trashed sources the caller can read are listed; others are left out and not counted.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/referenced-by`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/referenced-by/get(listIssueReferencedBy)`.
+    public enum ListIssueReferencedBy {
+        public static let id: Swift.String = "listIssueReferencedBy"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/referenced-by/GET/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/referenced-by/GET/path/org`.
+                public var org: Components.Parameters.Org
+                /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/referenced-by/GET/path/issue`.
+                public var issue: Components.Parameters.IssueID
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - org:
+                ///   - issue:
+                public init(
+                    org: Components.Parameters.Org,
+                    issue: Components.Parameters.IssueID
+                ) {
+                    self.org = org
+                    self.issue = issue
+                }
+            }
+            public var path: Operations.ListIssueReferencedBy.Input.Path
+            /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/referenced-by/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/referenced-by/GET/query/cursor`.
+                public var cursor: Components.Parameters.Cursor?
+                /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/referenced-by/GET/query/limit`.
+                public var limit: Components.Parameters.Limit?
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - cursor:
+                ///   - limit:
+                public init(
+                    cursor: Components.Parameters.Cursor? = nil,
+                    limit: Components.Parameters.Limit? = nil
+                ) {
+                    self.cursor = cursor
+                    self.limit = limit
+                }
+            }
+            public var query: Operations.ListIssueReferencedBy.Input.Query
+            /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/referenced-by/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListIssueReferencedBy.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListIssueReferencedBy.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.ListIssueReferencedBy.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - query:
+            ///   - headers:
+            public init(
+                path: Operations.ListIssueReferencedBy.Input.Path,
+                query: Operations.ListIssueReferencedBy.Input.Query = .init(),
+                headers: Operations.ListIssueReferencedBy.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/referenced-by/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/referenced-by/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.IssueBacklinkPage)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.IssueBacklinkPage {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.ListIssueReferencedBy.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.ListIssueReferencedBy.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Readable referencing issues.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/referenced-by/get(listIssueReferencedBy)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.ListIssueReferencedBy.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.ListIssueReferencedBy.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/referenced-by/get(listIssueReferencedBy)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
     /// Paginates relations whose other endpoint is readable and live.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/relations`.

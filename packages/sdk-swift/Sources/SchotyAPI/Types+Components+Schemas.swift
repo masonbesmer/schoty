@@ -7728,6 +7728,8 @@ extension Components {
             public var assigneeIds: Components.Schemas.IssueReferenceIDs
             /// - Remark: Generated from `#/components/schemas/Issue/labelIds`.
             public var labelIds: Components.Schemas.IssueReferenceIDs
+            /// - Remark: Generated from `#/components/schemas/Issue/checklist`.
+            public var checklist: Components.Schemas.IssueChecklist?
             /// Creates a new `Issue`.
             ///
             /// - Parameters:
@@ -7751,6 +7753,7 @@ extension Components {
             ///   - description:
             ///   - assigneeIds:
             ///   - labelIds:
+            ///   - checklist:
             public init(
                 milestoneId: Swift.String? = nil,
                 parentId: Swift.String? = nil,
@@ -7771,7 +7774,8 @@ extension Components {
                 version: Swift.Int64,
                 description: Components.Schemas.RichTextDoc,
                 assigneeIds: Components.Schemas.IssueReferenceIDs,
-                labelIds: Components.Schemas.IssueReferenceIDs
+                labelIds: Components.Schemas.IssueReferenceIDs,
+                checklist: Components.Schemas.IssueChecklist? = nil
             ) {
                 self.milestoneId = milestoneId
                 self.parentId = parentId
@@ -7793,6 +7797,7 @@ extension Components {
                 self.description = description
                 self.assigneeIds = assigneeIds
                 self.labelIds = labelIds
+                self.checklist = checklist
             }
             public enum CodingKeys: String, CodingKey {
                 case milestoneId
@@ -7815,6 +7820,133 @@ extension Components {
                 case description
                 case assigneeIds
                 case labelIds
+                case checklist
+            }
+        }
+        /// Task items of the description, nested ones included. Omitted when the description has none.
+        ///
+        /// - Remark: Generated from `#/components/schemas/IssueChecklist`.
+        public struct IssueChecklist: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueChecklist/total`.
+            public var total: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/IssueChecklist/done`.
+            public var done: Swift.Int32
+            /// Creates a new `IssueChecklist`.
+            ///
+            /// - Parameters:
+            ///   - total:
+            ///   - done:
+            public init(
+                total: Swift.Int32,
+                done: Swift.Int32
+            ) {
+                self.total = total
+                self.done = done
+            }
+            public enum CodingKeys: String, CodingKey {
+                case total
+                case done
+            }
+        }
+        /// A readable issue whose description or comment references another issue. statusName and statusCategory come from the issue's workflow and are absent if its status is not in it.
+        ///
+        /// - Remark: Generated from `#/components/schemas/IssueBacklink`.
+        public struct IssueBacklink: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueBacklink/issueId`.
+            public var issueId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueBacklink/projectId`.
+            public var projectId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueBacklink/projectKey`.
+            public var projectKey: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueBacklink/key`.
+            public var key: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueBacklink/title`.
+            public var title: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueBacklink/status`.
+            public var status: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueBacklink/statusName`.
+            public var statusName: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/IssueBacklink/statusCategory`.
+            public var statusCategory: Components.Schemas.StatusCategory?
+            /// - Remark: Generated from `#/components/schemas/IssueBacklink/source`.
+            @frozen public enum SourcePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case description = "description"
+                case comment = "comment"
+            }
+            /// - Remark: Generated from `#/components/schemas/IssueBacklink/source`.
+            public var source: Components.Schemas.IssueBacklink.SourcePayload
+            /// - Remark: Generated from `#/components/schemas/IssueBacklink/commentId`.
+            public var commentId: Swift.String?
+            /// Creates a new `IssueBacklink`.
+            ///
+            /// - Parameters:
+            ///   - issueId:
+            ///   - projectId:
+            ///   - projectKey:
+            ///   - key:
+            ///   - title:
+            ///   - status:
+            ///   - statusName:
+            ///   - statusCategory:
+            ///   - source:
+            ///   - commentId:
+            public init(
+                issueId: Swift.String,
+                projectId: Swift.String,
+                projectKey: Swift.String,
+                key: Swift.String,
+                title: Swift.String,
+                status: Swift.String,
+                statusName: Swift.String? = nil,
+                statusCategory: Components.Schemas.StatusCategory? = nil,
+                source: Components.Schemas.IssueBacklink.SourcePayload,
+                commentId: Swift.String? = nil
+            ) {
+                self.issueId = issueId
+                self.projectId = projectId
+                self.projectKey = projectKey
+                self.key = key
+                self.title = title
+                self.status = status
+                self.statusName = statusName
+                self.statusCategory = statusCategory
+                self.source = source
+                self.commentId = commentId
+            }
+            public enum CodingKeys: String, CodingKey {
+                case issueId
+                case projectId
+                case projectKey
+                case key
+                case title
+                case status
+                case statusName
+                case statusCategory
+                case source
+                case commentId
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueBacklinkPage`.
+        public struct IssueBacklinkPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueBacklinkPage/items`.
+            public var items: [Components.Schemas.IssueBacklink]
+            /// - Remark: Generated from `#/components/schemas/IssueBacklinkPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `IssueBacklinkPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.IssueBacklink],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
             }
         }
         /// - Remark: Generated from `#/components/schemas/IssueReferenceIDs`.
@@ -11995,7 +12127,7 @@ extension Components {
                 case content
             }
         }
-        /// ProseMirror node. Unknown node types are preserved verbatim.
+        /// ProseMirror node. Unknown node types are preserved verbatim. On read, an issueRef node the caller can read carries its current key and the read-only attrs title, statusName and statusCategory; servers drop those three on write and never store them. A reference the caller cannot read becomes a text node "Unavailable reference".
         ///
         /// - Remark: Generated from `#/components/schemas/RichTextNode`.
         public struct RichTextNode: Codable, Hashable, Sendable {

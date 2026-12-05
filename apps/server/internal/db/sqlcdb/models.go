@@ -499,25 +499,27 @@ type Invite struct {
 }
 
 type Issue struct {
-	OrgID       uuid.UUID
-	ID          uuid.UUID
-	ProjectID   uuid.UUID
-	Number      int64
-	Title       string
-	Version     int64
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	DeletedAt   *time.Time
-	TypeKey     string
-	Status      string
-	Priority    string
-	Description []byte
-	StartDate   pgtype.Date
-	DueDate     pgtype.Date
-	CreatorID   *uuid.UUID
-	ParentID    *uuid.UUID
-	SearchText  *string
-	MilestoneID *uuid.UUID
+	OrgID          uuid.UUID
+	ID             uuid.UUID
+	ProjectID      uuid.UUID
+	Number         int64
+	Title          string
+	Version        int64
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	DeletedAt      *time.Time
+	TypeKey        string
+	Status         string
+	Priority       string
+	Description    []byte
+	StartDate      pgtype.Date
+	DueDate        pgtype.Date
+	CreatorID      *uuid.UUID
+	ParentID       *uuid.UUID
+	SearchText     *string
+	MilestoneID    *uuid.UUID
+	ChecklistTotal int32
+	ChecklistDone  int32
 }
 
 type IssueActivity struct {
@@ -616,6 +618,14 @@ type IssueMutationReceipt struct {
 	IssueID         uuid.UUID
 	Version         int64
 	RelationID      *uuid.UUID
+}
+
+type IssueReference struct {
+	OrgID           uuid.UUID
+	ID              uuid.UUID
+	SourceIssueID   uuid.UUID
+	SourceCommentID *uuid.UUID
+	TargetIssueID   uuid.UUID
 }
 
 type IssueRelation struct {

@@ -496,7 +496,7 @@ func (q *Queries) SetBindingWorkflow(ctx context.Context, arg SetBindingWorkflow
 
 const setIssueWorkflowStatus = `-- name: SetIssueWorkflowStatus :one
 UPDATE issues SET status=$3,version=version+1,updated_at=statement_timestamp()
-WHERE org_id=$1 AND id=$2 RETURNING org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id
+WHERE org_id=$1 AND id=$2 RETURNING org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id, checklist_total, checklist_done
 `
 
 type SetIssueWorkflowStatusParams struct {
@@ -528,6 +528,8 @@ func (q *Queries) SetIssueWorkflowStatus(ctx context.Context, arg SetIssueWorkfl
 		&i.ParentID,
 		&i.SearchText,
 		&i.MilestoneID,
+		&i.ChecklistTotal,
+		&i.ChecklistDone,
 	)
 	return i, err
 }

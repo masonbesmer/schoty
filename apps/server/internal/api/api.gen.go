@@ -1390,6 +1390,24 @@ func (e IssueAttachmentState) Valid() bool {
 	}
 }
 
+// Defines values for IssueBacklinkSource.
+const (
+	IssueBacklinkSourceComment     IssueBacklinkSource = "comment"
+	IssueBacklinkSourceDescription IssueBacklinkSource = "description"
+)
+
+// Valid indicates whether the value is a known member of the IssueBacklinkSource enum.
+func (e IssueBacklinkSource) Valid() bool {
+	switch e {
+	case IssueBacklinkSourceComment:
+		return true
+	case IssueBacklinkSourceDescription:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IssueBulkChangesAcknowledgedWarnings.
 const (
 	Blocked IssueBulkChangesAcknowledgedWarnings = "blocked"
@@ -4409,7 +4427,10 @@ type InviteList struct {
 
 // Issue defines model for Issue.
 type Issue struct {
-	AssigneeIds  IssueReferenceIDs `json:"assigneeIds"`
+	AssigneeIds IssueReferenceIDs `json:"assigneeIds"`
+
+	// Checklist Task items of the description, nested ones included. Omitted when the description has none.
+	Checklist    *IssueChecklist   `json:"checklist,omitempty"`
 	CreatedAt    time.Time         `json:"createdAt"`
 	CustomFields *IssueFieldValues `json:"customFields,omitempty"`
 	DeletedAt    *time.Time        `json:"deletedAt,omitempty"`
@@ -4479,6 +4500,31 @@ type IssueAttachment struct {
 // IssueAttachmentState defines model for IssueAttachment.State.
 type IssueAttachmentState string
 
+// IssueBacklink A readable issue whose description or comment references another issue. statusName and statusCategory come from the issue's workflow and are absent if its status is not in it.
+type IssueBacklink struct {
+	CommentId *openapi_types.UUID `json:"commentId,omitempty"`
+	IssueId   openapi_types.UUID  `json:"issueId"`
+
+	// Key Examples: ENG-12
+	Key            string              `json:"key"`
+	ProjectId      openapi_types.UUID  `json:"projectId"`
+	ProjectKey     string              `json:"projectKey"`
+	Source         IssueBacklinkSource `json:"source"`
+	Status         string              `json:"status"`
+	StatusCategory *StatusCategory     `json:"statusCategory,omitempty"`
+	StatusName     *string             `json:"statusName,omitempty"`
+	Title          string              `json:"title"`
+}
+
+// IssueBacklinkSource defines model for IssueBacklink.Source.
+type IssueBacklinkSource string
+
+// IssueBacklinkPage defines model for IssueBacklinkPage.
+type IssueBacklinkPage struct {
+	Items      []IssueBacklink `json:"items"`
+	NextCursor *string         `json:"nextCursor,omitempty"`
+}
+
 // IssueBulkChanges At least one change. `status` is resolved per issue to the single available workflow transition into that status, as a board move does. `trash` cannot be combined with other changes.
 type IssueBulkChanges struct {
 	AcknowledgedWarnings *[]IssueBulkChangesAcknowledgedWarnings `json:"acknowledgedWarnings,omitempty"`
@@ -4538,6 +4584,12 @@ type IssueBulkResult struct {
 	// Committed False when atomic mode rolled everything back.
 	Committed bool                  `json:"committed"`
 	Results   []IssueBulkItemResult `json:"results"`
+}
+
+// IssueChecklist Task items of the description, nested ones included. Omitted when the description has none.
+type IssueChecklist struct {
+	Done  int32 `json:"done"`
+	Total int32 `json:"total"`
 }
 
 // IssueComment defines model for IssueComment.
@@ -5946,7 +5998,7 @@ type RichTextMark struct {
 	Type  string          `json:"type"`
 }
 
-// RichTextNode ProseMirror node. Unknown node types are preserved verbatim.
+// RichTextNode ProseMirror node. Unknown node types are preserved verbatim. On read, an issueRef node the caller can read carries its current key and the read-only attrs title, statusName and statusCategory; servers drop those three on write and never store them. A reference the caller cannot read becomes a text node "Unavailable reference".
 type RichTextNode struct {
 	Attrs   *map[string]any `json:"attrs,omitempty"`
 	Content *[]RichTextNode `json:"content,omitempty"`
@@ -6923,6 +6975,12 @@ type MoveIssueParams struct {
 
 	// IdempotencyKey Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
 	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
+}
+
+// ListIssueReferencedByParams defines parameters for ListIssueReferencedBy.
+type ListIssueReferencedByParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // ListIssueRelationsParams defines parameters for ListIssueRelations.
@@ -8181,6 +8239,9 @@ type ServerInterface interface {
 	// (GET /orgs/{org}/issues/{issue}/plugin-links)
 	ListIssuePluginLinks(w http.ResponseWriter, r *http.Request, org Org, issue IssueID)
 
+	// (GET /orgs/{org}/issues/{issue}/referenced-by)
+	ListIssueReferencedBy(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params ListIssueReferencedByParams)
+
 	// (GET /orgs/{org}/issues/{issue}/relations)
 	ListIssueRelations(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params ListIssueRelationsParams)
 
@@ -9305,6 +9366,11 @@ func (_ Unimplemented) MoveIssue(w http.ResponseWriter, r *http.Request, org Org
 
 // (GET /orgs/{org}/issues/{issue}/plugin-links)
 func (_ Unimplemented) ListIssuePluginLinks(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/issues/{issue}/referenced-by)
+func (_ Unimplemented) ListIssueReferencedBy(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params ListIssueReferencedByParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -15425,6 +15491,70 @@ func (siw *ServerInterfaceWrapper) ListIssuePluginLinks(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListIssuePluginLinks(w, r, org, issue)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListIssueReferencedBy operation middleware
+func (siw *ServerInterfaceWrapper) ListIssueReferencedBy(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListIssueReferencedByParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIssueReferencedBy(w, r, org, issue, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -23609,6 +23739,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/orgs/{org}/issues/{issue}/children", wrapper.ListIssueChildren)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/issues/{issue}/referenced-by", wrapper.ListIssueReferencedBy)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/issues/{issue}/relations", wrapper.ListIssueRelations)
 	})
 	r.Group(func(r chi.Router) {
@@ -29944,6 +30077,47 @@ type ListIssuePluginLinksdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ListIssuePluginLinksdefaultApplicationProblemPlusJSONResponse) VisitListIssuePluginLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueReferencedByRequestObject struct {
+	Org    Org     `json:"org"`
+	Issue  IssueID `json:"issue"`
+	Params ListIssueReferencedByParams
+}
+
+type ListIssueReferencedByResponseObject interface {
+	VisitListIssueReferencedByResponse(w http.ResponseWriter) error
+}
+
+type ListIssueReferencedBy200JSONResponse IssueBacklinkPage
+
+func (response ListIssueReferencedBy200JSONResponse) VisitListIssueReferencedByResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueReferencedBydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListIssueReferencedBydefaultApplicationProblemPlusJSONResponse) VisitListIssueReferencedByResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -37648,6 +37822,9 @@ type StrictServerInterface interface {
 	// (GET /orgs/{org}/issues/{issue}/plugin-links)
 	ListIssuePluginLinks(ctx context.Context, request ListIssuePluginLinksRequestObject) (ListIssuePluginLinksResponseObject, error)
 
+	// (GET /orgs/{org}/issues/{issue}/referenced-by)
+	ListIssueReferencedBy(ctx context.Context, request ListIssueReferencedByRequestObject) (ListIssueReferencedByResponseObject, error)
+
 	// (GET /orgs/{org}/issues/{issue}/relations)
 	ListIssueRelations(ctx context.Context, request ListIssueRelationsRequestObject) (ListIssueRelationsResponseObject, error)
 
@@ -42046,6 +42223,34 @@ func (sh *strictHandler) ListIssuePluginLinks(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListIssuePluginLinksResponseObject); ok {
 		if err := validResponse.VisitListIssuePluginLinksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListIssueReferencedBy operation middleware
+func (sh *strictHandler) ListIssueReferencedBy(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params ListIssueReferencedByParams) {
+	var request ListIssueReferencedByRequestObject
+
+	request.Org = org
+	request.Issue = issue
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListIssueReferencedBy(ctx, request.(ListIssueReferencedByRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIssueReferencedBy")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIssueReferencedByResponseObject); ok {
+		if err := validResponse.VisitListIssueReferencedByResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

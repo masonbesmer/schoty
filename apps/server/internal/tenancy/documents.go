@@ -17,11 +17,16 @@ import (
 )
 
 type documentReference struct {
-	label   string
+	attrs   map[string]any
 	visible bool
 }
 
-func (m issueMutation) documentReference(ctx context.Context, issue sqlcdb.Issue, ref richtext.Reference) (documentReference, error) {
+// documentLinks are the people and issues a written document references.
+type documentLinks struct {
+	mentions, issues []uuid.UUID
+}
+
+func (m issueMutation) documentReference(ctx context.Context, issue sqlcdb.Issue, ref richtext.Reference, write bool) (documentReference, error) {
 	switch ref.Kind {
 	case "mention":
 		member, err := m.q.GetOrgMember(ctx, sqlcdb.GetOrgMemberParams{OrgID: m.org, UserID: ref.ID})
@@ -38,7 +43,7 @@ func (m issueMutation) documentReference(ctx context.Context, issue sqlcdb.Issue
 		if errors.Is(err, ErrNotFound) {
 			return documentReference{}, nil
 		}
-		return documentReference{member.DisplayName, err == nil}, err
+		return documentReference{map[string]any{"label": member.DisplayName}, err == nil}, err
 	case "issueRef":
 		row, project, err := getReadableIssue(ctx, m.q, m.actor, m.org, ref.ID, m.policy)
 		if errors.Is(err, ErrNotFound) {
@@ -47,7 +52,18 @@ func (m issueMutation) documentReference(ctx context.Context, issue sqlcdb.Issue
 		if err != nil {
 			return documentReference{}, err
 		}
-		return documentReference{project.Key + "-" + strconv.FormatInt(row.Number, 10), true}, nil
+		attrs := map[string]any{"key": project.Key + "-" + strconv.FormatInt(row.Number, 10)}
+		if !write {
+			attrs["title"] = row.Title
+			status, err := m.issueStatus(ctx, row)
+			if err != nil {
+				return documentReference{}, err
+			}
+			if status != nil {
+				attrs["statusName"], attrs["statusCategory"] = status.Name, string(status.Category)
+			}
+		}
+		return documentReference{attrs, true}, nil
 	case "image":
 		row, err := m.q.GetIssueAttachment(ctx, sqlcdb.GetIssueAttachmentParams{OrgID: m.org, ID: ref.ID})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -62,49 +78,66 @@ func (m issueMutation) documentReference(ctx context.Context, issue sqlcdb.Issue
 	}
 }
 
-func (m issueMutation) rewriteDocument(ctx context.Context, issue sqlcdb.Issue, doc *api.RichTextDoc, write bool) ([]uuid.UUID, error) {
-	cache := map[richtext.Reference]documentReference{}
-	var mentions []uuid.UUID
-	err := richtext.Rewrite(doc, func(ref richtext.Reference) (string, bool, error) {
-		if result, ok := cache[ref]; ok {
-			return result.label, result.visible, nil
+// issueStatus is the issue's status in its bound workflow, nil if the workflow lacks it.
+func (m issueMutation) issueStatus(ctx context.Context, row sqlcdb.Issue) (*api.WorkflowStatus, error) {
+	definition, err := m.boundWorkflow(ctx, row.ProjectID, row.TypeKey, true)
+	if err != nil {
+		return nil, err
+	}
+	for _, status := range definition.Statuses {
+		if status.Id == row.Status {
+			return &status, nil
 		}
-		if len(cache) >= 100 {
-			return "", false, richtext.ErrDocument
-		}
-		result, err := m.documentReference(ctx, issue, ref)
-		if err != nil {
-			return "", false, err
-		}
-		if !result.visible && write {
-			return "", false, richtext.ErrDocument
-		}
-		if ref.Kind == "mention" && result.visible {
-			mentions = append(mentions, ref.ID)
-		}
-		cache[ref] = result
-		return result.label, result.visible, nil
-	})
-	return mentions, err
+	}
+	return nil, nil
 }
 
-func (m issueMutation) prepareDocument(ctx context.Context, issue sqlcdb.Issue, doc api.RichTextDoc, field string) ([]byte, []uuid.UUID, error) {
+func (m issueMutation) rewriteDocument(ctx context.Context, issue sqlcdb.Issue, doc *api.RichTextDoc, write bool) (documentLinks, error) {
+	cache := map[richtext.Reference]documentReference{}
+	var links documentLinks
+	err := richtext.Rewrite(doc, func(ref richtext.Reference) (map[string]any, bool, error) {
+		if result, ok := cache[ref]; ok {
+			return result.attrs, result.visible, nil
+		}
+		if len(cache) >= 100 {
+			return nil, false, richtext.ErrDocument
+		}
+		result, err := m.documentReference(ctx, issue, ref, write)
+		if err != nil {
+			return nil, false, err
+		}
+		if !result.visible && write {
+			return nil, false, richtext.ErrDocument
+		}
+		if ref.Kind == "mention" && result.visible {
+			links.mentions = append(links.mentions, ref.ID)
+		}
+		if ref.Kind == "issueRef" && result.visible && ref.ID != issue.ID {
+			links.issues = append(links.issues, ref.ID)
+		}
+		cache[ref] = result
+		return result.attrs, result.visible, nil
+	})
+	return links, err
+}
+
+func (m issueMutation) prepareDocument(ctx context.Context, issue sqlcdb.Issue, doc api.RichTextDoc, field string) ([]byte, documentLinks, error) {
 	invalid := IssueFieldError{Field: field, Code: "invalid_document"}
 	if err := richtext.Validate(doc); err != nil {
-		return nil, nil, invalid
+		return nil, documentLinks{}, invalid
 	}
-	mentions, err := m.rewriteDocument(ctx, issue, &doc, true)
+	links, err := m.rewriteDocument(ctx, issue, &doc, true)
 	if errors.Is(err, richtext.ErrDocument) {
-		return nil, nil, invalid
+		return nil, documentLinks{}, invalid
 	}
 	if err != nil {
-		return nil, nil, err
+		return nil, documentLinks{}, err
 	}
 	raw, err := json.Marshal(doc)
 	if err == nil && len(raw) > 1_000_000 {
-		return nil, nil, invalid
+		return nil, documentLinks{}, invalid
 	}
-	return raw, mentions, err
+	return raw, links, err
 }
 
 func (m issueMutation) readDocument(ctx context.Context, issue sqlcdb.Issue, raw []byte) (api.RichTextDoc, error) {
@@ -114,6 +147,21 @@ func (m issueMutation) readDocument(ctx context.Context, issue sqlcdb.Issue, raw
 	}
 	_, err := m.rewriteDocument(ctx, issue, &doc, false)
 	return doc, err
+}
+
+// indexDocument replaces the mentions and issue references of a description (comment nil)
+// or comment; empty links remove them.
+func (m issueMutation) indexDocument(ctx context.Context, issue uuid.UUID, comment *uuid.UUID, links documentLinks) error {
+	keep := append([]uuid.UUID{}, links.issues...)
+	if err := m.q.DeleteIssueReferences(ctx, sqlcdb.DeleteIssueReferencesParams{OrgID: m.org, SourceIssueID: issue, CommentID: comment, KeepIds: keep}); err != nil {
+		return err
+	}
+	if len(keep) > 0 {
+		if err := m.q.InsertIssueReferences(ctx, sqlcdb.InsertIssueReferencesParams{OrgID: m.org, SourceIssueID: issue, CommentID: comment, TargetIds: keep}); err != nil {
+			return err
+		}
+	}
+	return m.replaceMentions(ctx, issue, comment, links.mentions)
 }
 
 func (m issueMutation) replaceMentions(ctx context.Context, issue uuid.UUID, comment *uuid.UUID, mentions []uuid.UUID) error {

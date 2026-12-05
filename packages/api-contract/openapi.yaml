@@ -2782,6 +2782,26 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IssuePage" }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/referenced-by:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+    get:
+      operationId: listIssueReferencedBy
+      tags: [issues]
+      description: >-
+        Issues whose description or comments reference this issue, newest reference first.
+        Only non-trashed sources the caller can read are listed; others are left out and not counted.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Readable referencing issues.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueBacklinkPage" }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/issues/{issue}/relations:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -7274,6 +7294,39 @@ components:
         description: { $ref: "#/components/schemas/RichTextDoc" }
         assigneeIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
         labelIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
+        checklist: { $ref: "#/components/schemas/IssueChecklist" }
+    IssueChecklist:
+      type: object
+      description: Task items of the description, nested ones included. Omitted when the description has none.
+      required: [total, done]
+      properties:
+        total: { type: integer, format: int32, minimum: 1 }
+        done: { type: integer, format: int32, minimum: 0 }
+    IssueBacklink:
+      type: object
+      description: >-
+        A readable issue whose description or comment references another issue. statusName and
+        statusCategory come from the issue's workflow and are absent if its status is not in it.
+      required: [issueId, projectId, projectKey, key, title, status, source]
+      properties:
+        issueId: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        projectKey: { type: string }
+        key: { type: string, examples: ["ENG-12"] }
+        title: { type: string }
+        status: { type: string }
+        statusName: { type: string }
+        statusCategory: { $ref: "#/components/schemas/StatusCategory" }
+        source: { type: string, enum: [description, comment] }
+        commentId: { type: string, format: uuid }
+    IssueBacklinkPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/IssueBacklink" }
+        nextCursor: { type: string }
     IssueReferenceIDs:
       type: array
       maxItems: 50
@@ -8253,7 +8306,11 @@ components:
           type: array
           items: { $ref: "#/components/schemas/RichTextNode" }
     RichTextNode:
-      description: ProseMirror node. Unknown node types are preserved verbatim.
+      description: >-
+        ProseMirror node. Unknown node types are preserved verbatim. On read, an issueRef node the
+        caller can read carries its current key and the read-only attrs title, statusName and
+        statusCategory; servers drop those three on write and never store them. A reference the
+        caller cannot read becomes a text node "Unavailable reference".
       type: object
       required: [type]
       properties:

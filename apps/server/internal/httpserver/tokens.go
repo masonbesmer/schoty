@@ -34,6 +34,7 @@ var tokenOperations = map[string]string{
 	"GET /api/v1/orgs/{org}/issues/{issue}":                            tenancy.ScopeIssuesRead,
 	"GET /api/v1/orgs/{org}/issues/{issue}/children":                   tenancy.ScopeIssuesRead,
 	"GET /api/v1/orgs/{org}/issues/{issue}/relations":                  tenancy.ScopeIssuesRead,
+	"GET /api/v1/orgs/{org}/issues/{issue}/referenced-by":              tenancy.ScopeIssuesRead,
 	"GET /api/v1/orgs/{org}/issues/{issue}/transitions":                tenancy.ScopeIssuesRead,
 	"GET /api/v1/orgs/{org}/issues/{issue}/comments":                   tenancy.ScopeIssuesRead,
 	"GET /api/v1/orgs/{org}/issues/{issue}/activity":                   tenancy.ScopeIssuesRead,

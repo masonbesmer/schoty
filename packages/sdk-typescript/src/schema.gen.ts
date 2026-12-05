@@ -2245,6 +2245,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/issues/{issue}/referenced-by": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        /** @description Issues whose description or comments reference this issue, newest reference first. Only non-trashed sources the caller can read are listed; others are left out and not counted. */
+        get: operations["listIssueReferencedBy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/issues/{issue}/relations": {
         parameters: {
             query?: never;
@@ -5659,6 +5679,36 @@ export interface components {
             description: components["schemas"]["RichTextDoc"];
             assigneeIds: components["schemas"]["IssueReferenceIDs"];
             labelIds: components["schemas"]["IssueReferenceIDs"];
+            checklist?: components["schemas"]["IssueChecklist"];
+        };
+        /** @description Task items of the description, nested ones included. Omitted when the description has none. */
+        IssueChecklist: {
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            done: number;
+        };
+        /** @description A readable issue whose description or comment references another issue. statusName and statusCategory come from the issue's workflow and are absent if its status is not in it. */
+        IssueBacklink: {
+            /** Format: uuid */
+            issueId: string;
+            /** Format: uuid */
+            projectId: string;
+            projectKey: string;
+            /** @example ENG-12 */
+            key: string;
+            title: string;
+            status: string;
+            statusName?: string;
+            statusCategory?: components["schemas"]["StatusCategory"];
+            /** @enum {string} */
+            source: "description" | "comment";
+            /** Format: uuid */
+            commentId?: string;
+        };
+        IssueBacklinkPage: {
+            items: components["schemas"]["IssueBacklink"][];
+            nextCursor?: string;
         };
         IssueReferenceIDs: string[];
         /** @description Quick create defaults to Task, Backlog, and no priority. The description accepts paragraphs, text, and hard breaks. */
@@ -6628,7 +6678,7 @@ export interface components {
             schemaVersion: number;
             content: components["schemas"]["RichTextNode"][];
         };
-        /** @description ProseMirror node. Unknown node types are preserved verbatim. */
+        /** @description ProseMirror node. Unknown node types are preserved verbatim. On read, an issueRef node the caller can read carries its current key and the read-only attrs title, statusName and statusCategory; servers drop those three on write and never store them. A reference the caller cannot read becomes a text node "Unavailable reference". */
         RichTextNode: {
             type: string;
             text?: string;
@@ -11404,6 +11454,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IssuePage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listIssueReferencedBy: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Readable referencing issues. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueBacklinkPage"];
                 };
             };
             default: components["responses"]["Problem"];

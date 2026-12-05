@@ -103,6 +103,28 @@ func (q *Queries) DeleteIssueComment(ctx context.Context, arg DeleteIssueComment
 	return i, err
 }
 
+const deleteIssueReferences = `-- name: DeleteIssueReferences :exec
+DELETE FROM issue_references WHERE org_id=$1 AND source_issue_id=$2 AND source_comment_id IS NOT DISTINCT FROM $3::uuid
+AND target_issue_id <> ALL($4::uuid[])
+`
+
+type DeleteIssueReferencesParams struct {
+	OrgID         uuid.UUID
+	SourceIssueID uuid.UUID
+	CommentID     *uuid.UUID
+	KeepIds       []uuid.UUID
+}
+
+func (q *Queries) DeleteIssueReferences(ctx context.Context, arg DeleteIssueReferencesParams) error {
+	_, err := q.db.Exec(ctx, deleteIssueReferences,
+		arg.OrgID,
+		arg.SourceIssueID,
+		arg.CommentID,
+		arg.KeepIds,
+	)
+	return err
+}
+
 const findCollaborationReceipt = `-- name: FindCollaborationReceipt :one
 SELECT org_id, actor_id, operation, request_key, digest, issue_id, resource_id, version FROM collaboration_receipts WHERE org_id=$1 AND actor_id=$2 AND operation=$3 AND request_key=$4
 `
@@ -323,6 +345,29 @@ func (q *Queries) InsertIssueActivity(ctx context.Context, arg InsertIssueActivi
 	return err
 }
 
+const insertIssueReferences = `-- name: InsertIssueReferences :exec
+INSERT INTO issue_references (org_id,source_issue_id,source_comment_id,target_issue_id)
+SELECT $1,$2,$3::uuid,unnest($4::uuid[])
+ON CONFLICT DO NOTHING
+`
+
+type InsertIssueReferencesParams struct {
+	OrgID         uuid.UUID
+	SourceIssueID uuid.UUID
+	CommentID     *uuid.UUID
+	TargetIds     []uuid.UUID
+}
+
+func (q *Queries) InsertIssueReferences(ctx context.Context, arg InsertIssueReferencesParams) error {
+	_, err := q.db.Exec(ctx, insertIssueReferences,
+		arg.OrgID,
+		arg.SourceIssueID,
+		arg.CommentID,
+		arg.TargetIds,
+	)
+	return err
+}
+
 const listIssueActivity = `-- name: ListIssueActivity :many
 SELECT org_id, issue_id, id, actor_id, kind, version, occurred_at FROM issue_activity WHERE org_id=$1 AND issue_id=$2 AND id > $3 ORDER BY id LIMIT $4
 `
@@ -406,6 +451,68 @@ func (q *Queries) ListIssueAttachments(ctx context.Context, arg ListIssueAttachm
 			&i.Version,
 			&i.CreatedAt,
 			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listIssueBacklinks = `-- name: ListIssueBacklinks :many
+SELECT r.id, r.source_comment_id, i.id AS issue_id, i.project_id, i.number, i.title, i.status, i.type_key
+FROM issue_references r JOIN issues i ON (i.org_id, i.id) = (r.org_id, r.source_issue_id)
+WHERE r.org_id=$1 AND r.target_issue_id=$2 AND i.deleted_at IS NULL AND i.project_id = ANY($3::uuid[])
+AND ($4::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR r.id < $4::uuid)
+ORDER BY r.id DESC LIMIT $5
+`
+
+type ListIssueBacklinksParams struct {
+	OrgID              uuid.UUID
+	TargetIssueID      uuid.UUID
+	ReadableProjectIds []uuid.UUID
+	BeforeID           uuid.UUID
+	PageSize           int32
+}
+
+type ListIssueBacklinksRow struct {
+	ID              uuid.UUID
+	SourceCommentID *uuid.UUID
+	IssueID         uuid.UUID
+	ProjectID       uuid.UUID
+	Number          int64
+	Title           string
+	Status          string
+	TypeKey         string
+}
+
+func (q *Queries) ListIssueBacklinks(ctx context.Context, arg ListIssueBacklinksParams) ([]ListIssueBacklinksRow, error) {
+	rows, err := q.db.Query(ctx, listIssueBacklinks,
+		arg.OrgID,
+		arg.TargetIssueID,
+		arg.ReadableProjectIds,
+		arg.BeforeID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListIssueBacklinksRow
+	for rows.Next() {
+		var i ListIssueBacklinksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SourceCommentID,
+			&i.IssueID,
+			&i.ProjectID,
+			&i.Number,
+			&i.Title,
+			&i.Status,
+			&i.TypeKey,
 		); err != nil {
 			return nil, err
 		}

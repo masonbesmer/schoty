@@ -204,7 +204,7 @@ func (s *Service) ChangeIssueComment(ctx context.Context, actor, org, id, commen
 			return err
 		}
 		operation := "comment.deleted"
-		var mentions []uuid.UUID
+		var links documentLinks
 		if body == nil {
 			row, err = m.q.DeleteIssueComment(ctx, sqlcdb.DeleteIssueCommentParams{OrgID: org, IssueID: id, ID: comment})
 		} else {
@@ -213,7 +213,7 @@ func (s *Service) ChangeIssueComment(ctx context.Context, actor, org, id, commen
 				return IssueFieldError{Field: "body", Code: "empty_comment"}
 			}
 			var doc []byte
-			doc, mentions, err = m.prepareDocument(ctx, issue, *body, "body")
+			doc, links, err = m.prepareDocument(ctx, issue, *body, "body")
 			if err != nil {
 				return err
 			}
@@ -222,7 +222,7 @@ func (s *Service) ChangeIssueComment(ctx context.Context, actor, org, id, commen
 		if err != nil {
 			return err
 		}
-		if err := m.replaceMentions(ctx, id, &comment, mentions); err != nil {
+		if err := m.indexDocument(ctx, id, &comment, links); err != nil {
 			return err
 		}
 		if err := m.recordCollaboration(ctx, meta, id, operation, "comment", comment, row.Version); err != nil {
@@ -278,7 +278,7 @@ func (m issueMutation) addComment(ctx context.Context, meta AuditMeta, issue sql
 	if len(body.Content) == 0 {
 		return row, IssueFieldError{Field: "body", Code: "empty_comment"}
 	}
-	doc, mentions, err := m.prepareDocument(ctx, issue, body, "body")
+	doc, links, err := m.prepareDocument(ctx, issue, body, "body")
 	if err != nil {
 		return row, err
 	}
@@ -286,14 +286,14 @@ func (m issueMutation) addComment(ctx context.Context, meta AuditMeta, issue sql
 	if err != nil {
 		return row, err
 	}
-	if err := m.replaceMentions(ctx, id, &row.ID, mentions); err != nil {
+	if err := m.indexDocument(ctx, id, &row.ID, links); err != nil {
 		return row, err
 	}
 	watchers, err := m.watchers(ctx, issue)
 	if err != nil {
 		return row, err
 	}
-	watchers = slices.DeleteFunc(watchers, func(u uuid.UUID) bool { return slices.Contains(mentions, u) })
+	watchers = slices.DeleteFunc(watchers, func(u uuid.UUID) bool { return slices.Contains(links.mentions, u) })
 	if err := m.notify(ctx, "commented", id, project.ID, &row.ID, watchers); err != nil {
 		return row, err
 	}

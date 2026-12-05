@@ -735,6 +735,11 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/children`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/children/get(listIssueChildren)`.
     func listIssueChildren(_ input: Operations.ListIssueChildren.Input) async throws -> Operations.ListIssueChildren.Output
+    /// Issues whose description or comments reference this issue, newest reference first. Only non-trashed sources the caller can read are listed; others are left out and not counted.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/referenced-by`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/referenced-by/get(listIssueReferencedBy)`.
+    func listIssueReferencedBy(_ input: Operations.ListIssueReferencedBy.Input) async throws -> Operations.ListIssueReferencedBy.Output
     /// Paginates relations whose other endpoint is readable and live.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/relations`.
@@ -3263,6 +3268,21 @@ extension APIProtocol {
         headers: Operations.ListIssueChildren.Input.Headers = .init()
     ) async throws -> Operations.ListIssueChildren.Output {
         try await listIssueChildren(Operations.ListIssueChildren.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Issues whose description or comments reference this issue, newest reference first. Only non-trashed sources the caller can read are listed; others are left out and not counted.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/referenced-by`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/referenced-by/get(listIssueReferencedBy)`.
+    public func listIssueReferencedBy(
+        path: Operations.ListIssueReferencedBy.Input.Path,
+        query: Operations.ListIssueReferencedBy.Input.Query = .init(),
+        headers: Operations.ListIssueReferencedBy.Input.Headers = .init()
+    ) async throws -> Operations.ListIssueReferencedBy.Output {
+        try await listIssueReferencedBy(Operations.ListIssueReferencedBy.Input(
             path: path,
             query: query,
             headers: headers

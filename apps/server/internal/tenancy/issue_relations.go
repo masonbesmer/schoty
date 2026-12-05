@@ -69,6 +69,54 @@ func (s *Service) ListIssueRelations(ctx context.Context, actor, org, id uuid.UU
 	return page, err
 }
 
+// ListIssueReferencedBy lists non-trashed issues the caller can read whose description or
+// comments reference a readable issue, newest reference first (ADR 0060).
+func (s *Service) ListIssueReferencedBy(ctx context.Context, actor, org, id uuid.UUID, cursor *string, limit int32) (api.IssueBacklinkPage, error) {
+	before, err := pageStart(cursor, limit)
+	page := api.IssueBacklinkPage{Items: []api.IssueBacklink{}}
+	if err != nil {
+		return page, err
+	}
+	err = s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
+		if _, _, err := getReadableIssue(ctx, q, actor, org, id, current.policy()); err != nil {
+			return err
+		}
+		projectIDs, prefixes, err := issueProjects(ctx, q, actor, org, current.policy(), nil, false)
+		if err != nil {
+			return err
+		}
+		rows, err := q.ListIssueBacklinks(ctx, sqlcdb.ListIssueBacklinksParams{
+			OrgID: org, TargetIssueID: id, ReadableProjectIds: projectIDs, BeforeID: before, PageSize: limit + 1,
+		})
+		if err != nil {
+			return err
+		}
+		if len(rows) > int(limit) {
+			rows = rows[:limit]
+			page.NextCursor = encodeCursor(rows[limit-1].ID)
+		}
+		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+		for _, row := range rows {
+			item := api.IssueBacklink{IssueId: row.IssueID, ProjectId: row.ProjectID, ProjectKey: prefixes[row.ProjectID],
+				Key: prefixes[row.ProjectID] + "-" + strconv.FormatInt(row.Number, 10), Title: row.Title, Status: row.Status,
+				Source: api.IssueBacklinkSourceDescription, CommentId: row.SourceCommentID}
+			if row.SourceCommentID != nil {
+				item.Source = api.IssueBacklinkSourceComment
+			}
+			status, err := m.issueStatus(ctx, sqlcdb.Issue{ProjectID: row.ProjectID, TypeKey: row.TypeKey, Status: row.Status})
+			if err != nil {
+				return err
+			}
+			if status != nil {
+				item.StatusName, item.StatusCategory = &status.Name, &status.Category
+			}
+			page.Items = append(page.Items, item)
+		}
+		return nil
+	})
+	return page, err
+}
+
 type relationCommand struct {
 	IssueID    uuid.UUID
 	RelationID uuid.UUID
