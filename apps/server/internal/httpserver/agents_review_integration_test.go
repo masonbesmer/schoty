@@ -3,8 +3,10 @@
 package httpserver_test
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"schoty/internal/httpserver"
 	"schoty/internal/tenancy"
@@ -263,5 +265,59 @@ func TestAgentRunReviewFixes(t *testing.T) {
 	issueRequest(t, gateAgent, 403, "POST", runs+lr+"/complete", ll.with(fieldObject{"outcome": "succeeded"}), "", "")
 	if c, _ := issueRequest(t, gateAgent, 200, "POST", runs+lr+"/complete", ll.with(fieldObject{"outcome": "canceled"}), "", ""); c["state"] != "canceled" {
 		t.Fatalf("cancel acknowledged: %v", c)
+	}
+}
+
+// A decision checked against the old project while a move of the run is in flight is
+// rechecked against the project the locked approval is in (V9 OB-1).
+func TestApprovalDecisionRechecksProjectAfterLock(t *testing.T) {
+	d, owner, org, _, _ := bootServer(t, httpserver.Deps{})
+	team := createTeamFixture(t, owner, org, "eng", "Engineering")
+	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
+	ops := createProjectFixture(t, owner, org, team, "ops", "OPS", "Operations")
+	dev, devID := registerOrgMember(t, owner, org, "dev@example.com", "member")
+	grantFixture(t, owner, eng, "userId", devID, "contributor")
+	coder, _, _ := agentProfileFixture(t, owner, org, "Coder", []string{"planning"}, true, eng, ops)
+	triage := publishedPipeline(t, owner, eng, "Triage", pipelineDef(stage("triage", "planning", nil, false, nil, nil)))
+	issue, _ := issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": "Gated"}, "", "i1")
+	run, _ := issueRequest(t, dev, 201, "POST", org+"/issues/"+issue["id"].(string)+"/agent-runs",
+		fieldObject{"pipelineId": triage, "agentProfileId": coder["id"]}, "", "")
+	var approval string
+	if err := d.Owner.QueryRow(t.Context(), `SELECT id::text FROM agent_approvals WHERE run_id = $1 AND state = 'pending'`, run["id"]).Scan(&approval); err != nil {
+		t.Fatal(err)
+	}
+
+	// The move holds the run's row lock until it commits.
+	tx, err := d.Owner.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(t.Context(), `UPDATE agent_runs SET project_id = $2 WHERE id = $1`, run["id"], leafID(ops)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(t.Context(), `UPDATE agent_approvals SET project_id = $2 WHERE run_id = $1`, run["id"], leafID(ops)); err != nil {
+		t.Fatal(err)
+	}
+	status := make(chan int, 1)
+	go func() {
+		code, _, _ := dev.do("POST", org+"/approvals/"+approval+"/approve", "{}", nil)
+		status <- code
+	}()
+	deadline := time.Now().Add(10 * time.Second)
+	for count(t, d, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the decision did not wait for the run lock")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if code := <-status; code != 404 && code != 403 {
+		t.Fatalf("decision by a contributor of the old project only: %d", code)
+	}
+	if count(t, d, `SELECT count(*) FROM agent_approvals WHERE id = $1 AND state = 'pending'`, approval) != 1 {
+		t.Fatal("approval decided after the move")
 	}
 }

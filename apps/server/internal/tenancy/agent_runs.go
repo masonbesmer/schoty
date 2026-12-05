@@ -784,15 +784,24 @@ func (s *Service) DecideApproval(ctx context.Context, actor, org, id uuid.UUID, 
 		} else if err != nil {
 			return err
 		}
-		p, err := getProject(ctx, q, actor, org, project, current.policy())
-		if err != nil {
+		contributes := func(project uuid.UUID) error {
+			p, err := getProject(ctx, q, actor, org, project, current.policy())
+			if err != nil {
+				return err
+			}
+			if !p.Policy.CanMutateIssues() {
+				return ErrForbidden
+			}
+			return nil
+		}
+		if err := contributes(project); err != nil {
 			return err
 		}
 		var person bool
 		if err := q.tx.QueryRow(ctx, `SELECT kind = 'person' FROM users WHERE id = $1`, actor).Scan(&person); err != nil {
 			return err
 		}
-		if !p.Policy.CanMutateIssues() || !person {
+		if !person {
 			return ErrForbidden
 		}
 		r, err := loadRun(ctx, q, org, run, true) // the run first, then the approval: the lock order of agent writes
@@ -800,8 +809,17 @@ func (s *Service) DecideApproval(ctx context.Context, actor, org, id uuid.UUID, 
 			return err
 		}
 		var created time.Time
-		if err := q.tx.QueryRow(ctx, `SELECT state, expires_at, created_at FROM agent_approvals WHERE org_id = $1 AND id = $2 FOR UPDATE`, org, id).Scan(&state, &expires, &created); err != nil {
+		var locked uuid.UUID
+		if err := q.tx.QueryRow(ctx, `SELECT project_id, state, expires_at, created_at FROM agent_approvals WHERE org_id = $1 AND id = $2 FOR UPDATE`, org, id).
+			Scan(&locked, &state, &expires, &created); err != nil {
 			return err
+		}
+		// An issue move committed before the locks moves the approval too: the decider
+		// must contribute to the project it is in now (V9 OB-1).
+		if locked != project {
+			if err := contributes(locked); err != nil {
+				return err
+			}
 		}
 		if actor == r.AgentUser {
 			return ErrForbidden
