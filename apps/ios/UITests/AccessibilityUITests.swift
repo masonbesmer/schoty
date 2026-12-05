@@ -116,8 +116,9 @@ final class AccessibilityUITests: XCTestCase {
         }
         if issue.auditType == .contrast, chrome.contains(where: { $0.intersects(element.frame) }) { return "under system glass" }
         // Only the screens that opt in (`scrollEdge`, V8-5): text not wholly between the navigation bar
-        // and the bottom of the window is cut off by the scroll edge, not by the app.
-        if let visible, [.dynamicType, .textClipped].contains(issue.auditType), !visible.contains(element.frame) {
+        // and the bottom of the window is cut off by the scroll edge, not by the app, and dimmed by its
+        // edge effect, so its contrast is the system's.
+        if let visible, [.dynamicType, .textClipped, .contrast].contains(issue.auditType), !visible.contains(element.frame) {
             return "outside the visible area at the scroll edge"
         }
         // The app uses text styles only; testTextGrowsWithDynamicType checks that rows grow. The audit's
@@ -326,7 +327,14 @@ final class AccessibilityUITests: XCTestCase {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
                 .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
             try await Task.sleep(for: .seconds(1))
-            try audit(app, "\(mode) issue detail at references", partiallyUnsupported: Self.atReferences, elementless: true, scrollEdge: true)
+            // The audit sometimes reports the texts inside a reference row instead of the row; they are
+            // matched by the row's combined label.
+            let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'reference'")).allElementsBoundByIndex.map(\.label)
+            let inRow: Match = { element in
+                element.elementType == .staticText && !element.label.isEmpty && rows.contains { $0.contains(element.label) }
+            }
+            try audit(app, "\(mode) issue detail at references", partiallyUnsupported: { Self.atReferences($0) || inRow($0) },
+                      elementless: true, scrollEdge: true)
             app.terminate()
         }
     }
