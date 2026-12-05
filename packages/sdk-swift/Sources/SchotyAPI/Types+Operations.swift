@@ -44918,6 +44918,8 @@ public enum Operations {
             }
         }
     }
+    /// Reserves an attachment upload. At most 20 unfinished (pending or staged) reservations per uploader in an organization, and 60 requests a minute per caller; beyond either, 429 `rate_limited` (the per-minute limit with `Retry-After`).
+    ///
     /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/attachments/initiate`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/attachments/initiate/post(initiateIssueAttachment)`.
     public enum InitiateIssueAttachment {
@@ -45730,6 +45732,8 @@ public enum Operations {
             }
         }
     }
+    /// Sends the reserved bytes. At most 60 requests a minute per caller, then 429 `rate_limited` with `Retry-After`.
+    ///
     /// - Remark: HTTP `PUT /orgs/{org}/issues/{issue}/attachments/{attachment}/content`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/attachments/{attachment}/content/put(uploadIssueAttachment)`.
     public enum UploadIssueAttachment {
@@ -47633,7 +47637,7 @@ public enum Operations {
             }
         }
     }
-    /// Sets the view's background image (ADR 0061), replacing any previous image and clearing a preset `background`, with a new view version. Whoever may edit the view (403 otherwise); API tokens cannot. PNG, JPEG or WebP by content (the file name and part type are ignored; anything else 422 `invalid_background_image`), at most 4096×4096 pixels (422 `invalid_background_image`) and 5 MiB (413 `background_image_too_large`). Counts against the organization attachment quota (409 `attachment_quota`).
+    /// Sets the view's background image (ADR 0061), replacing any previous image and clearing a preset `background`, with a new view version. Whoever may edit the view (403 otherwise); API tokens cannot. PNG, JPEG or WebP by content (the file name and part type are ignored; anything else 422 `invalid_background_image`), at most 4096×4096 pixels (422 `invalid_background_image`) and 5 MiB (413 `background_image_too_large`). Counts against the organization attachment quota (409 `attachment_quota`). At most 60 requests a minute per caller, then 429 `rate_limited` with `Retry-After`.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/views/{view}/background-image`.
     /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/background-image/post(uploadViewBackgroundImage)`.

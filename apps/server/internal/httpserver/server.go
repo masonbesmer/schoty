@@ -137,7 +137,8 @@ func New(d Deps) http.Handler {
 	r.Group(func(g chi.Router) {
 		g.Use(admitToken, h.enforceTwoFactor) // run once the route is matched, before parameters are parsed
 		api.HandlerWithOptions(strict, api.ChiServerOptions{BaseRouter: g, BaseURL: "/api/v1",
-			Middlewares: []api.MiddlewareFunc{limitJSONBody, limitCostlyReads(ratelimit.New(costlyReadsPerMinute, time.Minute)),
+			Middlewares: []api.MiddlewareFunc{limitJSONBody, limitRoutes(costlyReads, ratelimit.New(costlyReadsPerMinute, time.Minute)),
+				limitRoutes(uploads, ratelimit.New(uploadsPerMinute, time.Minute)),
 				h.limitCSVImports(ratelimit.New(cmp.Or(d.CSVImportsPerMinute, csvImportsPerMinute), time.Minute)), publicBoardHeaders(publicLimit)}, ErrorHandlerFunc: requestProblem})
 	})
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
@@ -236,11 +237,23 @@ var costlyReads = map[string]bool{
 
 const costlyReadsPerMinute = 60
 
-func limitCostlyReads(limit *ratelimit.Limiter) api.MiddlewareFunc {
+// uploads write files to the attachment volume; each caller may make uploadsPerMinute
+// of each (V9 FS-3). Unfinished reservations are also capped per uploader
+// (tenancy.MaxPendingAttachments).
+var uploads = map[string]bool{
+	"POST /api/v1/orgs/{org}/issues/{issue}/attachments/initiate":            true,
+	"PUT /api/v1/orgs/{org}/issues/{issue}/attachments/{attachment}/content": true,
+	"POST /api/v1/orgs/{org}/views/{view}/background-image":                  true,
+}
+
+const uploadsPerMinute = 60
+
+// limitRoutes allows each signed-in caller limit's budget per minute on each of routes.
+func limitRoutes(routes map[string]bool, limit *ratelimit.Limiter) api.MiddlewareFunc {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			route := r.Method + " " + chi.RouteContext(r.Context()).RoutePattern()
-			if p, ok := principalFrom(r.Context()); ok && costlyReads[route] && !limit.Allow(route+" "+p.UserID.String()) {
+			if p, ok := principalFrom(r.Context()); ok && routes[route] && !limit.Allow(route+" "+p.UserID.String()) {
 				w.Header().Set("Retry-After", "60")
 				problem(w, r, http.StatusTooManyRequests, "rate_limited", "Too many requests. Try again in a minute.")
 				return

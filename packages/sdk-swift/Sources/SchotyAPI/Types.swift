@@ -1177,6 +1177,8 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/attachments`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/attachments/get(listIssueAttachments)`.
     func listIssueAttachments(_ input: Operations.ListIssueAttachments.Input) async throws -> Operations.ListIssueAttachments.Output
+    /// Reserves an attachment upload. At most 20 unfinished (pending or staged) reservations per uploader in an organization, and 60 requests a minute per caller; beyond either, 429 `rate_limited` (the per-minute limit with `Retry-After`).
+    ///
     /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/attachments/initiate`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/attachments/initiate/post(initiateIssueAttachment)`.
     func initiateIssueAttachment(_ input: Operations.InitiateIssueAttachment.Input) async throws -> Operations.InitiateIssueAttachment.Output
@@ -1189,6 +1191,8 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/attachments/{attachment}/content`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/attachments/{attachment}/content/get(downloadIssueAttachment)`.
     func downloadIssueAttachment(_ input: Operations.DownloadIssueAttachment.Input) async throws -> Operations.DownloadIssueAttachment.Output
+    /// Sends the reserved bytes. At most 60 requests a minute per caller, then 429 `rate_limited` with `Retry-After`.
+    ///
     /// - Remark: HTTP `PUT /orgs/{org}/issues/{issue}/attachments/{attachment}/content`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/attachments/{attachment}/content/put(uploadIssueAttachment)`.
     func uploadIssueAttachment(_ input: Operations.UploadIssueAttachment.Input) async throws -> Operations.UploadIssueAttachment.Output
@@ -1221,7 +1225,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /orgs/{org}/views/{view}/background-image`.
     /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/background-image/get(getViewBackgroundImage)`.
     func getViewBackgroundImage(_ input: Operations.GetViewBackgroundImage.Input) async throws -> Operations.GetViewBackgroundImage.Output
-    /// Sets the view's background image (ADR 0061), replacing any previous image and clearing a preset `background`, with a new view version. Whoever may edit the view (403 otherwise); API tokens cannot. PNG, JPEG or WebP by content (the file name and part type are ignored; anything else 422 `invalid_background_image`), at most 4096×4096 pixels (422 `invalid_background_image`) and 5 MiB (413 `background_image_too_large`). Counts against the organization attachment quota (409 `attachment_quota`).
+    /// Sets the view's background image (ADR 0061), replacing any previous image and clearing a preset `background`, with a new view version. Whoever may edit the view (403 otherwise); API tokens cannot. PNG, JPEG or WebP by content (the file name and part type are ignored; anything else 422 `invalid_background_image`), at most 4096×4096 pixels (422 `invalid_background_image`) and 5 MiB (413 `background_image_too_large`). Counts against the organization attachment quota (409 `attachment_quota`). At most 60 requests a minute per caller, then 429 `rate_limited` with `Retry-After`.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/views/{view}/background-image`.
     /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/background-image/post(uploadViewBackgroundImage)`.
@@ -4676,6 +4680,8 @@ extension APIProtocol {
             headers: headers
         ))
     }
+    /// Reserves an attachment upload. At most 20 unfinished (pending or staged) reservations per uploader in an organization, and 60 requests a minute per caller; beyond either, 429 `rate_limited` (the per-minute limit with `Retry-After`).
+    ///
     /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/attachments/initiate`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/attachments/initiate/post(initiateIssueAttachment)`.
     public func initiateIssueAttachment(
@@ -4724,6 +4730,8 @@ extension APIProtocol {
             headers: headers
         ))
     }
+    /// Sends the reserved bytes. At most 60 requests a minute per caller, then 429 `rate_limited` with `Retry-After`.
+    ///
     /// - Remark: HTTP `PUT /orgs/{org}/issues/{issue}/attachments/{attachment}/content`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/attachments/{attachment}/content/put(uploadIssueAttachment)`.
     public func uploadIssueAttachment(
@@ -4850,7 +4858,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Sets the view's background image (ADR 0061), replacing any previous image and clearing a preset `background`, with a new view version. Whoever may edit the view (403 otherwise); API tokens cannot. PNG, JPEG or WebP by content (the file name and part type are ignored; anything else 422 `invalid_background_image`), at most 4096×4096 pixels (422 `invalid_background_image`) and 5 MiB (413 `background_image_too_large`). Counts against the organization attachment quota (409 `attachment_quota`).
+    /// Sets the view's background image (ADR 0061), replacing any previous image and clearing a preset `background`, with a new view version. Whoever may edit the view (403 otherwise); API tokens cannot. PNG, JPEG or WebP by content (the file name and part type are ignored; anything else 422 `invalid_background_image`), at most 4096×4096 pixels (422 `invalid_background_image`) and 5 MiB (413 `background_image_too_large`). Counts against the organization attachment quota (409 `attachment_quota`). At most 60 requests a minute per caller, then 429 `rate_limited` with `Retry-After`.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/views/{view}/background-image`.
     /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/background-image/post(uploadViewBackgroundImage)`.

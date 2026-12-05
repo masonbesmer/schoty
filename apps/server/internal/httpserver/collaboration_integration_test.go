@@ -21,6 +21,7 @@ import (
 
 	"schoty/internal/attachment"
 	"schoty/internal/outbox"
+	"schoty/internal/tenancy"
 
 	"github.com/riverqueue/river"
 )
@@ -284,5 +285,50 @@ func TestAttachmentQuotaConcurrentAndAuthorizedRetrieval(t *testing.T) {
 	projectedRaw, _ := json.Marshal(projected)
 	if strings.Contains(string(projectedRaw), imageRow["id"].(string)) {
 		t.Fatal("deleted image still projected its attachment ID")
+	}
+}
+
+// Unfinished reservations are capped per uploader, and uploads are rate limited per
+// caller, both with the 429 rate_limited problem (V9 FS-3).
+func TestAttachmentReservationAndUploadLimits(t *testing.T) {
+	storage, err := attachment.Open(t.TempDir(), 1<<20, 1<<30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = storage.Close() })
+	d, owner, org, _, _ := bootMembershipServerWithStorage(t, storage)
+	team := createTeamFixture(t, owner, org, "files", "Files")
+	project := createProjectFixture(t, owner, org, team, "files", "FILE", "Files")
+	_, path := createGraphIssue(t, owner, org, project, "Uploads", nil)
+	initiate := path + "/attachments/initiate"
+	first, _ := issueRequest(t, owner, 201, "POST", initiate, attachmentInput("0.bin", []byte("0")), `"1"`, "r0")
+	for i := 1; i < tenancy.MaxPendingAttachments; i++ {
+		issueRequest(t, owner, 201, "POST", initiate, attachmentInput(fmt.Sprintf("%d.bin", i), []byte{byte(i)}), `"1"`, fmt.Sprintf("r%d", i))
+	}
+	if out, res := issueRequest(t, owner, 429, "POST", initiate, attachmentInput("over.bin", []byte("over")), `"1"`, "over"); out["code"] != "rate_limited" || res.Header.Get("Retry-After") != "" {
+		t.Fatalf("reservation cap: %v", out)
+	}
+	// A replay of a kept reservation still answers; finishing one frees a slot.
+	issueRequest(t, owner, 201, "POST", initiate, attachmentInput("0.bin", []byte("0")), `"1"`, "r0")
+	asset := path + "/attachments/" + first["id"].(string)
+	uploadFixture(t, owner, asset, `"1"`, []byte("0"), 200)
+	issueRequest(t, owner, 200, "POST", asset+"/complete", nil, `"2"`, "r0-done")
+	issueRequest(t, owner, 201, "POST", initiate, attachmentInput("freed.bin", []byte("freed")), `"1"`, "freed")
+	if n := count(t, d, `SELECT count(*) FROM issue_attachments WHERE state IN ('pending', 'staged')`); n != tenancy.MaxPendingAttachments {
+		t.Fatalf("pending reservations: %d", n)
+	}
+
+	// The per-caller budget: 60 initiates a minute, counted before the cap above.
+	for i := 0; ; i++ {
+		_, res := issueRequest(t, owner, 429, "POST", initiate, attachmentInput("x.bin", []byte("x")), `"1"`, fmt.Sprintf("x%d", i))
+		if res.Header.Get("Retry-After") == "60" {
+			if i < 30 {
+				t.Fatalf("rate limited after %d more requests", i)
+			}
+			break
+		}
+		if i > 60 {
+			t.Fatal("initiate is not rate limited")
+		}
 	}
 }

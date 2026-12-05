@@ -19,6 +19,8 @@ func (h *handlers) collaborationProblem(ctx context.Context, err error) (int, ap
 		return 503, h.prob(ctx, 503, "storage_unavailable", "Attachment storage is unavailable.")
 	case errors.Is(err, tenancy.ErrAttachmentQuota):
 		return 409, h.prob(ctx, 409, "attachment_quota", "The organization attachment quota is full.")
+	case errors.Is(err, tenancy.ErrAttachmentPending):
+		return 429, h.prob(ctx, 429, "rate_limited", "Too many unfinished uploads. Finish them or wait for them to expire.")
 	case errors.Is(err, tenancy.ErrAttachmentState), errors.Is(err, attachment.ErrBusy):
 		return 409, h.prob(ctx, 409, "attachment_state_conflict", "The attachment is in a different upload state.")
 	case errors.Is(err, attachment.ErrInvalidBytes):

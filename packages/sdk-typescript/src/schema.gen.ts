@@ -3669,6 +3669,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Reserves an attachment upload. At most 20 unfinished (pending or staged) reservations per uploader in an organization, and 60 requests a minute per caller; beyond either, 429 `rate_limited` (the per-minute limit with `Retry-After`). */
         post: operations["initiateIssueAttachment"];
         delete?: never;
         options?: never;
@@ -3708,6 +3709,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["downloadIssueAttachment"];
+        /** @description Sends the reserved bytes. At most 60 requests a minute per caller, then 429 `rate_limited` with `Retry-After`. */
         put: operations["uploadIssueAttachment"];
         post?: never;
         delete?: never;
@@ -3822,7 +3824,7 @@ export interface paths {
         /** @description The view's background image bytes, to whoever may read the view (other organization, unreadable view or no image 404). `Content-Type` is the type sniffed at upload; `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`, `Cache-Control: private`. */
         get: operations["getViewBackgroundImage"];
         put?: never;
-        /** @description Sets the view's background image (ADR 0061), replacing any previous image and clearing a preset `background`, with a new view version. Whoever may edit the view (403 otherwise); API tokens cannot. PNG, JPEG or WebP by content (the file name and part type are ignored; anything else 422 `invalid_background_image`), at most 4096×4096 pixels (422 `invalid_background_image`) and 5 MiB (413 `background_image_too_large`). Counts against the organization attachment quota (409 `attachment_quota`). */
+        /** @description Sets the view's background image (ADR 0061), replacing any previous image and clearing a preset `background`, with a new view version. Whoever may edit the view (403 otherwise); API tokens cannot. PNG, JPEG or WebP by content (the file name and part type are ignored; anything else 422 `invalid_background_image`), at most 4096×4096 pixels (422 `invalid_background_image`) and 5 MiB (413 `background_image_too_large`). Counts against the organization attachment quota (409 `attachment_quota`). At most 60 requests a minute per caller, then 429 `rate_limited` with `Retry-After`. */
         post: operations["uploadViewBackgroundImage"];
         /** @description Clears the view's background image (404 when it has none), with a new view version. */
         delete: operations["deleteViewBackgroundImage"];
