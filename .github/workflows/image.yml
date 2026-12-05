@@ -1,6 +1,7 @@
 name: image
 # Multi-arch image with SPDX SBOM and provenance into a local OCI layout, plus SHA256SUMS,
 # kept as workflow artifacts (ADR 0062). Nothing is pushed and no registry is logged in to.
+# Release tags are published and signed by publish-image.yml (ADR 0070).
 on:
   pull_request:
   push:

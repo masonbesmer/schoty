@@ -6,6 +6,8 @@
 
 [SECURITY.md](SECURITY.md) (report vulnerabilities privately) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [LICENSE](LICENSE) (Apache-2.0) · [NOTICE](NOTICE) · [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) · [docs/SUPPORT.md](docs/SUPPORT.md) · [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)
 
+Install: [docs/INSTALL.md](docs/INSTALL.md), from the source checkout or the signed release image `ghcr.io/masonbesmer/schoty` (verify it with `cosign verify` as INSTALL shows).
+
 ## How to use this package
 1. Read `AGENTS.md`, then `docs/00-product.md` and `docs/01-architecture.md`.
 2. Execute Phase 0 in `docs/10-implementation.md`; record evidence and resolved decisions before proceeding.

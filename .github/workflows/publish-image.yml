@@ -1,0 +1,112 @@
+name: publish-image
+# Release images to ghcr.io/masonbesmer/schoty, signed with cosign keyless through GitHub
+# OIDC, with the SBOM and provenance of each platform as signed attestations (ADR 0070).
+# Runs on release tags, or by hand from main for an existing release tag (ref input). The
+# build settings follow deploy/image-oci.sh; keep them in step. The build steps live here,
+# not in a script, so a dispatch for an older tag builds that tag's Dockerfile with
+# today's publishing steps.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"] # release tags only
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Release tag to publish (vX.Y.Z)
+        required: true
+        type: string
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+concurrency:
+  group: publish-image-${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      IMAGE: ghcr.io/masonbesmer/schoty
+    steps:
+      - name: Release tag
+        id: release
+        env:
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.ref_name }}
+          EVENT: ${{ github.event_name }}
+          WORKFLOW_REF: ${{ github.ref }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::the ref is not a release tag vX.Y.Z"; exit 1
+          fi
+          if [[ "$EVENT" == workflow_dispatch && "$WORKFLOW_REF" != refs/heads/main ]]; then
+            echo "::error::dispatch this workflow from main"; exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ steps.release.outputs.tag }}
+          fetch-depth: 0 # all release tags, to decide the moving tags
+          persist-credentials: false
+      # X.Y.Z always; X.Y and latest only for the highest release of the minor line and
+      # overall, so publishing an older release never moves them back.
+      - name: Image tags
+        id: tags
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          releases() { git tag -l "$1" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1; }
+          version=${TAG#v} minor=${TAG#v}; minor=${minor%.*}
+          tags="$IMAGE:$version"
+          [[ "$TAG" == "$(releases "v$minor.*")" ]] && tags+=" $IMAGE:$minor"
+          [[ "$TAG" == "$(releases 'v*')" ]] && tags+=" $IMAGE:latest"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+          echo "Publishing $tags"
+      # No QEMU: the Dockerfile compiles on the build platform (deploy/Dockerfile).
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push
+        id: build
+        env:
+          VERSION: ${{ steps.tags.outputs.version }}
+          TAGS: ${{ steps.tags.outputs.tags }}
+        run: |
+          args=()
+          for t in $TAGS; do args+=(-t "$t"); done
+          docker buildx build -f deploy/Dockerfile --platform linux/amd64,linux/arm64 \
+            --build-arg VERSION="$VERSION" --sbom=true --provenance=mode=min \
+            "${args[@]}" --push --metadata-file "$RUNNER_TEMP/metadata.json" .
+          echo "digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/metadata.json")" >> "$GITHUB_OUTPUT"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+      # Signs the index and every image in it; then attests each platform image with the
+      # SPDX SBOM and the provenance BuildKit produced for it.
+      - name: Sign and attest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          ref="$IMAGE@$DIGEST"
+          cosign sign --yes --recursive "$ref"
+          index=$(docker buildx imagetools inspect --raw "$ref")
+          for platform in linux/amd64 linux/arm64; do
+            image=$(jq -er --arg arch "${platform#linux/}" \
+              '.manifests[] | select(.platform.os == "linux" and .platform.architecture == $arch) | .digest' <<<"$index")
+            attestation=$(jq -er --arg d "$image" \
+              '.manifests[] | select(.annotations["vnd.docker.reference.digest"] == $d) | .digest' <<<"$index")
+            provenance_type=$(docker buildx imagetools inspect --raw "$IMAGE@$attestation" | jq -er \
+              '.layers[].annotations["in-toto.io/predicate-type"] | select(startswith("https://slsa.dev/provenance/"))')
+            docker buildx imagetools inspect "$ref" --format "{{ json (index .SBOM \"$platform\").SPDX }}" > "$RUNNER_TEMP/sbom.json"
+            docker buildx imagetools inspect "$ref" --format "{{ json (index .Provenance \"$platform\").SLSA }}" > "$RUNNER_TEMP/provenance.json"
+            jq -e '.spdxVersion' "$RUNNER_TEMP/sbom.json" >/dev/null
+            jq -e '.buildDefinition.buildType // .buildType' "$RUNNER_TEMP/provenance.json" >/dev/null
+            cosign attest --yes --type spdxjson --predicate "$RUNNER_TEMP/sbom.json" "$IMAGE@$image"
+            cosign attest --yes --type "$provenance_type" --predicate "$RUNNER_TEMP/provenance.json" "$IMAGE@$image"
+            echo "$platform $image: signed, SBOM and provenance ($provenance_type) attested"
+          done
+          echo "### $ref" >> "$GITHUB_STEP_SUMMARY"

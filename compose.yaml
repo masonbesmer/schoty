@@ -23,6 +23,8 @@ x-backup-env: &backup-env
   SCHOTY_BACKUP_KEEP_DAILY: ${SCHOTY_BACKUP_KEEP_DAILY:-7}
   SCHOTY_BACKUP_KEEP_WEEKLY: ${SCHOTY_BACKUP_KEEP_WEEKLY:-4}
   SCHOTY_BACKUP_AGE_RECIPIENTS: ${SCHOTY_BACKUP_AGE_RECIPIENTS:-}
+# Built from this checkout as schoty:local, or SCHOTY_IMAGE=ghcr.io/masonbesmer/schoty:X.Y.Z
+# runs the signed release image (docker compose pull; up --no-build; docs/INSTALL.md "Images").
 x-image: &image
   image: ${SCHOTY_IMAGE:-schoty:local}
   build:
