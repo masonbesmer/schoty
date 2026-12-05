@@ -80,7 +80,8 @@ AND target_issue_id <> ALL(sqlc.arg(keep_ids)::uuid[]);
 
 -- name: InsertIssueReferences :exec
 INSERT INTO issue_references (org_id,source_issue_id,source_comment_id,target_issue_id)
-SELECT sqlc.arg(org_id),sqlc.arg(source_issue_id),sqlc.narg(comment_id)::uuid,unnest(sqlc.arg(target_ids)::uuid[])
+SELECT sqlc.arg(org_id),sqlc.arg(source_issue_id),sqlc.narg(comment_id)::uuid,i.id
+FROM issues i WHERE i.org_id=sqlc.arg(org_id) AND i.id = ANY(sqlc.arg(target_ids)::uuid[])
 ON CONFLICT DO NOTHING;
 
 -- name: ListIssueBacklinks :many

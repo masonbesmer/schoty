@@ -174,7 +174,8 @@ func TestBackupAdministration(t *testing.T) {
 // A backup's own run is active in its snapshot; after restore it must not block new runs,
 // and GitHub connections stay paused until an administrator resumes them. Plugin installs
 // are disabled with their pending deliveries and jobs dropped, and publications revoked
-// (V6-7 F3).
+// (V6-7 F3). Automation rules are disabled, pending email dropped and outbound jobs
+// deleted (V9 FS-2).
 func TestRestoreClosesActiveBackupRuns(t *testing.T) {
 	f := seedBackupFixture(t)
 	// A plugin with a pending delivery and a live publication, through a server that
@@ -207,6 +208,33 @@ func TestRestoreClosesActiveBackupRuns(t *testing.T) {
 		SELECT o.id, 'GitHub', 'pat', 'https://api.github.com', '\x00', '\x00', u.id FROM organizations o, users u LIMIT 1`); err != nil {
 		t.Fatal(err)
 	}
+	// An active recurrence, which would catch up and notify after a restore.
+	tpl, _ := issueRequest(t, owner, 201, "POST", project+"/templates", map[string]any{"name": "Weekly", "type": "task", "title": "Weekly review"}, "", "")
+	issueRequest(t, owner, 201, "POST", project+"/recurrences", map[string]any{"templateId": tpl["id"], "frequency": "weekly",
+		"startDate": "2026-01-05", "time": "09:00", "timeZone": "UTC"}, "", "")
+	// An enabled automation rule with a queued run, a notification with pending email and
+	// queued jobs that would send outward, plus one internal job that must survive (FS-2).
+	for _, stmt := range []string{
+		`INSERT INTO automation_rules (org_id, id, project_id, name, draft, published_version, trigger_type, enabled, owner_id, next_run_at)
+			SELECT org_id, '00000000-0000-7000-8000-00000000a001', project_id, 'Nightly', '{}', 1, 'schedule', true,
+			(SELECT id FROM users WHERE email = 'owner@example.com'), now() FROM issues WHERE id = $1`,
+		`INSERT INTO automation_rule_versions (org_id, rule_id, number, definition, published_by)
+			SELECT org_id, id, 1, '{}', owner_id FROM automation_rules`,
+		`INSERT INTO automation_runs (org_id, rule_id, rule_version, trigger_key, trigger_type, issue_id)
+			SELECT org_id, id, 1, 'restore-drill', 'schedule', $1 FROM automation_rules`,
+		`INSERT INTO notifications (org_id, recipient_id, kind, issue_id, actor_id, cause, in_app, email_state)
+			SELECT i.org_id, p.user_id, 'assigned', i.id, r.owner_id, 'restore-drill', true, 'pending' FROM issues i, plugin_installs p, automation_rules r WHERE i.id = $1`,
+		`INSERT INTO river_job (kind, args, max_attempts, queue) SELECT k, '{}', 1, 'default' FROM unnest(ARRAY['schoty_automation_run',
+			'schoty_automation_schedule', 'schoty_notification_email', 'schoty_push_notification', 'schoty_push_live_activity', 'schoty_recurrence']) k`,
+	} {
+		var args []any
+		if strings.Contains(stmt, "$1") {
+			args = append(args, issue["id"])
+		}
+		if _, err := f.d.Owner.Exec(t.Context(), stmt, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
 	archive, _ := createArchive(t, f.source())
 	target := dbtest.Empty(t)
 	if _, err := backup.Restore(t.Context(), opener(archive), backup.Target{Owner: target, AppRole: "schoty_app",
@@ -222,12 +250,21 @@ func TestRestoreClosesActiveBackupRuns(t *testing.T) {
 		t.Fatalf("restored GitHub connection must be paused: %v %v", paused, err)
 	}
 	for check, want := range map[string]int{
-		`SELECT count(*) FROM plugin_installs WHERE NOT enabled AND version = 2`:                              1,
-		`SELECT count(*) FROM users u JOIN plugin_installs p ON p.user_id = u.id WHERE u.status = 'disabled'`: 1,
-		`SELECT count(*) FROM plugin_deliveries WHERE status IN ('pending', 'retrying')`:                      0,
-		`SELECT count(*) FROM plugin_deliveries WHERE status = 'dropped'`:                                     1,
-		`SELECT count(*) FROM river_job WHERE kind = 'schoty_plugin_webhook'`:                                 0,
-		`SELECT count(*) FROM publications WHERE NOT active AND version = 2 AND deleted_at IS NULL`:           1,
+		`SELECT count(*) FROM plugin_installs WHERE NOT enabled AND version = 2`:                                                         1,
+		`SELECT count(*) FROM users u JOIN plugin_installs p ON p.user_id = u.id WHERE u.status = 'disabled'`:                            1,
+		`SELECT count(*) FROM plugin_deliveries WHERE status IN ('pending', 'retrying')`:                                                 0,
+		`SELECT count(*) FROM plugin_deliveries WHERE status = 'dropped'`:                                                                1,
+		`SELECT count(*) FROM river_job WHERE kind = 'schoty_plugin_webhook'`:                                                            0,
+		`SELECT count(*) FROM publications WHERE NOT active AND version = 2 AND deleted_at IS NULL`:                                      1,
+		`SELECT count(*) FROM automation_rules WHERE NOT enabled AND disabled_reason = 'manual' AND next_run_at IS NULL AND version = 2`: 1,
+		`SELECT count(*) FROM recurrence_rules WHERE state = 'paused' AND pause_reason = 'manual' AND next_at IS NULL AND version = 2`:   1,
+		`SELECT count(*) FROM recurrence_rules WHERE state = 'active'`:                                                                   0,
+		`SELECT count(*) FROM automation_runs WHERE status = 'canceled' AND finished_at IS NOT NULL`:                                     1,
+		`SELECT count(*) FROM notifications WHERE email_state = 'dropped'`:                                                               1,
+		`SELECT count(*) FROM notifications WHERE email_state = 'pending'`:                                                               0,
+		`SELECT count(*) FROM river_job WHERE kind IN ('schoty_automation_run', 'schoty_automation_schedule', 'schoty_notification_email',
+			'schoty_push_notification', 'schoty_push_live_activity')`: 0,
+		`SELECT count(*) FROM river_job WHERE kind = 'schoty_recurrence'`: 1,
 	} {
 		var n int
 		if err := target.QueryRow(t.Context(), check).Scan(&n); err != nil || n != want {

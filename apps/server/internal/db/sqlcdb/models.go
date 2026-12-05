@@ -211,6 +211,7 @@ type AuthCode struct {
 	AuthMethod    string
 	ExpiresAt     time.Time
 	RecentAuthAt  time.Time
+	SecondFactor  bool
 }
 
 type AutomationRule struct {
@@ -1094,6 +1095,7 @@ type Session struct {
 	IdleExpiresAt     time.Time
 	AbsoluteExpiresAt time.Time
 	RevokedAt         *time.Time
+	SecondFactor      bool
 }
 
 type SetupToken struct {

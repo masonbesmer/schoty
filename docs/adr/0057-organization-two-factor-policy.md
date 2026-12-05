@@ -1,6 +1,6 @@
 # ADR 0057 — Organization two-factor policy
 
-- Status — Accepted
+- Status — Accepted; compliance amended by ADR 0066 (v0.9): a session or native token must also have signed in with a second factor, and public boards of a refused publisher are paused
 - Date — 2026-12-04
 
 ## Context
@@ -24,6 +24,9 @@ V7-3 (docs/20 "Organization two-factor policy") lets an organization owner requi
 
 - **Work done as a refused person (V7-8 review).** Automation rules run as their owner (unless they run as a service identity) and recurrences as theirs. Before each step the executor checks the policy for that person: a refused owner disables the rule with `disabledReason` `owner_two_factor` (the `owner_lost_access` path), and pauses a recurrence with `pauseReason` `owner_two_factor`; nothing is written as the refused person. Enabling or resuming takes the rule over as the caller, as before (migration `00048_two_factor_pause_reasons.sql`). Approvals by refused people do not count toward `approvals` rules (ADR 0055).
 - **Member notification.** Notifications are issue-bound (`notifications.issue_id NOT NULL`, the inbox shows an issue key and title), and the inbox is an organization route that the policy closes to exactly the people it concerns. Members therefore learn of the change in-app through the `organization.updated` event (every member's stream; clients refetch the organization and see `requireTwoFactor`/`callerCompliant`) and, for non-compliant people, through `permission_revoked` with `two_factor_required`, rather than through an inbox row. No notification kind is added.
+
+- **Sign-in, not only enrollment (ADR 0066, v0.9 finding ID-1).** Compliance by enrollment let a passkey-only person in with the password alone. Sessions and native tokens now also need a sign-in with a passkey or a TOTP or recovery code; the first factor enrolled in a session counts for it; adding or removing a factor of an account that has one needs such a session (so removing the last factor, below, needs it too). Personal API tokens keep the enrollment rule.
+- **Public boards (ADR 0066, finding AZ-1).** A publication answers 404 while its publisher is refused; presence is refused before joining (AZ-3).
 
 ## Consequences
 

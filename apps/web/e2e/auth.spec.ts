@@ -63,6 +63,12 @@ test("registers and uses a discoverable passkey", async ({ page }) => {
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.getByRole("button", { name: "Use a passkey" }).click();
   await expect(page.getByRole("heading", { name: "Workspace" })).toBeVisible();
+  // The passkey session may remove the factor (ADR 0066); the owner is left without one, so totp.spec enrolls the first.
+  await page.goto("/account");
+  await page.getByLabel("Password to remove Test passkey").fill(ownerPassword);
+  await page.getByRole("button", { name: "Remove passkey" }).click();
+  await expect(page.getByRole("status")).toContainText("Passkey removed");
+  await expect(page.getByText("No passkeys registered.")).toBeVisible();
 });
 
 test("redeems an organization invitation and resets a password without URL secrets", async ({ page, browser }) => {

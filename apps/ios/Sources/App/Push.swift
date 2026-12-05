@@ -76,6 +76,8 @@ final class PushCenter: NSObject, UNUserNotificationCenterDelegate {
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        AttachmentPreviews.removeAll()
+        AttachmentPreviews.removeLegacy()
         UNUserNotificationCenter.current().delegate = PushCenter.shared
         Task { await PushCenter.shared.registerIfAuthorized() }
         return true

@@ -4,11 +4,14 @@
 // It is a test tool: it is not built into the image.
 //
 //	go run ./cmd/perf -url http://localhost:18094 -setup-token TOKEN
+//	go run ./cmd/perf -url https://10.0.0.5:18094 -ca-file cert.pem -setup-token TOKEN
 package main
 
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -37,6 +40,7 @@ var (
 	duration = flag.Duration("duration", time.Minute, "measured load duration")
 	think    = flag.Duration("think", 200*time.Millisecond, "pause between a user's requests")
 	metrics  = flag.String("metrics-token-file", "", "metrics token file; when set, waits for the seeded outbox backlog to drain")
+	caFile   = flag.String("ca-file", "", "PEM certificates to trust for an https instance (e.g. a LAN test certificate)")
 )
 
 // drain waits until no outbox dispatch jobs are waiting, so live events are not queued
@@ -332,6 +336,14 @@ func main() {
 	if *baseURL == "" || *setup == "" {
 		flag.Usage()
 		os.Exit(2)
+	}
+	if *caFile != "" {
+		// Every client here, including the event stream, uses the default transport.
+		roots := x509.NewCertPool()
+		if !roots.AppendCertsFromPEM(must(os.ReadFile(*caFile))) {
+			log.Fatal("no certificates in -ca-file")
+		}
+		http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
 	}
 	f := seed()
 	var drained time.Duration

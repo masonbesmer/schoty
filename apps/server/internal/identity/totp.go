@@ -26,7 +26,32 @@ var (
 	ErrNoMasterKey        = errors.New("identity: master key not configured")
 	ErrTOTPState          = errors.New("identity: two-step verification is not in the required state")
 	ErrNotMFAPending      = errors.New("identity: no second factor pending")
+	// ErrSecondFactorRequired: adding or removing a sign-in factor of an account that has one
+	// needs a session that signed in with a second factor (ADR 0066).
+	ErrSecondFactorRequired = errors.New("identity: sign in with your passkey or authenticator code first")
 )
+
+// addingFactor guards enrolling a TOTP factor or a passkey, and removingFactor guards
+// removing one. When the account has a factor, the session must have signed in with a second
+// factor; otherwise a password alone could add a factor, or remove the only one and enroll
+// its own as the first, and then satisfy an organization's two-factor policy (ADR 0066).
+// addingFactor reports whether this is the account's first factor: proving it then gives the
+// session its second factor, so enrolling restores access without signing in again (ADR 0057).
+func addingFactor(ctx context.Context, q *sqlcdb.Queries, p Principal) (first bool, err error) {
+	enrolled, err := q.HasSecondFactor(ctx, p.UserID)
+	if err != nil {
+		return false, err
+	}
+	if enrolled && !p.SecondFactor {
+		return false, ErrSecondFactorRequired
+	}
+	return !enrolled, nil
+}
+
+func removingFactor(ctx context.Context, q *sqlcdb.Queries, p Principal) error {
+	_, err := addingFactor(ctx, q, p)
+	return err
+}
 
 const (
 	RecentAuthWindow  = 10 * time.Minute
@@ -102,19 +127,39 @@ func (s *Service) RequireRecentAuth(p Principal) error {
 	return nil
 }
 
-// Reauthenticate refreshes recent-auth with the account password.
+// Reauthenticate refreshes recent-auth with the account password. Attempts are limited to 5
+// a minute; failures also to 30 an hour and count toward the account's sign-in cap (ID-5),
+// reserved before the hash and given back on success, like Login.
 func (s *Service) Reauthenticate(ctx context.Context, m Meta, p Principal, password string) error {
-	if !s.loginUser.Allow("reauth:" + p.UserID.String()) {
+	u, err := s.q.GetUser(ctx, p.UserID)
+	if err != nil {
+		return err
+	}
+	userKey, acctKey := "reauth:"+p.UserID.String(), "acct:"+u.EmailNormalized
+	minuteOK := s.loginUser.Allow(userKey)
+	hourOK, hourBack := s.reauthHourly.Reserve(userKey)
+	acctOK, acctBack := s.loginAcct.Reserve(acctKey)
+	giveBack := func() { hourBack(); acctBack() }
+	if !minuteOK || !hourOK || !acctOK {
+		giveBack() // a refused attempt is not a failed guess
+		_ = s.audit(ctx, s.q, m, &p.UserID, "auth.reauth_rate_limited", "", "", nil)
 		return ErrRateLimited
 	}
 	hash, err := s.q.GetPasswordHash(ctx, p.UserID)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		giveBack()
 		return err
 	}
-	if ok, _ := VerifyPassword(hash, password); err != nil || !ok {
+	ok, _, verr := verifyPassword(ctx, hash, password)
+	if verr != nil {
+		giveBack()
+		return verr
+	}
+	if err != nil || !ok {
 		_ = s.audit(ctx, s.q, m, &p.UserID, "auth.reauth_failed", "", "", nil)
 		return ErrInvalidLogin
 	}
+	giveBack()
 	return s.q.MarkRecentAuth(ctx, p.SessionID)
 }
 
@@ -142,6 +187,9 @@ func (s *Service) BeginTOTP(ctx context.Context, m Meta, p Principal, issuer str
 		if err == nil {
 			err = ErrTOTPState
 		}
+		return TOTPEnrollment{}, err
+	}
+	if _, err := addingFactor(ctx, s.q, p); err != nil {
 		return TOTPEnrollment{}, err
 	}
 	secret := make([]byte, 20)
@@ -178,12 +226,21 @@ func (s *Service) ConfirmTOTP(ctx context.Context, m Meta, p Principal, code str
 		if err != nil {
 			return err
 		}
+		first, err := addingFactor(ctx, q, p)
+		if err != nil {
+			return err
+		}
 		step, ok := matchTOTP(secret, code, s.now(), f.LastUsedStep)
 		if !ok {
 			return ErrInvalidCode
 		}
 		if err := q.ConfirmTOTP(ctx, sqlcdb.ConfirmTOTPParams{UserID: p.UserID, LastUsedStep: step}); err != nil {
 			return err
+		}
+		if first {
+			if err := q.MarkSessionSecondFactor(ctx, p.SessionID); err != nil {
+				return err
+			}
 		}
 		if codes, err = s.replaceRecoveryCodes(ctx, q, p); err != nil {
 			return err
@@ -222,6 +279,9 @@ func (s *Service) DisableTOTP(ctx context.Context, m Meta, p Principal) error {
 		return err
 	}
 	return s.tx(ctx, func(q *sqlcdb.Queries) error {
+		if err := removingFactor(ctx, q, p); err != nil {
+			return err
+		}
 		if err := q.DeleteTOTP(ctx, p.UserID); err != nil {
 			return err
 		}

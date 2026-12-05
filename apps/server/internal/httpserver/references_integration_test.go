@@ -10,7 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"schoty/internal/api"
 	"schoty/internal/httpserver"
+	"schoty/internal/richtext"
 )
 
 func taskItem(checked bool, text string, nested ...fieldObject) fieldObject {
@@ -299,4 +301,263 @@ func TestIssueReferencesAndReferencedBy(t *testing.T) {
 		t.Fatalf("cross-organization reference: %v", err)
 	}
 	issueRequest(t, owner, 422, "PATCH", sourcePath, fieldObject{"description": document(paragraph(issueRef(foreign["id"])))}, `"1"`, "")
+}
+
+// V9-1: references the writer cannot read survive an edit of a description, comment or
+// template, and nothing about their targets is revealed (ADR 0064).
+func TestUnreadableReferencesSurviveSave(t *testing.T) {
+	d, owner, org, otherOrg, _ := bootServer(t, httpserver.Deps{})
+	member, memberID := registerOrgMember(t, owner, org, "member@example.test", "member")
+	team := createTeamFixture(t, owner, org, "core", "Core")
+	core := createProjectFixture(t, owner, org, team, "core", "CORE", "Core")
+	private := createProjectFixture(t, owner, org, team, "private", "PRV", "Private")
+	lost := createProjectFixture(t, owner, org, team, "lost", "LOST", "Lost")
+	grantFixture(t, owner, core, "userId", memberID, "manager")
+	lostGrant := grantFixture(t, owner, lost, "userId", memberID, "contributor")
+
+	readable, _ := refIssue(t, owner, org, core, "Readable", nil)
+	hidden, hiddenPath := refIssue(t, owner, org, private, "Confidential plan", nil)
+	trashed, trashedPath := refIssue(t, owner, org, core, "Soon trashed", nil)
+	gone, _ := refIssue(t, owner, org, lost, "Access revoked", nil)
+	foreign, _ := issueRequest(t, owner, 201, "POST", otherOrg+"/issues", fieldObject{"projectId": leafID(createProjectFixture(t, owner, otherOrg,
+		createTeamFixture(t, owner, otherOrg, "foreign", "Foreign"), "foreign", "XO", "Foreign")), "title": "Foreign"}, "", "foreign")
+
+	// The owner writes a description with a hidden, a readable and a soon trashed reference.
+	source, sourcePath := refIssue(t, owner, org, core, "Source", fieldObject{"description": document(
+		paragraph(richText("see "), issueRef(hidden["id"]), richText(" and "), issueRef(readable["id"])),
+		paragraph(issueRef(trashed["id"])))})
+	issueRequest(t, owner, 204, "DELETE", trashedPath, nil, `"1"`, "trash")
+	// A reference whose target no longer exists (written before it was deleted).
+	const ghost = "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f"
+	if _, err := d.Owner.Exec(t.Context(), `UPDATE issues SET description = jsonb_set(description, '{content}', (description->'content') || $2::jsonb) WHERE id = $1`,
+		source["id"], `[{"type":"paragraph","content":[{"type":"issueRef","attrs":{"id":"`+ghost+`"}}]}]`); err != nil {
+		t.Fatal(err)
+	}
+	// The member comments with a reference to an issue they can read, then loses access to it.
+	comment, _ := issueRequest(t, member, 201, "POST", sourcePath+"/comments", fieldObject{"body": document(
+		paragraph(richText("blocked by "), issueRef(gone["id"])))}, `"1"`, "c1")
+	commentPath := sourcePath + "/comments/" + comment["id"].(string)
+	orgRequest(t, owner, 204, "DELETE", lost+"/grants/"+lostGrant, nil, orgPrecondition(orgVersion(t, owner, lost)))
+
+	leaks := func(name string, v any) {
+		t.Helper()
+		raw, _ := json.Marshal(v)
+		for _, leak := range []any{hidden["id"], hidden["key"], "Confidential", trashed["id"], "Soon trashed", gone["id"], gone["key"], "Access revoked", ghost} {
+			if strings.Contains(string(raw), leak.(string)) {
+				t.Fatalf("%s leaks %v: %s", name, leak, raw)
+			}
+		}
+	}
+	// stored is a stored document as text; merged documents must still be valid.
+	stored := func(query, id string) string {
+		t.Helper()
+		var doc string
+		if err := d.Owner.QueryRow(t.Context(), query, id).Scan(&doc); err != nil {
+			t.Fatal(err)
+		}
+		var parsed api.RichTextDoc
+		if err := json.Unmarshal([]byte(doc), &parsed); err != nil || richtext.Validate(parsed) != nil {
+			t.Fatalf("stored document invalid (%v): %s", err, doc)
+		}
+		return doc
+	}
+	const description, body, template = `SELECT description::text FROM issues WHERE id = $1`,
+		`SELECT body::text FROM issue_comments WHERE id = $1`, `SELECT description::text FROM issue_templates WHERE id = $1`
+	indexed := func(source string, comment any) []string {
+		t.Helper()
+		rows, err := d.Owner.Query(t.Context(), `SELECT target_issue_id::text FROM issue_references WHERE source_issue_id = $1
+			AND source_comment_id IS NOT DISTINCT FROM $2::uuid ORDER BY 1`, source, comment)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, id)
+		}
+		return out
+	}
+	ids := func(v ...fieldObject) []string {
+		var out []string
+		for _, row := range v {
+			out = append(out, row["id"].(string))
+		}
+		slices.Sort(out)
+		return out
+	}
+
+	// The member edits the description they read: the placeholders go back in place, the
+	// readable reference they removed is gone.
+	read, _ := issueRequest(t, member, 200, "GET", sourcePath, nil, "", "")
+	leaks("member read", read)
+	if raw, _ := json.Marshal(read["description"]); !strings.Contains(string(raw), `"content":[{"text":"see ","type":"text"},{"text":"Unavailable reference","type":"text"}`) {
+		t.Fatalf("member read %s", raw)
+	}
+	edited, _ := issueRequest(t, member, 200, "PATCH", sourcePath, fieldObject{"description": document(
+		paragraph(richText("see Unavailable reference, edited")), paragraph(richText("Unavailable reference")))}, `"1"`, "")
+	leaks("member edit response", edited)
+	if doc := stored(description, source["id"].(string)); !strings.Contains(doc, hidden["id"].(string)) || !strings.Contains(doc, trashed["id"].(string)) ||
+		!strings.Contains(doc, ghost) || strings.Contains(doc, readable["id"].(string)) || !strings.Contains(doc, `{"text": ", edited", "type": "text"}`) {
+		t.Fatalf("stored after member edit: %s", doc)
+	}
+	if got := indexed(source["id"].(string), nil); !slices.Equal(got, ids(hidden, trashed)) {
+		t.Fatalf("index after member edit %v", got)
+	}
+	// The reference still resolves for a reader with access, and lists the source.
+	ownerRead, _ := issueRequest(t, owner, 200, "GET", sourcePath, nil, "", "")
+	if raw, _ := json.Marshal(ownerRead["description"]); !strings.Contains(string(raw), `"title":"Confidential plan"`) {
+		t.Fatalf("owner read %s", raw)
+	}
+	if backlinks, _ := issueRequest(t, owner, 200, "GET", hiddenPath+"/referenced-by", nil, "", ""); len(backlinks["items"].([]any)) != 1 {
+		t.Fatalf("referenced-by %v", backlinks)
+	}
+
+	// Deleting every placeholder keeps the references, appended at the end.
+	issueRequest(t, member, 200, "PATCH", sourcePath, fieldObject{"description": document(paragraph(richText("rewritten")))}, `"2"`, "")
+	if doc := stored(description, source["id"].(string)); !strings.Contains(doc, hidden["id"].(string)) || !strings.Contains(doc, trashed["id"].(string)) || !strings.Contains(doc, ghost) {
+		t.Fatalf("stored after placeholders deleted: %s", doc)
+	}
+	if got := indexed(source["id"].(string), nil); !slices.Equal(got, ids(hidden, trashed)) {
+		t.Fatalf("index after placeholders deleted %v", got)
+	}
+
+	// Guessed ids the member cannot read: missing, trashed, unreadable and other-organization
+	// targets get the same refusal and nothing is stored.
+	refused := func(method, path string, payload func(any) fieldObject, tag string) {
+		t.Helper()
+		var first string
+		for _, target := range []any{"0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11", trashed["id"], hidden["id"], gone["id"], foreign["id"]} {
+			raw, _ := json.Marshal(payload(target))
+			code, out, _ := member.do(method, path, string(raw), map[string]string{"Origin": origin, "If-Match": tag})
+			delete(out, "requestId")
+			got, _ := json.Marshal(out)
+			if code != 422 || first != "" && string(got) != first {
+				t.Fatalf("%s %s with %v: %d %s, first %s", method, path, target, code, got, first)
+			}
+			first = string(got)
+		}
+	}
+	refused("PATCH", sourcePath, func(id any) fieldObject { return fieldObject{"description": document(paragraph(issueRef(id)))} }, `"3"`)
+	refused("PATCH", commentPath, func(id any) fieldObject { return fieldObject{"body": document(paragraph(issueRef(id)))} }, `"1"`)
+	if doc := stored(description, source["id"].(string)); !strings.Contains(doc, "rewritten") {
+		t.Fatalf("refused write changed the description: %s", doc)
+	}
+
+	// The member edits their comment whose target they can no longer read.
+	readComments, _ := issueRequest(t, member, 200, "GET", sourcePath+"/comments", nil, "", "")
+	leaks("member comments", readComments)
+	editedComment, _ := issueRequest(t, member, 200, "PATCH", commentPath, fieldObject{"body": document(
+		paragraph(richText("still blocked by Unavailable reference")))}, `"1"`, "")
+	leaks("member comment edit", editedComment)
+	if doc := stored(body, comment["id"].(string)); !strings.Contains(doc, gone["id"].(string)) || !strings.Contains(doc, "still blocked by ") {
+		t.Fatalf("stored comment %s", doc)
+	}
+	if got := indexed(source["id"].(string), comment["id"]); !slices.Equal(got, ids(gone)) {
+		t.Fatalf("comment index %v", got)
+	}
+	ownerComments, _ := issueRequest(t, owner, 200, "GET", sourcePath+"/comments", nil, "", "")
+	if raw, _ := json.Marshal(ownerComments); !strings.Contains(string(raw), `"title":"Access revoked"`) {
+		t.Fatalf("owner comments %s", raw)
+	}
+
+	// Templates: read with placeholders, kept on update, guessed ids refused, kept on use.
+	tpl, _ := issueRequest(t, owner, 201, "POST", core+"/templates", fieldObject{"name": "Release", "type": "task", "title": "Release",
+		"description": document(paragraph(richText("see "), issueRef(hidden["id"]), richText(" and "), issueRef(readable["id"])))}, "", "")
+	tplPath := core + "/templates/" + tpl["id"].(string)
+	readTpl, _ := issueRequest(t, member, 200, "GET", tplPath, nil, "", "")
+	leaks("member template", readTpl)
+	list, _ := issueRequest(t, member, 200, "GET", core+"/templates", nil, "", "")
+	leaks("member template list", list)
+	updated, _ := issueRequest(t, member, 200, "PUT", tplPath, fieldObject{"name": "Release", "type": "task", "title": "Release",
+		"description": document(paragraph(richText("check Unavailable reference")))}, `"1"`, "")
+	leaks("member template update", updated)
+	if doc := stored(template, tpl["id"].(string)); !strings.Contains(doc, hidden["id"].(string)) || strings.Contains(doc, readable["id"].(string)) {
+		t.Fatalf("stored template %s", doc)
+	}
+	refused("PUT", tplPath, func(id any) fieldObject {
+		return fieldObject{"name": "Release", "type": "task", "description": document(paragraph(issueRef(id)))}
+	}, `"2"`)
+	created, _ := issueRequest(t, member, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(core), "templateId": tpl["id"]}, "", "from-tpl")
+	leaks("member create from template", created)
+	if doc := stored(description, created["id"].(string)); !strings.Contains(doc, hidden["id"].(string)) {
+		t.Fatalf("issue from template %s", doc)
+	}
+	if got := indexed(created["id"].(string), nil); !slices.Equal(got, ids(hidden)) {
+		t.Fatalf("index of issue from template %v", got)
+	}
+
+	// Once the trashed target is restored the member reads it and can remove it.
+	issueRequest(t, owner, 200, "POST", trashedPath+"/restore", nil, `"2"`, "restore")
+	read, _ = issueRequest(t, member, 200, "GET", sourcePath, nil, "", "")
+	if raw, _ := json.Marshal(read["description"]); !strings.Contains(string(raw), trashed["id"].(string)) {
+		t.Fatalf("restored target not shown: %s", raw)
+	}
+	issueRequest(t, member, 200, "PATCH", sourcePath, fieldObject{"description": document(paragraph(richText("only hidden left")))}, `"3"`, "")
+	if got := indexed(source["id"].(string), nil); !slices.Equal(got, ids(hidden)) {
+		t.Fatalf("index after removing the readable reference %v", got)
+	}
+}
+
+// ADR 0064: a document may hold more than the 100 distinct references a write may send
+// (references kept for other readers); every read still works.
+func TestReferencesBeyondTheWriteLimit(t *testing.T) {
+	_, owner, org, _, _ := bootServer(t, httpserver.Deps{})
+	member, memberID := registerOrgMember(t, owner, org, "member@example.test", "member")
+	team := createTeamFixture(t, owner, org, "core", "Core")
+	core := createProjectFixture(t, owner, org, team, "core", "CORE", "Core")
+	private := createProjectFixture(t, owner, org, team, "private", "PRV", "Private")
+	grantFixture(t, owner, core, "userId", memberID, "manager")
+	refs := func(project, prefix string, n int) []fieldObject {
+		var out []fieldObject
+		for i := range n {
+			row, _ := refIssue(t, owner, org, project, fmt.Sprintf("%s %d", prefix, i), nil)
+			out = append(out, issueRef(row["id"]))
+		}
+		return out
+	}
+	hidden, shown, added := refs(private, "Hidden", 60), refs(core, "Shown", 40), refs(core, "Added", 50)
+	full := document(paragraph(append(slices.Clone(hidden), shown...)...))
+	// The member saves what they read plus 50 new references: 90 sent, 150 stored.
+	extend := func(read map[string]any) map[string]any {
+		doc := read["description"].(map[string]any)
+		doc["content"] = append(doc["content"].([]any), paragraph(added...))
+		return doc
+	}
+	count := func(c *client, path string) int {
+		t.Helper()
+		row, _ := issueRequest(t, c, 200, "GET", path, nil, "", "")
+		raw, _ := json.Marshal(row["description"])
+		return strings.Count(string(raw), `"type":"issueRef"`)
+	}
+
+	_, sourcePath := refIssue(t, owner, org, core, "Source", fieldObject{"description": full})
+	read, _ := issueRequest(t, member, 200, "GET", sourcePath, nil, "", "")
+	issueRequest(t, member, 200, "PATCH", sourcePath, fieldObject{"description": extend(read)}, `"1"`, "")
+	if got := count(owner, sourcePath); got != 150 {
+		t.Fatalf("owner reads %d references", got)
+	}
+	if got := count(member, sourcePath); got != 90 {
+		t.Fatalf("member reads %d references", got)
+	}
+	issueRequest(t, owner, 200, "GET", org+"/issues?projectId="+leafID(core), nil, "", "")
+	issueRequest(t, member, 200, "GET", org+"/issues?projectId="+leafID(core), nil, "", "")
+	issueRequest(t, owner, 200, "POST", org+"/issues/query", fieldObject{}, "", "")
+
+	tpl, _ := issueRequest(t, owner, 201, "POST", core+"/templates", fieldObject{"name": "Big", "type": "task", "title": "Big", "description": full}, "", "")
+	tplPath := core + "/templates/" + tpl["id"].(string)
+	readTpl, _ := issueRequest(t, member, 200, "GET", tplPath, nil, "", "")
+	issueRequest(t, member, 200, "PUT", tplPath, fieldObject{"name": "Big", "type": "task", "title": "Big", "description": extend(readTpl)}, `"1"`, "")
+	if got := count(owner, tplPath); got != 150 {
+		t.Fatalf("owner reads %d template references", got)
+	}
+	issueRequest(t, member, 200, "GET", core+"/templates", nil, "", "")
+	issueRequest(t, owner, 200, "GET", core+"/templates", nil, "", "")
+	created, _ := issueRequest(t, member, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(core), "templateId": tpl["id"]}, "", "from-big")
+	if got := count(owner, org+"/issues/"+created["id"].(string)); got != 150 {
+		t.Fatalf("issue from template has %d references", got)
+	}
 }

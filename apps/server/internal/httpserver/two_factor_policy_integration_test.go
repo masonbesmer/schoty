@@ -30,22 +30,27 @@ import (
 	"github.com/google/uuid"
 )
 
-// enrollTOTP sets up an authenticator for c through the API (RFC 6238, SHA-1, 6 digits).
-func enrollTOTP(t *testing.T, c *client) {
+// enrollTOTP sets up an authenticator for c through the API (RFC 6238, SHA-1, 6 digits) and
+// returns its secret.
+func enrollTOTP(t *testing.T, c *client) []byte {
 	t.Helper()
 	out, _ := orgRequest(t, c, 201, "POST", "/api/v1/me/totp", nil, sameOrigin)
 	secret, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(out["secret"].(string))
 	if err != nil {
 		t.Fatal(err)
 	}
+	orgRequest(t, c, 200, "POST", "/api/v1/me/totp/confirm", map[string]string{"code": totpNow(secret)}, sameOrigin)
+	return secret
+}
+
+func totpNow(secret []byte) string {
 	var msg [8]byte
 	binary.BigEndian.PutUint64(msg[:], uint64(time.Now().Unix()/30))
 	m := hmac.New(sha1.New, secret)
 	m.Write(msg[:])
 	sum := m.Sum(nil)
 	off := sum[len(sum)-1] & 0x0f
-	code := fmt.Sprintf("%06d", (binary.BigEndian.Uint32(sum[off:off+4])&0x7fffffff)%1_000_000)
-	orgRequest(t, c, 200, "POST", "/api/v1/me/totp/confirm", map[string]string{"code": code}, sameOrigin)
+	return fmt.Sprintf("%06d", (binary.BigEndian.Uint32(sum[off:off+4])&0x7fffffff)%1_000_000)
 }
 
 // registerPasskey registers a virtual authenticator's passkey for c through the API.
@@ -220,11 +225,14 @@ func TestOrganizationTwoFactorPolicy(t *testing.T) {
 	outsider, _ := registerOrgMember(t, owner, b, "outsider@example.test", "member")
 	issueRequest(t, outsider, 404, "GET", issues, nil, "", "")
 
-	// Enrolling restores access in the same session, token and stream.
+	// Enrolling restores access in the same session, token and stream. A native token minted
+	// earlier from a session without a second factor stays refused (ADR 0066); one minted now
+	// from the enrolled session works.
 	enrollTOTP(t, member)
 	issueRequest(t, member, 200, "GET", issuePath, nil, "", "")
 	issueRequest(t, memberToken, 200, "GET", issuePath, nil, "", "")
-	issueRequest(t, native, 200, "GET", issuePath, nil, "", "")
+	wantTwoFactorRequired(t, native, "GET", issuePath)
+	issueRequest(t, nativeAccessToken(t, member), 200, "GET", issuePath, nil, "", "")
 	if res := mcpPost(t, owner.srv, personal["secret"].(string), nil); res.StatusCode != 200 {
 		t.Fatalf("mcp after enrolling: %d", res.StatusCode)
 	}

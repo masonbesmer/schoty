@@ -100,6 +100,9 @@ func (s *Service) RevokeInvite(ctx context.Context, m Meta, p Principal, id uuid
 
 // RedeemInvite creates the invited account (email fixed by the invite) and signs it in.
 func (s *Service) RedeemInvite(ctx context.Context, m Meta, token, name, password string) (SessionResult, error) {
+	if !s.credentialIP.Allow("ip:" + m.IP.String()) {
+		return SessionResult{}, ErrRateLimited
+	}
 	name = strings.TrimSpace(name)
 	if name == "" || len([]rune(name)) > 200 {
 		return SessionResult{}, ErrInvalidName
@@ -110,7 +113,10 @@ func (s *Service) RedeemInvite(ctx context.Context, m Meta, token, name, passwor
 	if len(token) > 100 {
 		return SessionResult{}, ErrInvalidToken
 	}
-	hash, err := HashPassword(password)
+	if err := s.tokenOpen(ctx, `SELECT EXISTS (SELECT 1 FROM invites WHERE token_hash = $1 AND redeemed_at IS NULL AND revoked_at IS NULL AND expires_at > now())`, token); err != nil {
+		return SessionResult{}, err
+	}
+	hash, err := hashPassword(ctx, password)
 	if err != nil {
 		return SessionResult{}, err
 	}
@@ -143,8 +149,25 @@ func (s *Service) RedeemInvite(ctx context.Context, m Meta, token, name, passwor
 	return res, err
 }
 
+// tokenOpen pre-checks that the single-use token is still open (query takes its hash), so a
+// guessed or used token is refused before the password is hashed (ID-2). The claim in the
+// transaction stays authoritative. Returns ErrInvalidToken when it is not open.
+func (s *Service) tokenOpen(ctx context.Context, query, token string) error {
+	var open bool
+	if err := s.pool.QueryRow(ctx, query, HashSecret(token)).Scan(&open); err != nil {
+		return err
+	}
+	if !open {
+		return ErrInvalidToken
+	}
+	return nil
+}
+
 // CreatePasswordReset is the owner-assisted recovery path (docs/03): an admin issues a
-// one-time link. It never disables TOTP or passkeys, so it cannot bypass a second factor.
+// one-time link. It keeps TOTP and passkeys: an account with TOTP still completes it after
+// the new password, but a passkey-only account signs in with the password alone. Under an
+// organization's two-factor policy such a password sign-in is refused (ADR 0066), so the
+// reset alone cannot satisfy the policy; outside it, the reset gives full access.
 func (s *Service) CreatePasswordReset(ctx context.Context, m Meta, p Principal, user uuid.UUID) (string, time.Time, error) {
 	if err := s.requireAdmin(ctx, p); err != nil {
 		return "", time.Time{}, err
@@ -171,13 +194,19 @@ func (s *Service) CreatePasswordReset(ctx context.Context, m Meta, p Principal, 
 
 // ResetPassword sets a new password and signs the account out everywhere.
 func (s *Service) ResetPassword(ctx context.Context, m Meta, token, password string) error {
+	if !s.credentialIP.Allow("ip:" + m.IP.String()) {
+		return ErrRateLimited
+	}
 	if err := ValidatePassword(password); err != nil {
 		return err
 	}
 	if len(token) > 100 {
 		return ErrInvalidToken
 	}
-	hash, err := HashPassword(password)
+	if err := s.tokenOpen(ctx, `SELECT EXISTS (SELECT 1 FROM password_resets WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now())`, token); err != nil {
+		return err
+	}
+	hash, err := hashPassword(ctx, password)
 	if err != nil {
 		return err
 	}
@@ -209,7 +238,7 @@ func (s *Service) ResetPassword(ctx context.Context, m Meta, token, password str
 		}
 		// Other reset links and pending native sign-in codes die with the old password;
 		// single sign-on links are removed too, so access can only resume through this
-		// password (and the second factor, if any).
+		// password (and TOTP, if enrolled).
 		if err := q.DeleteUserPasswordResets(ctx, user); err != nil {
 			return err
 		}

@@ -311,7 +311,8 @@ final class V07UITests: XCTestCase {
     }
 
     /// A member without a second factor sees the two-factor state when the owner turns the policy
-    /// on, and the workspace again (with a new subscription) after enrolling elsewhere.
+    /// on. Enrolling elsewhere does not admit the app's session, which signed in without it (ADR 0066);
+    /// signing in again from the enrolled session opens the workspace with a new subscription.
     @MainActor
     func testTwoFactorRequiredState() async throws {
         let tag = UUID().uuidString.prefix(6).lowercased()
@@ -358,7 +359,9 @@ final class V07UITests: XCTestCase {
         XCTAssertTrue(notice.waitForExistence(timeout: 20), "two-factor state not shown")
         XCTAssertTrue(notice.label.contains("requires two-factor authentication"), notice.label)
         XCTAssertFalse(app.buttons["myWorkSection"].exists, "workspace still shown")
+        // The notice's text (ADR 0066) can push its buttons below the fold of a narrow screen.
         let link = app.buttons["openAccountSecurity"]
+        reveal(link, in: app)
         XCTAssertTrue(link.exists)
         XCTAssertEqual(link.value as? String, "\(server.address)/account")
 
@@ -368,11 +371,20 @@ final class V07UITests: XCTestCase {
         check.tap()
         XCTAssertTrue(notice.waitForExistence(timeout: 5))
 
+        // The account now has a factor, but the app's session signed in without it: the recheck
+        // (which opens the workspace for a compliant session) must not admit it within 5 s.
         try await Self.enrollTOTP(member)
         reveal(check, in: app)
         check.tap()
-        XCTAssertTrue(app.buttons["myWorkSection"].waitForExistence(timeout: 20), "workspace did not return after enrolling")
-        let resubscribed = app.descendants(matching: .any)["streamStatus"]
+        for _ in 0..<20 {
+            XCTAssertFalse(app.buttons["myWorkSection"].exists, "a session without a second factor was admitted")
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        XCTAssertTrue(notice.exists)
+        app.terminate()
+
+        let again = try await launch(member)
+        let resubscribed = again.descendants(matching: .any)["streamStatus"]
         XCTAssertTrue(resubscribed.waitForExistence(timeout: 10))
         try await eventually { resubscribed.label == "Real-time updates: Live" }
     }

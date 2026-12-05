@@ -56,6 +56,19 @@ func (s *Service) RedeemOrganizationInvite(ctx context.Context, m Meta, p *Princ
 		}
 	}
 
+	// A new account's password is hashed before the redemption transaction, so no Argon2
+	// slot is awaited while it holds the organization lock, and only for an open invitation.
+	var hash string
+	if p == nil && name != nil && password != nil && ValidatePassword(*password) == nil {
+		if err := s.tenant.OrganizationInviteOpen(ctx, org, HashSecret(token)); err != nil {
+			return SessionResult{}, "", err
+		}
+		var err error
+		if hash, err = hashPassword(ctx, *password); err != nil {
+			return SessionResult{}, "", err
+		}
+	}
+
 	var session SessionResult
 	role, err := s.tenant.RedeemOrganizationInvite(ctx, org, HashSecret(token), tenancy.AuditMeta{IP: m.IP, RequestID: m.RequestID},
 		func(q *sqlcdb.Queries, email string) (uuid.UUID, error) {
@@ -67,7 +80,7 @@ func (s *Service) RedeemOrganizationInvite(ctx context.Context, m Meta, p *Princ
 				return id, err
 			}
 
-			user, err := s.registerOrgInvitee(ctx, q, email, name, password)
+			user, err := s.registerOrgInvitee(ctx, q, email, name, password, hash)
 			if err != nil {
 				return uuid.Nil, err
 			}
@@ -80,7 +93,9 @@ func (s *Service) RedeemOrganizationInvite(ctx context.Context, m Meta, p *Princ
 	return session, role, nil
 }
 
-func (s *Service) registerOrgInvitee(ctx context.Context, q *sqlcdb.Queries, email string, name, password *string) (sqlcdb.User, error) {
+// registerOrgInvitee creates the invited account; hash is password's hash, made before the
+// transaction whenever password is valid.
+func (s *Service) registerOrgInvitee(ctx context.Context, q *sqlcdb.Queries, email string, name, password *string, hash string) (sqlcdb.User, error) {
 	if _, err := q.GetUserByEmail(ctx, email); err == nil {
 		return sqlcdb.User{}, ErrInviteSignIn
 	} else if !errors.Is(err, pgx.ErrNoRows) {
@@ -94,10 +109,6 @@ func (s *Service) registerOrgInvitee(ctx context.Context, q *sqlcdb.Queries, ema
 		return sqlcdb.User{}, ErrInvalidName
 	}
 	if err := ValidatePassword(*password); err != nil {
-		return sqlcdb.User{}, err
-	}
-	hash, err := HashPassword(*password)
-	if err != nil {
 		return sqlcdb.User{}, err
 	}
 	user, err := q.InsertUser(ctx, sqlcdb.InsertUserParams{Email: email, EmailNormalized: email, DisplayName: display, WebauthnHandle: randomHandle()})

@@ -60,6 +60,8 @@ type Service struct {
 	mfaLimiter    *Limiter
 	mfaHourly     *Limiter // long-window cap: 5/min alone allows ~7,200 guesses a day
 	inviteLimiter *Limiter
+	credentialIP  *Limiter // setup, invitation and password-reset attempts per client IP (ID-2)
+	reauthHourly  *Limiter // failed re-authentications per user over an hour (ID-5)
 }
 
 type Option func(*Service)
@@ -80,6 +82,8 @@ func New(pool *pgxpool.Pool, opts ...Option) *Service {
 		mfaLimiter:    NewLimiter(5, time.Minute),
 		mfaHourly:     NewLimiter(30, time.Hour),
 		inviteLimiter: NewLimiter(20, time.Minute),
+		credentialIP:  NewLimiter(20, time.Minute),
+		reauthHourly:  NewLimiter(30, time.Hour),
 	}
 	for _, o := range opts {
 		o(s)
@@ -94,6 +98,7 @@ type Principal struct {
 	MFAPending      bool
 	RecentAuth      time.Time
 	AuthMethod      string     // how the session was established (password, passkey, ...)
+	SecondFactor    bool       // the session (or native token's session) signed in with a second factor (ADR 0066)
 	AccessExpiresAt *time.Time // present for a verified native access token
 	// API token principals (ADR 0044): the token, its organization and scopes. The HTTP
 	// layer admits them only to operations their scopes list, inside TokenOrg.
@@ -101,6 +106,12 @@ type Principal struct {
 	TokenOrg uuid.UUID
 	Scopes   []string
 }
+
+// TwoFactorSession reports whether the organization two-factor policy counts this sign-in
+// (ADR 0066): a session or native token established with a passkey, or completed with TOTP or
+// a recovery code. Personal API tokens keep the enrollment rule: under the policy only such a
+// session can create one, since token creation is an organization route.
+func (p Principal) TwoFactorSession() bool { return p.TokenID != uuid.Nil || p.SecondFactor }
 
 // SessionResult is returned to the HTTP layer, which sets the cookie.
 type SessionResult struct {
@@ -163,6 +174,9 @@ func (s *Service) CreateSetupToken(ctx context.Context) (string, error) {
 // Setup creates the first instance administrator and starter workspace exactly once. The instance_settings row
 // lock serializes concurrent attempts; the token is single-use.
 func (s *Service) Setup(ctx context.Context, m Meta, token, email, name, password string) (SessionResult, error) {
+	if !s.credentialIP.Allow("ip:" + m.IP.String()) {
+		return SessionResult{}, ErrRateLimited
+	}
 	display, normalized, err := NormalizeEmail(email)
 	if err != nil {
 		return SessionResult{}, err
@@ -174,7 +188,21 @@ func (s *Service) Setup(ctx context.Context, m Meta, token, email, name, passwor
 	if err := ValidatePassword(password); err != nil {
 		return SessionResult{}, err
 	}
-	hash, err := HashPassword(password)
+	// The state and token are checked before the password is hashed (ID-2), and again,
+	// authoritatively, under the lock below.
+	var done, valid bool
+	err = s.pool.QueryRow(ctx, `SELECT setup_completed_at IS NOT NULL, EXISTS (SELECT 1 FROM setup_tokens WHERE token_hash = $1 AND expires_at > now())
+		FROM instance_settings`, HashSecret(token)).Scan(&done, &valid)
+	switch {
+	case err != nil:
+		return SessionResult{}, err
+	case done:
+		return SessionResult{}, ErrSetupDone
+	case !valid:
+		_ = s.audit(ctx, s.q, m, nil, "instance.setup_failed", "", "", nil)
+		return SessionResult{}, ErrBadSetupToken
+	}
+	hash, err := hashPassword(ctx, password)
 	if err != nil {
 		return SessionResult{}, err
 	}
@@ -243,9 +271,11 @@ func (s *Service) newBrowserSession(ctx context.Context, q *sqlcdb.Queries, u sq
 	if mfaPending {
 		abs, idle = now.Add(MFAPendingTTL), now.Add(MFAPendingTTL)
 	}
+	// A user-verified passkey is the only sign-in that is two factors by itself; the others
+	// gain the second factor in VerifySecondFactor (ADR 0066).
 	_, err := q.InsertSession(ctx, sqlcdb.InsertSessionParams{
 		UserID: u.ID, Kind: "browser", SecretHash: hash, MfaPending: mfaPending, AuthMethod: method,
-		ClientLabel: truncate(m.UserAgent, 200), IdleExpiresAt: idle, AbsoluteExpiresAt: abs,
+		ClientLabel: truncate(m.UserAgent, 200), IdleExpiresAt: idle, AbsoluteExpiresAt: abs, SecondFactor: method == "passkey",
 	})
 	return SessionResult{Secret: secret, ExpiresAt: abs, User: u, MFARequired: mfaPending}, err
 }
@@ -265,22 +295,27 @@ func truncate(s string, n int) string {
 // Rate limits (security review fix): failures are counted per account+IP, so an attacker
 // cannot lock the real user out from a different address; a looser per-account cap across
 // all IPs bounds distributed guessing (a large botnet can still cause a 15-minute lockout;
-// accepted and documented in ADR 0008).
+// accepted and documented in ADR 0008). Each attempt is reserved before the hash and given
+// back when it succeeds (ID-4), so parallel guesses cannot exceed the limits.
 func (s *Service) Login(ctx context.Context, m Meta, email, password string) (SessionResult, error) {
 	_, normalized, err := NormalizeEmail(email)
 	pairKey, acctKey := "pair:"+normalized+"|"+m.IP.String(), "acct:"+normalized
-	if !s.loginIP.Allow("ip:"+m.IP.String()) || (err == nil && (s.loginPair.Blocked(pairKey) || s.loginAcct.Blocked(acctKey))) {
+	giveBack := func() {}
+	limited := !s.loginIP.Allow("ip:" + m.IP.String())
+	if !limited && err == nil {
+		pairOK, pairBack := s.loginPair.Reserve(pairKey)
+		acctOK, acctBack := s.loginAcct.Reserve(acctKey)
+		giveBack = func() { pairBack(); acctBack() }
+		if limited = !pairOK || !acctOK; limited {
+			giveBack() // a refused attempt is not a failed guess
+		}
+	}
+	if limited {
 		_ = s.audit(ctx, s.q, m, nil, "auth.login_rate_limited", "", "", nil)
 		return SessionResult{}, ErrRateLimited
 	}
-	fail := func() {
-		if err == nil {
-			s.loginPair.Allow(pairKey)
-			s.loginAcct.Allow(acctKey)
-		}
-	}
 	if err != nil {
-		VerifyPassword(dummyHash, password)
+		_, _, _ = verifyPassword(ctx, dummyHash, password)
 		return SessionResult{}, ErrInvalidLogin
 	}
 	u, uerr := s.q.GetUserByEmail(ctx, normalized)
@@ -290,11 +325,15 @@ func (s *Service) Login(ctx context.Context, m Meta, email, password string) (Se
 			hash = h
 		}
 	} else if !errors.Is(uerr, pgx.ErrNoRows) {
+		giveBack()
 		return SessionResult{}, uerr
 	}
-	ok, rehash := VerifyPassword(hash, password)
+	ok, rehash, err := verifyPassword(ctx, hash, password)
+	if err != nil {
+		giveBack()
+		return SessionResult{}, err
+	}
 	if uerr != nil || !ok || hash == dummyHash || u.Status != "active" || u.Kind != "person" {
-		fail()
 		var actor *uuid.UUID
 		if uerr == nil {
 			actor = &u.ID
@@ -302,16 +341,20 @@ func (s *Service) Login(ctx context.Context, m Meta, email, password string) (Se
 		_ = s.audit(ctx, s.q, m, actor, "auth.login_failed", "", "", nil)
 		return SessionResult{}, ErrInvalidLogin
 	}
+	giveBack()
 	mfa, err := s.hasConfirmedTOTP(ctx, u.ID)
 	if err != nil {
 		return SessionResult{}, err
 	}
+	// The upgraded hash is made before the transaction, so no Argon2 slot is awaited inside it.
+	var upgraded string
+	if rehash {
+		upgraded, _ = hashPassword(ctx, password) // best effort: the old hash still verifies
+	}
 	var res SessionResult
 	err = s.tx(ctx, func(q *sqlcdb.Queries) error {
-		if rehash {
-			if h, err := HashPassword(password); err == nil {
-				_ = q.UpsertPassword(ctx, sqlcdb.UpsertPasswordParams{UserID: u.ID, Hash: h})
-			}
+		if upgraded != "" {
+			_ = q.UpsertPassword(ctx, sqlcdb.UpsertPasswordParams{UserID: u.ID, Hash: upgraded})
 		}
 		var err error
 		if res, err = s.newBrowserSession(ctx, q, u, "password", mfa, m); err != nil {
@@ -346,7 +389,8 @@ func (s *Service) Authenticate(ctx context.Context, secret string) (Principal, e
 	if now := s.now(); now.Sub(row.LastSeenAt) > touchGranularity && !row.MfaPending {
 		_ = s.q.TouchSession(ctx, sqlcdb.TouchSessionParams{ID: row.ID, IdleExpiresAt: now.Add(SessionIdle)})
 	}
-	return Principal{UserID: row.UserID, SessionID: row.ID, MFAPending: row.MfaPending, RecentAuth: row.RecentAuthAt, AuthMethod: row.AuthMethod}, nil
+	return Principal{UserID: row.UserID, SessionID: row.ID, MFAPending: row.MfaPending, RecentAuth: row.RecentAuthAt, AuthMethod: row.AuthMethod,
+		SecondFactor: row.SecondFactor}, nil
 }
 
 func (s *Service) Logout(ctx context.Context, m Meta, p Principal) error {

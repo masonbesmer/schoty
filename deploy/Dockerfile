@@ -7,12 +7,13 @@ ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823
 
 FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS web
 WORKDIR /src
-RUN npm install -g pnpm@11.10.0
+COPY deploy/install-pnpm.sh deploy/
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY apps/web/package.json apps/web/
 COPY packages/sdk-typescript/package.json packages/sdk-typescript/
 COPY packages/editor/package.json packages/editor/
-RUN pnpm install --frozen-lockfile --filter @schoty/web...
+# pnpm pinned with its sha512 in package.json (Node 26 images have no corepack).
+RUN sh deploy/install-pnpm.sh && pnpm install --frozen-lockfile --filter @schoty/web...
 COPY apps/web apps/web
 COPY packages/sdk-typescript packages/sdk-typescript
 COPY packages/editor packages/editor

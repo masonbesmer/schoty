@@ -2293,6 +2293,8 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// When the account already has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
+    ///
     /// - Remark: HTTP `POST /me/totp`.
     /// - Remark: Generated from `#/paths//me/totp/post(beginTotp)`.
     public func beginTotp(_ input: Operations.BeginTotp.Input) async throws -> Operations.BeginTotp.Output {
@@ -2368,6 +2370,8 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// When the account has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
+    ///
     /// - Remark: HTTP `DELETE /me/totp`.
     /// - Remark: Generated from `#/paths//me/totp/delete(disableTotp)`.
     public func disableTotp(_ input: Operations.DisableTotp.Input) async throws -> Operations.DisableTotp.Output {
@@ -2423,6 +2427,8 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// When the account already has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
+    ///
     /// - Remark: HTTP `POST /me/totp/confirm`.
     /// - Remark: Generated from `#/paths//me/totp/confirm/post(confirmTotp)`.
     public func confirmTotp(_ input: Operations.ConfirmTotp.Input) async throws -> Operations.ConfirmTotp.Output {
@@ -2582,6 +2588,8 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// When the account already has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
+    ///
     /// - Remark: HTTP `POST /me/passkeys`.
     /// - Remark: Generated from `#/paths//me/passkeys/post(registerPasskey)`.
     public func registerPasskey(_ input: Operations.RegisterPasskey.Input) async throws -> Operations.RegisterPasskey.Output {
@@ -2646,6 +2654,8 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// When the account already has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
+    ///
     /// - Remark: HTTP `POST /me/passkeys/options`.
     /// - Remark: Generated from `#/paths//me/passkeys/options/post(passkeyRegistrationOptions)`.
     public func passkeyRegistrationOptions(_ input: Operations.PasskeyRegistrationOptions.Input) async throws -> Operations.PasskeyRegistrationOptions.Output {
@@ -2721,6 +2731,8 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// When the account has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
+    ///
     /// - Remark: HTTP `DELETE /me/passkeys/{passkey}`.
     /// - Remark: Generated from `#/paths//me/passkeys/{passkey}/delete(deleteMyPasskey)`.
     public func deleteMyPasskey(_ input: Operations.DeleteMyPasskey.Input) async throws -> Operations.DeleteMyPasskey.Output {
@@ -3613,7 +3625,7 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` → `managers`) requires recent authentication (403 `recent_auth_required`). An absent `requireTwoFactor` keeps the current setting; changing it needs an owner (else 403 `forbidden`) with recent authentication, and turning it on needs the caller to have TOTP or a passkey (else 422 `two_factor_not_enrolled`).
+    /// Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` → `managers`) requires recent authentication (403 `recent_auth_required`). An absent `requireTwoFactor` keeps the current setting; changing it needs an owner (else 403 `forbidden`) with recent authentication, and turning it on needs the caller to have TOTP or a passkey and to have signed in with it (else 422 `two_factor_not_enrolled`, ADR 0066).
     ///
     /// - Remark: HTTP `PATCH /orgs/{org}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/patch(updateOrganization)`.
@@ -22875,6 +22887,8 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// Reserves an attachment upload. At most 20 unfinished (pending or staged) reservations per uploader in an organization (then 429 `too_many_pending_uploads`), and 60 requests a minute per caller (then 429 `rate_limited` with `Retry-After`).
+    ///
     /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/attachments/initiate`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/attachments/initiate/post(initiateIssueAttachment)`.
     public func initiateIssueAttachment(_ input: Operations.InitiateIssueAttachment.Input) async throws -> Operations.InitiateIssueAttachment.Output {
@@ -23249,6 +23263,8 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// Sends the reserved bytes. At most 60 requests a minute per caller, then 429 `rate_limited` with `Retry-After`.
+    ///
     /// - Remark: HTTP `PUT /orgs/{org}/issues/{issue}/attachments/{attachment}/content`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/attachments/{attachment}/content/put(uploadIssueAttachment)`.
     public func uploadIssueAttachment(_ input: Operations.UploadIssueAttachment.Input) async throws -> Operations.UploadIssueAttachment.Output {
@@ -24202,7 +24218,7 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// Sets the view's background image (ADR 0061), replacing any previous image and clearing a preset `background`, with a new view version. Whoever may edit the view (403 otherwise); API tokens cannot. PNG, JPEG or WebP by content (the file name and part type are ignored; anything else 422 `invalid_background_image`), at most 4096×4096 pixels (422 `invalid_background_image`) and 5 MiB (413 `background_image_too_large`). Counts against the organization attachment quota (409 `attachment_quota`).
+    /// Sets the view's background image (ADR 0061), replacing any previous image and clearing a preset `background`, with a new view version. Whoever may edit the view (403 otherwise); API tokens cannot. PNG, JPEG or WebP by content (the file name and part type are ignored; anything else 422 `invalid_background_image`), at most 4096×4096 pixels (422 `invalid_background_image`) and 5 MiB (413 `background_image_too_large`). Counts against the organization attachment quota (409 `attachment_quota`). At most 60 requests a minute per caller, then 429 `rate_limited` with `Retry-After`.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/views/{view}/background-image`.
     /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/background-image/post(uploadViewBackgroundImage)`.

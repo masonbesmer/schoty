@@ -34,8 +34,8 @@ ON CONFLICT (user_id) DO UPDATE SET hash = EXCLUDED.hash, updated_at = now();
 SELECT hash FROM password_credentials WHERE user_id = $1;
 
 -- name: InsertSession :one
-INSERT INTO sessions (user_id, kind, secret_hash, mfa_pending, auth_method, client_label, idle_expires_at, absolute_expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *;
+INSERT INTO sessions (user_id, kind, secret_hash, mfa_pending, auth_method, client_label, idle_expires_at, absolute_expires_at, second_factor)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *;
 
 -- name: GetActiveSessionBySecret :one
 SELECT s.*, u.status AS user_status FROM sessions s JOIN users u ON u.id = s.user_id
@@ -46,10 +46,18 @@ UPDATE sessions SET last_seen_at = now(), idle_expires_at = LEAST(@idle_expires_
 WHERE id = $1 AND revoked_at IS NULL;
 
 -- name: CompleteMFA :execrows
--- Elevates an MFA-pending session: new secret (anti-fixation) and full lifetime.
-UPDATE sessions SET mfa_pending = false, recent_auth_at = now(), secret_hash = @new_secret_hash,
+-- Elevates an MFA-pending session: new secret (anti-fixation), full lifetime, second factor.
+UPDATE sessions SET mfa_pending = false, second_factor = true, recent_auth_at = now(), secret_hash = @new_secret_hash,
   idle_expires_at = @idle_expires_at, absolute_expires_at = @absolute_expires_at
 WHERE id = @id AND mfa_pending AND revoked_at IS NULL;
+
+-- name: MarkSessionSecondFactor :exec
+-- The session proved a factor the account had none of before (first enrollment, ADR 0066).
+UPDATE sessions SET second_factor = true WHERE id = $1 AND revoked_at IS NULL;
+
+-- name: HasSecondFactor :one
+-- A confirmed TOTP factor or a passkey (migration 00045).
+SELECT two_factor_compliant(@user_id::uuid)::boolean AS enrolled;
 
 -- name: MarkRecentAuth :exec
 UPDATE sessions SET recent_auth_at = now() WHERE id = $1 AND revoked_at IS NULL;
@@ -144,8 +152,8 @@ UPDATE passkey_credentials SET credential = $2, last_used_at = now() WHERE crede
 DELETE FROM passkey_credentials WHERE credential_id = $1 AND user_id = $2;
 
 -- name: InsertAuthCode :exec
-INSERT INTO auth_codes (code_hash, user_id, client_id, redirect_uri, code_challenge, auth_method, expires_at, recent_auth_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
+INSERT INTO auth_codes (code_hash, user_id, client_id, redirect_uri, code_challenge, auth_method, expires_at, recent_auth_at, second_factor)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
 
 -- name: SetSessionRecentAuth :exec
 UPDATE sessions SET recent_auth_at = $2 WHERE id = $1;
@@ -174,7 +182,7 @@ UPDATE sessions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL;
 UPDATE sessions SET last_seen_at = now(), idle_expires_at = LEAST(@idle_expires_at::timestamptz, absolute_expires_at) WHERE id = @id;
 
 -- name: GetActiveAccessToken :one
-SELECT s.id AS session_id, s.user_id, s.recent_auth_at, a.expires_at AS access_expires_at
+SELECT s.id AS session_id, s.user_id, s.recent_auth_at, s.second_factor, a.expires_at AS access_expires_at
 FROM native_access_tokens a JOIN sessions s ON s.id = a.session_id JOIN users u ON u.id = s.user_id
 WHERE a.token_hash = $1 AND a.expires_at > now() AND s.revoked_at IS NULL AND s.absolute_expires_at > now()
   AND s.idle_expires_at > now() AND u.status = 'active';

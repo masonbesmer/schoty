@@ -1,10 +1,26 @@
 package httpserver
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"testing"
 )
+
+func TestBaseHeaders(t *testing.T) {
+	for base, hsts := range map[string]string{"https://schoty.example.com": "max-age=31536000", "http://localhost:8080": ""} {
+		u, _ := url.Parse(base)
+		w := httptest.NewRecorder()
+		baseHeaders(Security{BaseURL: u})(http.NotFoundHandler()).ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/health", nil))
+		if got := w.Header().Get("Strict-Transport-Security"); got != hsts {
+			t.Errorf("%s: HSTS %q, want %q", base, got, hsts)
+		}
+		if got := w.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+			t.Errorf("%s: nosniff %q", base, got)
+		}
+	}
+}
 
 func TestClientIPHonorsOnlyTrustedProxies(t *testing.T) {
 	sec := Security{TrustedProxies: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}}

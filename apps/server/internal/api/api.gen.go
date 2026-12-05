@@ -5164,7 +5164,7 @@ type OrgRole string
 
 // Organization defines model for Organization.
 type Organization struct {
-	// CallerCompliant The caller has TOTP or a passkey, or is a service identity. Read-only.
+	// CallerCompliant The caller has TOTP or a passkey and, for a session or native token, signed in with it (ADR 0066); or is a service identity. Read-only.
 	CallerCompliant *bool              `json:"callerCompliant,omitempty"`
 	Id              openapi_types.UUID `json:"id"`
 	Name            string             `json:"name"`
@@ -5172,7 +5172,7 @@ type Organization struct {
 	// PublicBoards Who may publish public boards in the organization (docs/03 "Public publish").
 	PublicBoards *PublicBoardsSetting `json:"publicBoards,omitempty"`
 
-	// RequireTwoFactor Members and guests must have TOTP or a passkey (ADR 0057). While true, a person without either gets 403 `two_factor_required` on every organization route except reading the organization, and on the event stream.
+	// RequireTwoFactor Members and guests must have TOTP or a passkey (ADR 0057) and sign in with it (ADR 0066). While true, a person without either, or whose session or native token did not sign in with a passkey or a TOTP or recovery code, gets 403 `two_factor_required` on every organization route except reading the organization, and on the event stream.
 	RequireTwoFactor *bool   `json:"requireTwoFactor,omitempty"`
 	Role             OrgRole `json:"role"`
 	Slug             string  `json:"slug"`

@@ -66,3 +66,26 @@ private func issue(_ id: String, title: String = "Title", due: String? = nil) ->
     #expect(RichText.isEmpty(RichText.empty))
     #expect(!RichText.isEmpty(doc))
 }
+
+@Test func attachmentPreviewsLiveUnderOneFolderThatIsCleared() throws {
+    let file = try AttachmentPreviews.write(Data("secret".utf8), name: "../note.txt")
+    #expect(file.lastPathComponent == "note.txt")
+    #expect(file.deletingLastPathComponent().deletingLastPathComponent().standardizedFileURL == AttachmentPreviews.root.standardizedFileURL)
+    let other = try AttachmentPreviews.write(Data("x".utf8), name: "..")
+    #expect(other.lastPathComponent == "attachment")
+    AttachmentPreviews.remove(other)
+    #expect(!FileManager.default.fileExists(atPath: other.deletingLastPathComponent().path))
+    AttachmentPreviews.removeAll()
+    #expect(!FileManager.default.fileExists(atPath: AttachmentPreviews.root.path))
+}
+
+@Test func legacyAttachmentPreviewFoldersAreRemovedOnlyByUUIDName() throws {
+    let tmp = FileManager.default.temporaryDirectory
+    let legacy = tmp.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    let kept = tmp.appending(path: "not-a-preview-\(UUID().uuidString)", directoryHint: .isDirectory)
+    for folder in [legacy, kept] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+    defer { try? FileManager.default.removeItem(at: kept) }
+    AttachmentPreviews.removeLegacy()
+    #expect(!FileManager.default.fileExists(atPath: legacy.path))
+    #expect(FileManager.default.fileExists(atPath: kept.path))
+}

@@ -23,7 +23,7 @@ import (
 const backupUsage = `usage:
   schoty admin backup create [--output FILE] [--no-encrypt]
   schoty admin backup list
-  schoty admin backup verify  (--input FILE | --from-target NAME) [--identity FILE]
+  schoty admin backup verify  (--input FILE | --from-target NAME) [--identity FILE] [--allow-unauthenticated-archive]
   schoty admin backup restore (--input FILE | --from-target NAME) [--identity FILE] [--keep-sessions] [--allow-unauthenticated-archive]
 Without --output, create publishes to SCHOTY_BACKUP_TARGET and applies retention.
 Restore runs offline into an installation that was never set up; see docs/INSTALL.md.`
@@ -181,7 +181,19 @@ func backupCommand(ctx context.Context, cfg *config.Config, log *slog.Logger, ar
 			if err != nil {
 				return err
 			}
-			return out.Encode(manifestSummary(m))
+			// Checksums alone do not prove the archive came from this instance: one the
+			// master key cannot authenticate fails, except an archive without a MAC when
+			// the operator accepts it as for restore (V9 FS-4).
+			authErr := backup.Authenticate(m, cfg.MasterKey)
+			s := manifestSummary(m)
+			s["authenticated"] = authErr == nil
+			if err := out.Encode(s); err != nil {
+				return err
+			}
+			if errors.Is(authErr, backup.ErrUnauthenticated) && *allowUnauth {
+				return nil
+			}
+			return authErr
 		}
 		owner, err := ownerPool(ctx, cfg)
 		if err != nil {

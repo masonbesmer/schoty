@@ -344,7 +344,8 @@ func (s *Service) PublicBoardIndexable(ctx context.Context, token, slug string) 
 
 // livePublication runs fn for the publication named by token or slug. Every request
 // rechecks that the publication is active, its publisher may still publish in the project
-// under the organization's current setting, and the project is not archived. Anything
+// under the organization's current setting and is not refused by its two-factor policy, and
+// the project is not archived. Anything
 // else is ErrNotFound.
 func (s *Service) livePublication(ctx context.Context, token, slug string, fn func(pgx.Tx, sqlcdb.Publication, Organization) error) error {
 	var hash []byte
@@ -379,6 +380,9 @@ func (s *Service) livePublication(ctx context.Context, token, slug string, fn fu
 		publisher, err := getOrganization(ctx, q, row.PublisherID, org)
 		if err != nil {
 			return err
+		}
+		if publisher.TwoFactorBlocked() {
+			return ErrNotFound // a publisher refused by the two-factor policy publishes nothing (AZ-1)
 		}
 		project, err := getProject(ctx, q, row.PublisherID, org, row.ProjectID, publisher.policy())
 		if err != nil {

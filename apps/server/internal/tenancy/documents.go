@@ -21,9 +21,10 @@ type documentReference struct {
 	visible bool
 }
 
-// documentLinks are the people and issues a written document references.
+// documentLinks are the people and issues a written document references; kept are the
+// issues of references the writer cannot read, kept as stored (ADR 0064).
 type documentLinks struct {
-	mentions, issues []uuid.UUID
+	mentions, issues, kept []uuid.UUID
 }
 
 func (m issueMutation) documentReference(ctx context.Context, issue sqlcdb.Issue, ref richtext.Reference, write bool) (documentReference, error) {
@@ -102,14 +103,24 @@ func (m issueMutation) issueStatus(ctx context.Context, row sqlcdb.Issue) (*api.
 	return nil, nil
 }
 
-func (m issueMutation) rewriteDocument(ctx context.Context, issue sqlcdb.Issue, doc *api.RichTextDoc, write bool) (documentLinks, error) {
-	cache := map[richtext.Reference]documentReference{}
+// rewriteDocument resolves a document's references; refsOnly leaves all but issueRefs as
+// they are (issue templates). A written document may reference at most 100 distinct people,
+// issues and attachments; a stored one may hold more (references kept for other readers,
+// ADR 0064), so reads are not limited. cache, if not nil, is shared by reads of documents of
+// one project.
+func (m issueMutation) rewriteDocument(ctx context.Context, issue sqlcdb.Issue, doc *api.RichTextDoc, write, refsOnly bool, cache map[richtext.Reference]documentReference) (documentLinks, error) {
+	if cache == nil {
+		cache = map[richtext.Reference]documentReference{}
+	}
 	var links documentLinks
 	err := richtext.Rewrite(doc, func(ref richtext.Reference) (map[string]any, bool, error) {
+		if refsOnly && ref.Kind != "issueRef" {
+			return nil, true, nil
+		}
 		if result, ok := cache[ref]; ok {
 			return result.attrs, result.visible, nil
 		}
-		if len(cache) >= 100 {
+		if write && len(cache) >= 100 {
 			return nil, false, richtext.ErrDocument
 		}
 		result, err := m.documentReference(ctx, issue, ref, write)
@@ -131,23 +142,69 @@ func (m issueMutation) rewriteDocument(ctx context.Context, issue sqlcdb.Issue, 
 	return links, err
 }
 
-func (m issueMutation) prepareDocument(ctx context.Context, issue sqlcdb.Issue, doc api.RichTextDoc, field string) ([]byte, documentLinks, error) {
+// prepareDocument validates and resolves a written document, refusing references the writer
+// cannot see, then puts back hidden (hiddenReferences of the stored document) (ADR 0064).
+func (m issueMutation) prepareDocument(ctx context.Context, issue sqlcdb.Issue, doc api.RichTextDoc, field string, hidden []*api.RichTextNode) ([]byte, documentLinks, error) {
 	invalid := IssueFieldError{Field: field, Code: "invalid_document"}
 	if err := richtext.Validate(doc); err != nil {
 		return nil, documentLinks{}, invalid
 	}
-	links, err := m.rewriteDocument(ctx, issue, &doc, true)
+	links, err := m.rewriteDocument(ctx, issue, &doc, true, false, nil)
 	if errors.Is(err, richtext.ErrDocument) {
 		return nil, documentLinks{}, invalid
 	}
 	if err != nil {
 		return nil, documentLinks{}, err
 	}
+	// The limits apply to what the writer sent, so they say nothing about hidden references.
 	raw, err := json.Marshal(doc)
-	if err == nil && len(raw) > 1_000_000 {
+	if err != nil {
+		return nil, documentLinks{}, err
+	}
+	if len(raw) > 1_000_000 {
 		return nil, documentLinks{}, invalid
 	}
+	if links.kept = restoreHidden(&doc, hidden); len(links.kept) > 0 {
+		raw, err = json.Marshal(doc)
+	}
 	return raw, links, err
+}
+
+// hiddenReferences lists what each "Unavailable reference" of the stored document stands for
+// as the writer reads it (richtext.Hidden); refsOnly as for rewriteDocument.
+func (m issueMutation) hiddenReferences(ctx context.Context, issue sqlcdb.Issue, stored []byte, refsOnly bool) ([]*api.RichTextNode, error) {
+	if stored == nil {
+		return nil, nil
+	}
+	var doc api.RichTextDoc
+	if err := json.Unmarshal(stored, &doc); err != nil {
+		return nil, err
+	}
+	cache := map[richtext.Reference]bool{}
+	return richtext.Hidden(doc, func(ref richtext.Reference) (bool, error) {
+		if refsOnly && ref.Kind != "issueRef" {
+			return true, nil
+		}
+		if visible, ok := cache[ref]; ok {
+			return visible, nil
+		}
+		result, err := m.documentReference(ctx, issue, ref, true)
+		cache[ref] = result.visible
+		return result.visible, err
+	})
+}
+
+// restoreHidden puts the hidden references back into doc and returns their targets.
+func restoreHidden(doc *api.RichTextDoc, hidden []*api.RichTextNode) []uuid.UUID {
+	var kept []uuid.UUID
+	for _, node := range hidden {
+		if node != nil {
+			// richtext.Hidden returns only nodes whose id parsed.
+			kept = append(kept, uuid.MustParse((*node.Attrs)["id"].(string)))
+		}
+	}
+	richtext.Restore(doc, hidden)
+	return kept
 }
 
 func (m issueMutation) readDocument(ctx context.Context, issue sqlcdb.Issue, raw []byte) (api.RichTextDoc, error) {
@@ -155,15 +212,16 @@ func (m issueMutation) readDocument(ctx context.Context, issue sqlcdb.Issue, raw
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return doc, err
 	}
-	_, err := m.rewriteDocument(ctx, issue, &doc, false)
+	_, err := m.rewriteDocument(ctx, issue, &doc, false, false, nil)
 	return doc, err
 }
 
 // indexDocument replaces the mentions and issue references of a description (comment nil)
-// or comment; empty links remove them.
+// or comment; empty links remove them. Targets deleted since a kept reference was written
+// get no row.
 func (m issueMutation) indexDocument(ctx context.Context, issue uuid.UUID, comment *uuid.UUID, links documentLinks) error {
 	// keep must not be nil: a nil slice is sent as NULL, and `<> ALL(NULL)` deletes nothing.
-	keep := append([]uuid.UUID{}, links.issues...)
+	keep := append(append([]uuid.UUID{}, links.issues...), links.kept...)
 	if err := m.q.DeleteIssueReferences(ctx, sqlcdb.DeleteIssueReferencesParams{OrgID: m.org, SourceIssueID: issue, CommentID: comment, KeepIds: keep}); err != nil {
 		return err
 	}

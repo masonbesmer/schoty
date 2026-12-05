@@ -300,6 +300,7 @@ final class AccountScreenModel {
     /// the workspace and offer a fresh sign-in, as for any other `signInRequired`.
     func sessionEnded(_ ended: APISession) {
         guard session === ended else { return }
+        AttachmentPreviews.removeAll()
         self.ended = active
         if let active { DeviceData.remove(instance: active.id.instanceID, user: active.id.userID) }
         clearSelection()
@@ -638,7 +639,7 @@ struct AccountScreen: View {
 }
 
 /// The organization requires two-factor authentication and this account has neither an
-/// authenticator app nor a passkey (ADR 0057). Enrollment happens on the web; Schoty checks
+/// authenticator app nor a passkey, or signed in without one (ADR 0057, ADR 0066). Enrollment happens on the web; Schoty checks
 /// again when asked and when it returns to the foreground.
 struct TwoFactorNotice: View {
     let model: AccountScreenModel
@@ -647,7 +648,7 @@ struct TwoFactorNotice: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        Label("\(organization.name) requires two-factor authentication. Add an authenticator app or a passkey to your account on the web, then check again.",
+        Label("\(organization.name) requires two-factor authentication. Add an authenticator app or a passkey to your account on the web, then check again. If you already have one, sign out and sign in again with it.",
               systemImage: "lock.shield")
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("twoFactorRequired")

@@ -392,7 +392,8 @@ func (q *Queries) InsertIssueActivity(ctx context.Context, arg InsertIssueActivi
 
 const insertIssueReferences = `-- name: InsertIssueReferences :exec
 INSERT INTO issue_references (org_id,source_issue_id,source_comment_id,target_issue_id)
-SELECT $1,$2,$3::uuid,unnest($4::uuid[])
+SELECT $1,$2,$3::uuid,i.id
+FROM issues i WHERE i.org_id=$1 AND i.id = ANY($4::uuid[])
 ON CONFLICT DO NOTHING
 `
 

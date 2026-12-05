@@ -428,7 +428,9 @@ export interface paths {
         };
         get: operations["getTotpStatus"];
         put?: never;
+        /** @description When the account already has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066). */
         post: operations["beginTotp"];
+        /** @description When the account has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066). */
         delete: operations["disableTotp"];
         options?: never;
         head?: never;
@@ -444,6 +446,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description When the account already has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066). */
         post: operations["confirmTotp"];
         delete?: never;
         options?: never;
@@ -460,6 +463,7 @@ export interface paths {
         };
         get: operations["listMyPasskeys"];
         put?: never;
+        /** @description When the account already has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066). */
         post: operations["registerPasskey"];
         delete?: never;
         options?: never;
@@ -476,6 +480,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description When the account already has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066). */
         post: operations["passkeyRegistrationOptions"];
         delete?: never;
         options?: never;
@@ -493,6 +498,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
+        /** @description When the account has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066). */
         delete: operations["deleteMyPasskey"];
         options?: never;
         head?: never;
@@ -632,7 +638,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** @description Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` → `managers`) requires recent authentication (403 `recent_auth_required`). An absent `requireTwoFactor` keeps the current setting; changing it needs an owner (else 403 `forbidden`) with recent authentication, and turning it on needs the caller to have TOTP or a passkey (else 422 `two_factor_not_enrolled`). */
+        /** @description Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` → `managers`) requires recent authentication (403 `recent_auth_required`). An absent `requireTwoFactor` keeps the current setting; changing it needs an owner (else 403 `forbidden`) with recent authentication, and turning it on needs the caller to have TOTP or a passkey and to have signed in with it (else 422 `two_factor_not_enrolled`, ADR 0066). */
         patch: operations["updateOrganization"];
         trace?: never;
     };
@@ -3663,6 +3669,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Reserves an attachment upload. At most 20 unfinished (pending or staged) reservations per uploader in an organization (then 429 `too_many_pending_uploads`), and 60 requests a minute per caller (then 429 `rate_limited` with `Retry-After`). */
         post: operations["initiateIssueAttachment"];
         delete?: never;
         options?: never;
@@ -3702,6 +3709,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["downloadIssueAttachment"];
+        /** @description Sends the reserved bytes. At most 60 requests a minute per caller, then 429 `rate_limited` with `Retry-After`. */
         put: operations["uploadIssueAttachment"];
         post?: never;
         delete?: never;
@@ -3816,7 +3824,7 @@ export interface paths {
         /** @description The view's background image bytes, to whoever may read the view (other organization, unreadable view or no image 404). `Content-Type` is the type sniffed at upload; `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`, `Cache-Control: private`. */
         get: operations["getViewBackgroundImage"];
         put?: never;
-        /** @description Sets the view's background image (ADR 0061), replacing any previous image and clearing a preset `background`, with a new view version. Whoever may edit the view (403 otherwise); API tokens cannot. PNG, JPEG or WebP by content (the file name and part type are ignored; anything else 422 `invalid_background_image`), at most 4096×4096 pixels (422 `invalid_background_image`) and 5 MiB (413 `background_image_too_large`). Counts against the organization attachment quota (409 `attachment_quota`). */
+        /** @description Sets the view's background image (ADR 0061), replacing any previous image and clearing a preset `background`, with a new view version. Whoever may edit the view (403 otherwise); API tokens cannot. PNG, JPEG or WebP by content (the file name and part type are ignored; anything else 422 `invalid_background_image`), at most 4096×4096 pixels (422 `invalid_background_image`) and 5 MiB (413 `background_image_too_large`). Counts against the organization attachment quota (409 `attachment_quota`). At most 60 requests a minute per caller, then 429 `rate_limited` with `Retry-After`. */
         post: operations["uploadViewBackgroundImage"];
         /** @description Clears the view's background image (404 when it has none), with a new view version. */
         delete: operations["deleteViewBackgroundImage"];
@@ -4072,9 +4080,9 @@ export interface components {
             /** Format: int64 */
             version: number;
             publicBoards?: components["schemas"]["PublicBoardsSetting"];
-            /** @description Members and guests must have TOTP or a passkey (ADR 0057). While true, a person without either gets 403 `two_factor_required` on every organization route except reading the organization, and on the event stream. */
+            /** @description Members and guests must have TOTP or a passkey (ADR 0057) and sign in with it (ADR 0066). While true, a person without either, or whose session or native token did not sign in with a passkey or a TOTP or recovery code, gets 403 `two_factor_required` on every organization route except reading the organization, and on the event stream. */
             requireTwoFactor?: boolean;
-            /** @description The caller has TOTP or a passkey, or is a service identity. Read-only. */
+            /** @description The caller has TOTP or a passkey and, for a session or native token, signed in with it (ADR 0066); or is a service identity. Read-only. */
             callerCompliant?: boolean;
         };
         /**

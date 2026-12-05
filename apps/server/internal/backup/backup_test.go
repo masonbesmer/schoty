@@ -1,7 +1,13 @@
 package backup
 
 import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -71,5 +77,50 @@ func TestDailySchedule(t *testing.T) {
 		if got := d.Next(at(now)); !got.Equal(at(want)) {
 			t.Errorf("Next(%s) = %s, want %s", now, got, want)
 		}
+	}
+}
+
+// A new River job kind must be classified: restore deletes outbound queued jobs and keeps
+// internal ones (V9 FS-2).
+func TestEveryJobKindIsClassified(t *testing.T) {
+	kind := regexp.MustCompile(`\) Kind\(\) string \{ return "([a-z_]+)" \}`)
+	var found []string
+	err := filepath.WalkDir("../..", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return err
+		}
+		src, err := os.ReadFile(path)
+		for _, m := range kind.FindAllSubmatch(src, -1) {
+			found = append(found, string(m[1]))
+		}
+		return err
+	})
+	if err != nil || len(found) < 10 {
+		t.Fatalf("scan: %v, %d kinds", err, len(found))
+	}
+	for _, k := range found {
+		if !slices.Contains(outboundJobKinds, k) && !slices.Contains(internalJobKinds, k) {
+			t.Errorf("job kind %s is neither outbound nor internal for restore", k)
+		}
+	}
+}
+
+func TestAuthenticateNeedsKeyAndMAC(t *testing.T) {
+	key, other := make([]byte, 32), make([]byte, 32)
+	other[0] = 1
+	m := Manifest{Format: 1, SchemaVersion: 50, MasterKeyCheck: masterKeyCheck(key)}
+	if err := Authenticate(&m, key); !errors.Is(err, ErrUnauthenticated) {
+		t.Fatalf("no MAC: %v", err)
+	}
+	m.ManifestMAC = manifestMAC(key, m)
+	if err := Authenticate(&m, key); err != nil {
+		t.Fatalf("genuine: %v", err)
+	}
+	if err := Authenticate(&m, other); !errors.Is(err, ErrMasterKey) {
+		t.Fatalf("other key: %v", err)
+	}
+	m.SchemaVersion++
+	if err := Authenticate(&m, key); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("edited manifest: %v", err)
 	}
 }

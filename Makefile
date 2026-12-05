@@ -15,7 +15,7 @@ IOS := apps/ios
         test-unit test-integration test-agent test-contract test-e2e test-plugin test-ios test-ios-product build compose-smoke test-restore test-upgrade test-upgrade-matrix test-rollback test-restore-cross-arch image-oci test-perf test-github-live test-github-app-live test-mcp-client test-ollama-live test-e2e-github test-ios-github test-oidc scan verify
 
 bootstrap:
-	command -v pnpm >/dev/null || npm install -g pnpm@11.10.0
+	command -v pnpm >/dev/null || sh deploy/install-pnpm.sh
 	pnpm install --frozen-lockfile
 	cd $(SERVER) && go mod download
 

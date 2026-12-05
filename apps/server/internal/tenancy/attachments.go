@@ -20,9 +20,14 @@ import (
 var (
 	ErrStorageUnavailable = errors.New("attachment storage unavailable")
 	ErrAttachmentQuota    = errors.New("organization attachment quota exceeded")
+	ErrAttachmentPending  = errors.New("too many unfinished attachment uploads")
 	ErrAttachmentState    = errors.New("attachment state conflict")
 	attachmentHash        = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
+
+// MaxPendingAttachments bounds one uploader's unfinished (pending or staged) reservations
+// in an organization; they count toward its quota until they expire (V9 FS-3).
+const MaxPendingAttachments = 20
 
 func inlineMedia(media *string) bool {
 	if media == nil {
@@ -107,6 +112,16 @@ func (s *Service) InitiateIssueAttachment(ctx context.Context, actor, org, id uu
 		}
 		if input.ByteSize > s.attachments.QuotaBytes-used {
 			return ErrAttachmentQuota
+		}
+		// Like the quota above, the count is serialized by the organization lock every write
+		// takes (inOrganization), so concurrent reservations cannot pass the cap together.
+		var pending int
+		if err := m.q.tx.QueryRow(ctx, `SELECT count(*) FROM issue_attachments WHERE org_id = $1 AND uploader_id = $2 AND state IN ('pending', 'staged')`,
+			org, actor).Scan(&pending); err != nil {
+			return err
+		}
+		if pending >= MaxPendingAttachments {
+			return ErrAttachmentPending
 		}
 		row, err := m.q.InitiateIssueAttachment(ctx, sqlcdb.InitiateIssueAttachmentParams{OrgID: org, IssueID: &id, UploaderID: actor,
 			Name: name, ByteSize: input.ByteSize, Sha256: input.Sha256})

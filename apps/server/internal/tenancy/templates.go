@@ -55,7 +55,9 @@ func (m issueMutation) template(ctx context.Context, project, id uuid.UUID, lock
 
 // templateValues validates a template as far as it can without an issue: the type is
 // bound to the project and references are currently valid. Use revalidates everything.
-func (m issueMutation) templateValues(ctx context.Context, project uuid.UUID, in api.IssueTemplateInput) (sqlcdb.CreateIssueTemplateParams, error) {
+// templateValues checks a template; stored is the description it replaces, whose references
+// the writer cannot read are kept (ADR 0064).
+func (m issueMutation) templateValues(ctx context.Context, project uuid.UUID, in api.IssueTemplateInput, stored []byte) (sqlcdb.CreateIssueTemplateParams, error) {
 	out := sqlcdb.CreateIssueTemplateParams{OrgID: m.org, ProjectID: project, TypeKey: string(in.Type), Priority: "none",
 		AssigneeIds: []uuid.UUID{}, LabelIds: []uuid.UUID{}, CustomFields: []byte("[]"), CreatedBy: m.actor,
 		StartOffsetDays: in.StartOffsetDays, DueOffsetDays: in.DueOffsetDays}
@@ -87,12 +89,22 @@ func (m issueMutation) templateValues(ctx context.Context, project uuid.UUID, in
 		return out, IssueFieldError{Field: "type", Code: "invalid_type"}
 	}
 	if in.Description != nil {
+		invalid := IssueFieldError{Field: "description", Code: "invalid_document"}
 		if err := richtext.Validate(*in.Description); err != nil {
-			return out, IssueFieldError{Field: "description", Code: "invalid_document"}
+			return out, invalid
 		}
-		if err := richtext.StripReadOnly(in.Description); err != nil {
-			return out, IssueFieldError{Field: "description", Code: "invalid_document"}
+		_, err := m.rewriteDocument(ctx, sqlcdb.Issue{ProjectID: project}, in.Description, true, true, nil)
+		if errors.Is(err, richtext.ErrDocument) {
+			return out, invalid
 		}
+		if err != nil {
+			return out, err
+		}
+		hidden, err := m.hiddenReferences(ctx, sqlcdb.Issue{ProjectID: project}, stored, true)
+		if err != nil {
+			return out, err
+		}
+		restoreHidden(in.Description, hidden)
 		raw, err := json.Marshal(in.Description)
 		if err != nil {
 			return out, err
@@ -124,6 +136,31 @@ func (m issueMutation) templateValues(ctx context.Context, project uuid.UUID, in
 	return out, nil
 }
 
+// readTemplate is a template description as the caller reads it: issue references resolved
+// like an issue's, the ones the caller cannot read replaced (ADR 0064).
+func (m issueMutation) readTemplate(ctx context.Context, issue sqlcdb.Issue, raw []byte, cache map[richtext.Reference]documentReference) (api.RichTextDoc, error) {
+	var doc api.RichTextDoc
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return doc, err
+	}
+	_, err := m.rewriteDocument(ctx, issue, &doc, false, true, cache)
+	return doc, err
+}
+
+// projectTemplate replaces a template row's description with what the caller reads; cache
+// as for rewriteDocument.
+func (m issueMutation) projectTemplate(ctx context.Context, row *sqlcdb.IssueTemplate, cache map[richtext.Reference]documentReference) error {
+	if row.Description == nil {
+		return nil
+	}
+	doc, err := m.readTemplate(ctx, sqlcdb.Issue{ProjectID: row.ProjectID}, row.Description, cache)
+	if err != nil {
+		return err
+	}
+	row.Description, err = json.Marshal(doc)
+	return err
+}
+
 // templateEvent announces a change to a project's templates or recurrence rules.
 func templateEvent(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, org uuid.UUID, project Project, action string) error {
 	return recordEvent(ctx, q, actor, meta, org, action, "project", project.ID, nil)
@@ -148,6 +185,12 @@ func (s *Service) ListIssueTemplates(ctx context.Context, actor, org, project uu
 			rows = rows[:limit]
 			page.NextCursor = encodeCursor(rows[limit-1].ID)
 		}
+		cache := map[richtext.Reference]documentReference{}
+		for i := range rows {
+			if err := m.projectTemplate(ctx, &rows[i], cache); err != nil {
+				return err
+			}
+		}
 		if len(rows) != 0 {
 			page.Items = rows
 		}
@@ -164,8 +207,10 @@ func (s *Service) GetIssueTemplate(ctx context.Context, actor, org, project, id 
 			return err
 		}
 		var err error
-		row, err = m.template(ctx, project, id, false)
-		return err
+		if row, err = m.template(ctx, project, id, false); err != nil {
+			return err
+		}
+		return m.projectTemplate(ctx, &row, nil)
 	})
 	return row, err
 }
@@ -178,14 +223,17 @@ func (s *Service) CreateIssueTemplate(ctx context.Context, actor, org, project u
 		if err != nil {
 			return err
 		}
-		values, err := m.templateValues(ctx, project, in)
+		values, err := m.templateValues(ctx, project, in, nil)
 		if err != nil {
 			return err
 		}
 		if row, err = q.CreateIssueTemplate(ctx, values); err != nil {
 			return err
 		}
-		return templateEvent(ctx, q, actor, meta, org, p, "project.template_created")
+		if err := templateEvent(ctx, q, actor, meta, org, p, "project.template_created"); err != nil {
+			return err
+		}
+		return m.projectTemplate(ctx, &row, nil)
 	})
 	return row, err
 }
@@ -204,7 +252,7 @@ func (s *Service) UpdateIssueTemplate(ctx context.Context, actor, org, project, 
 		if err := checkVersion(tag, row.Version); err != nil {
 			return err
 		}
-		v, err := m.templateValues(ctx, project, in)
+		v, err := m.templateValues(ctx, project, in, row.Description)
 		if err != nil {
 			return err
 		}
@@ -214,7 +262,10 @@ func (s *Service) UpdateIssueTemplate(ctx context.Context, actor, org, project, 
 		if err != nil {
 			return err
 		}
-		return templateEvent(ctx, q, actor, meta, org, p, "project.template_updated")
+		if err := templateEvent(ctx, q, actor, meta, org, p, "project.template_updated"); err != nil {
+			return err
+		}
+		return m.projectTemplate(ctx, &row, nil)
 	})
 	return row, err
 }
@@ -269,11 +320,17 @@ func (m issueMutation) applyTemplate(ctx context.Context, input *IssueCreate) er
 		c.Priority = &t.Priority
 	}
 	if c.Description == nil && t.Description != nil {
-		var doc api.RichTextDoc
-		if err := json.Unmarshal(t.Description, &doc); err != nil {
+		// The creator gets the template as they would read it; what they cannot read is kept.
+		issue := sqlcdb.Issue{ProjectID: input.ProjectID}
+		hidden, err := m.hiddenReferences(ctx, issue, t.Description, true)
+		if err != nil {
 			return err
 		}
-		c.Description = &doc
+		doc, err := m.readTemplate(ctx, issue, t.Description, nil)
+		if err != nil {
+			return err
+		}
+		c.Description, input.hidden = &doc, hidden
 	}
 	if c.AssigneeIDs == nil && len(t.AssigneeIds) > 0 {
 		c.AssigneeIDs = &t.AssigneeIds

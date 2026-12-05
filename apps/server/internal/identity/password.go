@@ -1,11 +1,13 @@
 package identity
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"unicode/utf8"
 
@@ -70,6 +72,41 @@ func VerifyPassword(encoded, pw string) (ok, rehash bool) {
 	got := argon2.IDKey([]byte(pw), salt, t, m, p, uint32(len(want)))
 	ok = subtle.ConstantTimeCompare(got, want) == 1
 	return ok, ok && (m < argon.memory || t < argon.time)
+}
+
+// argonSlots bounds concurrent Argon2id operations (19 MiB each) across the process: bursts
+// of sign-in, setup, invitation and reset requests wait for a slot, or give up when their
+// request ends, instead of exhausting memory (finding ID-2).
+var argonSlots = make(chan struct{}, min(4, runtime.GOMAXPROCS(0)))
+
+func acquireArgon(ctx context.Context) (release func(), err error) {
+	select {
+	case argonSlots <- struct{}{}:
+		return func() { <-argonSlots }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// hashPassword is HashPassword within the concurrency bound.
+func hashPassword(ctx context.Context, pw string) (string, error) {
+	release, err := acquireArgon(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer release()
+	return HashPassword(pw)
+}
+
+// verifyPassword is VerifyPassword within the concurrency bound.
+func verifyPassword(ctx context.Context, encoded, pw string) (ok, rehash bool, err error) {
+	release, err := acquireArgon(ctx)
+	if err != nil {
+		return false, false, err
+	}
+	defer release()
+	ok, rehash = VerifyPassword(encoded, pw)
+	return ok, rehash, nil
 }
 
 // dummyHash equalizes timing for unknown accounts.

@@ -38,6 +38,7 @@ struct BoardView: View {
     /// The board's longer side in points, for the size the image is decoded at.
     @State private var side: CGFloat = 0
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         Group {
@@ -127,6 +128,9 @@ struct BoardView: View {
                     card(issue, column: id, index: index, board: board)
                 }
             }
+            // A lazy stack kept the card heights it measured before a text size change, so wrapped
+            // titles were clipped until the cards were rebuilt; rebuild them when the size changes.
+            .id(dynamicTypeSize)
         }
         .frame(width: 280, alignment: .top)
         .padding(10)

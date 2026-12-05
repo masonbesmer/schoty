@@ -82,8 +82,16 @@ type Organization struct {
 	CallerCompliant  bool
 }
 
-// TwoFactorBlocked reports whether the organization's two-factor policy refuses the caller.
+// TwoFactorBlocked reports whether the organization's two-factor policy refuses the caller
+// as a person (enrollment). Requests are also refused when their sign-in did not use a
+// second factor: SessionBlocked (ADR 0066).
 func (o Organization) TwoFactorBlocked() bool { return o.RequireTwoFactor && !o.CallerCompliant }
+
+// SessionBlocked reports whether the policy refuses a request of the caller whose sign-in
+// did (secondFactor) or did not use a second factor (ADR 0066).
+func (o Organization) SessionBlocked(secondFactor bool) bool {
+	return o.TwoFactorBlocked() || o.RequireTwoFactor && !secondFactor
+}
 
 type OrganizationPage struct {
 	Items      []Organization
@@ -192,14 +200,15 @@ func (s *Service) GetOrganization(ctx context.Context, user, org uuid.UUID) (Org
 	return result, err
 }
 
-// TwoFactorBlocked reports whether org's two-factor policy refuses user. A non-member is
-// not blocked here: the route itself answers 404 as before.
-func (s *Service) TwoFactorBlocked(ctx context.Context, user, org uuid.UUID) (bool, error) {
+// TwoFactorBlocked reports whether org's two-factor policy refuses a request of user whose
+// sign-in did or did not use a second factor (ADR 0066). A non-member is not blocked here:
+// the route itself answers 404 as before.
+func (s *Service) TwoFactorBlocked(ctx context.Context, user, org uuid.UUID, secondFactor bool) (bool, error) {
 	current, err := s.GetOrganization(ctx, user, org)
 	if errors.Is(err, ErrNotFound) {
 		return false, nil
 	}
-	return current.TwoFactorBlocked(), err
+	return current.SessionBlocked(secondFactor), err
 }
 
 func getOrganization(ctx context.Context, q *tenantTx, user, org uuid.UUID) (Organization, error) {
@@ -263,8 +272,8 @@ func (s *Service) createOrganization(ctx context.Context, tx pgx.Tx, user uuid.U
 // and whether two factors are required. Widening publishing (off → admins or managers,
 // admins → managers) or changing the two-factor policy returns recentAuth, the caller's
 // recent-authentication error (nil when recent). Only owners change the policy, and only
-// a caller with two factors turns it on.
-func (s *Service) UpdateOrganization(ctx context.Context, user, org uuid.UUID, meta AuditMeta, name string, publicBoards *string, requireTwoFactor *bool, ifMatch *string, recentAuth error) (Organization, error) {
+// a caller with two factors, signed in with one (secondFactor, ADR 0066), turns it on.
+func (s *Service) UpdateOrganization(ctx context.Context, user, org uuid.UUID, meta AuditMeta, name string, publicBoards *string, requireTwoFactor *bool, ifMatch *string, recentAuth error, secondFactor bool) (Organization, error) {
 	var result Organization
 	err := s.inManagedOrganization(ctx, user, org, true, func(q *tenantTx, current Organization) error {
 		if err := checkVersion(ifMatch, current.Version); err != nil {
@@ -289,7 +298,7 @@ func (s *Service) UpdateOrganization(ctx context.Context, user, org uuid.UUID, m
 		if (policyChanged || rank[setting] > rank[current.PublicBoards]) && recentAuth != nil {
 			return recentAuth
 		}
-		if policyChanged && *requireTwoFactor && !current.CallerCompliant {
+		if policyChanged && *requireTwoFactor && (!current.CallerCompliant || !secondFactor) {
 			return ErrTwoFactorNotEnrolled
 		}
 		row, err := q.UpdateOrganization(ctx, sqlcdb.UpdateOrganizationParams{ID: org, Name: name, PublicBoards: setting,

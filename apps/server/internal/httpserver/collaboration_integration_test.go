@@ -21,6 +21,7 @@ import (
 
 	"schoty/internal/attachment"
 	"schoty/internal/outbox"
+	"schoty/internal/tenancy"
 
 	"github.com/riverqueue/river"
 )
@@ -284,5 +285,84 @@ func TestAttachmentQuotaConcurrentAndAuthorizedRetrieval(t *testing.T) {
 	projectedRaw, _ := json.Marshal(projected)
 	if strings.Contains(string(projectedRaw), imageRow["id"].(string)) {
 		t.Fatal("deleted image still projected its attachment ID")
+	}
+}
+
+// Unfinished reservations are capped per uploader, and uploads are rate limited per
+// caller, both with a 429 problem (V9 FS-3).
+func TestAttachmentReservationAndUploadLimits(t *testing.T) {
+	storage, err := attachment.Open(t.TempDir(), 1<<20, 1<<30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = storage.Close() })
+	d, owner, org, _, _ := bootMembershipServerWithStorage(t, storage)
+	team := createTeamFixture(t, owner, org, "files", "Files")
+	project := createProjectFixture(t, owner, org, team, "files", "FILE", "Files")
+	_, path := createGraphIssue(t, owner, org, project, "Uploads", nil)
+	initiate := path + "/attachments/initiate"
+	// Concurrent reservations on different issues (each issue's lock serializes its own):
+	// exactly the cap succeeds.
+	const tries = tenancy.MaxPendingAttachments + 5
+	type answer struct {
+		code int
+		body map[string]any
+		key  string
+		data []byte
+		path string
+	}
+	paths := make([]string, tries)
+	for i := range paths {
+		_, paths[i] = createGraphIssue(t, owner, org, project, fmt.Sprintf("Uploads-%d", i), nil)
+	}
+	answers := make(chan answer, tries)
+	var wg sync.WaitGroup
+	for i := range tries {
+		wg.Go(func() {
+			key, data := fmt.Sprintf("r%d", i), []byte{byte(i)}
+			raw, _ := json.Marshal(attachmentInput(key+".bin", data))
+			code, body, _ := owner.do("POST", paths[i]+"/attachments/initiate", string(raw), map[string]string{"Origin": origin, "If-Match": `"1"`, "Idempotency-Key": key})
+			answers <- answer{code, body, key, data, paths[i]}
+		})
+	}
+	wg.Wait()
+	close(answers)
+	var first answer
+	refused := 0
+	for a := range answers {
+		switch {
+		case a.code == 201:
+			first = a
+		case a.code == 429 && a.body["code"] == "too_many_pending_uploads":
+			refused++
+		default:
+			t.Fatalf("concurrent reservation: %d %v", a.code, a.body)
+		}
+	}
+	if refused != tries-tenancy.MaxPendingAttachments {
+		t.Fatalf("%d reservations refused, want %d", refused, tries-tenancy.MaxPendingAttachments)
+	}
+	// A replay of a kept reservation still answers; finishing one frees a slot.
+	issueRequest(t, owner, 201, "POST", first.path+"/attachments/initiate", attachmentInput(first.key+".bin", first.data), `"1"`, first.key)
+	asset := first.path + "/attachments/" + first.body["id"].(string)
+	uploadFixture(t, owner, asset, `"1"`, first.data, 200)
+	issueRequest(t, owner, 200, "POST", asset+"/complete", nil, `"2"`, first.key+"-done")
+	issueRequest(t, owner, 201, "POST", initiate, attachmentInput("freed.bin", []byte("freed")), `"1"`, "freed")
+	if n := count(t, d, `SELECT count(*) FROM issue_attachments WHERE state IN ('pending', 'staged')`); n != tenancy.MaxPendingAttachments {
+		t.Fatalf("pending reservations: %d", n)
+	}
+
+	// The per-caller budget: 60 initiates a minute, counted before the cap above.
+	for i := 0; ; i++ {
+		_, res := issueRequest(t, owner, 429, "POST", initiate, attachmentInput("x.bin", []byte("x")), `"1"`, fmt.Sprintf("x%d", i))
+		if res.Header.Get("Retry-After") == "60" {
+			if i < 30 {
+				t.Fatalf("rate limited after %d more requests", i)
+			}
+			break
+		}
+		if i > 60 {
+			t.Fatal("initiate is not rate limited")
+		}
 	}
 }
