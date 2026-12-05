@@ -547,10 +547,10 @@ func TestReferencesBeyondTheWriteLimit(t *testing.T) {
 	issueRequest(t, member, 200, "GET", org+"/issues?projectId="+leafID(core), nil, "", "")
 	issueRequest(t, owner, 200, "POST", org+"/issues/query", fieldObject{}, "", "")
 
-	tpl, _ := issueRequest(t, owner, 201, "POST", core+"/templates", fieldObject{"name": "Big", "type": "task", "description": full}, "", "")
+	tpl, _ := issueRequest(t, owner, 201, "POST", core+"/templates", fieldObject{"name": "Big", "type": "task", "title": "Big", "description": full}, "", "")
 	tplPath := core + "/templates/" + tpl["id"].(string)
 	readTpl, _ := issueRequest(t, member, 200, "GET", tplPath, nil, "", "")
-	issueRequest(t, member, 200, "PUT", tplPath, fieldObject{"name": "Big", "type": "task", "description": extend(readTpl)}, `"1"`, "")
+	issueRequest(t, member, 200, "PUT", tplPath, fieldObject{"name": "Big", "type": "task", "title": "Big", "description": extend(readTpl)}, `"1"`, "")
 	if got := count(owner, tplPath); got != 150 {
 		t.Fatalf("owner reads %d template references", got)
 	}
