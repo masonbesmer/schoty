@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"schoty/internal/backup"
 	"schoty/internal/config"
@@ -63,22 +64,31 @@ func backupJob(cfg *config.Config, owner *pgxpool.Pool, log *slog.Logger) (*back
 	return &backup.Job{Source: src, Store: store, KeepDaily: cfg.Backup.KeepDaily, KeepWeekly: cfg.Backup.KeepWeekly, Log: log}, nil
 }
 
-// backupAdmin describes backups for the admin page. Without a target or an owner role
-// backups are unavailable and Job is nil.
-func backupAdmin(ctx context.Context, cfg *config.Config, app *pgxpool.Pool, log *slog.Logger) (*backup.Admin, error) {
+// newBackupAdmin describes backups for the admin page and the scheduler, without a runner.
+func newBackupAdmin(cfg *config.Config, pool *pgxpool.Pool) *backup.Admin {
 	b := cfg.Backup
 	at := "02:00"
 	if b.Daily {
 		at = fmt.Sprintf("%02d:%02d", b.Hour, b.Minute)
 	}
-	a := &backup.Admin{Pool: app, Target: b.Target, Encrypted: len(b.Recipients) > 0,
+	return &backup.Admin{Pool: pool, Target: b.Target, Encrypted: len(b.Recipients) > 0,
 		Defaults: backup.Settings{Enabled: b.Daily, Time: at, KeepDaily: b.KeepDaily, KeepWeekly: b.KeepWeekly}}
+}
+
+// backupAdmin describes backups for serve. With SCHOTY_BACKUP_RUNNER=worker the server
+// only queues runs; otherwise it runs them with an owner pool. Without a target, or
+// without either, backups are unavailable and Job is nil.
+func backupAdmin(ctx context.Context, cfg *config.Config, app *pgxpool.Pool, log *slog.Logger) (*backup.Admin, error) {
+	a := newBackupAdmin(cfg, app)
 	switch {
-	case b.Target == "":
+	case cfg.Backup.Target == "":
 		a.Reason = "No backup target is configured (SCHOTY_BACKUP_TARGET)."
 		return a, nil
+	case cfg.Backup.Runner == "worker":
+		a.Worker = true
+		return a, nil
 	case cfg.DB.OwnerUser == "":
-		a.Reason = "Backups need SCHOTY_DB_OWNER_USER, a database role that bypasses row-level security."
+		a.Reason = "Backups need a backup worker (SCHOTY_BACKUP_RUNNER=worker) or SCHOTY_DB_OWNER_USER, a database role that bypasses row-level security."
 		return a, nil
 	}
 	owner, err := ownerPool(ctx, cfg)
@@ -90,6 +100,42 @@ func backupAdmin(ctx context.Context, cfg *config.Config, app *pgxpool.Pool, log
 		return nil, fmt.Errorf("backup target: %w", err)
 	}
 	return a, nil
+}
+
+// backupWorker runs queued and scheduled backups once a minute with the owner role, for a
+// server started with SCHOTY_BACKUP_RUNNER=worker (ADR 0069). It stops on SIGTERM; a
+// backup in progress is cancelled and recorded as failed.
+func backupWorker(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
+	if cfg.Backup.Target == "" {
+		return errors.New("SCHOTY_BACKUP_TARGET is not set")
+	}
+	owner, err := ownerPool(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer owner.Close()
+	if err := requireSchema(ctx, owner); err != nil {
+		return err
+	}
+	a := newBackupAdmin(cfg, owner)
+	if a.Job, err = backupJob(cfg, owner, log); err != nil {
+		return fmt.Errorf("backup target: %w", err)
+	}
+	s := &backup.Scheduler{Admin: a}
+	log.Info("backup worker started", "target", cfg.Backup.Target, "version", version)
+	t := time.NewTicker(time.Minute)
+	defer t.Stop()
+	for {
+		if err := s.Tick(ctx); err != nil && ctx.Err() == nil {
+			log.Error("backup tick", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			log.Info("backup worker stopped")
+			return nil
+		case <-t.C:
+		}
+	}
 }
 
 func backupCommand(ctx context.Context, cfg *config.Config, log *slog.Logger, args []string) error {

@@ -3,6 +3,7 @@
 # an encrypted backup while serving, then a fresh install B (new volumes, new database
 # passwords, A's master key only) restores it offline and must serve the same data. A
 # plugin install and a public board of A come back disabled and revoked (V6-7 F3).
+# Backup commands run in the backup service, which holds the owner role (ADR 0069).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 work="$PWD/.build/restore-drill"
@@ -66,19 +67,19 @@ post -o /dev/null -H 'Idempotency-Key: drill-webhook' --data "{\"projectId\":\"$
 test "$(curl -fsS -b "$jar_a" "$a/api/v1/orgs/$org/plugins/$plugin" | json 'd["enabled"]')" = True
 
 step "online backup of A to its backup volume"
-as_a dc schoty-drill-a exec -T app /usr/local/bin/schoty admin backup create | tee "$work/create.json"
+as_a dc schoty-drill-a exec -T backup /usr/local/bin/schoty admin backup create | tee "$work/create.json"
 archive="$(json 'd["archive"]' < "$work/create.json")"
 test "$(json 'd["encrypted"] and d["attachments"]' < "$work/create.json")" = 1
 curl -fsS -b "$jar_a" "$a/api/v1/orgs/$org/issues/$issue" >/dev/null # A kept serving
-as_a dc schoty-drill-a cp "app:/var/lib/schoty-backups/$archive" "$work/restore/$archive"
+as_a dc schoty-drill-a cp "backup:/var/lib/schoty-backups/$archive" "$work/restore/$archive"
 chmod 0644 "$work/restore/"*
-as_a dc schoty-drill-a exec -T app /usr/local/bin/schoty admin backup list | grep -q "$archive"
+as_a dc schoty-drill-a exec -T backup /usr/local/bin/schoty admin backup list | grep -q "$archive"
 
 step "install B: fresh volumes and database passwords, A's master key"
 cp "$work/secrets-a/master_key" "$work/secrets-b/master_key"
 as_b docker compose -p schoty-drill-b build -q
 as_b dc schoty-drill-b up -d --wait db
-run_b() { as_b dc schoty-drill-b run --rm --no-deps -T -v "$work/restore:/restore:ro" app "$@"; }
+run_b() { as_b dc schoty-drill-b run --rm --no-deps -T -v "$work/restore:/restore:ro" backup "$@"; }
 
 step "verify refuses without the identity, then passes with it (authenticated by the master key)"
 ! run_b admin backup verify --input "/restore/$archive" 2>"$work/refused.log"

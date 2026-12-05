@@ -2,6 +2,7 @@
 //
 //	schoty [serve]        run migrations (when an owner role is configured) and serve HTTP
 //	schoty migrate        apply migrations and exit
+//	schoty backup-worker  run queued and scheduled backups with the owner role (ADR 0069)
 //	schoty config check   validate configuration and print a redacted view
 //	schoty admin setup-token  print a one-time token (1 h) for creating the first administrator
 //	schoty admin backup ...   create, list, verify, or restore archives (see backup.go)
@@ -25,6 +26,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"schoty/internal/ai"
 	"schoty/internal/attachment"
@@ -62,7 +64,7 @@ func main() {
 		os.Exit(2)
 	}
 	logOut := os.Stderr // admin commands keep stdout for their result
-	if cmd == "serve" {
+	if cmd == "serve" || cmd == "backup-worker" {
 		logOut = os.Stdout
 	}
 	log := slog.New(slog.NewJSONHandler(logOut, &slog.HandlerOptions{Level: cfg.LogLevel}))
@@ -74,6 +76,8 @@ func main() {
 		_ = json.NewEncoder(os.Stdout).Encode(cfg.Redacted())
 	case "migrate":
 		err = migrate(ctx, cfg, log)
+	case "backup-worker":
+		err = backupWorker(ctx, cfg, log)
 	case "admin setup-token":
 		err = setupToken(ctx, cfg)
 	case "admin backup":
@@ -144,17 +148,10 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	}
 	defer pool.Close()
 	if err := waitFor(ctx, pool.Ping); err != nil {
-		return fmt.Errorf("database unreachable as %s: %w", cfg.DB.AppUser, err)
+		return fmt.Errorf("database unreachable as %s (migrations set its password: run `schoty migrate`, in Compose the migrate service): %w", cfg.DB.AppUser, err)
 	}
-	state, err := db.ReadSchema(ctx, pool)
-	if err != nil {
+	if err := requireSchema(ctx, pool); err != nil {
 		return err
-	}
-	if err := db.CheckUpgrade(state, db.Known(), db.MinimumVersion); err != nil {
-		return err
-	}
-	if v := state.Current(); v != db.LatestVersion() {
-		return fmt.Errorf("schema version %d, binary expects %d: run `schoty migrate`", v, db.LatestVersion())
 	}
 	storage, err := attachment.Open(cfg.AttachmentRoot, cfg.AttachmentMaxBytes, cfg.AttachmentQuotaBytes)
 	if err != nil {
@@ -286,6 +283,21 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdownCtx)
+}
+
+// requireSchema refuses a database this binary has not migrated.
+func requireSchema(ctx context.Context, pool *pgxpool.Pool) error {
+	state, err := db.ReadSchema(ctx, pool)
+	if err != nil {
+		return err
+	}
+	if err := db.CheckUpgrade(state, db.Known(), db.MinimumVersion); err != nil {
+		return err
+	}
+	if v := state.Current(); v != db.LatestVersion() {
+		return fmt.Errorf("schema version %d, binary expects %d: run `schoty migrate` (in Compose: `docker compose up migrate`)", v, db.LatestVersion())
+	}
+	return nil
 }
 
 // waitFor retries a check until it succeeds, the context ends, or 60s pass.

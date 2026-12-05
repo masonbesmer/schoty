@@ -92,15 +92,31 @@ func TestBackupConfig(t *testing.T) {
 	if _, err := load(env); err == nil || !strings.Contains(err.Error(), "SCHOTY_DB_OWNER_USER") {
 		t.Fatalf("scheduled backups without an owner role must fail: %v", err)
 	}
+	env["SCHOTY_BACKUP_RUNNER"] = "sidecar"
+	if _, err := load(env); err == nil || !strings.Contains(err.Error(), "SCHOTY_BACKUP_RUNNER") {
+		t.Fatalf("unknown runner must fail: %v", err)
+	}
+	// With a backup worker the server needs no owner role, nor the S3 settings (ADR 0069).
+	env["SCHOTY_BACKUP_RUNNER"] = "worker"
+	env["SCHOTY_BACKUP_TARGET"] = "s3://schoty-backups/instance-a"
+	c, err := load(env)
+	if err != nil || !c.Backup.Daily || c.Redacted()["backup_runner"] != "worker" || c.Redacted()["db_owner"] != "(unset)" {
+		t.Fatalf("worker runner: %v %v", c, err)
+	}
+	delete(env, "SCHOTY_BACKUP_RUNNER")
+	env["SCHOTY_BACKUP_TARGET"] = "/var/lib/schoty-backups"
 	env["SCHOTY_DB_OWNER_USER"] = "schoty_owner"
 	env["SCHOTY_DB_OWNER_PASSWORD_FILE"] = write(t, "owner", "owner-secret")
 	env["SCHOTY_BACKUP_SCHEDULE"] = "daily@23:05"
 	a, _ := age.GenerateX25519Identity()
 	b, _ := age.GenerateX25519Identity()
 	env["SCHOTY_BACKUP_AGE_RECIPIENTS"] = a.Recipient().String() + ", " + b.Recipient().String()
-	c, err := load(env)
+	c, err = load(env)
 	if err != nil || !c.Backup.Daily || c.Backup.Hour != 23 || c.Backup.Minute != 5 || len(c.Backup.Recipients) != 2 {
 		t.Fatalf("unexpected %v %v", c, err)
+	}
+	if !strings.Contains(c.Redacted()["db_owner"], "holds owner credentials") || c.Redacted()["backup_runner"] != "serve" {
+		t.Fatalf("redacted owner: %v", c.Redacted())
 	}
 	env["SCHOTY_BACKUP_TARGET"] = "s3://schoty-backups/instance-a"
 	env["SCHOTY_BACKUP_S3_ENDPOINT"] = "http://nas.example.lan:9000"

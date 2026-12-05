@@ -2,7 +2,8 @@
 # Upgrade test (M17, P5-4). Builds the previous version (SCHOTY_UPGRADE_FROM, default: the
 # commit before the newest migration) and the current tree, then checks:
 #   1. in-place upgrade: data written by the old version survives `docker compose up`
-#      with the new image, which migrates on start;
+#      with the new compose.yaml and image, whose migrate service runs before the app;
+#      afterwards the app holds no owner setting or secret (ADR 0069);
 #   2. no blind downgrade: the old image refuses to serve the upgraded schema;
 #   3. recovery: a backup taken by the old version restores into a clean new install.
 # `schoty admin upgrade check` must report the jump as supported before it is made.
@@ -11,6 +12,8 @@
 # additionally checks that the new image refuses it unchanged, that migrate-atlas refuses
 # an unrelated database and is a no-op the second time; the new image then runs with
 # SCHOTY_* settings and an override keeping the owner role and database name (ADR 0062).
+# Owner-role commands of the old version run in its `app` (up to v0.9) or `backup`
+# service; those of the new one in `migrate` and `backup`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 work="$PWD/.build/upgrade-test"
@@ -46,7 +49,8 @@ schema() { psql_a "SELECT max(version_id) FROM goose_db_version WHERE is_applied
 rm -rf "$work"; mkdir -p "$work"
 step "build old ($from) and new images"
 git worktree prune; git worktree add --detach "$work/old" "$SCHOTY_UPGRADE_FROM" >/dev/null
-old=(-f "$work/old/compose.yaml") name=schoty owner=schoty_owner dbname=schoty atlas=
+old=(-f "$work/old/compose.yaml") name=schoty owner=schoty_owner dbname=schoty atlas= ob=app
+grep -q '^  backup:' "$work/old/compose.yaml" && ob=backup
 if grep -q ATLAS_BASE_URL "$work/old/compose.yaml"; then
   atlas=1 name=atlas owner=atlas_owner dbname=atlas new+=(-f "$work/atlas.yaml")
   cat > "$work/atlas.yaml" <<'YAML'
@@ -54,7 +58,11 @@ services:
   db:
     environment: { POSTGRES_USER: atlas_owner, POSTGRES_DB: atlas }
     healthcheck: { test: ["CMD", "pg_isready", "-U", "atlas_owner", "-d", "atlas"] }
+  migrate:
+    environment: { SCHOTY_DB_OWNER_USER: atlas_owner, SCHOTY_DB_NAME: atlas }
   app:
+    environment: { SCHOTY_DB_NAME: atlas }
+  backup:
     environment: { SCHOTY_DB_OWNER_USER: atlas_owner, SCHOTY_DB_NAME: atlas }
 YAML
 fi
@@ -95,35 +103,38 @@ if [ -n "$atlas" ]; then # an image in a stored document; migrate-atlas renames 
     "{\"description\":{\"type\":\"doc\",\"schemaVersion\":1,\"content\":[{\"type\":\"image\",\"attrs\":{\"src\":\"atlas-attachment:$image\"}}]}}" \
     "$a/api/v1/orgs/$org/issues/$issue"
 fi
-archive="$(as_a dc schoty-upgrade-a exec -T app "/usr/local/bin/$name" admin backup create --no-encrypt | json 'd["archive"]')"
+archive="$(as_a dc schoty-upgrade-a exec -T "$ob" "/usr/local/bin/$name" admin backup create --no-encrypt | json 'd["archive"]')"
 mkdir -p "$work/restore"
-as_a dc schoty-upgrade-a cp "app:/var/lib/$name-backups/$archive" "$work/restore/$archive"
+as_a dc schoty-upgrade-a cp "$ob:/var/lib/$name-backups/$archive" "$work/restore/$archive"
 chmod 0644 "$work/restore/$archive"
 
 if [ -n "$atlas" ]; then
   step "Atlas: the new image refuses the Atlas database and changes nothing"
-  refuses "$work/atlas.log" new_a run --rm --no-deps -T app admin migrate-atlas # the Atlas server is still connected
+  refuses "$work/atlas.log" new_a run --rm --no-deps -T migrate admin migrate-atlas # the Atlas server is still connected
   grep -q "other connections to this database" "$work/atlas.log"
   old_a stop app
-  refuses "$work/atlas.log" new_a run --rm --no-deps -T app migrate
+  refuses "$work/atlas.log" new_a run --rm --no-deps -T migrate
   grep -q "created by an Atlas build" "$work/atlas.log"
   test "$(schema)" = "$old_schema"
   test "$(psql_a "SELECT count(*) FROM pg_roles WHERE rolname = 'atlas_app'")" = 1
   step "migrate-atlas: refuses an unrelated database, renames once, then is a no-op"
   psql_a "CREATE DATABASE unrelated" >/dev/null
-  refuses "$work/atlas.log" new_a run --rm --no-deps -T -e SCHOTY_DB_NAME=unrelated app admin migrate-atlas
+  refuses "$work/atlas.log" new_a run --rm --no-deps -T -e SCHOTY_DB_NAME=unrelated migrate admin migrate-atlas
   grep -q "neither an Atlas nor a Schoty database" "$work/atlas.log"
-  new_a run --rm --no-deps -T app admin migrate-atlas | json 'd["changed"]' | grep -qx True
-  new_a run --rm --no-deps -T app admin migrate-atlas | json 'd["changed"]' | grep -qx False
+  new_a run --rm --no-deps -T migrate admin migrate-atlas | json 'd["changed"]' | grep -qx True
+  new_a run --rm --no-deps -T migrate admin migrate-atlas | json 'd["changed"]' | grep -qx False
   test "$(psql_a "SELECT count(*) FROM pg_policies WHERE qual LIKE '%schoty.org_id%'")" -gt 0
 fi
 
 step "upgrade check reports the jump as supported"
-new_a run --rm --no-deps -T app admin upgrade check | tee "$work/check.json"
+new_a run --rm --no-deps -T migrate admin upgrade check | tee "$work/check.json"
 test "$(json 'd["supported"] and d["current_schema"]' < "$work/check.json")" = "$old_schema"
 
 step "in-place upgrade to the current tree"
 new_a up -d --wait --wait-timeout 180
+test "$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' "$(new_a ps -aq migrate)")" = "exited 0"
+test "$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(new_a ps -q app)" | { grep -c '^SCHOTY_DB_OWNER' || true; })" = 0
+test "$(docker inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$(new_a ps -q app)" | { grep -c '^/run/secrets/db_owner_password$' || true; })" = 0
 new_schema="$(schema)"
 echo "schema $old_schema -> $new_schema"
 test "$new_schema" -ge "$old_schema" # equal when the old version already has the newest migration
@@ -139,8 +150,8 @@ test "$(shasum -a 256 "$work/after.bin" | cut -d' ' -f1)" = "$sum"
 # A feature of the new version works on the upgraded data.
 curl -fsS -b "$jar" "$a/api/v1/admin/backups" | json 'd["available"]' | grep -qx True
 if [ -n "$atlas" ]; then # an Atlas archive restores only with the Atlas image (ADR 0062): recover from a new one
-  archive="$(as_a dc schoty-upgrade-a exec -T app /usr/local/bin/schoty admin backup create --no-encrypt | json 'd["archive"]')"
-  as_a dc schoty-upgrade-a cp "app:/var/lib/schoty-backups/$archive" "$work/restore/$archive"
+  archive="$(as_a dc schoty-upgrade-a exec -T backup /usr/local/bin/schoty admin backup create --no-encrypt | json 'd["archive"]')"
+  as_a dc schoty-upgrade-a cp "backup:/var/lib/schoty-backups/$archive" "$work/restore/$archive"
   chmod 0644 "$work/restore/$archive"
 fi
 
@@ -155,7 +166,7 @@ fi
 step "recovery: the old version's backup restores into a clean new install"
 cp "$work/secrets-a/master_key" "$work/secrets-b/master_key"
 as_b env SCHOTY_IMAGE="$new_image" docker compose -p schoty-upgrade-b up -d --wait db
-as_b env SCHOTY_IMAGE="$new_image" docker compose -p schoty-upgrade-b run --rm --no-deps -T -v "$work/restore:/restore:ro" app \
+as_b env SCHOTY_IMAGE="$new_image" docker compose -p schoty-upgrade-b run --rm --no-deps -T -v "$work/restore:/restore:ro" backup \
   admin backup restore --input "/restore/$archive" --allow-unauthenticated-archive | json 'd["schema_version"]'
 as_b env SCHOTY_IMAGE="$new_image" docker compose -p schoty-upgrade-b up -d --wait --wait-timeout 120
 b="http://127.0.0.1:$port_b" origin_b="http://localhost:$port_b" jar_b="$work/cookie-b"

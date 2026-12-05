@@ -5,7 +5,8 @@
 # migrations, built from a scratch copy and never committed; the first applies, the
 # second fails. Both images must refuse the half-upgraded database. Rollback removes the
 # failed volumes and restores the pre-upgrade backup with the previous image; the data
-# and the attachment checksum must come back.
+# and the attachment checksum must come back. Owner-role commands run in the service that
+# holds the owner role: `app` up to v0.9, `migrate` and `backup` since (ADR 0069).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 work="$PWD/.build/rollback-test"
@@ -32,6 +33,7 @@ rm -rf "$work"; mkdir -p "$work/restore"
 step "build the previous release ($from) and the failing upgrade"
 git worktree prune; git worktree add --detach "$work/prev" "$from" >/dev/null
 docker build -q -f "$work/prev/deploy/Dockerfile" -t "$prev_image" "$work/prev" >/dev/null
+pb=app; grep -q '^  backup:' "$work/prev/compose.yaml" && pb=backup # the previous release's backup service
 git ls-files -co --exclude-standard | rsync -a --files-from=- . "$work/bad/"
 cat > "$work/bad/apps/server/internal/db/migrations/90000_rollback_drill.sql" <<'SQL'
 -- +goose Up
@@ -52,13 +54,13 @@ step "previous release: install, data, pre-upgrade backup"
 prev up -d --wait --wait-timeout 180
 before="$(schema)"
 seed "http://127.0.0.1:$port" "$(prev exec -T app /usr/local/bin/schoty admin setup-token | sed -n '2p')"
-archive="$(prev exec -T app /usr/local/bin/schoty admin backup create --no-encrypt | json 'd["archive"]')"
-prev cp "app:/var/lib/schoty-backups/$archive" "$work/restore/$archive"
+archive="$(prev exec -T "$pb" /usr/local/bin/schoty admin backup create --no-encrypt | json 'd["archive"]')"
+prev cp "$pb:/var/lib/schoty-backups/$archive" "$work/restore/$archive"
 chmod 0644 "$work/restore/$archive"
 
 step "the upgrade fails half-way"
-prev stop app
-refuses "$work/failed.log" bad run --rm --no-deps -T app migrate
+prev stop app "$pb"
+refuses "$work/failed.log" bad run --rm --no-deps -T migrate
 grep -q "90001" "$work/failed.log"
 test "$(schema)" = 90000
 echo "schema $before -> 90000 (90001 failed)"
@@ -74,7 +76,7 @@ step "rollback: fresh volumes, restore the pre-upgrade backup with the previous 
 started=$(date +%s)
 prev down -v --remove-orphans
 prev up -d --wait db
-prev run --rm --no-deps -T -v "$work/restore:/restore:ro" app admin backup restore --input "/restore/$archive" | json 'd["schema_version"]'
+prev run --rm --no-deps -T -v "$work/restore:/restore:ro" "$pb" admin backup restore --input "/restore/$archive" | json 'd["schema_version"]'
 prev up -d --wait --wait-timeout 120
 echo "rollback seconds: $(( $(date +%s) - started ))"
 test "$(schema)" = "$before"

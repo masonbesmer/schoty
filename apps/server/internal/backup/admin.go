@@ -63,16 +63,20 @@ type Run struct {
 }
 
 // Admin reads and changes backup state for instance administrators. Pool is the app role.
-// Job is nil when the server has no backup target or owner role; Reason then says why.
+// Job runs backups in this process; Worker says `schoty backup-worker` runs them instead
+// (ADR 0069). With neither, backups are unavailable and Reason says why.
 type Admin struct {
 	Pool      *pgxpool.Pool
 	Job       *Job
+	Worker    bool
 	Reason    string
 	Target    string
 	Encrypted bool
 	Defaults  Settings
 	Now       func() time.Time
 }
+
+func (a *Admin) available() bool { return a.Job != nil || a.Worker }
 
 func (a *Admin) now() time.Time {
 	if a.Now != nil {
@@ -132,7 +136,7 @@ func (a *Admin) Status(ctx context.Context) (Status, error) {
 	if err != nil {
 		return Status{}, err
 	}
-	st := Status{Available: a.Job != nil, Reason: a.Reason, Target: a.Target, Encrypted: a.Encrypted, Settings: s, FromDefaults: def}
+	st := Status{Available: a.available(), Reason: a.Reason, Target: a.Target, Encrypted: a.Encrypted, Settings: s, FromDefaults: def}
 	rows, err := a.Pool.Query(ctx, `SELECT `+runColumns+` FROM backup_runs ORDER BY created_at DESC LIMIT 20`)
 	if err != nil {
 		return Status{}, err
@@ -164,7 +168,7 @@ func (a *Admin) SetSettings(ctx context.Context, actor uuid.UUID, requestID stri
 	if err := s.Validate(); err != nil {
 		return err
 	}
-	if s.Enabled && a.Job == nil {
+	if s.Enabled && !a.available() {
 		return ErrUnavailable
 	}
 	return pgx.BeginFunc(ctx, a.Pool, func(tx pgx.Tx) error {
@@ -179,7 +183,7 @@ func (a *Admin) SetSettings(ctx context.Context, actor uuid.UUID, requestID stri
 
 // RequestRun queues a manual backup; the scheduler starts it within a minute.
 func (a *Admin) RequestRun(ctx context.Context, actor uuid.UUID, requestID string) (Run, error) {
-	if a.Job == nil {
+	if !a.available() {
 		return Run{}, ErrUnavailable
 	}
 	var run Run
@@ -232,8 +236,10 @@ const (
 	runTimeout     = 6 * time.Hour
 )
 
-// Scheduler runs queued manual backups and the daily schedule from a one-minute tick.
-// Pool may be any role with access to backup_runs and instance_settings.
+// Scheduler runs queued manual backups and the daily schedule from a one-minute tick,
+// in the server (Register) or in `schoty backup-worker`. Admin.Job must be set. Pool may
+// be any role with access to backup_runs and instance_settings; the claim is
+// transactional, so several schedulers on one database never run the same row.
 type Scheduler struct {
 	Admin *Admin
 }
