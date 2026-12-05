@@ -83,3 +83,9 @@ Needs: a Linear workspace export (CSV).
 
 ## 13. GitHub Enterprise Server (M13, G5 waiver)
 Needs: a GHES instance and a fine-grained token as in INSTALL "GitHub and GitLab". Same as step 4 with the GitHub provider and API URL `https://<ghes>/api/v3`: a pull request and a commit naming an issue key show on the issue with CI status; the webhook (pull requests, pushes, statuses, check runs) updates it; a wrong secret is refused.
+
+## 14. Live GitHub (M13 "real authorized test connection")
+Needs: the operator's GitHub fixture repository (`GITHUB_FIXTURE_REPO`, default `masonbesmer/schoty-github-fixture`), a fine-grained read token in `~/.schoty-dev-github-token` (and for the App variant a registered GitHub App in `~/.schoty-dev-github-app`), and the operator's go-ahead to run against that account.
+1. `make test-github-live` (polling, links, CI state against the real repository).
+2. Optional: `make test-github-app-live`, `make test-e2e-github`, `make test-ios-github`.
+3. Expected: exit 0 for each. G5 ran these on 2026-12-03; v0.9 did not re-run them (live runs against a real third-party account were outside the agent's authorization).

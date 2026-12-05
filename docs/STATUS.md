@@ -1365,3 +1365,9 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
   - iOS audit (test only): at the issue's references the audit sometimes reports the texts inside a reference row instead of the row; they are matched by the row's combined label, like the existing re-rendered-row exclusion there. The opt-in scroll-edge exclusion (V8-5) now also covers contrast for text not wholly in the visible area (the scroll edge effect dims it). This widens a test exclusion; accepted by the lead because it applies only to screens that opt in and only to text partly outside the visible area.
   - `testBoardImageAndReferences` on d1ad94e: 5 of 6, then 5 of 5 passed (the one failure was XCTest "audit did not complete in time", not a finding; script exit 2 by design without the round-trip seed).
 - Next: release candidate 3 on this commit.
+
+### V9-6 — release candidate 3, gate matrix and release report (2026-12-05, Claude Code)
+
+- Release candidate 3: `release/0.9.0` at 3b1e1df, every release command once in order (logs in `.build/rc3`): all 16 exited 0 — `make verify` 481 s (416 Go integration and agent tests, E2E 55, `test-ios` 69 passed / 47 skipped), `make test-ios-product` 1,685 s (112 passed, 4 skipped), plugin, upgrade from v0.8.0, matrix of 9 sources to schema 51, rollback, cross-architecture restore, compose smoke, restore, scan, OCI image, perf over the LAN address (p95 event 268.3 ms, CRUD ≤ 95.0, search 149.3; peak 237.6 MiB), MCP client, OIDC, live Ollama, release-gate script.
+- docs/evidence/v0.9/gate-matrix.md: 79 gates, no fail; 14 pass on the automated part with the live part blocked on an operator step. docs/evidence/v0.9/release-report.md. Runbook step 14 (live GitHub) added. docs/19: v0.9 outcome and what v1.0 picks up.
+- Next: release (PR `release/0.9.0` → `main`, tag `v0.9.0`), then v1.0 (docs/19).
