@@ -28,6 +28,11 @@ func Migrate(ctx context.Context, owner *pgxpool.Pool) error { return MigrateTo(
 // MigrateTo applies migrations up to the given Schoty and River versions (0 means latest).
 // Restore uses it to recreate the exact schema an archive was taken from.
 func MigrateTo(ctx context.Context, owner *pgxpool.Pool, schotyVersion int64, riverVersion int) error {
+	return migrateTo(ctx, owner, schotyVersion, riverVersion, MinimumVersion)
+}
+
+// migrateTo refuses databases older than minimum (CheckUpgrade).
+func migrateTo(ctx context.Context, owner *pgxpool.Pool, schotyVersion int64, riverVersion int, minimum int64) error {
 	sqlDB := stdlib.OpenDBFromPool(owner)
 	defer sqlDB.Close()
 	locker, err := lock.NewPostgresSessionLocker() // one migrator at a time across replicas
@@ -42,7 +47,7 @@ func MigrateTo(ctx context.Context, owner *pgxpool.Pool, schotyVersion int64, ri
 	if err != nil {
 		return err
 	}
-	if err := CheckUpgrade(state, Known(), MinimumVersion); err != nil {
+	if err := CheckUpgrade(state, Known(), minimum); err != nil {
 		return err
 	}
 	if schotyVersion == 0 {
