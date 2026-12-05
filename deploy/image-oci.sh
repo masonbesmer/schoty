@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 out="$PWD/.build/image"
 rm -rf "$out"; mkdir -p "$out"
 docker buildx build -f deploy/Dockerfile --platform linux/amd64,linux/arm64 \
-  --build-arg VERSION="$(git describe --tags --always --dirty)" --sbom=true --provenance=mode=min \
+  --build-arg VERSION="$(git describe --tags --always --dirty | sed 's/^v//')" --sbom=true --provenance=mode=min \
   -o "type=oci,dest=$out/schoty-image-oci.tar" .
 python3 - "$out" <<'PY'
 import json, sys, tarfile

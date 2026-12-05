@@ -290,6 +290,12 @@ type BackupRun struct {
 	FinishedAt  *time.Time
 }
 
+type BackupWorker struct {
+	Singleton bool
+	SeenAt    time.Time
+	RunID     *uuid.UUID
+}
+
 type BoardColumn struct {
 	OrgID    uuid.UUID
 	ViewID   uuid.UUID

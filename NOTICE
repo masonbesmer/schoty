@@ -1,0 +1,7 @@
+Schoty
+Copyright 2026 The Schoty authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It includes third-party software under their own licenses. THIRD_PARTY_LICENSES.md
+lists each component's name, version, license and source; `make licenses` regenerates it.

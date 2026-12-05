@@ -29,27 +29,28 @@ source deploy/drill-lib.sh
 # backup INSTALL: an unencrypted archive copied to $work/restore; prints its name.
 backup() {
   local name
-  name="$("$1" exec -T app /usr/local/bin/schoty admin backup create --no-encrypt | json 'd["archive"]')"
-  "$1" cp "app:/var/lib/schoty-backups/$name" "$work/restore/$name" >/dev/null
+  name="$("$1" exec -T backup /usr/local/bin/schoty admin backup create --no-encrypt | json 'd["archive"]')"
+  "$1" cp "backup:/var/lib/schoty-backups/$name" "$work/restore/$name" >/dev/null
   chmod 0644 "$work/restore/$name"
   echo "$name"
 }
 # restore INSTALL ARCHIVE ARCH: offline restore into fresh volumes, start, check the architecture.
 restore() {
   "$1" up -d --wait db
-  "$1" run --rm --no-deps -T -v "$work/restore:/restore:ro" app admin backup restore --input "/restore/$2" | json 'd["schema_version"]'
+  "$1" run --rm --no-deps -T -v "$work/restore:/restore:ro" backup admin backup restore --input "/restore/$2" | json 'd["schema_version"]'
   "$1" up -d --wait --wait-timeout 300
-  for service in app db; do # the platform each container was created from
+  for service in app backup db; do # the platform each container was created from
     test "$(docker inspect -f '{{.ImageManifestDescriptor.Platform.Architecture}}' "$("$1" ps -q "$service")")" = "$3"
   done
-  echo "app and db run linux/$3"
+  echo "app, backup and db run linux/$3"
 }
 
 rm -rf "$work"; mkdir -p "$work/restore"
 step "build linux/arm64 and linux/amd64 images"
 for arch in arm64 amd64; do
   docker buildx build -q --platform "linux/$arch" --load -f deploy/Dockerfile -t "schoty-xarch:$arch" . >/dev/null
-  printf 'services:\n  db: { platform: linux/%s }\n  app: { platform: linux/%s }\n' "$arch" "$arch" > "$work/$arch.yaml"
+  printf 'services:\n' > "$work/$arch.yaml"
+  for service in db migrate app backup; do printf '  %s: { platform: linux/%s }\n' "$service" "$arch" >> "$work/$arch.yaml"; done
 done
 ./deploy/init-secrets.sh "$work/secrets-a" >/dev/null
 ./deploy/init-secrets.sh "$work/secrets-b" >/dev/null

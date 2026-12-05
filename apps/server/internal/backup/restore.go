@@ -368,11 +368,12 @@ func checkTargetFiles(path string, m *Manifest) error {
 
 func checkTargetDB(ctx context.Context, owner *pgxpool.Pool, appRole string, m *Manifest) error {
 	var running int
-	if err := owner.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND usename = $1`, appRole).Scan(&running); err != nil {
+	if err := owner.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()
+		AND (usename = $1 OR application_name = $2)`, appRole, db.WorkerApplicationName).Scan(&running); err != nil {
 		return err
 	}
 	if running > 0 {
-		return fmt.Errorf("%w (%d sessions as %s); stop it first", ErrTargetRunning, running, appRole)
+		return fmt.Errorf("%w (%d sessions as %s or the backup worker); stop the server and the backup worker first", ErrTargetRunning, running, appRole)
 	}
 	var migrated bool
 	if err := owner.QueryRow(ctx, `SELECT to_regclass('public.goose_db_version') IS NOT NULL`).Scan(&migrated); err != nil || !migrated {

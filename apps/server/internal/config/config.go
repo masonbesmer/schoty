@@ -96,14 +96,29 @@ func (a APNs) Enabled() bool { return a.Key != nil }
 
 // Backup configures archives (docs/09). Target is a directory or s3://bucket/prefix.
 // Recipients are public age keys; the matching identities never live on the server.
+// Runner is "serve" (default: the server runs backups with the owner role) or "worker"
+// (`schoty backup-worker` runs them and the server only queues; ADR 0069).
 type Backup struct {
 	Target                  string
+	Runner                  string
 	Daily                   bool
 	Hour, Minute            int
 	KeepDaily, KeepWeekly   int
 	Recipients              []age.Recipient
 	S3Endpoint, S3Region    string
 	S3AccessKeyID, S3Secret string
+}
+
+// StoreComplete reports a setting missing to open the target, which Load does not require
+// of a server with SCHOTY_BACKUP_RUNNER=worker; the backup worker checks it.
+func (b Backup) StoreComplete() error {
+	switch {
+	case b.Target == "":
+		return errors.New("SCHOTY_BACKUP_TARGET is not set")
+	case strings.HasPrefix(b.Target, "s3://") && (b.S3Endpoint == "" || b.S3AccessKeyID == "" || b.S3Secret == ""):
+		return errors.New("s3:// targets need SCHOTY_BACKUP_S3_ENDPOINT, SCHOTY_BACKUP_S3_ACCESS_KEY_ID and SCHOTY_BACKUP_S3_SECRET_KEY_FILE")
+	}
+	return nil
 }
 
 type DB struct {
@@ -334,7 +349,12 @@ func Load(env Getenv) (*Config, error) {
 		}
 	}
 	c.Backup = Backup{Target: get("SCHOTY_BACKUP_TARGET", ""), S3Endpoint: get("SCHOTY_BACKUP_S3_ENDPOINT", ""),
-		S3Region: get("SCHOTY_BACKUP_S3_REGION", ""), S3AccessKeyID: get("SCHOTY_BACKUP_S3_ACCESS_KEY_ID", "")}
+		S3Region: get("SCHOTY_BACKUP_S3_REGION", ""), S3AccessKeyID: get("SCHOTY_BACKUP_S3_ACCESS_KEY_ID", ""),
+		Runner: get("SCHOTY_BACKUP_RUNNER", "serve")}
+	if c.Backup.Runner != "serve" && c.Backup.Runner != "worker" {
+		bad("SCHOTY_BACKUP_RUNNER", "serve or worker")
+	}
+	worker := c.Backup.Runner == "worker"
 	switch sched := get("SCHOTY_BACKUP_SCHEDULE", "daily@02:00"); {
 	case sched == "off":
 	case len(sched) == len("daily@00:00") && strings.HasPrefix(sched, "daily@"):
@@ -367,21 +387,28 @@ func Load(env Getenv) (*Config, error) {
 			c.Backup.Recipients = append(c.Backup.Recipients, recipient)
 		}
 	}
-	if strings.HasPrefix(c.Backup.Target, "s3://") {
+	// S3 settings are checked whenever they or an s3:// target are set. A server whose
+	// backups a worker runs never opens the store, so it may show the target without the
+	// credentials; the worker requires them (StoreComplete).
+	s3 := strings.HasPrefix(c.Backup.Target, "s3://")
+	needS3 := s3 && !worker
+	if s3 {
+		if bucket, _, _ := strings.Cut(strings.TrimPrefix(c.Backup.Target, "s3://"), "/"); bucket == "" {
+			bad("SCHOTY_BACKUP_TARGET", "s3://bucket[/prefix]")
+		}
+	}
+	if c.Backup.S3Endpoint != "" || needS3 {
 		u, err := url.Parse(c.Backup.S3Endpoint)
 		if err != nil || u.Host == "" || u.Path != "" || u.User != nil || (u.Scheme != "https" && !(u.Scheme == "http" && isLoopback(u.Hostname()))) {
 			bad("SCHOTY_BACKUP_S3_ENDPOINT", "required for s3:// targets; https URL (http only for loopback)")
 		}
-		if bucket, _, _ := strings.Cut(strings.TrimPrefix(c.Backup.Target, "s3://"), "/"); bucket == "" {
-			bad("SCHOTY_BACKUP_TARGET", "s3://bucket[/prefix]")
-		}
-		if c.Backup.S3AccessKeyID == "" {
-			bad("SCHOTY_BACKUP_S3_ACCESS_KEY_ID", "required for s3:// targets")
-		}
-		c.Backup.S3Secret = secret("SCHOTY_BACKUP_S3_SECRET_KEY_FILE", true)
 	}
-	if c.Backup.Daily && c.DB.OwnerUser == "" {
-		bad("SCHOTY_BACKUP_TARGET", "scheduled backups need SCHOTY_DB_OWNER_USER (a role that bypasses row-level security); set SCHOTY_BACKUP_SCHEDULE=off to disable")
+	if needS3 && c.Backup.S3AccessKeyID == "" {
+		bad("SCHOTY_BACKUP_S3_ACCESS_KEY_ID", "required for s3:// targets")
+	}
+	c.Backup.S3Secret = secret("SCHOTY_BACKUP_S3_SECRET_KEY_FILE", needS3)
+	if c.Backup.Daily && c.DB.OwnerUser == "" && !worker {
+		bad("SCHOTY_BACKUP_TARGET", "scheduled backups need SCHOTY_DB_OWNER_USER (a role that bypasses row-level security) or SCHOTY_BACKUP_RUNNER=worker; set SCHOTY_BACKUP_SCHEDULE=off to disable")
 	}
 
 	if c.MetricsToken != "" && len(c.MetricsToken) < 24 {
@@ -412,6 +439,10 @@ func (c *Config) Redacted() map[string]string {
 		}
 		return "(set)"
 	}
+	owner := "(unset)"
+	if c.DB.OwnerUser != "" {
+		owner = c.DB.OwnerUser + " (this process holds owner credentials, which bypass row-level security)"
+	}
 	proxies := make([]string, len(c.TrustedProxies))
 	for i, p := range c.TrustedProxies {
 		proxies[i] = p.String()
@@ -425,7 +456,8 @@ func (c *Config) Redacted() map[string]string {
 		"oidc_issuer": c.OIDC.Issuer, "oidc_client_secret": set(c.OIDC.ClientSecret),
 		"backup_target": c.Backup.Target, "backup_schedule": backupSchedule(c.Backup),
 		"backup_keep":       fmt.Sprintf("%d daily, %d weekly", c.Backup.KeepDaily, c.Backup.KeepWeekly),
-		"backup_encryption": fmt.Sprintf("%d age recipients", len(c.Backup.Recipients)),
+		"backup_encryption": fmt.Sprintf("%d age recipients", len(c.Backup.Recipients)), "backup_runner": c.Backup.Runner,
+		"db_owner":          owner,
 		"git_private_hosts": strings.Join(c.GitPrivateHosts, ","), "git_ca_file": c.gitCAFile,
 		"ai_private_hosts": strings.Join(c.AIPrivateHosts, ","), "plugin_private_hosts": strings.Join(c.PluginPrivateHosts, ","),
 		"agent_lease": fmt.Sprintf("heartbeat %s, lease %s", c.AgentHeartbeat, c.AgentLease),

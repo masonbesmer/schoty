@@ -14,7 +14,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"schoty/internal/attachment"
 	"schoty/internal/backup"
@@ -332,5 +334,28 @@ func TestBackupBarrierDefersAttachmentDeletion(t *testing.T) {
 	}
 	if !try() {
 		t.Fatal("deletion still blocked after the backup")
+	}
+}
+
+// A non-regular file in place of an attachment (a FIFO would block a plain open) fails the
+// backup at once instead of hanging it (V10-1 S3).
+func TestBackupRefusesNonRegularAttachment(t *testing.T) {
+	f := seedBackupFixture(t)
+	id := f.assetPath[strings.LastIndex(f.assetPath, "/")+1:]
+	matches, err := filepath.Glob(filepath.Join(f.files, "*", id+".blob"))
+	if err != nil || len(matches) != 1 {
+		t.Fatalf("attachment file: %v %v", matches, err)
+	}
+	if err := os.Remove(matches[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(matches[0], 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	_, err = backup.Create(ctx, f.source(), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "not a regular file") {
+		t.Fatalf("FIFO attachment: %v", err)
 	}
 }

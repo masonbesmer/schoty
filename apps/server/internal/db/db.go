@@ -133,15 +133,28 @@ func SetAppRolePassword(ctx context.Context, owner *pgxpool.Pool, role, password
 	return err
 }
 
+// WorkerApplicationName marks the backup worker's connections, so restore can refuse
+// while it runs.
+const WorkerApplicationName = "schoty-backup-worker"
+
 // Connect opens a pool; the password is set on the parsed config, never in a DSN string.
 func Connect(ctx context.Context, host, port, name, sslmode, user, password string, maxConns int32) (*pgxpool.Pool, error) {
+	return ConnectApp(ctx, "schoty", host, port, name, sslmode, user, password, maxConns)
+}
+
+// ConnectApp is Connect with another application_name.
+func ConnectApp(ctx context.Context, app, host, port, name, sslmode, user, password string, maxConns int32) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig(fmt.Sprintf("host=%s port=%s dbname=%s sslmode=%s", host, port, name, sslmode))
 	if err != nil {
 		return nil, err
 	}
 	cfg.ConnConfig.User = user
 	cfg.ConnConfig.Password = password
-	cfg.ConnConfig.RuntimeParams["application_name"] = "schoty"
+	cfg.ConnConfig.RuntimeParams["application_name"] = app
+	if app == WorkerApplicationName {
+		// The app role can lock backup_runs; a worker waits at most this long per statement.
+		cfg.ConnConfig.RuntimeParams["lock_timeout"] = "30s"
+	}
 	if maxConns > 0 {
 		cfg.MaxConns = maxConns
 	}
