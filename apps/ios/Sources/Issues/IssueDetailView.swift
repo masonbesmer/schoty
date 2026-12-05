@@ -214,6 +214,7 @@ struct IssueDetailView: View {
                 }
             }
             hierarchySection(issue)
+            ReferencesSection(store: store, issue: issue, selection: $selection)
             AttachmentsSection(store: store, issue: issue) { insertImage($0) }
             GitLinksSection(store: store, issue: issue)
             PluginLinksSection(links: pluginLinks)

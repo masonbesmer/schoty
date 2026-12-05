@@ -12,6 +12,7 @@ final class APISession: Sendable {
     let account: AccountKey
     private let accounts: Accounts
     private let client: Client
+    private let transport: any ClientTransport
     private let closed: Closed
 
     init(account: AccountKey, accounts: Accounts, transport: any ClientTransport) {
@@ -19,6 +20,7 @@ final class APISession: Sendable {
         self.account = account
         self.accounts = accounts
         self.closed = closed
+        self.transport = transport
         client = Client.schoty(serverURL: account.server, transport: transport,
                               middlewares: [SessionBearer(account: account, accounts: accounts, closed: closed)])
     }
@@ -57,6 +59,21 @@ final class APISession: Sendable {
         catch let error as ClientError where error.underlyingError is AccountError || error.underlyingError is CancellationError {
             throw error.underlyingError
         }
+    }
+
+    /// A GET whose JSON body the caller decodes itself, so one item a newer server sends in a form
+    /// this app cannot read does not fail a whole list (ADR 0063). Same bearer and renewal as `run`.
+    func get(_ path: String, query: [URLQueryItem] = []) async throws -> (status: Int, body: Data) {
+        var target = URLComponents()
+        target.path = path
+        target.queryItems = query.isEmpty ? nil : query
+        let request = HTTPRequest(method: .get, scheme: nil, authority: nil, path: target.string, headerFields: [.accept: "application/json"])
+        let (response, body) = try await SessionBearer(account: account, accounts: accounts, closed: closed)
+            .intercept(request, body: nil, baseURL: account.server, operationID: path) { [transport] in
+                try await transport.send($0, body: $1, baseURL: $2, operationID: path)
+            }
+        guard let body else { return (response.status.code, Data()) }
+        return (response.status.code, try await Data(collecting: body, upTo: 8 * 1024 * 1024))
     }
 
     func organizations() async throws -> [ProductOrg] {

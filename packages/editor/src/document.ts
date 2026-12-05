@@ -1,5 +1,5 @@
 import { getSchema, type JSONContent } from "@tiptap/core";
-import { schotyExtensions, isSafeHref, isSafeImageSrc, SCHEMA_VERSION } from "./schema.ts";
+import { schotyExtensions, isSafeHref, isSafeImageSrc, SCHEMA_VERSION, UNAVAILABLE_REFERENCE } from "./schema.ts";
 
 /** Wire shape of RichTextDoc in the API contract. */
 export interface RichTextDoc {
@@ -47,7 +47,12 @@ function wrap(node: JSONContent, inline: boolean, depth: number): JSONContent {
   }
   if (node.content) {
     const childInline = textblocks.has(node.type);
-    out.content = node.content.map((c) => wrap(c, childInline, depth + 1));
+    // The server's stand-in for an unreadable reference becomes a neutral chip that saves back
+    // unchanged, except in code blocks, which hold only text.
+    const chips = childInline && node.type !== "codeBlock";
+    out.content = node.content.map((c) => chips && c?.type === "text" && c.text === UNAVAILABLE_REFERENCE && !c.marks?.length
+      ? { type: "schotyUnknownInline", attrs: { raw: c } }
+      : wrap(c, childInline, depth + 1));
   }
   return out;
 }

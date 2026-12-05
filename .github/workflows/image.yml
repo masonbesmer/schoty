@@ -1,0 +1,29 @@
+name: image
+# Multi-arch image with SPDX SBOM and provenance into a local OCI layout, plus SHA256SUMS,
+# kept as workflow artifacts (ADR 0062). Nothing is pushed and no registry is logged in to.
+on:
+  pull_request:
+  push:
+    branches: [main, develop, "release/**"]
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false } # tags for the image version
+      # No QEMU: the Dockerfile compiles on the build platform and only copies files into
+      # the target-platform stage.
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - run: make image-oci
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: schoty-image-${{ github.sha }}
+          path: .build/image/
+          if-no-files-found: error

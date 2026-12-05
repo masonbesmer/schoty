@@ -1,4 +1,6 @@
+import ImageIO
 import Observation
+import OpenAPIRuntime
 import SwiftUI
 
 /// In-memory state for one organization in one account session. A switch replaces
@@ -22,6 +24,12 @@ final class WorkspaceStore {
     /// are both alive, and a single slot made each discard the other's session.
     @ObservationIgnored private var editSessions: [String: IssueEditSession] = [:]
     private var pendingRefresh: Task<Void, Never>?
+    /// Board background images decoded at screen size, for this session only (never on disk).
+    @ObservationIgnored private let backgrounds: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = 48 * 1024 * 1024
+        return cache
+    }()
     private let onSessionEnded: () -> Void
 
     init(api: IssueAPI, projects: [ProductProject], pushEnabled: Bool = false, onTwoFactorRequired: @escaping () -> Void = {},
@@ -80,6 +88,22 @@ final class WorkspaceStore {
         }
     }
 
+    /// The view's uploaded background, or nil (no image, or it could not be loaded: the board
+    /// then shows the default surface).
+    func backgroundImage(_ view: SavedView, maxPixels: CGFloat) async -> UIImage? {
+        guard let id = view.display.backgroundImage, maxPixels > 0 else { return nil }
+        let key = "\(id)-\(Int(maxPixels))" as NSString
+        if let cached = backgrounds.object(forKey: key) { return cached }
+        do {
+            guard let image = downsample(try await api.backgroundImage(view.id), maxPixels: maxPixels) else { return nil }
+            backgrounds.setObject(image, forKey: key, cost: image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0)
+            return image
+        } catch {
+            if !(error is CancellationError) { BoardView.log.error("background image not loaded: \(describe(error), privacy: .public)") }
+            return nil
+        }
+    }
+
     func project(_ id: String) -> ProductProject? { projects.first { $0.id == id } }
 
     func types(_ project: String) async throws -> [ProjectIssueType] {
@@ -104,6 +128,17 @@ final class WorkspaceStore {
     func keepEditSession(only reference: String) {
         editSessions = editSessions.filter { $0.key == reference }
     }
+}
+
+/// The image decoded no larger than `maxPixels` on its longer side, so a 4096-pixel upload does
+/// not stay in memory at full size.
+func downsample(_ data: Data, maxPixels: CGFloat) -> UIImage? {
+    guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+          let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+              kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceShouldCacheImmediately: true,
+              kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+          ] as CFDictionary) else { return nil }
+    return UIImage(cgImage: image)
 }
 
 /// In-memory state of the issue being edited: base version, draft, conflict flags and
@@ -153,10 +188,18 @@ enum WorkspaceSection: Hashable {
         default: return problem.detail ?? "The server could not complete the request (\(problem.status))."
         }
     case AccountError.signInRequired: return "Your session has ended. Sign in again."
+    // A server response this app cannot read: a newer server's value (ADR 0063).
+    case let error as ClientError where error.underlyingError is DecodingError: return newerServerMessage
+    case is NewerServerResponse: return newerServerMessage
     case is CancellationError: return "The request was cancelled."
     default: return ServerHealthModel.message(for: error)
     }
 }
+
+let newerServerMessage = "This server is newer than the app. Update Schoty."
+
+/// A server response that did not decode outside the generated client (saved-view pages).
+struct NewerServerResponse: Error {}
 
 /// Why the workflow refused a status change, from the rule kinds the server names (ADR 0055).
 func blockedTransitionMessage(_ rules: [String]) -> String {
@@ -188,6 +231,8 @@ struct WorkspaceView: View {
     @State private var section: WorkspaceSection?
     @State private var issue: String?
     @State private var views: [SavedView] = []
+    /// Names of saved views a newer server sent in a form this app cannot read.
+    @State private var newerViews: [String] = []
     @State private var viewsError: String?
     /// On a compact width, which column is visible. Buttons that pick an issue (search,
     /// board cards, child links) must show the detail explicitly.
@@ -223,7 +268,7 @@ struct WorkspaceView: View {
         // account's workspace for that organization.
         .task(id: openRequest?.id) {
             guard let openRequest, openRequest.matches(store.api) else { return }
-            issue = openRequest.key
+            if let key = openRequest.key { issue = key } else { section = .myWork; compactColumn = .content }
             onOpened()
         }
         .task { await DeviceData.refreshActivities(store.api) }
@@ -364,10 +409,20 @@ struct WorkspaceView: View {
             }
             Section(titled: "Boards") {
                 if let viewsError { Text(viewsError).foregroundStyle(.readableRed) }
-                if views.isEmpty && viewsError == nil { Text("No boards yet. Create boards on the web.").foregroundStyle(.readableSecondary) }
+                if views.isEmpty && newerViews.isEmpty && viewsError == nil {
+                    Text("No boards yet. Create boards on the web.").foregroundStyle(.readableSecondary)
+                }
                 ForEach(views, id: \.id) { view in
                     NavigationLink(value: WorkspaceSection.board(view)) { Label(view.name, systemImage: "rectangle.split.3x1") }
                         .accessibilityIdentifier("board-\(view.name)")
+                }
+                ForEach(newerViews, id: \.self) { name in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name)
+                        Text(newerServerMessage).font(.caption).foregroundStyle(.readableSecondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("newerBoard-\(name)")
                 }
             }
             NavigationLink(value: WorkspaceSection.search) { Label("Search", systemImage: "magnifyingglass") }
@@ -380,7 +435,7 @@ struct WorkspaceView: View {
             Button("Accounts", systemImage: "person.crop.circle", action: onAccounts).accessibilityIdentifier("accounts")
         }
         .task(id: store.revision) {
-            do { views = try await store.api.views(); viewsError = nil }
+            do { let list = try await store.api.views(); (views, newerViews, viewsError) = (list.views, list.newer, nil) }
             catch { if !Task.isCancelled { viewsError = describe(error) } }
             // The badge is advisory; the inbox itself reports errors.
             if let page = try? await store.api.notifications(unread: true, limit: 1) { unread = page.unreadCount }

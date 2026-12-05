@@ -45,7 +45,7 @@ func (m issueMutation) issueAttachment(ctx context.Context, issue, id uuid.UUID)
 	if err != nil {
 		return row, missingIssue(err)
 	}
-	if row.IssueID != issue || row.State == "deleting" || row.State == "deleted" || row.ExpiresAt != nil && !row.ExpiresAt.After(time.Now()) {
+	if row.IssueID == nil || *row.IssueID != issue || row.State == "deleting" || row.State == "deleted" || row.ExpiresAt != nil && !row.ExpiresAt.After(time.Now()) {
 		return row, ErrNotFound
 	}
 	return row, nil
@@ -108,7 +108,7 @@ func (s *Service) InitiateIssueAttachment(ctx context.Context, actor, org, id uu
 		if input.ByteSize > s.attachments.QuotaBytes-used {
 			return ErrAttachmentQuota
 		}
-		row, err := m.q.InitiateIssueAttachment(ctx, sqlcdb.InitiateIssueAttachmentParams{OrgID: org, IssueID: id, UploaderID: actor,
+		row, err := m.q.InitiateIssueAttachment(ctx, sqlcdb.InitiateIssueAttachmentParams{OrgID: org, IssueID: &id, UploaderID: actor,
 			Name: name, ByteSize: input.ByteSize, Sha256: input.Sha256})
 		if err != nil {
 			return err
@@ -151,7 +151,7 @@ func (s *Service) ListIssueAttachments(ctx context.Context, actor, org, id uuid.
 		return page, err
 	}
 	err = s.inCollaboration(ctx, actor, org, id, false, func(m issueMutation, _ sqlcdb.Issue, _ Project) error {
-		rows, err := m.q.ListIssueAttachments(ctx, sqlcdb.ListIssueAttachmentsParams{OrgID: org, IssueID: id, AfterID: after, PageSize: limit + 1})
+		rows, err := m.q.ListIssueAttachments(ctx, sqlcdb.ListIssueAttachmentsParams{OrgID: org, IssueID: &id, AfterID: after, PageSize: limit + 1})
 		if err != nil {
 			return err
 		}

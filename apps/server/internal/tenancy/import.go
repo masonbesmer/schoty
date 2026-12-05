@@ -3,6 +3,7 @@ package tenancy
 import (
 	"archive/zip"
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -230,9 +231,10 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 	var people []person
 	var oldOrg uuid.UUID
 	type attachmentRow struct {
-		ID       uuid.UUID `json:"id"`
-		ByteSize int64     `json:"byte_size"`
-		Sha256   string    `json:"sha256"`
+		ID       uuid.UUID  `json:"id"`
+		ViewID   *uuid.UUID `json:"view_id"`
+		ByteSize int64      `json:"byte_size"`
+		Sha256   string     `json:"sha256"`
 	}
 	var files []attachmentRow
 	err = a.lines(func(line exportLine) error {
@@ -421,7 +423,7 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 				}
 			case "saved_views":
 				var display api.ViewDisplay
-				if raw, ok := row["display"]; ok && (json.Unmarshal(raw, &display) != nil || display.Background != nil && !display.Background.Valid()) {
+				if raw, ok := row["display"]; ok && (json.Unmarshal(raw, &display) != nil || display.Background != nil && (!display.Background.Valid() || display.BackgroundImage != nil)) {
 					return archiveError("a saved_views row has an invalid display")
 				}
 			}
@@ -484,6 +486,10 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 		if err != nil {
 			return err
 		}
+		// Issue references are derived from the imported documents (ADR 0060).
+		if _, err := tx.Exec(ctx, `SELECT schoty_index_issue_references($1)`, org); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `INSERT INTO org_memberships (org_id, user_id, role) VALUES ($1, $2, 'owner')
 			ON CONFLICT (org_id, user_id) DO UPDATE SET role = 'owner'`, org, actor); err != nil {
 			return err
@@ -503,7 +509,20 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 				if err != nil {
 					return archiveError("attachment %s is unreadable", f.ID)
 				}
-				file, err := s.attachments.Stage(org, id, f.ByteSize, f.Sha256, rc)
+				var body io.Reader = rc
+				if f.ViewID != nil {
+					// A board background image passes the upload checks (ADR 0061).
+					data, err := io.ReadAll(io.LimitReader(rc, BackgroundImageMaxBytes+1))
+					if err == nil && len(data) <= BackgroundImageMaxBytes {
+						_, err = sniffBackground(data)
+					}
+					if err != nil || len(data) > BackgroundImageMaxBytes {
+						rc.Close()
+						return archiveError("attachment %s is not a valid background image", f.ID)
+					}
+					body = bytes.NewReader(data)
+				}
+				file, err := s.attachments.Stage(org, id, f.ByteSize, f.Sha256, body)
 				rc.Close()
 				if err != nil {
 					return archiveError("attachment %s does not match its size and checksum", f.ID)
@@ -512,6 +531,10 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 					return err
 				}
 				staged = append(staged, id)
+				// The media type comes from the bytes, never from the archive.
+				if _, err := tx.Exec(ctx, `UPDATE issue_attachments SET media_type = $3 WHERE org_id = $1 AND id = $2`, org, id, file.MediaType); err != nil {
+					return err
+				}
 			}
 		}
 		current, err := getOrganization(ctx, q, actor, org)

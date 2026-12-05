@@ -4,6 +4,7 @@ package richtext
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"math"
 	"net/url"
 	"slices"
@@ -146,7 +147,10 @@ func validAttrs(kind string, raw *map[string]any) bool {
 		case "mention":
 			valid = key == "id" && idValid(value) || key == "label" && safeText(value, 200) || key == "mentionSuggestionChar" && enum(value, "@")
 		case "issueRef":
-			valid = key == "id" && idValid(value) || key == "key" && safeText(value, 64)
+			// title, statusName and statusCategory are read-only: accepted so documents
+			// round-trip, then dropped by Rewrite.
+			valid = key == "id" && idValid(value) || key == "key" && safeText(value, 64) ||
+				slices.Contains(readOnlyRefAttrs, key) && droppedText(value)
 		case "image":
 			switch key {
 			case "src":
@@ -189,6 +193,13 @@ func validAttrs(kind string, raw *map[string]any) bool {
 	return true
 }
 
+// droppedText accepts any string without NUL: the value is never stored (Rewrite drops it),
+// and the document size limit bounds it.
+func droppedText(value any) bool {
+	text, ok := value.(string)
+	return ok && !strings.ContainsRune(text, 0)
+}
+
 func integer(value any, min, max float64) bool {
 	n, ok := value.(float64)
 	return ok && n >= min && n <= max && n == math.Trunc(n)
@@ -227,9 +238,20 @@ func urlAllowed(raw string, image bool) bool {
 	return (parsed.Scheme == "https" || !image && parsed.Scheme == "http") && parsed.Hostname() != ""
 }
 
-// Rewrite projects reference labels from current authorization. At read time
-// an unavailable reference becomes neutral editor content.
-func Rewrite(doc *api.RichTextDoc, resolve func(Reference) (string, bool, error)) error {
+// readOnlyRefAttrs are issueRef attributes the server adds at read time and never stores.
+var readOnlyRefAttrs = []string{"title", "statusName", "statusCategory"}
+
+// StripReadOnly drops the read-only issueRef attributes from a validated document that is
+// stored without resolving its references (issue templates).
+func StripReadOnly(doc *api.RichTextDoc) error {
+	return Rewrite(doc, func(Reference) (map[string]any, bool, error) { return nil, true, nil })
+}
+
+// Rewrite projects reference attributes from current authorization: resolve returns
+// the attributes to set and whether the reference is visible. Read-only issueRef
+// attributes are always dropped first. An unavailable reference becomes neutral
+// editor content.
+func Rewrite(doc *api.RichTextDoc, resolve func(Reference) (map[string]any, bool, error)) error {
 	var walk func(*api.RichTextNode) error
 	walk = func(node *api.RichTextNode) error {
 		if node.Attrs != nil {
@@ -238,6 +260,11 @@ func Rewrite(doc *api.RichTextDoc, resolve func(Reference) (string, bool, error)
 			switch node.Type {
 			case "mention", "issueRef":
 				raw, _ = attrs["id"].(string)
+				if node.Type == "issueRef" {
+					for _, key := range readOnlyRefAttrs {
+						delete(attrs, key)
+					}
+				}
 			case "image":
 				src, _ := attrs["src"].(string)
 				if strings.HasPrefix(src, attachmentPrefix) {
@@ -249,7 +276,7 @@ func Rewrite(doc *api.RichTextDoc, resolve func(Reference) (string, bool, error)
 				if err != nil {
 					return ErrDocument
 				}
-				label, visible, err := resolve(Reference{node.Type, id})
+				set, visible, err := resolve(Reference{node.Type, id})
 				if err != nil {
 					return err
 				}
@@ -261,10 +288,8 @@ func Rewrite(doc *api.RichTextDoc, resolve func(Reference) (string, bool, error)
 					} else {
 						*node = replacement
 					}
-				} else if node.Type == "mention" {
-					attrs["label"] = label
-				} else if node.Type == "issueRef" {
-					attrs["key"] = label
+				} else {
+					maps.Copy(attrs, set)
 				}
 			}
 		}

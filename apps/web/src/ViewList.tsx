@@ -3,7 +3,7 @@ import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import { useState } from "react";
 import { ViewSharing } from "./BoardSettings.tsx";
 import { api, data, message, pages, requestKey } from "./api.ts";
-import { Alert, useAction } from "./forms.tsx";
+import { Alert, Checklist, useAction } from "./forms.tsx";
 import { priorityLabel, statusName, typeName, useKey, usePeople, useScope, type Issue, type ProjectIssueType, type SavedView } from "./issues.ts";
 import { groupIssues, groupableFields, type Names } from "./grouping.ts";
 import { href, navigate } from "./route.ts";
@@ -69,7 +69,7 @@ function Cell({ column, issue, names }: { column: Column; issue: Issue; names: R
     case "title": return <td><a href={href({ org, issue: issue.key })} onClick={(event) => {
       event.preventDefault();
       navigate({ org, project: projects.find((p) => p.id === issue.projectId)?.id, issue: issue.key });
-    }}>{issue.title}</a></td>;
+    }}>{issue.title}</a> <Checklist checklist={issue.checklist} /></td>;
     case "type": return <td>{typeName(names.typesOf(issue.projectId), issue.type)}</td>;
     case "status": return <td>{statusName(names.typesOf(issue.projectId), issue)}</td>;
     case "priority": return <td>{priorityLabel[issue.priority]}</td>;

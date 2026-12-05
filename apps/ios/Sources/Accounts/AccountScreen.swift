@@ -1,3 +1,4 @@
+import AppIntents
 import Observation
 import OSLog
 import SwiftUI
@@ -71,7 +72,8 @@ final class AccountScreenModel {
         let id = UUID()
         let account: AccountKey
         let org: String
-        let key: String
+        /// The issue to open; nil opens My work (App Intents).
+        let key: String?
 
         /// Only the workspace of the account and organization the notification belongs to opens it.
         func matches(_ api: IssueAPI) -> Bool { account == api.session.account && org == api.org }
@@ -169,6 +171,7 @@ final class AccountScreenModel {
         operation?.cancel()
         organization = org
         twoFactorRefused = false
+        Self.intentScope = IntentScope(account: session.account, org: org.id)
         let scope = IssueAPI(session: session, org: org.id).scope
         DeviceData.enter(scope, session: ObjectIdentifier(session))
         projects = []
@@ -444,7 +447,7 @@ final class AccountScreenModel {
         }
     }
 
-    private func show(_ key: String, account: ServerAccount, org: String) {
+    func show(_ key: String?, account: ServerAccount, org: String) {
         if active?.id == account.id, session != nil, !organizations.isEmpty {
             guard let item = organizations.first(where: { $0.id == org }) else {
                 notice = Notice(message: "The notification’s organization is no longer available to this account.")
@@ -662,5 +665,48 @@ struct TwoFactorNotice: View {
         let path = components?.path ?? ""
         components?.path = (path.hasSuffix("/api/v1") ? String(path.dropLast("/api/v1".count)) : path) + "/account"
         return components?.url ?? server
+    }
+}
+
+/// The account and organization App Intents act for: the last organization this app opened
+/// (ADR 0063). Identifiers only; the credentials stay in the Keychain.
+struct IntentScope: Codable, Equatable {
+    let account: AccountKey
+    let org: String
+}
+
+extension AccountScreenModel {
+    private static let intentScopeKey = "intentScope.v1"
+
+    static var intentScope: IntentScope? {
+        get { UserDefaults.standard.data(forKey: intentScopeKey).flatMap { try? JSONDecoder().decode(IntentScope.self, from: $0) } }
+        set { UserDefaults.standard.set(try? newValue.map(JSONEncoder().encode), forKey: intentScopeKey) }
+    }
+
+    /// The saved account and organization intents act for, with a session of that account
+    /// (the caller closes it). Throws the system's sign-in error when no account is signed in, and
+    /// `organizationNotAvailable` when the account can no longer open the organization.
+    func intentSession() async throws -> (account: ServerAccount, org: String, session: APISession) {
+        do {
+            guard let scope = Self.intentScope,
+                  let account = try await accounts.profiles().first(where: { $0.id == scope.account }) else {
+                throw AppIntentError.UserActionRequired.signin
+            }
+            let session = try await accounts.session(for: account.id)
+            do {
+                guard try await session.organizations().contains(where: { $0.id == scope.org }) else {
+                    throw IntentFailure.organizationNotAvailable
+                }
+            } catch { session.close(); throw error }
+            return (account, scope.org, session)
+        } catch AccountError.signInRequired {
+            throw AppIntentError.UserActionRequired.signin
+        } catch AccountError.storage {
+            throw IntentFailure.failed("Schoty could not read its saved accounts on this device.")
+        } catch AccountError.differentInstance {
+            throw IntentFailure.failed("The server no longer reports the installation this account was saved for.")
+        } catch let error as AppIntentError { throw error
+        } catch let error as IntentFailure { throw error
+        } catch { throw IntentFailure.failed(describe(error)) }
     }
 }

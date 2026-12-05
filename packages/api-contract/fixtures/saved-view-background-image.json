@@ -1,0 +1,15 @@
+{
+  "id": "00000000-0000-7000-8000-000000000001",
+  "name": "Roadmap board",
+  "ownerId": "00000000-0000-7000-8000-000000000002",
+  "scope": "organization",
+  "version": 5,
+  "canEdit": true,
+  "query": {},
+  "display": {
+    "layout": "board",
+    "grouping": "none",
+    "columns": [],
+    "backgroundImage": "00000000-0000-7000-8000-000000000006"
+  }
+}

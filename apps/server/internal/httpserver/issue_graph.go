@@ -35,6 +35,20 @@ func (h *handlers) ListIssueRelations(ctx context.Context, req api.ListIssueRela
 	return api.ListIssueRelations200JSONResponse(page), nil
 }
 
+func (h *handlers) ListIssueReferencedBy(ctx context.Context, req api.ListIssueReferencedByRequestObject) (api.ListIssueReferencedByResponseObject, error) {
+	p, problem, status := h.signedIn(ctx)
+	if problem != nil {
+		return api.ListIssueReferencedBydefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+	}
+	page, err := h.tenancy.ListIssueReferencedBy(ctx, p.UserID, req.Org, req.Issue, req.Params.Cursor, pageLimit(req.Params.Limit))
+	if status, problem := h.issueProblem(ctx, err); status != 0 {
+		return api.ListIssueReferencedBydefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return api.ListIssueReferencedBy200JSONResponse(page), nil
+}
+
 func (h *handlers) CreateIssueRelation(ctx context.Context, req api.CreateIssueRelationRequestObject) (api.CreateIssueRelationResponseObject, error) {
 	p, problem, status := h.signedIn(ctx)
 	if problem != nil {

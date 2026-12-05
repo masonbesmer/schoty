@@ -45,6 +45,8 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     #expect(issue.dueDate == nil)
     #expect(issue.startDate == "2026-12-01")
     #expect(issue.version == 17)
+    #expect(issue.checklist?.total == 1)
+    #expect(issue.checklist?.done == 1)
     #expect(issue.createdAt == ISO8601DateFormatter().date(from: "2026-11-28T14:03:07Z"))
 
     // Re-encode and compare. Documented normalization: Swift omits nil, so explicit
@@ -187,6 +189,18 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     #expect(try json(encoder.encode(value)) == source)
 }
 
+@Test func referencedByDecodes() async throws {
+    let transport = FixtureTransport(try fixture("referenced-by"))
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
+    let response = try await client.listIssueReferencedBy(path: .init(org: "o", issue: "i"), query: .init(limit: 2))
+    let value = try response.ok.body.json
+    #expect(value.items.map(\.source) == [.comment, .description])
+    #expect(value.items.first?.statusCategory == .active)
+    #expect(value.items.last?.commentId == nil)
+    #expect(try json(JSONEncoder().encode(value)) == json(fixture("referenced-by")))
+    #expect(transport.sent?.0.path == "/orgs/o/issues/i/referenced-by?limit=2")
+}
+
 @Test func savedViewFixtureDecodesRecursiveQuery() async throws {
     let transport = FixtureTransport(try fixture("saved-view"))
     let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
@@ -198,6 +212,21 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     #expect(value.display.grouping == .field)
     #expect(value.display.groupFieldId == "00000000-0000-7000-8000-000000000005")
     #expect(try json(JSONEncoder().encode(value)) == json(fixture("saved-view")))
+}
+
+@Test func backgroundImageUploadSendsMultipartAndDecodesView() async throws {
+    let transport = FixtureTransport(try fixture("saved-view-background-image"))
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
+    let response = try await client.uploadViewBackgroundImage(path: .init(org: "o", view: "v"), headers: .init(ifMatch: "\"4\""),
+        body: .multipartForm([.file(.init(payload: .init(body: HTTPBody([1, 2, 3])), filename: "board.png"))]))
+    let value = try response.ok.body.json
+    #expect(value.display.backgroundImage == "00000000-0000-7000-8000-000000000006")
+    #expect(value.display.background == nil)
+    #expect(try json(JSONEncoder().encode(value)) == json(fixture("saved-view-background-image")))
+    #expect(transport.sent?.0.method == .post)
+    #expect(transport.sent?.0.path == "/orgs/o/views/v/background-image")
+    #expect(transport.sent?.0.headerFields[.contentType]?.hasPrefix("multipart/form-data; boundary=") == true)
+    #expect(transport.sent?.1?.count ?? 0 > 3)
 }
 
 @Test func preferencesPatchSendsAccent() async throws {

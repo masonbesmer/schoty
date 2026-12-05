@@ -90,6 +90,9 @@ func (m issueMutation) templateValues(ctx context.Context, project uuid.UUID, in
 		if err := richtext.Validate(*in.Description); err != nil {
 			return out, IssueFieldError{Field: "description", Code: "invalid_document"}
 		}
+		if err := richtext.StripReadOnly(in.Description); err != nil {
+			return out, IssueFieldError{Field: "description", Code: "invalid_document"}
+		}
 		raw, err := json.Marshal(in.Description)
 		if err != nil {
 			return out, err

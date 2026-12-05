@@ -177,10 +177,10 @@ func createIssueChange(ctx context.Context, input IssueCreate) func(issueMutatio
 		if err := applyIssueChanges(&fields, input.Changes); err != nil {
 			return row, p, p.ID, err
 		}
-		var mentions []uuid.UUID
+		var links documentLinks
 		if input.Changes.Description != nil {
 			fields.ProjectID = p.ID
-			fields.Description, mentions, err = m.prepareDocument(ctx, fields, *input.Changes.Description, "description")
+			fields.Description, links, err = m.prepareDocument(ctx, fields, *input.Changes.Description, "description")
 			if err != nil {
 				return row, p, p.ID, err
 			}
@@ -198,8 +198,8 @@ func createIssueChange(ctx context.Context, input IssueCreate) func(issueMutatio
 		if err != nil {
 			return row, p, p.ID, err
 		}
-		if len(mentions) > 0 {
-			if err := m.replaceMentions(ctx, row.ID, nil, mentions); err != nil {
+		if len(links.mentions)+len(links.issues) > 0 {
+			if err := m.indexDocument(ctx, row.ID, nil, links); err != nil {
 				return row, p, p.ID, err
 			}
 		}
@@ -219,7 +219,7 @@ func createIssueChange(ctx context.Context, input IssueCreate) func(issueMutatio
 			return row, p, p.ID, err
 		}
 		followers = slices.DeleteFunc(followers, func(u uuid.UUID) bool {
-			return slices.Contains(mentions, u) || input.Changes.AssigneeIDs != nil && slices.Contains(*input.Changes.AssigneeIDs, u)
+			return slices.Contains(links.mentions, u) || input.Changes.AssigneeIDs != nil && slices.Contains(*input.Changes.AssigneeIDs, u)
 		})
 		return row, p, p.ID, m.notify(ctx, "created", row.ID, p.ID, nil, followers)
 	}
@@ -262,12 +262,12 @@ func updateIssueChange(ctx context.Context, id uuid.UUID, tag *string, changes I
 			row.ParentID = changes.ParentChange.ID
 		}
 		if changes.Description != nil {
-			raw, mentions, err := m.prepareDocument(ctx, row, *changes.Description, "description")
+			raw, links, err := m.prepareDocument(ctx, row, *changes.Description, "description")
 			if err != nil {
 				return row, p, p.ID, err
 			}
 			row.Description = raw
-			if err := m.replaceMentions(ctx, row.ID, nil, mentions); err != nil {
+			if err := m.indexDocument(ctx, row.ID, nil, links); err != nil {
 				return row, p, p.ID, err
 			}
 		}

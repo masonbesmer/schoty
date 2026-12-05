@@ -119,7 +119,7 @@ func (q *Queries) CountApplicableLabels(ctx context.Context, arg CountApplicable
 
 const createIssue = `-- name: CreateIssue :one
 INSERT INTO issues (org_id, project_id, number, title, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, milestone_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id, checklist_total, checklist_done
 `
 
 type CreateIssueParams struct {
@@ -175,6 +175,8 @@ func (q *Queries) CreateIssue(ctx context.Context, arg CreateIssueParams) (Issue
 		&i.ParentID,
 		&i.SearchText,
 		&i.MilestoneID,
+		&i.ChecklistTotal,
+		&i.ChecklistDone,
 	)
 	return i, err
 }
@@ -264,7 +266,7 @@ func (q *Queries) FindIssueMutationReceipt(ctx context.Context, arg FindIssueMut
 }
 
 const getIssue = `-- name: GetIssue :one
-SELECT org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id FROM issues WHERE org_id = $1 AND id = $2
+SELECT org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id, checklist_total, checklist_done FROM issues WHERE org_id = $1 AND id = $2
 `
 
 type GetIssueParams struct {
@@ -295,6 +297,8 @@ func (q *Queries) GetIssue(ctx context.Context, arg GetIssueParams) (Issue, erro
 		&i.ParentID,
 		&i.SearchText,
 		&i.MilestoneID,
+		&i.ChecklistTotal,
+		&i.ChecklistDone,
 	)
 	return i, err
 }
@@ -496,7 +500,7 @@ func (q *Queries) ListIssueLabels(ctx context.Context, arg ListIssueLabelsParams
 }
 
 const listIssues = `-- name: ListIssues :many
-SELECT i.org_id, i.id, i.project_id, i.number, i.title, i.version, i.created_at, i.updated_at, i.deleted_at, i.type_key, i.status, i.priority, i.description, i.start_date, i.due_date, i.creator_id, i.parent_id, i.search_text, i.milestone_id FROM issues i
+SELECT i.org_id, i.id, i.project_id, i.number, i.title, i.version, i.created_at, i.updated_at, i.deleted_at, i.type_key, i.status, i.priority, i.description, i.start_date, i.due_date, i.creator_id, i.parent_id, i.search_text, i.milestone_id, i.checklist_total, i.checklist_done FROM issues i
 WHERE i.org_id = $1 AND i.project_id = ANY($2::uuid[])
   AND (i.deleted_at IS NOT NULL) = $3::boolean AND i.id > $4
   AND ($5::uuid IS NULL OR schoty_issue_matches_custom(i.org_id,i.id,i.project_id,i.type_key,
@@ -553,6 +557,8 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]Issue
 			&i.ParentID,
 			&i.SearchText,
 			&i.MilestoneID,
+			&i.ChecklistTotal,
+			&i.ChecklistDone,
 		); err != nil {
 			return nil, err
 		}
@@ -565,7 +571,7 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]Issue
 }
 
 const lockIssue = `-- name: LockIssue :one
-SELECT org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id FROM issues WHERE org_id = $1 AND id = $2 FOR UPDATE
+SELECT org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id, checklist_total, checklist_done FROM issues WHERE org_id = $1 AND id = $2 FOR UPDATE
 `
 
 type LockIssueParams struct {
@@ -596,6 +602,8 @@ func (q *Queries) LockIssue(ctx context.Context, arg LockIssueParams) (Issue, er
 		&i.ParentID,
 		&i.SearchText,
 		&i.MilestoneID,
+		&i.ChecklistTotal,
+		&i.ChecklistDone,
 	)
 	return i, err
 }
@@ -603,7 +611,7 @@ func (q *Queries) LockIssue(ctx context.Context, arg LockIssueParams) (Issue, er
 const moveIssue = `-- name: MoveIssue :one
 UPDATE issues SET project_id = $3, number = $4, status = $5, parent_id = NULL, milestone_id = NULL,
   updated_at = statement_timestamp(), version = version + 1
-WHERE org_id = $1 AND id = $2 RETURNING org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id
+WHERE org_id = $1 AND id = $2 RETURNING org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id, checklist_total, checklist_done
 `
 
 type MoveIssueParams struct {
@@ -643,6 +651,8 @@ func (q *Queries) MoveIssue(ctx context.Context, arg MoveIssueParams) (Issue, er
 		&i.ParentID,
 		&i.SearchText,
 		&i.MilestoneID,
+		&i.ChecklistTotal,
+		&i.ChecklistDone,
 	)
 	return i, err
 }
@@ -699,7 +709,7 @@ func (q *Queries) SaveIssueMutationReceipt(ctx context.Context, arg SaveIssueMut
 const setIssueTrashed = `-- name: SetIssueTrashed :one
 UPDATE issues SET deleted_at = CASE WHEN $3::boolean THEN statement_timestamp() ELSE NULL END,
   updated_at = statement_timestamp(), version = version + 1
-WHERE org_id = $1 AND id = $2 RETURNING org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id
+WHERE org_id = $1 AND id = $2 RETURNING org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id, checklist_total, checklist_done
 `
 
 type SetIssueTrashedParams struct {
@@ -731,6 +741,8 @@ func (q *Queries) SetIssueTrashed(ctx context.Context, arg SetIssueTrashedParams
 		&i.ParentID,
 		&i.SearchText,
 		&i.MilestoneID,
+		&i.ChecklistTotal,
+		&i.ChecklistDone,
 	)
 	return i, err
 }
@@ -739,7 +751,7 @@ const updateIssue = `-- name: UpdateIssue :one
 UPDATE issues SET title = $3, priority = $4, description = $5, start_date = $6,
   due_date = $7, parent_id = $8, milestone_id = $9,
   updated_at = statement_timestamp(), version = version + 1
-WHERE org_id = $1 AND id = $2 RETURNING org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id
+WHERE org_id = $1 AND id = $2 RETURNING org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id, checklist_total, checklist_done
 `
 
 type UpdateIssueParams struct {
@@ -787,6 +799,8 @@ func (q *Queries) UpdateIssue(ctx context.Context, arg UpdateIssueParams) (Issue
 		&i.ParentID,
 		&i.SearchText,
 		&i.MilestoneID,
+		&i.ChecklistTotal,
+		&i.ChecklistDone,
 	)
 	return i, err
 }

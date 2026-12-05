@@ -2782,6 +2782,26 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IssuePage" }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/issues/{issue}/referenced-by:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/IssueID" }
+    get:
+      operationId: listIssueReferencedBy
+      tags: [issues]
+      description: >-
+        Issues whose description or comments reference this issue, newest reference first.
+        Only non-trashed sources the caller can read are listed; others are left out and not counted.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Readable referencing issues.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueBacklinkPage" }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/issues/{issue}/relations:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -4863,6 +4883,71 @@ paths:
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/views/{view}/background-image:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ViewID" }
+    get:
+      operationId: getViewBackgroundImage
+      tags: [views]
+      description: >-
+        The view's background image bytes, to whoever may read the view (other organization,
+        unreadable view or no image 404). `Content-Type` is the type sniffed at upload;
+        `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`, `Cache-Control: private`.
+      responses:
+        "200":
+          description: Image bytes.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/webp:
+              schema: { type: string, format: binary }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: uploadViewBackgroundImage
+      tags: [views]
+      description: >-
+        Sets the view's background image (ADR 0061), replacing any previous image and clearing
+        a preset `background`, with a new view version. Whoever may edit the view (403
+        otherwise); API tokens cannot. PNG, JPEG or WebP by content (the file name and part
+        type are ignored; anything else 422 `invalid_background_image`), at most 4096×4096
+        pixels (422 `invalid_background_image`) and 5 MiB (413 `background_image_too_large`).
+        Counts against the organization attachment quota (409 `attachment_quota`).
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/BackgroundImageForm" }
+      responses:
+        "200":
+          description: The updated view.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SavedView" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteViewBackgroundImage
+      tags: [views]
+      description: Clears the view's background image (404 when it has none), with a new view version.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      responses:
+        "200":
+          description: The updated view.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SavedView" }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/views/{view}/results:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -6885,6 +6970,15 @@ components:
           description: List columns in order. Empty means the default set.
           items: { type: string, enum: [key, title, type, status, priority, assignees, labels, start-date, due-date, updated-at] }
         background: { $ref: "#/components/schemas/ViewBackground" }
+        backgroundImage:
+          type: string
+          format: uuid
+          description: >-
+            Opaque id of the view's uploaded background image (ADR 0061), served by
+            `getViewBackgroundImage`. At most one of `background` and `backgroundImage` is set
+            (422 `invalid_saved_view` otherwise). Set and cleared only by the background-image
+            endpoints: saving a view may send back the stored id or omit it (both keep it); any
+            other id is 422. Public boards never show it.
     SavedView:
       type: object
       required: [id, name, ownerId, scope, version, canEdit, display]
@@ -7274,6 +7368,39 @@ components:
         description: { $ref: "#/components/schemas/RichTextDoc" }
         assigneeIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
         labelIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
+        checklist: { $ref: "#/components/schemas/IssueChecklist" }
+    IssueChecklist:
+      type: object
+      description: Task items of the description, nested ones included. Omitted when the description has none.
+      required: [total, done]
+      properties:
+        total: { type: integer, format: int32, minimum: 1 }
+        done: { type: integer, format: int32, minimum: 0 }
+    IssueBacklink:
+      type: object
+      description: >-
+        A readable issue whose description or comment references another issue. statusName and
+        statusCategory come from the issue's workflow and are absent if its status is not in it.
+      required: [issueId, projectId, projectKey, key, title, status, source]
+      properties:
+        issueId: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        projectKey: { type: string }
+        key: { type: string, examples: ["ENG-12"] }
+        title: { type: string }
+        status: { type: string }
+        statusName: { type: string }
+        statusCategory: { $ref: "#/components/schemas/StatusCategory" }
+        source: { type: string, enum: [description, comment] }
+        commentId: { type: string, format: uuid }
+    IssueBacklinkPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/IssueBacklink" }
+        nextCursor: { type: string }
     IssueReferenceIDs:
       type: array
       maxItems: 50
@@ -7776,6 +7903,11 @@ components:
         headers, such as Jira's `Labels`, all count); only `labels` may come from several
         columns. `title` is required; unmapped columns are ignored.
       additionalProperties: { $ref: "#/components/schemas/CsvImportField" }
+    BackgroundImageForm:
+      type: object
+      required: [file]
+      properties:
+        file: { type: string, format: binary, description: "PNG, JPEG or WebP; at most 5 MiB and 4096×4096 pixels." }
     CsvImportForm:
       type: object
       required: [file]
@@ -8253,7 +8385,11 @@ components:
           type: array
           items: { $ref: "#/components/schemas/RichTextNode" }
     RichTextNode:
-      description: ProseMirror node. Unknown node types are preserved verbatim.
+      description: >-
+        ProseMirror node. Unknown node types are preserved verbatim. On read, an issueRef node the
+        caller can read carries its current key and the read-only attrs title, statusName and
+        statusCategory; servers drop those three on write and never store them. A reference the
+        caller cannot read becomes a text node "Unavailable reference".
       type: object
       required: [type]
       properties:

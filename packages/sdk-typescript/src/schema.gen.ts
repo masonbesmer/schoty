@@ -2245,6 +2245,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/issues/{issue}/referenced-by": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        /** @description Issues whose description or comments reference this issue, newest reference first. Only non-trashed sources the caller can read are listed; others are left out and not counted. */
+        get: operations["listIssueReferencedBy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/issues/{issue}/relations": {
         parameters: {
             query?: never;
@@ -3778,6 +3798,28 @@ export interface paths {
         put: operations["updateSavedView"];
         post?: never;
         delete: operations["deleteSavedView"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/views/{view}/background-image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        /** @description The view's background image bytes, to whoever may read the view (other organization, unreadable view or no image 404). `Content-Type` is the type sniffed at upload; `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`, `Cache-Control: private`. */
+        get: operations["getViewBackgroundImage"];
+        put?: never;
+        /** @description Sets the view's background image (ADR 0061), replacing any previous image and clearing a preset `background`, with a new view version. Whoever may edit the view (403 otherwise); API tokens cannot. PNG, JPEG or WebP by content (the file name and part type are ignored; anything else 422 `invalid_background_image`), at most 4096×4096 pixels (422 `invalid_background_image`) and 5 MiB (413 `background_image_too_large`). Counts against the organization attachment quota (409 `attachment_quota`). */
+        post: operations["uploadViewBackgroundImage"];
+        /** @description Clears the view's background image (404 when it has none), with a new view version. */
+        delete: operations["deleteViewBackgroundImage"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5340,6 +5382,11 @@ export interface components {
             /** @description List columns in order. Empty means the default set. */
             columns: ("key" | "title" | "type" | "status" | "priority" | "assignees" | "labels" | "start-date" | "due-date" | "updated-at")[];
             background?: components["schemas"]["ViewBackground"];
+            /**
+             * Format: uuid
+             * @description Opaque id of the view's uploaded background image (ADR 0061), served by `getViewBackgroundImage`. At most one of `background` and `backgroundImage` is set (422 `invalid_saved_view` otherwise). Set and cleared only by the background-image endpoints: saving a view may send back the stored id or omit it (both keep it); any other id is 422. Public boards never show it.
+             */
+            backgroundImage?: string;
         };
         SavedView: {
             /** Format: uuid */
@@ -5659,6 +5706,36 @@ export interface components {
             description: components["schemas"]["RichTextDoc"];
             assigneeIds: components["schemas"]["IssueReferenceIDs"];
             labelIds: components["schemas"]["IssueReferenceIDs"];
+            checklist?: components["schemas"]["IssueChecklist"];
+        };
+        /** @description Task items of the description, nested ones included. Omitted when the description has none. */
+        IssueChecklist: {
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            done: number;
+        };
+        /** @description A readable issue whose description or comment references another issue. statusName and statusCategory come from the issue's workflow and are absent if its status is not in it. */
+        IssueBacklink: {
+            /** Format: uuid */
+            issueId: string;
+            /** Format: uuid */
+            projectId: string;
+            projectKey: string;
+            /** @example ENG-12 */
+            key: string;
+            title: string;
+            status: string;
+            statusName?: string;
+            statusCategory?: components["schemas"]["StatusCategory"];
+            /** @enum {string} */
+            source: "description" | "comment";
+            /** Format: uuid */
+            commentId?: string;
+        };
+        IssueBacklinkPage: {
+            items: components["schemas"]["IssueBacklink"][];
+            nextCursor?: string;
         };
         IssueReferenceIDs: string[];
         /** @description Quick create defaults to Task, Backlog, and no priority. The description accepts paragraphs, text, and hard breaks. */
@@ -6196,6 +6273,13 @@ export interface components {
         CsvImportMapping: {
             [key: string]: components["schemas"]["CsvImportField"];
         };
+        BackgroundImageForm: {
+            /**
+             * Format: binary
+             * @description PNG, JPEG or WebP; at most 5 MiB and 4096×4096 pixels.
+             */
+            file: string;
+        };
         /** @description Send exactly one of `mapping` and `preset`. */
         CsvImportForm: {
             /**
@@ -6628,7 +6712,7 @@ export interface components {
             schemaVersion: number;
             content: components["schemas"]["RichTextNode"][];
         };
-        /** @description ProseMirror node. Unknown node types are preserved verbatim. */
+        /** @description ProseMirror node. Unknown node types are preserved verbatim. On read, an issueRef node the caller can read carries its current key and the read-only attrs title, statusName and statusCategory; servers drop those three on write and never store them. A reference the caller cannot read becomes a text node "Unavailable reference". */
         RichTextNode: {
             type: string;
             text?: string;
@@ -11409,6 +11493,33 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    listIssueReferencedBy: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Readable referencing issues. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueBacklinkPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     listIssueRelations: {
         parameters: {
             query?: {
@@ -14601,6 +14712,93 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getViewBackgroundImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Image bytes. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                    "image/jpeg": string;
+                    "image/webp": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    uploadViewBackgroundImage: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["BackgroundImageForm"];
+            };
+        };
+        responses: {
+            /** @description The updated view. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedView"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteViewBackgroundImage: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The updated view. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedView"];
+                };
             };
             default: components["responses"]["Problem"];
         };

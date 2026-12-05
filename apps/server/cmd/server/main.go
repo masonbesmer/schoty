@@ -5,6 +5,8 @@
 //	schoty config check   validate configuration and print a redacted view
 //	schoty admin setup-token  print a one-time token (1 h) for creating the first administrator
 //	schoty admin backup ...   create, list, verify, or restore archives (see backup.go)
+//	schoty admin upgrade check  report whether this binary can upgrade the database (read-only)
+//	schoty admin migrate-atlas  one-time rename of a database created by an Atlas build (v0.1.0 tag)
 //	schoty healthcheck    probe the local readiness endpoint (container HEALTHCHECK)
 package main
 
@@ -76,6 +78,10 @@ func main() {
 		err = setupToken(ctx, cfg)
 	case "admin backup":
 		err = backupCommand(ctx, cfg, log, os.Args[3:])
+	case "admin migrate-atlas":
+		err = migrateAtlas(ctx, cfg)
+	case "admin upgrade":
+		err = upgradeCheck(ctx, cfg, os.Args[3:])
 	case "serve":
 		err = serve(ctx, cfg, log)
 	default:
@@ -140,8 +146,15 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	if err := waitFor(ctx, pool.Ping); err != nil {
 		return fmt.Errorf("database unreachable as %s: %w", cfg.DB.AppUser, err)
 	}
-	if v, err := db.SchemaVersion(ctx, pool); err != nil || v != db.LatestVersion() {
-		return fmt.Errorf("schema version %d, binary expects %d: run `schoty migrate` (err: %v)", v, db.LatestVersion(), err)
+	state, err := db.ReadSchema(ctx, pool)
+	if err != nil {
+		return err
+	}
+	if err := db.CheckUpgrade(state, db.Known(), db.MinimumVersion); err != nil {
+		return err
+	}
+	if v := state.Current(); v != db.LatestVersion() {
+		return fmt.Errorf("schema version %d, binary expects %d: run `schoty migrate`", v, db.LatestVersion())
 	}
 	storage, err := attachment.Open(cfg.AttachmentRoot, cfg.AttachmentMaxBytes, cfg.AttachmentQuotaBytes)
 	if err != nil {

@@ -3,7 +3,7 @@ import { useQueries } from "@tanstack/react-query";
 import { useState } from "react";
 import { Dialog } from "./Dialog.tsx";
 import { columnLabel, defaultColumns } from "./ViewList.tsx";
-import { api, data, versionTag } from "./api.ts";
+import { api, data, message, versionTag } from "./api.ts";
 import { useTeams } from "./admin/Access.tsx";
 import { Alert, useAction, val } from "./forms.tsx";
 import { useKey, useRefresh, useScope, type SavedView } from "./issues.ts";
@@ -123,6 +123,45 @@ export function BoardSettings({ view, board, onClose }: { view: SavedView; board
 
 const backgrounds: Background[] = ["slate", "sand", "sage", "sky", "lavender", "rose", "dawn", "lagoon", "meadow", "dusk"];
 
+/** The view's background image (ADR 0061); the image id makes a replaced image a new URL. */
+export const backgroundImageURL = (org: string, view: SavedView) =>
+  `/api/v1/orgs/${encodeURIComponent(org)}/views/${encodeURIComponent(view.id)}/background-image?v=${encodeURIComponent(view.display.backgroundImage ?? "")}`;
+
+/** Uploads, previews and removes a board's background image; each change is saved at once. */
+function BackgroundImage({ view, onUploaded }: { view: SavedView; onUploaded: () => void }) {
+  const { org } = useScope();
+  const refresh = useRefresh();
+  const action = useAction();
+  const params = { path: { org, view: view.id }, header: { "If-Match": versionTag(view.version) } };
+  return <div className="field">
+    <span>Background image</span>
+    {view.display.backgroundImage && <>
+      <img className="background-preview" src={backgroundImageURL(org, view)} alt="Current background image" />
+      <button type="button" className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
+        data(await api.DELETE("/orgs/{org}/views/{view}/background-image", { params }));
+        await refresh();
+      })}>Remove background image</button>
+    </>}
+    <label className="field"><span>{view.display.backgroundImage ? "Replace image" : "Upload image"} (PNG, JPEG or WebP, up to 5 MB)</span>
+      <input type="file" accept="image/png,image/jpeg,image/webp" disabled={action.busy} onChange={(event) => {
+        const input = event.currentTarget;
+        const file = input.files?.[0];
+        if (!file) return;
+        void action.run(async () => {
+          const form = new FormData();
+          form.set("file", file);
+          try {
+            data(await api.POST("/orgs/{org}/views/{view}/background-image", { params, body: { file: "" }, bodySerializer: () => form }));
+          } finally { input.value = ""; }
+          onUploaded();
+          await refresh();
+        });
+      }} />
+    </label>
+    <Alert>{action.error}</Alert>
+  </div>;
+}
+
 /** Renames a view and changes who can see it. */
 export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () => void }) {
   const { org, projects } = useScope();
@@ -156,13 +195,28 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
       const scopeId = form.get("scopeId");
       void action.run(async () => {
         if (!view.query) throw new Error("This view uses filters you can’t read, so only its owner or an admin with access can change it.");
-        data(await api.PUT("/orgs/{org}/views/{view}", {
-          params: { path: { org, view: view.id }, header: { "If-Match": versionTag(view.version) } },
-          body: { name: val(form, "name").trim(), scope, query: view.query,
-            display: { layout, grouping, ...(grouping === "field" && { groupFieldId: groupField }), columns: columns as SavedView["display"]["columns"],
-              ...(background && { background }) },
-            ...((scope === "team" || scope === "project") && typeof scopeId === "string" && { scopeId }) },
-        }));
+        // A preset replaces a stored image, which only its own endpoint removes (ADR 0061).
+        // Once removed, the refreshed view has no image, so a retry skips this step.
+        const removed = Boolean(background && view.display.backgroundImage);
+        let version = view.version;
+        if (removed) {
+          version = data(await api.DELETE("/orgs/{org}/views/{view}/background-image", {
+            params: { path: { org, view: view.id }, header: { "If-Match": versionTag(view.version) } },
+          })).version;
+          await refresh();
+        }
+        try {
+          data(await api.PUT("/orgs/{org}/views/{view}", {
+            params: { path: { org, view: view.id }, header: { "If-Match": versionTag(version) } },
+            body: { name: val(form, "name").trim(), scope, query: view.query,
+              display: { layout, grouping, ...(grouping === "field" && { groupFieldId: groupField }), columns: columns as SavedView["display"]["columns"],
+                ...(background && { background }) },
+              ...((scope === "team" || scope === "project") && typeof scopeId === "string" && { scopeId }) },
+          }));
+        } catch (error) {
+          if (removed) throw new Error(`The background image was removed, but the other settings were not saved: ${message(error)}`, { cause: error });
+          throw error;
+        }
         await refresh();
         onClose();
       });
@@ -188,6 +242,7 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
             {backgrounds.map((item) => <option key={item} value={item}>{item.charAt(0).toUpperCase() + item.slice(1)}</option>)}
           </select>
         </label>}
+        {layout === "board" && <BackgroundImage view={view} onUploaded={() => { setBackground(undefined); }} />}
         {layout === "list" && <>
           <label className="field"><span>Group by</span><select value={grouping} onChange={(event) => {
             const next = event.target.value as SavedView["display"]["grouping"];

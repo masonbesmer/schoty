@@ -41,6 +41,21 @@ func TestIssueFixtureRoundTrip(t *testing.T) {
 	if is.StartDate == nil || is.StartDate.String() != "2026-12-01" {
 		t.Fatalf("startDate = %v", is.StartDate)
 	}
+	if is.Checklist == nil || is.Checklist.Total != 1 || is.Checklist.Done != 1 {
+		t.Fatalf("checklist = %v", is.Checklist)
+	}
+}
+
+func TestReferencedByFixtureRoundTrip(t *testing.T) {
+	page := roundTrip[IssueBacklinkPage](t, "referenced-by.json")
+	if len(page.Items) != 2 || page.NextCursor == nil {
+		t.Fatal("missing items or cursor")
+	}
+	comment, description := page.Items[0], page.Items[1]
+	if comment.Source != IssueBacklinkSourceComment || comment.CommentId == nil || comment.StatusCategory == nil || *comment.StatusCategory != StatusCategoryActive ||
+		description.Source != IssueBacklinkSourceDescription || description.CommentId != nil || description.StatusName != nil || !description.Source.Valid() {
+		t.Fatalf("unexpected backlinks %+v", page.Items)
+	}
 }
 
 func TestIssuePatchDistinguishesNullFromAbsent(t *testing.T) {
@@ -80,6 +95,13 @@ func TestSavedViewFixtureRoundTrip(t *testing.T) {
 	}
 	if view.Display.Grouping != ViewDisplayGroupingField || view.Display.GroupFieldId == nil || view.Display.GroupFieldId.String() != "00000000-0000-7000-8000-000000000005" {
 		t.Fatal("missing grouping by field")
+	}
+}
+
+func TestSavedViewBackgroundImageFixtureRoundTrip(t *testing.T) {
+	view := roundTrip[SavedView](t, "saved-view-background-image.json")
+	if view.Display.Background != nil || view.Display.BackgroundImage == nil || view.Display.BackgroundImage.String() != "00000000-0000-7000-8000-000000000006" {
+		t.Fatal("missing background image id")
 	}
 }
 

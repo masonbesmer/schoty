@@ -23,6 +23,9 @@ func issueValue(row tenancy.Issue) (api.Issue, error) {
 	if row.StartDate.Valid {
 		value.StartDate = &openapi.Date{Time: row.StartDate.Time}
 	}
+	if row.ChecklistTotal > 0 {
+		value.Checklist = &api.IssueChecklist{Total: row.ChecklistTotal, Done: row.ChecklistDone}
+	}
 	value.DueDate.SetNull()
 	if row.DueDate.Valid {
 		value.DueDate.Set(openapi.Date{Time: row.DueDate.Time})

@@ -129,6 +129,20 @@ func (m issueMutation) proposedView(ctx context.Context, owner uuid.UUID, input 
 		if display.Columns == nil {
 			display.Columns = []api.ViewDisplayColumns{}
 		}
+		// The image is set and cleared only by the background-image endpoints (ADR 0061):
+		// a save may send back the stored id or omit it, and keeps it either way.
+		if stored == nil || stored.BackgroundImage == nil {
+			if display.BackgroundImage != nil {
+				return row, ErrInvalidView
+			}
+		} else if display.BackgroundImage == nil || *display.BackgroundImage == *stored.BackgroundImage {
+			display.BackgroundImage = stored.BackgroundImage
+		} else {
+			return row, ErrInvalidView
+		}
+		if display.Background != nil && display.BackgroundImage != nil {
+			return row, ErrInvalidView
+		}
 		unchanged := stored != nil && stored.Grouping == api.ViewDisplayGroupingField && display.Grouping == api.ViewDisplayGroupingField &&
 			stored.GroupFieldId != nil && display.GroupFieldId != nil && *stored.GroupFieldId == *display.GroupFieldId
 		if ok, err := builder.groupingValid(ctx, display); err != nil {
@@ -292,6 +306,9 @@ func (s *Service) ChangeSavedView(ctx context.Context, actor, org, id uuid.UUID,
 		}
 		operation := "view.deleted"
 		if input == nil {
+			if err := s.releaseViewBackgrounds(ctx, m, id); err != nil {
+				return err
+			}
 			row, err = q.DeleteView(ctx, sqlcdb.DeleteViewParams{OrgID: org, ID: id})
 			value.Version = row.Version
 		} else {
@@ -365,6 +382,7 @@ func (s *Service) DuplicateSavedView(ctx context.Context, actor, org, id uuid.UU
 				value.Display.Grouping, value.Display.GroupFieldId = api.ViewDisplayGroupingNone, nil
 			}
 		}
+		value.Display.BackgroundImage = nil // the image belongs to the original view
 		name := []rune(value.Name + " (copy)")
 		if len(name) > 200 {
 			name = name[:200]

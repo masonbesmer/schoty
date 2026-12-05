@@ -103,6 +103,28 @@ func (q *Queries) DeleteIssueComment(ctx context.Context, arg DeleteIssueComment
 	return i, err
 }
 
+const deleteIssueReferences = `-- name: DeleteIssueReferences :exec
+DELETE FROM issue_references WHERE org_id=$1 AND source_issue_id=$2 AND source_comment_id IS NOT DISTINCT FROM $3::uuid
+AND target_issue_id <> ALL($4::uuid[])
+`
+
+type DeleteIssueReferencesParams struct {
+	OrgID         uuid.UUID
+	SourceIssueID uuid.UUID
+	CommentID     *uuid.UUID
+	KeepIds       []uuid.UUID
+}
+
+func (q *Queries) DeleteIssueReferences(ctx context.Context, arg DeleteIssueReferencesParams) error {
+	_, err := q.db.Exec(ctx, deleteIssueReferences,
+		arg.OrgID,
+		arg.SourceIssueID,
+		arg.CommentID,
+		arg.KeepIds,
+	)
+	return err
+}
+
 const findCollaborationReceipt = `-- name: FindCollaborationReceipt :one
 SELECT org_id, actor_id, operation, request_key, digest, issue_id, resource_id, version FROM collaboration_receipts WHERE org_id=$1 AND actor_id=$2 AND operation=$3 AND request_key=$4
 `
@@ -182,7 +204,7 @@ func (q *Queries) GetCommentDeliveryScope(ctx context.Context, arg GetCommentDel
 }
 
 const getIssueAttachment = `-- name: GetIssueAttachment :one
-SELECT org_id, issue_id, id, uploader_id, name, byte_size, sha256, media_type, state, version, created_at, expires_at FROM issue_attachments WHERE org_id=$1 AND id=$2
+SELECT org_id, issue_id, id, uploader_id, name, byte_size, sha256, media_type, state, version, created_at, expires_at, view_id FROM issue_attachments WHERE org_id=$1 AND id=$2
 `
 
 type GetIssueAttachmentParams struct {
@@ -206,6 +228,7 @@ func (q *Queries) GetIssueAttachment(ctx context.Context, arg GetIssueAttachment
 		&i.Version,
 		&i.CreatedAt,
 		&i.ExpiresAt,
+		&i.ViewID,
 	)
 	return i, err
 }
@@ -239,12 +262,12 @@ func (q *Queries) GetIssueComment(ctx context.Context, arg GetIssueCommentParams
 }
 
 const initiateIssueAttachment = `-- name: InitiateIssueAttachment :one
-INSERT INTO issue_attachments (org_id,issue_id,uploader_id,name,byte_size,sha256) VALUES ($1,$2,$3,$4,$5,$6) RETURNING org_id, issue_id, id, uploader_id, name, byte_size, sha256, media_type, state, version, created_at, expires_at
+INSERT INTO issue_attachments (org_id,issue_id,uploader_id,name,byte_size,sha256) VALUES ($1,$2,$3,$4,$5,$6) RETURNING org_id, issue_id, id, uploader_id, name, byte_size, sha256, media_type, state, version, created_at, expires_at, view_id
 `
 
 type InitiateIssueAttachmentParams struct {
 	OrgID      uuid.UUID
-	IssueID    uuid.UUID
+	IssueID    *uuid.UUID
 	UploaderID uuid.UUID
 	Name       string
 	ByteSize   int64
@@ -274,6 +297,50 @@ func (q *Queries) InitiateIssueAttachment(ctx context.Context, arg InitiateIssue
 		&i.Version,
 		&i.CreatedAt,
 		&i.ExpiresAt,
+		&i.ViewID,
+	)
+	return i, err
+}
+
+const initiateViewBackground = `-- name: InitiateViewBackground :one
+INSERT INTO issue_attachments (org_id,view_id,uploader_id,name,byte_size,sha256,media_type) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING org_id, issue_id, id, uploader_id, name, byte_size, sha256, media_type, state, version, created_at, expires_at, view_id
+`
+
+type InitiateViewBackgroundParams struct {
+	OrgID      uuid.UUID
+	ViewID     *uuid.UUID
+	UploaderID uuid.UUID
+	Name       string
+	ByteSize   int64
+	Sha256     string
+	MediaType  *string
+}
+
+func (q *Queries) InitiateViewBackground(ctx context.Context, arg InitiateViewBackgroundParams) (IssueAttachment, error) {
+	row := q.db.QueryRow(ctx, initiateViewBackground,
+		arg.OrgID,
+		arg.ViewID,
+		arg.UploaderID,
+		arg.Name,
+		arg.ByteSize,
+		arg.Sha256,
+		arg.MediaType,
+	)
+	var i IssueAttachment
+	err := row.Scan(
+		&i.OrgID,
+		&i.IssueID,
+		&i.ID,
+		&i.UploaderID,
+		&i.Name,
+		&i.ByteSize,
+		&i.Sha256,
+		&i.MediaType,
+		&i.State,
+		&i.Version,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.ViewID,
 	)
 	return i, err
 }
@@ -323,6 +390,29 @@ func (q *Queries) InsertIssueActivity(ctx context.Context, arg InsertIssueActivi
 	return err
 }
 
+const insertIssueReferences = `-- name: InsertIssueReferences :exec
+INSERT INTO issue_references (org_id,source_issue_id,source_comment_id,target_issue_id)
+SELECT $1,$2,$3::uuid,unnest($4::uuid[])
+ON CONFLICT DO NOTHING
+`
+
+type InsertIssueReferencesParams struct {
+	OrgID         uuid.UUID
+	SourceIssueID uuid.UUID
+	CommentID     *uuid.UUID
+	TargetIds     []uuid.UUID
+}
+
+func (q *Queries) InsertIssueReferences(ctx context.Context, arg InsertIssueReferencesParams) error {
+	_, err := q.db.Exec(ctx, insertIssueReferences,
+		arg.OrgID,
+		arg.SourceIssueID,
+		arg.CommentID,
+		arg.TargetIds,
+	)
+	return err
+}
+
 const listIssueActivity = `-- name: ListIssueActivity :many
 SELECT org_id, issue_id, id, actor_id, kind, version, occurred_at FROM issue_activity WHERE org_id=$1 AND issue_id=$2 AND id > $3 ORDER BY id LIMIT $4
 `
@@ -368,13 +458,13 @@ func (q *Queries) ListIssueActivity(ctx context.Context, arg ListIssueActivityPa
 }
 
 const listIssueAttachments = `-- name: ListIssueAttachments :many
-SELECT org_id, issue_id, id, uploader_id, name, byte_size, sha256, media_type, state, version, created_at, expires_at FROM issue_attachments WHERE org_id=$1 AND issue_id=$2 AND state='ready' AND id > $3
+SELECT org_id, issue_id, id, uploader_id, name, byte_size, sha256, media_type, state, version, created_at, expires_at, view_id FROM issue_attachments WHERE org_id=$1 AND issue_id=$2 AND state='ready' AND id > $3
 ORDER BY id LIMIT $4
 `
 
 type ListIssueAttachmentsParams struct {
 	OrgID    uuid.UUID
-	IssueID  uuid.UUID
+	IssueID  *uuid.UUID
 	AfterID  uuid.UUID
 	PageSize int32
 }
@@ -406,6 +496,69 @@ func (q *Queries) ListIssueAttachments(ctx context.Context, arg ListIssueAttachm
 			&i.Version,
 			&i.CreatedAt,
 			&i.ExpiresAt,
+			&i.ViewID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listIssueBacklinks = `-- name: ListIssueBacklinks :many
+SELECT r.id, r.source_comment_id, i.id AS issue_id, i.project_id, i.number, i.title, i.status, i.type_key
+FROM issue_references r JOIN issues i ON (i.org_id, i.id) = (r.org_id, r.source_issue_id)
+WHERE r.org_id=$1 AND r.target_issue_id=$2 AND i.deleted_at IS NULL AND i.project_id = ANY($3::uuid[])
+AND ($4::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR r.id < $4::uuid)
+ORDER BY r.id DESC LIMIT $5
+`
+
+type ListIssueBacklinksParams struct {
+	OrgID              uuid.UUID
+	TargetIssueID      uuid.UUID
+	ReadableProjectIds []uuid.UUID
+	BeforeID           uuid.UUID
+	PageSize           int32
+}
+
+type ListIssueBacklinksRow struct {
+	ID              uuid.UUID
+	SourceCommentID *uuid.UUID
+	IssueID         uuid.UUID
+	ProjectID       uuid.UUID
+	Number          int64
+	Title           string
+	Status          string
+	TypeKey         string
+}
+
+func (q *Queries) ListIssueBacklinks(ctx context.Context, arg ListIssueBacklinksParams) ([]ListIssueBacklinksRow, error) {
+	rows, err := q.db.Query(ctx, listIssueBacklinks,
+		arg.OrgID,
+		arg.TargetIssueID,
+		arg.ReadableProjectIds,
+		arg.BeforeID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListIssueBacklinksRow
+	for rows.Next() {
+		var i ListIssueBacklinksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SourceCommentID,
+			&i.IssueID,
+			&i.ProjectID,
+			&i.Number,
+			&i.Title,
+			&i.Status,
+			&i.TypeKey,
 		); err != nil {
 			return nil, err
 		}
@@ -509,6 +662,36 @@ func (q *Queries) ListRecentIssueComments(ctx context.Context, arg ListRecentIss
 	return items, nil
 }
 
+const releaseViewBackgrounds = `-- name: ReleaseViewBackgrounds :many
+UPDATE issue_attachments SET state='deleting', version=version+1
+WHERE org_id=$1 AND view_id=$2 AND state='ready' RETURNING id
+`
+
+type ReleaseViewBackgroundsParams struct {
+	OrgID  uuid.UUID
+	ViewID *uuid.UUID
+}
+
+func (q *Queries) ReleaseViewBackgrounds(ctx context.Context, arg ReleaseViewBackgroundsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, releaseViewBackgrounds, arg.OrgID, arg.ViewID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const saveCollaborationReceipt = `-- name: SaveCollaborationReceipt :exec
 INSERT INTO collaboration_receipts (org_id,actor_id,operation,request_key,digest,issue_id,resource_id,version)
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
@@ -566,7 +749,7 @@ func (q *Queries) SaveCommentRevision(ctx context.Context, arg SaveCommentRevisi
 
 const setIssueAttachmentState = `-- name: SetIssueAttachmentState :one
 UPDATE issue_attachments SET state=$3, expires_at=NULL, version=version+1
-WHERE org_id=$1 AND id=$2 RETURNING org_id, issue_id, id, uploader_id, name, byte_size, sha256, media_type, state, version, created_at, expires_at
+WHERE org_id=$1 AND id=$2 RETURNING org_id, issue_id, id, uploader_id, name, byte_size, sha256, media_type, state, version, created_at, expires_at, view_id
 `
 
 type SetIssueAttachmentStateParams struct {
@@ -591,13 +774,14 @@ func (q *Queries) SetIssueAttachmentState(ctx context.Context, arg SetIssueAttac
 		&i.Version,
 		&i.CreatedAt,
 		&i.ExpiresAt,
+		&i.ViewID,
 	)
 	return i, err
 }
 
 const stageIssueAttachment = `-- name: StageIssueAttachment :one
 UPDATE issue_attachments SET state='staged', media_type=$3, version=version+1
-WHERE org_id=$1 AND id=$2 RETURNING org_id, issue_id, id, uploader_id, name, byte_size, sha256, media_type, state, version, created_at, expires_at
+WHERE org_id=$1 AND id=$2 RETURNING org_id, issue_id, id, uploader_id, name, byte_size, sha256, media_type, state, version, created_at, expires_at, view_id
 `
 
 type StageIssueAttachmentParams struct {
@@ -622,6 +806,7 @@ func (q *Queries) StageIssueAttachment(ctx context.Context, arg StageIssueAttach
 		&i.Version,
 		&i.CreatedAt,
 		&i.ExpiresAt,
+		&i.ViewID,
 	)
 	return i, err
 }

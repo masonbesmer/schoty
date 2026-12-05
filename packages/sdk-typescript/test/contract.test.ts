@@ -157,6 +157,30 @@ it("preserves rich comment content through the generated client", async () => {
   expect(result.data?.items[0]?.authorName).toBe("Sam");
 });
 
+it("reads issues referencing an issue through the generated client", async () => {
+  const body = fixture("referenced-by.json");
+  const client = createSchotyClient({
+    baseUrl: "http://test/api/v1",
+    fetch: async (req: Request) => {
+      const url = new URL(req.url);
+      expect(url.pathname).toBe("/api/v1/orgs/o/issues/i/referenced-by");
+      expect(url.searchParams.get("limit")).toBe("2");
+      return Response.json(body);
+    },
+  });
+  const { data } = await client.GET("/orgs/{org}/issues/{issue}/referenced-by", {
+    params: { path: { org: "o", issue: "i" }, query: { limit: 2 } },
+  });
+  expect(data).toEqual(body);
+  expect(data?.items.map((item) => item.source)).toEqual(["comment", "description"]);
+  expect(data?.items[0]?.statusCategory).toBe("active");
+});
+
+it("reads checklist progress on an issue", () => {
+  const issue = fixture("issue.json") as Issue;
+  expect(issue.checklist).toEqual({ total: 1, done: 1 });
+});
+
 it("reads saved view permissions and a recursive query through the generated client", async () => {
   const view = fixture("saved-view.json");
   const client = createSchotyClient({
@@ -175,6 +199,31 @@ it("reads saved view permissions and a recursive query through the generated cli
   expect(data?.display.grouping).toBe("field");
   expect(data?.display.groupFieldId).toBe("00000000-0000-7000-8000-000000000005");
   expect(response.headers.get("etag")).toBe('"4"');
+});
+
+it("uploads a board background image and reads the view through the generated client", async () => {
+  const view = fixture("saved-view-background-image.json");
+  const client = createSchotyClient({
+    baseUrl: "http://test/api/v1",
+    fetch: async (req: Request) => {
+      expect(req.method).toBe("POST");
+      expect(new URL(req.url).pathname).toBe("/api/v1/orgs/o/views/v/background-image");
+      expect(req.headers.get("if-match")).toBe('"4"');
+      expect(req.headers.get("content-type")).toMatch(/^multipart\/form-data; boundary=/);
+      const file = (await req.formData()).get("file");
+      expect(file instanceof Blob && file.size).toBe(3);
+      return Response.json(view, { headers: { etag: '"5"' } });
+    },
+  });
+  const form = new FormData();
+  form.append("file", new Blob([new Uint8Array([1, 2, 3])]), "board.png");
+  const { data, response } = await client.POST("/orgs/{org}/views/{view}/background-image", {
+    params: { path: { org: "o", view: "v" }, header: { "If-Match": '"4"' } }, body: { file: "" }, bodySerializer: () => form,
+  });
+  expect(data).toEqual(view);
+  expect(data?.display.backgroundImage).toBe("00000000-0000-7000-8000-000000000006");
+  expect(data?.display.background).toBeUndefined();
+  expect(response.headers.get("etag")).toBe('"5"');
 });
 
 it("sends an accent change and reads preferences through the generated client", async () => {

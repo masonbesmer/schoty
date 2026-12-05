@@ -73,3 +73,26 @@ WHERE c.org_id=$1 AND c.id=$2 AND i.deleted_at IS NULL;
 SELECT a.state,i.project_id FROM issue_attachments a
 JOIN issues i ON (i.org_id,i.id)=(a.org_id,a.issue_id)
 WHERE a.org_id=$1 AND a.id=$2 AND i.deleted_at IS NULL;
+
+-- name: DeleteIssueReferences :exec
+DELETE FROM issue_references WHERE org_id=$1 AND source_issue_id=$2 AND source_comment_id IS NOT DISTINCT FROM sqlc.narg(comment_id)::uuid
+AND target_issue_id <> ALL(sqlc.arg(keep_ids)::uuid[]);
+
+-- name: InsertIssueReferences :exec
+INSERT INTO issue_references (org_id,source_issue_id,source_comment_id,target_issue_id)
+SELECT sqlc.arg(org_id),sqlc.arg(source_issue_id),sqlc.narg(comment_id)::uuid,unnest(sqlc.arg(target_ids)::uuid[])
+ON CONFLICT DO NOTHING;
+
+-- name: ListIssueBacklinks :many
+SELECT r.id, r.source_comment_id, i.id AS issue_id, i.project_id, i.number, i.title, i.status, i.type_key
+FROM issue_references r JOIN issues i ON (i.org_id, i.id) = (r.org_id, r.source_issue_id)
+WHERE r.org_id=$1 AND r.target_issue_id=$2 AND i.deleted_at IS NULL AND i.project_id = ANY(sqlc.arg(readable_project_ids)::uuid[])
+AND (sqlc.arg(before_id)::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR r.id < sqlc.arg(before_id)::uuid)
+ORDER BY r.id DESC LIMIT sqlc.arg(page_size);
+
+-- name: InitiateViewBackground :one
+INSERT INTO issue_attachments (org_id,view_id,uploader_id,name,byte_size,sha256,media_type) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *;
+
+-- name: ReleaseViewBackgrounds :many
+UPDATE issue_attachments SET state='deleting', version=version+1
+WHERE org_id=$1 AND view_id=$2 AND state='ready' RETURNING id;

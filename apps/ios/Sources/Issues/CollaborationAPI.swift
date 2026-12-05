@@ -140,6 +140,11 @@ extension IssueAPI {
     }
 }
 
+enum IssueReference: Hashable {
+    case issue(id: String, key: String, title: String?, status: String?)
+    case unavailable
+}
+
 /// Converts between the generated document type and the editor's JSON. Both sides use
 /// the same canonical JSON, so this is a lossless decode/encode.
 enum RichText {
@@ -156,6 +161,26 @@ enum RichText {
     }
 
     static let empty = RichTextDoc(_type: .doc, schemaVersion: 1, content: [.init(_type: "paragraph")])
+
+    /// The issue references of a document in order, once each (ADR 0060). The server adds title
+    /// and status to readable ones and replaces every other one with the text "Unavailable reference".
+    static func references(_ doc: RichTextDoc) -> [IssueReference] {
+        var found: [IssueReference] = []
+        func walk(_ node: Components.Schemas.RichTextNode) {
+            var item: IssueReference?
+            if node._type == "issueRef", let id = string(node, "id") {
+                item = .issue(id: id, key: string(node, "key") ?? "Issue", title: string(node, "title"), status: string(node, "statusName"))
+            } else if node._type == "text", node.text == unavailableReference {
+                item = .unavailable
+            }
+            if let item, !found.contains(item) { found.append(item) }
+            node.content?.forEach(walk)
+        }
+        doc.content.forEach(walk)
+        return found
+    }
+
+    static let unavailableReference = "Unavailable reference"
 
     /// Read-only native rendering of a stored document (comments). Text is always text;
     /// links keep only the hrefs the editor allows.
@@ -207,7 +232,8 @@ enum RichText {
         case "issueRef":
             var text = AttributedString(string(node, "key") ?? "issue")
             text.inlinePresentationIntent = .code
-            return text
+            let details = [string(node, "title"), string(node, "statusName").map { "(\($0))" }].compactMap { $0 }
+            return details.isEmpty ? text : text + AttributedString(" " + details.joined(separator: " "))
         case "image": return AttributedString("[Image: \(string(node, "alt") ?? "attachment")]")
         case "heading":
             var text = joined(children, separator: "")

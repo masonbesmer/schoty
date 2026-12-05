@@ -97,7 +97,7 @@ func TestOrganizationAccessMigrationPreservesExistingProjects(t *testing.T) {
 	if _, err := d.Owner.Exec(ctx, `INSERT INTO issues (org_id, project_id, number, title) VALUES ($1,$2,1,'Existing issue')`, org, project); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Migrate(ctx, d.Owner); err != nil {
+	if err := db.MigrateFromAnyVersion(ctx, d.Owner); err != nil {
 		t.Fatal(err)
 	}
 	var slug, team, visibility string
@@ -141,7 +141,7 @@ func TestOrganizationInviteMigrationPreservesPendingInstanceInvites(t *testing.T
 		SELECT $1, 'legacy@example.com', id, now() + interval '1 day' FROM owner`, hash); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Migrate(ctx, d.Owner); err != nil {
+	if err := db.MigrateFromAnyVersion(ctx, d.Owner); err != nil {
 		t.Fatal(err)
 	}
 
@@ -176,10 +176,10 @@ func TestOutboxDispatchMigrationStagesExistingEvents(t *testing.T) {
 		VALUES ($1,'organization.created','organization',$1,1),($1,'organization.updated','organization',$1,2)`, org); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Migrate(ctx, d.Owner); err != nil {
+	if err := db.MigrateFromAnyVersion(ctx, d.Owner); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Migrate(ctx, d.Owner); err != nil {
+	if err := db.MigrateFromAnyVersion(ctx, d.Owner); err != nil {
 		t.Fatal(err)
 	}
 	var versions []int64
@@ -210,7 +210,7 @@ func TestInstanceIdentitySurvivesMigrationAndSetup(t *testing.T) {
 	if _, err := migrations.DownTo(ctx, 6); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Migrate(ctx, d.Owner); err != nil {
+	if err := db.MigrateFromAnyVersion(ctx, d.Owner); err != nil {
 		t.Fatal(err)
 	}
 	ids := identity.New(d.App)
@@ -225,7 +225,7 @@ func TestInstanceIdentitySurvivesMigrationAndSetup(t *testing.T) {
 	if _, err := ids.Setup(ctx, identity.Meta{}, token, "upgrade@example.test", "Owner", "fixture password for upgrade"); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Migrate(ctx, d.Owner); err != nil {
+	if err := db.MigrateFromAnyVersion(ctx, d.Owner); err != nil {
 		t.Fatal(err)
 	}
 	after, err := identity.New(d.App).InstanceID(ctx)
@@ -255,7 +255,7 @@ func TestIssueFoundationUpgradeBackfillsKeysAndCounters(t *testing.T) {
 	if _, err := d.Owner.Exec(ctx, `UPDATE project_counters SET next_number = 90 WHERE project_id = $1`, f.projB); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Migrate(ctx, d.Owner); err != nil {
+	if err := db.MigrateFromAnyVersion(ctx, d.Owner); err != nil {
 		t.Fatal(err)
 	}
 
@@ -316,7 +316,7 @@ func TestCustomFieldMigrationBackfillsTenantIssueTypes(t *testing.T) {
 		VALUES ($1,$2,10,'Existing issue','bug') RETURNING id`, f.orgA, f.projA).Scan(&existing); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Migrate(ctx, d.Owner); err != nil {
+	if err := db.MigrateFromAnyVersion(ctx, d.Owner); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.InOrgTx(ctx, d.App, f.orgA, func(tx pgx.Tx) error {
@@ -367,7 +367,7 @@ func TestIssueGraphMigrationPreservesIssuesAndConstrainsReferences(t *testing.T)
 			t.Fatal(err)
 		}
 	}
-	if err := db.Migrate(ctx, d.Owner); err != nil {
+	if err := db.MigrateFromAnyVersion(ctx, d.Owner); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.InOrgTx(ctx, d.App, f.orgA, func(tx pgx.Tx) error {
@@ -425,7 +425,7 @@ func TestSearchMigrationBackfillsAuthoredTextAndPreservesLegacyViews(t *testing.
 	if err := d.Owner.QueryRow(ctx, `INSERT INTO saved_views (org_id,name) VALUES ($1,'Legacy board') RETURNING id`, f.orgA).Scan(&view); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Migrate(ctx, d.Owner); err != nil {
+	if err := db.MigrateFromAnyVersion(ctx, d.Owner); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := d.Owner.Exec(ctx, `INSERT INTO issues (org_id,project_id,number,title)
@@ -502,7 +502,7 @@ func TestBoardMigrationKeepsProofRanksAndRollsBack(t *testing.T) {
 	if _, err := d.Owner.Exec(ctx, `INSERT INTO board_ranks (org_id,view_id,issue_id,rank) VALUES ($1,$2,$3,'V')`, f.orgA, view, issue); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Migrate(ctx, d.Owner); err != nil {
+	if err := db.MigrateFromAnyVersion(ctx, d.Owner); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := d.Owner.Exec(ctx, `INSERT INTO board_ranks (org_id,view_id,issue_id,rank) VALUES ($1,$2,$3,'V')`, f.orgA, view, other); pgCode(err) != "23505" {
@@ -565,7 +565,7 @@ func TestServiceIdentityRollbackRemovesServiceUsersAccess(t *testing.T) {
 	if _, err := migrations.DownTo(ctx, 28); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Migrate(ctx, d.Owner); err != nil {
+	if err := db.MigrateFromAnyVersion(ctx, d.Owner); err != nil {
 		t.Fatal(err)
 	}
 	var memberships, grants, teams int

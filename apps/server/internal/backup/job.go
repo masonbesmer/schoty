@@ -87,7 +87,7 @@ func prune(names []string, current string, keepDaily, keepWeekly int) []string {
 	}
 	var all []archive
 	for _, n := range names {
-		if t, ok := archiveTime(n); ok {
+		if t, ok := ArchiveTime(n); ok {
 			all = append(all, archive{n, t})
 		}
 	}
