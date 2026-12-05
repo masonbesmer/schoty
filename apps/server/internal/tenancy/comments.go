@@ -212,8 +212,12 @@ func (s *Service) ChangeIssueComment(ctx context.Context, actor, org, id, commen
 			if len(body.Content) == 0 {
 				return IssueFieldError{Field: "body", Code: "empty_comment"}
 			}
+			hidden, err := m.hiddenReferences(ctx, issue, row.Body, false)
+			if err != nil {
+				return err
+			}
 			var doc []byte
-			doc, links, err = m.prepareDocument(ctx, issue, *body, "body")
+			doc, links, err = m.prepareDocument(ctx, issue, *body, "body", hidden)
 			if err != nil {
 				return err
 			}
@@ -278,7 +282,7 @@ func (m issueMutation) addComment(ctx context.Context, meta AuditMeta, issue sql
 	if len(body.Content) == 0 {
 		return row, IssueFieldError{Field: "body", Code: "empty_comment"}
 	}
-	doc, links, err := m.prepareDocument(ctx, issue, body, "body")
+	doc, links, err := m.prepareDocument(ctx, issue, body, "body", nil)
 	if err != nil {
 		return row, err
 	}

@@ -241,10 +241,139 @@ func urlAllowed(raw string, image bool) bool {
 // readOnlyRefAttrs are issueRef attributes the server adds at read time and never stores.
 var readOnlyRefAttrs = []string{"title", "statusName", "statusCategory"}
 
-// StripReadOnly drops the read-only issueRef attributes from a validated document that is
-// stored without resolving its references (issue templates).
-func StripReadOnly(doc *api.RichTextDoc) error {
-	return Rewrite(doc, func(Reference) (map[string]any, bool, error) { return nil, true, nil })
+// Unavailable is the text a reader gets in place of a reference it cannot see.
+const Unavailable = "Unavailable reference"
+
+// reference is the person, issue or attachment a node points to, if any.
+func reference(node api.RichTextNode) (Reference, bool, error) {
+	if node.Attrs == nil {
+		return Reference{}, false, nil
+	}
+	var raw string
+	switch node.Type {
+	case "mention", "issueRef":
+		raw, _ = (*node.Attrs)["id"].(string)
+	case "image":
+		src, _ := (*node.Attrs)["src"].(string)
+		if strings.HasPrefix(src, attachmentPrefix) {
+			raw = strings.TrimPrefix(src, attachmentPrefix)
+		}
+	}
+	if raw == "" {
+		return Reference{}, false, nil
+	}
+	id, err := uuid.Parse(raw)
+	if err != nil {
+		return Reference{}, false, ErrDocument
+	}
+	return Reference{node.Type, id}, true, nil
+}
+
+// Hidden lists, in document order, one entry for each Unavailable that a reader of doc gets,
+// where visible reports what that reader sees: the issueRef node the text replaced, or nil
+// for any other replaced reference and for the phrase written as text.
+func Hidden(doc api.RichTextDoc, visible func(Reference) (bool, error)) ([]*api.RichTextNode, error) {
+	var out []*api.RichTextNode
+	var walk func(*api.RichTextNode) error
+	walk = func(node *api.RichTextNode) error {
+		ref, ok, err := reference(*node)
+		if err != nil {
+			return err
+		}
+		if ok {
+			seen, err := visible(ref)
+			if err != nil {
+				return err
+			}
+			if !seen {
+				if node.Type == "issueRef" {
+					out = append(out, node)
+				} else {
+					out = append(out, nil)
+				}
+				return nil
+			}
+		}
+		if node.Text != nil {
+			for range strings.Count(*node.Text, Unavailable) {
+				out = append(out, nil)
+			}
+		}
+		if node.Content != nil {
+			for i := range *node.Content {
+				if err := walk(&(*node.Content)[i]); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	for i := range doc.Content {
+		if err := walk(&doc.Content[i]); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// Restore puts the issueRef nodes of hidden (Hidden of the stored document) back into doc:
+// the i-th Unavailable of doc becomes hidden[i] where that is a node and the text is in a
+// paragraph or heading; nodes not placed so are appended in a last paragraph.
+func Restore(doc *api.RichTextDoc, hidden []*api.RichTextNode) {
+	placed := make([]bool, len(hidden))
+	seen := 0
+	var walk func(nodes []api.RichTextNode, inline bool) []api.RichTextNode
+	walk = func(nodes []api.RichTextNode, inline bool) []api.RichTextNode {
+		out := make([]api.RichTextNode, 0, len(nodes))
+		for _, node := range nodes {
+			if node.Text == nil {
+				if node.Content != nil {
+					content := walk(*node.Content, node.Type == "paragraph" || node.Type == "heading")
+					node.Content = &content
+				}
+				out = append(out, node)
+				continue
+			}
+			text := *node.Text
+			keep := func(part string) {
+				if part != "" {
+					piece := node
+					piece.Text = &part
+					out = append(out, piece)
+				}
+			}
+			start, pos := 0, 0
+			for {
+				i := strings.Index(text[pos:], Unavailable)
+				if i < 0 {
+					break
+				}
+				at := pos + i
+				pos = at + len(Unavailable)
+				n := seen
+				seen++
+				if !inline || n >= len(hidden) || hidden[n] == nil {
+					continue
+				}
+				keep(text[start:at])
+				out = append(out, *hidden[n])
+				placed[n] = true
+				start = pos
+			}
+			keep(text[start:])
+		}
+		return out
+	}
+	doc.Content = walk(doc.Content, false)
+	var rest []api.RichTextNode
+	for i, node := range hidden {
+		if node != nil && !placed[i] {
+			rest = append(rest, *node)
+		}
+	}
+	if len(rest) > 0 {
+		doc.Content = append(doc.Content, api.RichTextNode{Type: "paragraph", Content: &rest})
+	}
 }
 
 // Rewrite projects reference attributes from current authorization: resolve returns
@@ -256,32 +385,22 @@ func Rewrite(doc *api.RichTextDoc, resolve func(Reference) (map[string]any, bool
 	walk = func(node *api.RichTextNode) error {
 		if node.Attrs != nil {
 			attrs := *node.Attrs
-			var raw string
-			switch node.Type {
-			case "mention", "issueRef":
-				raw, _ = attrs["id"].(string)
-				if node.Type == "issueRef" {
-					for _, key := range readOnlyRefAttrs {
-						delete(attrs, key)
-					}
-				}
-			case "image":
-				src, _ := attrs["src"].(string)
-				if strings.HasPrefix(src, attachmentPrefix) {
-					raw = strings.TrimPrefix(src, attachmentPrefix)
+			if node.Type == "issueRef" {
+				for _, key := range readOnlyRefAttrs {
+					delete(attrs, key)
 				}
 			}
-			if raw != "" {
-				id, err := uuid.Parse(raw)
-				if err != nil {
-					return ErrDocument
-				}
-				set, visible, err := resolve(Reference{node.Type, id})
+			ref, ok, err := reference(*node)
+			if err != nil {
+				return err
+			}
+			if ok {
+				set, visible, err := resolve(ref)
 				if err != nil {
 					return err
 				}
 				if !visible {
-					text := "Unavailable reference"
+					text := Unavailable
 					replacement := api.RichTextNode{Type: "text", Text: &text}
 					if node.Type == "image" {
 						*node = api.RichTextNode{Type: "paragraph", Content: &[]api.RichTextNode{replacement}}

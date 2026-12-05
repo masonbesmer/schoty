@@ -28,17 +28,43 @@ func TestSharedRichTextFixtureAndUnsafeLinks(t *testing.T) {
 	}
 }
 
-func TestStripReadOnly(t *testing.T) {
-	var doc api.RichTextDoc
-	_ = json.Unmarshal([]byte(`{"type":"doc","schemaVersion":1,"content":[{"type":"paragraph","content":[
-		{"type":"issueRef","attrs":{"id":"0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11","key":"ENG-1","title":"Forged","statusName":"x","statusCategory":"done"}},
-		{"type":"mention","attrs":{"id":"31f95ee0-7503-4393-9e4a-0ab4d6d4ada8","label":"Sam"}}]}]}`), &doc)
-	if err := StripReadOnly(&doc); err != nil {
-		t.Fatal(err)
+func TestHiddenAndRestore(t *testing.T) {
+	const a, b, m = "0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11", "31f95ee0-7503-4393-9e4a-0ab4d6d4ada8", "5d2b1c3e-0f4a-4b6c-8d7e-9a0b1c2d3e4f"
+	parse := func(raw string) api.RichTextDoc {
+		var doc api.RichTextDoc
+		if err := json.Unmarshal([]byte(`{"type":"doc","schemaVersion":1,"content":`+raw+`}`), &doc); err != nil {
+			t.Fatal(err)
+		}
+		return doc
 	}
-	out, _ := json.Marshal(doc.Content[0].Content)
-	if want := `[{"attrs":{"id":"0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11","key":"ENG-1"},"type":"issueRef"},{"attrs":{"id":"31f95ee0-7503-4393-9e4a-0ab4d6d4ada8","label":"Sam"},"type":"mention"}]`; string(out) != want {
-		t.Fatalf("stripped = %s", out)
+	stored := parse(`[{"type":"paragraph","content":[{"type":"text","text":"Unavailable reference typed"},
+		{"type":"mention","attrs":{"id":"` + m + `"}},{"type":"issueRef","attrs":{"id":"` + a + `","key":"HID-1"}}]},
+		{"type":"paragraph","content":[{"type":"issueRef","attrs":{"id":"` + b + `","key":"HID-2"}}]}]`)
+	hidden, err := Hidden(stored, func(Reference) (bool, error) { return false, nil })
+	if err != nil || len(hidden) != 4 || hidden[0] != nil || hidden[1] != nil || hidden[2] == nil || hidden[3] == nil {
+		t.Fatalf("hidden %v %v", hidden, err)
+	}
+	restored := func(raw string) string {
+		doc := parse(raw)
+		Restore(&doc, hidden)
+		if err := Validate(doc); err != nil {
+			t.Fatal(err)
+		}
+		out, _ := json.Marshal(doc.Content)
+		return string(out)
+	}
+	refA := `{"attrs":{"id":"` + a + `","key":"HID-1"},"type":"issueRef"}`
+	refB := `{"attrs":{"id":"` + b + `","key":"HID-2"},"type":"issueRef"}`
+	// The editor merged the placeholders into the surrounding text; each goes back in place.
+	got := restored(`[{"type":"paragraph","content":[{"type":"text","text":"Unavailable reference typed Unavailable referenceUnavailable reference!"}]},
+		{"type":"paragraph","content":[{"type":"text","text":"Unavailable reference","marks":[{"type":"bold"}]}]}]`)
+	if want := `[{"content":[{"text":"Unavailable reference typed Unavailable reference","type":"text"},` + refA + `,{"text":"!","type":"text"}],"type":"paragraph"},{"content":[` + refB + `],"type":"paragraph"}]`; got != want {
+		t.Fatalf("in place\n got %s\nwant %s", got, want)
+	}
+	// Placeholders deleted or moved into code are appended at the end.
+	got = restored(`[{"type":"codeBlock","content":[{"type":"text","text":"Unavailable reference Unavailable reference Unavailable reference"}]}]`)
+	if want := `[{"content":[{"text":"Unavailable reference Unavailable reference Unavailable reference","type":"text"}],"type":"codeBlock"},{"content":[` + refA + `,` + refB + `],"type":"paragraph"}]`; got != want {
+		t.Fatalf("appended\n got %s\nwant %s", got, want)
 	}
 }
 

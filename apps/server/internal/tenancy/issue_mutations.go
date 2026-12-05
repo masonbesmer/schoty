@@ -67,6 +67,8 @@ type IssueCreate struct {
 	Changes    IssueChanges
 	// BaseDate anchors template date offsets; zero means today in UTC.
 	BaseDate time.Time `json:"BaseDate,omitzero"`
+	// hidden are the template description's references the creator cannot read (ADR 0064).
+	hidden []*api.RichTextNode
 }
 
 type IssueMove struct {
@@ -180,7 +182,7 @@ func createIssueChange(ctx context.Context, input IssueCreate) func(issueMutatio
 		var links documentLinks
 		if input.Changes.Description != nil {
 			fields.ProjectID = p.ID
-			fields.Description, links, err = m.prepareDocument(ctx, fields, *input.Changes.Description, "description")
+			fields.Description, links, err = m.prepareDocument(ctx, fields, *input.Changes.Description, "description", input.hidden)
 			if err != nil {
 				return row, p, p.ID, err
 			}
@@ -198,7 +200,7 @@ func createIssueChange(ctx context.Context, input IssueCreate) func(issueMutatio
 		if err != nil {
 			return row, p, p.ID, err
 		}
-		if len(links.mentions)+len(links.issues) > 0 {
+		if len(links.mentions)+len(links.issues)+len(links.kept) > 0 {
 			if err := m.indexDocument(ctx, row.ID, nil, links); err != nil {
 				return row, p, p.ID, err
 			}
@@ -262,7 +264,11 @@ func updateIssueChange(ctx context.Context, id uuid.UUID, tag *string, changes I
 			row.ParentID = changes.ParentChange.ID
 		}
 		if changes.Description != nil {
-			raw, links, err := m.prepareDocument(ctx, row, *changes.Description, "description")
+			hidden, err := m.hiddenReferences(ctx, row, row.Description, false)
+			if err != nil {
+				return row, p, p.ID, err
+			}
+			raw, links, err := m.prepareDocument(ctx, row, *changes.Description, "description", hidden)
 			if err != nil {
 				return row, p, p.ID, err
 			}
