@@ -54,7 +54,7 @@ SCHOTY_IMAGE=ghcr.io/masonbesmer/schoty:1.0.1
 
 Then `docker compose pull` and `docker compose up -d --no-build --wait`. Without `SCHOTY_IMAGE`, Compose builds `schoty:local` from the checkout as before.
 
-Each image is signed with cosign keyless signing through GitHub's OIDC token; the certificate names this repository's `publish-image` workflow and the ref it ran from (the release tag, or `main` for a release published by hand). Verify before running it, with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) v2.4 or later:
+Each image is signed with cosign keyless signing through GitHub's OIDC token; the certificate names this repository's `publish-image` workflow and the ref it ran from (the release tag, or `main` for a release published by hand). Verify before running it, with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) v3 or later (signatures and attestations are stored in the Sigstore bundle format, which cosign v2 does not read by default):
 
 ```sh
 cosign verify ghcr.io/masonbesmer/schoty:1.0.1 \
@@ -83,7 +83,7 @@ docker buildx build --platform linux/arm64 -f deploy/Dockerfile -t schoty:local 
 
 `make image-oci` builds both platforms with SBOM and provenance into an OCI archive with `SHA256SUMS`, without pushing (the `image` workflow keeps it as an artifact).
 
-The image has no shell, makes no outbound requests, and needs no CDN or license server. For a host without internet access, pull (and verify) or build on another machine, then copy both images: `docker save "$SCHOTY_IMAGE" postgres:18-alpine | gzip > schoty-images.tar.gz` (or `schoty:local`), and on the target `docker load < schoty-images.tar.gz` followed by `docker compose up -d --no-build --wait` with the same `SCHOTY_IMAGE` in `.env`.
+The image has no shell, makes no outbound requests, and needs no CDN or license server. For a host without internet access, pull (and verify) or build on another machine, then copy both images: `docker save ghcr.io/masonbesmer/schoty:1.0.1 postgres:18-alpine | gzip > schoty-images.tar.gz` (by tag, not digest: a loaded image keeps its tag but not its registry digest; or `schoty:local`), and on the target `docker load < schoty-images.tar.gz` followed by `docker compose up -d --no-build --wait` with `SCHOTY_IMAGE` set to that tag in `.env`.
 
 ## Upgrades
 
