@@ -39,6 +39,8 @@ schoty.home.arpa {
 
 The event stream uses WebSockets on `/api/v1/events`; Caddy forwards them by default. Other proxies must allow the `Upgrade` header and long-lived connections. Keep port 8080 reachable only from the proxy (for example `SCHOTY_PORT=127.0.0.1:8080`).
 
+When `SCHOTY_BASE_URL` is `https://`, every response carries `Strict-Transport-Security: max-age=31536000` (one year, this host only), so browsers that have visited once refuse plain HTTP to that name; an `http://` base URL (loopback development) gets none. A proxy may also set or override the header (for example to add `includeSubDomains`), but only once every name it covers serves HTTPS.
+
 ## Images, architectures, and offline installs
 
 `deploy/Dockerfile` builds for `linux/amd64` and `linux/arm64`. To build both and load one into Docker:

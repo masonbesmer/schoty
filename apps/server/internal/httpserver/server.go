@@ -90,7 +90,7 @@ func New(d Deps) http.Handler {
 	reg.MustRegister(ops)
 
 	r := chi.NewRouter()
-	r.Use(requestID, recoverer(d.Log), accessLog(d.Log, reqs), authenticate(d.Sec, d.Identity))
+	r.Use(requestID, baseHeaders(d.Sec), recoverer(d.Log), accessLog(d.Log, reqs), authenticate(d.Sec, d.Identity))
 
 	service := tenancy.NewWithAttachments(d.Pool, d.Attachments)
 	if d.Mail != nil {
@@ -325,6 +325,21 @@ func requestID(next http.Handler) http.Handler {
 	})
 }
 
+// baseHeaders sets headers every response gets: nosniff, and HSTS when the instance is
+// served over https (V9 FS-7, CL-1). A loopback http base URL gets no HSTS.
+func baseHeaders(sec Security) func(http.Handler) http.Handler {
+	hsts := sec.BaseURL != nil && sec.BaseURL.Scheme == "https"
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			if hsts {
+				w.Header().Set("Strict-Transport-Security", "max-age=31536000")
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
 type statusWriter struct {
 	http.ResponseWriter
 	status int
@@ -402,7 +417,6 @@ func serveWeb(web fs.FS, w http.ResponseWriter, r *http.Request) {
 		problem(w, r, 503, "web_not_built", "Web app not built into this binary.")
 		return
 	}
-	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 	name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
