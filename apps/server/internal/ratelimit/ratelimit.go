@@ -54,3 +54,14 @@ func (l *Limiter) Allow(key string) bool {
 	w.n++
 	return w.n <= l.max
 }
+
+// Release gives back one attempt that Allow recorded in the current window: callers reserve
+// an attempt before the expensive check and release it when the attempt succeeded, so
+// parallel attempts cannot exceed the limit.
+func (l *Limiter) Release(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if w := l.hits[key]; w != nil && w.n > 0 && l.now().Sub(w.start) < l.window {
+		w.n--
+	}
+}
