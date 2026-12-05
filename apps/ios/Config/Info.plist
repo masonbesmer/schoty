@@ -16,6 +16,7 @@
 	<key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
 	<key>UISupportedInterfaceOrientations</key>
 	<array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+	<key>ITSAppUsesNonExemptEncryption</key><false/>
 	<key>NSSupportsLiveActivities</key><true/>
 	<key>SchotyAppGroup</key><string>$(SCHOTY_APP_GROUP)</string>
 	<key>SchotyPushEnvironment</key><string>$(SCHOTY_PUSH_ENVIRONMENT)</string>
