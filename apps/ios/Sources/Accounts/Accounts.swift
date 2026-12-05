@@ -75,6 +75,7 @@ actor Accounts {
         if let pending = renewals[account] { _ = try? await pending.task.value }
         try store.remove(account)
         access.removeValue(forKey: account)
+        AttachmentPreviews.removeAll()
     }
 
     private func verify(_ key: AccountKey) async throws {
@@ -107,6 +108,7 @@ actor Accounts {
             return current
         } catch AccountError.signInRequired {
             access.removeValue(forKey: key)
+            AttachmentPreviews.removeAll()
             try store.remove(key)
             throw AccountError.signInRequired
         }

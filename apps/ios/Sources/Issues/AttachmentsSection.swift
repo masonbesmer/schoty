@@ -56,7 +56,8 @@ struct AttachmentsSection: View {
             }
         }
         .quickLookPreview($preview)
-        .onChange(of: preview) { old, _ in if let old { try? FileManager.default.removeItem(at: old.deletingLastPathComponent()) } }
+        .onChange(of: preview) { old, _ in if let old { AttachmentPreviews.remove(old) } }
+        .onDisappear { if let preview { AttachmentPreviews.remove(preview) } }
         .confirmationDialog("Delete \(deleting?.name ?? "attachment")?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                             titleVisibility: .visible) {
             Button("Delete attachment", role: .destructive) { if let deleting { delete(deleting) } }
@@ -119,13 +120,7 @@ struct AttachmentsSection: View {
         Task {
             do {
                 let (data, _) = try await store.api.download(item.id, on: issue.id, inline: false)
-                // A private folder per preview, removed when the preview closes.
-                let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                let base = (item.name as NSString).lastPathComponent
-                let file = folder.appending(path: ["", ".", ".."].contains(base) ? "attachment" : base)
-                try data.write(to: file, options: [.atomic, .completeFileProtection])
-                preview = file
+                preview = try AttachmentPreviews.write(data, name: item.name)
             } catch { self.error = describe(error) }
         }
     }
@@ -136,4 +131,24 @@ struct AttachmentsSection: View {
             catch { self.error = describe(error) }
         }
     }
+}
+
+/// Decrypted attachment previews, each in its own folder under one app-level folder that
+/// is removed at launch, on sign-out, forget and session end (V9 CL-2).
+enum AttachmentPreviews {
+    static let root = FileManager.default.temporaryDirectory.appending(path: "AttachmentPreviews", directoryHint: .isDirectory)
+
+    static func write(_ data: Data, name: String) throws -> URL {
+        let folder = root.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let base = (name as NSString).lastPathComponent
+        let file = folder.appending(path: ["", ".", ".."].contains(base) ? "attachment" : base)
+        try data.write(to: file, options: [.atomic, .completeFileProtection])
+        return file
+    }
+
+    /// Removes one preview written by `write`.
+    static func remove(_ file: URL) { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+
+    static func removeAll() { try? FileManager.default.removeItem(at: root) }
 }

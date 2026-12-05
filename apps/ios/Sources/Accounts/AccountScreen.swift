@@ -300,6 +300,7 @@ final class AccountScreenModel {
     /// the workspace and offer a fresh sign-in, as for any other `signInRequired`.
     func sessionEnded(_ ended: APISession) {
         guard session === ended else { return }
+        AttachmentPreviews.removeAll()
         self.ended = active
         if let active { DeviceData.remove(instance: active.id.instanceID, user: active.id.userID) }
         clearSelection()
