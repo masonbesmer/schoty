@@ -50,6 +50,9 @@ func ownerPoolApp(ctx context.Context, cfg *config.Config, app string) (*pgxpool
 
 func backupStore(cfg *config.Config) (backup.Store, error) {
 	b := cfg.Backup
+	if err := b.StoreComplete(); err != nil {
+		return nil, err
+	}
 	return backup.OpenStore(backup.StoreConfig{Target: b.Target, S3Endpoint: b.S3Endpoint, S3Region: b.S3Region,
 		S3AccessKeyID: b.S3AccessKeyID, S3SecretKey: b.S3Secret})
 }
@@ -125,7 +128,7 @@ func backupWorker(ctx context.Context, cfg *config.Config, log *slog.Logger) err
 	if a.Job, err = backupJob(cfg, owner, log); err != nil {
 		return fmt.Errorf("backup target: %w", err)
 	}
-	s := &backup.Scheduler{Admin: a}
+	s := &backup.Scheduler{Admin: a, Worker: true}
 	if err := backup.WorkerSeen(ctx, owner); err != nil {
 		return err
 	}
@@ -152,6 +155,9 @@ func backupWorker(ctx context.Context, cfg *config.Config, log *slog.Logger) err
 		}
 		select {
 		case <-ctx.Done():
+			if err := backup.WorkerStopped(context.WithoutCancel(ctx), owner); err != nil {
+				log.Error("backup worker stop", "err", err)
+			}
 			log.Info("backup worker stopped")
 			return nil
 		case <-t.C:

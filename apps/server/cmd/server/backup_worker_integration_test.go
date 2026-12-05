@@ -141,7 +141,9 @@ func TestBackupWorkerRunsQueuedAndScheduledRuns(t *testing.T) {
 	// have one-second resolution.
 	time.Sleep(1100 * time.Millisecond)
 	runWorker(t, worker, state("trigger = 'scheduled'"))
-	if st, err = adm.Status(ctx); err != nil || len(st.Runs) != 2 || st.LastSuccess == nil || st.LastSuccess.Archive == nil {
+	// A worker stopped by SIGTERM is reported at once.
+	if st, err = adm.Status(ctx); err != nil || len(st.Runs) != 2 || st.LastSuccess == nil || st.LastSuccess.Archive == nil ||
+		st.Available || !strings.Contains(st.Reason, "has stopped") {
 		t.Fatalf("after worker: %+v %v", st, err)
 	}
 	store, err := backupStore(worker)
@@ -182,7 +184,7 @@ func (s *slowStore) Put(ctx context.Context, name string, write func(io.Writer) 
 func scheduler(t *testing.T, d *dbtest.DB, store backup.Store) *backup.Scheduler {
 	job := &backup.Job{Source: backup.Source{Owner: d.Owner, AttachmentRoot: t.TempDir(), MasterKey: make([]byte, 32), AppVersion: "test"},
 		Store: store, KeepDaily: 7, KeepWeekly: 4, Log: slog.New(slog.DiscardHandler)}
-	return &backup.Scheduler{Admin: &backup.Admin{Pool: d.Owner, Job: job,
+	return &backup.Scheduler{Worker: true, Admin: &backup.Admin{Pool: d.Owner, Job: job,
 		Defaults: backup.Settings{Enabled: false, Time: "02:00", KeepDaily: 7, KeepWeekly: 4}}}
 }
 
@@ -194,8 +196,9 @@ func countRuns(t *testing.T, d *dbtest.DB, where string) int {
 	return n
 }
 
-// V10-1 T2, S2: two workers never run the same row; a stopped worker's run is recorded
-// failed; a running row with a future heartbeat (not written by a scheduler) is stale.
+// V10-1 T2, S2, V10S-8: two workers never run the same row; a stopped worker's run is
+// recorded failed; a running row with a future heartbeat, or one the worker did not claim
+// (written by the app role), is stale.
 func TestBackupSchedulerConcurrencyAndCancel(t *testing.T) {
 	d := dbtest.New(t)
 	ctx := t.Context()
@@ -204,15 +207,11 @@ func TestBackupSchedulerConcurrencyAndCancel(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := &slowStore{Store: local, delay: time.Second}
-	slot := time.Now().UTC().Add(-time.Hour).Format("15:04")
-	if _, err := d.Owner.Exec(ctx, `UPDATE instance_settings SET backup_enabled = true, backup_time = $1, backup_keep_daily = 7, backup_keep_weekly = 4`, slot); err != nil {
-		t.Fatal(err)
-	}
+	// The schedule is off: whichever worker ticks second, it finds nothing to claim.
 	if _, err := d.Owner.Exec(ctx, `INSERT INTO backup_runs (trigger, state) VALUES ('manual', 'queued')`); err != nil {
 		t.Fatal(err)
 	}
-	// Two workers tick at once: one takes the queued run, the other finds the one active
-	// run slot taken and does nothing (the due scheduled run cannot start beside it).
+	// Two workers tick at once: one takes the queued run, the other does nothing.
 	var wg sync.WaitGroup
 	for range 2 {
 		wg.Go(func() {
@@ -227,9 +226,6 @@ func TestBackupSchedulerConcurrencyAndCancel(t *testing.T) {
 	}
 
 	// SIGTERM during a backup: the run is closed as failed, not left running.
-	if _, err := d.Owner.Exec(ctx, `UPDATE instance_settings SET backup_enabled = false`); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := d.Owner.Exec(ctx, `INSERT INTO backup_runs (trigger, state) VALUES ('manual', 'queued')`); err != nil {
 		t.Fatal(err)
 	}
@@ -259,15 +255,74 @@ func TestBackupSchedulerConcurrencyAndCancel(t *testing.T) {
 	if countRuns(t, d, "state = 'interrupted'") != 1 {
 		t.Fatal("a running row with a future heartbeat must be marked interrupted")
 	}
+
+	// The app role keeps a fake row "running" with a fresh heartbeat: the worker did not
+	// claim it, so it is interrupted, and a queued run then proceeds.
+	store.delay = 0
+	if _, err := d.App.Exec(ctx, `INSERT INTO backup_runs (trigger, state, started_at, heartbeat_at) VALUES ('manual', 'running', now(), now())`); err != nil {
+		t.Fatal(err)
+	}
+	if err := scheduler(t, d, store).Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if countRuns(t, d, "state = 'interrupted'") != 2 {
+		t.Fatal("a running row the worker did not claim must be marked interrupted")
+	}
+	if _, err := d.App.Exec(ctx, `INSERT INTO backup_runs (trigger, state) VALUES ('manual', 'queued')`); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(1100 * time.Millisecond) // archive names have one-second resolution
+	if err := scheduler(t, d, store).Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if countRuns(t, d, "state = 'succeeded'") != 2 {
+		t.Fatal("the queued run must succeed after the fake row is cleared")
+	}
+	var claimed *uuid.UUID
+	if err := d.Owner.QueryRow(ctx, `SELECT run_id FROM backup_worker`).Scan(&claimed); err != nil || claimed != nil {
+		t.Fatalf("finished run still recorded as claimed: %v %v", claimed, err)
+	}
+}
+
+// The backup barrier held by another session fails the backup instead of stalling it
+// (V10S-9; the wait is 10 minutes, cut short here by the context).
+func TestBackupBarrierHeldElsewhere(t *testing.T) {
+	d := dbtest.New(t)
+	conn, err := d.Owner.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(t.Context(), `SELECT pg_advisory_lock($1)`, db.BackupBarrier); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	_, err = backup.Create(ctx, backup.Source{Owner: d.Owner, AttachmentRoot: t.TempDir(), MasterKey: make([]byte, 32), AppVersion: "test"}, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "backup barrier held by another session") {
+		t.Fatalf("barrier held elsewhere: %v", err)
+	}
+	if _, err := conn.Exec(t.Context(), `SELECT pg_advisory_unlock($1)`, db.BackupBarrier); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // Restore refuses while the backup worker is connected (V10-1 G4).
 func TestRestoreRefusesWhileBackupWorkerConnected(t *testing.T) {
 	d := dbtest.New(t)
-	var archive bytes.Buffer
-	if _, err := backup.Create(t.Context(), backup.Source{Owner: d.Owner, AttachmentRoot: t.TempDir(), MasterKey: make([]byte, 32),
-		AppVersion: "test"}, &archive); err != nil {
+	if err := backup.WorkerSeen(t.Context(), d.Owner); err != nil {
 		t.Fatal(err)
+	}
+	var archive bytes.Buffer
+	res, err := backup.Create(t.Context(), backup.Source{Owner: d.Owner, AttachmentRoot: t.TempDir(), MasterKey: make([]byte, 32),
+		AppVersion: "test"}, &archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range res.Manifest.Tables { // V10-1 N3: the worker record is not data
+		if table.Name == "backup_worker" {
+			t.Fatal("backup_worker must not be archived")
+		}
 	}
 	target := dbtest.Empty(t)
 	o := target.Config().ConnConfig

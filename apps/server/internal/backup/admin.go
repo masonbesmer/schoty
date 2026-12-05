@@ -85,24 +85,35 @@ func (a *Admin) available(ctx context.Context) (bool, string, error) {
 	if !a.Worker {
 		return false, a.Reason, nil
 	}
+	// Compared in the database: its clock is the one seen_at was written with.
+	var fresh bool
 	var seen *time.Time
-	err := a.Pool.QueryRow(ctx, `SELECT seen_at FROM backup_worker`).Scan(&seen)
+	err := a.Pool.QueryRow(ctx, `SELECT now() - seen_at <= $1::interval, CASE WHEN isfinite(seen_at) THEN seen_at END
+		FROM backup_worker`, staleAfter.String()).Scan(&fresh, &seen)
+	const worker = "The backup worker (schoty backup-worker, the Compose backup service)"
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return false, "The backup worker (schoty backup-worker, the Compose backup service) has not run yet.", nil
+		return false, worker + " has not run yet.", nil
 	case err != nil:
 		return false, "", err
-	case a.now().Sub(*seen) > staleAfter:
-		return false, "The backup worker (schoty backup-worker, the Compose backup service) has not been seen since " +
-			seen.UTC().Format(time.RFC3339) + ".", nil
+	case fresh:
+		return true, "", nil
+	case seen == nil:
+		return false, worker + " has stopped.", nil
 	}
-	return true, "", nil
+	return false, worker + " has not been seen since " + seen.UTC().Format(time.RFC3339) + ".", nil
 }
 
 // WorkerSeen records that a backup worker is running. q must be the owner role.
 func WorkerSeen(ctx context.Context, q querier) error {
 	_, err := q.Exec(ctx, `INSERT INTO backup_worker (seen_at) VALUES (now())
 		ON CONFLICT (singleton) DO UPDATE SET seen_at = now()`)
+	return err
+}
+
+// WorkerStopped records a clean stop, so the admin page says so at once.
+func WorkerStopped(ctx context.Context, q querier) error {
+	_, err := q.Exec(ctx, `UPDATE backup_worker SET seen_at = '-infinity'`)
 	return err
 }
 
@@ -278,8 +289,14 @@ const (
 // in the server (Register) or in `schoty backup-worker`. Admin.Job must be set. Pool may
 // be any role with access to backup_runs and instance_settings; the claim is
 // transactional, so several schedulers on one database never run the same row.
+//
+// Worker (the backup worker; Admin.Pool is then the owner role) records the claimed run in
+// backup_worker, which the app role cannot write, and treats any other `running` row as
+// stale: the app role can write backup_runs, and a row it keeps "running" would otherwise
+// block every backup.
 type Scheduler struct {
-	Admin *Admin
+	Admin  *Admin
+	Worker bool
 }
 
 // Tick marks stale runs interrupted, claims a queued run or a due scheduled one, and runs
@@ -291,8 +308,9 @@ func (s *Scheduler) Tick(ctx context.Context) error {
 	a := s.Admin
 	if _, err := a.Pool.Exec(ctx, `UPDATE backup_runs SET state = 'interrupted', finished_at = now(),
 		error = 'The server stopped while this backup was running.'
-		WHERE state = 'running' AND (heartbeat_at < now() - $1::interval OR heartbeat_at > now() + interval '1 minute')`,
-		staleAfter.String()); err != nil {
+		WHERE state = 'running' AND (heartbeat_at < now() - $1::interval OR heartbeat_at > now() + interval '1 minute'
+		  OR ($2 AND id IS DISTINCT FROM (SELECT run_id FROM backup_worker)))`,
+		staleAfter.String(), s.Worker); err != nil {
 		return err
 	}
 	run, err := s.claim(ctx)
@@ -332,50 +350,60 @@ func (s *Scheduler) claim(ctx context.Context) (*Run, error) {
 	a := s.Admin
 	var claimed *Run
 	err := pgx.BeginFunc(ctx, a.Pool, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `UPDATE backup_runs SET state = 'running', started_at = now(), heartbeat_at = now()
-			WHERE state = 'queued' RETURNING `+runColumns)
-		if err != nil {
+		if err := s.claimRows(ctx, tx, &claimed); err != nil || claimed == nil || !s.Worker {
 			return err
 		}
-		runs, err := scanRuns(rows)
-		if err != nil || len(runs) > 0 {
-			if len(runs) > 0 {
-				claimed = &runs[0]
-			}
-			return err
-		}
-		set, _, err := settings(ctx, tx, a.Defaults)
-		if err != nil || !set.Enabled {
-			return err
-		}
-		d, err := set.daily()
-		if err != nil {
-			return err
-		}
-		// The latest scheduled moment at or before now; a missed slot (server down)
-		// runs on the next tick. Up to three attempts per slot, 15 minutes apart.
-		slot := d.Next(a.now()).AddDate(0, 0, -1)
-		var done, failed int
-		var lastFail *time.Time
-		if err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE state NOT IN ('failed', 'interrupted')),
-			count(*) FILTER (WHERE state IN ('failed', 'interrupted')), max(finished_at) FILTER (WHERE state IN ('failed', 'interrupted'))
-			FROM backup_runs WHERE trigger = 'scheduled' AND created_at >= $1`, slot).Scan(&done, &failed, &lastFail); err != nil {
-			return err
-		}
-		if done > 0 || failed >= 3 || (lastFail != nil && a.now().Sub(*lastFail) < 15*time.Minute) {
-			return nil
-		}
-		rows, err = tx.Query(ctx, `INSERT INTO backup_runs (trigger, state, created_at, started_at, heartbeat_at)
-			VALUES ('scheduled', 'running', $1, $1, now()) ON CONFLICT DO NOTHING RETURNING `+runColumns, a.now())
-		if err != nil {
-			return err
-		}
-		if runs, err = scanRuns(rows); err == nil && len(runs) > 0 {
-			claimed = &runs[0]
-		}
+		_, err := tx.Exec(ctx, `INSERT INTO backup_worker (seen_at, run_id) VALUES (now(), $1)
+			ON CONFLICT (singleton) DO UPDATE SET run_id = $1`, claimed.ID)
 		return err
 	})
 	return claimed, err
+}
+
+func (s *Scheduler) claimRows(ctx context.Context, tx pgx.Tx, claimed **Run) error {
+	a := s.Admin
+	rows, err := tx.Query(ctx, `UPDATE backup_runs SET state = 'running', started_at = now(), heartbeat_at = now()
+			WHERE state = 'queued' RETURNING `+runColumns)
+	if err != nil {
+		return err
+	}
+	runs, err := scanRuns(rows)
+	if err != nil || len(runs) > 0 {
+		if len(runs) > 0 {
+			*claimed = &runs[0]
+		}
+		return err
+	}
+	set, _, err := settings(ctx, tx, a.Defaults)
+	if err != nil || !set.Enabled {
+		return err
+	}
+	d, err := set.daily()
+	if err != nil {
+		return err
+	}
+	// The latest scheduled moment at or before now; a missed slot (server down)
+	// runs on the next tick. Up to three attempts per slot, 15 minutes apart.
+	slot := d.Next(a.now()).AddDate(0, 0, -1)
+	var done, failed int
+	var lastFail *time.Time
+	if err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE state NOT IN ('failed', 'interrupted')),
+			count(*) FILTER (WHERE state IN ('failed', 'interrupted')), max(finished_at) FILTER (WHERE state IN ('failed', 'interrupted'))
+			FROM backup_runs WHERE trigger = 'scheduled' AND created_at >= $1`, slot).Scan(&done, &failed, &lastFail); err != nil {
+		return err
+	}
+	if done > 0 || failed >= 3 || (lastFail != nil && a.now().Sub(*lastFail) < 15*time.Minute) {
+		return nil
+	}
+	rows, err = tx.Query(ctx, `INSERT INTO backup_runs (trigger, state, created_at, started_at, heartbeat_at)
+			VALUES ('scheduled', 'running', $1, $1, now()) ON CONFLICT DO NOTHING RETURNING `+runColumns, a.now())
+	if err != nil {
+		return err
+	}
+	if runs, err = scanRuns(rows); err == nil && len(runs) > 0 {
+		*claimed = &runs[0]
+	}
+	return err
 }
 
 func (s *Scheduler) finish(ctx context.Context, run Run, name string, res *Result, runErr error) error {
@@ -398,8 +426,11 @@ func (s *Scheduler) finish(ctx context.Context, run Run, name string, res *Resul
 		b, t, f := res.Bytes, int32(len(res.Manifest.Tables)), int32(len(res.Manifest.Files))
 		bytes, tables, files = &b, &t, &f
 	}
-	_, err := s.Admin.Pool.Exec(ctx, `UPDATE backup_runs SET state = $2, archive = $3, bytes = $4, tables = $5, attachments = $6,
-		error = $7, finished_at = now() WHERE id = $1`, run.ID, state, archive, bytes, tables, files, msg)
+	if _, err := s.Admin.Pool.Exec(ctx, `UPDATE backup_runs SET state = $2, archive = $3, bytes = $4, tables = $5, attachments = $6,
+		error = $7, finished_at = now() WHERE id = $1`, run.ID, state, archive, bytes, tables, files, msg); err != nil || !s.Worker {
+		return err
+	}
+	_, err := s.Admin.Pool.Exec(ctx, `UPDATE backup_worker SET run_id = NULL WHERE run_id = $1`, run.ID)
 	return err
 }
 
