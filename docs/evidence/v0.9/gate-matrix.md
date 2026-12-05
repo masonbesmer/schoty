@@ -29,7 +29,7 @@ Result: **79 gates, no fail. 65 pass; 14 pass on the automated part with the liv
 | M15 Duo | pass / blocked (Mirroring and resizing: step 9, G5 waiver) | ios (0) | iPhone Duo simulator: postures, rotation, board and detail, draft retention, accessibility audits. Physical Duo evidence from G1/P0-4 is earlier evidence only |
 | M16 Backups | pass / blocked (encrypted off-site DR: step 10) | restore (0), xarch (0), rollback (0) | Archive with database and files, verify with the manifest MAC (V9-5b), clean-instance restore, restore pauses automation and drops outbound jobs (FS-2) |
 | M17 Hosting | pass / blocked (Pi-class: step 7, G5 waiver) | oci (0), upgrade (0), matrix (0), rollback (0), smoke (0), perf (0) | amd64 and arm64 images with SBOM, upgrade from every release, trusted HTTPS on the LAN address in the perf run |
-| M18 UX | pass / blocked (screen readers: step 2, ADR 0024 waiver) | verify (0), ios (0) | axe on every page, themes, responsive web, command palette, keyboard move; iOS audits and Dynamic Type |
+| M18 UX | pass / blocked at v0.9 (live step 2, later removed by ADR 0071) | verify (0), ios (0) | axe on every page, themes, responsive web, command palette, keyboard move; iOS audits and Dynamic Type |
 | M19 Security | pass | scan (0), verify (0) | govulncheck and pnpm audit; authz matrix and CSRF/XSS/SSRF/replay tests; full-product review (I04) |
 | M20 Performance | pass / blocked (second machine: step 11) | perf (0) | Over the LAN address with TLS, 10 users: p95 event delivery 268.3 ms, create 88.4, get 8.1, list 8.8, update 95.0, search 149.3; 1900 events, 0 errors; peak memory 237.6 MiB (app 37.4, database 200.2) within 1 GB limits, against the 1/2 GB targets |
 
