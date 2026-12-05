@@ -120,6 +120,18 @@ func TestTwoFactorPolicyCountsHowSessionsSignedIn(t *testing.T) {
 	if count(t, d, `SELECT count(*) FROM totp_factors WHERE user_id = $1`, memberID) != 0 {
 		t.Fatal("a factor was started from a password session")
 	}
+	// Nor remove the passkey and then enroll its own factor as the account's first (review R-1).
+	keys, _ := orgRequest(t, password, 200, "GET", "/api/v1/me/passkeys", nil, nil)
+	keyPath := "/api/v1/me/passkeys/" + keys["items"].([]any)[0].(map[string]any)["id"].(string)
+	if code, out, _ := password.do("DELETE", keyPath, "", sameOrigin); code != 403 || out["code"] != "second_factor_required" {
+		t.Fatalf("removing the passkey from a password session: %d %v", code, out)
+	}
+	if code, out, _ := password.do("POST", "/api/v1/me/totp", "", sameOrigin); code != 403 || out["code"] != "second_factor_required" {
+		t.Fatalf("enrolling after the refused removal: %d %v", code, out)
+	}
+	if count(t, d, `SELECT count(*) FROM passkey_credentials WHERE user_id = $1`, memberID) != 1 {
+		t.Fatal("the passkey was removed from a password session")
+	}
 	// Nor can a native token minted from that session.
 	wantTwoFactorRequired(t, nativeAccessToken(t, password), "GET", issuePath)
 
@@ -150,8 +162,27 @@ func TestTwoFactorPolicyCountsHowSessionsSignedIn(t *testing.T) {
 	reset, _ := orgRequest(t, owner, 201, "POST", "/api/v1/admin/users/"+memberID+"/password-reset", nil, sameOrigin)
 	anon := &client{t: t, srv: owner.srv}
 	orgRequest(t, anon, 204, "POST", "/api/v1/auth/password-reset", map[string]string{"token": reset["token"].(string), "password": orgFixturePassword}, sameOrigin)
-	wantTwoFactorRequired(t, loginAs(t, owner, "member@example.test"), "GET", issuePath)
+	afterReset := loginAs(t, owner, "member@example.test")
+	wantTwoFactorRequired(t, afterReset, "GET", issuePath)
+	if code, out, _ := afterReset.do("DELETE", keyPath, "", sameOrigin); code != 403 || out["code"] != "second_factor_required" {
+		t.Fatalf("removing the passkey after a reset: %d %v", code, out)
+	}
 	issueRequest(t, signInWithPasskey(), 200, "GET", issuePath, nil, "", "")
+
+	// A TOTP account's session without a second factor (one from before the upgrade) cannot
+	// disable TOTP and then register a passkey as the first factor.
+	if _, err := d.Owner.Exec(t.Context(), `UPDATE sessions SET second_factor = false WHERE user_id = $1`, totpID); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, _ := totpUser.do("DELETE", "/api/v1/me/totp", "", sameOrigin); code != 403 || out["code"] != "second_factor_required" {
+		t.Fatalf("disabling TOTP without a second factor: %d %v", code, out)
+	}
+	if code, out, _ := totpUser.do("POST", "/api/v1/me/passkeys/options", "", sameOrigin); code != 403 || out["code"] != "second_factor_required" {
+		t.Fatalf("registering a passkey without a second factor: %d %v", code, out)
+	}
+	if count(t, d, `SELECT count(*) FROM totp_factors WHERE user_id = $1 AND confirmed_at IS NOT NULL`, totpID) != 1 {
+		t.Fatal("TOTP was disabled without a second factor")
+	}
 
 	// Turning the policy on needs an owner whose session signed in with a second factor.
 	setTwoFactor(t, owner, a, false, 200)

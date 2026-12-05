@@ -123,6 +123,8 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /me/totp`.
     /// - Remark: Generated from `#/paths//me/totp/post(beginTotp)`.
     func beginTotp(_ input: Operations.BeginTotp.Input) async throws -> Operations.BeginTotp.Output
+    /// When the account has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
+    ///
     /// - Remark: HTTP `DELETE /me/totp`.
     /// - Remark: Generated from `#/paths//me/totp/delete(disableTotp)`.
     func disableTotp(_ input: Operations.DisableTotp.Input) async throws -> Operations.DisableTotp.Output
@@ -144,6 +146,8 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /me/passkeys/options`.
     /// - Remark: Generated from `#/paths//me/passkeys/options/post(passkeyRegistrationOptions)`.
     func passkeyRegistrationOptions(_ input: Operations.PasskeyRegistrationOptions.Input) async throws -> Operations.PasskeyRegistrationOptions.Output
+    /// When the account has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
+    ///
     /// - Remark: HTTP `DELETE /me/passkeys/{passkey}`.
     /// - Remark: Generated from `#/paths//me/passkeys/{passkey}/delete(deleteMyPasskey)`.
     func deleteMyPasskey(_ input: Operations.DeleteMyPasskey.Input) async throws -> Operations.DeleteMyPasskey.Output
@@ -1534,6 +1538,8 @@ extension APIProtocol {
     public func beginTotp(headers: Operations.BeginTotp.Input.Headers = .init()) async throws -> Operations.BeginTotp.Output {
         try await beginTotp(Operations.BeginTotp.Input(headers: headers))
     }
+    /// When the account has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
+    ///
     /// - Remark: HTTP `DELETE /me/totp`.
     /// - Remark: Generated from `#/paths//me/totp/delete(disableTotp)`.
     public func disableTotp(headers: Operations.DisableTotp.Input.Headers = .init()) async throws -> Operations.DisableTotp.Output {
@@ -1577,6 +1583,8 @@ extension APIProtocol {
     public func passkeyRegistrationOptions(headers: Operations.PasskeyRegistrationOptions.Input.Headers = .init()) async throws -> Operations.PasskeyRegistrationOptions.Output {
         try await passkeyRegistrationOptions(Operations.PasskeyRegistrationOptions.Input(headers: headers))
     }
+    /// When the account has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
+    ///
     /// - Remark: HTTP `DELETE /me/passkeys/{passkey}`.
     /// - Remark: Generated from `#/paths//me/passkeys/{passkey}/delete(deleteMyPasskey)`.
     public func deleteMyPasskey(

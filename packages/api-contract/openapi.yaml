@@ -446,6 +446,9 @@ paths:
     delete:
       operationId: disableTotp
       tags: [auth]
+      description: >-
+        When the account has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a
+        TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
       responses:
         "204": { description: Two-step verification disabled. }
         default: { $ref: "#/components/responses/Problem" }
@@ -511,6 +514,9 @@ paths:
     delete:
       operationId: deleteMyPasskey
       tags: [auth]
+      description: >-
+        When the account has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a
+        TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
       parameters:
         - name: passkey
           in: path

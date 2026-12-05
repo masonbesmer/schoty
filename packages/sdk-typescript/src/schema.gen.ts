@@ -430,6 +430,7 @@ export interface paths {
         put?: never;
         /** @description When the account already has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066). */
         post: operations["beginTotp"];
+        /** @description When the account has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066). */
         delete: operations["disableTotp"];
         options?: never;
         head?: never;
@@ -497,6 +498,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
+        /** @description When the account has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066). */
         delete: operations["deleteMyPasskey"];
         options?: never;
         head?: never;

@@ -26,16 +26,17 @@ var (
 	ErrNoMasterKey        = errors.New("identity: master key not configured")
 	ErrTOTPState          = errors.New("identity: two-step verification is not in the required state")
 	ErrNotMFAPending      = errors.New("identity: no second factor pending")
-	// ErrSecondFactorRequired: adding a sign-in factor to an account that already has one
+	// ErrSecondFactorRequired: adding or removing a sign-in factor of an account that has one
 	// needs a session that signed in with a second factor (ADR 0066).
 	ErrSecondFactorRequired = errors.New("identity: sign in with your passkey or authenticator code first")
 )
 
-// addingFactor guards enrolling a TOTP factor or a passkey. When the account already has
-// one, the session must have signed in with a second factor; otherwise a password alone
-// could add a factor and then satisfy an organization's two-factor policy (ADR 0066). It
-// reports whether this is the account's first factor: proving it then gives the session its
-// second factor, so enrolling restores access without signing in again (ADR 0057).
+// addingFactor guards enrolling a TOTP factor or a passkey, and removingFactor guards
+// removing one. When the account has a factor, the session must have signed in with a second
+// factor; otherwise a password alone could add a factor, or remove the only one and enroll
+// its own as the first, and then satisfy an organization's two-factor policy (ADR 0066).
+// addingFactor reports whether this is the account's first factor: proving it then gives the
+// session its second factor, so enrolling restores access without signing in again (ADR 0057).
 func addingFactor(ctx context.Context, q *sqlcdb.Queries, p Principal) (first bool, err error) {
 	enrolled, err := q.HasSecondFactor(ctx, p.UserID)
 	if err != nil {
@@ -45,6 +46,11 @@ func addingFactor(ctx context.Context, q *sqlcdb.Queries, p Principal) (first bo
 		return false, ErrSecondFactorRequired
 	}
 	return !enrolled, nil
+}
+
+func removingFactor(ctx context.Context, q *sqlcdb.Queries, p Principal) error {
+	_, err := addingFactor(ctx, q, p)
+	return err
 }
 
 const (
@@ -131,11 +137,9 @@ func (s *Service) Reauthenticate(ctx context.Context, m Meta, p Principal, passw
 	}
 	userKey, acctKey := "reauth:"+p.UserID.String(), "acct:"+u.EmailNormalized
 	minuteOK := s.loginUser.Allow(userKey)
-	hourOK, acctOK := s.reauthHourly.Allow(userKey), s.loginAcct.Allow(acctKey)
-	giveBack := func() {
-		s.reauthHourly.Release(userKey)
-		s.loginAcct.Release(acctKey)
-	}
+	hourOK, hourBack := s.reauthHourly.Reserve(userKey)
+	acctOK, acctBack := s.loginAcct.Reserve(acctKey)
+	giveBack := func() { hourBack(); acctBack() }
 	if !minuteOK || !hourOK || !acctOK {
 		giveBack() // a refused attempt is not a failed guess
 		_ = s.audit(ctx, s.q, m, &p.UserID, "auth.reauth_rate_limited", "", "", nil)
@@ -275,6 +279,9 @@ func (s *Service) DisableTOTP(ctx context.Context, m Meta, p Principal) error {
 		return err
 	}
 	return s.tx(ctx, func(q *sqlcdb.Queries) error {
+		if err := removingFactor(ctx, q, p); err != nil {
+			return err
+		}
 		if err := q.DeleteTOTP(ctx, p.UserID); err != nil {
 			return err
 		}

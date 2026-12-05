@@ -2370,6 +2370,8 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// When the account has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
+    ///
     /// - Remark: HTTP `DELETE /me/totp`.
     /// - Remark: Generated from `#/paths//me/totp/delete(disableTotp)`.
     public func disableTotp(_ input: Operations.DisableTotp.Input) async throws -> Operations.DisableTotp.Output {
@@ -2729,6 +2731,8 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// When the account has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
+    ///
     /// - Remark: HTTP `DELETE /me/passkeys/{passkey}`.
     /// - Remark: Generated from `#/paths//me/passkeys/{passkey}/delete(deleteMyPasskey)`.
     public func deleteMyPasskey(_ input: Operations.DeleteMyPasskey.Input) async throws -> Operations.DeleteMyPasskey.Output {

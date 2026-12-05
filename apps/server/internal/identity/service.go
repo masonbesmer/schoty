@@ -300,13 +300,12 @@ func truncate(s string, n int) string {
 func (s *Service) Login(ctx context.Context, m Meta, email, password string) (SessionResult, error) {
 	_, normalized, err := NormalizeEmail(email)
 	pairKey, acctKey := "pair:"+normalized+"|"+m.IP.String(), "acct:"+normalized
-	giveBack := func() {
-		s.loginPair.Release(pairKey)
-		s.loginAcct.Release(acctKey)
-	}
+	giveBack := func() {}
 	limited := !s.loginIP.Allow("ip:" + m.IP.String())
 	if !limited && err == nil {
-		pairOK, acctOK := s.loginPair.Allow(pairKey), s.loginAcct.Allow(acctKey)
+		pairOK, pairBack := s.loginPair.Reserve(pairKey)
+		acctOK, acctBack := s.loginAcct.Reserve(acctKey)
+		giveBack = func() { pairBack(); acctBack() }
 		if limited = !pairOK || !acctOK; limited {
 			giveBack() // a refused attempt is not a failed guess
 		}
@@ -347,12 +346,15 @@ func (s *Service) Login(ctx context.Context, m Meta, email, password string) (Se
 	if err != nil {
 		return SessionResult{}, err
 	}
+	// The upgraded hash is made before the transaction, so no Argon2 slot is awaited inside it.
+	var upgraded string
+	if rehash {
+		upgraded, _ = hashPassword(ctx, password) // best effort: the old hash still verifies
+	}
 	var res SessionResult
 	err = s.tx(ctx, func(q *sqlcdb.Queries) error {
-		if rehash {
-			if h, err := hashPassword(ctx, password); err == nil {
-				_ = q.UpsertPassword(ctx, sqlcdb.UpsertPasswordParams{UserID: u.ID, Hash: h})
-			}
+		if upgraded != "" {
+			_ = q.UpsertPassword(ctx, sqlcdb.UpsertPasswordParams{UserID: u.ID, Hash: upgraded})
 		}
 		var err error
 		if res, err = s.newBrowserSession(ctx, q, u, "password", mfa, m); err != nil {

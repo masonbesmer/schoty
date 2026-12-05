@@ -7,36 +7,39 @@ import (
 	"time"
 )
 
-func TestReserveAndRelease(t *testing.T) {
+func TestReserveAndGiveBack(t *testing.T) {
 	l := New(3, time.Minute)
+	var giveBacks []func()
 	for range 3 {
-		if !l.Allow("k") {
+		ok, giveBack := l.Reserve("k")
+		if !ok {
 			t.Fatal("within the limit")
 		}
+		giveBacks = append(giveBacks, giveBack)
 	}
 	if l.Allow("k") || !l.Blocked("k") {
 		t.Fatal("over the limit")
 	}
-	l.Release("k")
-	l.Release("k")
-	if l.Blocked("k") || !l.Allow("k") {
-		t.Fatal("released attempts are available again")
-	}
-	l.Release("unknown") // no window: no effect
-	if l.Blocked("unknown") {
-		t.Fatal("releasing an unknown key")
+	giveBacks[0]()
+	giveBacks[0]() // a second call gives nothing more back
+	giveBacks[1]()
+	if l.Blocked("k") || !l.Allow("k") || l.Allow("k") {
+		t.Fatal("exactly the attempts given back are available again")
 	}
 }
 
-func TestReleaseAfterWindowDoesNotCredit(t *testing.T) {
+func TestGiveBackAfterWindowDoesNotCreditTheNext(t *testing.T) {
 	now := time.Unix(0, 0)
 	l := New(1, time.Minute)
 	l.now = func() time.Time { return now }
-	l.Allow("k")
+	_, giveBack := l.Reserve("k")
 	now = now.Add(time.Minute)
-	l.Release("k")
-	if !l.Allow("k") || l.Allow("k") {
-		t.Fatal("a new window allows exactly max")
+	if !l.Allow("k") {
+		t.Fatal("a new window allows max")
+	}
+	giveBack() // belongs to the old window
+	if l.Allow("k") {
+		t.Fatal("the old reservation credited the new window")
 	}
 }
 

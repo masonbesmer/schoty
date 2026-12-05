@@ -36,6 +36,15 @@ func (l *Limiter) Blocked(key string) bool {
 
 // Allow records an attempt and reports whether it is within the limit.
 func (l *Limiter) Allow(key string) bool {
+	ok, _ := l.Reserve(key)
+	return ok
+}
+
+// Reserve records an attempt like Allow and returns a function that gives it back while the
+// same window is current: callers reserve before an expensive check and give the attempt
+// back when it succeeded, so parallel attempts cannot exceed the limit. Giving back after
+// the window rolled over does nothing, so it never credits the next window.
+func (l *Limiter) Reserve(key string) (ok bool, giveBack func()) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
@@ -52,16 +61,13 @@ func (l *Limiter) Allow(key string) bool {
 		l.hits[key] = w
 	}
 	w.n++
-	return w.n <= l.max
-}
-
-// Release gives back one attempt that Allow recorded in the current window: callers reserve
-// an attempt before the expensive check and release it when the attempt succeeded, so
-// parallel attempts cannot exceed the limit.
-func (l *Limiter) Release(key string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if w := l.hits[key]; w != nil && w.n > 0 && l.now().Sub(w.start) < l.window {
-		w.n--
+	given := false
+	return w.n <= l.max, func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if !given && l.hits[key] == w && w.n > 0 && l.now().Sub(w.start) < l.window {
+			given = true
+			w.n--
+		}
 	}
 }

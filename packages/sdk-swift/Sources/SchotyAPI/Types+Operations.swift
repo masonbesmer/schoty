@@ -4285,6 +4285,8 @@ public enum Operations {
             }
         }
     }
+    /// When the account has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
+    ///
     /// - Remark: HTTP `DELETE /me/totp`.
     /// - Remark: Generated from `#/paths//me/totp/delete(disableTotp)`.
     public enum DisableTotp {
@@ -4934,6 +4936,8 @@ public enum Operations {
             }
         }
     }
+    /// When the account has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
+    ///
     /// - Remark: HTTP `DELETE /me/passkeys/{passkey}`.
     /// - Remark: Generated from `#/paths//me/passkeys/{passkey}/delete(deleteMyPasskey)`.
     public enum DeleteMyPasskey {

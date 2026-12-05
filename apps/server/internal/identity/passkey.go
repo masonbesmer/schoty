@@ -272,6 +272,9 @@ func (s *Service) DeletePasskey(ctx context.Context, m Meta, p Principal, creden
 		return err
 	}
 	return s.tx(ctx, func(q *sqlcdb.Queries) error {
+		if err := removingFactor(ctx, q, p); err != nil {
+			return err
+		}
 		n, err := q.DeletePasskey(ctx, sqlcdb.DeletePasskeyParams{CredentialID: credentialID, UserID: p.UserID})
 		if err != nil {
 			return err
