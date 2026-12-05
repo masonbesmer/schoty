@@ -29,5 +29,5 @@ Removed:
 ## Consequences
 
 - No release gate, runbook step or roadmap item asks for a pass with assistive screen-reading software. A report from a user of such software is handled like any other bug report, without a support commitment.
-- The grep of gate K02 (docs/24-v1.0.1.md) finds matches only in the release reports of shipped versions (`docs/evidence/*/release-report.md`, G5 through v1.0) and in the v1.0.1 plan (docs/24-v1.0.1.md), which record history and the decision.
+- The grep of gate K02 (docs/24-v1.0.1.md) finds matches only in the release reports of shipped versions (`docs/evidence/*/release-report.md`) and in the v1.0.1 plan (docs/24-v1.0.1.md), which record history and the decision.
 - Removing or weakening an accessibility attribute in code is still a regression: the UI tests, the axe checks and keyboard use depend on them.
