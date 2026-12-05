@@ -16,6 +16,7 @@ struct AttachmentsSection: View {
     @State private var importing = false
     @State private var uploading: String?
     @State private var preview: URL?
+    @State private var opening: Task<Void, Never>?
     @State private var deleting: IssueAttachment?
     @State private var error: String?
 
@@ -57,7 +58,10 @@ struct AttachmentsSection: View {
         }
         .quickLookPreview($preview)
         .onChange(of: preview) { old, _ in if let old { AttachmentPreviews.remove(old) } }
-        .onDisappear { if let preview { AttachmentPreviews.remove(preview) } }
+        .onDisappear {
+            opening?.cancel()
+            if let preview { AttachmentPreviews.remove(preview) }
+        }
         .confirmationDialog("Delete \(deleting?.name ?? "attachment")?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                             titleVisibility: .visible) {
             Button("Delete attachment", role: .destructive) { if let deleting { delete(deleting) } }
@@ -117,11 +121,14 @@ struct AttachmentsSection: View {
     }
 
     private func open(_ item: IssueAttachment) {
-        Task {
+        opening?.cancel()
+        opening = Task {
             do {
                 let (data, _) = try await store.api.download(item.id, on: issue.id, inline: false)
+                // Gone or signed out meanwhile: write nothing that would outlive the cleanup.
+                guard !Task.isCancelled else { return }
                 preview = try AttachmentPreviews.write(data, name: item.name)
-            } catch { self.error = describe(error) }
+            } catch { if !Task.isCancelled { self.error = describe(error) } }
         }
     }
 
@@ -151,4 +158,13 @@ enum AttachmentPreviews {
     static func remove(_ file: URL) { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
 
     static func removeAll() { try? FileManager.default.removeItem(at: root) }
+
+    /// Earlier versions wrote each preview to `tmp/<UUID>/`; removes only such folders.
+    static func removeLegacy() {
+        let tmp = FileManager.default.temporaryDirectory
+        for url in (try? FileManager.default.contentsOfDirectory(at: tmp, includingPropertiesForKeys: nil)) ?? []
+        where UUID(uuidString: url.lastPathComponent) != nil {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
 }

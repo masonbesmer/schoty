@@ -78,3 +78,14 @@ private func issue(_ id: String, title: String = "Title", due: String? = nil) ->
     AttachmentPreviews.removeAll()
     #expect(!FileManager.default.fileExists(atPath: AttachmentPreviews.root.path))
 }
+
+@Test func legacyAttachmentPreviewFoldersAreRemovedOnlyByUUIDName() throws {
+    let tmp = FileManager.default.temporaryDirectory
+    let legacy = tmp.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    let kept = tmp.appending(path: "not-a-preview-\(UUID().uuidString)", directoryHint: .isDirectory)
+    for folder in [legacy, kept] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+    defer { try? FileManager.default.removeItem(at: kept) }
+    AttachmentPreviews.removeLegacy()
+    #expect(!FileManager.default.fileExists(atPath: legacy.path))
+    #expect(FileManager.default.fileExists(atPath: kept.path))
+}

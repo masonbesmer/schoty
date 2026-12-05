@@ -73,9 +73,9 @@ actor Accounts {
 
     func forget(_ account: AccountKey) async throws {
         if let pending = renewals[account] { _ = try? await pending.task.value }
+        AttachmentPreviews.removeAll()
         try store.remove(account)
         access.removeValue(forKey: account)
-        AttachmentPreviews.removeAll()
     }
 
     private func verify(_ key: AccountKey) async throws {
