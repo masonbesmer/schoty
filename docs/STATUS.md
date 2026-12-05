@@ -1220,3 +1220,11 @@ Plan: `docs/20-v0.7.md` (tasks V7-1…V7-8, gates F01–F06). Roadmap to 1.0: `d
 - Branch `release/0.7.0` from `develop` at afe3bc3. INSTALL gains "Workflow conditions and approvals", "Two-factor requirement", "CSV import and export" and the notification levels (b539834, on `develop`). `make scan` on b539834 → 2 (minimatch 11.0.9, GHSA-3924-r96c-gp9w, low, dev-only through eslint); `pnpm update -r --depth Infinity minimatch` → 11.0.10, lockfile only (6797980); `make scan` → 0, `make lint` → 0.
 - On afe3bc3: `make verify` → 0 (check-generated, lint, unit: TS SDK 17, editor 31 passed and 3 skipped, plugin SDK 81, web 53; contract Go, TS 17, Swift 19; integration 344 passed, 0 failed, 0 skipped; `make test-agent`; E2E 52 passed; `make test-ios` 100 tests, 58 passed, 0 failed, 42 skipped without a product server; build). `SCHOTY_AUTH_PORT=18181 SCHOTY_FAKEGIT_PORT=18190 make test-ios-product` → 2 (95 passed, 1 failed `AccessibilityUITests.testNonDefaultAccent`, 4 skips); cause and fix in the V7-7 "Release run" bullet (1fcb35d, test only), rerun on 1fcb35d → 0 (96 passed, 0 failed, 4 opt-in skips; round trip 3/3). `make test-plugin` → 0. `make compose-smoke` → 0. `make test-restore` → 0. `make scan` → 0. `SCHOTY_UPGRADE_FROM=v0.6.0 make test-upgrade` → 0 (schema 42 → 48; also → 0 on b539834).
 - Release report: `docs/evidence/v0.7/release-report.md`. Next: push `develop` and `release/0.7.0`, pull request into `main`, CI, merge, signed tag `v0.7.0`, merge `main` back into `develop`; then v0.8 per docs/19.
+
+## v0.8
+
+Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
+
+### V8-0 — plan (2026-12-04, Claude Code)
+
+- Branch `v8-0-plan` from `develop` at fc18e4c. Wrote docs/21-v0.8.md from the v0.8 section of docs/19 and the v0.7 report's carried items (N-1 enum decoding, Atlas path). docs/19 notes that no `v0.2.0` tag exists; the upgrade matrix uses the v0.2 release-report commit `852bc16`. Next ADR 0060, next migration 00049. No code change.
