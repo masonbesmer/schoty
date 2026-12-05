@@ -13,6 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: { go-version: "1.27.4", cache-dependency-path: apps/server/go.sum }
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -20,8 +21,8 @@ jobs:
         with: { node-version: "26.13.1", cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: mkdir -p .build
-      - run: make generate-go generate-sqlc generate-ts
-      - run: git diff --exit-code -- apps/server/internal/api apps/server/internal/db/sqlcdb packages/sdk-typescript/src
+      - run: make generate-go generate-sqlc generate-ts generate-editor
+      - run: git diff --exit-code -- apps/server/internal/api apps/server/internal/db/sqlcdb packages/sdk-typescript/src apps/ios/Resources/Editor
       - run: make lint test-unit build
       - run: cd apps/server && go test ./internal/api/...
       # Real PostgreSQL (and the S3 test gateway) in Docker on the runner.
@@ -35,6 +36,7 @@ jobs:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
       # Newest Xcode on the runner image; the package needs Swift 6.2 tools and the macOS 26 SDK.
       - run: |
           ls -d /Applications/Xcode*.app
