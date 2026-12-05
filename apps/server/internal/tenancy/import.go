@@ -42,6 +42,29 @@ const maxExportLine = 16 << 20
 
 var uuidText = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
 
+// canonicalUUID is the only spelling an archive may use for an id: the rewrite of ids
+// matches it, so any other spelling PostgreSQL accepts would keep the archive's id (V9 FS-5).
+var canonicalUUID = regexp.MustCompile(`^` + uuidText.String() + `$`)
+
+// canonicalUUIDs reports whether raw, the JSON of a uuid or uuid[] column, is null or
+// spells every id canonically.
+func canonicalUUIDs(raw json.RawMessage) bool {
+	var one *string
+	if json.Unmarshal(raw, &one) == nil {
+		return one == nil || canonicalUUID.MatchString(*one)
+	}
+	var many []string
+	if json.Unmarshal(raw, &many) != nil {
+		return false
+	}
+	for _, v := range many {
+		if !canonicalUUID.MatchString(v) {
+			return false
+		}
+	}
+	return true
+}
+
 type ImportResult struct {
 	Organization    Organization
 	Rows            map[string]int
@@ -231,10 +254,12 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 	var people []person
 	var oldOrg uuid.UUID
 	type attachmentRow struct {
-		ID       uuid.UUID  `json:"id"`
-		ViewID   *uuid.UUID `json:"view_id"`
-		ByteSize int64      `json:"byte_size"`
-		Sha256   string     `json:"sha256"`
+		ID        uuid.UUID  `json:"id"`
+		ViewID    *uuid.UUID `json:"view_id"`
+		ByteSize  int64      `json:"byte_size"`
+		Sha256    string     `json:"sha256"`
+		State     string     `json:"state"`
+		ExpiresAt *string    `json:"expires_at"`
 	}
 	var files []attachmentRow
 	err = a.lines(func(line exportLine) error {
@@ -244,7 +269,10 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 		var row struct {
 			ID *uuid.UUID `json:"id"`
 		}
-		if err := json.Unmarshal(line.Row, &row); err != nil {
+		var spelled struct {
+			ID json.RawMessage `json:"id"`
+		}
+		if err := json.Unmarshal(line.Row, &row); err != nil || json.Unmarshal(line.Row, &spelled) != nil || spelled.ID != nil && !canonicalUUIDs(spelled.ID) {
 			return archiveError("a %s row is malformed", line.Table)
 		}
 		switch line.Table {
@@ -264,6 +292,11 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 			var f attachmentRow
 			if err := json.Unmarshal(line.Row, &f); err != nil || f.ID == uuid.Nil || f.ByteSize < 1 {
 				return archiveError("an attachment row is malformed")
+			}
+			// Only finished uploads: a pending or deleting row would count toward the quota
+			// with nothing to expire or remove it.
+			if f.State != "ready" || f.ExpiresAt != nil {
+				return archiveError("attachment %s is not ready", f.ID)
 			}
 			if a.attachments[f.ID] == nil {
 				return archiveError("attachment %s is missing from the archive", f.ID)
@@ -389,7 +422,7 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 		if err := db.ScopeOrg(ctx, tx, org); err != nil {
 			return err
 		}
-		columns := map[string][]string{}
+		columns, uuidColumns := map[string][]string{}, map[string][]string{}
 		err = a.lines(func(line exportLine) error {
 			if line.Table == "members" || line.Table == "people" || importSkipped[line.Table] {
 				return nil
@@ -429,9 +462,17 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 			}
 			cols, ok := columns[line.Table]
 			if !ok {
+				rows, err := tx.Query(ctx, `SELECT column_name FROM information_schema.columns WHERE table_schema = 'public'
+					AND table_name = $1 AND udt_name IN ('uuid', '_uuid')`, line.Table)
+				if err != nil {
+					return err
+				}
+				if uuidColumns[line.Table], err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+					return err
+				}
 				// Only columns the app role may write: the rest (row versions, timestamps on
 				// some tables) take their defaults, as they would for a new row.
-				rows, err := tx.Query(ctx, `SELECT column_name FROM information_schema.columns WHERE table_schema = 'public'
+				rows, err = tx.Query(ctx, `SELECT column_name FROM information_schema.columns WHERE table_schema = 'public'
 					AND table_name = $1 AND is_generated = 'NEVER'
 					AND has_column_privilege(current_user, format('public.%I', table_name), column_name, 'INSERT')
 					ORDER BY ordinal_position`, line.Table)
@@ -442,6 +483,11 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 					return err
 				}
 				columns[line.Table] = cols
+			}
+			for _, c := range uuidColumns[line.Table] {
+				if raw, ok := row[c]; ok && !canonicalUUIDs(raw) {
+					return archiveError("a %s row spells %s in a form other than lowercase canonical", line.Table, c)
+				}
 			}
 			var use []string
 			for _, c := range cols {
@@ -532,8 +578,10 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 				}
 				staged = append(staged, id)
 				// The media type comes from the bytes, never from the archive.
-				if _, err := tx.Exec(ctx, `UPDATE issue_attachments SET media_type = $3 WHERE org_id = $1 AND id = $2`, org, id, file.MediaType); err != nil {
+				if tag, err := tx.Exec(ctx, `UPDATE issue_attachments SET media_type = $3 WHERE org_id = $1 AND id = $2`, org, id, file.MediaType); err != nil {
 					return err
+				} else if tag.RowsAffected() != 1 {
+					return archiveError("attachment %s has no row in this organization", f.ID)
 				}
 			}
 		}

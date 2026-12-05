@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -293,6 +294,39 @@ func TestOrganizationArchiveRoundTrip(t *testing.T) {
 			}
 			return d
 		}, nil),
+		// Non-canonical spellings would keep the archive's ids unmapped (V9 FS-5).
+		"uppercase row id": rezip(t, archive, func(name string, d []byte) []byte {
+			if name == "export.ndjson" {
+				return upperFirst(d, `"id":"([0-9a-f-]{36})"`)
+			}
+			return d
+		}, nil),
+		"uppercase reference": rezip(t, archive, func(name string, d []byte) []byte {
+			if name == "export.ndjson" {
+				return upperFirst(d, `"issue_id":"([0-9a-f-]{36})"`)
+			}
+			return d
+		}, nil),
+		"braced reference": rezip(t, archive, func(name string, d []byte) []byte {
+			if name == "export.ndjson" {
+				return regexp.MustCompile(`"project_id":"([0-9a-f-]{36})"`).ReplaceAll(d, []byte(`"project_id":"{$1}"`))
+			}
+			return d
+		}, nil),
+		// Unfinished uploads would hold quota forever.
+		"attachment not ready": rezip(t, archive, func(name string, d []byte) []byte {
+			if name != "export.ndjson" {
+				return d
+			}
+			lines := bytes.Split(d, []byte("\n"))
+			for i, l := range lines {
+				if bytes.Contains(l, []byte(`"table":"issue_attachments"`)) {
+					lines[i] = bytes.Replace(l, []byte(`"state":"ready"`), []byte(`"state":"deleting"`), 1)
+					break
+				}
+			}
+			return bytes.Join(lines, []byte("\n"))
+		}, nil),
 		"unlisted account": rezip(t, archive, func(name string, d []byte) []byte {
 			if name == "export.ndjson" {
 				// Make an existing account outside the archive a member of the new organization.
@@ -321,6 +355,15 @@ func TestOrganizationArchiveRoundTrip(t *testing.T) {
 	if code, _ := rawRequest(t, member, "GET", a+"/issues/"+issue["id"].(string)+"/markdown", "", nil); code != 200 {
 		t.Fatal("member reads source markdown")
 	}
+}
+
+// upperFirst upper-cases the first group of the first match of pattern in d.
+func upperFirst(d []byte, pattern string) []byte {
+	loc := regexp.MustCompile(pattern).FindSubmatchIndex(d)
+	if loc == nil {
+		return d
+	}
+	return slices.Concat(d[:loc[2]], bytes.ToUpper(d[loc[2]:loc[3]]), d[loc[3]:])
 }
 
 func jsonNumber(v any) string { return strconv.FormatFloat(v.(float64), 'f', -1, 64) }
