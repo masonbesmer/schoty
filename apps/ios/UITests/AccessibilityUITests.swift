@@ -394,8 +394,13 @@ final class AccessibilityUITests: XCTestCase {
             open("project-START", in: app)
             open("issue-\(key)", in: app)
             XCTAssertTrue(app.navigationBars[key].waitForExistence(timeout: 15), "issue did not open")
-            ready("approveIssue", in: app)
+            ready("saveIssue", in: app)
             try audit(app, "\(mode) accent issue detail", partiallyUnsupported: Self.transition)
+            // The approvals section sits below the details.
+            let approve = app.buttons["approveIssue"]
+            reveal(approve, in: app)
+            XCTAssertTrue(approve.waitForExistence(timeout: 15), "approvals section not shown")
+            try audit(app, "\(mode) accent issue detail at approvals", partiallyUnsupported: Self.scrolledDetail, elementless: true)
             backToRoot(app)
             app.buttons["accounts"].firstMatch.tap()
             XCTAssertTrue(app.staticTexts["Starter"].firstMatch.waitForExistence(timeout: 10), "account screen did not open")

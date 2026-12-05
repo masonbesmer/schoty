@@ -169,7 +169,6 @@ struct IssueDetailView: View {
                 LabeledContent("Status", value: types.statusName(issue)).accessibilityIdentifier("issueStatus")
             }
             transitionSection(issue)
-            ApprovalsSection(store: store, issue: issue, approvals: $approvals, loadError: approvalsError)
             Section(titled: "Details") {
                 TextField("Title", text: draftBinding(issue).title, axis: .vertical)
                     .focused($editingTitle)
@@ -194,6 +193,8 @@ struct IssueDetailView: View {
             ReferencePickers(store: store, project: issue.projectId, assignees: draftBinding(issue).assignees,
                              labels: draftBinding(issue).labels)
             FieldInputs(config: config, current: current, edits: draftBinding(issue).fields)
+            // Below the editable details, so the title keeps its place near the top.
+            ApprovalsSection(store: store, issue: issue, approvals: $approvals, loadError: approvalsError)
             Section(titled: "Description") {
                 if let descriptionEditor { EditorField(controller: descriptionEditor, label: "Description") }
                 else { Text("The editor is unavailable.").foregroundStyle(.readableSecondary) }

@@ -115,7 +115,7 @@ final class V07UITests: XCTestCase {
 
         // Blocked: the rule is named.
         let start = app.buttons["transition-Start"]
-        reveal(start, in: app)
+        revealAbove(start, in: app)
         start.tap()
         let blocked = app.descendants(matching: .any)["transitionBlocked"]
         XCTAssertTrue(blocked.waitForExistence(timeout: 10), "blocked transition not explained")
@@ -125,8 +125,9 @@ final class V07UITests: XCTestCase {
         let (approved, status) = try await peer.send("POST", "orgs/\(org)/issues/\(id)/approvals",
                                                      headers: ["If-Match": try await issueVersion(org, id)])
         XCTAssertEqual(status, 200, "\(approved)")
+        reveal(approve, in: app)
         XCTAssertTrue(app.descendants(matching: .any)["approval-Realtime Peer"].waitForExistence(timeout: 15), "peer approval not shown")
-        reveal(start, in: app)
+        revealAbove(start, in: app)
         start.tap()
         try await eventually {
             let (body, _) = try await self.server.send("GET", "orgs/\(org)/issues/\(id)")
@@ -228,10 +229,7 @@ final class V07UITests: XCTestCase {
         choose("labels", "Added \(tag)", in: app)
         // Scrolled under the bar, its buttons lose their identifiers: back to the top first.
         let save = app.buttons["saveIssue"]
-        for _ in 0..<6 where !save.exists {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
-                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)))
-        }
+        revealAbove(save, in: app)
         save.tap()
         try await eventually {
             let (body, _) = try await self.server.send("GET", "orgs/\(org)/issues/\(id)")
@@ -241,6 +239,16 @@ final class V07UITests: XCTestCase {
         reveal(comment, in: app)
         XCTAssertTrue(comment.waitForExistence(timeout: 15), "peer comment not shown")
         XCTAssertTrue(comment.label.contains("Realtime Peer"), comment.label)
+    }
+
+    /// Scrolls a form back up until the element is on screen (`reveal` scrolls down).
+    @MainActor
+    private func revealAbove(_ element: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<8 where !(element.exists && element.isHittable) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
+        }
+        Thread.sleep(forTimeInterval: 1)
     }
 
     /// Opens a picker and turns one option on.
