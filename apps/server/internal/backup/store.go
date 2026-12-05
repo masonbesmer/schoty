@@ -38,7 +38,8 @@ func ArchiveName(t time.Time, encrypted bool) string {
 	return n
 }
 
-func archiveTime(name string) (time.Time, bool) {
+// ArchiveTime is the time encoded in a published archive name.
+func ArchiveTime(name string) (time.Time, bool) {
 	m := archiveName.FindStringSubmatch(name)
 	if m == nil {
 		return time.Time{}, false

@@ -30,7 +30,7 @@ Restore runs offline into an installation that was never set up; see docs/INSTAL
 
 func ownerPool(ctx context.Context, cfg *config.Config) (*pgxpool.Pool, error) {
 	if cfg.DB.OwnerUser == "" {
-		return nil, errors.New("SCHOTY_DB_OWNER_USER is not set; backups need a role that bypasses row-level security")
+		return nil, errors.New("SCHOTY_DB_OWNER_USER is not set; this command needs the owner role, which bypasses row-level security")
 	}
 	pool, err := db.Connect(ctx, cfg.DB.Host, cfg.DB.Port, cfg.DB.Name, cfg.DB.SSLMode, cfg.DB.OwnerUser, cfg.DB.OwnerPassword, 4)
 	if err != nil {

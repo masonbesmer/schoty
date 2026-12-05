@@ -7,7 +7,6 @@ import (
 	"embed"
 	"errors"
 	"fmt"
-	"io/fs"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -39,12 +38,12 @@ func MigrateTo(ctx context.Context, owner *pgxpool.Pool, schotyVersion int64, ri
 	if err != nil {
 		return fmt.Errorf("goose provider: %w", err)
 	}
-	current, err := provider.GetDBVersion(ctx)
+	state, err := ReadSchema(ctx, owner)
 	if err != nil {
-		return fmt.Errorf("read schema version: %w", err)
+		return err
 	}
-	if latest := LatestVersion(); current > latest {
-		return fmt.Errorf("database schema %d is newer than this binary (%d): run the release that migrated it, or restore a backup taken before the upgrade", current, latest)
+	if err := CheckUpgrade(state, Known(), MinimumVersion); err != nil {
+		return err
 	}
 	if schotyVersion == 0 {
 		_, err = provider.Up(ctx)
@@ -80,15 +79,8 @@ END $$`)
 
 // LatestVersion is the highest embedded migration version this binary expects.
 func LatestVersion() int64 {
-	entries, _ := fs.ReadDir(migrations, "migrations")
-	var latest int64
-	for _, e := range entries {
-		var v int64
-		if _, err := fmt.Sscanf(e.Name(), "%d_", &v); err == nil && v > latest {
-			latest = v
-		}
-	}
-	return latest
+	known := Known()
+	return known[len(known)-1]
 }
 
 // RiverVersion reads the applied River schema version (0 when River is not installed).

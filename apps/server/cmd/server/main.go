@@ -5,6 +5,8 @@
 //	schoty config check   validate configuration and print a redacted view
 //	schoty admin setup-token  print a one-time token (1 h) for creating the first administrator
 //	schoty admin backup ...   create, list, verify, or restore archives (see backup.go)
+//	schoty admin upgrade check  report whether this binary can upgrade the database (read-only)
+//	schoty admin migrate-atlas  one-time rename of a database created by an Atlas build (v0.1.0 tag)
 //	schoty healthcheck    probe the local readiness endpoint (container HEALTHCHECK)
 package main
 
@@ -76,6 +78,10 @@ func main() {
 		err = setupToken(ctx, cfg)
 	case "admin backup":
 		err = backupCommand(ctx, cfg, log, os.Args[3:])
+	case "admin migrate-atlas":
+		err = migrateAtlas(ctx, cfg)
+	case "admin upgrade":
+		err = upgradeCheck(ctx, cfg, os.Args[3:])
 	case "serve":
 		err = serve(ctx, cfg, log)
 	default:
