@@ -39,5 +39,9 @@ After review fix R1 (Account screen "About" section with Privacy policy and Supp
 
 ## Pending (operator / lead)
 
-- **Screenshots** (`docs/evidence/v1.0/app-store/`): need the seeded review server; sizes in docs/APP-STORE.md (6.3" 1206×2622 required, 6.9" 1320×2868, iPhone Duo outer/inner). Not taken in this run.
+- **Screenshots, iPhone Duo outer/inner:** not taken (simctl has no hinge control; required from April 2027). 6.3" and 6.9" are done (below).
 - Signed archive, App IDs, App Group, APNs key, App Store Connect record, TestFlight, review instance and account, submission: operator steps in docs/APP-STORE.md.
+
+## Screenshots (V10-5, 2026-12-05)
+
+`make app-store-screenshots` (`deploy/app-store-screenshots.sh`) → exit 0: disposable Compose server (1.0.0) seeded through the API by `deploy/app-store-seed.py` (fictional "Northwind Labs"), then `AppStoreScreenshotUITests` on two simulators (iOS 27.2, light mode, status bar 9:41). Five screens each (My work, board, issue with rich text, approvals, inbox) in `docs/evidence/v1.0/app-store/6.3/` (iPhone 17, 1206 × 2622) and `6.9/` (iPhone 17 Pro Max, 1320 × 2868); `sips -g pixelWidth -g pixelHeight -g hasAlpha` on every file: the expected size, no alpha. Details: `docs/evidence/v1.0/app-store/README.md`. A first run exited 65 (the description editor of the lazy issue form was not yet in the hierarchy; the test now scrolls until it exists).
