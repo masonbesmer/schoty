@@ -86,6 +86,7 @@ func presenceMessage(key presenceKey, viewers []presenceViewer) serverMessage {
 
 type client struct {
 	user, session uuid.UUID
+	secondFactor  bool // the sign-in used a second factor (ADR 0066)
 	recipient     outbox.Recipient
 	name          string
 	org           uuid.UUID
@@ -140,7 +141,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	conn.SetReadLimit(readLimit)
-	c := &client{user: p.UserID, session: p.SessionID, name: user.DisplayName,
+	c := &client{user: p.UserID, session: p.SessionID, secondFactor: p.TwoFactorSession(), name: user.DisplayName,
 		recipient: outbox.Recipient{UserID: p.UserID, SessionID: p.SessionID, AccessExpiresAt: p.AccessExpiresAt},
 		wake:      make(chan struct{}, 1), out: make(chan serverMessage, outboundQueue), overflow: make(chan struct{}, 1)}
 	defer h.Hub.remove(c)
@@ -237,7 +238,7 @@ func (h *Handler) handle(ctx context.Context, c *client, m clientMessage, write 
 			return err
 		}
 		c.org, c.position = m.Org, head
-		c.fingerprint, err = h.Tenancy.AccessFingerprint(ctx, c.user, c.org)
+		c.fingerprint, err = h.Tenancy.AccessFingerprint(ctx, c.user, c.org, c.secondFactor)
 		if err != nil {
 			return h.revokedOr(ctx, c, err, write)
 		}
@@ -267,6 +268,13 @@ func (h *Handler) handle(ctx context.Context, c *client, m clientMessage, write 
 			h.leave(c)
 			return nil
 		}
+		// A person the two-factor policy has just refused must not join presence before the
+		// next delivery pass notices (AZ-3).
+		if blocked, err := h.Tenancy.TwoFactorBlocked(ctx, c.user, c.org, c.secondFactor); err != nil {
+			return err
+		} else if blocked {
+			return h.revokedWith(c, "two_factor_required", write)
+		}
 		if _, err := h.Tenancy.GetIssue(ctx, c.user, c.org, *m.IssueID); err != nil {
 			h.leave(c)
 			if errors.Is(err, tenancy.ErrNotFound) || errors.Is(err, tenancy.ErrForbidden) {
@@ -288,7 +296,7 @@ func (h *Handler) sync(ctx context.Context, c *client, write func(serverMessage)
 	if c.org == uuid.Nil {
 		return nil
 	}
-	fingerprint, err := h.Tenancy.AccessFingerprint(ctx, c.user, c.org)
+	fingerprint, err := h.Tenancy.AccessFingerprint(ctx, c.user, c.org, c.secondFactor)
 	if err != nil {
 		return h.revokedOr(ctx, c, err, write)
 	}

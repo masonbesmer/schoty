@@ -433,6 +433,9 @@ paths:
     post:
       operationId: beginTotp
       tags: [auth]
+      description: >-
+        When the account already has a confirmed authenticator or a passkey, the session must have signed in with a
+        passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
       responses:
         "201":
           description: Unconfirmed factor created; confirm with a code to enable it.
@@ -450,6 +453,9 @@ paths:
     post:
       operationId: confirmTotp
       tags: [auth]
+      description: >-
+        When the account already has a confirmed authenticator or a passkey, the session must have signed in with a
+        passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
       requestBody:
         required: true
         content:
@@ -476,6 +482,9 @@ paths:
     post:
       operationId: registerPasskey
       tags: [auth]
+      description: >-
+        When the account already has a confirmed authenticator or a passkey, the session must have signed in with a
+        passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
       requestBody:
         required: true
         content:
@@ -488,6 +497,9 @@ paths:
     post:
       operationId: passkeyRegistrationOptions
       tags: [auth]
+      description: >-
+        When the account already has a confirmed authenticator or a passkey, the session must have signed in with a
+        passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
       responses:
         "200":
           description: WebAuthn creation options (pass `options.publicKey` to PublicKeyCredential.parseCreationOptionsFromJSON).
@@ -687,7 +699,8 @@ paths:
         `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` →
         `managers`) requires recent authentication (403 `recent_auth_required`). An absent `requireTwoFactor` keeps the
         current setting; changing it needs an owner (else 403 `forbidden`) with recent authentication, and turning it on
-        needs the caller to have TOTP or a passkey (else 422 `two_factor_not_enrolled`).
+        needs the caller to have TOTP or a passkey and to have signed in with it (else 422 `two_factor_not_enrolled`, ADR
+        0066).
       parameters:
         - $ref: "#/components/parameters/VersionPrecondition"
       requestBody:
@@ -5562,11 +5575,15 @@ components:
         publicBoards: { $ref: "#/components/schemas/PublicBoardsSetting" }
         requireTwoFactor:
           description: >-
-            Members and guests must have TOTP or a passkey (ADR 0057). While true, a person without either gets 403
-            `two_factor_required` on every organization route except reading the organization, and on the event stream.
+            Members and guests must have TOTP or a passkey (ADR 0057) and sign in with it (ADR 0066). While true, a person
+            without either, or whose session or native token did not sign in with a passkey or a TOTP or recovery code,
+            gets 403 `two_factor_required` on every organization route except reading the organization, and on the event
+            stream.
           type: boolean
         callerCompliant:
-          description: The caller has TOTP or a passkey, or is a service identity. Read-only.
+          description: >-
+            The caller has TOTP or a passkey and, for a session or native token, signed in with it (ADR 0066); or is a
+            service identity. Read-only.
           type: boolean
     PublicBoardsSetting:
       description: Who may publish public boards in the organization (docs/03 "Public publish").

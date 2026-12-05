@@ -13,9 +13,13 @@ import (
 	"github.com/google/uuid"
 )
 
-func organizationValue(org tenancy.Organization) api.Organization {
+// organizationValue renders org for caller p: callerCompliant also needs p's sign-in to have
+// used a second factor (ADR 0066), so clients show the two-factor screen when the policy
+// refuses this session.
+func organizationValue(org tenancy.Organization, p identity.Principal) api.Organization {
 	return api.Organization{Id: org.ID, Slug: org.Slug, Name: org.Name, Role: api.OrgRole(org.Role), Version: org.Version,
-		PublicBoards: new(api.PublicBoardsSetting(org.PublicBoards)), RequireTwoFactor: &org.RequireTwoFactor, CallerCompliant: &org.CallerCompliant}
+		PublicBoards: new(api.PublicBoardsSetting(org.PublicBoards)), RequireTwoFactor: &org.RequireTwoFactor,
+		CallerCompliant: new(org.CallerCompliant && p.TwoFactorSession())}
 }
 
 func versionTag(v int64) *string {
@@ -54,7 +58,7 @@ func (h *handlers) tenancyProblem(ctx context.Context, err error) (int, api.Prob
 	case errors.Is(err, tenancy.ErrTwoFactorRequired):
 		status, code, message = http.StatusForbidden, "two_factor_required", twoFactorRequiredTitle
 	case errors.Is(err, tenancy.ErrTwoFactorNotEnrolled):
-		status, code, message = http.StatusUnprocessableEntity, "two_factor_not_enrolled", "Set up an authenticator app or a passkey before requiring two-factor authentication."
+		status, code, message = http.StatusUnprocessableEntity, "two_factor_not_enrolled", "Set up an authenticator app or a passkey, and sign in with it, before requiring two-factor authentication."
 	case errors.Is(err, tenancy.ErrSlugTaken):
 		status, code, message = http.StatusConflict, "slug_taken", "That slug is already in use."
 	case errors.Is(err, tenancy.ErrVersionMissing):
@@ -112,7 +116,7 @@ func (h *handlers) ListOrganizations(ctx context.Context, req api.ListOrganizati
 	}
 	items := make([]api.Organization, 0, len(page.Items))
 	for _, org := range page.Items {
-		items = append(items, organizationValue(org))
+		items = append(items, organizationValue(org, p))
 	}
 	return api.ListOrganizations200JSONResponse{Items: items, NextCursor: page.NextCursor}, nil
 }
@@ -133,7 +137,7 @@ func (h *handlers) CreateOrganization(ctx context.Context, req api.CreateOrganiz
 		return nil, err
 	}
 	return api.CreateOrganization201JSONResponse{
-		Body: organizationValue(org), Headers: api.CreateOrganization201ResponseHeaders{ETag: versionTag(org.Version)},
+		Body: organizationValue(org, p), Headers: api.CreateOrganization201ResponseHeaders{ETag: versionTag(org.Version)},
 	}, nil
 }
 
@@ -149,7 +153,7 @@ func (h *handlers) GetOrganization(ctx context.Context, req api.GetOrganizationR
 		return nil, err
 	}
 	return api.GetOrganization200JSONResponse{
-		Body: organizationValue(org), Headers: api.GetOrganization200ResponseHeaders{ETag: versionTag(org.Version)},
+		Body: organizationValue(org, p), Headers: api.GetOrganization200ResponseHeaders{ETag: versionTag(org.Version)},
 	}, nil
 }
 
@@ -159,14 +163,14 @@ func (h *handlers) UpdateOrganization(ctx context.Context, req api.UpdateOrganiz
 		return api.UpdateOrganizationdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
 	org, err := h.tenancy.UpdateOrganization(ctx, p.UserID, req.Org, tenancyMeta(ctx), req.Body.Name, (*string)(req.Body.PublicBoards), req.Body.RequireTwoFactor, req.Params.IfMatch,
-		h.Identity.RequireRecentAuth(p))
+		h.Identity.RequireRecentAuth(p), p.TwoFactorSession())
 	if code, problem := h.tenancyProblem(ctx, err); code != 0 {
 		return api.UpdateOrganizationdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
 		return nil, err
 	}
 	return api.UpdateOrganization200JSONResponse{
-		Body: organizationValue(org), Headers: api.UpdateOrganization200ResponseHeaders{ETag: versionTag(org.Version)},
+		Body: organizationValue(org, p), Headers: api.UpdateOrganization200ResponseHeaders{ETag: versionTag(org.Version)},
 	}, nil
 }
 

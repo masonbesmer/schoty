@@ -118,21 +118,29 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /me/totp`.
     /// - Remark: Generated from `#/paths//me/totp/get(getTotpStatus)`.
     func getTotpStatus(_ input: Operations.GetTotpStatus.Input) async throws -> Operations.GetTotpStatus.Output
+    /// When the account already has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
+    ///
     /// - Remark: HTTP `POST /me/totp`.
     /// - Remark: Generated from `#/paths//me/totp/post(beginTotp)`.
     func beginTotp(_ input: Operations.BeginTotp.Input) async throws -> Operations.BeginTotp.Output
     /// - Remark: HTTP `DELETE /me/totp`.
     /// - Remark: Generated from `#/paths//me/totp/delete(disableTotp)`.
     func disableTotp(_ input: Operations.DisableTotp.Input) async throws -> Operations.DisableTotp.Output
+    /// When the account already has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
+    ///
     /// - Remark: HTTP `POST /me/totp/confirm`.
     /// - Remark: Generated from `#/paths//me/totp/confirm/post(confirmTotp)`.
     func confirmTotp(_ input: Operations.ConfirmTotp.Input) async throws -> Operations.ConfirmTotp.Output
     /// - Remark: HTTP `GET /me/passkeys`.
     /// - Remark: Generated from `#/paths//me/passkeys/get(listMyPasskeys)`.
     func listMyPasskeys(_ input: Operations.ListMyPasskeys.Input) async throws -> Operations.ListMyPasskeys.Output
+    /// When the account already has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
+    ///
     /// - Remark: HTTP `POST /me/passkeys`.
     /// - Remark: Generated from `#/paths//me/passkeys/post(registerPasskey)`.
     func registerPasskey(_ input: Operations.RegisterPasskey.Input) async throws -> Operations.RegisterPasskey.Output
+    /// When the account already has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
+    ///
     /// - Remark: HTTP `POST /me/passkeys/options`.
     /// - Remark: Generated from `#/paths//me/passkeys/options/post(passkeyRegistrationOptions)`.
     func passkeyRegistrationOptions(_ input: Operations.PasskeyRegistrationOptions.Input) async throws -> Operations.PasskeyRegistrationOptions.Output
@@ -181,7 +189,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /orgs/{org}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/get(getOrganization)`.
     func getOrganization(_ input: Operations.GetOrganization.Input) async throws -> Operations.GetOrganization.Output
-    /// Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` → `managers`) requires recent authentication (403 `recent_auth_required`). An absent `requireTwoFactor` keeps the current setting; changing it needs an owner (else 403 `forbidden`) with recent authentication, and turning it on needs the caller to have TOTP or a passkey (else 422 `two_factor_not_enrolled`).
+    /// Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` → `managers`) requires recent authentication (403 `recent_auth_required`). An absent `requireTwoFactor` keeps the current setting; changing it needs an owner (else 403 `forbidden`) with recent authentication, and turning it on needs the caller to have TOTP or a passkey and to have signed in with it (else 422 `two_factor_not_enrolled`, ADR 0066).
     ///
     /// - Remark: HTTP `PATCH /orgs/{org}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/patch(updateOrganization)`.
@@ -1519,6 +1527,8 @@ extension APIProtocol {
     public func getTotpStatus(headers: Operations.GetTotpStatus.Input.Headers = .init()) async throws -> Operations.GetTotpStatus.Output {
         try await getTotpStatus(Operations.GetTotpStatus.Input(headers: headers))
     }
+    /// When the account already has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
+    ///
     /// - Remark: HTTP `POST /me/totp`.
     /// - Remark: Generated from `#/paths//me/totp/post(beginTotp)`.
     public func beginTotp(headers: Operations.BeginTotp.Input.Headers = .init()) async throws -> Operations.BeginTotp.Output {
@@ -1529,6 +1539,8 @@ extension APIProtocol {
     public func disableTotp(headers: Operations.DisableTotp.Input.Headers = .init()) async throws -> Operations.DisableTotp.Output {
         try await disableTotp(Operations.DisableTotp.Input(headers: headers))
     }
+    /// When the account already has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
+    ///
     /// - Remark: HTTP `POST /me/totp/confirm`.
     /// - Remark: Generated from `#/paths//me/totp/confirm/post(confirmTotp)`.
     public func confirmTotp(
@@ -1545,6 +1557,8 @@ extension APIProtocol {
     public func listMyPasskeys(headers: Operations.ListMyPasskeys.Input.Headers = .init()) async throws -> Operations.ListMyPasskeys.Output {
         try await listMyPasskeys(Operations.ListMyPasskeys.Input(headers: headers))
     }
+    /// When the account already has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
+    ///
     /// - Remark: HTTP `POST /me/passkeys`.
     /// - Remark: Generated from `#/paths//me/passkeys/post(registerPasskey)`.
     public func registerPasskey(
@@ -1556,6 +1570,8 @@ extension APIProtocol {
             body: body
         ))
     }
+    /// When the account already has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
+    ///
     /// - Remark: HTTP `POST /me/passkeys/options`.
     /// - Remark: Generated from `#/paths//me/passkeys/options/post(passkeyRegistrationOptions)`.
     public func passkeyRegistrationOptions(headers: Operations.PasskeyRegistrationOptions.Input.Headers = .init()) async throws -> Operations.PasskeyRegistrationOptions.Output {
@@ -1676,7 +1692,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` → `managers`) requires recent authentication (403 `recent_auth_required`). An absent `requireTwoFactor` keeps the current setting; changing it needs an owner (else 403 `forbidden`) with recent authentication, and turning it on needs the caller to have TOTP or a passkey (else 422 `two_factor_not_enrolled`).
+    /// Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` → `managers`) requires recent authentication (403 `recent_auth_required`). An absent `requireTwoFactor` keeps the current setting; changing it needs an owner (else 403 `forbidden`) with recent authentication, and turning it on needs the caller to have TOTP or a passkey and to have signed in with it (else 422 `two_factor_not_enrolled`, ADR 0066).
     ///
     /// - Remark: HTTP `PATCH /orgs/{org}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/patch(updateOrganization)`.

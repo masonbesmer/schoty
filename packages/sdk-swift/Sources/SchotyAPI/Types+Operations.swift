@@ -4150,6 +4150,8 @@ public enum Operations {
             }
         }
     }
+    /// When the account already has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
+    ///
     /// - Remark: HTTP `POST /me/totp`.
     /// - Remark: Generated from `#/paths//me/totp/post(beginTotp)`.
     public enum BeginTotp {
@@ -4394,6 +4396,8 @@ public enum Operations {
             }
         }
     }
+    /// When the account already has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
+    ///
     /// - Remark: HTTP `POST /me/totp/confirm`.
     /// - Remark: Generated from `#/paths//me/totp/confirm/post(confirmTotp)`.
     public enum ConfirmTotp {
@@ -4671,6 +4675,8 @@ public enum Operations {
             }
         }
     }
+    /// When the account already has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
+    ///
     /// - Remark: HTTP `POST /me/passkeys`.
     /// - Remark: Generated from `#/paths//me/passkeys/post(registerPasskey)`.
     public enum RegisterPasskey {
@@ -4793,6 +4799,8 @@ public enum Operations {
             }
         }
     }
+    /// When the account already has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
+    ///
     /// - Remark: HTTP `POST /me/passkeys/options`.
     /// - Remark: Generated from `#/paths//me/passkeys/options/post(passkeyRegistrationOptions)`.
     public enum PasskeyRegistrationOptions {
@@ -6516,7 +6524,7 @@ public enum Operations {
             }
         }
     }
-    /// Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` → `managers`) requires recent authentication (403 `recent_auth_required`). An absent `requireTwoFactor` keeps the current setting; changing it needs an owner (else 403 `forbidden`) with recent authentication, and turning it on needs the caller to have TOTP or a passkey (else 422 `two_factor_not_enrolled`).
+    /// Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` → `managers`) requires recent authentication (403 `recent_auth_required`). An absent `requireTwoFactor` keeps the current setting; changing it needs an owner (else 403 `forbidden`) with recent authentication, and turning it on needs the caller to have TOTP or a passkey and to have signed in with it (else 422 `two_factor_not_enrolled`, ADR 0066).
     ///
     /// - Remark: HTTP `PATCH /orgs/{org}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/patch(updateOrganization)`.

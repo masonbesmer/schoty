@@ -4,11 +4,14 @@ import (
 	"net/http"
 	"strings"
 
+	"schoty/internal/identity"
+
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 )
 
-const twoFactorRequiredTitle = "This organization requires two-factor authentication. Set up an authenticator app or a passkey in your account security settings."
+const twoFactorRequiredTitle = "This organization requires two-factor authentication. Set up an authenticator app or a passkey in your account security settings; " +
+	"if you have one, sign out and sign in again with your passkey, or with your password and authenticator code."
 
 // orgRoutePrefix marks the organization-scoped routes of the generated API.
 const orgRoutePrefix = "/api/v1/orgs/{org}"
@@ -25,7 +28,8 @@ var openWhileRefused = map[string]bool{
 }
 
 // enforceTwoFactor is the one place the organization two-factor policy (ADR 0057) refuses
-// people on organization routes: sessions, native tokens and personal API tokens alike
+// people on organization routes: sessions and native tokens whose sign-in did not use a
+// second factor (ADR 0066), and people without one, sessions, native and personal API tokens alike
 // (admitToken has already put a token's principal in the context). Reading the
 // organization stays open so clients can show why, and so do the few routes that only
 // remove the person's own access (openWhileRefused, leaving). Service identities and plugin
@@ -45,7 +49,7 @@ func (h *handlers) enforceTwoFactor(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if !h.twoFactorAllowed(w, r, p.UserID, org) {
+		if !h.twoFactorAllowed(w, r, p, org) {
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -53,9 +57,9 @@ func (h *handlers) enforceTwoFactor(next http.Handler) http.Handler {
 }
 
 // twoFactorAllowed writes 403 two_factor_required (or 500) and returns false when the policy
-// refuses user in org.
-func (h *handlers) twoFactorAllowed(w http.ResponseWriter, r *http.Request, user, org uuid.UUID) bool {
-	blocked, err := h.tenancy.TwoFactorBlocked(r.Context(), user, org)
+// refuses p in org.
+func (h *handlers) twoFactorAllowed(w http.ResponseWriter, r *http.Request, p identity.Principal, org uuid.UUID) bool {
+	blocked, err := h.tenancy.TwoFactorBlocked(r.Context(), p.UserID, org, p.TwoFactorSession())
 	if err != nil {
 		h.Log.Error("two-factor policy check", "err", err, "request_id", RequestID(r.Context()))
 		problem(w, r, http.StatusInternalServerError, "internal", "Internal error.")

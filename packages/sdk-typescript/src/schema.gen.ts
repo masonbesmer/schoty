@@ -428,6 +428,7 @@ export interface paths {
         };
         get: operations["getTotpStatus"];
         put?: never;
+        /** @description When the account already has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066). */
         post: operations["beginTotp"];
         delete: operations["disableTotp"];
         options?: never;
@@ -444,6 +445,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description When the account already has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066). */
         post: operations["confirmTotp"];
         delete?: never;
         options?: never;
@@ -460,6 +462,7 @@ export interface paths {
         };
         get: operations["listMyPasskeys"];
         put?: never;
+        /** @description When the account already has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066). */
         post: operations["registerPasskey"];
         delete?: never;
         options?: never;
@@ -476,6 +479,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description When the account already has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066). */
         post: operations["passkeyRegistrationOptions"];
         delete?: never;
         options?: never;
@@ -632,7 +636,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** @description Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` → `managers`) requires recent authentication (403 `recent_auth_required`). An absent `requireTwoFactor` keeps the current setting; changing it needs an owner (else 403 `forbidden`) with recent authentication, and turning it on needs the caller to have TOTP or a passkey (else 422 `two_factor_not_enrolled`). */
+        /** @description Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` → `managers`) requires recent authentication (403 `recent_auth_required`). An absent `requireTwoFactor` keeps the current setting; changing it needs an owner (else 403 `forbidden`) with recent authentication, and turning it on needs the caller to have TOTP or a passkey and to have signed in with it (else 422 `two_factor_not_enrolled`, ADR 0066). */
         patch: operations["updateOrganization"];
         trace?: never;
     };
@@ -4072,9 +4076,9 @@ export interface components {
             /** Format: int64 */
             version: number;
             publicBoards?: components["schemas"]["PublicBoardsSetting"];
-            /** @description Members and guests must have TOTP or a passkey (ADR 0057). While true, a person without either gets 403 `two_factor_required` on every organization route except reading the organization, and on the event stream. */
+            /** @description Members and guests must have TOTP or a passkey (ADR 0057) and sign in with it (ADR 0066). While true, a person without either, or whose session or native token did not sign in with a passkey or a TOTP or recovery code, gets 403 `two_factor_required` on every organization route except reading the organization, and on the event stream. */
             requireTwoFactor?: boolean;
-            /** @description The caller has TOTP or a passkey, or is a service identity. Read-only. */
+            /** @description The caller has TOTP or a passkey and, for a session or native token, signed in with it (ADR 0066); or is a service identity. Read-only. */
             callerCompliant?: boolean;
         };
         /**

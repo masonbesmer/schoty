@@ -148,7 +148,7 @@ func mcpHandler(h *handlers) http.Handler {
 		// The whole endpoint is the token's organization: its two-factor policy (ADR 0057)
 		// applies to every request of a person's token.
 		if info := auth.TokenInfoFromContext(r.Context()); info != nil {
-			if c, ok := info.Extra["caller"].(mcpCaller); ok && !h.twoFactorAllowed(w, r, c.p.UserID, c.p.TokenOrg) {
+			if c, ok := info.Extra["caller"].(mcpCaller); ok && !h.twoFactorAllowed(w, r, c.p, c.p.TokenOrg) {
 				return
 			}
 		}

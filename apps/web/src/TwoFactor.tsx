@@ -35,7 +35,7 @@ export function TwoFactorPolicy() {
           body: { name: current.name, requireTwoFactor: !required },
         });
         if (result.error?.code === "two_factor_not_enrolled") {
-          throw new Error("Set up an authenticator app or a passkey on your account before requiring two-step verification.");
+          throw new Error("Set up an authenticator app or a passkey on your account, and sign in with it, before requiring two-step verification.");
         }
         data(result);
         await Promise.all([client.invalidateQueries({ queryKey: key("organization") }), client.invalidateQueries({ queryKey: ["schoty", user, "orgs"] })]);
@@ -53,7 +53,7 @@ export function TwoFactorPolicy() {
 
 /**
  * Shown instead of the workspace while the organization requires two-step verification and the
- * person has neither TOTP nor a passkey. Only the routes ADR 0057 leaves open are used here.
+ * person has neither TOTP nor a passkey, or signed in without one (ADR 0066). Only the routes ADR 0057 leaves open are used here.
  */
 export function TwoFactorRequired({ user, org, recheck }: { user: string; org: Org; recheck: () => Promise<{ data?: Org[] | undefined }> }) {
   const [stillRefused, setStillRefused] = useState(false);
@@ -69,7 +69,8 @@ export function TwoFactorRequired({ user, org, recheck }: { user: string; org: O
     <h1>{org.name}</h1>
     <section className="panel" aria-labelledby="two-factor-title">
       <h2 id="two-factor-title">Two-step verification required</h2>
-      <p>{org.name} requires two-step verification. Set up an authenticator app or a passkey on your account, then come back to continue.</p>
+      <p>{org.name} requires two-step verification. Set up an authenticator app or a passkey on your account, then come back to continue.
+        If you already have one, sign out and sign in again with your passkey, or with your password and authenticator code.</p>
       <div className="actions">
         <a className="button" href={`/account?${new URLSearchParams({ next: `/?org=${org.id}` }).toString()}`}>Set up two-step verification</a>
         <button type="button" className="secondary" disabled={action.busy} onClick={() => {
@@ -81,7 +82,7 @@ export function TwoFactorRequired({ user, org, recheck }: { user: string; org: O
           });
         }}>I’ve set it up</button>
       </div>
-      {stillRefused && <p role="status" className="notice">Your account still has no authenticator app or passkey. Set one up, then try again.</p>}
+      {stillRefused && <p role="status" className="notice">Your account still has no authenticator app or passkey, or you signed in without it. Set one up, or sign in again with it, then try again.</p>}
     </section>
     <section className="panel" aria-labelledby="refused-tokens-title">
       <h2 id="refused-tokens-title">Your API tokens here</h2>

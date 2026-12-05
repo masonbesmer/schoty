@@ -288,7 +288,8 @@ func (s *Service) deliverPush(ctx context.Context, log *slog.Logger, a pushArgs)
 		var trashed, active, live, refused bool
 		err := tx.QueryRow(ctx, `SELECT n.recipient_id, n.kind, i.project_id, i.deleted_at IS NOT NULL, u.status = 'active', d.token, d.environment, d.topic,
 			coalesce((SELECT `+liveSession+` FROM sessions s WHERE s.id = d.session_id AND s.user_id = d.user_id), false),
-			o.require_two_factor AND NOT two_factor_compliant(u.id)
+			o.require_two_factor AND (NOT two_factor_compliant(u.id)
+				OR NOT coalesce((SELECT s.second_factor FROM sessions s WHERE s.id = d.session_id), false))
 			FROM notifications n
 			JOIN organizations o ON o.id = n.org_id
 			JOIN issues i ON (i.org_id, i.id) = (n.org_id, n.issue_id)
@@ -372,7 +373,9 @@ func (s *Service) deliverLiveActivity(ctx context.Context, log *slog.Logger, a l
 		q := s.tenantTx(tx)
 		var holder, project uuid.UUID
 		var active, live, refused bool
-		err := tx.QueryRow(ctx, `SELECT l.user_id, u.status = 'active', o.require_two_factor AND NOT two_factor_compliant(u.id), l.token, l.environment, l.topic, r.project_id, r.state, r.updated_at,
+		err := tx.QueryRow(ctx, `SELECT l.user_id, u.status = 'active',
+			o.require_two_factor AND (NOT two_factor_compliant(u.id) OR NOT coalesce((SELECT s.second_factor FROM sessions s WHERE s.id = l.session_id), false)),
+			l.token, l.environment, l.topic, r.project_id, r.state, r.updated_at,
 			(SELECT count(*) FILTER (WHERE state = 'succeeded') FROM agent_run_stages WHERE org_id = r.org_id AND run_id = r.id),
 			(SELECT count(*) FROM agent_run_stages WHERE org_id = r.org_id AND run_id = r.id),
 			coalesce((SELECT `+liveSession+` FROM sessions s WHERE s.id = l.session_id AND s.user_id = l.user_id), false)

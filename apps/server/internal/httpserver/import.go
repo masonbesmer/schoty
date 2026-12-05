@@ -68,7 +68,7 @@ func (h *handlers) ImportOrganization(ctx context.Context, req api.ImportOrganiz
 		}
 		return nil, err
 	}
-	out := api.OrganizationImport{Organization: organizationValue(result.Organization), Rows: result.Rows, MatchedMembers: result.MatchedMembers,
+	out := api.OrganizationImport{Organization: organizationValue(result.Organization, p), Rows: result.Rows, MatchedMembers: result.MatchedMembers,
 		CreatedAccounts: []struct {
 			DisplayName string `json:"displayName"`
 			Email       string `json:"email"`

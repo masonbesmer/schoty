@@ -20,6 +20,8 @@ func (h *handlers) mfaProblem(ctx context.Context, err error) (int, api.Problem)
 		return 409, h.prob(ctx, 409, "totp_state", "Two-step verification is not in the expected state.")
 	case errors.Is(err, identity.ErrNotMFAPending):
 		return 409, h.prob(ctx, 409, "mfa_not_pending", "No second factor is pending for this session.")
+	case errors.Is(err, identity.ErrSecondFactorRequired):
+		return 403, h.prob(ctx, 403, "second_factor_required", "Your account already has a passkey or an authenticator app. Sign out and sign in again with it to add another.")
 	case errors.Is(err, identity.ErrNoMasterKey):
 		return 503, h.prob(ctx, 503, "master_key_missing", "Two-step verification is unavailable: server master key not configured.")
 	}
