@@ -371,11 +371,16 @@ final class V07UITests: XCTestCase {
         check.tap()
         XCTAssertTrue(notice.waitForExistence(timeout: 5))
 
+        // The account now has a factor, but the app's session signed in without it: the recheck
+        // (which opens the workspace for a compliant session) must not admit it within 5 s.
         try await Self.enrollTOTP(member)
         reveal(check, in: app)
         check.tap()
-        XCTAssertTrue(notice.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["myWorkSection"].exists, "a session without a second factor was admitted")
+        for _ in 0..<20 {
+            XCTAssertFalse(app.buttons["myWorkSection"].exists, "a session without a second factor was admitted")
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        XCTAssertTrue(notice.exists)
         app.terminate()
 
         let again = try await launch(member)

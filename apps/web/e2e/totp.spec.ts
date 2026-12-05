@@ -2,7 +2,8 @@ import { createHmac } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { login, ownerPassword } from "./helpers.ts";
 
-// Runs last: it leaves the owner with two-step verification enabled.
+// Runs last: it leaves the owner with two-step verification enabled. Precondition: the owner has no
+// factor (auth.spec removes its passkey), since a password session may only enroll the first one (ADR 0066).
 function totp(secret: string, offset = 0) {
   const bytes: number[] = [];
   let bits = 0, value = 0;
@@ -22,6 +23,7 @@ test("enrolls TOTP and signs in with authenticator and recovery codes", async ({
   await login(page);
   await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
   await page.goto("/account");
+  await expect(page.getByText("No passkeys registered.")).toBeVisible();
   await page.getByLabel("Password for two-step verification").fill(ownerPassword);
   await page.getByRole("button", { name: "Set up authenticator" }).click();
   const secret = await page.locator("code.one-time").innerText();

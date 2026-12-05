@@ -432,14 +432,17 @@ test("two-factor policy: the owner requires it, a member enrolls TOTP and gets b
   // with a second factor (ADR 0066), so a second owner enrolls TOTP in their session; the workspace owner keeps none for totp.spec.
   await reauth(owner);
   const secure = await api<{ id: string }>(owner, "POST", "/orgs", { slug: `secure-${run}`, name: `Secure ${run}` }, {}, 201);
-  const chief = await invite(browser, secure.id, `Jordan ${run}`, "admin");
-  await api(owner, "PATCH", `/orgs/${secure.id}/members/${chief.id}`, { role: "owner" }, { "If-Match": await etag(owner, `/orgs/${secure.id}`) });
-  const enrollment = await api<{ secret: string }>(chief.page, "POST", "/me/totp", undefined, {}, 201);
-  await api(chief.page, "POST", "/me/totp/confirm", { code: totp(enrollment.secret) });
-  const member = await invite(browser, secure.id, `Morgan ${run}`);
-  const leaver = await invite(browser, secure.id, `Riley ${run}`);
-  await api(member.page, "POST", `/orgs/${secure.id}/me/api-tokens`, { name: "Laptop script", scopes: ["issues:read"] }, {}, 201);
+  const opened: Person[] = [];
+  const join = async (name: string, role?: "admin") => { const person = await invite(browser, secure.id, name, role); opened.push(person); return person; };
   try {
+    const chief = await join(`Jordan ${run}`, "admin");
+    await api(owner, "PATCH", `/orgs/${secure.id}/members/${chief.id}`, { role: "owner" }, { "If-Match": await etag(owner, `/orgs/${secure.id}`) });
+    const enrollment = await api<{ secret: string }>(chief.page, "POST", "/me/totp", undefined, {}, 201);
+    await api(chief.page, "POST", "/me/totp/confirm", { code: totp(enrollment.secret) });
+    const member = await join(`Morgan ${run}`);
+    const leaver = await join(`Riley ${run}`);
+    await api(member.page, "POST", `/orgs/${secure.id}/me/api-tokens`, { name: "Laptop script", scopes: ["issues:read"] }, {}, 201);
+
     await member.page.goto(`/?org=${secure.id}`);
     await settled(member.page);
     await expect(member.page.getByText("Live", { exact: true })).toBeVisible();
@@ -487,8 +490,6 @@ test("two-factor policy: the owner requires it, a member enrolls TOTP and gets b
     await expect(page.getByRole("heading", { name: "Two-step verification required" })).toHaveCount(0);
     await expect(page.getByText("Live", { exact: true })).toBeVisible();
   } finally {
-    await chief.context.close();
-    await member.context.close();
-    await leaver.context.close();
+    for (const person of opened) await person.context.close();
   }
 });
