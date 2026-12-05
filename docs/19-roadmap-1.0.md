@@ -23,6 +23,7 @@ docs/10 "Later releases" lists committed scope through v0.6 and then v1.0. This 
 | docs/09 | SBOM, tagged releases with checksums | Dependency scan only | v0.8 (build), v1.0 (publish, operator) |
 | docs/11 | Full scope acceptance: M01–M20 rerun, A01–A09, B, C, D, E gates of v0.2–v0.6 and the v0.7/v0.8 gates on one release candidate | Each release ran its own gates | v0.9 |
 | docs/11 M18, ADR 0024, v0.6 report | Screen-reader pass (VoiceOver on iOS, a desktop screen reader on web) | Waived at G5; axe and `performAccessibilityAudit()` only | v0.9 (needs the operator) |
+| v0.8 web review (pre-existing) | Saving a document while a referenced issue is unreadable to the editor replaces that reference with the text "Unavailable reference" (server rewrite on read is saved back); keep unreadable references on write | Unchanged since the MVP | v0.9 (fix) |
 | v0.8 DR exercise | Operator repeat of the disaster-recovery exercise on their own hardware with an encrypted, off-site archive | Agent-run drill on the recorded Mac, RTO 13 s (docs/evidence/v0.8/dr-exercise.md) | v0.9 (operator) |
 | docs/11 M20, G5 report | LAN event latency measurement; 10 concurrent users on the recorded host | p95 CRUD/search measured; event latency not | v0.9 |
 | docs/10 v1.0, docs/11 M19 | Independent full-product security review with fixes | Per-release reviews of new surfaces only | v0.9 |
