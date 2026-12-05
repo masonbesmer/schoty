@@ -535,6 +535,14 @@ struct AccountScreen: View {
                         .accessibilityIdentifier("signIn")
                     if model.authenticationBusy { ProgressView("Working…") }
                 }
+                Section(titled: "About") {
+                    Link("Privacy policy", destination: URL(string: "https://github.com/masonbesmer/schoty/blob/main/docs/PRIVACY.md")!)
+                        .accessibilityHint("Opens in the browser")
+                        .accessibilityIdentifier("privacyPolicy")
+                    Link("Support", destination: URL(string: "https://github.com/masonbesmer/schoty/blob/main/docs/SUPPORT.md")!)
+                        .accessibilityHint("Opens in the browser")
+                        .accessibilityIdentifier("support")
+                }
                 if !model.profiles.isEmpty {
                     Section(titled: "Accounts") {
                         ForEach(model.profiles) { account in

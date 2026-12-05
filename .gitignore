@@ -24,3 +24,4 @@ secrets/
 .env
 
 /schoty-data/
+apps/ios/Config/ExportOptions.plist
