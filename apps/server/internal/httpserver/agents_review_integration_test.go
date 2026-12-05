@@ -301,11 +301,16 @@ func TestApprovalDecisionRechecksProjectAfterLock(t *testing.T) {
 	}
 	status := make(chan int, 1)
 	go func() {
-		code, _, _ := dev.do("POST", org+"/approvals/"+approval+"/approve", "{}", nil)
+		code, _, _ := dev.do("POST", org+"/approvals/"+approval+"/approve", "{}", map[string]string{"Origin": origin})
 		status <- code
 	}()
 	deadline := time.Now().Add(10 * time.Second)
 	for count(t, d, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`) == 0 {
+		select {
+		case code := <-status:
+			t.Fatalf("the decision answered %d without waiting for the run lock", code)
+		default:
+		}
 		if time.Now().After(deadline) {
 			t.Fatal("the decision did not wait for the run lock")
 		}

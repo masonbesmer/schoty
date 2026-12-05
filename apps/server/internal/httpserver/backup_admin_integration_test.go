@@ -221,10 +221,13 @@ func TestRestoreClosesActiveBackupRuns(t *testing.T) {
 		`INSERT INTO notifications (org_id, recipient_id, kind, issue_id, actor_id, cause, in_app, email_state)
 			SELECT i.org_id, p.user_id, 'assigned', i.id, r.owner_id, 'restore-drill', true, 'pending' FROM issues i, plugin_installs p, automation_rules r WHERE i.id = $1`,
 		`INSERT INTO river_job (kind, args, max_attempts, queue) SELECT k, '{}', 1, 'default' FROM unnest(ARRAY['schoty_automation_run',
-			'schoty_automation_schedule', 'schoty_notification_email', 'schoty_push_notification', 'schoty_push_live_activity', 'schoty_recurrence']) k
-			WHERE $1::uuid IS NOT NULL`,
+			'schoty_automation_schedule', 'schoty_notification_email', 'schoty_push_notification', 'schoty_push_live_activity', 'schoty_recurrence']) k`,
 	} {
-		if _, err := f.d.Owner.Exec(t.Context(), stmt, issue["id"]); err != nil {
+		var args []any
+		if strings.Contains(stmt, "$1") {
+			args = append(args, issue["id"])
+		}
+		if _, err := f.d.Owner.Exec(t.Context(), stmt, args...); err != nil {
 			t.Fatal(err)
 		}
 	}
