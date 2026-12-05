@@ -194,7 +194,8 @@ struct IssueDetailView: View {
                              labels: draftBinding(issue).labels)
             FieldInputs(config: config, current: current, edits: draftBinding(issue).fields)
             // Below the editable details, so the title keeps its place near the top.
-            ApprovalsSection(store: store, issue: issue, approvals: $approvals, loadError: approvalsError)
+            ApprovalsSection(store: store, issue: issue, approvals: $approvals, loadError: approvalsError,
+                              stale: newer || conflictVersion != nil)
             Section(titled: "Description") {
                 if let descriptionEditor { EditorField(controller: descriptionEditor, label: "Description") }
                 else { Text("The editor is unavailable.").foregroundStyle(.readableSecondary) }
@@ -315,6 +316,8 @@ struct IssueDetailView: View {
             // Approvals do not keep the issue from opening; their section reports the failure.
             do { approvals = try await store.api.approvals(loaded.id); approvalsError = nil }
             catch { approvalsError = "Approvals could not be loaded: \(describe(error))" }
+            // A blocked transition's reason is about the status and version it was tried on.
+            if issue?.version != loaded.version || issue?.status != loaded.status { transitionError = nil }
             // A newer version replaces a clean draft, never an edited one: the edited draft
             // keeps its base version, so saving it reports the conflict instead of overwriting.
             // A reload of the same version (another issue changed) leaves the screen alone.

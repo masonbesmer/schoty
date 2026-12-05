@@ -39,10 +39,17 @@ final class AccountScreenModel {
     /// The caller's notification level per project of the open organization.
     private(set) var notificationLevels: [String: NotificationLevel] = [:]
     private(set) var levelsError: String?
+    /// Projects whose level is being saved; their picker waits, so saves never overlap.
+    private(set) var savingLevels: Set<String> = []
 
     /// The open organization requires two factors and this account has none (ADR 0057): every
     /// other organization route answers 403, so the workspace is replaced by the enrollment notice.
-    var twoFactorRequired: Bool { organization?.requireTwoFactor == true && organization?.callerCompliant == false }
+    var twoFactorRequired: Bool {
+        twoFactorRefused || (organization?.requireTwoFactor == true && organization?.callerCompliant == false)
+    }
+    /// The event stream reported the refusal; set until the organization is read again, so a
+    /// failed read cannot leave the workspace open.
+    private var twoFactorRefused = false
 
     static let log = Logger(subsystem: "dev.schoty", category: "accounts")
 
@@ -161,9 +168,12 @@ final class AccountScreenModel {
         guard let session, organizations.contains(where: { $0.id == org.id }) else { return }
         operation?.cancel()
         organization = org
-        DeviceData.enter(IssueAPI(session: session, org: org.id).scope, session: ObjectIdentifier(session))
+        twoFactorRefused = false
+        let scope = IssueAPI(session: session, org: org.id).scope
+        DeviceData.enter(scope, session: ObjectIdentifier(session))
         projects = []
         notificationLevels = [:]
+        savingLevels = []
         levelsError = nil
         error = nil
         let id = UUID()
@@ -171,6 +181,7 @@ final class AccountScreenModel {
         // Nothing else of the organization is open to this account until it has two factors.
         guard !twoFactorRequired else {
             busy = false
+            DeviceData.leave(scope)
             return
         }
         busy = true
@@ -185,9 +196,27 @@ final class AccountScreenModel {
                 await registerPush()
             } catch AccountError.response(403) {
                 // The policy may have turned on since the organization was read.
+                guard loadID == id, !Task.isCancelled else { return }
                 await recheckOrganization()
             } catch { await handle(error, id: id) }
         }
+    }
+
+    /// The event stream refused the open organization for two-factor: the workspace closes at
+    /// once and its device data goes, then the organization is read again.
+    func twoFactorRevoked() async {
+        guard session != nil, organization != nil else { return }
+        twoFactorRefused = true
+        closeRefusedOrganization()
+        await recheckOrganization(reopen: true)
+    }
+
+    private func closeRefusedOrganization() {
+        operation?.cancel()
+        projects = []
+        notificationLevels = [:]
+        busy = false
+        if let session, let organization { DeviceData.leave(IssueAPI(session: session, org: organization.id).scope) }
     }
 
     /// Reads the open organization again for its two-factor state. Once the account complies
@@ -210,11 +239,9 @@ final class AccountScreenModel {
             }
             let wasRequired = twoFactorRequired
             organization = fresh
+            twoFactorRefused = false
             if twoFactorRequired {
-                operation?.cancel()
-                projects = []
-                notificationLevels = [:]
-                busy = false
+                closeRefusedOrganization()
             } else if wasRequired || reopen {
                 selectOrganization(fresh)
             } else {
@@ -249,10 +276,12 @@ final class AccountScreenModel {
     }
 
     func setNotificationLevel(_ project: String, _ level: NotificationLevel) async {
-        guard let session, let organization else { return }
+        guard let session, let organization, !savingLevels.contains(project) else { return }
         let id = loadID
         let previous = notificationLevels[project]
         notificationLevels[project] = level
+        savingLevels.insert(project)
+        defer { if loadID == id { savingLevels.remove(project) } }
         do {
             try await IssueAPI(session: session, org: organization.id).setNotificationLevel(project, level)
             guard loadID == id else { return }
@@ -444,8 +473,10 @@ final class AccountScreenModel {
         active = nil
         organizations = []
         organization = nil
+        twoFactorRefused = false
         projects = []
         notificationLevels = [:]
+        savingLevels = []
         levelsError = nil
         accent = .blue
         busy = false

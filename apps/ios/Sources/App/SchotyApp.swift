@@ -28,7 +28,7 @@ struct SchotyRoot: View {
             if let session = model.session, let organization = model.organization, !model.busy, !model.twoFactorRequired {
                 WorkspaceView(store: WorkspaceStore(api: IssueAPI(session: session, org: organization.id), projects: model.projects,
                                                     pushEnabled: model.pushEnabled == true,
-                                                    onTwoFactorRequired: { Task { await model.recheckOrganization(reopen: true) } }) {
+                                                    onTwoFactorRequired: { Task { await model.twoFactorRevoked() } }) {
                                   model.sessionEnded(session)
                               },
                               organization: organization, openRequest: model.openRequest, onOpened: model.openedIssue) { showingAccounts = true }

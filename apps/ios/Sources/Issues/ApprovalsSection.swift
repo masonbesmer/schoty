@@ -62,6 +62,9 @@ struct ApprovalsSection: View {
     @Binding var approvals: [IssueApproval]
     /// Why the list could not be loaded with the issue.
     let loadError: String?
+    /// A newer version arrived while the person has unsaved edits: approving would send the
+    /// version they no longer see, so it waits until they save or discard.
+    let stale: Bool
     @State private var busy = false
     @State private var error: String?
 
@@ -85,10 +88,14 @@ struct ApprovalsSection: View {
                     }
                     if mine {
                         Button("Withdraw my approval", systemImage: "arrow.uturn.backward") { set(false) }
-                            .disabled(busy).accessibilityIdentifier("withdrawApproval")
+                            .disabled(busy || stale).accessibilityIdentifier("withdrawApproval")
                     } else if canApprove {
                         Button("Approve this status", systemImage: "checkmark.seal") { set(true) }
-                            .disabled(busy).accessibilityIdentifier("approveIssue")
+                            .disabled(busy || stale).accessibilityIdentifier("approveIssue")
+                    }
+                    if stale && (mine || canApprove) {
+                        Text("Save or discard your edits to approve the latest version.")
+                            .foregroundStyle(.readableSecondary).accessibilityIdentifier("approvalStale")
                     }
                     if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed).accessibilityIdentifier("approvalError") }
                 }

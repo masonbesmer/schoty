@@ -56,6 +56,7 @@ struct NotificationLevelsSection: View {
                         Text(level.explanation).font(.footnote).foregroundStyle(.readableSecondary)
                     }
                 }
+                .disabled(model.savingLevels.contains(project.id))
                 .accessibilityIdentifier("notificationLevel-\(project.key)")
             }
             if let error = model.levelsError {

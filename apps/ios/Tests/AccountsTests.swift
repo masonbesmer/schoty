@@ -27,6 +27,12 @@ private actor FixtureAPI: AccountAPI {
     /// Server B also has organization B2.
     var secondOrganization = false
     func addSecondOrganization() { secondOrganization = true }
+    /// Organizations require two-factor and the caller is not enrolled.
+    var twoFactorRefused = false
+    func setTwoFactorRefused(_ value: Bool) { twoFactorRefused = value }
+    /// Status `listOrganizations` fails with; nil answers.
+    var organizationsFailure: Int?
+    func setOrganizationsFailure(_ value: Int?) { organizationsFailure = value }
 
     init(_ a: URL, _ b: URL) { self.a = a; self.b = b }
 
@@ -82,6 +88,7 @@ private actor FixtureAPI: AccountAPI {
             return Components.Schemas.Notification(id: "n", kind: .assigned, issueId: "i", issueKey: "KEY-\(org)", issueTitle: "T",
                                                    actorId: "u", actorName: "U", createdAt: .now)
         case "listOrganizations":
+            if let organizationsFailure { return FixtureStatus(code: organizationsFailure) }
             if server == a, bearer == "a-access-shared-user" {
                 let items = await withCheckedContinuation { organizationPause = $0 }
                 return Components.Schemas.OrganizationPage(items: items)
@@ -106,7 +113,8 @@ private actor FixtureAPI: AccountAPI {
     func used(_ server: URL, _ token: String) -> Bool { requests.contains { $0.0 == server && $0.1 == token } }
 
     private func org(_ title: String) -> ProductOrg {
-        ProductOrg(id: title, slug: title.lowercased(), name: title, role: .member, version: 1)
+        ProductOrg(id: title, slug: title.lowercased(), name: title, role: .member, version: 1,
+                   requireTwoFactor: twoFactorRefused ? true : nil, callerCompliant: twoFactorRefused ? false : nil)
     }
 }
 
@@ -575,6 +583,50 @@ extension DeviceStateTests {
         DeviceData.write(Self.mine, scope: IssueAPI(session: sessionB, org: "B").scope, session: ObjectIdentifier(sessionB))
         await relaunched.remove(f.onB, locally: false)
         #expect(WidgetSnapshotStore.read() == nil)
+    }
+
+    @Test func twoFactorRefusalRemovesTheScopesWidgetSnapshotAndLiveActivities() async throws {
+        let f = try await fixture()
+        defer { for p in [f.onA, f.onB] { try? f.store.remove(p.id) } }
+        let model = AccountScreenModel(accounts: f.accounts)
+        #expect(await open(model, f.onB, org: "B"))
+        let session = try #require(model.session)
+        let scope = IssueAPI(session: session, org: "B").scope
+        DeviceData.write(Self.mine, scope: scope, session: ObjectIdentifier(session))
+        #expect(WidgetSnapshotStore.read() != nil)
+        let activity = try Activity.request(
+            attributes: AgentRunAttributes(scope: scope, runID: UUID().uuidString, issueKey: "K-1", pipelineName: "P"),
+            content: ActivityContent(state: .init(state: "running", stagesDone: 0, stagesTotal: 1, updatedAt: .now), staleDate: nil))
+
+        await f.api.setTwoFactorRefused(true)
+        await model.twoFactorRevoked()
+        #expect(model.twoFactorRequired && model.projects.isEmpty)
+        #expect(WidgetSnapshotStore.read() == nil, "the refused organization's snapshot stayed on the widgets")
+        #expect(await eventually { @MainActor in activity.activityState != .active })
+        // A late write from the refused workspace is dropped.
+        DeviceData.write(Self.mine, scope: scope, session: ObjectIdentifier(session))
+        #expect(WidgetSnapshotStore.read() == nil)
+
+        // Opening the organization while it still refuses removes nothing new and opens nothing.
+        model.selectOrganization(try #require(model.organization))
+        #expect(model.twoFactorRequired && model.projects.isEmpty && WidgetSnapshotStore.read() == nil)
+    }
+
+    @Test func streamRefusalHidesTheWorkspaceUntilTheOrganizationIsReadAgain() async throws {
+        let f = try await fixture()
+        defer { for p in [f.onA, f.onB] { try? f.store.remove(p.id) } }
+        let model = AccountScreenModel(accounts: f.accounts)
+        #expect(await open(model, f.onB, org: "B"))
+
+        // The stream reports the refusal, and reading the organization fails: still refused.
+        await f.api.setOrganizationsFailure(500)
+        await model.twoFactorRevoked()
+        #expect(model.twoFactorRequired && model.projects.isEmpty)
+
+        // Back in the foreground the read succeeds; enrolled meanwhile, the workspace returns.
+        await f.api.setOrganizationsFailure(nil)
+        await model.foreground()
+        #expect(await eventually { @MainActor in !model.twoFactorRequired && !model.projects.isEmpty })
     }
 
     @Test func liveActivitiesEndOnSwitchAndLogoutButSurviveTheSameScope() async throws {
