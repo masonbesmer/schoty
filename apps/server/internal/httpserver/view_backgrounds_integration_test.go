@@ -140,7 +140,7 @@ func TestViewBackgroundImages(t *testing.T) {
 	header, got := downloadFixture(t, member, view+"/background-image", 200)
 	sum := sha256.Sum256(pngBytes)
 	if !bytes.Equal(got, pngBytes) || header.Get("Content-Type") != "image/png" || header.Get("X-Content-Type-Options") != "nosniff" ||
-		header.Get("Content-Disposition") != "inline" || header.Get("Cache-Control") != "private" || header.Get("Content-Security-Policy") != "default-src 'none'; sandbox" || header.Get("ETag") != strconv.Quote(hex.EncodeToString(sum[:])) {
+		header.Get("Content-Disposition") != "inline" || header.Get("Cache-Control") != "private, no-store" || header.Get("Content-Security-Policy") != "default-src 'none'; sandbox" || header.Get("ETag") != strconv.Quote(hex.EncodeToString(sum[:])) {
 		t.Fatalf("served image: %v", header)
 	}
 	downloadFixture(t, owner, otherOrg+"/views/"+created["id"].(string)+"/background-image", 404)

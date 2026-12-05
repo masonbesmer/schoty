@@ -97,7 +97,7 @@ func (b backgroundImage) VisitGetViewBackgroundImageResponse(w http.ResponseWrit
 	w.Header().Set("Content-Disposition", "inline")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	w.Header().Set("Cache-Control", "private")
+	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("ETag", b.etag)
 	w.WriteHeader(http.StatusOK)
 	_, err := io.Copy(w, b.file)
