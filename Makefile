@@ -195,6 +195,7 @@ licenses:
 	python3 scripts/licenses.py
 
 check-licenses: licenses
+	python3 -m unittest discover -s scripts -p '*_test.py'
 	git diff --exit-code -- THIRD_PARTY_LICENSES.md
 
 verify: check-generated lint test-unit test-contract check-licenses test-integration test-agent test-e2e test-ios build

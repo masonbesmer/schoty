@@ -5,7 +5,7 @@
 
 ## Context
 
-docs/12 records "Schoty" as a temporary codename that needs a name, trademark and domain check before the public repository and App Store registration. The check is in docs/evidence/v1.0/name-check.md: no product, app, company or trademark named "Schoty"; the nearest marks (SCHOTTY, classes 32/33; MR. SHOTY, class 13) are outside the software classes 9 and 42; schoty.org and schoty.io are unregistered, schoty.com is parked for sale. The word transliterates the Russian generic noun for abacus (счёты).
+docs/12 records "Schoty" as a temporary codename that needs a name, trademark and domain check before the public repository and App Store registration. The check is in docs/evidence/v1.0/name-check.md: this search (web, App Store, third-party trademark aggregators) found no product, app, company or trademark named "Schoty"; the nearest marks (SCHOTTY, classes 32/33; MR. SHOTY, class 13) are outside the software classes 9 and 42; schoty.org and schoty.io are unregistered, schoty.com is parked for sale. The word transliterates the Russian generic noun for abacus (счёты).
 
 ## Decision
 

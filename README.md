@@ -1,6 +1,6 @@
 # Project Schoty — product and architecture baseline
 
-**Schoty is the project's public name (ADR 0067; trademark search and domain are operator steps).** Specification revision 1.0, 2026-11-28. This package is a development specification, not a working implementation. Start in an empty Git repository by copying these files into its root. No existing repository or signing account has been accessed.
+**Schoty is the proposed public name (ADR 0067, pending operator review; trademark search and domain purchase are operator steps).** Specification revision 1.0, 2026-11-28. This package is a development specification, not a working implementation. Start in an empty Git repository by copying these files into its root. No existing repository or signing account has been accessed.
 
 ## Project documents
 

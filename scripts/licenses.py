@@ -16,37 +16,56 @@ OUT = os.path.join(ROOT, "THIRD_PARTY_LICENSES.md")
 ALLOWED = {"MIT", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Apache-2.0", "MPL-2.0",
            "0BSD", "CC0-1.0", "Unlicense"}
 LICENSE_FILE = re.compile(r"^(LICEN[CS]E|COPYING)", re.I)
+# Text that a permissive match must not hide: copyleft, source-available and BSD-4 terms.
+DENY = ("gnu general public", "gnu lesser", "affero", "server side public license",
+        "business source license", "commons clause", "elastic license", "advertising materials")
+MPL_SECONDARY = ('"secondary license" means either the gnu general public license, version 2.0, '
+                 "the gnu lesser general public license, version 2.1, the gnu affero general public "
+                 "license, version 3.0, or any later versions of those licenses.")
 
 
 def run(cmd, cwd=ROOT, env=None):
-    return subprocess.run(cmd, cwd=cwd, env=env, check=True, capture_output=True, text=True).stdout
+    try:
+        return subprocess.run(cmd, cwd=cwd, env=env, check=True, capture_output=True, text=True).stdout
+    except subprocess.CalledProcessError as e:
+        print(f"{' '.join(cmd)}: exit {e.returncode}\n{e.stderr}", file=sys.stderr)
+        sys.exit(1)
 
 
 def classify(directory):
-    """SPDX ids for the license texts at the top of directory (all files, AND-joined)."""
+    """SPDX ids for the license texts at the top of directory (all files, AND-joined).
+    Text naming a denied license makes the file UNKNOWN, whatever else it matches."""
     ids = []
     for name in sorted(os.listdir(directory)):
         path = os.path.join(directory, name)
         if not LICENSE_FILE.match(name) or not os.path.isfile(path):
             continue
-        t = " ".join(open(path, encoding="utf-8", errors="replace").read().lower().split())
-        found = []
-        if "apache license" in t and "version 2.0" in t:
-            found.append("Apache-2.0")
-        if "mozilla public license" in t and "2.0" in t:
-            found.append("MPL-2.0")
-        if "permission is hereby granted, free of charge" in t:
-            found.append("MIT")
-        if re.search(r"permission to use, copy, modify, (and/or|and) distribute this software for any purpose", t):
-            found.append("ISC" if "provided that the above copyright notice" in t else "0BSD")
-        if "redistribution and use in source and binary forms" in t:
-            found.append("BSD-3-Clause" if "endorse or promote" in t else "BSD-2-Clause")
-        if "free and unencumbered software released into the public domain" in t:
-            found.append("Unlicense")
-        if "cc0" in t and "creative commons" in t:
-            found.append("CC0-1.0")
+        with open(path, encoding="utf-8", errors="replace") as f:
+            t = " ".join(f.read().lower().split())
+        # MPL-2.0's own definition names the GNU licenses; only that sentence is exempt.
+        t = t.replace(MPL_SECONDARY, "")
+        found = [f"UNKNOWN ({name}: {d})" for d in DENY if d in t] or match(t)
         ids += [i for i in found or ["UNKNOWN (" + name + ")"] if i not in ids]
     return " AND ".join(ids) or "UNKNOWN (no license file)"
+
+
+def match(t):
+    found = []
+    if "apache license" in t and "version 2.0" in t:
+        found.append("Apache-2.0")
+    if "mozilla public license" in t and "2.0" in t:
+        found.append("MPL-2.0")
+    if "permission is hereby granted, free of charge" in t:
+        found.append("MIT")
+    if re.search(r"permission to use, copy, modify, (and/or|and) distribute this software for any purpose", t):
+        found.append("ISC" if "provided that the above copyright notice" in t else "0BSD")
+    if "redistribution and use in source and binary forms" in t:
+        found.append("BSD-3-Clause" if "endorse or promote" in t else "BSD-2-Clause")
+    if "free and unencumbered software released into the public domain" in t:
+        found.append("Unlicense")
+    if "cc0" in t and "creative commons" in t:
+        found.append("CC0-1.0")
+    return found
 
 
 def go_rows(moddir, pkg):
@@ -61,9 +80,9 @@ def go_rows(moddir, pkg):
             if line:
                 path, version, d = line.split(" ", 2)
                 mods[(path, version)] = d
-    # Fixed: GOROOT layouts differ (Homebrew's has no LICENSE); https://go.dev/LICENSE.
-    gomod = json.loads(run(["go", "mod", "edit", "-json"], cwd=os.path.join(ROOT, moddir)))
-    rows = [("Go standard library", gomod["Go"], "BSD-3-Clause", "https://go.dev/LICENSE")]
+    # License fixed: GOROOT layouts differ (Homebrew's has no LICENSE); https://go.dev/LICENSE.
+    goversion = run(["go", "env", "GOVERSION"]).strip().removeprefix("go")
+    rows = [("Go standard library", goversion, "BSD-3-Clause", "https://go.dev/LICENSE")]
     rows += [(p, v, classify(d), f"https://pkg.go.dev/{p}@{v}") for (p, v), d in sorted(mods.items())]
     return rows
 
@@ -93,22 +112,58 @@ def swift_rows(package):
 
 
 def allowed(expr):
-    expr = expr.strip("()")
-    if " OR " in expr:
-        return any(allowed(e) for e in expr.split(" OR "))
-    return all(e.strip("()") in ALLOWED for e in expr.split(" AND "))
+    """SPDX expression check: parentheses group, AND binds tighter than OR. Anything else
+    (WITH, lowercase operators, malformed or UNKNOWN text) is not allowed."""
+    tokens = re.findall(r"[()]|[^\s()]+", expr)
+
+    def any_of(i):
+        v, i = all_of(i)
+        while i < len(tokens) and tokens[i] == "OR":
+            w, i = all_of(i + 1)
+            v = v or w
+        return v, i
+
+    def all_of(i):
+        v, i = atom(i)
+        while i < len(tokens) and tokens[i] == "AND":
+            w, i = atom(i + 1)
+            v = v and w
+        return v, i
+
+    def atom(i):
+        if i >= len(tokens) or tokens[i] in ("AND", "OR", ")"):
+            raise ValueError(expr)
+        if tokens[i] != "(":
+            return tokens[i] in ALLOWED, i + 1
+        v, i = any_of(i + 1)
+        if i >= len(tokens) or tokens[i] != ")":
+            raise ValueError(expr)
+        return v, i + 1
+
+    try:
+        v, i = any_of(0)
+    except ValueError:
+        return False
+    return v and i == len(tokens)
 
 
 SECTIONS = [
     ("Server image (`apps/server/cmd/server`, linux/amd64 and linux/arm64)",
+     "Not listed: the runtime base image `gcr.io/distroless/static-debian13` (Debian packages "
+     "such as base-files, ca-certificates, netbase and tzdata, under their own licenses); "
+     "the image's SPDX SBOM from `make image-oci` lists them.",
      lambda: go_rows("apps/server", "./cmd/server")),
     ("Web app bundle (`@schoty/web` and its workspace packages, embedded in the server image)",
+     None,
      lambda: npm_rows("@schoty/web...")),
     ("iOS rich-text editor bundle (`@schoty/editor`, `apps/ios/Resources/Editor`)",
+     None,
      lambda: npm_rows("@schoty/editor...")),
     ("iOS app and widgets (Swift packages of `packages/sdk-swift`)",
+     None,
      lambda: swift_rows("packages/sdk-swift")),
     ("Reference agent adapter (`apps/agent`)",
+     None,
      lambda: go_rows("apps/agent", ".")),
 ]
 
@@ -120,8 +175,8 @@ def main():
              "`make check-licenses` fails if this file is stale or a license is not one of: "
              + ", ".join(sorted(ALLOWED)) + "."]
     bad = []
-    for title, rows in SECTIONS:
-        lines += ["", "## " + title, "", "| Name | Version | License | Source |", "|---|---|---|---|"]
+    for title, note, rows in SECTIONS:
+        lines += ["", "## " + title] + (["", note] if note else []) + ["", "| Name | Version | License | Source |", "|---|---|---|---|"]
         for name, version, lic, url in rows():
             lines.append(f"| {name} | {version} | {lic} | {url} |")
             if not allowed(lic):

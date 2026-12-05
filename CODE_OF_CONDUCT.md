@@ -4,4 +4,4 @@ Schoty adopts the [Contributor Covenant, version 2.1](https://www.contributor-co
 
 ## Enforcement
 
-Report unacceptable behaviour privately to the maintainer: open a private report through **Security › Report a vulnerability** on https://github.com/masonbesmer/schoty (say it is a conduct report), or contact the maintainer through their GitHub profile, https://github.com/masonbesmer. Reports are handled confidentially, following the Covenant's enforcement guidelines.
+Report unacceptable behaviour privately to the maintainer through their GitHub profile, https://github.com/masonbesmer. Once private vulnerability reporting is enabled on the repository, **Security › Report a vulnerability** on https://github.com/masonbesmer/schoty also works (say it is a conduct report). Reports are handled confidentially, following the Covenant's enforcement guidelines.

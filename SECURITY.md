@@ -2,7 +2,9 @@
 
 ## Reporting a vulnerability
 
-Report privately through GitHub: on https://github.com/masonbesmer/schoty open **Security › Report a vulnerability** (a private security advisory). Do not open a public issue, discussion or pull request for a vulnerability.
+Report privately through GitHub: on https://github.com/masonbesmer/schoty open **Security › Report a vulnerability** (a private security advisory), once private vulnerability reporting is enabled on the repository.
+
+Until it is enabled, open a public issue titled "Security contact request" with no details of the vulnerability; the maintainer will arrange a private channel. Never put vulnerability details in a public issue, discussion or pull request.
 
 Include:
 
