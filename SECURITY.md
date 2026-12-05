@@ -19,6 +19,10 @@ Do not test against installations you do not run, and do not send backups, expor
 
 Security fixes go into the latest minor release only. Upgrade to it along the supported paths in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md); older releases do not receive fixes.
 
+## Release images
+
+Release images on `ghcr.io/masonbesmer/schoty` are signed with cosign keyless signing by this repository's `publish-image` workflow and carry signed SBOM and provenance attestations. Verify them as [docs/INSTALL.md](docs/INSTALL.md) ("Images, architectures, and offline installs") shows before running them; an image that fails verification did not come from this repository's workflow.
+
 ## What to expect
 
 - Acknowledgement within 3 business days.

@@ -40,7 +40,7 @@ Task V9-4 of docs/22-v0.9.md. Date 2026-12-05, on `develop` at `7986003` (v0.8.0
 | OB-8 | info | Plugin endpoints may name the instance itself (no credentials sent) | `internal/plugin` | Accept (ADR 0065) |
 | CL-5 | info | The `schoty://` callback scheme can be claimed by another app | `apps/web/src/Auth.tsx`, iOS NativeSignIn | Already accepted (ADR 0008) |
 | CL-6 | info | CI checkouts keep the read-only token in `.git/config` | `.github/workflows/ci.yml`, `release-gate.yml` | Fixed (V9-5c, eafe6f3) |
-| CL-7 | info | Release images are not signed (SBOM, provenance and checksums only) | `deploy/image-oci.sh` | v1.0 publishing (docs/19) |
+| CL-7 | info | Release images are not signed (SBOM, provenance and checksums only) | `deploy/image-oci.sh` | Fixed in v1.0.1: signed with cosign keyless and published to `ghcr.io/masonbesmer/schoty` with signed SBOM and provenance attestations (`.github/workflows/publish-image.yml`, ADR 0070) |
 
 Counts: medium ID-1, ID-2, FS-1, FS-2; low ID-3…ID-6, FS-3…FS-5, OB-1, OB-2, AZ-1, CL-1…CL-4 (14); info the rest (15).
 

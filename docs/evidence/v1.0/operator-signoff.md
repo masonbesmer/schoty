@@ -86,7 +86,7 @@ App Store status: **pending operator submission**. No approval is claimed; only 
 
 | Item | Step | Status |
 |---|---|---|
-| 7.1 | Decide where release images are published (registry and name) and authorize publishing; choose the signing method and key (for example cosign keyless through GitHub OIDC or a key the operator holds). Images are built by `make image-oci` (amd64 and arm64, SBOM, provenance, `SHA256SUMS`) but not signed or published (CL-7, docs/evidence/v0.9/security-review.md). | **waived**, post-1.0 (2026-12-06, operator decision relayed by the orchestrator; reason: "1.0 ships as self-hosted source; App Store, published images and live hardware checks follow") |
+| 7.1 | Decide where release images are published (registry and name) and authorize publishing; choose the signing method and key (for example cosign keyless through GitHub OIDC or a key the operator holds). Images are built by `make image-oci` (amd64 and arm64, SBOM, provenance, `SHA256SUMS`) but not signed or published (CL-7, docs/evidence/v0.9/security-review.md). | **waived**, post-1.0 (2026-12-06, operator decision relayed by the orchestrator; reason: "1.0 ships as self-hosted source; App Store, published images and live hardware checks follow"). **Fixed in v1.0.1** (operator decision 2026-12-06: publish signed images to ghcr.io now): `ghcr.io/masonbesmer/schoty`, cosign keyless through GitHub OIDC, signed SBOM and provenance attestations (`.github/workflows/publish-image.yml`, ADR 0070; verification in docs/INSTALL.md) |
 
 ## 8. Merge and tag (last)
 
