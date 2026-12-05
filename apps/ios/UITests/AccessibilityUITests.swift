@@ -47,6 +47,8 @@ final class AccessibilityUITests: XCTestCase {
     private static let scrolledDetail: Match = {
         transition($0) || ["addPhoto", "noComments"].contains($0.identifier) || $0.identifier.hasPrefix("pluginLink-")
             || $0.label.hasPrefix("Open in Links test")
+            // The link row's plugin name (footnote), reported on its own since V7-7 moved the row lower.
+            || ($0.elementType == .staticText && $0.label == "Links test")
     }
 
     /// Runs every audit type on what is on screen. Each issue fails the test unless it is one of
@@ -65,7 +67,11 @@ final class AccessibilityUITests: XCTestCase {
             + statusItems.map { $0.insetBy(dx: -12, dy: -12) }
         let handler: (XCUIAccessibilityAuditIssue) -> Bool = { issue in
             guard let reason = Self.exclusion(issue, chrome: chrome, partiallyUnsupported: partiallyUnsupported,
-                                              elementless: elementless) else { return false }
+                                              elementless: elementless) else {
+                let element = issue.element.map { "\($0.elementType.rawValue) '\($0.identifier)' '\($0.label)'" } ?? "no element"
+                XCTContext.runActivity(named: "Not excluded on \(screen): \(issue.compactDescription) on \(element)") { _ in }
+                return false
+            }
             XCTContext.runActivity(named: "Excluded on \(screen): \(issue.compactDescription) (\(reason))") { _ in }
             return true
         }

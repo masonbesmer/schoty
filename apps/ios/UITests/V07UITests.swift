@@ -205,6 +205,8 @@ final class V07UITests: XCTestCase {
         // buttons lost their identifiers.
         choose("assignees", "Simulator (you)", in: app)
         choose("labels", "Picked \(tag)", in: app)
+        // Long member and label lists scroll the title out of the lazy form.
+        revealAbove(field, in: app)
         field.tap()
         field.typeText(title)
         app.buttons["createIssue"].tap()

@@ -88,6 +88,8 @@ final class CollaborationUITests: XCTestCase {
         // The description loads in the embedded editor, and the attachment image is
         // fetched natively (a broken image would render as a small placeholder).
         let editor = app.webViews["descriptionEditor"]
+        // People, labels and approvals sit above the description.
+        if !editor.waitForExistence(timeout: 5) { reveal(editor, in: app) }
         XCTAssertTrue(editor.waitForExistence(timeout: 15), "description editor missing")
         let end = editor.staticTexts["End."]
         XCTAssertTrue(end.waitForExistence(timeout: 10), "description not loaded into editor")
