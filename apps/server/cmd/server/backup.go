@@ -181,7 +181,18 @@ func backupCommand(ctx context.Context, cfg *config.Config, log *slog.Logger, ar
 			if err != nil {
 				return err
 			}
-			return out.Encode(manifestSummary(m))
+			// Checksums alone do not prove the archive came from this instance; with a
+			// master key configured, an archive it cannot authenticate fails (V9 FS-4).
+			var authErr error
+			if len(cfg.MasterKey) > 0 {
+				authErr = backup.Authenticate(m, cfg.MasterKey)
+			}
+			s := manifestSummary(m)
+			s["authenticated"] = len(cfg.MasterKey) > 0 && authErr == nil
+			if err := out.Encode(s); err != nil {
+				return err
+			}
+			return authErr
 		}
 		owner, err := ownerPool(ctx, cfg)
 		if err != nil {

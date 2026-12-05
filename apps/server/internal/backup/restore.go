@@ -1,10 +1,10 @@
 package backup
 
 import (
-	"crypto/hmac"
-
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -41,6 +41,20 @@ func Verify(open Opener, identities []age.Identity) (*Manifest, error) {
 	return m, err
 }
 
+// Authenticate checks that m was written by the instance holding key: the master key
+// check, then the manifest MAC (which covers every entry's checksum).
+func Authenticate(m *Manifest, key []byte) error {
+	switch {
+	case masterKeyCheck(key) != m.MasterKeyCheck:
+		return ErrMasterKey
+	case m.ManifestMAC == "":
+		return ErrUnauthenticated
+	case !hmac.Equal([]byte(m.ManifestMAC), []byte(manifestMAC(key, *m))):
+		return fmt.Errorf("%w: manifest authentication failed", ErrCorrupt)
+	}
+	return nil
+}
+
 func verifyRaw(open Opener, identities []age.Identity, visit func(entry) error) (*Manifest, []byte, error) {
 	r, err := open()
 	if err != nil {
@@ -75,14 +89,8 @@ func Restore(ctx context.Context, open Opener, t Target) (*Manifest, error) {
 	if m.SchemaVersion > db.LatestVersion() {
 		return nil, fmt.Errorf("%w: schema %d, binary supports %d", ErrUnsupported, m.SchemaVersion, db.LatestVersion())
 	}
-	if masterKeyCheck(t.MasterKey) != m.MasterKeyCheck {
-		return nil, ErrMasterKey
-	}
-	switch {
-	case m.ManifestMAC == "" && !t.AllowUnauthenticated:
-		return nil, ErrUnauthenticated
-	case m.ManifestMAC != "" && !hmac.Equal([]byte(m.ManifestMAC), []byte(manifestMAC(t.MasterKey, *m))):
-		return nil, fmt.Errorf("%w: manifest authentication failed", ErrCorrupt)
+	if err := Authenticate(m, t.MasterKey); err != nil && !(errors.Is(err, ErrUnauthenticated) && t.AllowUnauthenticated) {
+		return nil, err
 	}
 	if err := checkTargetDB(ctx, t.Owner, t.AppRole, m); err != nil {
 		return nil, err

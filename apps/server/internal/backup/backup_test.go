@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -71,5 +72,25 @@ func TestDailySchedule(t *testing.T) {
 		if got := d.Next(at(now)); !got.Equal(at(want)) {
 			t.Errorf("Next(%s) = %s, want %s", now, got, want)
 		}
+	}
+}
+
+func TestAuthenticateNeedsKeyAndMAC(t *testing.T) {
+	key, other := make([]byte, 32), make([]byte, 32)
+	other[0] = 1
+	m := Manifest{Format: 1, SchemaVersion: 50, MasterKeyCheck: masterKeyCheck(key)}
+	if err := Authenticate(&m, key); !errors.Is(err, ErrUnauthenticated) {
+		t.Fatalf("no MAC: %v", err)
+	}
+	m.ManifestMAC = manifestMAC(key, m)
+	if err := Authenticate(&m, key); err != nil {
+		t.Fatalf("genuine: %v", err)
+	}
+	if err := Authenticate(&m, other); !errors.Is(err, ErrMasterKey) {
+		t.Fatalf("other key: %v", err)
+	}
+	m.SchemaVersion++
+	if err := Authenticate(&m, key); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("edited manifest: %v", err)
 	}
 }

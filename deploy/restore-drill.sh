@@ -80,10 +80,11 @@ as_b docker compose -p schoty-drill-b build -q
 as_b dc schoty-drill-b up -d --wait db
 run_b() { as_b dc schoty-drill-b run --rm --no-deps -T -v "$work/restore:/restore:ro" app "$@"; }
 
-step "verify refuses without the identity, then passes with it"
+step "verify refuses without the identity, then passes with it (authenticated by the master key)"
 ! run_b admin backup verify --input "/restore/$archive" 2>"$work/refused.log"
 grep -q "an age identity is required" "$work/refused.log"
-run_b admin backup verify --input "/restore/$archive" --identity /restore/identity.txt
+run_b admin backup verify --input "/restore/$archive" --identity /restore/identity.txt > "$work/verify.json"
+test "$(json 'd["authenticated"]' < "$work/verify.json")" = True
 
 step "restore offline (timed)"
 started=$(date +%s)
