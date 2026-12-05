@@ -12,7 +12,7 @@ SWIFT_SDK := packages/sdk-swift
 IOS := apps/ios
 
 .PHONY: bootstrap generate generate-go generate-sqlc generate-ts generate-swift generate-editor check-generated lint \
-        test-unit test-integration test-agent test-contract test-e2e test-plugin test-ios test-ios-product build compose-smoke test-restore test-upgrade test-upgrade-matrix test-rollback test-restore-cross-arch image-oci test-perf test-github-live test-github-app-live test-mcp-client test-ollama-live test-e2e-github test-ios-github test-oidc scan verify
+        test-unit test-integration test-agent test-contract test-e2e test-plugin test-ios test-ios-product build compose-smoke test-restore test-upgrade test-upgrade-matrix test-rollback test-restore-cross-arch image-oci test-perf test-github-live test-github-app-live test-mcp-client test-ollama-live test-e2e-github test-ios-github test-oidc scan licenses check-licenses verify
 
 bootstrap:
 	command -v pnpm >/dev/null || sh deploy/install-pnpm.sh
@@ -186,4 +186,16 @@ test-restore-cross-arch:
 image-oci:
 	./deploy/image-oci.sh
 
-verify: check-generated lint test-unit test-contract test-integration test-agent test-e2e test-ios build
+# Third-party license inventory (V10-2, ADR 0068): Go modules linked into the server and
+# agent, production npm packages of the web and editor bundles, Swift packages of the iOS
+# app. Fails, naming them, on licenses outside the allowed list in scripts/licenses.py.
+# Offline once the Go module cache, node_modules and Swift checkouts exist (`make
+# bootstrap`, `make test-contract`); otherwise it downloads them (CI).
+licenses:
+	python3 scripts/licenses.py
+
+check-licenses: licenses
+	python3 -m unittest discover -s scripts -p '*_test.py'
+	git diff --exit-code -- THIRD_PARTY_LICENSES.md
+
+verify: check-generated lint test-unit test-contract check-licenses test-integration test-agent test-e2e test-ios build
