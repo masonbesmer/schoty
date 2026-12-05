@@ -208,6 +208,10 @@ func TestRestoreClosesActiveBackupRuns(t *testing.T) {
 		SELECT o.id, 'GitHub', 'pat', 'https://api.github.com', '\x00', '\x00', u.id FROM organizations o, users u LIMIT 1`); err != nil {
 		t.Fatal(err)
 	}
+	// An active recurrence, which would catch up and notify after a restore.
+	tpl, _ := issueRequest(t, owner, 201, "POST", project+"/templates", map[string]any{"name": "Weekly", "type": "task", "title": "Weekly review"}, "", "")
+	issueRequest(t, owner, 201, "POST", project+"/recurrences", map[string]any{"templateId": tpl["id"], "frequency": "weekly",
+		"startDate": "2026-01-05", "time": "09:00", "timeZone": "UTC"}, "", "")
 	// An enabled automation rule with a queued run, a notification with pending email and
 	// queued jobs that would send outward, plus one internal job that must survive (FS-2).
 	for _, stmt := range []string{
@@ -253,6 +257,8 @@ func TestRestoreClosesActiveBackupRuns(t *testing.T) {
 		`SELECT count(*) FROM river_job WHERE kind = 'schoty_plugin_webhook'`:                                                            0,
 		`SELECT count(*) FROM publications WHERE NOT active AND version = 2 AND deleted_at IS NULL`:                                      1,
 		`SELECT count(*) FROM automation_rules WHERE NOT enabled AND disabled_reason = 'manual' AND next_run_at IS NULL AND version = 2`: 1,
+		`SELECT count(*) FROM recurrence_rules WHERE state = 'paused' AND pause_reason = 'manual' AND next_at IS NULL AND version = 2`:   1,
+		`SELECT count(*) FROM recurrence_rules WHERE state = 'active'`:                                                                   0,
 		`SELECT count(*) FROM automation_runs WHERE status = 'canceled' AND finished_at IS NOT NULL`:                                     1,
 		`SELECT count(*) FROM notifications WHERE email_state = 'dropped'`:                                                               1,
 		`SELECT count(*) FROM notifications WHERE email_state = 'pending'`:                                                               0,

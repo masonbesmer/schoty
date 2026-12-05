@@ -2,7 +2,12 @@ package backup
 
 import (
 	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -71,6 +76,31 @@ func TestDailySchedule(t *testing.T) {
 	} {
 		if got := d.Next(at(now)); !got.Equal(at(want)) {
 			t.Errorf("Next(%s) = %s, want %s", now, got, want)
+		}
+	}
+}
+
+// A new River job kind must be classified: restore deletes outbound queued jobs and keeps
+// internal ones (V9 FS-2).
+func TestEveryJobKindIsClassified(t *testing.T) {
+	kind := regexp.MustCompile(`\) Kind\(\) string \{ return "([a-z_]+)" \}`)
+	var found []string
+	err := filepath.WalkDir("../..", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return err
+		}
+		src, err := os.ReadFile(path)
+		for _, m := range kind.FindAllSubmatch(src, -1) {
+			found = append(found, string(m[1]))
+		}
+		return err
+	})
+	if err != nil || len(found) < 10 {
+		t.Fatalf("scan: %v, %d kinds", err, len(found))
+	}
+	for _, k := range found {
+		if !slices.Contains(outboundJobKinds, k) && !slices.Contains(internalJobKinds, k) {
+			t.Errorf("job kind %s is neither outbound nor internal for restore", k)
 		}
 	}
 }

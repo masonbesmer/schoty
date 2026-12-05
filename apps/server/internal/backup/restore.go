@@ -26,6 +26,12 @@ import (
 var outboundJobKinds = []string{"schoty_plugin_webhook", "schoty_automation_run", "schoty_automation_schedule",
 	"schoty_notification_email", "schoty_push_notification", "schoty_push_live_activity"}
 
+// internalJobKinds stay queued across a restore: they touch only this database, or reach
+// out only for something restore pauses (Git polling of paused connections, recurrences).
+// Every job kind must be in one of the two lists (TestEveryJobKindIsClassified).
+var internalJobKinds = []string{"schoty_outbox_dispatch", "schoty_agent_reaper", "schoty_ai_stale_reservations", "schoty_recurrence",
+	"schoty_sweep_push_tokens", "schoty_attachment_cleanup", "schoty_git_poll", "schoty_backup_tick"}
+
 // Opener returns a fresh reader over the archive; restore reads it twice
 // (verify, then apply).
 type Opener func() (io.ReadCloser, error)
@@ -233,6 +239,14 @@ func Restore(ctx context.Context, open Opener, t Target) (*Manifest, error) {
 					error = 'Unfinished when the restored archive was written; restored rules start disabled.'
 					WHERE status IN ('queued', 'running', 'waiting')`); err != nil {
 				return fmt.Errorf("disable automation: %w", err)
+			}
+		}
+		// Recurring issues would catch up and notify (email, push): paused as an import
+		// leaves them; resuming schedules from now.
+		if _, ok := byName["recurrence_rules"]; ok {
+			if _, err := tx.Exec(ctx, `UPDATE recurrence_rules SET state = 'paused', pause_reason = 'manual', next_date = NULL, next_at = NULL,
+					version = version + 1, updated_at = now() WHERE state = 'active'`); err != nil {
+				return fmt.Errorf("pause recurrences: %w", err)
 			}
 		}
 		if _, ok := byName["notifications"]; ok {
