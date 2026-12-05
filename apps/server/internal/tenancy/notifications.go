@@ -21,7 +21,8 @@ type channels struct{ inApp, email, push bool }
 // for things addressed to the person directly.
 var notificationDefaults = map[string]channels{
 	"assigned": {true, true, true}, "mentioned": {true, true, true}, "commented": {true, false, false}, "status_changed": {true, false, false},
-	"automation": {true, false, false}, "agent": {true, false, false}, "approval": {true, true, true},
+	"automation": {true, false, false}, "agent": {true, false, false}, "approval": {true, true, true}, "approved": {true, false, false},
+	"created": {true, false, false},
 }
 
 // preference is the user's channels for a kind, the defaults where unset.
@@ -39,23 +40,32 @@ func preference(ctx context.Context, q *tenantTx, org, user uuid.UUID, kind stri
 	return c, err
 }
 
-var NotificationKinds = []string{"assigned", "mentioned", "commented", "status_changed", "automation", "agent", "approval"}
+var NotificationKinds = []string{"assigned", "mentioned", "commented", "status_changed", "automation", "agent", "approval", "approved", "created"}
 
 // canRead reports whether user can read the project now, by the same rules as everyone else.
 func (m issueMutation) canRead(ctx context.Context, user, project uuid.UUID) (bool, error) {
+	role, err := m.projectRole(ctx, user, project)
+	return role != "", err
+}
+
+// projectRole is user's effective role in the project now; empty when they cannot read it.
+func (m issueMutation) projectRole(ctx context.Context, user, project uuid.UUID) (access.ProjectRole, error) {
 	member, err := m.q.GetOrgMember(ctx, sqlcdb.GetOrgMemberParams{OrgID: m.org, UserID: user})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
+		return "", nil
 	}
 	if err != nil || !member.Active {
-		return false, err
+		return "", err
 	}
 	policy := access.Organization{Active: true, Role: access.OrgRole(member.Role)}
-	_, err = getProject(ctx, m.q, user, m.org, project, policy)
+	p, err := getProject(ctx, m.q, user, m.org, project, policy)
 	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
-		return false, nil
+		return "", nil
 	}
-	return err == nil, err
+	if err != nil {
+		return "", err
+	}
+	return p.Policy.EffectiveRole(), nil
 }
 
 // notify writes one notification per recipient in the current transaction. The actor,
@@ -68,38 +78,59 @@ func (m issueMutation) notify(ctx context.Context, kind string, issue, project u
 
 // notifyWith is notify with an optional message (automation notifications).
 func (m issueMutation) notifyWith(ctx context.Context, kind string, issue, project uuid.UUID, comment *uuid.UUID, recipients []uuid.UUID, message *string) error {
+	var people []uuid.UUID
+	seen := map[uuid.UUID]bool{m.actor: true}
+	for _, r := range recipients {
+		if !seen[r] {
+			seen[r] = true
+			people = append(people, r)
+		}
+	}
+	if len(people) == 0 {
+		return nil
+	}
 	var xact int64
 	if err := m.q.tx.QueryRow(ctx, `SELECT pg_current_xact_id()::text::bigint`).Scan(&xact); err != nil {
 		return err
 	}
 	cause := issue.String() + ":" + strconv.FormatInt(xact, 10)
-	seen := map[uuid.UUID]bool{m.actor: true}
-	for _, r := range recipients {
-		if seen[r] {
+	// One lookup for every recipient's read access, mute rule and channels (ADR 0056).
+	rows, err := m.q.ListNotificationRecipients(ctx, sqlcdb.ListNotificationRecipientsParams{OrgID: m.org, ProjectID: project, Kind: kind, UserIds: people})
+	if err != nil {
+		return err
+	}
+	found := map[uuid.UUID]sqlcdb.ListNotificationRecipientsRow{}
+	for _, row := range rows {
+		found[row.UserID] = row
+	}
+	for _, r := range people {
+		state, ok := found[r]
+		// The organization's two-factor policy withholds all content from refused people (ADR 0057).
+		if !ok || !state.Active || state.TwoFactorRefused {
 			continue
 		}
-		seen[r] = true
-		ok, err := m.canRead(ctx, r, project)
-		if err != nil {
-			return err
-		}
-		if !ok {
+		// The same rules as canRead, on the batched facts.
+		policy := access.ProjectFromRow(sqlcdb.ListProjectAccessRow{Project: state.Project, OwningTeamRole: state.OwningTeamRole,
+			UserGrant: state.UserGrant, TeamGrants: state.TeamGrants, GrantsOnly: state.GrantsOnly},
+			access.Organization{Active: true, Role: access.OrgRole(state.Role)})
+		if !policy.CanRead() || policy.EffectiveRole() == "" {
 			continue
 		}
-		pref, err := preference(ctx, m.q, m.org, r, kind)
-		if err != nil {
-			return err
+		// A muted project keeps only what is addressed to the person (ADR 0056).
+		if state.Muted && kind != "mentioned" && kind != "assigned" && kind != "approval" {
+			continue
+		}
+		pref := notificationDefaults[kind]
+		if state.InApp != nil {
+			pref.inApp, pref.email = *state.InApp, *state.Email
+		}
+		if state.Push != nil {
+			pref.push = *state.Push
 		}
 		emailState := "none"
-		if pref.email && m.q.mail {
-			// Service identities (ADR 0044) have non-routable addresses: in-app only.
-			var person bool
-			if err := m.q.tx.QueryRow(ctx, `SELECT kind = 'person' FROM users WHERE id = $1`, r).Scan(&person); err != nil {
-				return err
-			}
-			if person {
-				emailState = "pending"
-			}
+		// Service identities (ADR 0044) have non-routable addresses: in-app only.
+		if pref.email && m.q.mail && state.Person {
+			emailState = "pending"
 		}
 		// Push needs the in-app channel: the app fetches the notification a push names.
 		var devices []uuid.UUID
@@ -134,7 +165,8 @@ func (m issueMutation) notifyWith(ctx context.Context, kind string, issue, proje
 	return nil
 }
 
-// watchers are the people an issue's updates concern: its creator and assignees.
+// watchers are the people an issue's updates concern: its creator, assignees and watchers,
+// and everyone whose level for the project is `all` (ADR 0056).
 func (m issueMutation) watchers(ctx context.Context, issue sqlcdb.Issue) ([]uuid.UUID, error) {
 	people, err := m.q.GetStoredIssueAssignees(ctx, sqlcdb.GetStoredIssueAssigneesParams{OrgID: m.org, IssueID: issue.ID})
 	if err != nil {
@@ -143,7 +175,19 @@ func (m issueMutation) watchers(ctx context.Context, issue sqlcdb.Issue) ([]uuid
 	if issue.CreatorID != nil {
 		people = append(people, *issue.CreatorID)
 	}
-	return people, nil
+	followers, err := m.followers(ctx, issue.ID, issue.ProjectID, true)
+	return append(people, followers...), err
+}
+
+// followers are the issue's explicit watchers and, with all, the people whose level for the
+// project is `all`. notify rechecks read access and mute for each of them.
+func (m issueMutation) followers(ctx context.Context, issue, project uuid.UUID, all bool) ([]uuid.UUID, error) {
+	rows, err := m.q.tx.Query(ctx, `SELECT user_id FROM issue_watchers WHERE org_id = $1 AND issue_id = $2
+		UNION SELECT user_id FROM notification_rules WHERE $4 AND org_id = $1 AND project_id = $3 AND level = 'all'`, m.org, issue, project, all)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 }
 
 type Notification struct {

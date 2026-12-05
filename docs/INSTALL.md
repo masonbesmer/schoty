@@ -101,7 +101,7 @@ Schoty shows notifications in its inbox without any setup. To also send email, p
 2. Set `SCHOTY_SMTP_FROM` to the sender, for example `Schoty <schoty@example.lan>`.
 3. Put the SMTP password in a file, mount it, and set `SCHOTY_SMTP_PASSWORD_FILE`. Passwords in the URL are refused.
 
-People choose per kind (assigned, mentioned, comments, status changes) whether they want email under **Inbox › Notification settings**; assignments and mentions are on by default. Messages contain the actor's name, the issue key and title, and a link: never descriptions or comments. Before sending, Schoty checks again that the person can still see the issue. `schoty config check` shows whether SMTP is configured without printing the password.
+People choose per kind (assigned, mentioned, comments, status changes) whether they want email under **Inbox › Notification settings**; assignments and mentions are on by default. Under **Settings › Notifications** each person also sets a level per project: *participating* (default: issues they are assigned to or created), *all activity* (every new issue, comment and status change they can read) or *mute* (only mentions, assignments and agent approval requests), and can **Watch** single issues to follow their comments, status changes and approvals. Messages contain the actor's name, the issue key and title, and a link: never descriptions or comments. Before sending, Schoty checks again that the person can still see the issue. `schoty config check` shows whether SMTP is configured without printing the password.
 
 ## Push notifications (optional, APNs)
 
@@ -243,6 +243,18 @@ Schoty serves the Model Context Protocol over streamable HTTP at `<SCHOTY_BASE_U
 ```
 
 Other clients take the same URL and header. Avoid `claude mcp add --header "Authorization: Bearer …"`: it leaves the token in shell history and plain config. Revoking the token stops the client at its next request and ends its open sessions then; idle sessions end after 10 minutes. Each token may hold 5 open sessions and open 10 a minute. Each token may make 120 tool calls a minute, 30 of them writes. Requests carrying a browser `Origin` other than `SCHOTY_BASE_URL` are refused, so a reverse proxy must pass `/mcp` (including `GET` streams and `DELETE`) through unchanged and must not buffer `text/event-stream` responses. `make test-mcp-client` checks the endpoint with a logged-in Claude Code against a disposable instance (port `SCHOTY_MCP_PORT`, default 18082; model `SCHOTY_MCP_CLIENT_MODEL`, default haiku).
+
+## Workflow conditions and approvals
+
+Workflow transitions can require, besides the earlier rules, a linked pull or merge request that is open or merged, CI passing on every open or merged linked request (the stored status; Schoty does not call the provider while checking), or a number of approvals from contributors or managers of the project. People approve the issue's current status on the issue; their own approval does not count when they make the transition, nor do approvals from the people behind an agent or automation that makes it, from people who no longer hold the role, or from people the organization's two-factor requirement refuses. Any status change or move to another project clears the approvals. ADR 0055 has the details.
+
+## Two-factor requirement
+
+An organization owner can require two-factor authentication under **Settings › Organization › Security** (after confirming their password; they must have TOTP or a passkey themselves). People without a confirmed TOTP or a passkey are then refused everything in that organization (`403 two_factor_required`) except seeing that the requirement applies, listing and revoking their own API tokens, removing their push devices and leaving the organization; they get no notifications from it until they set up two-step verification or a passkey under **Account**, after which access returns without signing in again. Their other organizations are unaffected. Service identities and plugins are exempt: review service identity tokens when turning the requirement on, because a token keeps working whoever created it. Automation rules owned by a refused person are disabled and their recurring issues paused (reason "owner must enable two-factor authentication") until someone re-enables them. ADR 0057 has the details.
+
+## CSV import and export
+
+**Export CSV** on a saved view downloads up to 10,000 issues the person can read, with display names instead of emails; cells that a spreadsheet could run as a formula start with `'`. Contributors import issues from a project's issue list with **Import CSV**: choose a file (UTF-8, at most 5 MiB, 1,000 rows and 1,000 columns), the Jira or Linear preset or your own column mapping, check the preview, then import. An import is all or nothing and goes through the same workflow rules, audit and notifications as creating and moving issues by hand; statuses must be reachable from the initial status by one allowed transition, assignees are given by the email of a project member who can be assigned, and only project managers' imports may create missing labels. One import or preview runs per organization at a time, and an organization gets 6 a minute. Descriptions are imported as plain paragraphs. The Linear preset follows Linear's documented export fields and has not been checked against a real Linear export. ADR 0058 has the details.
 
 ## Exporting an organization
 

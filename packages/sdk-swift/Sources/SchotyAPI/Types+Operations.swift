@@ -1321,6 +1321,287 @@ public enum Operations {
             }
         }
     }
+    /// The signed-in account's appearance preferences. API tokens cannot call it.
+    ///
+    /// - Remark: HTTP `GET /me/preferences`.
+    /// - Remark: Generated from `#/paths//me/preferences/get(getMyPreferences)`.
+    public enum GetMyPreferences {
+        public static let id: Swift.String = "getMyPreferences"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/me/preferences/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetMyPreferences.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetMyPreferences.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.GetMyPreferences.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - headers:
+            public init(headers: Operations.GetMyPreferences.Input.Headers = .init()) {
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/me/preferences/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/me/preferences/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.UserPreferences)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.UserPreferences {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.GetMyPreferences.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.GetMyPreferences.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Preferences; defaults when never set.
+            ///
+            /// - Remark: Generated from `#/paths//me/preferences/get(getMyPreferences)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.GetMyPreferences.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.GetMyPreferences.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//me/preferences/get(getMyPreferences)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
+    /// Changes the listed preferences; omitted ones keep their value.
+    ///
+    /// - Remark: HTTP `PATCH /me/preferences`.
+    /// - Remark: Generated from `#/paths//me/preferences/patch(updateMyPreferences)`.
+    public enum UpdateMyPreferences {
+        public static let id: Swift.String = "updateMyPreferences"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/me/preferences/PATCH/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.UpdateMyPreferences.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.UpdateMyPreferences.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.UpdateMyPreferences.Input.Headers
+            /// - Remark: Generated from `#/paths/me/preferences/PATCH/requestBody`.
+            @frozen public enum Body: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/me/preferences/PATCH/requestBody/content/application\/json`.
+                case json(Components.Schemas.UserPreferencesPatch)
+            }
+            public var body: Operations.UpdateMyPreferences.Input.Body
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - headers:
+            ///   - body:
+            public init(
+                headers: Operations.UpdateMyPreferences.Input.Headers = .init(),
+                body: Operations.UpdateMyPreferences.Input.Body
+            ) {
+                self.headers = headers
+                self.body = body
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/me/preferences/PATCH/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/me/preferences/PATCH/responses/200/content/application\/json`.
+                    case json(Components.Schemas.UserPreferences)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.UserPreferences {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.UpdateMyPreferences.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.UpdateMyPreferences.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Preferences after the change.
+            ///
+            /// - Remark: Generated from `#/paths//me/preferences/patch(updateMyPreferences)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.UpdateMyPreferences.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.UpdateMyPreferences.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//me/preferences/patch(updateMyPreferences)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
     /// The signed-in account's single sign-on link, if any.
     ///
     /// - Remark: HTTP `GET /me/sso`.
@@ -6061,7 +6342,7 @@ public enum Operations {
             }
         }
     }
-    /// Requires a current organization membership.
+    /// Requires a current organization membership. Open to a person refused by the two-factor policy (`requireTwoFactor` true, `callerCompliant` false), like listing and revoking their API tokens, removing their push and Live Activity tokens, and leaving the organization; every other organization route answers 403 `two_factor_required` (ADR 0057).
     ///
     /// - Remark: HTTP `GET /orgs/{org}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/get(getOrganization)`.
@@ -6235,7 +6516,7 @@ public enum Operations {
             }
         }
     }
-    /// Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` → `managers`) requires recent authentication (403 `recent_auth_required`).
+    /// Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` → `managers`) requires recent authentication (403 `recent_auth_required`). An absent `requireTwoFactor` keeps the current setting; changing it needs an owner (else 403 `forbidden`) with recent authentication, and turning it on needs the caller to have TOTP or a passkey (else 422 `two_factor_not_enrolled`).
     ///
     /// - Remark: HTTP `PATCH /orgs/{org}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/patch(updateOrganization)`.
@@ -9906,7 +10187,7 @@ public enum Operations {
             }
         }
     }
-    /// Requires recent authentication and the current organization ETag. The last active owner cannot be removed.
+    /// Requires recent authentication and the current organization ETag. Owners and admins remove members they may manage; any member may remove themselves (leave). The last active owner cannot be removed.
     ///
     /// - Remark: HTTP `DELETE /orgs/{org}/members/{user}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/members/{user}/delete(removeOrganizationMember)`.
@@ -28455,6 +28736,189 @@ public enum Operations {
             }
         }
     }
+    /// People who may be assigned issues of a readable project (active organization members, not guests, who can read the project), in id order. Contributors and managers of the project see all of them; anyone with a lower project role, every guest included, sees at most themselves (ADR 0059).
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/assignable-users`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/assignable-users/get(listAssignableUsers)`.
+    public enum ListAssignableUsers {
+        public static let id: Swift.String = "listAssignableUsers"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/assignable-users/GET/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/assignable-users/GET/path/org`.
+                public var org: Components.Parameters.Org
+                /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/assignable-users/GET/path/project`.
+                public var project: Components.Parameters.ProjectID
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - org:
+                ///   - project:
+                public init(
+                    org: Components.Parameters.Org,
+                    project: Components.Parameters.ProjectID
+                ) {
+                    self.org = org
+                    self.project = project
+                }
+            }
+            public var path: Operations.ListAssignableUsers.Input.Path
+            /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/assignable-users/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/assignable-users/GET/query/cursor`.
+                public var cursor: Components.Parameters.Cursor?
+                /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/assignable-users/GET/query/limit`.
+                public var limit: Components.Parameters.Limit?
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - cursor:
+                ///   - limit:
+                public init(
+                    cursor: Components.Parameters.Cursor? = nil,
+                    limit: Components.Parameters.Limit? = nil
+                ) {
+                    self.cursor = cursor
+                    self.limit = limit
+                }
+            }
+            public var query: Operations.ListAssignableUsers.Input.Query
+            /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/assignable-users/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListAssignableUsers.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListAssignableUsers.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.ListAssignableUsers.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - query:
+            ///   - headers:
+            public init(
+                path: Operations.ListAssignableUsers.Input.Path,
+                query: Operations.ListAssignableUsers.Input.Query = .init(),
+                headers: Operations.ListAssignableUsers.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/assignable-users/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/assignable-users/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.AssignableUserPage)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.AssignableUserPage {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.ListAssignableUsers.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.ListAssignableUsers.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Operation completed.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/assignable-users/get(listAssignableUsers)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.ListAssignableUsers.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.ListAssignableUsers.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/assignable-users/get(listAssignableUsers)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
     /// Milestones of a readable project, open first by target date, with progress counted over issues that are not in the trash.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/milestones`.
@@ -35476,6 +35940,961 @@ public enum Operations {
             }
         }
     }
+    /// The caller's notification levels for projects they can read now, where set. A project without a rule is `participating`.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/me/notification-rules`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/notification-rules/get(listNotificationRules)`.
+    public enum ListNotificationRules {
+        public static let id: Swift.String = "listNotificationRules"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/orgs/{org}/me/notification-rules/GET/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/me/notification-rules/GET/path/org`.
+                public var org: Components.Parameters.Org
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - org:
+                public init(org: Components.Parameters.Org) {
+                    self.org = org
+                }
+            }
+            public var path: Operations.ListNotificationRules.Input.Path
+            /// - Remark: Generated from `#/paths/orgs/{org}/me/notification-rules/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListNotificationRules.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListNotificationRules.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.ListNotificationRules.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            public init(
+                path: Operations.ListNotificationRules.Input.Path,
+                headers: Operations.ListNotificationRules.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/me/notification-rules/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/orgs/{org}/me/notification-rules/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.NotificationRuleList)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.NotificationRuleList {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.ListNotificationRules.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.ListNotificationRules.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Operation completed.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/me/notification-rules/get(listNotificationRules)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.ListNotificationRules.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.ListNotificationRules.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/me/notification-rules/get(listNotificationRules)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
+    /// Sets the caller's level for a project they can read. `participating`: assignments, mentions, and comments and status changes on issues they are assigned to, created or watch. `all`: also `created`, `commented` and `status_changed` on every issue of the project. `mute`: only `mentioned` and `assigned`.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/me/notification-rules/projects/{project}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/notification-rules/projects/{project}/put(setNotificationRule)`.
+    public enum SetNotificationRule {
+        public static let id: Swift.String = "setNotificationRule"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/orgs/{org}/me/notification-rules/projects/{project}/PUT/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/me/notification-rules/projects/{project}/PUT/path/org`.
+                public var org: Components.Parameters.Org
+                /// - Remark: Generated from `#/paths/orgs/{org}/me/notification-rules/projects/{project}/PUT/path/project`.
+                public var project: Components.Parameters.ProjectID
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - org:
+                ///   - project:
+                public init(
+                    org: Components.Parameters.Org,
+                    project: Components.Parameters.ProjectID
+                ) {
+                    self.org = org
+                    self.project = project
+                }
+            }
+            public var path: Operations.SetNotificationRule.Input.Path
+            /// - Remark: Generated from `#/paths/orgs/{org}/me/notification-rules/projects/{project}/PUT/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.SetNotificationRule.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.SetNotificationRule.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.SetNotificationRule.Input.Headers
+            /// - Remark: Generated from `#/paths/orgs/{org}/me/notification-rules/projects/{project}/PUT/requestBody`.
+            @frozen public enum Body: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/me/notification-rules/projects/{project}/PUT/requestBody/json`.
+                public struct JsonPayload: Codable, Hashable, Sendable {
+                    /// - Remark: Generated from `#/paths/orgs/{org}/me/notification-rules/projects/{project}/PUT/requestBody/json/level`.
+                    public var level: Components.Schemas.NotificationLevel
+                    /// Creates a new `JsonPayload`.
+                    ///
+                    /// - Parameters:
+                    ///   - level:
+                    public init(level: Components.Schemas.NotificationLevel) {
+                        self.level = level
+                    }
+                    public enum CodingKeys: String, CodingKey {
+                        case level
+                    }
+                }
+                /// - Remark: Generated from `#/paths/orgs/{org}/me/notification-rules/projects/{project}/PUT/requestBody/content/application\/json`.
+                case json(Operations.SetNotificationRule.Input.Body.JsonPayload)
+            }
+            public var body: Operations.SetNotificationRule.Input.Body
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            ///   - body:
+            public init(
+                path: Operations.SetNotificationRule.Input.Path,
+                headers: Operations.SetNotificationRule.Input.Headers = .init(),
+                body: Operations.SetNotificationRule.Input.Body
+            ) {
+                self.path = path
+                self.headers = headers
+                self.body = body
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/me/notification-rules/projects/{project}/PUT/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/orgs/{org}/me/notification-rules/projects/{project}/PUT/responses/200/content/application\/json`.
+                    case json(Components.Schemas.NotificationRule)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.NotificationRule {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.SetNotificationRule.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.SetNotificationRule.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Operation completed.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/me/notification-rules/projects/{project}/put(setNotificationRule)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.SetNotificationRule.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.SetNotificationRule.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/me/notification-rules/projects/{project}/put(setNotificationRule)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
+    /// Removes the caller's rule for a project they can read; the level returns to `participating`.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/me/notification-rules/projects/{project}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/notification-rules/projects/{project}/delete(deleteNotificationRule)`.
+    public enum DeleteNotificationRule {
+        public static let id: Swift.String = "deleteNotificationRule"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/orgs/{org}/me/notification-rules/projects/{project}/DELETE/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/me/notification-rules/projects/{project}/DELETE/path/org`.
+                public var org: Components.Parameters.Org
+                /// - Remark: Generated from `#/paths/orgs/{org}/me/notification-rules/projects/{project}/DELETE/path/project`.
+                public var project: Components.Parameters.ProjectID
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - org:
+                ///   - project:
+                public init(
+                    org: Components.Parameters.Org,
+                    project: Components.Parameters.ProjectID
+                ) {
+                    self.org = org
+                    self.project = project
+                }
+            }
+            public var path: Operations.DeleteNotificationRule.Input.Path
+            /// - Remark: Generated from `#/paths/orgs/{org}/me/notification-rules/projects/{project}/DELETE/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.DeleteNotificationRule.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.DeleteNotificationRule.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.DeleteNotificationRule.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            public init(
+                path: Operations.DeleteNotificationRule.Input.Path,
+                headers: Operations.DeleteNotificationRule.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct NoContent: Sendable, Hashable {
+                /// Creates a new `NoContent`.
+                public init() {}
+            }
+            /// Removed, or there was no rule.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/me/notification-rules/projects/{project}/delete(deleteNotificationRule)/responses/204`.
+            ///
+            /// HTTP response code: `204 noContent`.
+            case noContent(Operations.DeleteNotificationRule.Output.NoContent)
+            /// Removed, or there was no rule.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/me/notification-rules/projects/{project}/delete(deleteNotificationRule)/responses/204`.
+            ///
+            /// HTTP response code: `204 noContent`.
+            public static var noContent: Self {
+                .noContent(.init())
+            }
+            /// The associated value of the enum case if `self` is `.noContent`.
+            ///
+            /// - Throws: An error if `self` is not `.noContent`.
+            /// - SeeAlso: `.noContent`.
+            public var noContent: Operations.DeleteNotificationRule.Output.NoContent {
+                get throws {
+                    switch self {
+                    case let .noContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "noContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/me/notification-rules/projects/{project}/delete(deleteNotificationRule)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
+    /// Whether the caller watches the issue (404 when they cannot read it).
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/watch`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/watch/get(getIssueWatch)`.
+    public enum GetIssueWatch {
+        public static let id: Swift.String = "getIssueWatch"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/watch/GET/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/watch/GET/path/org`.
+                public var org: Components.Parameters.Org
+                /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/watch/GET/path/issue`.
+                public var issue: Components.Parameters.IssueID
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - org:
+                ///   - issue:
+                public init(
+                    org: Components.Parameters.Org,
+                    issue: Components.Parameters.IssueID
+                ) {
+                    self.org = org
+                    self.issue = issue
+                }
+            }
+            public var path: Operations.GetIssueWatch.Input.Path
+            /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/watch/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetIssueWatch.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetIssueWatch.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.GetIssueWatch.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            public init(
+                path: Operations.GetIssueWatch.Input.Path,
+                headers: Operations.GetIssueWatch.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/watch/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/watch/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.IssueWatch)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.IssueWatch {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.GetIssueWatch.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.GetIssueWatch.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Operation completed.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/watch/get(getIssueWatch)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.GetIssueWatch.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.GetIssueWatch.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/watch/get(getIssueWatch)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
+    /// Watches an issue the caller can read: they get `commented`, `status_changed` and `approved` notifications for it unless their level for its project is `mute`. Watching again changes nothing.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/issues/{issue}/watch`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/watch/put(watchIssue)`.
+    public enum WatchIssue {
+        public static let id: Swift.String = "watchIssue"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/watch/PUT/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/watch/PUT/path/org`.
+                public var org: Components.Parameters.Org
+                /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/watch/PUT/path/issue`.
+                public var issue: Components.Parameters.IssueID
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - org:
+                ///   - issue:
+                public init(
+                    org: Components.Parameters.Org,
+                    issue: Components.Parameters.IssueID
+                ) {
+                    self.org = org
+                    self.issue = issue
+                }
+            }
+            public var path: Operations.WatchIssue.Input.Path
+            /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/watch/PUT/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.WatchIssue.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.WatchIssue.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.WatchIssue.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            public init(
+                path: Operations.WatchIssue.Input.Path,
+                headers: Operations.WatchIssue.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/watch/PUT/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/watch/PUT/responses/200/content/application\/json`.
+                    case json(Components.Schemas.IssueWatch)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.IssueWatch {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.WatchIssue.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.WatchIssue.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Operation completed.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/watch/put(watchIssue)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.WatchIssue.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.WatchIssue.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/watch/put(watchIssue)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
+    /// Stops watching an issue the caller can read, if they did.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/watch`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/watch/delete(unwatchIssue)`.
+    public enum UnwatchIssue {
+        public static let id: Swift.String = "unwatchIssue"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/watch/DELETE/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/watch/DELETE/path/org`.
+                public var org: Components.Parameters.Org
+                /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/watch/DELETE/path/issue`.
+                public var issue: Components.Parameters.IssueID
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - org:
+                ///   - issue:
+                public init(
+                    org: Components.Parameters.Org,
+                    issue: Components.Parameters.IssueID
+                ) {
+                    self.org = org
+                    self.issue = issue
+                }
+            }
+            public var path: Operations.UnwatchIssue.Input.Path
+            /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/watch/DELETE/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.UnwatchIssue.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.UnwatchIssue.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.UnwatchIssue.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            public init(
+                path: Operations.UnwatchIssue.Input.Path,
+                headers: Operations.UnwatchIssue.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/watch/DELETE/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/watch/DELETE/responses/200/content/application\/json`.
+                    case json(Components.Schemas.IssueWatch)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.IssueWatch {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.UnwatchIssue.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.UnwatchIssue.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Operation completed.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/watch/delete(unwatchIssue)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.UnwatchIssue.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.UnwatchIssue.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/watch/delete(unwatchIssue)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
     /// Open issues assigned to the caller in readable projects, grouped by due date in the caller's time zone (at most 100), open issues they created recently, and their unread notification count.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/me/dashboard`.
@@ -41281,6 +42700,546 @@ public enum Operations {
             }
         }
     }
+    /// Approvals of the issue's current status, oldest first, for anyone who can read the issue.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/approvals`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/approvals/get(listIssueApprovals)`.
+    public enum ListIssueApprovals {
+        public static let id: Swift.String = "listIssueApprovals"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/approvals/GET/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/approvals/GET/path/org`.
+                public var org: Components.Parameters.Org
+                /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/approvals/GET/path/issue`.
+                public var issue: Components.Parameters.IssueID
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - org:
+                ///   - issue:
+                public init(
+                    org: Components.Parameters.Org,
+                    issue: Components.Parameters.IssueID
+                ) {
+                    self.org = org
+                    self.issue = issue
+                }
+            }
+            public var path: Operations.ListIssueApprovals.Input.Path
+            /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/approvals/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListIssueApprovals.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListIssueApprovals.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.ListIssueApprovals.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            public init(
+                path: Operations.ListIssueApprovals.Input.Path,
+                headers: Operations.ListIssueApprovals.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/approvals/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/approvals/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.IssueApprovalList)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.IssueApprovalList {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.ListIssueApprovals.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.ListIssueApprovals.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Operation completed.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/approvals/get(listIssueApprovals)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.ListIssueApprovals.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.ListIssueApprovals.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/approvals/get(listIssueApprovals)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
+    /// Records the caller's approval of the issue's current status (contributors and managers of the project; people only). Approving again keeps the first approval. Every status or project change deletes the issue's approvals. Emits `issue.approvals_changed` and notifies the assignees (`approved`). The issue version does not change.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/approvals`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/approvals/post(approveIssue)`.
+    public enum ApproveIssue {
+        public static let id: Swift.String = "approveIssue"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/approvals/POST/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/approvals/POST/path/org`.
+                public var org: Components.Parameters.Org
+                /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/approvals/POST/path/issue`.
+                public var issue: Components.Parameters.IssueID
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - org:
+                ///   - issue:
+                public init(
+                    org: Components.Parameters.Org,
+                    issue: Components.Parameters.IssueID
+                ) {
+                    self.org = org
+                    self.issue = issue
+                }
+            }
+            public var path: Operations.ApproveIssue.Input.Path
+            /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/approvals/POST/header`.
+            public struct Headers: Sendable, Hashable {
+                /// Required strong version ETag. Omit to receive 428 Precondition Required.
+                ///
+                /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/approvals/POST/header/If-Match`.
+                public var ifMatch: Components.Parameters.VersionPrecondition?
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ApproveIssue.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - ifMatch: Required strong version ETag. Omit to receive 428 Precondition Required.
+                ///   - accept:
+                public init(
+                    ifMatch: Components.Parameters.VersionPrecondition? = nil,
+                    accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ApproveIssue.AcceptableContentType>] = .defaultValues()
+                ) {
+                    self.ifMatch = ifMatch
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.ApproveIssue.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            public init(
+                path: Operations.ApproveIssue.Input.Path,
+                headers: Operations.ApproveIssue.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/approvals/POST/responses/200/headers`.
+                public struct Headers: Sendable, Hashable {
+                    /// Strong version tag, e.g. "17".
+                    ///
+                    /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/approvals/POST/responses/200/headers/ETag`.
+                    public var eTag: Components.Headers.ETag?
+                    /// Creates a new `Headers`.
+                    ///
+                    /// - Parameters:
+                    ///   - eTag: Strong version tag, e.g. "17".
+                    public init(eTag: Components.Headers.ETag? = nil) {
+                        self.eTag = eTag
+                    }
+                }
+                /// Received HTTP response headers
+                public var headers: Operations.ApproveIssue.Output.Ok.Headers
+                /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/approvals/POST/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/approvals/POST/responses/200/content/application\/json`.
+                    case json(Components.Schemas.IssueApprovalList)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.IssueApprovalList {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.ApproveIssue.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - headers: Received HTTP response headers
+                ///   - body: Received HTTP response body
+                public init(
+                    headers: Operations.ApproveIssue.Output.Ok.Headers = .init(),
+                    body: Operations.ApproveIssue.Output.Ok.Body
+                ) {
+                    self.headers = headers
+                    self.body = body
+                }
+            }
+            /// Approvals of the current status.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/approvals/post(approveIssue)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.ApproveIssue.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.ApproveIssue.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/approvals/post(approveIssue)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
+    /// Withdraws the caller's approval of the current status, if any; anyone who can read the issue may withdraw their own. Emits `issue.approvals_changed` when one was withdrawn.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/approvals/mine`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/approvals/mine/delete(withdrawIssueApproval)`.
+    public enum WithdrawIssueApproval {
+        public static let id: Swift.String = "withdrawIssueApproval"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/approvals/mine/DELETE/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/approvals/mine/DELETE/path/org`.
+                public var org: Components.Parameters.Org
+                /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/approvals/mine/DELETE/path/issue`.
+                public var issue: Components.Parameters.IssueID
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - org:
+                ///   - issue:
+                public init(
+                    org: Components.Parameters.Org,
+                    issue: Components.Parameters.IssueID
+                ) {
+                    self.org = org
+                    self.issue = issue
+                }
+            }
+            public var path: Operations.WithdrawIssueApproval.Input.Path
+            /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/approvals/mine/DELETE/header`.
+            public struct Headers: Sendable, Hashable {
+                /// Required strong version ETag. Omit to receive 428 Precondition Required.
+                ///
+                /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/approvals/mine/DELETE/header/If-Match`.
+                public var ifMatch: Components.Parameters.VersionPrecondition?
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.WithdrawIssueApproval.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - ifMatch: Required strong version ETag. Omit to receive 428 Precondition Required.
+                ///   - accept:
+                public init(
+                    ifMatch: Components.Parameters.VersionPrecondition? = nil,
+                    accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.WithdrawIssueApproval.AcceptableContentType>] = .defaultValues()
+                ) {
+                    self.ifMatch = ifMatch
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.WithdrawIssueApproval.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            public init(
+                path: Operations.WithdrawIssueApproval.Input.Path,
+                headers: Operations.WithdrawIssueApproval.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/approvals/mine/DELETE/responses/200/headers`.
+                public struct Headers: Sendable, Hashable {
+                    /// Strong version tag, e.g. "17".
+                    ///
+                    /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/approvals/mine/DELETE/responses/200/headers/ETag`.
+                    public var eTag: Components.Headers.ETag?
+                    /// Creates a new `Headers`.
+                    ///
+                    /// - Parameters:
+                    ///   - eTag: Strong version tag, e.g. "17".
+                    public init(eTag: Components.Headers.ETag? = nil) {
+                        self.eTag = eTag
+                    }
+                }
+                /// Received HTTP response headers
+                public var headers: Operations.WithdrawIssueApproval.Output.Ok.Headers
+                /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/approvals/mine/DELETE/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/orgs/{org}/issues/{issue}/approvals/mine/DELETE/responses/200/content/application\/json`.
+                    case json(Components.Schemas.IssueApprovalList)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.IssueApprovalList {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.WithdrawIssueApproval.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - headers: Received HTTP response headers
+                ///   - body: Received HTTP response body
+                public init(
+                    headers: Operations.WithdrawIssueApproval.Output.Ok.Headers = .init(),
+                    body: Operations.WithdrawIssueApproval.Output.Ok.Body
+                ) {
+                    self.headers = headers
+                    self.body = body
+                }
+            }
+            /// Approvals of the current status.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/approvals/mine/delete(withdrawIssueApproval)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.WithdrawIssueApproval.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.WithdrawIssueApproval.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/approvals/mine/delete(withdrawIssueApproval)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
     /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/transition`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/transition/post(transitionIssue)`.
     public enum TransitionIssue {
@@ -45371,6 +47330,541 @@ public enum Operations {
             /// RFC 9457 problem details.
             ///
             /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/results/get(listSavedViewResults)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
+    /// The view's issues that the caller can read, in the view's sort, as RFC 4180 CSV (UTF-8, CRLF) with the header `key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt`. At most 10,000 rows; `X-Truncated: true` when more issues match. Assignees are display names (no emails); lists are comma-separated. A cell starting with `=`, `+`, `-`, `@` (or their full-width forms), tab, carriage return or line feed is prefixed with `'`; importing such a file keeps the `'`. At most 60 requests a minute per caller, then 429 `rate_limited`.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/views/{view}/export.csv`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/export.csv/get(exportSavedViewCsv)`.
+    public enum ExportSavedViewCsv {
+        public static let id: Swift.String = "exportSavedViewCsv"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/orgs/{org}/views/{view}/export.csv/GET/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/views/{view}/export.csv/GET/path/org`.
+                public var org: Components.Parameters.Org
+                /// - Remark: Generated from `#/paths/orgs/{org}/views/{view}/export.csv/GET/path/view`.
+                public var view: Components.Parameters.ViewID
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - org:
+                ///   - view:
+                public init(
+                    org: Components.Parameters.Org,
+                    view: Components.Parameters.ViewID
+                ) {
+                    self.org = org
+                    self.view = view
+                }
+            }
+            public var path: Operations.ExportSavedViewCsv.Input.Path
+            /// - Remark: Generated from `#/paths/orgs/{org}/views/{view}/export.csv/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ExportSavedViewCsv.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ExportSavedViewCsv.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.ExportSavedViewCsv.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            public init(
+                path: Operations.ExportSavedViewCsv.Input.Path,
+                headers: Operations.ExportSavedViewCsv.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/views/{view}/export.csv/GET/responses/200/headers`.
+                public struct Headers: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/orgs/{org}/views/{view}/export.csv/GET/responses/200/headers/Content-Disposition`.
+                    public var contentDisposition: Swift.String?
+                    /// `true` when more than 10,000 issues match.
+                    ///
+                    /// - Remark: Generated from `#/paths/orgs/{org}/views/{view}/export.csv/GET/responses/200/headers/X-Truncated`.
+                    public var xTruncated: Swift.String?
+                    /// Creates a new `Headers`.
+                    ///
+                    /// - Parameters:
+                    ///   - contentDisposition:
+                    ///   - xTruncated: `true` when more than 10,000 issues match.
+                    public init(
+                        contentDisposition: Swift.String? = nil,
+                        xTruncated: Swift.String? = nil
+                    ) {
+                        self.contentDisposition = contentDisposition
+                        self.xTruncated = xTruncated
+                    }
+                }
+                /// Received HTTP response headers
+                public var headers: Operations.ExportSavedViewCsv.Output.Ok.Headers
+                /// - Remark: Generated from `#/paths/orgs/{org}/views/{view}/export.csv/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/orgs/{org}/views/{view}/export.csv/GET/responses/200/content/text\/csv`.
+                    case csv(OpenAPIRuntime.HTTPBody)
+                    /// The associated value of the enum case if `self` is `.csv`.
+                    ///
+                    /// - Throws: An error if `self` is not `.csv`.
+                    /// - SeeAlso: `.csv`.
+                    public var csv: OpenAPIRuntime.HTTPBody {
+                        get throws {
+                            switch self {
+                            case let .csv(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.ExportSavedViewCsv.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - headers: Received HTTP response headers
+                ///   - body: Received HTTP response body
+                public init(
+                    headers: Operations.ExportSavedViewCsv.Output.Ok.Headers = .init(),
+                    body: Operations.ExportSavedViewCsv.Output.Ok.Body
+                ) {
+                    self.headers = headers
+                    self.body = body
+                }
+            }
+            /// CSV file.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/export.csv/get(exportSavedViewCsv)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.ExportSavedViewCsv.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.ExportSavedViewCsv.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/export.csv/get(exportSavedViewCsv)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case csv
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "text/csv":
+                    self = .csv
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .csv:
+                    return "text/csv"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .csv,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
+    /// Checks a CSV file against the project as `importCsv` would and reports every row's outcome without writing anything. Contributors and above (viewer 403). One import or preview runs per organization at a time (409 `import_in_progress`). At most 60 requests a minute per caller, and 6 previews and imports together a minute per organization (429 `rate_limited` with `Retry-After`).
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/imports/csv/preview`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/imports/csv/preview/post(previewCsvImport)`.
+    public enum PreviewCsvImport {
+        public static let id: Swift.String = "previewCsvImport"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/preview/POST/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/preview/POST/path/org`.
+                public var org: Components.Parameters.Org
+                /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/preview/POST/path/project`.
+                public var project: Components.Parameters.ProjectID
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - org:
+                ///   - project:
+                public init(
+                    org: Components.Parameters.Org,
+                    project: Components.Parameters.ProjectID
+                ) {
+                    self.org = org
+                    self.project = project
+                }
+            }
+            public var path: Operations.PreviewCsvImport.Input.Path
+            /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/preview/POST/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.PreviewCsvImport.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.PreviewCsvImport.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.PreviewCsvImport.Input.Headers
+            /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/preview/POST/requestBody`.
+            @frozen public enum Body: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/preview/POST/requestBody/content/multipart\/form-data`.
+                case multipartForm(OpenAPIRuntime.MultipartBody<Components.Schemas.CsvImportForm>)
+            }
+            public var body: Operations.PreviewCsvImport.Input.Body
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            ///   - body:
+            public init(
+                path: Operations.PreviewCsvImport.Input.Path,
+                headers: Operations.PreviewCsvImport.Input.Headers = .init(),
+                body: Operations.PreviewCsvImport.Input.Body
+            ) {
+                self.path = path
+                self.headers = headers
+                self.body = body
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/preview/POST/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/preview/POST/responses/200/content/application\/json`.
+                    case json(Components.Schemas.CsvImportResult)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.CsvImportResult {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.PreviewCsvImport.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.PreviewCsvImport.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Per-row outcomes.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/imports/csv/preview/post(previewCsvImport)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.PreviewCsvImport.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.PreviewCsvImport.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/imports/csv/preview/post(previewCsvImport)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
+    /// Creates one issue per CSV row through the normal create and transition rules, all or nothing in one transaction (ADR 0058). When any row fails, nothing is created and `committed` is false. A repeat with the same Idempotency-Key and file returns the first committed result; the same key with another file or project is 409 `idempotency_conflict`; a repeat lists only rows whose issues the caller can still read, with their current keys. One import or preview runs per organization at a time (409 `import_in_progress`). Contributors and above (viewer 403). The file is not stored. At most 60 requests a minute per caller, and 6 previews and imports together a minute per organization (429 `rate_limited` with `Retry-After`).
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/imports/csv`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/imports/csv/post(importCsv)`.
+    public enum ImportCsv {
+        public static let id: Swift.String = "importCsv"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/POST/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/POST/path/org`.
+                public var org: Components.Parameters.Org
+                /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/POST/path/project`.
+                public var project: Components.Parameters.ProjectID
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - org:
+                ///   - project:
+                public init(
+                    org: Components.Parameters.Org,
+                    project: Components.Parameters.ProjectID
+                ) {
+                    self.org = org
+                    self.project = project
+                }
+            }
+            public var path: Operations.ImportCsv.Input.Path
+            /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/POST/header`.
+            public struct Headers: Sendable, Hashable {
+                /// Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
+                ///
+                /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/POST/header/Idempotency-Key`.
+                public var idempotencyKey: Components.Parameters.IssueIdempotencyKey
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ImportCsv.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - idempotencyKey: Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
+                ///   - accept:
+                public init(
+                    idempotencyKey: Components.Parameters.IssueIdempotencyKey,
+                    accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ImportCsv.AcceptableContentType>] = .defaultValues()
+                ) {
+                    self.idempotencyKey = idempotencyKey
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.ImportCsv.Input.Headers
+            /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/POST/requestBody`.
+            @frozen public enum Body: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/POST/requestBody/content/multipart\/form-data`.
+                case multipartForm(OpenAPIRuntime.MultipartBody<Components.Schemas.CsvImportForm>)
+            }
+            public var body: Operations.ImportCsv.Input.Body
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            ///   - body:
+            public init(
+                path: Operations.ImportCsv.Input.Path,
+                headers: Operations.ImportCsv.Input.Headers,
+                body: Operations.ImportCsv.Input.Body
+            ) {
+                self.path = path
+                self.headers = headers
+                self.body = body
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/POST/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/orgs/{org}/projects/{project}/imports/csv/POST/responses/200/content/application\/json`.
+                    case json(Components.Schemas.CsvImportResult)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.CsvImportResult {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.ImportCsv.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.ImportCsv.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Per-row outcomes and created keys.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/imports/csv/post(importCsv)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.ImportCsv.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.ImportCsv.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/imports/csv/post(importCsv)/responses/default`.
             ///
             /// HTTP response code: `default`.
             case `default`(statusCode: Swift.Int, Components.Responses.Problem)

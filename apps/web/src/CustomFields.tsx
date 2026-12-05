@@ -1,5 +1,6 @@
 import type { components } from "@schoty/sdk";
-import type { ProjectIssueType } from "./issues.ts";
+import { useAssignable, type ProjectIssueType } from "./issues.ts";
+import { Picker } from "./Picker.tsx";
 
 type FieldValue = components["schemas"]["FieldValue"];
 type Definition = components["schemas"]["FieldDefinition"];
@@ -9,8 +10,8 @@ export type FieldValues = Record<string, FieldValue | null>;
 export const fieldChanges = (values: FieldValues) =>
   Object.entries(values).map(([fieldId, value]) => value ? { fieldId, value } : { fieldId });
 
-function Input({ field, value, required, onChange }: {
-  field: Definition; value: FieldValue | undefined; required: boolean; onChange: (value: FieldValue | null) => void;
+function Input({ field, value, required, onChange, people }: {
+  field: Definition; value: FieldValue | undefined; required: boolean; onChange: (value: FieldValue | null) => void; people: { id: string; label: string }[];
 }) {
   const { name, kind, options, maxLength, minimum, maximum } = field.definition;
   const label = <span>{name}{required && <span aria-hidden="true"> *</span>}</span>;
@@ -58,22 +59,25 @@ function Input({ field, value, required, onChange }: {
           }} /> {option.name}</label>)}
       </fieldset>;
     }
-    default:
-      return <div className="field">{label}<p className="muted">{value?.ids?.length ? `${String(value.ids.length)} people` : "Not set"}. People fields are edited in a later release.</p></div>;
+    case "user": case "multi-user":
+      return <Picker label={required ? `${name} (required)` : name} options={people} selected={value?.ids ?? []} single={kind === "user"}
+        nameOf={() => "Person without access"} onChange={(ids) => { onChange(ids.length ? { ids } : null); }} />;
   }
 }
 
 /** Inputs for the active field bindings of one project issue type. */
-export function FieldInputs({ config, current, edits, onChange }: {
-  config: ProjectIssueType | undefined; current: FieldValues; edits: FieldValues; onChange: (edits: FieldValues) => void;
+export function FieldInputs({ project, config, current, edits, onChange }: {
+  project: string; config: ProjectIssueType | undefined; current: FieldValues; edits: FieldValues; onChange: (edits: FieldValues) => void;
 }) {
+  // Person fields offer the people who may be assigned in the project.
+  const people = (useAssignable(project).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
   if (!config || config.fields.length === 0) return null;
   return <fieldset className="custom-fields"><legend>Fields</legend>
     {config.fields.map((binding) => {
       const field = config.definitions.find((item) => item.id === binding.fieldId);
       if (!field) return null;
       const value = binding.fieldId in edits ? edits[binding.fieldId] : current[binding.fieldId];
-      return <Input key={field.id} field={field} value={value ?? undefined} required={binding.required}
+      return <Input key={field.id} field={field} value={value ?? undefined} required={binding.required} people={people}
         onChange={(next) => { onChange({ ...edits, [field.id]: next }); }} />;
     })}
   </fieldset>;

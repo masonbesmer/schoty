@@ -17,7 +17,7 @@ func (h *handlers) viewProblem(ctx context.Context, err error) (int, api.Problem
 	case errors.Is(err, tenancy.ErrInvalidSort):
 		return 422, h.prob(ctx, 422, "invalid_issue_sort", "Choose a supported sort and direction.")
 	case errors.Is(err, tenancy.ErrInvalidView):
-		return 422, h.prob(ctx, 422, "invalid_saved_view", "Provide a name and a valid view scope.")
+		return 422, h.prob(ctx, 422, "invalid_saved_view", "Provide a name, a valid view scope and a supported display.")
 	default:
 		return h.issueProblem(ctx, err)
 	}

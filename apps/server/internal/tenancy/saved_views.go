@@ -11,6 +11,7 @@ import (
 
 	"schoty/internal/access"
 	"schoty/internal/api"
+	"schoty/internal/customfield"
 	"schoty/internal/db/sqlcdb"
 
 	"github.com/google/uuid"
@@ -68,7 +69,9 @@ func (m issueMutation) viewValue(ctx context.Context, row sqlcdb.SavedView, edit
 	return value, nil
 }
 
-func (m issueMutation) proposedView(ctx context.Context, owner uuid.UUID, input api.SavedViewInput) (sqlcdb.SavedView, error) {
+// proposedView checks a view to save. stored is the view's current display on update: a
+// field grouping sent back unchanged is kept without checking the field again (ADR 0059).
+func (m issueMutation) proposedView(ctx context.Context, owner uuid.UUID, input api.SavedViewInput, stored *api.ViewDisplay) (sqlcdb.SavedView, error) {
 	row := sqlcdb.SavedView{OrgID: m.org, OwnerID: &owner, Name: strings.TrimSpace(input.Name), Scope: string(input.Scope)}
 	if len(row.Name) == 0 || strings.ContainsRune(row.Name, 0) || utf8.RuneCountInString(row.Name) > 200 {
 		return row, ErrInvalidView
@@ -126,12 +129,33 @@ func (m issueMutation) proposedView(ctx context.Context, owner uuid.UUID, input 
 		if display.Columns == nil {
 			display.Columns = []api.ViewDisplayColumns{}
 		}
+		unchanged := stored != nil && stored.Grouping == api.ViewDisplayGroupingField && display.Grouping == api.ViewDisplayGroupingField &&
+			stored.GroupFieldId != nil && display.GroupFieldId != nil && *stored.GroupFieldId == *display.GroupFieldId
+		if ok, err := builder.groupingValid(ctx, display); err != nil {
+			return row, err
+		} else if !ok && !unchanged {
+			return row, ErrInvalidView
+		}
 	}
 	if row.Display, err = json.Marshal(display); err != nil {
 		return row, err
 	}
 	row.Query, err = json.Marshal(input.Query)
 	return row, err
+}
+
+// groupingValid: groupFieldId goes with grouping field only, and names an active
+// single-select, multi-select, user, multi-user or boolean field bound to an active type of
+// at least one project the caller can read (ADR 0059).
+func (b *issueQueryBuilder) groupingValid(ctx context.Context, d api.ViewDisplay) (bool, error) {
+	if d.Grouping != api.ViewDisplayGroupingField || d.GroupFieldId == nil {
+		return (d.Grouping == api.ViewDisplayGroupingField) == (d.GroupFieldId != nil), nil
+	}
+	def, active, err := b.readableField(ctx, *d.GroupFieldId)
+	if err != nil || !active {
+		return false, err
+	}
+	return customfield.IsSelection(def.Kind) || customfield.IsUser(def.Kind) || def.Kind == "boolean", nil
 }
 
 // viewDisplay reads a stored display; anything unreadable falls back to the default board.
@@ -230,7 +254,7 @@ func (s *Service) CreateSavedView(ctx context.Context, actor, org uuid.UUID, met
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		row, err := m.proposedView(ctx, actor, input)
+		row, err := m.proposedView(ctx, actor, input, nil)
 		if err != nil {
 			return err
 		}
@@ -272,7 +296,8 @@ func (s *Service) ChangeSavedView(ctx context.Context, actor, org, id uuid.UUID,
 			value.Version = row.Version
 		} else {
 			operation = "view.updated"
-			proposed, err := m.proposedView(ctx, *row.OwnerID, *input)
+			stored := viewDisplay(row.ID, row.Display)
+			proposed, err := m.proposedView(ctx, *row.OwnerID, *input, &stored)
 			if err != nil {
 				return err
 			}
@@ -327,6 +352,18 @@ func (s *Service) DuplicateSavedView(ctx context.Context, actor, org, id uuid.UU
 		}
 		if value.Query == nil {
 			return ErrViewNotCopyable
+		}
+		// A copy keeps a field grouping only while the caller could save it.
+		if value.Display.Grouping == api.ViewDisplayGroupingField {
+			builder, err := m.queryBuilder(ctx, false)
+			if err != nil {
+				return err
+			}
+			if ok, err := builder.groupingValid(ctx, value.Display); err != nil {
+				return err
+			} else if !ok {
+				value.Display.Grouping, value.Display.GroupFieldId = api.ViewDisplayGroupingNone, nil
+			}
 		}
 		name := []rune(value.Name + " (copy)")
 		if len(name) > 200 {

@@ -1,0 +1,141 @@
+package tenancy
+
+import (
+	"bytes"
+	"context"
+	"encoding/csv"
+	"encoding/json"
+	"slices"
+	"time"
+
+	"schoty/internal/api"
+	flow "schoty/internal/workflow"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+const csvExportMaxRows = 10000
+
+var csvExportHeader = []string{"key", "title", "project", "type", "status", "priority", "assignees", "labels", "milestones", "parent",
+	"startDate", "dueDate", "createdAt", "updatedAt"}
+
+// ExportViewCSV writes up to 10,000 of the view's issues the caller can read, in the view's
+// sort, as RFC 4180 CSV with formula-injection guarded cells. truncated reports more matches.
+func (s *Service) ExportViewCSV(ctx context.Context, actor, org, id uuid.UUID) (data []byte, truncated bool, err error) {
+	var buf bytes.Buffer
+	err = s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
+		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+		view, _, err := m.visibleView(ctx, id)
+		if err != nil {
+			return err
+		}
+		var query api.IssueQuery
+		if err := json.Unmarshal(view.Query, &query); err != nil {
+			return err
+		}
+		b, err := m.queryBuilder(ctx, true)
+		if err != nil {
+			return err
+		}
+		filter, err := b.filter(ctx, query.Filter, 0)
+		if err != nil {
+			return err
+		}
+		order, err := b.order(ctx, query.Sort)
+		if err != nil {
+			return err
+		}
+		limit := b.arg(csvExportMaxRows+1, "int")
+		// The parent key is shown only when the parent's project is readable too.
+		rows, err := q.tx.Query(ctx, `WITH matched AS (SELECT i.id, row_number() OVER (ORDER BY `+order.expression+` `+order.direction+` NULLS LAST, i.id) AS n
+			FROM issues i WHERE i.org_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND (`+filter+`) ORDER BY n LIMIT `+limit+`)
+			SELECT p.key || '-' || i.number, i.title, p.name, i.project_id, i.type_key, t.name, i.status, i.priority,
+			  COALESCE((SELECT string_agg(u.display_name, ', ' ORDER BY u.display_name) FROM issue_assignees a JOIN users u ON u.id = a.user_id
+			    WHERE (a.org_id, a.issue_id) = (i.org_id, i.id)), ''),
+			  COALESCE((SELECT string_agg(l.name, ', ' ORDER BY l.name) FROM issue_labels il JOIN labels l ON (l.org_id, l.id) = (il.org_id, il.label_id)
+			    WHERE (il.org_id, il.issue_id) = (i.org_id, i.id)), ''),
+			  COALESCE(ms.name, ''),
+			  COALESCE((SELECT pp.key || '-' || pi.number FROM issues pi JOIN projects pp ON (pp.org_id, pp.id) = (pi.org_id, pi.project_id)
+			    WHERE (pi.org_id, pi.id) = (i.org_id, i.parent_id) AND pi.project_id = ANY($2::uuid[]) AND pi.deleted_at IS NULL), ''),
+			  i.start_date, i.due_date, i.created_at, i.updated_at
+			FROM matched x JOIN issues i ON i.org_id = $1 AND i.id = x.id JOIN projects p ON (p.org_id, p.id) = (i.org_id, i.project_id)
+			JOIN org_issue_types t ON (t.org_id, t.key) = (i.org_id, i.type_key)
+			LEFT JOIN milestones ms ON (ms.org_id, ms.id) = (i.org_id, i.milestone_id)
+			ORDER BY x.n`, b.args...)
+		if err != nil {
+			return err
+		}
+		w := csv.NewWriter(&buf)
+		w.UseCRLF = true
+		if err := w.Write(csvExportHeader); err != nil {
+			return err
+		}
+		type exported struct {
+			record          []string
+			project         uuid.UUID
+			typeKey, status string
+		}
+		var (
+			out              []exported
+			e                exported
+			start, due       pgtype.Date
+			created, updated time.Time
+		)
+		e.record = make([]string, len(csvExportHeader))
+		r := e.record
+		_, err = pgx.ForEachRow(rows, []any{&r[0], &r[1], &r[2], &e.project, &e.typeKey, &r[3], &e.status, &r[5], &r[6], &r[7],
+			&r[8], &r[9], &start, &due, &created, &updated}, func() error {
+			if len(out) == csvExportMaxRows {
+				truncated = true
+				return nil
+			}
+			r[10], r[11], r[12], r[13] = csvDate(start), csvDate(due), created.UTC().Format(time.RFC3339), updated.UTC().Format(time.RFC3339)
+			out = append(out, exported{record: slices.Clone(r), project: e.project, typeKey: e.typeKey, status: e.status})
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		type workflowKey struct {
+			project uuid.UUID
+			typeKey string
+		}
+		workflows := map[workflowKey]api.WorkflowDefinition{}
+		records := make([][]string, len(out))
+		for i, e := range out {
+			wk := workflowKey{e.project, e.typeKey}
+			def, ok := workflows[wk]
+			if !ok {
+				if def, err = m.boundWorkflow(ctx, e.project, e.typeKey, true); err != nil {
+					return err
+				}
+				workflows[wk] = def
+			}
+			e.record[4] = e.status
+			if st, ok := flow.Status(def, e.status); ok {
+				e.record[4] = st.Name
+			}
+			records[i] = e.record
+		}
+		for _, record := range records {
+			for i := range record {
+				record[i] = csvCell(record[i])
+			}
+			if err := w.Write(record); err != nil {
+				return err
+			}
+		}
+		w.Flush()
+		return w.Error()
+	})
+	return buf.Bytes(), truncated, err
+}
+
+func csvDate(d pgtype.Date) string {
+	if !d.Valid {
+		return ""
+	}
+	return d.Time.Format(time.DateOnly)
+}

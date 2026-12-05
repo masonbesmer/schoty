@@ -18,6 +18,8 @@ import (
 	"schoty/internal/httpserver"
 	"schoty/internal/identity"
 	"schoty/internal/outbox"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const orgFixturePassword = "correct horse battery staple"
@@ -36,12 +38,23 @@ func bootMembershipServerWithStorage(t *testing.T, storage *attachment.Store) (*
 func bootServer(t *testing.T, deps httpserver.Deps) (*dbtest.DB, *client, string, string, string) {
 	t.Helper()
 	db := dbtest.New(t)
-	ids := identity.New(db.App)
 	base, _ := url.Parse(origin)
+	// TOTP and passkey enrollment work as on a configured instance (V7-3 tests).
+	ids := identity.New(db.App, identity.WithMasterKey(make([]byte, 32)), identity.WithWebAuthn(base))
 	if deps.Log == nil {
 		deps.Log = slog.New(slog.DiscardHandler)
 	}
 	deps.Pool, deps.Identity, deps.Sec = db.App, ids, httpserver.Security{BaseURL: base, TrustedProxies: deps.Sec.TrustedProxies}
+	if bootTracer != nil {
+		cfg := db.App.Config().Copy()
+		cfg.ConnConfig.Tracer = bootTracer
+		pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(pool.Close)
+		deps.Pool = pool
+	}
 	if deps.Hub != nil {
 		queue, err := outbox.NewNotifyingQueue(db.App, deps.Log, deps.Hub.Notify)
 		if err != nil {

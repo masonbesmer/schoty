@@ -145,6 +145,13 @@ func mcpHandler(h *handlers) http.Handler {
 	// New sessions are rate-limited and capped per token; the session id the SDK returns
 	// is remembered with the token that opened it.
 	limited := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The whole endpoint is the token's organization: its two-factor policy (ADR 0057)
+		// applies to every request of a person's token.
+		if info := auth.TokenInfoFromContext(r.Context()); info != nil {
+			if c, ok := info.Extra["caller"].(mcpCaller); ok && !h.twoFactorAllowed(w, r, c.p.UserID, c.p.TokenOrg) {
+				return
+			}
+		}
 		if id := r.Header.Get("Mcp-Session-Id"); r.Method == http.MethodDelete && id != "" {
 			rec := &statusWriter{ResponseWriter: w}
 			stream.ServeHTTP(rec, r)
@@ -315,28 +322,6 @@ func issueOut(row tenancy.Issue) mcpIssue {
 		out.DueDate = row.DueDate.Time.Format(time.DateOnly)
 	}
 	return out
-}
-
-// textDoc turns plain text or Markdown source into paragraphs with hard breaks; the text
-// is kept verbatim.
-func textDoc(s string) api.RichTextDoc {
-	doc := api.RichTextDoc{Type: "doc", SchemaVersion: 1, Content: []api.RichTextNode{}}
-	for _, para := range strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n\n") {
-		if strings.TrimSpace(para) == "" {
-			continue
-		}
-		inline := []api.RichTextNode{}
-		for i, line := range strings.Split(strings.Trim(para, "\n"), "\n") {
-			if i > 0 {
-				inline = append(inline, api.RichTextNode{Type: "hardBreak"})
-			}
-			if line != "" {
-				inline = append(inline, api.RichTextNode{Type: "text", Text: &line})
-			}
-		}
-		doc.Content = append(doc.Content, api.RichTextNode{Type: "paragraph", Content: &inline})
-	}
-	return doc
 }
 
 func parseDate(s string) (*pgtype.Date, error) {
@@ -715,7 +700,7 @@ func (t *mcpTools) register(s *mcp.Server) {
 				input.Changes.Priority = &in.Priority
 			}
 			if in.Description != "" {
-				doc := textDoc(in.Description)
+				doc := richtext.FromText(in.Description)
 				input.Changes.Description = &doc
 			}
 			if in.AssigneeIDs != nil {
@@ -747,7 +732,7 @@ func (t *mcpTools) register(s *mcp.Server) {
 			changes := tenancy.IssueChanges{Title: in.Title, Priority: in.Priority,
 				IssueReferences: tenancy.IssueReferences{AssigneeIDs: in.AssigneeIDs, LabelIDs: in.LabelIDs}}
 			if in.Description != nil {
-				doc := textDoc(*in.Description)
+				doc := richtext.FromText(*in.Description)
 				changes.Description = &doc
 			}
 			if in.DueDate != nil {
@@ -821,7 +806,7 @@ func (t *mcpTools) register(s *mcp.Server) {
 				return nil, addCommentOut{}, t.fail(ctx, err, t.h.fieldProblem)
 			}
 			c, err := t.h.tenancy.CreateIssueComment(ctx, p.UserID, p.TokenOrg, row.ID, tenancyMeta(ctx), version(in.ExpectedVersion),
-				idempotency(in.IdempotencyKey), api.CommentCreate{Body: textDoc(in.Body)})
+				idempotency(in.IdempotencyKey), api.CommentCreate{Body: richtext.FromText(in.Body)})
 			if err != nil {
 				return nil, addCommentOut{}, t.fail(ctx, err, t.h.fieldProblem)
 			}

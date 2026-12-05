@@ -20,9 +20,9 @@ func (h *handlers) workflowProblem(ctx context.Context, err error) (int, api.Pro
 	case errors.Is(err, tenancy.ErrWorkflowMapping):
 		return 422, h.prob(ctx, 422, "invalid_workflow_mapping", "Supply an explicit mapping for each removed status still in use.")
 	case errors.Is(err, tenancy.ErrTransitionUnavailable):
-		return 422, h.prob(ctx, 422, "transition_unavailable", "The transition is unavailable for this issue.")
+		return 422, failedRules(err, h.prob(ctx, 422, "transition_unavailable", "The transition is unavailable for this issue."))
 	case errors.Is(err, tenancy.ErrTransitionValidator):
-		return 422, h.prob(ctx, 422, "transition_validation_failed", "The issue did not satisfy a workflow validator.")
+		return 422, failedRules(err, h.prob(ctx, 422, "transition_validation_failed", "The issue did not satisfy a workflow validator."))
 	case errors.Is(err, tenancy.ErrTransitionWarning):
 		result := h.prob(ctx, 409, "transition_warning", "Review and acknowledge the workflow warning.")
 		result.Warnings = &[]string{"blocked"}
@@ -189,4 +189,59 @@ func (h *handlers) TransitionIssue(ctx context.Context, req api.TransitionIssueR
 	}
 	result, err := issueValue(row)
 	return api.TransitionIssue200JSONResponse{Body: result, Headers: api.TransitionIssue200ResponseHeaders{ETag: versionTag(row.Version)}}, err
+}
+
+// failedRules names the rule kinds that blocked a transition, never the facts they read.
+func failedRules(err error, p api.Problem) api.Problem {
+	var rules tenancy.TransitionRuleError
+	if errors.As(err, &rules) && len(rules.Rules) > 0 {
+		kinds := make([]string, len(rules.Rules))
+		for i, kind := range rules.Rules {
+			kinds[i] = string(kind)
+		}
+		p.FailedRules = &kinds
+	}
+	return p
+}
+
+func (h *handlers) ListIssueApprovals(ctx context.Context, req api.ListIssueApprovalsRequestObject) (api.ListIssueApprovalsResponseObject, error) {
+	p, problem, status := h.signedIn(ctx)
+	if problem != nil {
+		return api.ListIssueApprovalsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+	}
+	result, err := h.tenancy.ListIssueApprovals(ctx, p.UserID, req.Org, req.Issue)
+	if status, problem := h.workflowProblem(ctx, err); status != 0 {
+		return api.ListIssueApprovalsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return api.ListIssueApprovals200JSONResponse(result), nil
+}
+
+func (h *handlers) ApproveIssue(ctx context.Context, req api.ApproveIssueRequestObject) (api.ApproveIssueResponseObject, error) {
+	p, problem, status := h.signedIn(ctx)
+	if problem != nil {
+		return api.ApproveIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+	}
+	result, version, err := h.tenancy.SetIssueApproval(ctx, p.UserID, req.Org, req.Issue, tenancyMeta(ctx), req.Params.IfMatch, true)
+	if status, problem := h.workflowProblem(ctx, err); status != 0 {
+		return api.ApproveIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return api.ApproveIssue200JSONResponse{Body: result, Headers: api.ApproveIssue200ResponseHeaders{ETag: versionTag(version)}}, nil
+}
+
+func (h *handlers) WithdrawIssueApproval(ctx context.Context, req api.WithdrawIssueApprovalRequestObject) (api.WithdrawIssueApprovalResponseObject, error) {
+	p, problem, status := h.signedIn(ctx)
+	if problem != nil {
+		return api.WithdrawIssueApprovaldefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+	}
+	result, version, err := h.tenancy.SetIssueApproval(ctx, p.UserID, req.Org, req.Issue, tenancyMeta(ctx), req.Params.IfMatch, false)
+	if status, problem := h.workflowProblem(ctx, err); status != 0 {
+		return api.WithdrawIssueApprovaldefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return api.WithdrawIssueApproval200JSONResponse{Body: result, Headers: api.WithdrawIssueApproval200ResponseHeaders{ETag: versionTag(version)}}, nil
 }

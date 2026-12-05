@@ -345,6 +345,16 @@ type CommentRevision struct {
 	RecordedAt time.Time
 }
 
+type CsvImport struct {
+	OrgID      uuid.UUID
+	ProjectID  uuid.UUID
+	UserID     uuid.UUID
+	RequestKey string
+	FileSha256 []byte
+	Result     []byte
+	CreatedAt  time.Time
+}
+
 type CustomFieldDef struct {
 	OrgID      uuid.UUID
 	ID         uuid.UUID
@@ -527,6 +537,13 @@ type IssueAlias struct {
 	IssueID uuid.UUID
 }
 
+type IssueApproval struct {
+	OrgID      uuid.UUID
+	IssueID    uuid.UUID
+	UserID     uuid.UUID
+	ApprovedAt time.Time
+}
+
 type IssueAssignee struct {
 	OrgID   uuid.UUID
 	IssueID uuid.UUID
@@ -635,6 +652,13 @@ type IssueType struct {
 	Name string
 }
 
+type IssueWatcher struct {
+	OrgID     uuid.UUID
+	IssueID   uuid.UUID
+	UserID    uuid.UUID
+	CreatedAt time.Time
+}
+
 type Label struct {
 	OrgID     uuid.UUID
 	ID        uuid.UUID
@@ -736,6 +760,14 @@ type NotificationPreference struct {
 	Push      *bool
 }
 
+type NotificationRule struct {
+	OrgID     uuid.UUID
+	UserID    uuid.UUID
+	ProjectID uuid.UUID
+	Level     string
+	UpdatedAt time.Time
+}
+
 type OidcIdentity struct {
 	Issuer    string
 	Subject   string
@@ -773,12 +805,13 @@ type OrgMembership struct {
 }
 
 type Organization struct {
-	ID           uuid.UUID
-	Slug         string
-	Name         string
-	CreatedAt    time.Time
-	Version      int64
-	PublicBoards string
+	ID               uuid.UUID
+	Slug             string
+	Name             string
+	CreatedAt        time.Time
+	Version          int64
+	PublicBoards     string
+	RequireTwoFactor bool
 }
 
 type OutboxDispatch struct {
@@ -1093,6 +1126,12 @@ type User struct {
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	Kind            string
+}
+
+type UserPreference struct {
+	UserID    uuid.UUID
+	Accent    string
+	UpdatedAt time.Time
 }
 
 type ViewCreationReceipt struct {

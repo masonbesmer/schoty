@@ -407,6 +407,9 @@ func (s *Service) ExecuteAutomationRun(ctx context.Context, org, runID uuid.UUID
 		var lost errOwnerLost
 		switch {
 		case errors.As(err, &lost):
+			if lost.twoFactor {
+				reason, lostMessage = "owner_two_factor", "The organization requires two-factor authentication and the rule's owner has none; the rule was disabled."
+			}
 			if err := s.disableRule(ctx, org, l.rule, reason); err != nil {
 				return err
 			}
@@ -423,7 +426,9 @@ func (s *Service) ExecuteAutomationRun(ctx context.Context, org, runID uuid.UUID
 	return nil
 }
 
-type errOwnerLost struct{}
+// errOwnerLost: the rule's identity can no longer act; twoFactor when the organization's
+// two-factor policy refuses its owner (ADR 0057).
+type errOwnerLost struct{ twoFactor bool }
 
 func (errOwnerLost) Error() string { return "automation: owner lost access" }
 
@@ -463,6 +468,9 @@ func (s *Service) automationStep(ctx context.Context, org, runID, ruleID, projec
 	var webhook *pendingWebhook
 	next := false
 	err := s.inOrganization(ctx, owner, org, true, getOrganization, func(q *tenantTx, current Organization) error {
+		if current.TwoFactorBlocked() {
+			return errOwnerLost{twoFactor: true}
+		}
 		m := issueMutation{q: q, actor: owner, org: org, policy: current.policy()}
 		p, err := getProject(ctx, q, owner, org, project, current.policy())
 		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) || err == nil && !(service && p.Policy.CanMutateIssues() || !service && p.Policy.CanAdminister()) {

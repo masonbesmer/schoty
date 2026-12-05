@@ -6,12 +6,18 @@ final class AccessibilityUITests: XCTestCase {
     private var server: Server?
     /// What a test created, removed afterwards so later suites see the sidebar and lists they expect.
     private var created: [String] = []
+    /// The account's accent was changed; tearDown sets the default again.
+    private var accentChanged = false
 
     override func setUp() { continueAfterFailure = true }
 
     override func tearDown() async throws {
         guard let server else { return }
         defer { server.close() }
+        if accentChanged {
+            let (_, status) = try await server.send("PATCH", "me/preferences", ["accent": "blue"])
+            XCTAssertEqual(status, 200, "accent not reset")
+        }
         // Plugins first: an installed plugin would add its links to every later issue detail.
         // One failed removal does not keep the others.
         let plugins = created.filter { $0.contains("/plugins/") }
@@ -31,9 +37,25 @@ final class AccessibilityUITests: XCTestCase {
     /// screen; testTextGrowsWithDynamicType measures that they grow.
     typealias Match = @MainActor (XCUIElement) -> Bool
     private static let text: Match = { $0.elementType == .staticText }
-    private static let transition: Match = { $0.identifier.hasPrefix("transition-") }
-    /// Issue detail scrolled to its plugin link: also rows below the transitions.
-    private static let scrolledDetail: Match = { transition($0) || ["addPhoto", "noComments"].contains($0.identifier) }
+    /// Status transitions and the approvals rows below them (V7-7).
+    /// The audit does not always report the identifier of these rows, so they are matched by label too.
+    private static let transition: Match = {
+        $0.identifier.hasPrefix("transition-") || ["approveIssue", "noApprovals"].contains($0.identifier)
+            || ["Approve this status", "No one has approved this status yet."].contains($0.label)
+    }
+    /// Issue detail scrolled to its plugin link: also rows below the transitions, and the link.
+    private static let scrolledDetail: Match = {
+        transition($0) || ["addPhoto", "noComments"].contains($0.identifier) || $0.identifier.hasPrefix("pluginLink-")
+            || $0.label.hasPrefix("Open in Links test")
+            // The link row's plugin name (footnote), reported on its own since V7-7 moved the row lower.
+            || ($0.elementType == .staticText && $0.label == "Links test")
+    }
+    /// Issue detail scrolled to its approvals: the Description section header below them sits at
+    /// the scroll edge, where the audit reports it as an element or, at other offsets, without one
+    /// (exclusion 6). testTextGrowsWithDynamicType checks that the header grows.
+    private static let atApprovals: Match = {
+        scrolledDetail($0) || ($0.elementType == .staticText && $0.identifier.isEmpty && $0.label == "Description")
+    }
 
     /// Runs every audit type on what is on screen. Each issue fails the test unless it is one of
     /// the narrow exclusions below, which are listed with their reasons in docs/STATUS.md.
@@ -51,7 +73,11 @@ final class AccessibilityUITests: XCTestCase {
             + statusItems.map { $0.insetBy(dx: -12, dy: -12) }
         let handler: (XCUIAccessibilityAuditIssue) -> Bool = { issue in
             guard let reason = Self.exclusion(issue, chrome: chrome, partiallyUnsupported: partiallyUnsupported,
-                                              elementless: elementless) else { return false }
+                                              elementless: elementless) else {
+                let element = issue.element.map { "\($0.elementType.rawValue) '\($0.identifier)' '\($0.label)'" } ?? "no element"
+                XCTContext.runActivity(named: "Not excluded on \(screen): \(issue.compactDescription) on \(element)") { _ in }
+                return false
+            }
             XCTContext.runActivity(named: "Excluded on \(screen): \(issue.compactDescription) (\(reason))") { _ in }
             return true
         }
@@ -186,20 +212,7 @@ final class AccessibilityUITests: XCTestCase {
         let server = try await product()
         let org = try await server.organization()
         let project = try await server.project(org, key: "START")
-        let origin = "https://links.example.test"
-        let manifest: [String: Any] = [
-            "manifestVersion": 1, "id": "dev.schoty.iostest", "name": "Links test", "publisher": "Schoty tests", "version": "1.0.0",
-            "description": "Adds a link to issue detail.", "apiVersion": 1, "endpoint": "\(origin)/webhook",
-            "scopes": ["issues:read"], "events": ["plugin.ping"], "configSchema": ["type": "object", "properties": [:]],
-            "links": [["label": "Open in Links test", "url": "\(origin)/orgs/{org}/projects/{project}/issues/{issue}"]],
-        ]
-        // Owner session signed in moments ago: recent authentication for the install.
-        let (installed, status) = try await server.send("POST", "orgs/\(org)/plugins", [
-            "manifest": manifest, "scopes": ["issues:read"], "events": ["plugin.ping"], "projects": [project], "grant": "viewer",
-        ])
-        XCTAssertEqual(status, 201, "\(installed)")
-        let install = try XCTUnwrap((installed["install"] as? [String: Any])?["id"] as? String)
-        created.append("orgs/\(org)/plugins/\(install)")
+        let origin = try await installLinksPlugin(server, org, project)
         let key = try await createIssue(server, org, project, "Linked \(UUID().uuidString.prefix(6))")
         let (issue, _) = try await server.send("GET", "orgs/\(org)/issues/by-key/\(key)")
         let issueID = try XCTUnwrap(issue["id"] as? String)
@@ -219,6 +232,26 @@ final class AccessibilityUITests: XCTestCase {
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 15), "the link did not open in the browser")
         app.activate()
+    }
+
+    /// Installs a plugin with one issue link (START only); tearDown uninstalls it. Returns its origin.
+    @MainActor
+    private func installLinksPlugin(_ server: Server, _ org: String, _ project: String) async throws -> String {
+        let origin = "https://links.example.test"
+        let manifest: [String: Any] = [
+            "manifestVersion": 1, "id": "dev.schoty.iostest", "name": "Links test", "publisher": "Schoty tests", "version": "1.0.0",
+            "description": "Adds a link to issue detail.", "apiVersion": 1, "endpoint": "\(origin)/webhook",
+            "scopes": ["issues:read"], "events": ["plugin.ping"], "configSchema": ["type": "object", "properties": [:]],
+            "links": [["label": "Open in Links test", "url": "\(origin)/orgs/{org}/projects/{project}/issues/{issue}"]],
+        ]
+        // Owner session signed in moments ago: recent authentication for the install.
+        let (installed, status) = try await server.send("POST", "orgs/\(org)/plugins", [
+            "manifest": manifest, "scopes": ["issues:read"], "events": ["plugin.ping"], "projects": [project], "grant": "viewer",
+        ])
+        XCTAssertEqual(status, 201, "\(installed)")
+        let install = try XCTUnwrap((installed["install"] as? [String: Any])?["id"] as? String)
+        created.append("orgs/\(org)/plugins/\(install)")
+        return origin
     }
 
     @MainActor
@@ -295,6 +328,7 @@ final class AccessibilityUITests: XCTestCase {
         let project = try await server.project(org, key: "START")
         let day = Date.ISO8601FormatStyle(timeZone: .current).year().month().day()
         let first = Calendar.current.dateInterval(of: .month, for: .now)!.start
+        _ = try await installLinksPlugin(server, org, project)
         let key = try await createIssue(server, org, project, "Grows \(UUID().uuidString.prefix(6))",
                                         start: first.formatted(day), due: Calendar.current.date(byAdding: .day, value: 20, to: first)!.formatted(day))
         func height(_ element: XCUIElement, _ app: XCUIApplication) -> CGFloat {
@@ -317,7 +351,10 @@ final class AccessibilityUITests: XCTestCase {
                 self.open("project-START", in: app)
                 self.open("issue-\(key)", in: app)
                 return [height(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'transition-'")).firstMatch, app),
-                        height(app.buttons["addPhoto"], app), height(app.staticTexts["noComments"], app)]
+                        height(app.staticTexts["noApprovals"], app), height(app.buttons["approveIssue"], app),
+                        height(app.staticTexts["Description"].firstMatch, app),
+                        height(app.buttons["addPhoto"], app), height(app.buttons["pluginLink-0"], app),
+                        height(app.staticTexts["noComments"], app)]
             }),
         ]
         for (name, measure) in screens {
@@ -354,8 +391,44 @@ final class AccessibilityUITests: XCTestCase {
         try audit(app, "dark issue detail", partiallyUnsupported: Self.transition)
         backToRoot(app)
         app.buttons["accounts"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Sign out on this device"].waitForExistence(timeout: 10), "account screen did not open")
+        XCTAssertTrue(app.staticTexts["Starter"].firstMatch.waitForExistence(timeout: 10), "account screen did not open")
         try audit(app, "dark account", partiallyUnsupported: Self.text)
+    }
+
+    /// A non-default accent (V7-7): its light and dark values on the sidebar, an issue detail with
+    /// the approvals section and watch button, and the account screen with project notification levels.
+    @MainActor
+    func testNonDefaultAccent() async throws {
+        let server = try await product()
+        let (_, status) = try await server.send("PATCH", "me/preferences", ["accent": "purple"])
+        XCTAssertEqual(status, 200)
+        accentChanged = true
+        let org = try await server.organization()
+        let project = try await server.project(org, key: "START")
+        let key = try await createIssue(server, org, project, "Accent \(UUID().uuidString.prefix(6))")
+        for dark in [false, true] {
+            XCUIDevice.shared.appearance = dark ? .dark : .light
+            defer { XCUIDevice.shared.appearance = .light }
+            let mode = dark ? "dark" : "light"
+            let app = try await signedIn(server)
+            ready("project-", "dashboard-", in: app)
+            try audit(app, "\(mode) accent sidebar", partiallyUnsupported: Self.text)
+            open("project-START", in: app)
+            open("issue-\(key)", in: app)
+            XCTAssertTrue(app.navigationBars[key].waitForExistence(timeout: 15), "issue did not open")
+            ready("saveIssue", in: app)
+            try audit(app, "\(mode) accent issue detail", partiallyUnsupported: Self.transition)
+            // The approvals section sits below the details.
+            let approve = app.buttons["approveIssue"]
+            reveal(approve, in: app)
+            XCTAssertTrue(approve.waitForExistence(timeout: 15), "approvals section not shown")
+            try audit(app, "\(mode) accent issue detail at approvals", partiallyUnsupported: Self.atApprovals, elementless: true)
+            backToRoot(app)
+            app.buttons["accounts"].firstMatch.tap()
+            XCTAssertTrue(app.staticTexts["Starter"].firstMatch.waitForExistence(timeout: 10), "account screen did not open")
+            try audit(app, "\(mode) accent account", partiallyUnsupported: Self.text)
+            app.terminate()
+        }
     }
 
     /// Inbox with an unread and a read notification from another member.
@@ -408,7 +481,7 @@ final class AccessibilityUITests: XCTestCase {
     func testAccountSettings() async throws {
         let app = try await signedIn(try await product())
         app.buttons["accounts"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Sign out on this device"].waitForExistence(timeout: 10), "account screen did not open")
+        XCTAssertTrue(app.staticTexts["Starter"].firstMatch.waitForExistence(timeout: 10), "account screen did not open")
         try audit(app, "account", partiallyUnsupported: Self.text)
     }
 }

@@ -1,0 +1,80 @@
+import type { components } from "@schoty/sdk";
+import type { Issue, ProjectIssueType, SavedView } from "./issues.ts";
+
+export type FieldDefinition = components["schemas"]["FieldDefinition"];
+export type Grouping = SavedView["display"]["grouping"];
+export type Group = { key: string; label: string; order: string; issues: Issue[] };
+/** Display names the grouping needs; each returns a label for an id. */
+export type Names = {
+  status: (issue: Issue) => string; project: (id: string) => string; person: (id: string) => string; label: (id: string) => string;
+};
+
+const groupKinds = new Set(["single-select", "multi-select", "user", "multi-user", "boolean"]);
+const priorityRank: Record<string, number> = { urgent: 0, high: 1, medium: 2, low: 3, none: 4 };
+const priorityLabel: Record<string, string> = { none: "No priority", urgent: "Urgent", high: "High", medium: "Medium", low: "Low" };
+const last = "￿";
+
+/**
+ * Fields a view can be grouped by for this reader (ADR 0059): active single-select,
+ * multi-select, user, multi-user and boolean fields bound to an active type of a readable project.
+ */
+export function groupableFields(types: (ProjectIssueType[] | undefined)[]): FieldDefinition[] {
+  const fields = new Map<string, FieldDefinition>();
+  for (const type of types.flat()) {
+    if (!type?.active) continue;
+    for (const field of type.definitions) {
+      if (field.definition.active && groupKinds.has(field.definition.kind) && type.fields.some((b) => b.fieldId === field.id)) fields.set(field.id, field);
+    }
+  }
+  return [...fields.values()].sort((a, b) => a.definition.name.localeCompare(b.definition.name));
+}
+
+/** Groups issues client-side over the server's order; multi-valued groupings list an issue under each value. */
+export function groupIssues(issues: Issue[], grouping: Grouping, names: Names, field?: FieldDefinition): Group[] {
+  const groups = new Map<string, Group>();
+  const add = (key: string, label: string, order: string, issue: Issue) => {
+    const group = groups.get(key) ?? { key, label, order, issues: [] };
+    group.issues.push(issue);
+    groups.set(key, group);
+  };
+  for (const issue of issues) {
+    switch (grouping) {
+      case "status": add(`${issue.projectId}:${issue.status}`, names.status(issue), names.status(issue), issue); break;
+      case "priority": add(issue.priority, priorityLabel[issue.priority] ?? issue.priority, String(priorityRank[issue.priority] ?? 9), issue); break;
+      case "project": add(issue.projectId, names.project(issue.projectId), names.project(issue.projectId), issue); break;
+      case "assignee":
+        if (issue.assigneeIds.length === 0) add("none", "No assignee", last, issue);
+        for (const id of issue.assigneeIds) add(id, names.person(id), names.person(id), issue);
+        break;
+      case "label":
+        if (issue.labelIds.length === 0) add("none", "No label", last, issue);
+        for (const id of issue.labelIds) add(id, names.label(id), names.label(id), issue);
+        break;
+      case "field":
+        // A field this reader cannot use (inactive, unbound, unreadable) shows the view ungrouped.
+        if (field && groupKinds.has(field.definition.kind)) { byField(issue, field, names, add); break; }
+        add("all", "", "", issue);
+        break;
+      default: add("all", "", "", issue);
+    }
+  }
+  return [...groups.values()].sort((a, b) => a.order.localeCompare(b.order));
+}
+
+function byField(issue: Issue, field: FieldDefinition, names: Names, add: (key: string, label: string, order: string, issue: Issue) => void) {
+  const value = issue.customFields?.find((item) => item.fieldId === field.id)?.value;
+  const { kind, options = [] } = field.definition;
+  if (kind === "boolean") {
+    if (value?.boolean === undefined) add("none", "None", last, issue);
+    else add(String(value.boolean), value.boolean ? "Yes" : "No", value.boolean ? "0" : "1", issue);
+    return;
+  }
+  const ids = value?.ids ?? [];
+  if (ids.length === 0) add("none", "None", last, issue);
+  for (const id of ids) {
+    if (kind === "user" || kind === "multi-user") { add(id, names.person(id), names.person(id), issue); continue; }
+    const at = options.findIndex((option) => option.id === id);
+    // Options keep their configured order; an unknown option sorts after them.
+    add(id, options[at]?.name ?? "Unknown option", at < 0 ? "9999" : String(at).padStart(4, "0"), issue);
+  }
+}

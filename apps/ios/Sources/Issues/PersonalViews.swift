@@ -49,6 +49,8 @@ extension Components.Schemas.NotificationKind {
         case .automation: "sent an automated notice about"
         case .agent: "reported on an agent run for"
         case .approval: "asked for an approval on"
+        case .approved: "approved"
+        case .created: "created"
         }
     }
 }

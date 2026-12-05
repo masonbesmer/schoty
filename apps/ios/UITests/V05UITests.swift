@@ -194,7 +194,11 @@ final class V05UITests: XCTestCase {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         XCTAssertFalse(springboard.alerts.firstMatch.waitForExistence(timeout: 3), "a permission prompt appeared without a user action")
         app.buttons["accounts"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Sign out on this device"].waitForExistence(timeout: 10), "account screen did not open")
+        XCTAssertTrue(app.staticTexts["Starter"].firstMatch.waitForExistence(timeout: 10), "account screen did not open")
+        // The notification levels section pushes the push settings and Sign out below the fold.
+        let signOut = app.buttons["Sign out on this device"]
+        reveal(signOut, in: app)
+        XCTAssertTrue(signOut.exists, "account screen did not scroll to Sign out")
         XCTAssertFalse(app.buttons["enablePush"].exists, "push settings shown although the server has no APNs credentials")
         XCTAssertFalse(springboard.alerts.firstMatch.exists)
     }

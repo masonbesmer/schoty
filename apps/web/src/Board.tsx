@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type
 import { Dialog } from "./Dialog.tsx";
 import { APIError, api, data, message, problemCode, requestKey, versionTag } from "./api.ts";
 import { Alert, useAction, val } from "./forms.tsx";
+import { blockedMessage } from "./rules.ts";
 import { BoardSettings, ViewSharing } from "./BoardSettings.tsx";
 import { QuickCreate } from "./IssueList.tsx";
 import { DuplicateView } from "./ViewList.tsx";
@@ -228,6 +229,8 @@ export function Board({ view }: { view: SavedView }) {
         if (code === "transition_warning") { setPending({ ...next, warning: true }); return; }
         setPending(undefined);
         acknowledged.current = false;
+        const blocked = blockedMessage(error);
+        if (blocked) throw new Error(blocked, { cause: error });
         if (code === "stale_board" || code === "stale_version" || code === "invalid_page") {
           throw new Error("The board changed while you were moving the card. It has been refreshed; try again.", { cause: error });
         }

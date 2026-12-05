@@ -445,6 +445,17 @@ func (q *Queries) GetUserOIDCIdentity(ctx context.Context, userID uuid.UUID) (Ge
 	return i, err
 }
 
+const getUserPreferences = `-- name: GetUserPreferences :one
+SELECT user_id, accent, updated_at FROM user_preferences WHERE user_id = $1
+`
+
+func (q *Queries) GetUserPreferences(ctx context.Context, userID uuid.UUID) (UserPreference, error) {
+	row := q.db.QueryRow(ctx, getUserPreferences, userID)
+	var i UserPreference
+	err := row.Scan(&i.UserID, &i.Accent, &i.UpdatedAt)
+	return i, err
+}
+
 const insertAccessToken = `-- name: InsertAccessToken :exec
 INSERT INTO native_access_tokens (token_hash, session_id, expires_at) VALUES ($1, $2, $3)
 `
@@ -1004,6 +1015,24 @@ type SetTOTPStepParams struct {
 func (q *Queries) SetTOTPStep(ctx context.Context, arg SetTOTPStepParams) error {
 	_, err := q.db.Exec(ctx, setTOTPStep, arg.UserID, arg.LastUsedStep)
 	return err
+}
+
+const setUserAccent = `-- name: SetUserAccent :one
+INSERT INTO user_preferences (user_id, accent) VALUES ($1, $2)
+ON CONFLICT (user_id) DO UPDATE SET accent = EXCLUDED.accent, updated_at = now()
+RETURNING user_id, accent, updated_at
+`
+
+type SetUserAccentParams struct {
+	UserID uuid.UUID
+	Accent string
+}
+
+func (q *Queries) SetUserAccent(ctx context.Context, arg SetUserAccentParams) (UserPreference, error) {
+	row := q.db.QueryRow(ctx, setUserAccent, arg.UserID, arg.Accent)
+	var i UserPreference
+	err := row.Scan(&i.UserID, &i.Accent, &i.UpdatedAt)
+	return i, err
 }
 
 const takeAuthCode = `-- name: TakeAuthCode :one

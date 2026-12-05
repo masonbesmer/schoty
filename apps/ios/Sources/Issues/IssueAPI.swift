@@ -20,6 +20,8 @@ struct APIProblem: Error, Equatable {
     let detail: String?
     let currentVersion: Int64?
     let transitions: [AvailableTransition]
+    /// Rule kinds that blocked a transition (ADR 0055); never link or approver details.
+    let failedRules: [String]
 
     init(_ status: Int, _ problem: Components.Schemas.Problem?) {
         self.status = status
@@ -27,6 +29,7 @@ struct APIProblem: Error, Equatable {
         detail = problem?.detail ?? problem?.title
         currentVersion = problem?.currentVersion
         transitions = problem?.transitions ?? []
+        failedRules = problem?.failedRules ?? []
     }
 }
 

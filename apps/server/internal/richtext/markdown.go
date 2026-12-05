@@ -209,3 +209,25 @@ func marked(text string, marks *[]api.RichTextMark) string {
 	}
 	return out
 }
+
+// FromText turns plain text or Markdown source into paragraphs with hard breaks; the text
+// is kept verbatim.
+func FromText(s string) api.RichTextDoc {
+	doc := api.RichTextDoc{Type: "doc", SchemaVersion: 1, Content: []api.RichTextNode{}}
+	for _, para := range strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n\n") {
+		if strings.TrimSpace(para) == "" {
+			continue
+		}
+		inline := []api.RichTextNode{}
+		for i, line := range strings.Split(strings.Trim(para, "\n"), "\n") {
+			if i > 0 {
+				inline = append(inline, api.RichTextNode{Type: "hardBreak"})
+			}
+			if line != "" {
+				inline = append(inline, api.RichTextNode{Type: "text", Text: &line})
+			}
+		}
+		doc.Content = append(doc.Content, api.RichTextNode{Type: "paragraph", Content: &inline})
+	}
+	return doc
+}

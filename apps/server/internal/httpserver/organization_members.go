@@ -62,3 +62,17 @@ func (h *handlers) RemoveOrganizationMember(ctx context.Context, req api.RemoveO
 	}
 	return api.RemoveOrganizationMember204Response{Headers: api.RemoveOrganizationMember204ResponseHeaders{ETag: versionTag(version)}}, nil
 }
+
+func (h *handlers) ListAssignableUsers(ctx context.Context, req api.ListAssignableUsersRequestObject) (api.ListAssignableUsersResponseObject, error) {
+	p, problem, status := h.signedIn(ctx)
+	if problem != nil {
+		return api.ListAssignableUsersdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+	}
+	page, err := h.tenancy.ListAssignableUsers(ctx, p.UserID, req.Org, req.Project, req.Params.Cursor, pageLimit(req.Params.Limit))
+	if code, problem := h.tenancyProblem(ctx, err); code != 0 {
+		return api.ListAssignableUsersdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return api.ListAssignableUsers200JSONResponse(page), nil
+}

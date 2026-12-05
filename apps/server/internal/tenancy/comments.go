@@ -70,6 +70,14 @@ func (m issueMutation) commentValue(ctx context.Context, issue sqlcdb.Issue, row
 		}
 		value.AuthorId = &row.AuthorID
 		value.Body = &doc
+		name := "Former member"
+		member, err := m.q.GetOrgMember(ctx, sqlcdb.GetOrgMemberParams{OrgID: m.org, UserID: row.AuthorID})
+		if err == nil {
+			name = member.DisplayName
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return value, err
+		}
+		value.AuthorName = &name
 	}
 	return value, nil
 }

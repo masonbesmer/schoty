@@ -334,7 +334,12 @@ func (h *Handler) leave(c *client) {
 	c.viewing = uuid.Nil
 }
 
+// revokedOr ends the subscription on a denial; a person refused by the organization's
+// two-factor policy (ADR 0057) gets code two_factor_required.
 func (h *Handler) revokedOr(_ context.Context, c *client, err error, write func(serverMessage) error) error {
+	if errors.Is(err, tenancy.ErrTwoFactorRequired) {
+		return h.revokedWith(c, "two_factor_required", write)
+	}
 	if errors.Is(err, tenancy.ErrNotFound) || errors.Is(err, tenancy.ErrForbidden) {
 		return h.revoked(c, write)
 	}
@@ -342,11 +347,15 @@ func (h *Handler) revokedOr(_ context.Context, c *client, err error, write func(
 }
 
 func (h *Handler) revoked(c *client, write func(serverMessage) error) error {
+	return h.revokedWith(c, "", write)
+}
+
+func (h *Handler) revokedWith(c *client, code string, write func(serverMessage) error) error {
 	h.Hub.remove(c)
 	c.viewing = uuid.Nil
 	org := c.org
 	c.org = uuid.Nil
-	if err := write(serverMessage{Type: "permission_revoked", Org: &org}); err != nil {
+	if err := write(serverMessage{Type: "permission_revoked", Org: &org, Code: code}); err != nil {
 		return err
 	}
 	return errRevoked

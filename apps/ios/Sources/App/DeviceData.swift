@@ -42,6 +42,16 @@ import WidgetKit
         Task { await endActivities { $0.instance == instance && $0.user == user } }
     }
 
+    /// Removes one scope's data: its organization refuses the account until it enrolls in two-factor.
+    static func leave(_ scope: DataScope) {
+        if current?.scope == scope { current = nil }
+        if lastScope == scope {
+            clearSnapshot()
+            lastScope = nil
+        }
+        Task { await endActivities { $0 == scope } }
+    }
+
     /// My work for the widgets, unless the workspace changed meanwhile.
     static func write(_ dashboard: Components.Schemas.PersonalDashboard, scope: DataScope, session: ObjectIdentifier, now: Date = .now) {
         guard let current, current.scope == scope, current.session == session else { return }

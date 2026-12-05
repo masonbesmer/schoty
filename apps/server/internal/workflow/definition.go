@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 
 	"schoty/internal/api"
 	"schoty/internal/customfield"
@@ -78,7 +79,8 @@ func validRule(rule *api.WorkflowRule, depth int, budget *int) bool {
 		return false
 	}
 	extras := 0
-	for _, found := range []bool{rule.Rules != nil, rule.FieldId != nil, rule.Value != nil, rule.Role != nil, rule.Relation != nil, rule.Category != nil} {
+	for _, found := range []bool{rule.Rules != nil, rule.FieldId != nil, rule.Value != nil, rule.Role != nil, rule.Relation != nil, rule.Category != nil,
+		rule.PrState != nil, rule.Count != nil} {
 		if found {
 			extras++
 		}
@@ -111,8 +113,18 @@ func validRule(rule *api.WorkflowRule, depth int, budget *int) bool {
 		case "owner", "admin", "manager", "contributor", "viewer", "guest":
 			return true
 		}
-	case "children-complete", "no-open-blockers":
+	case "children-complete", "no-open-blockers", "git-ci-passing":
 		return extras == 0
+	case "git-pull-request":
+		return extras == 1 && rule.PrState != nil && (*rule.PrState == "open" || *rule.PrState == "merged")
+	case "approvals":
+		if rule.Count == nil || *rule.Count < 1 || *rule.Count > 10 {
+			return false
+		}
+		if rule.Role == nil {
+			return extras == 1
+		}
+		return extras == 2 && (*rule.Role == "manager" || *rule.Role == "contributor")
 	case "related-status":
 		if extras != 2 || rule.Relation == nil || rule.Category == nil || !CategoryValid(*rule.Category) {
 			return false
@@ -154,6 +166,47 @@ func Evaluate(rule *api.WorkflowRule, leaf func(*api.WorkflowRule) bool) bool {
 		return !Evaluate(&(*rule.Rules)[0], leaf)
 	default:
 		return leaf(rule)
+	}
+}
+
+// Explain evaluates rule like Evaluate and, when it is false, returns the kinds of the
+// leaves that decided the result (each kind once, in evaluation order).
+func Explain(rule *api.WorkflowRule, leaf func(*api.WorkflowRule) bool) (bool, []api.WorkflowRuleKind) {
+	if rule == nil {
+		return true, nil
+	}
+	ok, kinds := explain(rule, leaf)
+	if ok {
+		return true, nil
+	}
+	var unique []api.WorkflowRuleKind
+	for _, kind := range kinds {
+		if !slices.Contains(unique, kind) {
+			unique = append(unique, kind)
+		}
+	}
+	return false, unique
+}
+
+// explain returns a rule's value and the leaves that decided it: the first deciding
+// child of and/or, else all children.
+func explain(rule *api.WorkflowRule, leaf func(*api.WorkflowRule) bool) (bool, []api.WorkflowRuleKind) {
+	switch rule.Kind {
+	case "and", "or":
+		var all []api.WorkflowRuleKind
+		for _, child := range *rule.Rules {
+			result, kinds := explain(&child, leaf)
+			if rule.Kind == "and" && !result || rule.Kind == "or" && result {
+				return result, kinds
+			}
+			all = append(all, kinds...)
+		}
+		return rule.Kind == "and", all
+	case "not":
+		result, kinds := explain(&(*rule.Rules)[0], leaf)
+		return !result, kinds
+	default:
+		return leaf(rule), []api.WorkflowRuleKind{rule.Kind}
 	}
 }
 

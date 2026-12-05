@@ -4,6 +4,8 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { FieldInputs, fieldChanges, type FieldValues } from "./CustomFields.tsx";
 import { Dialog } from "./Dialog.tsx";
+import { CsvImport } from "./CsvImport.tsx";
+import { blockedText } from "./rules.ts";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { Alert, useAction, val } from "./forms.tsx";
 import { dateAfter, priorities, priorityLabel, statusName, textDoc, typeName, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Issue, type Project } from "./issues.ts";
@@ -106,7 +108,7 @@ function BulkSummary({ result, keys }: { result: BulkResult; keys: Map<string, s
   const failed = result.results.filter((r) => r.outcome === "failed");
   return <div role="status" className="notice">
     <p>Updated {result.results.filter((r) => r.outcome === "updated").length} of {result.results.length}.</p>
-    {failed.length > 0 && <ul>{failed.map((r) => <li key={r.id}><code>{keys.get(r.id) ?? r.id}</code>: {r.problem?.title ?? "Not updated"}</li>)}</ul>}
+    {failed.length > 0 && <ul>{failed.map((r) => <li key={r.id}><code>{keys.get(r.id) ?? r.id}</code>: {blockedText(r.problem) ?? r.problem?.title ?? "Not updated"}</li>)}</ul>}
   </div>;
 }
 
@@ -163,7 +165,7 @@ function CreateIssue({ project, onClose }: { project: Project; onClose: () => vo
           </select></label>
           <label className="field"><span>Due date</span><input name="dueDate" type="date" defaultValue={template?.dueOffsetDays === undefined ? undefined : dateAfter(template.dueOffsetDays)} /></label>
         </div>
-        <FieldInputs config={config} current={{}} edits={fields} onChange={setFields} />
+        <FieldInputs project={project.id} config={config} current={{}} edits={fields} onChange={setFields} />
         <label className="field"><span>Description</span><textarea name="description" rows={5} placeholder={template?.description.content.length ? "Leave empty to use the template’s description" : undefined} /></label>
         {template && <p className="hint">Labels, assignees and field values come from the template.</p>}
         <Alert>{action.error}</Alert>
@@ -230,7 +232,7 @@ function Trash({ project }: { project: Project }) {
   </>;
 }
 
-export function ProjectIssues({ project, trash }: { project: Project; trash: boolean }) {
+export function ProjectIssues({ project, trash, csv }: { project: Project; trash: boolean; csv: boolean }) {
   const { org } = useScope();
   const key = useKey();
   const [sort, setSort] = useState("created");
@@ -260,15 +262,17 @@ export function ProjectIssues({ project, trash }: { project: Project; trash: boo
   const items = issues.data?.pages.flatMap((page) => page.items) ?? [];
   return <section aria-labelledby="list-title">
     <div className="section-head">
-      <h2 id="list-title">{trash ? "Trash" : "Issues"}</h2>
+      <h2 id="list-title">{trash ? "Trash" : csv ? "Import" : "Issues"}</h2>
       <nav className="tabs" aria-label="Issue lists">
-        <a href={href({ org, project: project.id })} aria-current={!trash ? "page" : undefined}
+        <a href={href({ org, project: project.id })} aria-current={!trash && !csv ? "page" : undefined}
           onClick={(event) => { event.preventDefault(); navigate({ org, project: project.id }); }}>Issues</a>
         <a href={href({ org, project: project.id, trash: true })} aria-current={trash ? "page" : undefined}
           onClick={(event) => { event.preventDefault(); navigate({ org, project: project.id, trash: true }); }}>Trash</a>
+        {project.capabilities.mutateIssues && <a href={href({ org, project: project.id, csv: true })} aria-current={csv ? "page" : undefined}
+          onClick={(event) => { event.preventDefault(); navigate({ org, project: project.id, csv: true }); }}>Import CSV</a>}
       </nav>
     </div>
-    {trash ? <Trash project={project} /> : <>
+    {csv ? <CsvImport project={project} /> : trash ? <Trash project={project} /> : <>
       <QuickCreate project={project} />
       <div className="list-controls">
         <label className="switcher"><span>Sort</span>

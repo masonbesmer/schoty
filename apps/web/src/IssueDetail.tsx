@@ -2,11 +2,13 @@ import { IssueAgentRuns } from "./AgentRuns.tsx";
 import { Assist } from "./Assist.tsx";
 import { GitLinks } from "./GitLinks.tsx";
 import type { IssuePatch, RichTextDoc } from "@schoty/sdk";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useState } from "react";
 import { api, data, message, problemCode, requestKey, versionTag } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
-import { docText, isUUID, priorities, priorityLabel, statusName, textDoc, typeName, useKey, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
+import { docText, isUUID, priorities, priorityLabel, statusName, textDoc, typeName, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
+import { Picker } from "./Picker.tsx";
+import { blockedMessage } from "./rules.ts";
 import { navigate, useRoute } from "./route.ts";
 import { FieldInputs, fieldChanges, type FieldValues } from "./CustomFields.tsx";
 import { usePresence } from "./realtime.tsx";
@@ -14,9 +16,11 @@ import { useMilestones } from "./Milestones.tsx";
 
 const DescriptionEditor = lazy(() => import("./Editor.tsx"));
 
-type Draft = { title: string; priority: Issue["priority"]; startDate: string; dueDate: string; milestone: string; description?: RichTextDoc | undefined; fields: FieldValues };
+type Draft = { title: string; priority: Issue["priority"]; startDate: string; dueDate: string; milestone: string; assignees: string[]; labels: string[];
+  description?: RichTextDoc | undefined; fields: FieldValues };
 const draftOf = (issue: Issue): Draft => ({ title: issue.title, priority: issue.priority, startDate: issue.startDate ?? "", dueDate: issue.dueDate ?? "",
-  milestone: issue.milestoneId ?? "", fields: {} });
+  milestone: issue.milestoneId ?? "", assignees: issue.assigneeIds, labels: issue.labelIds, fields: {} });
+const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
 
 /**
  * Edits an issue. The draft is based on the version it was loaded from. A newer
@@ -31,7 +35,10 @@ function Properties({ issue, onSaved }: { issue: Issue; onSaved: () => Promise<v
   const [editorKey, setEditorKey] = useState(0);
   const action = useAction();
   const changed = draft.title !== base.title || draft.priority !== base.priority || draft.startDate !== (base.startDate ?? "") ||
-    draft.dueDate !== (base.dueDate ?? "") || draft.milestone !== (base.milestoneId ?? "") || draft.description !== undefined || Object.keys(draft.fields).length > 0;
+    draft.dueDate !== (base.dueDate ?? "") || draft.milestone !== (base.milestoneId ?? "") || draft.description !== undefined || Object.keys(draft.fields).length > 0 ||
+    !sameIds(draft.assignees, base.assigneeIds) || !sameIds(draft.labels, base.labelIds);
+  const people = (useAssignable(issue.projectId).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
+  const labels = (useProjectLabels(issue.projectId).data ?? []).map((item) => ({ id: item.id, label: item.name }));
   const milestones = useMilestones(issue.projectId).data?.filter((m) => m.state === "open" || m.id === base.milestoneId) ?? [];
   const newer = issue.version > base.version;
   if (newer && !changed && !action.busy) {
@@ -51,6 +58,8 @@ function Properties({ issue, onSaved }: { issue: Issue; onSaved: () => Promise<v
       if (draft.startDate !== (base.startDate ?? "")) body.startDate = { value: draft.startDate || null };
       if (draft.dueDate !== (base.dueDate ?? "")) body.dueDate = { value: draft.dueDate || null };
       if (draft.milestone !== (base.milestoneId ?? "")) body.milestoneId = { value: draft.milestone || null };
+      if (!sameIds(draft.assignees, base.assigneeIds)) body.assigneeIds = draft.assignees;
+      if (!sameIds(draft.labels, base.labelIds)) body.labelIds = draft.labels;
       if (draft.description) body.description = draft.description;
       if (Object.keys(draft.fields).length > 0) body.customFields = fieldChanges(draft.fields);
       const result = await api.PATCH("/orgs/{org}/issues/{issue}", {
@@ -97,7 +106,12 @@ function Properties({ issue, onSaved }: { issue: Issue; onSaved: () => Promise<v
           </select>
         </label>}
       </div>
-      <FieldInputs config={config} current={current} edits={draft.fields} onChange={(fields) => { setDraft({ ...draft, fields }); }} />
+      <div className="row">
+        <Picker label="Assignees" options={people} selected={draft.assignees} nameOf={() => "Person without access"}
+          onChange={(assignees) => { setDraft({ ...draft, assignees }); }} />
+        <Picker label="Labels" options={labels} selected={draft.labels} onChange={(next) => { setDraft({ ...draft, labels: next }); }} />
+      </div>
+      <FieldInputs project={issue.projectId} config={config} current={current} edits={draft.fields} onChange={(fields) => { setDraft({ ...draft, fields }); }} />
       <div className="field"><span id="description-label">Description</span>
         <Suspense fallback={<p role="status">Loading editor…</p>}>
           <DescriptionEditor key={editorKey} doc={base.description} onChange={(description) => { setDraft((latest) => ({ ...latest, description })); }} />
@@ -131,10 +145,15 @@ function Transitions({ issue, onChanged }: { issue: Issue; onChanged: () => Prom
     {transitions.data.items.length === 0 ? <p className="muted">No transitions are available to you.</p> :
       <div className="actions">{transitions.data.items.map((item) => <button key={item.id} className="secondary" disabled={action.busy || (warned && !acknowledge)}
         onClick={() => void action.run(async () => {
-          data(await api.POST("/orgs/{org}/issues/{issue}/transition", {
-            params: { path: { org, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
-            body: { transitionId: item.id, ...(warned && { acknowledgedWarnings: ["blocked"] }) },
-          }));
+          try {
+            data(await api.POST("/orgs/{org}/issues/{issue}/transition", {
+              params: { path: { org, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
+              body: { transitionId: item.id, ...(warned && { acknowledgedWarnings: ["blocked"] }) },
+            }));
+          } catch (error) {
+            const blocked = blockedMessage(error);
+            throw blocked ? new Error(blocked) : error;
+          }
           setAcknowledge(false);
           await onChanged();
         })}>{item.name}</button>)}</div>}
@@ -142,6 +161,63 @@ function Transitions({ issue, onChanged }: { issue: Issue; onChanged: () => Prom
       This issue has open blockers. Change its status anyway.</label>}
     <Alert>{action.error}</Alert>
   </div>;
+}
+
+/** Approvals of the issue's current status (ADR 0055): who approved, approve, withdraw. */
+function Approvals({ issue, canApprove, onStale }: { issue: Issue; canApprove: boolean; onStale: () => Promise<void> }) {
+  const { org, user } = useScope();
+  const key = useKey();
+  const client = useQueryClient();
+  const action = useAction();
+  const list = useQuery({
+    queryKey: key("issue", issue.id, "approvals"),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}/approvals", { params: { path: { org, issue: issue.id } }, signal })).items,
+  });
+  const mine = list.data?.some((item) => item.userId === user) ?? false;
+  const change = (approve: boolean) => void action.run(async () => {
+    const params = { path: { org, issue: issue.id }, header: { "If-Match": versionTag(issue.version) } };
+    const result = approve ? await api.POST("/orgs/{org}/issues/{issue}/approvals", { params }) : await api.DELETE("/orgs/{org}/issues/{issue}/approvals/mine", { params });
+    if (result.response.status === 412) {
+      await onStale();
+      throw new Error("The issue changed since you opened it. Review it, then try again.");
+    }
+    client.setQueryData(key("issue", issue.id, "approvals"), data(result).items);
+  });
+  return <section aria-labelledby="approvals-title">
+    <h3 id="approvals-title">Approvals</h3>
+    {list.error && <Alert>{message(list.error)}</Alert>}
+    {list.data && (list.data.length === 0 ? <p className="muted">No one has approved this status yet.</p> :
+      <ul className="records" aria-label="Approved by">{list.data.map((item) => <li key={item.userId}>
+        <strong>{item.userId === user ? "You" : item.displayName}</strong> <time className="muted" dateTime={item.approvedAt}>{new Date(item.approvedAt).toLocaleString()}</time>
+      </li>)}</ul>)}
+    {list.data && <div className="actions">
+      {mine ? <button className="secondary" disabled={action.busy} onClick={() => { change(false); }}>Withdraw my approval</button>
+        : canApprove && <button className="secondary" disabled={action.busy} onClick={() => { change(true); }}>Approve</button>}
+    </div>}
+    <Alert>{action.error}</Alert>
+  </section>;
+}
+
+/** Watching sends comment, status and approval notifications about the issue (ADR 0056). */
+function WatchToggle({ issue }: { issue: Issue }) {
+  const { org } = useScope();
+  const key = useKey();
+  const client = useQueryClient();
+  const action = useAction();
+  const watch = useQuery({
+    queryKey: key("issue", issue.id, "watch"),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}/watch", { params: { path: { org, issue: issue.id } }, signal })).watching,
+  });
+  if (watch.data === undefined) return watch.error ? <Alert>{message(watch.error)}</Alert> : null;
+  const watching = watch.data;
+  return <>
+    <button className="secondary" aria-pressed={watching} disabled={action.busy} onClick={() => void action.run(async () => {
+      const params = { params: { path: { org, issue: issue.id } } };
+      const next = data(watching ? await api.DELETE("/orgs/{org}/issues/{issue}/watch", params) : await api.PUT("/orgs/{org}/issues/{issue}/watch", params));
+      client.setQueryData(key("issue", issue.id, "watch"), next.watching);
+    })}>Watch issue</button>
+    <Alert>{action.error}</Alert>
+  </>;
 }
 
 function Comments({ issue }: { issue: Issue }) {
@@ -157,6 +233,7 @@ function Comments({ issue }: { issue: Issue }) {
     <h3 id="comments-title">Comments</h3>
     {comments.error && <Alert>{message(comments.error)}</Alert>}
     <ol className="records">{(comments.data ?? []).map((item) => <li key={item.id}>
+      {item.authorName && <p><strong>{item.authorName}</strong></p>}
       <p>{item.deletedAt ? <em>Deleted comment</em> : item.body ? docText(item.body) : ""}</p>
       <time className="muted" dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString()}</time>
     </li>)}</ol>
@@ -266,7 +343,9 @@ export function IssueDetail({ reference }: { reference: string }) {
         <div><dt>Status</dt><dd>{statusName(types, current)}</dd></div>
         <div><dt>Updated</dt><dd><time dateTime={current.updatedAt}>{new Date(current.updatedAt).toLocaleString()}</time></dd></div>
       </dl>
+      <div className="actions"><WatchToggle issue={current} /></div>
       <Transitions issue={current} onChanged={refresh} />
+      <Approvals issue={current} canApprove={project?.capabilities.mutateIssues ?? false} onStale={refresh} />
       <Properties key={current.id} issue={current} onSaved={refresh} />
       <Children issue={current} />
       <Assist issue={current} />

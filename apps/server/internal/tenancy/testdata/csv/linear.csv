@@ -1,0 +1,6 @@
+﻿ID,Team,Title,Description,Status,Estimate,Priority,Project ID,Project,Creator,Assignee,Labels,Cycle Number,Cycle Name,Cycle Start,Cycle End,Created,Updated,Started,Triaged,Completed,Canceled,Archived,Due Date,Parent issue
+ENG-41,Engineering,Cache search results,"Use the existing **cache** layer.
+
+- invalidate on write",Backlog,2,High,p-1,Search,Casey Example,Drew Example,"Performance, Backend",,,,,2026-11-30T10:00:00.000Z,2026-12-01T10:00:00.000Z,,,,,,2027-02-01,
+ENG-42,Engineering,Fix =SUM tooltip,,Todo,,No priority,p-1,Search,Casey Example,,Frontend,,,,,2026-11-30T11:00:00.000Z,2026-11-30T11:00:00.000Z,,,,,,,ENG-41
+ENG-43,Engineering,Ship search v2,,In Progress,3,Urgent,p-1,Search,Casey Example,,,,,,,2026-11-29T09:00:00.000Z,2026-12-02T09:00:00.000Z,2026-12-01T09:00:00.000Z,,,,,,

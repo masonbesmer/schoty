@@ -1,0 +1,60 @@
+import { useId, useState, type KeyboardEvent } from "react";
+
+export type Option = { id: string; label: string };
+
+/**
+ * Keyboard-accessible combobox (ARIA 1.2, list autocomplete) for picking people or labels.
+ * Arrow keys move through the matches, Enter toggles one, Escape closes the list; chosen
+ * items are listed with a remove button each. With `single`, picking replaces the choice.
+ */
+export function Picker({ label, options, selected, onChange, single = false, nameOf }: {
+  label: string; options: Option[]; selected: string[]; onChange: (ids: string[]) => void; single?: boolean; nameOf?: (id: string) => string;
+}) {
+  const id = useId();
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const matches = options.filter((option) => option.label.toLowerCase().includes(query.trim().toLowerCase()));
+  const current = matches[Math.min(active, matches.length - 1)];
+  const name = (value: string) => options.find((option) => option.id === value)?.label ?? nameOf?.(value) ?? "Unknown";
+  const toggle = (value: string) => {
+    if (single) onChange(selected.includes(value) ? [] : [value]);
+    else onChange(selected.includes(value) ? selected.filter((item) => item !== value) : [...selected, value]);
+    setQuery("");
+    if (single) setOpen(false);
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    switch (event.key) {
+      case "ArrowDown": event.preventDefault(); if (open) setActive(Math.min(active + 1, matches.length - 1)); else { setOpen(true); setActive(0); } break;
+      case "ArrowUp": event.preventDefault(); setActive(Math.max(active - 1, 0)); break;
+      // Enter never submits the surrounding form; it picks only an active match.
+      case "Enter": event.preventDefault(); if (open && current) toggle(current.id); break;
+      case "Escape": if (open) { event.preventDefault(); event.stopPropagation(); setOpen(false); } break;
+      default:
+    }
+  };
+  return <div className="picker">
+    <label htmlFor={`${id}-input`}>{label}</label>
+    {selected.length > 0 && <ul className="picked" aria-label={`Chosen ${label.toLowerCase()}`}>{selected.map((value) => <li key={value}>
+      {name(value)}<button type="button" className="quiet" aria-label={`Remove ${name(value)}`} onClick={(event) => {
+        // Focus moves to the next chip's remove button, else to the input, never to the page.
+        const next = event.currentTarget.closest("li")?.nextElementSibling?.querySelector("button");
+        onChange(selected.filter((item) => item !== value));
+        requestAnimationFrame(() => { (next ?? document.getElementById(`${id}-input`))?.focus(); });
+      }}>×</button>
+    </li>)}</ul>}
+    <input id={`${id}-input`} role="combobox" autoComplete="off" aria-autocomplete="list" aria-expanded={open} aria-controls={`${id}-list`}
+      aria-activedescendant={open && current ? `${id}-${current.id}` : undefined} value={query} placeholder={single ? "Choose…" : "Add…"}
+      onChange={(event) => { setQuery(event.target.value); setOpen(true); setActive(0); }} onKeyDown={onKeyDown}
+      onFocus={() => { setOpen(true); }} onBlur={() => { setOpen(false); }} />
+    <ul id={`${id}-list`} role="listbox" aria-label={label} aria-multiselectable={!single} hidden={!open} className="picker-options"
+      // A scrolling list is a tab stop in Chromium; focus stays in the input (aria-activedescendant).
+      tabIndex={-1}>
+      {matches.map((option) => <li key={option.id} id={`${id}-${option.id}`} role="option" aria-selected={selected.includes(option.id)}
+        className={option === current ? "active" : undefined} onMouseDown={(event) => { event.preventDefault(); }} onClick={() => { toggle(option.id); }}>
+        {option.label}
+      </li>)}
+      {matches.length === 0 && <li className="muted" role="presentation">No matches</li>}
+    </ul>
+  </div>;
+}

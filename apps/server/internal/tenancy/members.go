@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"schoty/internal/access"
+	"schoty/internal/api"
 	"schoty/internal/db/sqlcdb"
 
 	"github.com/google/uuid"
@@ -64,7 +65,13 @@ func (s *Service) RemoveOrganizationMember(ctx context.Context, actor, org, user
 func (s *Service) changeOrganizationMember(ctx context.Context, actor, org, user uuid.UUID, meta AuditMeta, next *access.OrgRole, ifMatch *string) (Member, int64, error) {
 	var member Member
 	var version int64
-	err := s.inManagedOrganization(ctx, actor, org, true, func(q *tenantTx, current Organization) error {
+	// Any member may leave (remove their own membership); the last-owner rule still applies.
+	leaving := next == nil && actor == user
+	authorize := managedOrganization
+	if leaving {
+		authorize = getOrganization
+	}
+	err := s.inOrganization(ctx, actor, org, true, authorize, func(q *tenantTx, current Organization) error {
 		target, err := q.GetOrgMember(ctx, sqlcdb.GetOrgMemberParams{OrgID: org, UserID: user})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
@@ -84,7 +91,7 @@ func (s *Service) changeOrganizationMember(ctx context.Context, actor, org, user
 			}
 		}
 		old := access.OrgRole(target.Role)
-		if !current.policy().CanManageRole(old) || next != nil && !current.policy().CanManageRole(*next) {
+		if !leaving && (!current.policy().CanManageRole(old) || next != nil && !current.policy().CanManageRole(*next)) {
 			return ErrForbidden
 		}
 		if err := checkVersion(ifMatch, current.Version); err != nil {
@@ -160,4 +167,34 @@ func recordMembershipChange(ctx context.Context, q *tenantTx, actor uuid.UUID, m
 		return 0, err
 	}
 	return version, record(ctx, q, actor, meta, org, action, "organization_membership", user, version)
+}
+
+// ListAssignableUsers lists the people who may be assigned issues of a readable project,
+// in id order. Below contributor (every guest included) the caller sees at most themselves.
+func (s *Service) ListAssignableUsers(ctx context.Context, actor, org, project uuid.UUID, cursor *string, limit int32) (api.AssignableUserPage, error) {
+	page := api.AssignableUserPage{Items: []api.AssignableUser{}}
+	after, err := pageStart(cursor, limit)
+	if err != nil {
+		return page, err
+	}
+	err = s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
+		p, err := getProject(ctx, q, actor, org, project, current.policy())
+		if err != nil {
+			return err
+		}
+		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+		var only []uuid.UUID
+		if role := p.Policy.EffectiveRole(); role != access.Manager && role != access.Contributor {
+			only = []uuid.UUID{actor}
+		}
+		items, more, err := m.assignees(ctx, project, after, only, int(limit))
+		if items != nil {
+			page.Items = items
+		}
+		if more {
+			page.NextCursor = encodeCursor(items[len(items)-1].Id)
+		}
+		return err
+	})
+	return page, err
 }

@@ -24,7 +24,8 @@ final class WorkspaceStore {
     private var pendingRefresh: Task<Void, Never>?
     private let onSessionEnded: () -> Void
 
-    init(api: IssueAPI, projects: [ProductProject], pushEnabled: Bool = false, onSessionEnded: @escaping () -> Void = {}) {
+    init(api: IssueAPI, projects: [ProductProject], pushEnabled: Bool = false, onTwoFactorRequired: @escaping () -> Void = {},
+         onSessionEnded: @escaping () -> Void = {}) {
         self.api = api
         self.projects = projects
         self.pushEnabled = pushEnabled
@@ -34,6 +35,8 @@ final class WorkspaceStore {
         stream.onRefetch = { [weak self] in self?.remoteChange() }
         stream.onAccessChanged = { [weak self] in self?.accessChanged() }
         stream.onRevoked = { [weak self] in self?.revoke() }
+        // The account screen reads the organization again and shows the enrollment notice.
+        stream.onTwoFactorRequired = onTwoFactorRequired
         stream.onSignInRequired = onSessionEnded
     }
 
@@ -144,12 +147,36 @@ enum WorkspaceSection: Hashable {
         case "reschedule_plan_stale": return "Issues changed since the preview. Preview again."
         case "reschedule_plan_invalid": return "This preview expired or was already used. Preview again."
         case "reschedule_too_large": return "Too many dependent issues to reschedule at once."
+        case "two_factor_required": return "This organization requires two-factor authentication."
+        case "transition_validation_failed" where !problem.failedRules.isEmpty, "transition_unavailable" where !problem.failedRules.isEmpty:
+            return blockedTransitionMessage(problem.failedRules)
         default: return problem.detail ?? "The server could not complete the request (\(problem.status))."
         }
     case AccountError.signInRequired: return "Your session has ended. Sign in again."
     case is CancellationError: return "The request was cancelled."
     default: return ServerHealthModel.message(for: error)
     }
+}
+
+/// Why the workflow refused a status change, from the rule kinds the server names (ADR 0055).
+func blockedTransitionMessage(_ rules: [String]) -> String {
+    let reasons = rules.map { rule in
+        switch rule {
+        case "approvals": "approvals from other people"
+        case "git-pull-request": "a linked pull request in the required state"
+        case "git-ci-passing": "passing CI on the linked pull requests"
+        case "role": "a different role"
+        case "field-required": "a value in a required field"
+        case "field-equals": "a specific field value"
+        case "children-complete": "completed child issues"
+        case "no-open-blockers": "no open blockers"
+        case "related-status": "related issues in the required status"
+        default: "another workflow rule"
+        }
+    }
+    var unique: [String] = []
+    for reason in reasons where !unique.contains(reason) { unique.append(reason) }
+    return "This status change needs \(unique.formatted(.list(type: .and)))."
 }
 
 struct WorkspaceView: View {

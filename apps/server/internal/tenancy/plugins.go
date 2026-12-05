@@ -311,9 +311,10 @@ func (s *Service) InstallPlugin(ctx context.Context, actor, org uuid.UUID, meta 
 			return err
 		}
 		configJSON, _ := json.Marshal(config)
+		// A manifest may subscribe to no events (ADR 0053): stored as '{}', not NULL.
 		_, err = q.tx.Exec(ctx, `INSERT INTO plugin_installs (org_id, id, plugin_id, manifest, scopes, events, grant_role, config, user_id, token_id, secret, created_by)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`, org, id, m.ID, normal, slices.Sorted(slices.Values(m.Scopes)),
-			slices.Sorted(slices.Values(m.Events)), string(in.Grant), configJSON, user, tokenID, sealed, actor)
+			append([]string{}, slices.Sorted(slices.Values(m.Events))...), string(in.Grant), configJSON, user, tokenID, sealed, actor)
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.ConstraintName == "plugin_installs_plugin" {
 			return ErrPluginInstalled

@@ -3,9 +3,11 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { PublicBoardPage, publicSource } from "./Public.tsx";
 import { applyTheme, readPreference } from "./prefs.ts";
+import { applyAccent, cachedAccent } from "./accent.ts";
 import "./styles.css";
 
 applyTheme(readPreference("theme") ?? "system");
+applyAccent(cachedAccent());
 const root = document.getElementById("root");
 if (!root) throw new Error("missing #root");
 // Public boards (/p/…) render alone: no session, shell or realtime requests.

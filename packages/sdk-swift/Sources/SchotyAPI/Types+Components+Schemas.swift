@@ -409,6 +409,14 @@ extension Components {
             public var version: Swift.Int64
             /// - Remark: Generated from `#/components/schemas/Organization/publicBoards`.
             public var publicBoards: Components.Schemas.PublicBoardsSetting?
+            /// Members and guests must have TOTP or a passkey (ADR 0057). While true, a person without either gets 403 `two_factor_required` on every organization route except reading the organization, and on the event stream.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Organization/requireTwoFactor`.
+            public var requireTwoFactor: Swift.Bool?
+            /// The caller has TOTP or a passkey, or is a service identity. Read-only.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Organization/callerCompliant`.
+            public var callerCompliant: Swift.Bool?
             /// Creates a new `Organization`.
             ///
             /// - Parameters:
@@ -418,13 +426,17 @@ extension Components {
             ///   - role:
             ///   - version:
             ///   - publicBoards:
+            ///   - requireTwoFactor: Members and guests must have TOTP or a passkey (ADR 0057). While true, a person without either gets 403 `two_factor_required` on every organization route except reading the organization, and on the event stream.
+            ///   - callerCompliant: The caller has TOTP or a passkey, or is a service identity. Read-only.
             public init(
                 id: Swift.String,
                 slug: Swift.String,
                 name: Swift.String,
                 role: Components.Schemas.OrgRole,
                 version: Swift.Int64,
-                publicBoards: Components.Schemas.PublicBoardsSetting? = nil
+                publicBoards: Components.Schemas.PublicBoardsSetting? = nil,
+                requireTwoFactor: Swift.Bool? = nil,
+                callerCompliant: Swift.Bool? = nil
             ) {
                 self.id = id
                 self.slug = slug
@@ -432,6 +444,8 @@ extension Components {
                 self.role = role
                 self.version = version
                 self.publicBoards = publicBoards
+                self.requireTwoFactor = requireTwoFactor
+                self.callerCompliant = callerCompliant
             }
             public enum CodingKeys: String, CodingKey {
                 case id
@@ -440,6 +454,8 @@ extension Components {
                 case role
                 case version
                 case publicBoards
+                case requireTwoFactor
+                case callerCompliant
             }
         }
         /// Who may publish public boards in the organization (docs/03 "Public publish").
@@ -823,21 +839,27 @@ extension Components {
             public var name: Swift.String
             /// - Remark: Generated from `#/components/schemas/OrganizationUpdate/publicBoards`.
             public var publicBoards: Components.Schemas.PublicBoardsSetting?
+            /// - Remark: Generated from `#/components/schemas/OrganizationUpdate/requireTwoFactor`.
+            public var requireTwoFactor: Swift.Bool?
             /// Creates a new `OrganizationUpdate`.
             ///
             /// - Parameters:
             ///   - name:
             ///   - publicBoards:
+            ///   - requireTwoFactor:
             public init(
                 name: Swift.String,
-                publicBoards: Components.Schemas.PublicBoardsSetting? = nil
+                publicBoards: Components.Schemas.PublicBoardsSetting? = nil,
+                requireTwoFactor: Swift.Bool? = nil
             ) {
                 self.name = name
                 self.publicBoards = publicBoards
+                self.requireTwoFactor = requireTwoFactor
             }
             public enum CodingKeys: String, CodingKey {
                 case name
                 case publicBoards
+                case requireTwoFactor
             }
         }
         /// - Remark: Generated from `#/components/schemas/TeamRole`.
@@ -3386,6 +3408,95 @@ extension Components {
                 case isInstanceAdmin
             }
         }
+        /// Accent color of the web and iOS interface; each has light and dark values meeting WCAG AA.
+        ///
+        /// - Remark: Generated from `#/components/schemas/Accent`.
+        @frozen public enum Accent: String, Codable, Hashable, Sendable, CaseIterable {
+            case blue = "blue"
+            case purple = "purple"
+            case pink = "pink"
+            case red = "red"
+            case orange = "orange"
+            case green = "green"
+            case teal = "teal"
+            case graphite = "graphite"
+        }
+        /// - Remark: Generated from `#/components/schemas/UserPreferences`.
+        public struct UserPreferences: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/UserPreferences/accent`.
+            public var accent: Components.Schemas.Accent
+            /// Creates a new `UserPreferences`.
+            ///
+            /// - Parameters:
+            ///   - accent:
+            public init(accent: Components.Schemas.Accent) {
+                self.accent = accent
+            }
+            public enum CodingKeys: String, CodingKey {
+                case accent
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/UserPreferencesPatch`.
+        public struct UserPreferencesPatch: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/UserPreferencesPatch/accent`.
+            public var accent: Components.Schemas.Accent?
+            /// Creates a new `UserPreferencesPatch`.
+            ///
+            /// - Parameters:
+            ///   - accent:
+            public init(accent: Components.Schemas.Accent? = nil) {
+                self.accent = accent
+            }
+            public enum CodingKeys: String, CodingKey {
+                case accent
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AssignableUser`.
+        public struct AssignableUser: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AssignableUser/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AssignableUser/displayName`.
+            public var displayName: Swift.String
+            /// Creates a new `AssignableUser`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - displayName:
+            public init(
+                id: Swift.String,
+                displayName: Swift.String
+            ) {
+                self.id = id
+                self.displayName = displayName
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case displayName
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AssignableUserPage`.
+        public struct AssignableUserPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AssignableUserPage/items`.
+            public var items: [Components.Schemas.AssignableUser]
+            /// - Remark: Generated from `#/components/schemas/AssignableUserPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `AssignableUserPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.AssignableUser],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/SessionList`.
         public struct SessionList: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/SessionList/items`.
@@ -5149,6 +5260,10 @@ extension Components {
             public var fieldErrors: [Components.Schemas.FieldError]?
             /// - Remark: Generated from `#/components/schemas/Problem/transitions`.
             public var transitions: [Components.Schemas.AvailableTransition]?
+            /// With transition_unavailable and transition_validation_failed, the kinds of the workflow rules that decided the failure.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Problem/failedRules`.
+            public var failedRules: [Swift.String]?
             /// Creates a new `Problem`.
             ///
             /// - Parameters:
@@ -5164,6 +5279,7 @@ extension Components {
             ///   - warnings:
             ///   - fieldErrors:
             ///   - transitions:
+            ///   - failedRules: With transition_unavailable and transition_validation_failed, the kinds of the workflow rules that decided the failure.
             public init(
                 _type: Swift.String,
                 title: Swift.String,
@@ -5176,7 +5292,8 @@ extension Components {
                 expectedSeq: Swift.Int64? = nil,
                 warnings: [Swift.String]? = nil,
                 fieldErrors: [Components.Schemas.FieldError]? = nil,
-                transitions: [Components.Schemas.AvailableTransition]? = nil
+                transitions: [Components.Schemas.AvailableTransition]? = nil,
+                failedRules: [Swift.String]? = nil
             ) {
                 self._type = _type
                 self.title = title
@@ -5190,6 +5307,7 @@ extension Components {
                 self.warnings = warnings
                 self.fieldErrors = fieldErrors
                 self.transitions = transitions
+                self.failedRules = failedRules
             }
             public enum CodingKeys: String, CodingKey {
                 case _type = "type"
@@ -5204,6 +5322,7 @@ extension Components {
                 case warnings
                 case fieldErrors
                 case transitions
+                case failedRules
             }
         }
         /// - Remark: Generated from `#/components/schemas/FieldError`.
@@ -5299,11 +5418,16 @@ extension Components {
                 case childrenComplete = "children-complete"
                 case noOpenBlockers = "no-open-blockers"
                 case relatedStatus = "related-status"
+                case gitPullRequest = "git-pull-request"
+                case gitCiPassing = "git-ci-passing"
+                case approvals = "approvals"
             }
             /// - Remark: Generated from `#/components/schemas/WorkflowRule/kind`.
             public var kind: Components.Schemas.WorkflowRule.KindPayload
             /// - Remark: Generated from `#/components/schemas/WorkflowRule/rules`.
             public var rules: [Components.Schemas.WorkflowRule]?
+            /// With `role`, the caller's role. With `approvals`, the minimum project role an approver holds (`manager` or `contributor`, default `contributor`).
+            ///
             /// - Remark: Generated from `#/components/schemas/WorkflowRule/role`.
             @frozen public enum RolePayload: String, Codable, Hashable, Sendable, CaseIterable {
                 case owner = "owner"
@@ -5313,8 +5437,25 @@ extension Components {
                 case viewer = "viewer"
                 case guest = "guest"
             }
+            /// With `role`, the caller's role. With `approvals`, the minimum project role an approver holds (`manager` or `contributor`, default `contributor`).
+            ///
             /// - Remark: Generated from `#/components/schemas/WorkflowRule/role`.
             public var role: Components.Schemas.WorkflowRule.RolePayload?
+            /// With `git-pull-request`. `open` includes drafts.
+            ///
+            /// - Remark: Generated from `#/components/schemas/WorkflowRule/prState`.
+            @frozen public enum PrStatePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case open = "open"
+                case merged = "merged"
+            }
+            /// With `git-pull-request`. `open` includes drafts.
+            ///
+            /// - Remark: Generated from `#/components/schemas/WorkflowRule/prState`.
+            public var prState: Components.Schemas.WorkflowRule.PrStatePayload?
+            /// With `approvals`: distinct approvers needed besides the user making the transition.
+            ///
+            /// - Remark: Generated from `#/components/schemas/WorkflowRule/count`.
+            public var count: Swift.Int32?
             /// - Remark: Generated from `#/components/schemas/WorkflowRule/fieldId`.
             public var fieldId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/WorkflowRule/value`.
@@ -5328,7 +5469,9 @@ extension Components {
             /// - Parameters:
             ///   - kind:
             ///   - rules:
-            ///   - role:
+            ///   - role: With `role`, the caller's role. With `approvals`, the minimum project role an approver holds (`manager` or `contributor`, default `contributor`).
+            ///   - prState: With `git-pull-request`. `open` includes drafts.
+            ///   - count: With `approvals`: distinct approvers needed besides the user making the transition.
             ///   - fieldId:
             ///   - value:
             ///   - relation:
@@ -5337,6 +5480,8 @@ extension Components {
                 kind: Components.Schemas.WorkflowRule.KindPayload,
                 rules: [Components.Schemas.WorkflowRule]? = nil,
                 role: Components.Schemas.WorkflowRule.RolePayload? = nil,
+                prState: Components.Schemas.WorkflowRule.PrStatePayload? = nil,
+                count: Swift.Int32? = nil,
                 fieldId: Swift.String? = nil,
                 value: Components.Schemas.FieldValue? = nil,
                 relation: Components.Schemas.IssueRelationKind? = nil,
@@ -5345,6 +5490,8 @@ extension Components {
                 self.kind = kind
                 self.rules = rules
                 self.role = role
+                self.prState = prState
+                self.count = count
                 self.fieldId = fieldId
                 self.value = value
                 self.relation = relation
@@ -5354,6 +5501,8 @@ extension Components {
                 case kind
                 case rules
                 case role
+                case prState
+                case count
                 case fieldId
                 case value
                 case relation
@@ -6164,7 +6313,7 @@ extension Components {
                 case display
             }
         }
-        /// How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees or labels appears under each, and under "none" when it has none.
+        /// How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees, labels or values of a multi-valued field appears under each, and under "none" when it has none.
         ///
         /// - Remark: Generated from `#/components/schemas/ViewDisplay`.
         public struct ViewDisplay: Codable, Hashable, Sendable {
@@ -6183,9 +6332,14 @@ extension Components {
                 case priority = "priority"
                 case project = "project"
                 case label = "label"
+                case field = "field"
             }
             /// - Remark: Generated from `#/components/schemas/ViewDisplay/grouping`.
             public var grouping: Components.Schemas.ViewDisplay.GroupingPayload
+            /// Required when grouping is `field`, forbidden otherwise. A single-select, multi-select, user, multi-user or boolean field, active and applicable in at least one project the view's author can read when saved. A field deactivated or unbound later stays stored; clients then show the view ungrouped (ADR 0059).
+            ///
+            /// - Remark: Generated from `#/components/schemas/ViewDisplay/groupFieldId`.
+            public var groupFieldId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/ViewDisplay/ColumnsPayload`.
             @frozen public enum ColumnsPayloadPayload: String, Codable, Hashable, Sendable, CaseIterable {
                 case key = "key"
@@ -6214,22 +6368,26 @@ extension Components {
             /// - Parameters:
             ///   - layout:
             ///   - grouping:
+            ///   - groupFieldId: Required when grouping is `field`, forbidden otherwise. A single-select, multi-select, user, multi-user or boolean field, active and applicable in at least one project the view's author can read when saved. A field deactivated or unbound later stays stored; clients then show the view ungrouped (ADR 0059).
             ///   - columns: List columns in order. Empty means the default set.
             ///   - background:
             public init(
                 layout: Components.Schemas.ViewDisplay.LayoutPayload,
                 grouping: Components.Schemas.ViewDisplay.GroupingPayload,
+                groupFieldId: Swift.String? = nil,
                 columns: Components.Schemas.ViewDisplay.ColumnsPayload,
                 background: Components.Schemas.ViewBackground? = nil
             ) {
                 self.layout = layout
                 self.grouping = grouping
+                self.groupFieldId = groupFieldId
                 self.columns = columns
                 self.background = background
             }
             public enum CodingKeys: String, CodingKey {
                 case layout
                 case grouping
+                case groupFieldId
                 case columns
                 case background
             }
@@ -6671,6 +6829,10 @@ extension Components {
             public var parentId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/IssueComment/authorId`.
             public var authorId: Swift.String?
+            /// The author's display name while they are a member of the organization, else "Former member"; present with authorId. Never an email address.
+            ///
+            /// - Remark: Generated from `#/components/schemas/IssueComment/authorName`.
+            public var authorName: Swift.String?
             /// - Remark: Generated from `#/components/schemas/IssueComment/body`.
             public var body: Components.Schemas.RichTextDoc?
             /// - Remark: Generated from `#/components/schemas/IssueComment/version`.
@@ -6687,6 +6849,7 @@ extension Components {
             ///   - id:
             ///   - parentId:
             ///   - authorId:
+            ///   - authorName: The author's display name while they are a member of the organization, else "Former member"; present with authorId. Never an email address.
             ///   - body:
             ///   - version:
             ///   - createdAt:
@@ -6696,6 +6859,7 @@ extension Components {
                 id: Swift.String,
                 parentId: Swift.String? = nil,
                 authorId: Swift.String? = nil,
+                authorName: Swift.String? = nil,
                 body: Components.Schemas.RichTextDoc? = nil,
                 version: Swift.Int64,
                 createdAt: Foundation.Date,
@@ -6705,6 +6869,7 @@ extension Components {
                 self.id = id
                 self.parentId = parentId
                 self.authorId = authorId
+                self.authorName = authorName
                 self.body = body
                 self.version = version
                 self.createdAt = createdAt
@@ -6715,6 +6880,7 @@ extension Components {
                 case id
                 case parentId
                 case authorId
+                case authorName
                 case body
                 case version
                 case createdAt
@@ -8519,6 +8685,7 @@ extension Components {
                 case ownerLostAccess = "owner_lost_access"
                 case invalid = "invalid"
                 case runAsLostAccess = "run_as_lost_access"
+                case ownerTwoFactor = "owner_two_factor"
             }
             /// - Remark: Generated from `#/components/schemas/AutomationRule/disabledReason`.
             public var disabledReason: Components.Schemas.AutomationRule.DisabledReasonPayload?
@@ -9592,6 +9759,7 @@ extension Components {
                 case manual = "manual"
                 case ownerLostAccess = "owner_lost_access"
                 case templateInvalid = "template_invalid"
+                case ownerTwoFactor = "owner_two_factor"
             }
             /// - Remark: Generated from `#/components/schemas/Recurrence/pauseReason`.
             public var pauseReason: Components.Schemas.Recurrence.PauseReasonPayload?
@@ -9995,6 +10163,243 @@ extension Components {
                 case results
             }
         }
+        /// - Remark: Generated from `#/components/schemas/CsvImportField`.
+        @frozen public enum CsvImportField: String, Codable, Hashable, Sendable, CaseIterable {
+            case title = "title"
+            case description = "description"
+            case _type = "type"
+            case status = "status"
+            case priority = "priority"
+            case labels = "labels"
+            case assignees = "assignees"
+            case startDate = "startDate"
+            case dueDate = "dueDate"
+            case externalKey = "externalKey"
+        }
+        /// Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. `title` is required; unmapped columns are ignored.
+        ///
+        /// - Remark: Generated from `#/components/schemas/CsvImportMapping`.
+        public struct CsvImportMapping: Codable, Hashable, Sendable {
+            /// A container of undocumented properties.
+            public var additionalProperties: [String: Components.Schemas.CsvImportField]
+            /// Creates a new `CsvImportMapping`.
+            ///
+            /// - Parameters:
+            ///   - additionalProperties: A container of undocumented properties.
+            public init(additionalProperties: [String: Components.Schemas.CsvImportField] = .init()) {
+                self.additionalProperties = additionalProperties
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                additionalProperties = try decoder.decodeAdditionalProperties(knownKeys: [])
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeAdditionalProperties(additionalProperties)
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/CsvImportForm`.
+        @frozen public enum CsvImportForm: Sendable, Hashable {
+            /// - Remark: Generated from `#/components/schemas/CsvImportForm/file`.
+            public struct FilePayload: Sendable, Hashable {
+                public var body: OpenAPIRuntime.HTTPBody
+                /// Creates a new `FilePayload`.
+                ///
+                /// - Parameters:
+                ///   - body:
+                public init(body: OpenAPIRuntime.HTTPBody) {
+                    self.body = body
+                }
+            }
+            case file(OpenAPIRuntime.MultipartPart<Components.Schemas.CsvImportForm.FilePayload>)
+            /// - Remark: Generated from `#/components/schemas/CsvImportForm/mapping`.
+            public struct MappingPayload: Sendable, Hashable {
+                public var body: OpenAPIRuntime.HTTPBody
+                /// Creates a new `MappingPayload`.
+                ///
+                /// - Parameters:
+                ///   - body:
+                public init(body: OpenAPIRuntime.HTTPBody) {
+                    self.body = body
+                }
+            }
+            case mapping(OpenAPIRuntime.MultipartPart<Components.Schemas.CsvImportForm.MappingPayload>)
+            /// - Remark: Generated from `#/components/schemas/CsvImportForm/preset`.
+            public struct PresetPayload: Sendable, Hashable {
+                public var body: OpenAPIRuntime.HTTPBody
+                /// Creates a new `PresetPayload`.
+                ///
+                /// - Parameters:
+                ///   - body:
+                public init(body: OpenAPIRuntime.HTTPBody) {
+                    self.body = body
+                }
+            }
+            case preset(OpenAPIRuntime.MultipartPart<Components.Schemas.CsvImportForm.PresetPayload>)
+            /// - Remark: Generated from `#/components/schemas/CsvImportForm/statusFallback`.
+            public struct StatusFallbackPayload: Sendable, Hashable {
+                public var body: OpenAPIRuntime.HTTPBody
+                /// Creates a new `StatusFallbackPayload`.
+                ///
+                /// - Parameters:
+                ///   - body:
+                public init(body: OpenAPIRuntime.HTTPBody) {
+                    self.body = body
+                }
+            }
+            case statusFallback(OpenAPIRuntime.MultipartPart<Components.Schemas.CsvImportForm.StatusFallbackPayload>)
+            case undocumented(OpenAPIRuntime.MultipartRawPart)
+        }
+        /// - Remark: Generated from `#/components/schemas/CsvRowError`.
+        public struct CsvRowError: Codable, Hashable, Sendable {
+            /// The mapped field
+            ///
+            /// - Remark: Generated from `#/components/schemas/CsvRowError/field`.
+            public var field: Swift.String
+            /// `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, or `failed` (another rule refused the row).
+            ///
+            /// - Remark: Generated from `#/components/schemas/CsvRowError/code`.
+            public var code: Swift.String
+            /// Creates a new `CsvRowError`.
+            ///
+            /// - Parameters:
+            ///   - field: The mapped field
+            ///   - code: `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, or `failed` (another rule refused the row).
+            public init(
+                field: Swift.String,
+                code: Swift.String
+            ) {
+                self.field = field
+                self.code = code
+            }
+            public enum CodingKeys: String, CodingKey {
+                case field
+                case code
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/CsvRowResult`.
+        public struct CsvRowResult: Codable, Hashable, Sendable {
+            /// Line of the record in the file's data
+            ///
+            /// - Remark: Generated from `#/components/schemas/CsvRowResult/row`.
+            public var row: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/CsvRowResult/outcome`.
+            @frozen public enum OutcomePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case valid = "valid"
+                case created = "created"
+                case failed = "failed"
+                case notApplied = "not_applied"
+            }
+            /// - Remark: Generated from `#/components/schemas/CsvRowResult/outcome`.
+            public var outcome: Components.Schemas.CsvRowResult.OutcomePayload
+            /// - Remark: Generated from `#/components/schemas/CsvRowResult/errors`.
+            public var errors: [Components.Schemas.CsvRowError]
+            /// - Remark: Generated from `#/components/schemas/CsvRowResult/title`.
+            public var title: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/CsvRowResult/externalKey`.
+            public var externalKey: Swift.String?
+            /// The status id the issue gets.
+            ///
+            /// - Remark: Generated from `#/components/schemas/CsvRowResult/status`.
+            public var status: Swift.String?
+            /// The row's status was unreachable and the initial status is used.
+            ///
+            /// - Remark: Generated from `#/components/schemas/CsvRowResult/statusFallback`.
+            public var statusFallback: Swift.Bool?
+            /// Labels the import creates in the project for this row (project managers only).
+            ///
+            /// - Remark: Generated from `#/components/schemas/CsvRowResult/newLabels`.
+            public var newLabels: [Swift.String]?
+            /// - Remark: Generated from `#/components/schemas/CsvRowResult/issueId`.
+            public var issueId: Swift.String?
+            /// The created issue's key.
+            ///
+            /// - Remark: Generated from `#/components/schemas/CsvRowResult/key`.
+            public var key: Swift.String?
+            /// Creates a new `CsvRowResult`.
+            ///
+            /// - Parameters:
+            ///   - row: Line of the record in the file's data
+            ///   - outcome:
+            ///   - errors:
+            ///   - title:
+            ///   - externalKey:
+            ///   - status: The status id the issue gets.
+            ///   - statusFallback: The row's status was unreachable and the initial status is used.
+            ///   - newLabels: Labels the import creates in the project for this row (project managers only).
+            ///   - issueId:
+            ///   - key: The created issue's key.
+            public init(
+                row: Swift.Int32,
+                outcome: Components.Schemas.CsvRowResult.OutcomePayload,
+                errors: [Components.Schemas.CsvRowError],
+                title: Swift.String? = nil,
+                externalKey: Swift.String? = nil,
+                status: Swift.String? = nil,
+                statusFallback: Swift.Bool? = nil,
+                newLabels: [Swift.String]? = nil,
+                issueId: Swift.String? = nil,
+                key: Swift.String? = nil
+            ) {
+                self.row = row
+                self.outcome = outcome
+                self.errors = errors
+                self.title = title
+                self.externalKey = externalKey
+                self.status = status
+                self.statusFallback = statusFallback
+                self.newLabels = newLabels
+                self.issueId = issueId
+                self.key = key
+            }
+            public enum CodingKeys: String, CodingKey {
+                case row
+                case outcome
+                case errors
+                case title
+                case externalKey
+                case status
+                case statusFallback
+                case newLabels
+                case issueId
+                case key
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/CsvImportResult`.
+        public struct CsvImportResult: Codable, Hashable, Sendable {
+            /// True when the issues were created; always false for a preview.
+            ///
+            /// - Remark: Generated from `#/components/schemas/CsvImportResult/committed`.
+            public var committed: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/CsvImportResult/headers`.
+            public var headers: [Swift.String]
+            /// - Remark: Generated from `#/components/schemas/CsvImportResult/mapping`.
+            public var mapping: Components.Schemas.CsvImportMapping
+            /// - Remark: Generated from `#/components/schemas/CsvImportResult/rows`.
+            public var rows: [Components.Schemas.CsvRowResult]
+            /// Creates a new `CsvImportResult`.
+            ///
+            /// - Parameters:
+            ///   - committed: True when the issues were created; always false for a preview.
+            ///   - headers:
+            ///   - mapping:
+            ///   - rows:
+            public init(
+                committed: Swift.Bool,
+                headers: [Swift.String],
+                mapping: Components.Schemas.CsvImportMapping,
+                rows: [Components.Schemas.CsvRowResult]
+            ) {
+                self.committed = committed
+                self.headers = headers
+                self.mapping = mapping
+                self.rows = rows
+            }
+            public enum CodingKeys: String, CodingKey {
+                case committed
+                case headers
+                case mapping
+                case rows
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/NotificationKind`.
         @frozen public enum NotificationKind: String, Codable, Hashable, Sendable, CaseIterable {
             case assigned = "assigned"
@@ -10004,6 +10409,8 @@ extension Components {
             case automation = "automation"
             case agent = "agent"
             case approval = "approval"
+            case approved = "approved"
+            case created = "created"
         }
         /// - Remark: Generated from `#/components/schemas/Notification`.
         public struct Notification: Codable, Hashable, Sendable {
@@ -10181,6 +10588,65 @@ extension Components {
                 case items
                 case emailAvailable
                 case pushAvailable
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/NotificationLevel`.
+        @frozen public enum NotificationLevel: String, Codable, Hashable, Sendable, CaseIterable {
+            case participating = "participating"
+            case all = "all"
+            case mute = "mute"
+        }
+        /// - Remark: Generated from `#/components/schemas/NotificationRule`.
+        public struct NotificationRule: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/NotificationRule/projectId`.
+            public var projectId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/NotificationRule/level`.
+            public var level: Components.Schemas.NotificationLevel
+            /// Creates a new `NotificationRule`.
+            ///
+            /// - Parameters:
+            ///   - projectId:
+            ///   - level:
+            public init(
+                projectId: Swift.String,
+                level: Components.Schemas.NotificationLevel
+            ) {
+                self.projectId = projectId
+                self.level = level
+            }
+            public enum CodingKeys: String, CodingKey {
+                case projectId
+                case level
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/NotificationRuleList`.
+        public struct NotificationRuleList: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/NotificationRuleList/items`.
+            public var items: [Components.Schemas.NotificationRule]
+            /// Creates a new `NotificationRuleList`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            public init(items: [Components.Schemas.NotificationRule]) {
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueWatch`.
+        public struct IssueWatch: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueWatch/watching`.
+            public var watching: Swift.Bool
+            /// Creates a new `IssueWatch`.
+            ///
+            /// - Parameters:
+            ///   - watching:
+            public init(watching: Swift.Bool) {
+                self.watching = watching
+            }
+            public enum CodingKeys: String, CodingKey {
+                case watching
             }
         }
         /// - Remark: Generated from `#/components/schemas/PushTokenInput`.
@@ -10450,6 +10916,50 @@ extension Components {
             case relates = "relates"
             case duplicates = "duplicates"
             case duplicatedBy = "duplicated-by"
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueApproval`.
+        public struct IssueApproval: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueApproval/userId`.
+            public var userId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueApproval/displayName`.
+            public var displayName: Swift.String
+            /// - Remark: Generated from `#/components/schemas/IssueApproval/approvedAt`.
+            public var approvedAt: Foundation.Date
+            /// Creates a new `IssueApproval`.
+            ///
+            /// - Parameters:
+            ///   - userId:
+            ///   - displayName:
+            ///   - approvedAt:
+            public init(
+                userId: Swift.String,
+                displayName: Swift.String,
+                approvedAt: Foundation.Date
+            ) {
+                self.userId = userId
+                self.displayName = displayName
+                self.approvedAt = approvedAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case userId
+                case displayName
+                case approvedAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueApprovalList`.
+        public struct IssueApprovalList: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueApprovalList/items`.
+            public var items: [Components.Schemas.IssueApproval]
+            /// Creates a new `IssueApprovalList`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            public init(items: [Components.Schemas.IssueApproval]) {
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+            }
         }
         /// - Remark: Generated from `#/components/schemas/IssueRelationCreate`.
         public struct IssueRelationCreate: Codable, Hashable, Sendable {

@@ -181,6 +181,7 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
     let response = try await client.listIssueComments(path: .init(org: "o", issue: "i"))
     let value = try #require(try response.ok.body.json.items.first)
+    #expect(value.authorName == "Sam")
     let encoder = JSONEncoder()
     encoder.dateEncodingStrategy = .iso8601
     #expect(try json(encoder.encode(value)) == source)
@@ -194,7 +195,29 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     #expect(value.canEdit == false)
     #expect(value.query?.filter?.children?.last?.value == "2.5")
     #expect(value.display.background == .dawn)
+    #expect(value.display.grouping == .field)
+    #expect(value.display.groupFieldId == "00000000-0000-7000-8000-000000000005")
     #expect(try json(JSONEncoder().encode(value)) == json(fixture("saved-view")))
+}
+
+@Test func preferencesPatchSendsAccent() async throws {
+    let transport = FixtureTransport(try fixture("preferences"))
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
+    let response = try await client.updateMyPreferences(body: .json(.init(accent: .graphite)))
+    #expect(try response.ok.body.json.accent == .graphite)
+    #expect(try json(#require(transport.sent?.1)) == json(fixture("preferences")))
+    #expect(transport.sent?.0.method == .patch)
+    #expect(transport.sent?.0.path?.hasSuffix("/me/preferences") == true)
+}
+
+@Test func assignableUsersDecode() async throws {
+    let transport = FixtureTransport(try fixture("assignable-users"))
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
+    let response = try await client.listAssignableUsers(path: .init(org: "o", project: "p"))
+    let value = try response.ok.body.json
+    #expect(value.items.map(\.displayName) == ["Sam Rivera", "Kim Ode"])
+    #expect(try json(JSONEncoder().encode(value)) == json(fixture("assignable-users")))
+    #expect(transport.sent?.0.path?.hasSuffix("/projects/p/assignable-users") == true)
 }
 
 @Test func boardColumnsFixtureRoundTrips() async throws {

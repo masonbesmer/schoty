@@ -78,7 +78,7 @@ var ExportExcluded = []struct {
 	Reason string `json:"reason"`
 }{
 	{"users", "Only id, display name, email, and status of organization members are exported (table members), plus id and display name of former members whose work the export references (table people); never credentials, sessions, or second factors."},
-	{"notifications, notification_preferences", "Personal inbox state."},
+	{"notifications, notification_preferences, notification_rules, issue_watchers", "Personal inbox state and notification settings (ADR 0056)."},
 	{"bulk_edit_receipts", "Request idempotency records."},
 	{"reschedule_plans", "Reschedule previews that expire after 10 minutes (ADR 0049)."},
 	{"attachment contents", "issue_attachments is a manifest (name, size, SHA-256, media type). The archive format (format=archive) includes the files."},
@@ -92,12 +92,14 @@ var ExportExcluded = []struct {
 	{"plugin_installs, plugin_deliveries", "Plugin installs hold sealed webhook secrets and belong to service identities and tokens of the source server; their deliveries are its logs. Install the plugins again after import (ADR 0053)."},
 	{"publications", "Public board tokens are credentials of the source server; publish again after import. The organization's publicBoards setting is not imported and starts off (ADR 0052)."},
 	{"agent_run_live_activities", "ActivityKit push tokens belong to devices and sessions of the source server (ADR 0051)."},
+	{"issue_approvals", "Approvals belong to an issue's current status and to members of the source server; approve again after import (ADR 0055)."},
 	{"git_checks", "Individual CI checks are read again from the Git host; each link's combined CI status is exported."},
 	{"git_connections, git_deliveries", "Connections hold sealed credentials and webhook secrets; deliveries are replay protection. Repositories, mappings, and links are exported."},
 	{"audit_events", "The security audit log is instance data, not organization content."},
 	{"outbox_events, outbox_dispatches", "Event delivery state."},
 	{"document_mentions", "Derived from descriptions and comments."},
 	{"issue_mutation_receipts, workflow_mutation_receipts, collaboration_receipts, view_creation_receipts", "Request idempotency records."},
+	{"csv_imports", "CSV import idempotency records: file SHA-256 and created issue keys, no file contents (ADR 0058)."},
 }
 
 // BeginExport authorizes an organization owner or admin and records the export in the

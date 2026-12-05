@@ -17,6 +17,8 @@ struct IssueCreateView: View {
     @State private var dueDate: String?
     @State private var description = ""
     @State private var fields: FieldEdits = [:]
+    @State private var assignees: [String] = []
+    @State private var labels: [String] = []
     @State private var busy = false
     @State private var error: String?
 
@@ -49,6 +51,10 @@ struct IssueCreateView: View {
                         ForEach(Priority.allCases, id: \.self) { Text($0.label).tag($0) }
                     }
                     OptionalDate(name: "Due date", text: $dueDate)
+                }
+                // A template brings its own assignees and labels.
+                if template == nil {
+                    ReferencePickers(store: store, project: project.id, assignees: $assignees, labels: $labels)
                 }
                 FieldInputs(config: config, current: [:], edits: $fields)
                 Section(titled: "Description") {
@@ -97,7 +103,9 @@ struct IssueCreateView: View {
             let body = Components.Schemas.IssueCreate(
                 parentId: parent?.id, templateId: template?.id, customFields: fields.isEmpty ? nil : fieldChanges(fields), projectId: project.id,
                 title: trimmed.isEmpty ? nil : trimmed, _type: template == nil ? config?._type.key : nil, priority: priority,
-                dueDate: dueDate, description: text.isEmpty ? nil : textDocument(text))
+                dueDate: dueDate, description: text.isEmpty ? nil : textDocument(text),
+                assigneeIds: template != nil || assignees.isEmpty ? nil : assignees,
+                labelIds: template != nil || labels.isEmpty ? nil : labels)
             do {
                 let issue = try await store.api.create(body)
                 onCreated(issue)

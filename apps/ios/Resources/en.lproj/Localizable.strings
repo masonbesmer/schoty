@@ -6,3 +6,5 @@
 "SCHOTY_NOTIFICATION_AUTOMATION" = "Automated notice";
 "SCHOTY_NOTIFICATION_AGENT" = "Agent run update";
 "SCHOTY_NOTIFICATION_APPROVAL" = "Approval requested";
+"SCHOTY_NOTIFICATION_APPROVED" = "An issue was approved";
+"SCHOTY_NOTIFICATION_CREATED" = "New issue";

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"time"
 
@@ -36,6 +37,42 @@ func (e APITokenScope) Valid() bool {
 	case APITokenScopeIssuesWrite:
 		return true
 	case APITokenScopeMcp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for Accent.
+const (
+	Blue     Accent = "blue"
+	Graphite Accent = "graphite"
+	Green    Accent = "green"
+	Orange   Accent = "orange"
+	Pink     Accent = "pink"
+	Purple   Accent = "purple"
+	Red      Accent = "red"
+	Teal     Accent = "teal"
+)
+
+// Valid indicates whether the value is a known member of the Accent enum.
+func (e Accent) Valid() bool {
+	switch e {
+	case Blue:
+		return true
+	case Graphite:
+		return true
+	case Green:
+		return true
+	case Orange:
+		return true
+	case Pink:
+		return true
+	case Purple:
+		return true
+	case Red:
+		return true
+	case Teal:
 		return true
 	default:
 		return false
@@ -590,6 +627,7 @@ const (
 	AutomationRuleDisabledReasonInvalid         AutomationRuleDisabledReason = "invalid"
 	AutomationRuleDisabledReasonManual          AutomationRuleDisabledReason = "manual"
 	AutomationRuleDisabledReasonOwnerLostAccess AutomationRuleDisabledReason = "owner_lost_access"
+	AutomationRuleDisabledReasonOwnerTwoFactor  AutomationRuleDisabledReason = "owner_two_factor"
 	AutomationRuleDisabledReasonRunAsLostAccess AutomationRuleDisabledReason = "run_as_lost_access"
 )
 
@@ -601,6 +639,8 @@ func (e AutomationRuleDisabledReason) Valid() bool {
 	case AutomationRuleDisabledReasonManual:
 		return true
 	case AutomationRuleDisabledReasonOwnerLostAccess:
+		return true
+	case AutomationRuleDisabledReasonOwnerTwoFactor:
 		return true
 	case AutomationRuleDisabledReasonRunAsLostAccess:
 		return true
@@ -897,6 +937,105 @@ func (e BudgetScope) Valid() bool {
 	case BudgetScopeProject:
 		return true
 	case BudgetScopeUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CsvImportField.
+const (
+	CsvImportFieldAssignees   CsvImportField = "assignees"
+	CsvImportFieldDescription CsvImportField = "description"
+	CsvImportFieldDueDate     CsvImportField = "dueDate"
+	CsvImportFieldExternalKey CsvImportField = "externalKey"
+	CsvImportFieldLabels      CsvImportField = "labels"
+	CsvImportFieldPriority    CsvImportField = "priority"
+	CsvImportFieldStartDate   CsvImportField = "startDate"
+	CsvImportFieldStatus      CsvImportField = "status"
+	CsvImportFieldTitle       CsvImportField = "title"
+	CsvImportFieldType        CsvImportField = "type"
+)
+
+// Valid indicates whether the value is a known member of the CsvImportField enum.
+func (e CsvImportField) Valid() bool {
+	switch e {
+	case CsvImportFieldAssignees:
+		return true
+	case CsvImportFieldDescription:
+		return true
+	case CsvImportFieldDueDate:
+		return true
+	case CsvImportFieldExternalKey:
+		return true
+	case CsvImportFieldLabels:
+		return true
+	case CsvImportFieldPriority:
+		return true
+	case CsvImportFieldStartDate:
+		return true
+	case CsvImportFieldStatus:
+		return true
+	case CsvImportFieldTitle:
+		return true
+	case CsvImportFieldType:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CsvImportFormPreset.
+const (
+	Jira   CsvImportFormPreset = "jira"
+	Linear CsvImportFormPreset = "linear"
+)
+
+// Valid indicates whether the value is a known member of the CsvImportFormPreset enum.
+func (e CsvImportFormPreset) Valid() bool {
+	switch e {
+	case Jira:
+		return true
+	case Linear:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CsvImportFormStatusFallback.
+const (
+	Initial CsvImportFormStatusFallback = "initial"
+)
+
+// Valid indicates whether the value is a known member of the CsvImportFormStatusFallback enum.
+func (e CsvImportFormStatusFallback) Valid() bool {
+	switch e {
+	case Initial:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CsvRowResultOutcome.
+const (
+	CsvRowResultOutcomeCreated    CsvRowResultOutcome = "created"
+	CsvRowResultOutcomeFailed     CsvRowResultOutcome = "failed"
+	CsvRowResultOutcomeNotApplied CsvRowResultOutcome = "not_applied"
+	CsvRowResultOutcomeValid      CsvRowResultOutcome = "valid"
+)
+
+// Valid indicates whether the value is a known member of the CsvRowResultOutcome enum.
+func (e CsvRowResultOutcome) Valid() bool {
+	switch e {
+	case CsvRowResultOutcomeCreated:
+		return true
+	case CsvRowResultOutcomeFailed:
+		return true
+	case CsvRowResultOutcomeNotApplied:
+		return true
+	case CsvRowResultOutcomeValid:
 		return true
 	default:
 		return false
@@ -1531,9 +1670,11 @@ func (e NativeApprovalCodeChallengeMethod) Valid() bool {
 const (
 	NotificationKindAgent         NotificationKind = "agent"
 	NotificationKindApproval      NotificationKind = "approval"
+	NotificationKindApproved      NotificationKind = "approved"
 	NotificationKindAssigned      NotificationKind = "assigned"
 	NotificationKindAutomation    NotificationKind = "automation"
 	NotificationKindCommented     NotificationKind = "commented"
+	NotificationKindCreated       NotificationKind = "created"
 	NotificationKindMentioned     NotificationKind = "mentioned"
 	NotificationKindStatusChanged NotificationKind = "status_changed"
 )
@@ -1545,15 +1686,40 @@ func (e NotificationKind) Valid() bool {
 		return true
 	case NotificationKindApproval:
 		return true
+	case NotificationKindApproved:
+		return true
 	case NotificationKindAssigned:
 		return true
 	case NotificationKindAutomation:
 		return true
 	case NotificationKindCommented:
 		return true
+	case NotificationKindCreated:
+		return true
 	case NotificationKindMentioned:
 		return true
 	case NotificationKindStatusChanged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NotificationLevel.
+const (
+	All           NotificationLevel = "all"
+	Mute          NotificationLevel = "mute"
+	Participating NotificationLevel = "participating"
+)
+
+// Valid indicates whether the value is a known member of the NotificationLevel enum.
+func (e NotificationLevel) Valid() bool {
+	switch e {
+	case All:
+		return true
+	case Mute:
+		return true
+	case Participating:
 		return true
 	default:
 		return false
@@ -1993,6 +2159,7 @@ func (e RecurrenceFrequency) Valid() bool {
 const (
 	RecurrencePauseReasonManual          RecurrencePauseReason = "manual"
 	RecurrencePauseReasonOwnerLostAccess RecurrencePauseReason = "owner_lost_access"
+	RecurrencePauseReasonOwnerTwoFactor  RecurrencePauseReason = "owner_two_factor"
 	RecurrencePauseReasonTemplateInvalid RecurrencePauseReason = "template_invalid"
 )
 
@@ -2002,6 +2169,8 @@ func (e RecurrencePauseReason) Valid() bool {
 	case RecurrencePauseReasonManual:
 		return true
 	case RecurrencePauseReasonOwnerLostAccess:
+		return true
+	case RecurrencePauseReasonOwnerTwoFactor:
 		return true
 	case RecurrencePauseReasonTemplateInvalid:
 		return true
@@ -2340,6 +2509,7 @@ func (e ViewDisplayColumns) Valid() bool {
 // Defines values for ViewDisplayGrouping.
 const (
 	ViewDisplayGroupingAssignee ViewDisplayGrouping = "assignee"
+	ViewDisplayGroupingField    ViewDisplayGrouping = "field"
 	ViewDisplayGroupingLabel    ViewDisplayGrouping = "label"
 	ViewDisplayGroupingNone     ViewDisplayGrouping = "none"
 	ViewDisplayGroupingPriority ViewDisplayGrouping = "priority"
@@ -2351,6 +2521,8 @@ const (
 func (e ViewDisplayGrouping) Valid() bool {
 	switch e {
 	case ViewDisplayGroupingAssignee:
+		return true
+	case ViewDisplayGroupingField:
 		return true
 	case ViewDisplayGroupingLabel:
 		return true
@@ -2421,9 +2593,12 @@ func (e Weekday) Valid() bool {
 // Defines values for WorkflowRuleKind.
 const (
 	WorkflowRuleKindAnd              WorkflowRuleKind = "and"
+	WorkflowRuleKindApprovals        WorkflowRuleKind = "approvals"
 	WorkflowRuleKindChildrenComplete WorkflowRuleKind = "children-complete"
 	WorkflowRuleKindFieldEquals      WorkflowRuleKind = "field-equals"
 	WorkflowRuleKindFieldRequired    WorkflowRuleKind = "field-required"
+	WorkflowRuleKindGitCiPassing     WorkflowRuleKind = "git-ci-passing"
+	WorkflowRuleKindGitPullRequest   WorkflowRuleKind = "git-pull-request"
 	WorkflowRuleKindNoOpenBlockers   WorkflowRuleKind = "no-open-blockers"
 	WorkflowRuleKindNot              WorkflowRuleKind = "not"
 	WorkflowRuleKindOr               WorkflowRuleKind = "or"
@@ -2436,11 +2611,17 @@ func (e WorkflowRuleKind) Valid() bool {
 	switch e {
 	case WorkflowRuleKindAnd:
 		return true
+	case WorkflowRuleKindApprovals:
+		return true
 	case WorkflowRuleKindChildrenComplete:
 		return true
 	case WorkflowRuleKindFieldEquals:
 		return true
 	case WorkflowRuleKindFieldRequired:
+		return true
+	case WorkflowRuleKindGitCiPassing:
+		return true
+	case WorkflowRuleKindGitPullRequest:
 		return true
 	case WorkflowRuleKindNoOpenBlockers:
 		return true
@@ -2451,6 +2632,24 @@ func (e WorkflowRuleKind) Valid() bool {
 	case WorkflowRuleKindRelatedStatus:
 		return true
 	case WorkflowRuleKindRole:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkflowRulePrState.
+const (
+	WorkflowRulePrStateMerged WorkflowRulePrState = "merged"
+	WorkflowRulePrStateOpen   WorkflowRulePrState = "open"
+)
+
+// Valid indicates whether the value is a known member of the WorkflowRulePrState enum.
+func (e WorkflowRulePrState) Valid() bool {
+	switch e {
+	case WorkflowRulePrStateMerged:
+		return true
+	case WorkflowRulePrStateOpen:
 		return true
 	default:
 		return false
@@ -2662,6 +2861,9 @@ type APITokenList struct {
 
 // APITokenScope defines model for APITokenScope.
 type APITokenScope string
+
+// Accent Accent color of the web and iOS interface; each has light and dark values meeting WCAG AA.
+type Accent string
 
 // AgentApprovalRequest defines model for AgentApprovalRequest.
 type AgentApprovalRequest struct {
@@ -3054,6 +3256,18 @@ type ApprovalDecision struct {
 // ApprovalList defines model for ApprovalList.
 type ApprovalList struct {
 	Items []Approval `json:"items"`
+}
+
+// AssignableUser defines model for AssignableUser.
+type AssignableUser struct {
+	DisplayName string             `json:"displayName"`
+	Id          openapi_types.UUID `json:"id"`
+}
+
+// AssignableUserPage defines model for AssignableUserPage.
+type AssignableUserPage struct {
+	Items      []AssignableUser `json:"items"`
+	NextCursor *string          `json:"nextCursor,omitempty"`
 }
 
 // AssistField defines model for AssistField.
@@ -3679,6 +3893,80 @@ type CreatedInvite struct {
 	Token  string `json:"token"`
 }
 
+// CsvImportField defines model for CsvImportField.
+type CsvImportField string
+
+// CsvImportForm Send exactly one of `mapping` and `preset`.
+type CsvImportForm struct {
+	// File UTF-8 CSV (RFC 4180, optional BOM), header row first; at most 5 MiB, 1,000 rows, 1,000 columns, 64 KiB per cell and 200 different assignee emails.
+	File openapi_types.File `json:"file"`
+
+	// Mapping A JSON-encoded CsvImportMapping.
+	Mapping *string `json:"mapping,omitempty"`
+
+	// Preset Mapping from the tool's CSV export headers (ADR 0058).
+	Preset *CsvImportFormPreset `json:"preset,omitempty"`
+
+	// StatusFallback Import rows whose status cannot be reached at the workflow's initial status instead of failing them.
+	StatusFallback *CsvImportFormStatusFallback `json:"statusFallback,omitempty"`
+}
+
+// CsvImportFormPreset Mapping from the tool's CSV export headers (ADR 0058).
+type CsvImportFormPreset string
+
+// CsvImportFormStatusFallback Import rows whose status cannot be reached at the workflow's initial status instead of failing them.
+type CsvImportFormStatusFallback string
+
+// CsvImportMapping Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. `title` is required; unmapped columns are ignored.
+type CsvImportMapping map[string]CsvImportField
+
+// CsvImportResult defines model for CsvImportResult.
+type CsvImportResult struct {
+	// Committed True when the issues were created; always false for a preview.
+	Committed bool     `json:"committed"`
+	Headers   []string `json:"headers"`
+
+	// Mapping Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. `title` is required; unmapped columns are ignored.
+	Mapping CsvImportMapping `json:"mapping"`
+	Rows    []CsvRowResult   `json:"rows"`
+}
+
+// CsvRowError defines model for CsvRowError.
+type CsvRowError struct {
+	// Code `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, or `failed` (another rule refused the row).
+	Code string `json:"code"`
+
+	// Field The mapped field
+	Field string `json:"field"`
+}
+
+// CsvRowResult defines model for CsvRowResult.
+type CsvRowResult struct {
+	Errors      []CsvRowError       `json:"errors"`
+	ExternalKey *string             `json:"externalKey,omitempty"`
+	IssueId     *openapi_types.UUID `json:"issueId,omitempty"`
+
+	// Key The created issue's key.
+	Key *string `json:"key,omitempty"`
+
+	// NewLabels Labels the import creates in the project for this row (project managers only).
+	NewLabels *[]string           `json:"newLabels,omitempty"`
+	Outcome   CsvRowResultOutcome `json:"outcome"`
+
+	// Row Line of the record in the file's data
+	Row int32 `json:"row"`
+
+	// Status The status id the issue gets.
+	Status *string `json:"status,omitempty"`
+
+	// StatusFallback The row's status was unreachable and the initial status is used.
+	StatusFallback *bool   `json:"statusFallback,omitempty"`
+	Title          *string `json:"title,omitempty"`
+}
+
+// CsvRowResultOutcome defines model for CsvRowResult.Outcome.
+type CsvRowResultOutcome string
+
 // Dashboard defines model for Dashboard.
 type Dashboard struct {
 	CanEdit bool                `json:"canEdit"`
@@ -4164,6 +4452,18 @@ type IssueActivityPage struct {
 	NextCursor *string         `json:"nextCursor,omitempty"`
 }
 
+// IssueApproval defines model for IssueApproval.
+type IssueApproval struct {
+	ApprovedAt  time.Time          `json:"approvedAt"`
+	DisplayName string             `json:"displayName"`
+	UserId      openapi_types.UUID `json:"userId"`
+}
+
+// IssueApprovalList defines model for IssueApprovalList.
+type IssueApprovalList struct {
+	Items []IssueApproval `json:"items"`
+}
+
 // IssueAttachment defines model for IssueAttachment.
 type IssueAttachment struct {
 	ByteSize  int64                `json:"byteSize"`
@@ -4242,14 +4542,17 @@ type IssueBulkResult struct {
 
 // IssueComment defines model for IssueComment.
 type IssueComment struct {
-	AuthorId  *openapi_types.UUID `json:"authorId,omitempty"`
-	Body      *RichTextDoc        `json:"body,omitempty"`
-	CreatedAt time.Time           `json:"createdAt"`
-	DeletedAt *time.Time          `json:"deletedAt,omitempty"`
-	Id        openapi_types.UUID  `json:"id"`
-	ParentId  *openapi_types.UUID `json:"parentId,omitempty"`
-	UpdatedAt time.Time           `json:"updatedAt"`
-	Version   int64               `json:"version"`
+	AuthorId *openapi_types.UUID `json:"authorId,omitempty"`
+
+	// AuthorName The author's display name while they are a member of the organization, else "Former member"; present with authorId. Never an email address.
+	AuthorName *string             `json:"authorName,omitempty"`
+	Body       *RichTextDoc        `json:"body,omitempty"`
+	CreatedAt  time.Time           `json:"createdAt"`
+	DeletedAt  *time.Time          `json:"deletedAt,omitempty"`
+	Id         openapi_types.UUID  `json:"id"`
+	ParentId   *openapi_types.UUID `json:"parentId,omitempty"`
+	UpdatedAt  time.Time           `json:"updatedAt"`
+	Version    int64               `json:"version"`
 }
 
 // IssueCreate Quick create defaults to Task, Backlog, and no priority. The description accepts paragraphs, text, and hard breaks.
@@ -4487,6 +4790,11 @@ type IssueTypeSettings struct {
 	Name string `json:"name"`
 }
 
+// IssueWatch defines model for IssueWatch.
+type IssueWatch struct {
+	Watching bool `json:"watching"`
+}
+
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
 	Email    string `json:"email"`
@@ -4662,6 +4970,9 @@ type Notification struct {
 // NotificationKind defines model for NotificationKind.
 type NotificationKind string
 
+// NotificationLevel defines model for NotificationLevel.
+type NotificationLevel string
+
 // NotificationPage defines model for NotificationPage.
 type NotificationPage struct {
 	Items       []Notification `json:"items"`
@@ -4687,6 +4998,17 @@ type NotificationPreferences struct {
 
 	// PushAvailable False when the server has no APNs credentials; push settings are kept but nothing is sent. Always sent since v0.5 (optional so clients still read older servers).
 	PushAvailable *bool `json:"pushAvailable,omitempty"`
+}
+
+// NotificationRule defines model for NotificationRule.
+type NotificationRule struct {
+	Level     NotificationLevel  `json:"level"`
+	ProjectId openapi_types.UUID `json:"projectId"`
+}
+
+// NotificationRuleList defines model for NotificationRuleList.
+type NotificationRuleList struct {
+	Items []NotificationRule `json:"items"`
 }
 
 // NullableDateUpdate Presence of this wrapper means "set". A missing or null `value` clears the field (Swift's synthesized Codable omits nil, so both must mean null).
@@ -4784,14 +5106,19 @@ type OrgRole string
 
 // Organization defines model for Organization.
 type Organization struct {
-	Id   openapi_types.UUID `json:"id"`
-	Name string             `json:"name"`
+	// CallerCompliant The caller has TOTP or a passkey, or is a service identity. Read-only.
+	CallerCompliant *bool              `json:"callerCompliant,omitempty"`
+	Id              openapi_types.UUID `json:"id"`
+	Name            string             `json:"name"`
 
 	// PublicBoards Who may publish public boards in the organization (docs/03 "Public publish").
 	PublicBoards *PublicBoardsSetting `json:"publicBoards,omitempty"`
-	Role         OrgRole              `json:"role"`
-	Slug         string               `json:"slug"`
-	Version      int64                `json:"version"`
+
+	// RequireTwoFactor Members and guests must have TOTP or a passkey (ADR 0057). While true, a person without either gets 403 `two_factor_required` on every organization route except reading the organization, and on the event stream.
+	RequireTwoFactor *bool   `json:"requireTwoFactor,omitempty"`
+	Role             OrgRole `json:"role"`
+	Slug             string  `json:"slug"`
+	Version          int64   `json:"version"`
 }
 
 // OrganizationCreate defines model for OrganizationCreate.
@@ -4825,7 +5152,8 @@ type OrganizationUpdate struct {
 	Name string `json:"name"`
 
 	// PublicBoards Who may publish public boards in the organization (docs/03 "Public publish").
-	PublicBoards *PublicBoardsSetting `json:"publicBoards,omitempty"`
+	PublicBoards     *PublicBoardsSetting `json:"publicBoards,omitempty"`
+	RequireTwoFactor *bool                `json:"requireTwoFactor,omitempty"`
 }
 
 // OrganizationUsage defines model for OrganizationUsage.
@@ -5204,7 +5532,10 @@ type Problem struct {
 	Detail         *string             `json:"detail,omitempty"`
 
 	// ExpectedSeq With event_sequence_gap: the sequence number the server expects next.
-	ExpectedSeq *int64                 `json:"expectedSeq,omitempty"`
+	ExpectedSeq *int64 `json:"expectedSeq,omitempty"`
+
+	// FailedRules With transition_unavailable and transition_validation_failed, the kinds of the workflow rules that decided the failure.
+	FailedRules *[]string              `json:"failedRules,omitempty"`
 	FieldErrors *[]FieldError          `json:"fieldErrors,omitempty"`
 	RequestId   string                 `json:"requestId"`
 	Status      int32                  `json:"status"`
@@ -5635,7 +5966,7 @@ type SSOLink struct {
 type SavedView struct {
 	CanEdit bool `json:"canEdit"`
 
-	// Display How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees or labels appears under each, and under "none" when it has none.
+	// Display How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees, labels or values of a multi-valued field appears under each, and under "none" when it has none.
 	Display ViewDisplay        `json:"display"`
 	Id      openapi_types.UUID `json:"id"`
 	Name    string             `json:"name"`
@@ -5650,7 +5981,7 @@ type SavedView struct {
 
 // SavedViewInput defines model for SavedViewInput.
 type SavedViewInput struct {
-	// Display How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees or labels appears under each, and under "none" when it has none.
+	// Display How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees, labels or values of a multi-valued field appears under each, and under "none" when it has none.
 	Display *ViewDisplay   `json:"display,omitempty"`
 	Name    string         `json:"name"`
 	Query   IssueQuery     `json:"query"`
@@ -5881,18 +6212,33 @@ type TotpStatus struct {
 	Enabled bool `json:"enabled"`
 }
 
+// UserPreferences defines model for UserPreferences.
+type UserPreferences struct {
+	// Accent Accent color of the web and iOS interface; each has light and dark values meeting WCAG AA.
+	Accent Accent `json:"accent"`
+}
+
+// UserPreferencesPatch defines model for UserPreferencesPatch.
+type UserPreferencesPatch struct {
+	// Accent Accent color of the web and iOS interface; each has light and dark values meeting WCAG AA.
+	Accent *Accent `json:"accent,omitempty"`
+}
+
 // ViewBackground Board background preset (ADR 0050 lists the colors, chosen to keep card and header text contrast). Absent means the default surface.
 type ViewBackground string
 
-// ViewDisplay How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees or labels appears under each, and under "none" when it has none.
+// ViewDisplay How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees, labels or values of a multi-valued field appears under each, and under "none" when it has none.
 type ViewDisplay struct {
 	// Background Board background preset (ADR 0050 lists the colors, chosen to keep card and header text contrast). Absent means the default surface.
 	Background *ViewBackground `json:"background,omitempty"`
 
 	// Columns List columns in order. Empty means the default set.
-	Columns  []ViewDisplayColumns `json:"columns"`
-	Grouping ViewDisplayGrouping  `json:"grouping"`
-	Layout   ViewDisplayLayout    `json:"layout"`
+	Columns []ViewDisplayColumns `json:"columns"`
+
+	// GroupFieldId Required when grouping is `field`, forbidden otherwise. A single-select, multi-select, user, multi-user or boolean field, active and applicable in at least one project the view's author can read when saved. A field deactivated or unbound later stays stored; clients then show the view ungrouped (ADR 0059).
+	GroupFieldId *openapi_types.UUID `json:"groupFieldId,omitempty"`
+	Grouping     ViewDisplayGrouping `json:"grouping"`
+	Layout       ViewDisplayLayout   `json:"layout"`
 }
 
 // ViewDisplayColumns defines model for ViewDisplay.Columns.
@@ -5978,12 +6324,20 @@ type WorkflowPublish struct {
 
 // WorkflowRule defines model for WorkflowRule.
 type WorkflowRule struct {
-	Category *StatusCategory     `json:"category,omitempty"`
-	FieldId  *openapi_types.UUID `json:"fieldId,omitempty"`
-	Kind     WorkflowRuleKind    `json:"kind"`
-	Relation *IssueRelationKind  `json:"relation,omitempty"`
-	Role     *WorkflowRuleRole   `json:"role,omitempty"`
-	Rules    *[]WorkflowRule     `json:"rules,omitempty"`
+	Category *StatusCategory `json:"category,omitempty"`
+
+	// Count With `approvals`: distinct approvers needed besides the user making the transition.
+	Count   *int32              `json:"count,omitempty"`
+	FieldId *openapi_types.UUID `json:"fieldId,omitempty"`
+	Kind    WorkflowRuleKind    `json:"kind"`
+
+	// PrState With `git-pull-request`. `open` includes drafts.
+	PrState  *WorkflowRulePrState `json:"prState,omitempty"`
+	Relation *IssueRelationKind   `json:"relation,omitempty"`
+
+	// Role With `role`, the caller's role. With `approvals`, the minimum project role an approver holds (`manager` or `contributor`, default `contributor`).
+	Role  *WorkflowRuleRole `json:"role,omitempty"`
+	Rules *[]WorkflowRule   `json:"rules,omitempty"`
 
 	// Value Supply exactly one property for the configured kind. Decimal values are exact base-10 strings. Select and user values use IDs, with one ID for single-value fields.
 	Value *FieldValue `json:"value,omitempty"`
@@ -5992,7 +6346,10 @@ type WorkflowRule struct {
 // WorkflowRuleKind defines model for WorkflowRule.Kind.
 type WorkflowRuleKind string
 
-// WorkflowRuleRole defines model for WorkflowRule.Role.
+// WorkflowRulePrState With `git-pull-request`. `open` includes drafts.
+type WorkflowRulePrState string
+
+// WorkflowRuleRole With `role`, the caller's role. With `approvals`, the minimum project role an approver holds (`manager` or `contributor`, default `contributor`).
 type WorkflowRuleRole string
 
 // WorkflowStatus defines model for WorkflowStatus.
@@ -6464,6 +6821,18 @@ type ListIssueActivityParams struct {
 	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ApproveIssueParams defines parameters for ApproveIssue.
+type ApproveIssueParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// WithdrawIssueApprovalParams defines parameters for WithdrawIssueApproval.
+type WithdrawIssueApprovalParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
 // ListIssueAttachmentsParams defines parameters for ListIssueAttachments.
 type ListIssueAttachmentsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -6610,6 +6979,11 @@ type GetPersonalDashboardParams struct {
 	TimeZone string `form:"timeZone" json:"timeZone"`
 }
 
+// SetNotificationRuleJSONBody defines body for SetNotificationRule for application/json ContentType.
+type SetNotificationRuleJSONBody struct {
+	Level NotificationLevel `json:"level"`
+}
+
 // RemovePushDeviceJSONBody defines body for RemovePushDevice for application/json ContentType.
 type RemovePushDeviceJSONBody struct {
 	Token string `json:"token"`
@@ -6700,6 +7074,12 @@ type ArchiveProjectParams struct {
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
 
+// ListAssignableUsersParams defines parameters for ListAssignableUsers.
+type ListAssignableUsersParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // DeleteAutomationParams defines parameters for DeleteAutomation.
 type DeleteAutomationParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
@@ -6746,6 +7126,12 @@ type CreateProjectGrantParams struct {
 type RevokeProjectGrantParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// ImportCsvParams defines parameters for ImportCsv.
+type ImportCsvParams struct {
+	// IdempotencyKey Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
+	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
 }
 
 // SetProjectIssueTypeParams defines parameters for SetProjectIssueType.
@@ -7090,6 +7476,9 @@ type RedeemInviteJSONRequestBody = RedeemInviteRequest
 // RegisterPasskeyJSONRequestBody defines body for RegisterPasskey for application/json ContentType.
 type RegisterPasskeyJSONRequestBody = PasskeyRegistration
 
+// UpdateMyPreferencesJSONRequestBody defines body for UpdateMyPreferences for application/json ContentType.
+type UpdateMyPreferencesJSONRequestBody = UserPreferencesPatch
+
 // ConfirmTotpJSONRequestBody defines body for ConfirmTotp for application/json ContentType.
 type ConfirmTotpJSONRequestBody = CodeRequest
 
@@ -7228,6 +7617,9 @@ type CreateIssueLabelJSONRequestBody = IssueLabelCreate
 // CreateMyAPITokenJSONRequestBody defines body for CreateMyAPIToken for application/json ContentType.
 type CreateMyAPITokenJSONRequestBody = APITokenInput
 
+// SetNotificationRuleJSONRequestBody defines body for SetNotificationRule for application/json ContentType.
+type SetNotificationRuleJSONRequestBody SetNotificationRuleJSONBody
+
 // RemovePushDeviceJSONRequestBody defines body for RemovePushDevice for application/json ContentType.
 type RemovePushDeviceJSONRequestBody RemovePushDeviceJSONBody
 
@@ -7281,6 +7673,12 @@ type SetAutomationStateJSONRequestBody = AutomationStateInput
 
 // CreateProjectGrantJSONRequestBody defines body for CreateProjectGrant for application/json ContentType.
 type CreateProjectGrantJSONRequestBody = ProjectGrantCreate
+
+// ImportCsvMultipartRequestBody defines body for ImportCsv for multipart/form-data ContentType.
+type ImportCsvMultipartRequestBody = CsvImportForm
+
+// PreviewCsvImportMultipartRequestBody defines body for PreviewCsvImport for multipart/form-data ContentType.
+type PreviewCsvImportMultipartRequestBody = CsvImportForm
 
 // SetProjectIssueTypeJSONRequestBody defines body for SetProjectIssueType for application/json ContentType.
 type SetProjectIssueTypeJSONRequestBody = ProjectIssueTypeInput
@@ -7467,6 +7865,12 @@ type ServerInterface interface {
 
 	// (DELETE /me/passkeys/{passkey})
 	DeleteMyPasskey(w http.ResponseWriter, r *http.Request, passkey string)
+
+	// (GET /me/preferences)
+	GetMyPreferences(w http.ResponseWriter, r *http.Request)
+
+	// (PATCH /me/preferences)
+	UpdateMyPreferences(w http.ResponseWriter, r *http.Request)
 
 	// (GET /me/sessions)
 	ListMySessions(w http.ResponseWriter, r *http.Request)
@@ -7705,6 +8109,15 @@ type ServerInterface interface {
 	// (POST /orgs/{org}/issues/{issue}/ai/summary)
 	SummarizeIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID)
 
+	// (GET /orgs/{org}/issues/{issue}/approvals)
+	ListIssueApprovals(w http.ResponseWriter, r *http.Request, org Org, issue IssueID)
+
+	// (POST /orgs/{org}/issues/{issue}/approvals)
+	ApproveIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params ApproveIssueParams)
+
+	// (DELETE /orgs/{org}/issues/{issue}/approvals/mine)
+	WithdrawIssueApproval(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params WithdrawIssueApprovalParams)
+
 	// (GET /orgs/{org}/issues/{issue}/attachments)
 	ListIssueAttachments(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params ListIssueAttachmentsParams)
 
@@ -7792,6 +8205,15 @@ type ServerInterface interface {
 	// (GET /orgs/{org}/issues/{issue}/transitions)
 	ListIssueTransitions(w http.ResponseWriter, r *http.Request, org Org, issue IssueID)
 
+	// (DELETE /orgs/{org}/issues/{issue}/watch)
+	UnwatchIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID)
+
+	// (GET /orgs/{org}/issues/{issue}/watch)
+	GetIssueWatch(w http.ResponseWriter, r *http.Request, org Org, issue IssueID)
+
+	// (PUT /orgs/{org}/issues/{issue}/watch)
+	WatchIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID)
+
 	// (GET /orgs/{org}/labels)
 	ListIssueLabels(w http.ResponseWriter, r *http.Request, org Org, params ListIssueLabelsParams)
 
@@ -7809,6 +8231,15 @@ type ServerInterface interface {
 
 	// (GET /orgs/{org}/me/dashboard)
 	GetPersonalDashboard(w http.ResponseWriter, r *http.Request, org Org, params GetPersonalDashboardParams)
+
+	// (GET /orgs/{org}/me/notification-rules)
+	ListNotificationRules(w http.ResponseWriter, r *http.Request, org Org)
+
+	// (DELETE /orgs/{org}/me/notification-rules/projects/{project})
+	DeleteNotificationRule(w http.ResponseWriter, r *http.Request, org Org, project ProjectID)
+
+	// (PUT /orgs/{org}/me/notification-rules/projects/{project})
+	SetNotificationRule(w http.ResponseWriter, r *http.Request, org Org, project ProjectID)
 
 	// (DELETE /orgs/{org}/me/push-devices)
 	RemovePushDevice(w http.ResponseWriter, r *http.Request, org Org)
@@ -7897,6 +8328,9 @@ type ServerInterface interface {
 	// (POST /orgs/{org}/projects/{project}/archive)
 	ArchiveProject(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ArchiveProjectParams)
 
+	// (GET /orgs/{org}/projects/{project}/assignable-users)
+	ListAssignableUsers(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ListAssignableUsersParams)
+
 	// (GET /orgs/{org}/projects/{project}/automations)
 	ListAutomations(w http.ResponseWriter, r *http.Request, org Org, project ProjectID)
 
@@ -7953,6 +8387,12 @@ type ServerInterface interface {
 
 	// (DELETE /orgs/{org}/projects/{project}/grants/{grant})
 	RevokeProjectGrant(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, grant GrantID, params RevokeProjectGrantParams)
+
+	// (POST /orgs/{org}/projects/{project}/imports/csv)
+	ImportCsv(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ImportCsvParams)
+
+	// (POST /orgs/{org}/projects/{project}/imports/csv/preview)
+	PreviewCsvImport(w http.ResponseWriter, r *http.Request, org Org, project ProjectID)
 
 	// (GET /orgs/{org}/projects/{project}/issue-types)
 	GetProjectIssueTypes(w http.ResponseWriter, r *http.Request, org Org, project ProjectID)
@@ -8146,6 +8586,9 @@ type ServerInterface interface {
 	// (POST /orgs/{org}/views/{view}/duplicate)
 	DuplicateSavedView(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params DuplicateSavedViewParams)
 
+	// (GET /orgs/{org}/views/{view}/export.csv)
+	ExportSavedViewCsv(w http.ResponseWriter, r *http.Request, org Org, view ViewID)
+
 	// (POST /orgs/{org}/views/{view}/move-card)
 	MoveBoardCard(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params MoveBoardCardParams)
 
@@ -8337,6 +8780,16 @@ func (_ Unimplemented) PasskeyRegistrationOptions(w http.ResponseWriter, r *http
 
 // (DELETE /me/passkeys/{passkey})
 func (_ Unimplemented) DeleteMyPasskey(w http.ResponseWriter, r *http.Request, passkey string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /me/preferences)
+func (_ Unimplemented) GetMyPreferences(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PATCH /me/preferences)
+func (_ Unimplemented) UpdateMyPreferences(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -8735,6 +9188,21 @@ func (_ Unimplemented) SummarizeIssue(w http.ResponseWriter, r *http.Request, or
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /orgs/{org}/issues/{issue}/approvals)
+func (_ Unimplemented) ListIssueApprovals(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/issues/{issue}/approvals)
+func (_ Unimplemented) ApproveIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params ApproveIssueParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /orgs/{org}/issues/{issue}/approvals/mine)
+func (_ Unimplemented) WithdrawIssueApproval(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params WithdrawIssueApprovalParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /orgs/{org}/issues/{issue}/attachments)
 func (_ Unimplemented) ListIssueAttachments(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params ListIssueAttachmentsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -8880,6 +9348,21 @@ func (_ Unimplemented) ListIssueTransitions(w http.ResponseWriter, r *http.Reque
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (DELETE /orgs/{org}/issues/{issue}/watch)
+func (_ Unimplemented) UnwatchIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/issues/{issue}/watch)
+func (_ Unimplemented) GetIssueWatch(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /orgs/{org}/issues/{issue}/watch)
+func (_ Unimplemented) WatchIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /orgs/{org}/labels)
 func (_ Unimplemented) ListIssueLabels(w http.ResponseWriter, r *http.Request, org Org, params ListIssueLabelsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -8907,6 +9390,21 @@ func (_ Unimplemented) RevokeMyAPIToken(w http.ResponseWriter, r *http.Request, 
 
 // (GET /orgs/{org}/me/dashboard)
 func (_ Unimplemented) GetPersonalDashboard(w http.ResponseWriter, r *http.Request, org Org, params GetPersonalDashboardParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/me/notification-rules)
+func (_ Unimplemented) ListNotificationRules(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /orgs/{org}/me/notification-rules/projects/{project})
+func (_ Unimplemented) DeleteNotificationRule(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /orgs/{org}/me/notification-rules/projects/{project})
+func (_ Unimplemented) SetNotificationRule(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -9055,6 +9553,11 @@ func (_ Unimplemented) ArchiveProject(w http.ResponseWriter, r *http.Request, or
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /orgs/{org}/projects/{project}/assignable-users)
+func (_ Unimplemented) ListAssignableUsers(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ListAssignableUsersParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /orgs/{org}/projects/{project}/automations)
 func (_ Unimplemented) ListAutomations(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -9147,6 +9650,16 @@ func (_ Unimplemented) CreateProjectGrant(w http.ResponseWriter, r *http.Request
 
 // (DELETE /orgs/{org}/projects/{project}/grants/{grant})
 func (_ Unimplemented) RevokeProjectGrant(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, grant GrantID, params RevokeProjectGrantParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/projects/{project}/imports/csv)
+func (_ Unimplemented) ImportCsv(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ImportCsvParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/projects/{project}/imports/csv/preview)
+func (_ Unimplemented) PreviewCsvImport(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -9467,6 +9980,11 @@ func (_ Unimplemented) ReplaceBoardColumns(w http.ResponseWriter, r *http.Reques
 
 // (POST /orgs/{org}/views/{view}/duplicate)
 func (_ Unimplemented) DuplicateSavedView(w http.ResponseWriter, r *http.Request, org Org, view ViewID, params DuplicateSavedViewParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orgs/{org}/views/{view}/export.csv)
+func (_ Unimplemented) ExportSavedViewCsv(w http.ResponseWriter, r *http.Request, org Org, view ViewID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -10232,6 +10750,34 @@ func (siw *ServerInterfaceWrapper) DeleteMyPasskey(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteMyPasskey(w, r, passkey)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMyPreferences operation middleware
+func (siw *ServerInterfaceWrapper) GetMyPreferences(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyPreferences(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateMyPreferences operation middleware
+func (siw *ServerInterfaceWrapper) UpdateMyPreferences(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateMyPreferences(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13512,6 +14058,159 @@ func (siw *ServerInterfaceWrapper) SummarizeIssue(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListIssueApprovals operation middleware
+func (siw *ServerInterfaceWrapper) ListIssueApprovals(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIssueApprovals(w, r, org, issue)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ApproveIssue operation middleware
+func (siw *ServerInterfaceWrapper) ApproveIssue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ApproveIssueParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApproveIssue(w, r, org, issue, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// WithdrawIssueApproval operation middleware
+func (siw *ServerInterfaceWrapper) WithdrawIssueApproval(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params WithdrawIssueApprovalParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.WithdrawIssueApproval(w, r, org, issue, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListIssueAttachments operation middleware
 func (siw *ServerInterfaceWrapper) ListIssueAttachments(w http.ResponseWriter, r *http.Request) {
 
@@ -15241,6 +15940,111 @@ func (siw *ServerInterfaceWrapper) ListIssueTransitions(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// UnwatchIssue operation middleware
+func (siw *ServerInterfaceWrapper) UnwatchIssue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnwatchIssue(w, r, org, issue)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetIssueWatch operation middleware
+func (siw *ServerInterfaceWrapper) GetIssueWatch(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIssueWatch(w, r, org, issue)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// WatchIssue operation middleware
+func (siw *ServerInterfaceWrapper) WatchIssue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.WatchIssue(w, r, org, issue)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListIssueLabels operation middleware
 func (siw *ServerInterfaceWrapper) ListIssueLabels(w http.ResponseWriter, r *http.Request) {
 
@@ -15455,6 +16259,102 @@ func (siw *ServerInterfaceWrapper) GetPersonalDashboard(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetPersonalDashboard(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListNotificationRules operation middleware
+func (siw *ServerInterfaceWrapper) ListNotificationRules(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListNotificationRules(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteNotificationRule operation middleware
+func (siw *ServerInterfaceWrapper) DeleteNotificationRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteNotificationRule(w, r, org, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetNotificationRule operation middleware
+func (siw *ServerInterfaceWrapper) SetNotificationRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetNotificationRule(w, r, org, project)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -16686,6 +17586,70 @@ func (siw *ServerInterfaceWrapper) ArchiveProject(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListAssignableUsers operation middleware
+func (siw *ServerInterfaceWrapper) ListAssignableUsers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAssignableUsersParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAssignableUsers(w, r, org, project, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListAutomations operation middleware
 func (siw *ServerInterfaceWrapper) ListAutomations(w http.ResponseWriter, r *http.Request) {
 
@@ -17697,6 +18661,104 @@ func (siw *ServerInterfaceWrapper) RevokeProjectGrant(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RevokeProjectGrant(w, r, org, project, grant, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ImportCsv operation middleware
+func (siw *ServerInterfaceWrapper) ImportCsv(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ImportCsvParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IssueIdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ImportCsv(w, r, org, project, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PreviewCsvImport operation middleware
+func (siw *ServerInterfaceWrapper) PreviewCsvImport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewCsvImport(w, r, org, project)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -21113,6 +22175,41 @@ func (siw *ServerInterfaceWrapper) DuplicateSavedView(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ExportSavedViewCsv operation middleware
+func (siw *ServerInterfaceWrapper) ExportSavedViewCsv(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "view" -------------
+	var view ViewID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "view", chi.URLParam(r, "view"), &view, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportSavedViewCsv(w, r, org, view)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // MoveBoardCard operation middleware
 func (siw *ServerInterfaceWrapper) MoveBoardCard(w http.ResponseWriter, r *http.Request) {
 
@@ -22053,6 +23150,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/me", wrapper.GetMe)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/me/preferences", wrapper.GetMyPreferences)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/me/preferences", wrapper.UpdateMyPreferences)
+	})
+	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/me/sso", wrapper.UnlinkSSO)
 	})
 	r.Group(func(r chi.Router) {
@@ -22539,6 +23642,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/orgs/{org}/projects/{project}/publications/{publication}/rotate-token", wrapper.RotatePublicationToken)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/assignable-users", wrapper.ListAssignableUsers)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/projects/{project}/milestones", wrapper.ListMilestones)
 	})
 	r.Group(func(r chi.Router) {
@@ -22656,6 +23762,24 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Put(options.BaseURL+"/orgs/{org}/notification-preferences", wrapper.SetNotificationPreferences)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/me/notification-rules", wrapper.ListNotificationRules)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/orgs/{org}/me/notification-rules/projects/{project}", wrapper.DeleteNotificationRule)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/orgs/{org}/me/notification-rules/projects/{project}", wrapper.SetNotificationRule)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/orgs/{org}/issues/{issue}/watch", wrapper.UnwatchIssue)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/issues/{issue}/watch", wrapper.GetIssueWatch)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/orgs/{org}/issues/{issue}/watch", wrapper.WatchIssue)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/me/dashboard", wrapper.GetPersonalDashboard)
 	})
 	r.Group(func(r chi.Router) {
@@ -22755,6 +23879,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/orgs/{org}/issues/{issue}/transitions", wrapper.ListIssueTransitions)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/issues/{issue}/approvals", wrapper.ListIssueApprovals)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/issues/{issue}/approvals", wrapper.ApproveIssue)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/orgs/{org}/issues/{issue}/approvals/mine", wrapper.WithdrawIssueApproval)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/orgs/{org}/issues/{issue}/transition", wrapper.TransitionIssue)
 	})
 	r.Group(func(r chi.Router) {
@@ -22819,6 +23952,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/views/{view}/results", wrapper.ListSavedViewResults)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orgs/{org}/views/{view}/export.csv", wrapper.ExportSavedViewCsv)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/projects/{project}/imports/csv/preview", wrapper.PreviewCsvImport)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/projects/{project}/imports/csv", wrapper.ImportCsv)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/views/{view}/columns", wrapper.GetBoardColumns)
@@ -23985,6 +25127,83 @@ type DeleteMyPasskeydefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response DeleteMyPasskeydefaultApplicationProblemPlusJSONResponse) VisitDeleteMyPasskeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyPreferencesRequestObject struct {
+}
+
+type GetMyPreferencesResponseObject interface {
+	VisitGetMyPreferencesResponse(w http.ResponseWriter) error
+}
+
+type GetMyPreferences200JSONResponse UserPreferences
+
+func (response GetMyPreferences200JSONResponse) VisitGetMyPreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyPreferencesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetMyPreferencesdefaultApplicationProblemPlusJSONResponse) VisitGetMyPreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyPreferencesRequestObject struct {
+	Body *UpdateMyPreferencesJSONRequestBody
+}
+
+type UpdateMyPreferencesResponseObject interface {
+	VisitUpdateMyPreferencesResponse(w http.ResponseWriter) error
+}
+
+type UpdateMyPreferences200JSONResponse UserPreferences
+
+func (response UpdateMyPreferences200JSONResponse) VisitUpdateMyPreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyPreferencesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateMyPreferencesdefaultApplicationProblemPlusJSONResponse) VisitUpdateMyPreferencesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -27506,6 +28725,160 @@ func (response SummarizeIssuedefaultApplicationProblemPlusJSONResponse) VisitSum
 	return err
 }
 
+type ListIssueApprovalsRequestObject struct {
+	Org   Org     `json:"org"`
+	Issue IssueID `json:"issue"`
+}
+
+type ListIssueApprovalsResponseObject interface {
+	VisitListIssueApprovalsResponse(w http.ResponseWriter) error
+}
+
+type ListIssueApprovals200JSONResponse IssueApprovalList
+
+func (response ListIssueApprovals200JSONResponse) VisitListIssueApprovalsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueApprovalsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListIssueApprovalsdefaultApplicationProblemPlusJSONResponse) VisitListIssueApprovalsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveIssueRequestObject struct {
+	Org    Org     `json:"org"`
+	Issue  IssueID `json:"issue"`
+	Params ApproveIssueParams
+}
+
+type ApproveIssueResponseObject interface {
+	VisitApproveIssueResponse(w http.ResponseWriter) error
+}
+
+type ApproveIssue200ResponseHeaders struct {
+	ETag *string
+}
+
+type ApproveIssue200JSONResponse struct {
+	Body    IssueApprovalList
+	Headers ApproveIssue200ResponseHeaders
+}
+
+func (response ApproveIssue200JSONResponse) VisitApproveIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveIssuedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ApproveIssuedefaultApplicationProblemPlusJSONResponse) VisitApproveIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WithdrawIssueApprovalRequestObject struct {
+	Org    Org     `json:"org"`
+	Issue  IssueID `json:"issue"`
+	Params WithdrawIssueApprovalParams
+}
+
+type WithdrawIssueApprovalResponseObject interface {
+	VisitWithdrawIssueApprovalResponse(w http.ResponseWriter) error
+}
+
+type WithdrawIssueApproval200ResponseHeaders struct {
+	ETag *string
+}
+
+type WithdrawIssueApproval200JSONResponse struct {
+	Body    IssueApprovalList
+	Headers WithdrawIssueApproval200ResponseHeaders
+}
+
+func (response WithdrawIssueApproval200JSONResponse) VisitWithdrawIssueApprovalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WithdrawIssueApprovaldefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response WithdrawIssueApprovaldefaultApplicationProblemPlusJSONResponse) VisitWithdrawIssueApprovalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListIssueAttachmentsRequestObject struct {
 	Org    Org     `json:"org"`
 	Issue  IssueID `json:"issue"`
@@ -28984,6 +30357,126 @@ func (response ListIssueTransitionsdefaultApplicationProblemPlusJSONResponse) Vi
 	return err
 }
 
+type UnwatchIssueRequestObject struct {
+	Org   Org     `json:"org"`
+	Issue IssueID `json:"issue"`
+}
+
+type UnwatchIssueResponseObject interface {
+	VisitUnwatchIssueResponse(w http.ResponseWriter) error
+}
+
+type UnwatchIssue200JSONResponse IssueWatch
+
+func (response UnwatchIssue200JSONResponse) VisitUnwatchIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnwatchIssuedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UnwatchIssuedefaultApplicationProblemPlusJSONResponse) VisitUnwatchIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIssueWatchRequestObject struct {
+	Org   Org     `json:"org"`
+	Issue IssueID `json:"issue"`
+}
+
+type GetIssueWatchResponseObject interface {
+	VisitGetIssueWatchResponse(w http.ResponseWriter) error
+}
+
+type GetIssueWatch200JSONResponse IssueWatch
+
+func (response GetIssueWatch200JSONResponse) VisitGetIssueWatchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIssueWatchdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetIssueWatchdefaultApplicationProblemPlusJSONResponse) VisitGetIssueWatchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WatchIssueRequestObject struct {
+	Org   Org     `json:"org"`
+	Issue IssueID `json:"issue"`
+}
+
+type WatchIssueResponseObject interface {
+	VisitWatchIssueResponse(w http.ResponseWriter) error
+}
+
+type WatchIssue200JSONResponse IssueWatch
+
+func (response WatchIssue200JSONResponse) VisitWatchIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WatchIssuedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response WatchIssuedefaultApplicationProblemPlusJSONResponse) VisitWatchIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListIssueLabelsRequestObject struct {
 	Org    Org `json:"org"`
 	Params ListIssueLabelsParams
@@ -29206,6 +30699,120 @@ type GetPersonalDashboarddefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetPersonalDashboarddefaultApplicationProblemPlusJSONResponse) VisitGetPersonalDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNotificationRulesRequestObject struct {
+	Org Org `json:"org"`
+}
+
+type ListNotificationRulesResponseObject interface {
+	VisitListNotificationRulesResponse(w http.ResponseWriter) error
+}
+
+type ListNotificationRules200JSONResponse NotificationRuleList
+
+func (response ListNotificationRules200JSONResponse) VisitListNotificationRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNotificationRulesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListNotificationRulesdefaultApplicationProblemPlusJSONResponse) VisitListNotificationRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteNotificationRuleRequestObject struct {
+	Org     Org       `json:"org"`
+	Project ProjectID `json:"project"`
+}
+
+type DeleteNotificationRuleResponseObject interface {
+	VisitDeleteNotificationRuleResponse(w http.ResponseWriter) error
+}
+
+type DeleteNotificationRule204Response struct {
+}
+
+func (response DeleteNotificationRule204Response) VisitDeleteNotificationRuleResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteNotificationRuledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteNotificationRuledefaultApplicationProblemPlusJSONResponse) VisitDeleteNotificationRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetNotificationRuleRequestObject struct {
+	Org     Org       `json:"org"`
+	Project ProjectID `json:"project"`
+	Body    *SetNotificationRuleJSONRequestBody
+}
+
+type SetNotificationRuleResponseObject interface {
+	VisitSetNotificationRuleResponse(w http.ResponseWriter) error
+}
+
+type SetNotificationRule200JSONResponse NotificationRule
+
+func (response SetNotificationRule200JSONResponse) VisitSetNotificationRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetNotificationRuledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetNotificationRuledefaultApplicationProblemPlusJSONResponse) VisitSetNotificationRuleResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -30564,6 +32171,47 @@ func (response ArchiveProjectdefaultApplicationProblemPlusJSONResponse) VisitArc
 	return err
 }
 
+type ListAssignableUsersRequestObject struct {
+	Org     Org       `json:"org"`
+	Project ProjectID `json:"project"`
+	Params  ListAssignableUsersParams
+}
+
+type ListAssignableUsersResponseObject interface {
+	VisitListAssignableUsersResponse(w http.ResponseWriter) error
+}
+
+type ListAssignableUsers200JSONResponse AssignableUserPage
+
+func (response ListAssignableUsers200JSONResponse) VisitListAssignableUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAssignableUsersdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListAssignableUsersdefaultApplicationProblemPlusJSONResponse) VisitListAssignableUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListAutomationsRequestObject struct {
 	Org     Org       `json:"org"`
 	Project ProjectID `json:"project"`
@@ -31458,6 +33106,89 @@ type RevokeProjectGrantdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response RevokeProjectGrantdefaultApplicationProblemPlusJSONResponse) VisitRevokeProjectGrantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportCsvRequestObject struct {
+	Org     Org       `json:"org"`
+	Project ProjectID `json:"project"`
+	Params  ImportCsvParams
+	Body    *multipart.Reader
+}
+
+type ImportCsvResponseObject interface {
+	VisitImportCsvResponse(w http.ResponseWriter) error
+}
+
+type ImportCsv200JSONResponse CsvImportResult
+
+func (response ImportCsv200JSONResponse) VisitImportCsvResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportCsvdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ImportCsvdefaultApplicationProblemPlusJSONResponse) VisitImportCsvResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewCsvImportRequestObject struct {
+	Org     Org       `json:"org"`
+	Project ProjectID `json:"project"`
+	Body    *multipart.Reader
+}
+
+type PreviewCsvImportResponseObject interface {
+	VisitPreviewCsvImportResponse(w http.ResponseWriter) error
+}
+
+type PreviewCsvImport200JSONResponse CsvImportResult
+
+func (response PreviewCsvImport200JSONResponse) VisitPreviewCsvImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewCsvImportdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PreviewCsvImportdefaultApplicationProblemPlusJSONResponse) VisitPreviewCsvImportResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -34675,6 +36406,76 @@ func (response DuplicateSavedViewdefaultApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type ExportSavedViewCsvRequestObject struct {
+	Org  Org    `json:"org"`
+	View ViewID `json:"view"`
+}
+
+type ExportSavedViewCsvResponseObject interface {
+	VisitExportSavedViewCsvResponse(w http.ResponseWriter) error
+}
+
+type ExportSavedViewCsv200ResponseHeaders struct {
+	ContentDisposition *string
+	XTruncated         *string
+}
+
+type ExportSavedViewCsv200TextcsvResponse struct {
+	Body          io.Reader
+	Headers       ExportSavedViewCsv200ResponseHeaders
+	ContentLength int64
+}
+
+func (response ExportSavedViewCsv200TextcsvResponse) VisitExportSavedViewCsvResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/csv")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	if response.Headers.XTruncated != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "X-Truncated", *response.Headers.XTruncated, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header X-Truncated: %w", err)
+			}
+			w.Header().Set("X-Truncated", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportSavedViewCsvdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ExportSavedViewCsvdefaultApplicationProblemPlusJSONResponse) VisitExportSavedViewCsvResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type MoveBoardCardRequestObject struct {
 	Org    Org    `json:"org"`
 	View   ViewID `json:"view"`
@@ -35532,6 +37333,12 @@ type StrictServerInterface interface {
 	// (DELETE /me/passkeys/{passkey})
 	DeleteMyPasskey(ctx context.Context, request DeleteMyPasskeyRequestObject) (DeleteMyPasskeyResponseObject, error)
 
+	// (GET /me/preferences)
+	GetMyPreferences(ctx context.Context, request GetMyPreferencesRequestObject) (GetMyPreferencesResponseObject, error)
+
+	// (PATCH /me/preferences)
+	UpdateMyPreferences(ctx context.Context, request UpdateMyPreferencesRequestObject) (UpdateMyPreferencesResponseObject, error)
+
 	// (GET /me/sessions)
 	ListMySessions(ctx context.Context, request ListMySessionsRequestObject) (ListMySessionsResponseObject, error)
 
@@ -35769,6 +37576,15 @@ type StrictServerInterface interface {
 	// (POST /orgs/{org}/issues/{issue}/ai/summary)
 	SummarizeIssue(ctx context.Context, request SummarizeIssueRequestObject) (SummarizeIssueResponseObject, error)
 
+	// (GET /orgs/{org}/issues/{issue}/approvals)
+	ListIssueApprovals(ctx context.Context, request ListIssueApprovalsRequestObject) (ListIssueApprovalsResponseObject, error)
+
+	// (POST /orgs/{org}/issues/{issue}/approvals)
+	ApproveIssue(ctx context.Context, request ApproveIssueRequestObject) (ApproveIssueResponseObject, error)
+
+	// (DELETE /orgs/{org}/issues/{issue}/approvals/mine)
+	WithdrawIssueApproval(ctx context.Context, request WithdrawIssueApprovalRequestObject) (WithdrawIssueApprovalResponseObject, error)
+
 	// (GET /orgs/{org}/issues/{issue}/attachments)
 	ListIssueAttachments(ctx context.Context, request ListIssueAttachmentsRequestObject) (ListIssueAttachmentsResponseObject, error)
 
@@ -35856,6 +37672,15 @@ type StrictServerInterface interface {
 	// (GET /orgs/{org}/issues/{issue}/transitions)
 	ListIssueTransitions(ctx context.Context, request ListIssueTransitionsRequestObject) (ListIssueTransitionsResponseObject, error)
 
+	// (DELETE /orgs/{org}/issues/{issue}/watch)
+	UnwatchIssue(ctx context.Context, request UnwatchIssueRequestObject) (UnwatchIssueResponseObject, error)
+
+	// (GET /orgs/{org}/issues/{issue}/watch)
+	GetIssueWatch(ctx context.Context, request GetIssueWatchRequestObject) (GetIssueWatchResponseObject, error)
+
+	// (PUT /orgs/{org}/issues/{issue}/watch)
+	WatchIssue(ctx context.Context, request WatchIssueRequestObject) (WatchIssueResponseObject, error)
+
 	// (GET /orgs/{org}/labels)
 	ListIssueLabels(ctx context.Context, request ListIssueLabelsRequestObject) (ListIssueLabelsResponseObject, error)
 
@@ -35873,6 +37698,15 @@ type StrictServerInterface interface {
 
 	// (GET /orgs/{org}/me/dashboard)
 	GetPersonalDashboard(ctx context.Context, request GetPersonalDashboardRequestObject) (GetPersonalDashboardResponseObject, error)
+
+	// (GET /orgs/{org}/me/notification-rules)
+	ListNotificationRules(ctx context.Context, request ListNotificationRulesRequestObject) (ListNotificationRulesResponseObject, error)
+
+	// (DELETE /orgs/{org}/me/notification-rules/projects/{project})
+	DeleteNotificationRule(ctx context.Context, request DeleteNotificationRuleRequestObject) (DeleteNotificationRuleResponseObject, error)
+
+	// (PUT /orgs/{org}/me/notification-rules/projects/{project})
+	SetNotificationRule(ctx context.Context, request SetNotificationRuleRequestObject) (SetNotificationRuleResponseObject, error)
 
 	// (DELETE /orgs/{org}/me/push-devices)
 	RemovePushDevice(ctx context.Context, request RemovePushDeviceRequestObject) (RemovePushDeviceResponseObject, error)
@@ -35961,6 +37795,9 @@ type StrictServerInterface interface {
 	// (POST /orgs/{org}/projects/{project}/archive)
 	ArchiveProject(ctx context.Context, request ArchiveProjectRequestObject) (ArchiveProjectResponseObject, error)
 
+	// (GET /orgs/{org}/projects/{project}/assignable-users)
+	ListAssignableUsers(ctx context.Context, request ListAssignableUsersRequestObject) (ListAssignableUsersResponseObject, error)
+
 	// (GET /orgs/{org}/projects/{project}/automations)
 	ListAutomations(ctx context.Context, request ListAutomationsRequestObject) (ListAutomationsResponseObject, error)
 
@@ -36017,6 +37854,12 @@ type StrictServerInterface interface {
 
 	// (DELETE /orgs/{org}/projects/{project}/grants/{grant})
 	RevokeProjectGrant(ctx context.Context, request RevokeProjectGrantRequestObject) (RevokeProjectGrantResponseObject, error)
+
+	// (POST /orgs/{org}/projects/{project}/imports/csv)
+	ImportCsv(ctx context.Context, request ImportCsvRequestObject) (ImportCsvResponseObject, error)
+
+	// (POST /orgs/{org}/projects/{project}/imports/csv/preview)
+	PreviewCsvImport(ctx context.Context, request PreviewCsvImportRequestObject) (PreviewCsvImportResponseObject, error)
 
 	// (GET /orgs/{org}/projects/{project}/issue-types)
 	GetProjectIssueTypes(ctx context.Context, request GetProjectIssueTypesRequestObject) (GetProjectIssueTypesResponseObject, error)
@@ -36209,6 +38052,9 @@ type StrictServerInterface interface {
 
 	// (POST /orgs/{org}/views/{view}/duplicate)
 	DuplicateSavedView(ctx context.Context, request DuplicateSavedViewRequestObject) (DuplicateSavedViewResponseObject, error)
+
+	// (GET /orgs/{org}/views/{view}/export.csv)
+	ExportSavedViewCsv(ctx context.Context, request ExportSavedViewCsvRequestObject) (ExportSavedViewCsvResponseObject, error)
 
 	// (POST /orgs/{org}/views/{view}/move-card)
 	MoveBoardCard(ctx context.Context, request MoveBoardCardRequestObject) (MoveBoardCardResponseObject, error)
@@ -37085,6 +38931,61 @@ func (sh *strictHandler) DeleteMyPasskey(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeleteMyPasskeyResponseObject); ok {
 		if err := validResponse.VisitDeleteMyPasskeyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMyPreferences operation middleware
+func (sh *strictHandler) GetMyPreferences(w http.ResponseWriter, r *http.Request) {
+	var request GetMyPreferencesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMyPreferences(ctx, request.(GetMyPreferencesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyPreferences")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyPreferencesResponseObject); ok {
+		if err := validResponse.VisitGetMyPreferencesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateMyPreferences operation middleware
+func (sh *strictHandler) UpdateMyPreferences(w http.ResponseWriter, r *http.Request) {
+	var request UpdateMyPreferencesRequestObject
+
+	var body UpdateMyPreferencesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateMyPreferences(ctx, request.(UpdateMyPreferencesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateMyPreferences")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateMyPreferencesResponseObject); ok {
+		if err := validResponse.VisitUpdateMyPreferencesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -39437,6 +41338,89 @@ func (sh *strictHandler) SummarizeIssue(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// ListIssueApprovals operation middleware
+func (sh *strictHandler) ListIssueApprovals(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	var request ListIssueApprovalsRequestObject
+
+	request.Org = org
+	request.Issue = issue
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListIssueApprovals(ctx, request.(ListIssueApprovalsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIssueApprovals")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIssueApprovalsResponseObject); ok {
+		if err := validResponse.VisitListIssueApprovalsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ApproveIssue operation middleware
+func (sh *strictHandler) ApproveIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params ApproveIssueParams) {
+	var request ApproveIssueRequestObject
+
+	request.Org = org
+	request.Issue = issue
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ApproveIssue(ctx, request.(ApproveIssueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ApproveIssue")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ApproveIssueResponseObject); ok {
+		if err := validResponse.VisitApproveIssueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// WithdrawIssueApproval operation middleware
+func (sh *strictHandler) WithdrawIssueApproval(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params WithdrawIssueApprovalParams) {
+	var request WithdrawIssueApprovalRequestObject
+
+	request.Org = org
+	request.Issue = issue
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.WithdrawIssueApproval(ctx, request.(WithdrawIssueApprovalRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "WithdrawIssueApproval")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(WithdrawIssueApprovalResponseObject); ok {
+		if err := validResponse.VisitWithdrawIssueApprovalResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListIssueAttachments operation middleware
 func (sh *strictHandler) ListIssueAttachments(w http.ResponseWriter, r *http.Request, org Org, issue IssueID, params ListIssueAttachmentsParams) {
 	var request ListIssueAttachmentsRequestObject
@@ -40319,6 +42303,87 @@ func (sh *strictHandler) ListIssueTransitions(w http.ResponseWriter, r *http.Req
 	}
 }
 
+// UnwatchIssue operation middleware
+func (sh *strictHandler) UnwatchIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	var request UnwatchIssueRequestObject
+
+	request.Org = org
+	request.Issue = issue
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UnwatchIssue(ctx, request.(UnwatchIssueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnwatchIssue")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnwatchIssueResponseObject); ok {
+		if err := validResponse.VisitUnwatchIssueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetIssueWatch operation middleware
+func (sh *strictHandler) GetIssueWatch(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	var request GetIssueWatchRequestObject
+
+	request.Org = org
+	request.Issue = issue
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetIssueWatch(ctx, request.(GetIssueWatchRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIssueWatch")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetIssueWatchResponseObject); ok {
+		if err := validResponse.VisitGetIssueWatchResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// WatchIssue operation middleware
+func (sh *strictHandler) WatchIssue(w http.ResponseWriter, r *http.Request, org Org, issue IssueID) {
+	var request WatchIssueRequestObject
+
+	request.Org = org
+	request.Issue = issue
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.WatchIssue(ctx, request.(WatchIssueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "WatchIssue")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(WatchIssueResponseObject); ok {
+		if err := validResponse.VisitWatchIssueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListIssueLabels operation middleware
 func (sh *strictHandler) ListIssueLabels(w http.ResponseWriter, r *http.Request, org Org, params ListIssueLabelsParams) {
 	var request ListIssueLabelsRequestObject
@@ -40485,6 +42550,93 @@ func (sh *strictHandler) GetPersonalDashboard(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetPersonalDashboardResponseObject); ok {
 		if err := validResponse.VisitGetPersonalDashboardResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListNotificationRules operation middleware
+func (sh *strictHandler) ListNotificationRules(w http.ResponseWriter, r *http.Request, org Org) {
+	var request ListNotificationRulesRequestObject
+
+	request.Org = org
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListNotificationRules(ctx, request.(ListNotificationRulesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListNotificationRules")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListNotificationRulesResponseObject); ok {
+		if err := validResponse.VisitListNotificationRulesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteNotificationRule operation middleware
+func (sh *strictHandler) DeleteNotificationRule(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	var request DeleteNotificationRuleRequestObject
+
+	request.Org = org
+	request.Project = project
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteNotificationRule(ctx, request.(DeleteNotificationRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteNotificationRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteNotificationRuleResponseObject); ok {
+		if err := validResponse.VisitDeleteNotificationRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetNotificationRule operation middleware
+func (sh *strictHandler) SetNotificationRule(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	var request SetNotificationRuleRequestObject
+
+	request.Org = org
+	request.Project = project
+
+	var body SetNotificationRuleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetNotificationRule(ctx, request.(SetNotificationRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetNotificationRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetNotificationRuleResponseObject); ok {
+		if err := validResponse.VisitSetNotificationRuleResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -41356,6 +43508,34 @@ func (sh *strictHandler) ArchiveProject(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// ListAssignableUsers operation middleware
+func (sh *strictHandler) ListAssignableUsers(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ListAssignableUsersParams) {
+	var request ListAssignableUsersRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAssignableUsers(ctx, request.(ListAssignableUsersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAssignableUsers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAssignableUsersResponseObject); ok {
+		if err := validResponse.VisitListAssignableUsersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListAutomations operation middleware
 func (sh *strictHandler) ListAutomations(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
 	var request ListAutomationsRequestObject
@@ -41929,6 +44109,75 @@ func (sh *strictHandler) RevokeProjectGrant(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeProjectGrantResponseObject); ok {
 		if err := validResponse.VisitRevokeProjectGrantResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ImportCsv operation middleware
+func (sh *strictHandler) ImportCsv(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ImportCsvParams) {
+	var request ImportCsvRequestObject
+
+	request.Org = org
+	request.Project = project
+	request.Params = params
+
+	if reader, err := r.MultipartReader(); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode multipart body: %w", err))
+		return
+	} else {
+		request.Body = reader
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ImportCsv(ctx, request.(ImportCsvRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ImportCsv")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ImportCsvResponseObject); ok {
+		if err := validResponse.VisitImportCsvResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PreviewCsvImport operation middleware
+func (sh *strictHandler) PreviewCsvImport(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	var request PreviewCsvImportRequestObject
+
+	request.Org = org
+	request.Project = project
+
+	if reader, err := r.MultipartReader(); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode multipart body: %w", err))
+		return
+	} else {
+		request.Body = reader
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PreviewCsvImport(ctx, request.(PreviewCsvImportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewCsvImport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewCsvImportResponseObject); ok {
+		if err := validResponse.VisitPreviewCsvImportResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -43881,6 +46130,33 @@ func (sh *strictHandler) DuplicateSavedView(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DuplicateSavedViewResponseObject); ok {
 		if err := validResponse.VisitDuplicateSavedViewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportSavedViewCsv operation middleware
+func (sh *strictHandler) ExportSavedViewCsv(w http.ResponseWriter, r *http.Request, org Org, view ViewID) {
+	var request ExportSavedViewCsvRequestObject
+
+	request.Org = org
+	request.View = view
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportSavedViewCsv(ctx, request.(ExportSavedViewCsvRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportSavedViewCsv")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportSavedViewCsvResponseObject); ok {
+		if err := validResponse.VisitExportSavedViewCsvResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

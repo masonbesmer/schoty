@@ -1,5 +1,5 @@
 import type { components, Issue, RichTextDoc } from "@schoty/sdk";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext } from "react";
 import { api, data, pages } from "./api.ts";
 
@@ -117,4 +117,26 @@ export function useProjectLabels(project: string) {
       params: { path: { org }, query: { projectId: project, ...(cursor && { cursor }) } }, signal,
     }))),
   });
+}
+
+const assignableQuery = (org: string, key: (...parts: unknown[]) => unknown[], project: string) => ({
+  queryKey: key("assignable", project),
+  staleTime: 60_000,
+  queryFn: async ({ signal }: { signal: AbortSignal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/projects/{project}/assignable-users", {
+    params: { path: { org, project }, query: cursor ? { cursor } : {} }, signal,
+  }))),
+});
+
+/** People who may be assigned in a project (ADR 0059); lower project roles see at most themselves. */
+export function useAssignable(project: string) {
+  const { org } = useScope();
+  return useQuery(assignableQuery(org, useKey(), project));
+}
+
+/** Display names of the assignable people of several projects, by user id. */
+export function usePeople(projects: string[]): Map<string, string> {
+  const { org } = useScope();
+  const key = useKey();
+  const lists = useQueries({ queries: projects.map((project) => assignableQuery(org, key, project)) });
+  return new Map(lists.flatMap((list) => list.data ?? []).map((person) => [person.id, person.displayName]));
 }

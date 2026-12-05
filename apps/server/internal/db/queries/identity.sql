@@ -199,3 +199,11 @@ SELECT instance_id FROM instance_settings WHERE singleton;
 
 -- name: RevokeUserAPITokens :one
 SELECT revoke_user_api_tokens(@user_id::uuid)::integer AS revoked;
+
+-- name: GetUserPreferences :one
+SELECT * FROM user_preferences WHERE user_id = $1;
+
+-- name: SetUserAccent :one
+INSERT INTO user_preferences (user_id, accent) VALUES ($1, $2)
+ON CONFLICT (user_id) DO UPDATE SET accent = EXCLUDED.accent, updated_at = now()
+RETURNING *;

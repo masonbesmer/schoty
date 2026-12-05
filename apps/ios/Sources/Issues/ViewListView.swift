@@ -16,6 +16,37 @@ extension IssueAPI {
     }
 }
 
+/// The groups an issue belongs to in a list grouped by a custom field (ADR 0059): one per value of
+/// a multi-valued field and "None" when empty. Nil when the field cannot group (inactive or of
+/// another kind), so the list is shown ungrouped. `order` sorts the groups.
+func fieldGroups(_ field: Components.Schemas.FieldDefinitionInput, value: FieldValue?,
+                 people: [String: String]) -> [(key: String, title: String, order: String)]? {
+    guard field.active else { return nil }
+    let none = [(key: "none", title: "None", order: "\u{FFFF}")]
+    switch field.kind {
+    case .singleSelect, .multiSelect:
+        let options = field.options ?? []
+        let ids = value?.ids ?? []
+        return ids.isEmpty ? none : ids.map { id in
+            let index = options.firstIndex { $0.id == id }
+            return (id, index.map { options[$0].name } ?? "Removed option", String(format: "%05d", index ?? 99_999))
+        }
+    case .boolean:
+        switch value?.boolean {
+        case true?: return [("yes", "Yes", "0")]
+        case false?: return [("no", "No", "1")]
+        case nil: return none
+        }
+    case .user, .multiUser:
+        let ids = value?.ids ?? []
+        return ids.isEmpty ? none : ids.map { id in
+            let name = people[id] ?? "Person …\(id.suffix(4))"
+            return (id, name, name)
+        }
+    default: return nil
+    }
+}
+
 /// A saved view whose display layout is a list, grouped as the view says (V2-7). An issue
 /// with several assignees or labels appears under each.
 struct ViewListView: View {
@@ -25,6 +56,7 @@ struct ViewListView: View {
     @State private var items: [Issue] = []
     @State private var error: String?
     @State private var loading = true
+    @State private var people: [String: String] = [:]
 
     private struct Group: Identifiable { let id: String; let title: String; let order: String; var issues: [Issue] }
 
@@ -49,10 +81,28 @@ struct ViewListView: View {
             case .label:
                 if issue.labelIds.isEmpty { add("none", "No label", "\u{FFFF}", issue) }
                 for id in issue.labelIds { add(id, "Label …\(id.suffix(4))", id, issue) }
+            case .field:
+                let value = issue.customFields?.first { $0.fieldId == view.display.groupFieldId }?.value
+                if let field = groupField, let found = fieldGroups(field.definition, value: value, people: people) {
+                    for group in found { add(group.key, group.title, group.order, issue) }
+                } else {
+                    add("all", "", "", issue)
+                }
             case .none: add("all", "", "", issue)
             }
         }
         return groups.values.sorted { $0.order < $1.order }
+    }
+
+    /// The grouping field as this person's projects define it; nil (ungrouped) when none of them
+    /// has it, for example after it was unbound or when the person cannot read it (ADR 0059).
+    private var groupField: FieldDefinition? { groupField(in: Set(items.map(\.projectId))) }
+
+    private func groupField(in projects: Set<String>) -> FieldDefinition? {
+        guard let id = view.display.groupFieldId else { return nil }
+        return projects.lazy.compactMap { project in
+            store.cachedTypes(project).lazy.flatMap(\.definitions).first { $0.id == id }
+        }.first
     }
 
     var body: some View {
@@ -84,7 +134,14 @@ struct ViewListView: View {
         defer { loading = false }
         do {
             let loaded = try await store.api.viewResults(view.id)
-            for project in Set(loaded.map(\.projectId)) { _ = try? await store.types(project) }
+            let projects = Set(loaded.map(\.projectId))
+            for project in projects { _ = try? await store.types(project) }
+            // Names for groups of a person field: the people each project lists as assignable.
+            if view.display.grouping == .field, let kind = groupField(in: projects)?.definition.kind, [.user, .multiUser].contains(kind) {
+                for project in projects {
+                    for person in (try? await store.api.assignableUsers(project)) ?? [] { people[person.id] = person.displayName }
+                }
+            }
             items = loaded
             error = nil
         } catch {

@@ -456,6 +456,9 @@ func (s *Service) runRecurrence(ctx context.Context, org, id uuid.UUID, now time
 		if err != nil || row.State != "active" || row.OwnerID != owner || row.NextAt == nil || row.NextAt.After(now) {
 			return err // changed meanwhile, or another worker ran it
 		}
+		if current.TwoFactorBlocked() {
+			return errPause{"owner_two_factor"} // the policy refuses the owner (ADR 0057)
+		}
 		rule, err := ruleOf(row)
 		if err != nil {
 			return err

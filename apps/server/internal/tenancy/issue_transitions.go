@@ -13,6 +13,7 @@ import (
 	flow "schoty/internal/workflow"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 const blockedWarning = "blocked"
@@ -22,7 +23,24 @@ type transitionState struct {
 	fields map[uuid.UUID]api.FieldValue
 	rules  map[uuid.UUID]issueFieldRule
 	policy access.Project
+	// pulls are the issue's stored pull/merge request links; approvers are the current
+	// project roles of the people who approved the current status, except the actor and
+	// those behind it, and people the two-factor policy refuses.
+	pulls     []pullLink
+	approvers []access.ProjectRole
 }
+
+type pullLink struct{ state, ci *string }
+
+// TransitionRuleError is a failed condition or validator with the kinds of the rules
+// that decided it; it never carries the facts those rules read.
+type TransitionRuleError struct {
+	err   error
+	Rules []api.WorkflowRuleKind
+}
+
+func (e TransitionRuleError) Error() string { return e.err.Error() }
+func (e TransitionRuleError) Unwrap() error { return e.err }
 
 func (m issueMutation) transitionState(ctx context.Context, row sqlcdb.Issue, p Project, def api.WorkflowDefinition) (transitionState, error) {
 	rules, err := m.fieldRules(ctx, p.ID, row.TypeKey)
@@ -37,8 +55,65 @@ func (m issueMutation) transitionState(ctx context.Context, row sqlcdb.Issue, p 
 		return transitionState{}, err
 	}
 	state := transitionState{facts: facts, rules: rules, policy: p.Policy}
-	err = m.readTransitionFields(ctx, row.ID, &state)
-	return state, err
+	if err := m.readTransitionFields(ctx, row.ID, &state); err != nil {
+		return state, err
+	}
+	kinds := map[api.WorkflowRuleKind]bool{}
+	for _, edge := range def.Transitions {
+		for _, rule := range []*api.WorkflowRule{edge.Condition, edge.Validator} {
+			flow.Visit(rule, func(r *api.WorkflowRule) { kinds[r.Kind] = true })
+		}
+	}
+	if kinds["git-pull-request"] || kinds["git-ci-passing"] {
+		rows, err := m.q.tx.Query(ctx, `SELECT state, ci_status FROM git_links WHERE org_id = $1 AND issue_id = $2 AND kind = 'pull_request'`, m.org, row.ID)
+		if err != nil {
+			return state, err
+		}
+		if state.pulls, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (pullLink, error) {
+			var l pullLink
+			return l, r.Scan(&l.state, &l.ci)
+		}); err != nil {
+			return state, err
+		}
+	}
+	if kinds["approvals"] {
+		// Approvals by the actor, or by the person behind it, do not count (ADR 0055): an agent's
+		// unfinished runs' requesters, the creators of the actor's live tokens, and the owner
+		// and publisher of the automation rule whose step this is.
+		rows, err := m.q.tx.Query(ctx, `SELECT a.user_id FROM issue_approvals a WHERE a.org_id = $1 AND a.issue_id = $2 AND a.user_id <> $3
+			AND NOT EXISTS (SELECT FROM agent_runs r WHERE r.org_id = $1 AND r.agent_user_id = $3 AND r.requested_by = a.user_id
+				AND r.state NOT IN ('succeeded', 'failed', 'canceled', 'unknown'))
+			AND NOT EXISTS (SELECT FROM api_tokens t WHERE t.org_id = $1 AND t.user_id = $3 AND t.created_by = a.user_id AND t.revoked_at IS NULL)
+			AND NOT EXISTS (SELECT FROM automation_runs ar JOIN automation_rules ru ON (ru.org_id, ru.id) = (ar.org_id, ar.rule_id)
+				JOIN automation_rule_versions v ON (v.org_id, v.rule_id, v.number) = (ar.org_id, ar.rule_id, ar.rule_version)
+				WHERE ar.org_id = $1 AND ar.id = $4 AND a.user_id IN (ru.owner_id, v.published_by))`,
+			m.org, row.ID, m.actor, automationRunOf(ctx))
+		if err != nil {
+			return state, err
+		}
+		users, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		if err != nil || len(users) == 0 {
+			return state, err
+		}
+		// One lookup for every approver's current role (the notification fan-out's, ADR 0056);
+		// people the two-factor policy refuses do not count (ADR 0057).
+		approvers, err := m.q.ListNotificationRecipients(ctx, sqlcdb.ListNotificationRecipientsParams{OrgID: m.org, ProjectID: p.ID, Kind: "approved", UserIds: users})
+		if err != nil {
+			return state, err
+		}
+		for _, a := range approvers {
+			if !a.Active || a.TwoFactorRefused {
+				continue
+			}
+			policy := access.ProjectFromRow(sqlcdb.ListProjectAccessRow{Project: a.Project, OwningTeamRole: a.OwningTeamRole,
+				UserGrant: a.UserGrant, TeamGrants: a.TeamGrants, GrantsOnly: a.GrantsOnly},
+				access.Organization{Active: true, Role: access.OrgRole(a.Role)})
+			if policy.CanRead() {
+				state.approvers = append(state.approvers, policy.EffectiveRole())
+			}
+		}
+	}
+	return state, nil
 }
 
 func (m issueMutation) readTransitionFields(ctx context.Context, id uuid.UUID, state *transitionState) error {
@@ -101,6 +176,30 @@ func (s transitionState) leaf(rule *api.WorkflowRule) bool {
 		return slices.ContainsFunc(s.facts, func(fact sqlcdb.GetIssueWorkflowFactsRow) bool {
 			return fact.Relation == string(*rule.Relation) && fact.Category == string(*rule.Category)
 		})
+	case "git-pull-request":
+		return slices.ContainsFunc(s.pulls, func(l pullLink) bool {
+			return l.state != nil && (*l.state == string(*rule.PrState) || *rule.PrState == "open" && *l.state == "draft")
+		})
+	case "git-ci-passing":
+		counted := 0
+		for _, l := range s.pulls {
+			if l.state != nil && *l.state == "closed" {
+				continue
+			}
+			if l.ci == nil || *l.ci != "success" {
+				return false
+			}
+			counted++
+		}
+		return counted > 0
+	case "approvals":
+		approved := 0
+		for _, role := range s.approvers {
+			if role == access.Manager || role == access.Contributor && (rule.Role == nil || *rule.Role == "contributor") {
+				approved++
+			}
+		}
+		return approved >= int(*rule.Count)
 	default:
 		return false
 	}
@@ -177,8 +276,8 @@ func (s *Service) TransitionIssue(ctx context.Context, actor, org, id uuid.UUID,
 func (m issueMutation) applyTransition(ctx context.Context, row sqlcdb.Issue, p Project, edge api.WorkflowTransition,
 	state transitionState, fields *api.IssueFieldValues, warnings *[]string,
 ) (sqlcdb.Issue, error) {
-	if !flow.Evaluate(edge.Condition, state.leaf) {
-		return row, ErrTransitionUnavailable
+	if ok, kinds := flow.Explain(edge.Condition, state.leaf); !ok {
+		return row, TransitionRuleError{ErrTransitionUnavailable, kinds}
 	}
 	if err := m.applyCustomFields(ctx, row, p.ID, fields, false); err != nil {
 		return row, err
@@ -188,8 +287,8 @@ func (m issueMutation) applyTransition(ctx context.Context, row sqlcdb.Issue, p 
 			return row, err
 		}
 	}
-	if !flow.Evaluate(edge.Validator, state.leaf) {
-		return row, ErrTransitionValidator
+	if ok, kinds := flow.Explain(edge.Validator, state.leaf); !ok {
+		return row, TransitionRuleError{ErrTransitionValidator, kinds}
 	}
 	acknowledged := false
 	if warnings != nil {

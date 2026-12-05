@@ -1,0 +1,164 @@
+import type { components } from "@schoty/sdk";
+import { useState } from "react";
+import { api, data, requestKey } from "./api.ts";
+import { assign, csvHeaders, distinctHeaders, fieldLabel, guessMapping, mappingProblem, rowError, type CsvField, type CsvMapping } from "./csv.ts";
+import { Alert, useAction } from "./forms.tsx";
+import { useProjectTypes, useRefresh, useScope, type Project, type SavedView } from "./issues.ts";
+import { href, navigate } from "./route.ts";
+
+type Result = components["schemas"]["CsvImportResult"];
+type Preset = "jira" | "linear";
+type Source = { file: File; headers: string[] };
+
+const outcomeLabel: Record<Result["rows"][number]["outcome"], string> = { valid: "Ready", created: "Created", failed: "Has errors", not_applied: "Not imported" };
+
+/**
+ * Project › Import CSV (ADR 0058): choose a file and a preset or map its columns, preview
+ * every row without writing, then import all rows at once with an Idempotency-Key.
+ */
+export function CsvImport({ project }: { project: Project }) {
+  const { org } = useScope();
+  const refresh = useRefresh();
+  const action = useAction();
+  const statuses = new Map((useProjectTypes(project.id).data ?? []).flatMap((type) => type.statuses ?? []).map((status) => [status.id, status.name]));
+  const [source, setSource] = useState<Source>();
+  const [preset, setPreset] = useState<Preset | "">("");
+  const [mapping, setMapping] = useState<CsvMapping>({});
+  const [fallback, setFallback] = useState(false);
+  const [preview, setPreview] = useState<Result>();
+  const [result, setResult] = useState<Result>();
+  // One key per import attempt of the same file and settings; a retry repeats it, a change starts over.
+  const [importKey, setImportKey] = useState<string>();
+  const changed = () => { setPreview(undefined); setResult(undefined); setImportKey(undefined); };
+  const problem = preset ? undefined : mappingProblem(mapping);
+
+  const form = (file: File) => {
+    const body = new FormData();
+    body.set("file", file);
+    if (preset) body.set("preset", preset); else body.set("mapping", JSON.stringify(mapping));
+    if (fallback) body.set("statusFallback", "initial");
+    return body;
+  };
+  const fields = { file: "" };
+  const runPreview = (file: File) => void action.run(async () => {
+    const next = data(await api.POST("/orgs/{org}/projects/{project}/imports/csv/preview", {
+      params: { path: { org, project: project.id } }, body: fields, bodySerializer: () => form(file),
+    }));
+    // A preset becomes an explicit mapping that can be edited.
+    setMapping(next.mapping);
+    setPreset("");
+    setPreview(next);
+  });
+  const runImport = (file: File) => void action.run(async () => {
+    const key = importKey ?? requestKey();
+    setImportKey(key);
+    const next = data(await api.POST("/orgs/{org}/projects/{project}/imports/csv", {
+      params: { path: { org, project: project.id }, header: { "Idempotency-Key": key } }, body: fields, bodySerializer: () => form(file),
+    }));
+    setResult(next);
+    if (next.committed) await refresh();
+  });
+
+  const shown = result ?? preview;
+  const ready = preview !== undefined && preview.rows.every((row) => row.outcome === "valid");
+  return <section aria-labelledby="import-title">
+    <h2 id="import-title">Import CSV</h2>
+    <p className="instruction">Each row becomes an issue in {project.name}. Up to 1,000 rows and 5 MiB per file; split larger exports into several files.
+      Assignees must be emails of members who can be assigned here. Nothing is created until you import, and an import creates every row or none.</p>
+    <fieldset disabled={action.busy} className="import-form">
+      <label className="field"><span>CSV file</span><input type="file" accept=".csv,text/csv" onChange={(event) => {
+        const file = event.target.files?.[0];
+        changed();
+        setSource(undefined);
+        if (!file) return;
+        void action.run(async () => {
+          // The first 64 KiB hold the header row of any file the server accepts.
+          const headers = csvHeaders(await file.slice(0, 65_536).text());
+          setSource({ file, headers });
+          setMapping(guessMapping(headers));
+        });
+      }} /></label>
+      <label className="field"><span>Columns from</span><select value={preset} onChange={(event) => {
+        setPreset(event.target.value === "jira" || event.target.value === "linear" ? event.target.value : "");
+        changed();
+      }}>
+        <option value="">My mapping below</option><option value="jira">Jira export (preset)</option><option value="linear">Linear export (preset)</option>
+      </select></label>
+      {preset && <p className="muted">The preset maps the export’s columns when you preview; you can change the mapping afterwards. Assignee columns hold names, so they are not imported.</p>}
+      {source && !preset && <table className="issues">
+        <caption>Column mapping</caption>
+        <thead><tr><th scope="col">Column</th><th scope="col">Imported as</th></tr></thead>
+        <tbody>{distinctHeaders(source.headers).map((header) => <tr key={header}>
+          <th scope="row">{header || <em>(no name)</em>}</th>
+          <td><select aria-label={`Import column ${header} as`} value={mapping[header] ?? ""} onChange={(event) => {
+            setMapping(assign(mapping, header, event.target.value as CsvField | ""));
+            changed();
+          }}>
+            <option value="">Not imported</option>
+            {(Object.keys(fieldLabel) as CsvField[]).map((field) => <option key={field} value={field}>{fieldLabel[field]}</option>)}
+          </select></td>
+        </tr>)}</tbody>
+      </table>}
+      <label className="check"><input type="checkbox" checked={fallback} onChange={(event) => { setFallback(event.target.checked); changed(); }} />
+        Import rows whose status can’t be reached at the workflow’s first status</label>
+      {problem && source && <p className="muted">{problem}</p>}
+      <div className="actions">
+        <button type="button" className="secondary" disabled={!source || Boolean(problem)} onClick={() => { if (source) runPreview(source.file); }}>Preview</button>
+        <button type="button" disabled={!source || !ready || result?.committed === true} onClick={() => { if (source) runImport(source.file); }}>
+          Import {preview ? `${String(preview.rows.length)} issues` : ""}</button>
+      </div>
+    </fieldset>
+    <Alert>{action.error}</Alert>
+    {preview && !ready && !result && <p className="notice error" role="alert">Fix the rows with errors in the file or the mapping, then preview again.</p>}
+    {result?.committed === false && <p className="notice error" role="alert">Nothing was imported: some rows have errors.</p>}
+    {result?.committed && <div className="notice" role="status">
+      <p>Imported {result.rows.length} issues.</p>
+      <ul className="records" aria-label="Imported issues">{result.rows.map((row) => row.key && <li key={row.row}>
+        <a href={href({ org, project: project.id, issue: row.key })} onClick={(event) => {
+          event.preventDefault();
+          navigate({ org, project: project.id, issue: row.key });
+        }}><code>{row.key}</code></a>{row.externalKey && <span className="muted"> from {row.externalKey}</span>}
+      </li>)}</ul>
+    </div>}
+    {shown && !result?.committed && <table className="issues">
+      <caption>{result ? "Import result" : "Preview"}</caption>
+      <thead><tr><th scope="col">Row</th><th scope="col">Title</th><th scope="col">Outcome</th><th scope="col">Status</th><th scope="col">Notes</th></tr></thead>
+      <tbody>{shown.rows.map((row) => <tr key={row.row}>
+        <td>{row.row}</td>
+        <td>{row.title ?? preview?.rows.find((item) => item.row === row.row)?.title ?? "—"}</td>
+        <td>{outcomeLabel[row.outcome]}</td>
+        <td>{row.status ? statuses.get(row.status) ?? row.status : "—"}</td>
+        <td><ul className="notes">
+          {row.errors.map((error, at) => <li key={`${String(at)}:${error.field}:${error.code}`} className="danger">{rowError(error)}</li>)}
+          {row.statusFallback && <li>Status can’t be reached; imported at the first status</li>}
+          {row.newLabels && row.newLabels.length > 0 && <li>Creates labels {row.newLabels.join(", ")}</li>}
+          {row.externalKey && <li>External key {row.externalKey}</li>}
+        </ul></td>
+      </tr>)}</tbody>
+    </table>}
+  </section>;
+}
+
+/** Downloads a saved view as CSV (up to 10,000 issues; X-Truncated says when more match). */
+export function ExportCsv({ view }: { view: SavedView }) {
+  const { org } = useScope();
+  const action = useAction();
+  const [truncated, setTruncated] = useState(false);
+  return <>
+    <button type="button" className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
+      const result = await api.GET("/orgs/{org}/views/{view}/export.csv", { params: { path: { org, view: view.id } }, parseAs: "blob" });
+      const blob = data(result);
+      setTruncated(result.response.headers.get("X-Truncated") === "true");
+      const name = /filename="?([^";]+)"?/u.exec(result.response.headers.get("Content-Disposition") ?? "")?.[1] ?? "view.csv";
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = name;
+      link.click();
+      // Revoked later: the download may start after click() returns.
+      setTimeout(() => { URL.revokeObjectURL(url); }, 60_000);
+    })}>Export CSV</button>
+    {truncated && <p className="notice" role="status">The file holds the first 10,000 issues of this view.</p>}
+    <Alert>{action.error}</Alert>
+  </>;
+}

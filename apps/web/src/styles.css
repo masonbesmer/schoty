@@ -6,9 +6,10 @@
   --ink: #172720;
   --muted: #4d5e54;
   --line: #d3d9ce;
-  --accent: #22543d;
-  --on-accent: #fff;
-  --focus: #146c53;
+  /* Accent pairs come from accent.ts (account preference), defaulting to blue. */
+  --accent: var(--accent-light, #1d4ed8);
+  --on-accent: var(--on-accent-light, #fff);
+  --focus: var(--accent);
   --danger: #962921;
   --notice: #e8f2e8;
   --display: Georgia, "Times New Roman", serif;
@@ -22,15 +23,15 @@
   :root:not([data-theme="light"]) {
     color-scheme: dark;
     --bg: #181e1a; --panel: #222c25; --rail: #202921; --ink: #f3f5ec;
-    --muted: #b6c7ba; --line: #44554a; --accent: #a5d4b0; --on-accent: #182d21;
-    --focus: #bcf4c7; --danger: #ffb6a9; --notice: #253c2d;
+    --muted: #b6c7ba; --line: #44554a; --accent: var(--accent-dark, #9cc0ff); --on-accent: var(--on-accent-dark, #111a14);
+    --focus: var(--accent); --danger: #ffb6a9; --notice: #253c2d;
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #181e1a; --panel: #222c25; --rail: #202921; --ink: #f3f5ec;
-  --muted: #b6c7ba; --line: #44554a; --accent: #a5d4b0; --on-accent: #182d21;
-  --focus: #bcf4c7; --danger: #ffb6a9; --notice: #253c2d;
+  --muted: #b6c7ba; --line: #44554a; --accent: var(--accent-dark, #9cc0ff); --on-accent: var(--on-accent-dark, #111a14);
+  --focus: var(--accent); --danger: #ffb6a9; --notice: #253c2d;
 }
 * { box-sizing: border-box; }
 body { margin: 0; color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; }
@@ -319,3 +320,18 @@ button[aria-disabled="true"] { opacity: .62; cursor: not-allowed; }
 .plugin-facts { grid-template-columns: minmax(0, 1fr); margin-block: 1rem; }
 .plugin-facts ul { margin: 0; padding-inline-start: 1.1rem; }
 .danger-zone { margin-block-start: 1.5rem; }
+.accents { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
+.accents legend { font-weight: 600; margin-bottom: .3rem; }
+.swatch { display: inline-block; width: 1.1rem; height: 1.1rem; border-radius: 50%; border: 1px solid var(--line); }
+.picker { position: relative; display: grid; gap: .3rem; font-weight: 600; }
+.picked { display: flex; flex-wrap: wrap; gap: .4rem; list-style: none; margin: 0; padding: 0; font-weight: 500; }
+.picked li { display: inline-flex; align-items: center; gap: .2rem; padding-inline-start: .6rem; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); }
+.picked button { min-height: 32px; padding: 0 .55rem; }
+.picker-options { position: absolute; z-index: 4; inset: 100% 0 auto; max-height: 16rem; overflow-y: auto; list-style: none; margin: 4px 0 0; padding: .3rem;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / .14); font-weight: 500; }
+.picker-options li { padding: .5rem .6rem; border-radius: 6px; cursor: pointer; }
+.picker-options li[aria-selected="true"]::before { content: "\2713  "; }
+.picker-options li.active { outline: 2px solid var(--focus); outline-offset: -2px; }
+a.button { display: inline-flex; align-items: center; min-height: 44px; padding: .6rem 1rem; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-weight: 620; text-decoration: none; }
+.notes { list-style: none; margin: 0; padding: 0; }
+.import-form { max-width: 48rem; }

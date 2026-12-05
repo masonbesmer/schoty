@@ -21,6 +21,7 @@ const categories: { id: Status["category"]; label: string; color: string }[] = [
   { id: "active", label: "In progress", color: "#2563eb" }, { id: "done", label: "Done", color: "#15803d" },
   { id: "canceled", label: "Canceled", color: "#64748b" },
 ];
+const approverLabel: Record<string, string> = { contributor: "Contributors or managers", manager: "Managers" };
 const ruleRoles: Role[] = ["owner", "admin", "manager", "contributor", "viewer", "guest"];
 
 function starter(): Definition {
@@ -47,17 +48,23 @@ function rolesRule(roles: Role[]): Rule | undefined {
   return rules.length === 1 ? rules[0] : { kind: "or", rules };
 }
 
-type Checks = { fields: string[]; children: boolean; blockers: boolean };
+type Approvers = NonNullable<Rule["role"]> & ("manager" | "contributor");
+type Checks = { fields: string[]; children: boolean; blockers: boolean; ci: boolean; pr: Rule["prState"]; approvals: { count: number; role: Approvers } | undefined };
 
 /** Validator checks, or undefined when the rule uses features this editor does not show. */
 function validatorChecks(rule: Rule | undefined): Checks | undefined {
-  const checks: Checks = { fields: [], children: false, blockers: false };
+  const checks: Checks = { fields: [], children: false, blockers: false, ci: false, pr: undefined, approvals: undefined };
   if (!rule) return checks;
   const leaves = rule.kind === "and" ? rule.rules ?? [] : [rule];
   for (const leaf of leaves) {
     if (leaf.kind === "field-required" && leaf.fieldId) checks.fields.push(leaf.fieldId);
     else if (leaf.kind === "children-complete") checks.children = true;
     else if (leaf.kind === "no-open-blockers") checks.blockers = true;
+    else if (leaf.kind === "git-ci-passing") checks.ci = true;
+    else if (leaf.kind === "git-pull-request" && leaf.prState && !checks.pr) checks.pr = leaf.prState;
+    else if (leaf.kind === "approvals" && leaf.count && !checks.approvals && (leaf.role ?? "contributor") in approverLabel) {
+      checks.approvals = { count: leaf.count, role: leaf.role === "manager" ? "manager" : "contributor" };
+    }
     else return undefined;
   }
   return checks;
@@ -65,7 +72,9 @@ function validatorChecks(rule: Rule | undefined): Checks | undefined {
 
 function checksRule(checks: Checks): Rule | undefined {
   const rules: Rule[] = [...checks.fields.map((fieldId): Rule => ({ kind: "field-required", fieldId })),
-    ...(checks.children ? [{ kind: "children-complete" } as Rule] : []), ...(checks.blockers ? [{ kind: "no-open-blockers" } as Rule] : [])];
+    ...(checks.children ? [{ kind: "children-complete" } as Rule] : []), ...(checks.blockers ? [{ kind: "no-open-blockers" } as Rule] : []),
+    ...(checks.pr ? [{ kind: "git-pull-request", prState: checks.pr } as Rule] : []), ...(checks.ci ? [{ kind: "git-ci-passing" } as Rule] : []),
+    ...(checks.approvals ? [{ kind: "approvals", count: checks.approvals.count, role: checks.approvals.role } as Rule] : [])];
   if (rules.length === 0) return undefined;
   return rules.length === 1 ? rules[0] : { kind: "and", rules };
 }
@@ -109,6 +118,21 @@ function TransitionRow({ edge, statuses, onChange, onRemove }: {
       {checks ? <fieldset className="checks"><legend>Before moving</legend>
         <label className="check"><input type="checkbox" checked={checks.children} onChange={(event) => { setChecks({ ...checks, children: event.target.checked }); }} /> Child issues must be done or canceled</label>
         <label className="check"><input type="checkbox" checked={checks.blockers} onChange={(event) => { setChecks({ ...checks, blockers: event.target.checked }); }} /> No open blockers</label>
+        <label className="field"><span>Linked pull request</span><select value={checks.pr ?? ""} onChange={(event) => {
+          setChecks({ ...checks, pr: event.target.value === "open" || event.target.value === "merged" ? event.target.value : undefined });
+        }}>
+          <option value="">Not required</option><option value="open">At least one open (drafts count)</option><option value="merged">At least one merged</option>
+        </select></label>
+        <label className="check"><input type="checkbox" checked={checks.ci} onChange={(event) => { setChecks({ ...checks, ci: event.target.checked }); }} /> CI passes on every linked pull request</label>
+        <div className="row">
+          <label className="field"><span>Approvals needed from others</span><input type="number" min={0} max={10} value={checks.approvals?.count ?? 0} onChange={(event) => {
+            const count = Math.min(10, Math.max(0, Math.trunc(Number(event.target.value))));
+            setChecks({ ...checks, approvals: count > 0 ? { count, role: checks.approvals?.role ?? "contributor" } : undefined });
+          }} /></label>
+          {checks.approvals && <label className="field"><span>Approvers</span><select value={checks.approvals.role} onChange={(event) => {
+            if (checks.approvals) setChecks({ ...checks, approvals: { ...checks.approvals, role: event.target.value === "manager" ? "manager" : "contributor" } });
+          }}>{Object.entries(approverLabel).map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></label>}
+        </div>
         {(fields.data ?? []).filter((field) => field.definition.active || checks.fields.includes(field.id)).map((field) =>
           <label key={field.id} className="check"><input type="checkbox" checked={checks.fields.includes(field.id)} onChange={(event) => {
             setChecks({ ...checks, fields: event.target.checked ? [...checks.fields, field.id] : checks.fields.filter((id) => id !== field.id) });

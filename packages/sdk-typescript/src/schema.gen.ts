@@ -155,6 +155,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The signed-in account's appearance preferences. API tokens cannot call it. */
+        get: operations["getMyPreferences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Changes the listed preferences; omitted ones keep their value. */
+        patch: operations["updateMyPreferences"];
+        trace?: never;
+    };
     "/me/sso": {
         parameters: {
             query?: never;
@@ -607,14 +625,14 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Requires a current organization membership. */
+        /** @description Requires a current organization membership. Open to a person refused by the two-factor policy (`requireTwoFactor` true, `callerCompliant` false), like listing and revoking their API tokens, removing their push and Live Activity tokens, and leaving the organization; every other organization route answers 403 `two_factor_required` (ADR 0057). */
         get: operations["getOrganization"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** @description Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` → `managers`) requires recent authentication (403 `recent_auth_required`). */
+        /** @description Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` → `managers`) requires recent authentication (403 `recent_auth_required`). An absent `requireTwoFactor` keeps the current setting; changing it needs an owner (else 403 `forbidden`) with recent authentication, and turning it on needs the caller to have TOTP or a passkey (else 422 `two_factor_not_enrolled`). */
         patch: operations["updateOrganization"];
         trace?: never;
     };
@@ -913,7 +931,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description Requires recent authentication and the current organization ETag. The last active owner cannot be removed. */
+        /** @description Requires recent authentication and the current organization ETag. Owners and admins remove members they may manage; any member may remove themselves (leave). The last active owner cannot be removed. */
         delete: operations["removeOrganizationMember"];
         options?: never;
         head?: never;
@@ -2353,6 +2371,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/projects/{project}/assignable-users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        /** @description People who may be assigned issues of a readable project (active organization members, not guests, who can read the project), in id order. Contributors and managers of the project see all of them; anyone with a lower project role, every guest included, sees at most themselves (ADR 0059). */
+        get: operations["listAssignableUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/projects/{project}/milestones": {
         parameters: {
             query?: never;
@@ -2915,6 +2953,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/me/notification-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        /** @description The caller's notification levels for projects they can read now, where set. A project without a rule is `participating`. */
+        get: operations["listNotificationRules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/me/notification-rules/projects/{project}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Sets the caller's level for a project they can read. `participating`: assignments, mentions, and comments and status changes on issues they are assigned to, created or watch. `all`: also `created`, `commented` and `status_changed` on every issue of the project. `mute`: only `mentioned` and `assigned`. */
+        put: operations["setNotificationRule"];
+        post?: never;
+        /** @description Removes the caller's rule for a project they can read; the level returns to `participating`. */
+        delete: operations["deleteNotificationRule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issues/{issue}/watch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        /** @description Whether the caller watches the issue (404 when they cannot read it). */
+        get: operations["getIssueWatch"];
+        /** @description Watches an issue the caller can read: they get `commented`, `status_changed` and `approved` notifications for it unless their level for its project is `mute`. Watching again changes nothing. */
+        put: operations["watchIssue"];
+        post?: never;
+        /** @description Stops watching an issue the caller can read, if they did. */
+        delete: operations["unwatchIssue"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/me/dashboard": {
         parameters: {
             query?: never;
@@ -3374,6 +3474,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/issues/{issue}/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        /** @description Approvals of the issue's current status, oldest first, for anyone who can read the issue. */
+        get: operations["listIssueApprovals"];
+        put?: never;
+        /** @description Records the caller's approval of the issue's current status (contributors and managers of the project; people only). Approving again keeps the first approval. Every status or project change deletes the issue's approvals. Emits `issue.approvals_changed` and notifies the assignees (`approved`). The issue version does not change. */
+        post: operations["approveIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issues/{issue}/approvals/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Withdraws the caller's approval of the current status, if any; anyone who can read the issue may withdraw their own. Emits `issue.approvals_changed` when one was withdrawn. */
+        delete: operations["withdrawIssueApproval"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/issues/{issue}/transition": {
         parameters: {
             query?: never;
@@ -3661,6 +3802,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/views/{view}/export.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        /** @description The view's issues that the caller can read, in the view's sort, as RFC 4180 CSV (UTF-8, CRLF) with the header `key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt`. At most 10,000 rows; `X-Truncated: true` when more issues match. Assignees are display names (no emails); lists are comma-separated. A cell starting with `=`, `+`, `-`, `@` (or their full-width forms), tab, carriage return or line feed is prefixed with `'`; importing such a file keeps the `'`. At most 60 requests a minute per caller, then 429 `rate_limited`. */
+        get: operations["exportSavedViewCsv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/imports/csv/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Checks a CSV file against the project as `importCsv` would and reports every row's outcome without writing anything. Contributors and above (viewer 403). One import or preview runs per organization at a time (409 `import_in_progress`). At most 60 requests a minute per caller, and 6 previews and imports together a minute per organization (429 `rate_limited` with `Retry-After`). */
+        post: operations["previewCsvImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/imports/csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Creates one issue per CSV row through the normal create and transition rules, all or nothing in one transaction (ADR 0058). When any row fails, nothing is created and `committed` is false. A repeat with the same Idempotency-Key and file returns the first committed result; the same key with another file or project is 409 `idempotency_conflict`; a repeat lists only rows whose issues the caller can still read, with their current keys. One import or preview runs per organization at a time (409 `import_in_progress`). Contributors and above (viewer 403). The file is not stored. At most 60 requests a minute per caller, and 6 previews and imports together a minute per organization (429 `rate_limited` with `Retry-After`). */
+        post: operations["importCsv"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/views/{view}/columns": {
         parameters: {
             query?: never;
@@ -3829,6 +4030,10 @@ export interface components {
             /** Format: int64 */
             version: number;
             publicBoards?: components["schemas"]["PublicBoardsSetting"];
+            /** @description Members and guests must have TOTP or a passkey (ADR 0057). While true, a person without either gets 403 `two_factor_required` on every organization route except reading the organization, and on the event stream. */
+            requireTwoFactor?: boolean;
+            /** @description The caller has TOTP or a passkey, or is a service identity. Read-only. */
+            callerCompliant?: boolean;
         };
         /**
          * @description Who may publish public boards in the organization (docs/03 "Public publish").
@@ -3922,6 +4127,7 @@ export interface components {
         OrganizationUpdate: {
             name: string;
             publicBoards?: components["schemas"]["PublicBoardsSetting"];
+            requireTwoFactor?: boolean;
         };
         /** @enum {string} */
         TeamRole: "lead" | "member";
@@ -4486,6 +4692,26 @@ export interface components {
             displayName: string;
             isInstanceAdmin: boolean;
         };
+        /**
+         * @description Accent color of the web and iOS interface; each has light and dark values meeting WCAG AA.
+         * @enum {string}
+         */
+        Accent: "blue" | "purple" | "pink" | "red" | "orange" | "green" | "teal" | "graphite";
+        UserPreferences: {
+            accent: components["schemas"]["Accent"];
+        };
+        UserPreferencesPatch: {
+            accent?: components["schemas"]["Accent"];
+        };
+        AssignableUser: {
+            /** Format: uuid */
+            id: string;
+            displayName: string;
+        };
+        AssignableUserPage: {
+            items: components["schemas"]["AssignableUser"][];
+            nextCursor?: string;
+        };
         SessionList: {
             items: components["schemas"]["SessionInfo"][];
         };
@@ -4893,6 +5119,8 @@ export interface components {
             warnings?: string[];
             fieldErrors?: components["schemas"]["FieldError"][];
             transitions?: components["schemas"]["AvailableTransition"][];
+            /** @description With transition_unavailable and transition_validation_failed, the kinds of the workflow rules that decided the failure. */
+            failedRules?: string[];
         };
         FieldError: {
             field: string;
@@ -4911,10 +5139,23 @@ export interface components {
         };
         WorkflowRule: {
             /** @enum {string} */
-            kind: "and" | "or" | "not" | "role" | "field-required" | "field-equals" | "children-complete" | "no-open-blockers" | "related-status";
+            kind: "and" | "or" | "not" | "role" | "field-required" | "field-equals" | "children-complete" | "no-open-blockers" | "related-status" | "git-pull-request" | "git-ci-passing" | "approvals";
             rules?: components["schemas"]["WorkflowRule"][];
-            /** @enum {string} */
+            /**
+             * @description With `role`, the caller's role. With `approvals`, the minimum project role an approver holds (`manager` or `contributor`, default `contributor`).
+             * @enum {string}
+             */
             role?: "owner" | "admin" | "manager" | "contributor" | "viewer" | "guest";
+            /**
+             * @description With `git-pull-request`. `open` includes drafts.
+             * @enum {string}
+             */
+            prState?: "open" | "merged";
+            /**
+             * Format: int32
+             * @description With `approvals`: distinct approvers needed besides the user making the transition.
+             */
+            count?: number;
             /** Format: uuid */
             fieldId?: string;
             value?: components["schemas"]["FieldValue"];
@@ -5085,12 +5326,17 @@ export interface components {
             query: components["schemas"]["IssueQuery"];
             display?: components["schemas"]["ViewDisplay"];
         };
-        /** @description How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees or labels appears under each, and under "none" when it has none. */
+        /** @description How clients show the view. Grouping applies to the view's sorted results; an issue with several assignees, labels or values of a multi-valued field appears under each, and under "none" when it has none. */
         ViewDisplay: {
             /** @enum {string} */
             layout: "board" | "list";
             /** @enum {string} */
-            grouping: "none" | "status" | "assignee" | "priority" | "project" | "label";
+            grouping: "none" | "status" | "assignee" | "priority" | "project" | "label" | "field";
+            /**
+             * Format: uuid
+             * @description Required when grouping is `field`, forbidden otherwise. A single-select, multi-select, user, multi-user or boolean field, active and applicable in at least one project the view's author can read when saved. A field deactivated or unbound later stays stored; clients then show the view ungrouped (ADR 0059).
+             */
+            groupFieldId?: string;
             /** @description List columns in order. Empty means the default set. */
             columns: ("key" | "title" | "type" | "status" | "priority" | "assignees" | "labels" | "start-date" | "due-date" | "updated-at")[];
             background?: components["schemas"]["ViewBackground"];
@@ -5200,6 +5446,8 @@ export interface components {
             parentId?: string;
             /** Format: uuid */
             authorId?: string;
+            /** @description The author's display name while they are a member of the organization, else "Former member"; present with authorId. Never an email address. */
+            authorName?: string;
             body?: components["schemas"]["RichTextDoc"];
             /** Format: int64 */
             version: number;
@@ -5585,7 +5833,7 @@ export interface components {
             name: string;
             enabled: boolean;
             /** @enum {string} */
-            disabledReason?: "manual" | "owner_lost_access" | "invalid" | "run_as_lost_access";
+            disabledReason?: "manual" | "owner_lost_access" | "invalid" | "run_as_lost_access" | "owner_two_factor";
             draft: components["schemas"]["AutomationDefinition"];
             /** @description Empty when the draft can be published. */
             draftProblems: components["schemas"]["AutomationProblem"][];
@@ -5857,7 +6105,7 @@ export interface components {
             timeZone: string;
             state: components["schemas"]["RecurrenceState"];
             /** @enum {string} */
-            pauseReason?: "manual" | "owner_lost_access" | "template_invalid";
+            pauseReason?: "manual" | "owner_lost_access" | "template_invalid" | "owner_two_factor";
             /** Format: uuid */
             ownerId: string;
             /**
@@ -5943,7 +6191,68 @@ export interface components {
             results: components["schemas"]["IssueBulkItemResult"][];
         };
         /** @enum {string} */
-        NotificationKind: "assigned" | "mentioned" | "commented" | "status_changed" | "automation" | "agent" | "approval";
+        CsvImportField: "title" | "description" | "type" | "status" | "priority" | "labels" | "assignees" | "startDate" | "dueDate" | "externalKey";
+        /** @description Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. `title` is required; unmapped columns are ignored. */
+        CsvImportMapping: {
+            [key: string]: components["schemas"]["CsvImportField"];
+        };
+        /** @description Send exactly one of `mapping` and `preset`. */
+        CsvImportForm: {
+            /**
+             * Format: binary
+             * @description UTF-8 CSV (RFC 4180, optional BOM), header row first; at most 5 MiB, 1,000 rows, 1,000 columns, 64 KiB per cell and 200 different assignee emails.
+             */
+            file: string;
+            /** @description A JSON-encoded CsvImportMapping. */
+            mapping?: string;
+            /**
+             * @description Mapping from the tool's CSV export headers (ADR 0058).
+             * @enum {string}
+             */
+            preset?: "jira" | "linear";
+            /**
+             * @description Import rows whose status cannot be reached at the workflow's initial status instead of failing them.
+             * @enum {string}
+             */
+            statusFallback?: "initial";
+        };
+        CsvRowError: {
+            /** @description The mapped field */
+            field: string;
+            /** @description `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, or `failed` (another rule refused the row). */
+            code: string;
+        };
+        CsvRowResult: {
+            /**
+             * Format: int32
+             * @description Line of the record in the file's data
+             */
+            row: number;
+            /** @enum {string} */
+            outcome: "valid" | "created" | "failed" | "not_applied";
+            errors: components["schemas"]["CsvRowError"][];
+            title?: string;
+            externalKey?: string;
+            /** @description The status id the issue gets. */
+            status?: string;
+            /** @description The row's status was unreachable and the initial status is used. */
+            statusFallback?: boolean;
+            /** @description Labels the import creates in the project for this row (project managers only). */
+            newLabels?: string[];
+            /** Format: uuid */
+            issueId?: string;
+            /** @description The created issue's key. */
+            key?: string;
+        };
+        CsvImportResult: {
+            /** @description True when the issues were created; always false for a preview. */
+            committed: boolean;
+            headers: string[];
+            mapping: components["schemas"]["CsvImportMapping"];
+            rows: components["schemas"]["CsvRowResult"][];
+        };
+        /** @enum {string} */
+        NotificationKind: "assigned" | "mentioned" | "commented" | "status_changed" | "automation" | "agent" | "approval" | "approved" | "created";
         Notification: {
             /** Format: uuid */
             id: string;
@@ -5983,6 +6292,19 @@ export interface components {
             emailAvailable: boolean;
             /** @description False when the server has no APNs credentials; push settings are kept but nothing is sent. Always sent since v0.5 (optional so clients still read older servers). */
             pushAvailable?: boolean;
+        };
+        /** @enum {string} */
+        NotificationLevel: "participating" | "all" | "mute";
+        NotificationRule: {
+            /** Format: uuid */
+            projectId: string;
+            level: components["schemas"]["NotificationLevel"];
+        };
+        NotificationRuleList: {
+            items: components["schemas"]["NotificationRule"][];
+        };
+        IssueWatch: {
+            watching: boolean;
         };
         PushTokenInput: {
             /** @description The APNs token in hex. */
@@ -6042,6 +6364,16 @@ export interface components {
         };
         /** @enum {string} */
         IssueRelationKind: "blocks" | "blocked-by" | "relates" | "duplicates" | "duplicated-by";
+        IssueApproval: {
+            /** Format: uuid */
+            userId: string;
+            displayName: string;
+            /** Format: date-time */
+            approvedAt: string;
+        };
+        IssueApprovalList: {
+            items: components["schemas"]["IssueApproval"][];
+        };
         IssueRelationCreate: {
             kind: components["schemas"]["IssueRelationKind"];
             /** Format: uuid */
@@ -7074,6 +7406,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getMyPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Preferences; defaults when never set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPreferences"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateMyPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserPreferencesPatch"];
+            };
+        };
+        responses: {
+            /** @description Preferences after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPreferences"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -11347,6 +11725,33 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    listAssignableUsers: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignableUserPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     listMilestones: {
         parameters: {
             query?: never;
@@ -12442,6 +12847,153 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    listNotificationRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationRuleList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    setNotificationRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    level: components["schemas"]["NotificationLevel"];
+                };
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationRule"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteNotificationRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed, or there was no rule. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getIssueWatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueWatch"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    watchIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueWatch"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    unwatchIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueWatch"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     getPersonalDashboard: {
         parameters: {
             query: {
@@ -13358,6 +13910,86 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    listIssueApprovals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueApprovalList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    approveIssue: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Approvals of the current status. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueApprovalList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    withdrawIssueApproval: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Approvals of the current status. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueApprovalList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     transitionIssue: {
         parameters: {
             query?: never;
@@ -13995,6 +14627,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IssueQueryPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    exportSavedViewCsv: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                view: components["parameters"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV file. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    /** @description `true` when more than 10,000 issues match. */
+                    "X-Truncated"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    previewCsvImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["CsvImportForm"];
+            };
+        };
+        responses: {
+            /** @description Per-row outcomes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvImportResult"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    importCsv: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
+            };
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["CsvImportForm"];
+            };
+        };
+        responses: {
+            /** @description Per-row outcomes and created keys. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvImportResult"];
                 };
             };
             default: components["responses"]["Problem"];

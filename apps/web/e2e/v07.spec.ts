@@ -1,0 +1,485 @@
+import { createHmac } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { base, login, ownerPassword } from "./helpers.ts";
+
+// v0.7 journeys (docs/20-v0.7.md, V7-6): workflow rules and approvals, notification levels and
+// watching, the two-factor policy, CSV import and export, grouping by a custom field, pickers,
+// accent and live role refresh. Names carry a per-run suffix so the file can run again on one stack.
+test.describe.configure({ mode: "serial", timeout: 120_000 });
+
+const wcag = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+const run = Date.now().toString(36).slice(-6);
+const memberPassword = "v07 member fixture password only";
+
+async function noViolations(page: Page, name: string) {
+  const result = await new AxeBuilder({ page }).withTags(wcag).analyze();
+  const summary = result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(" | ")}`);
+  expect(summary, `${name} accessibility violations`).toEqual([]);
+}
+
+/** Waits until the page has a heading and nothing reports that it is loading. */
+async function settled(page: Page) {
+  await expect(page.locator("h1").first()).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /Loading|Connecting/u })).toHaveCount(0);
+}
+
+async function api<T>(page: Page, method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: object, headers: Record<string, string> = {}, status = 200): Promise<T> {
+  const response = await page.request.fetch(`/api/v1${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
+  expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
+  return (status === 204 ? undefined : await response.json()) as T;
+}
+const etag = async (page: Page, path: string) => (await page.request.get(`/api/v1${path}`)).headers().etag ?? "";
+/** Renews recent authentication (10 minutes) before API calls that need it. */
+const reauth = (page: Page, password = ownerPassword) => api(page, "POST", "/auth/reauthenticate", { password }, {}, 204);
+const doc = (text: string) => ({ type: "doc", schemaVersion: 1, content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
+
+/** Answers the recent-authentication prompt if the server asks for it. */
+async function reauthIfAsked(page: Page, done: ReturnType<Page["getByRole"]>, password = ownerPassword) {
+  const prompt = page.getByRole("dialog", { name: "Confirm your password" });
+  await expect(done.or(prompt)).toBeVisible();
+  if (await prompt.isVisible()) {
+    await prompt.getByLabel("Password").fill(password);
+    await prompt.getByRole("button", { name: "Confirm and continue" }).click();
+  }
+  await expect(done).toBeVisible();
+}
+
+function totp(secret: string) {
+  const bytes: number[] = [];
+  let bits = 0, value = 0;
+  for (const char of secret.replace(/=+$/u, "")) {
+    value = (value << 5) | "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(char);
+    bits += 5;
+    if (bits >= 8) { bits -= 8; bytes.push((value >> bits) & 255); }
+  }
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  const mac = createHmac("sha1", Buffer.from(bytes)).update(counter).digest();
+  return String((mac.readUInt32BE((mac[19] ?? 0) & 15) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
+type Issue = { id: string; key: string; version: number; assigneeIds: string[]; labelIds: string[]; status: string };
+type Person = { page: Page; context: BrowserContext; id: string; name: string };
+
+let owner: Page;
+let org = "";
+let project = "";
+let projectKey = "";
+const people: Record<"avery" | "blake" | "casey", Person> = {} as Record<"avery" | "blake" | "casey", Person>;
+
+/** Invites a person into an organization; redeeming the invitation signs them in their own context. */
+async function invite(browser: Browser, inOrg: string, name: string, role: "member" | "admin" = "member"): Promise<Person> {
+  const email = `${name.toLowerCase().replace(/\W+/gu, "-")}@example.test`;
+  const { token } = await api<{ token: string }>(owner, "POST", `/orgs/${inOrg}/invites`, { email, role }, {}, 201);
+  const context = await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  expect((await page.request.post(`/api/v1/orgs/${inOrg}/invites/redeem`, {
+    headers: { Origin: base }, data: { token, displayName: name, password: memberPassword },
+  })).status()).toBe(201);
+  const me = await api<{ id: string }>(page, "GET", "/me");
+  return { page, context, id: me.id, name };
+}
+
+const createIssue = (page: Page, title: string, extra: object = {}) => api<Issue>(page, "POST", `/orgs/${org}/issues`,
+  { projectId: project, title, ...extra }, { "Idempotency-Key": crypto.randomUUID() }, 201);
+
+async function transition(page: Page, issue: Issue, name: string) {
+  const { items } = await api<{ items: { id: string; name: string }[] }>(page, "GET", `/orgs/${org}/issues/${issue.id}/transitions`);
+  const target = items.find((item) => item.name === name);
+  if (!target) throw new Error(`no transition ${name}`);
+  return api<Issue>(page, "POST", `/orgs/${org}/issues/${issue.id}/transition`, { transitionId: target.id },
+    { "If-Match": `"${String(issue.version)}"`, "Idempotency-Key": crypto.randomUUID() });
+}
+
+const issueURL = (key: string) => `/?org=${org}&project=${project}&issue=${key}`;
+
+test.beforeAll(async ({ browser }) => {
+  owner = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } })).newPage();
+  await owner.goto("/login");
+  await login(owner);
+  await expect(owner.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  const orgs = await api<{ items: { id: string; slug: string }[] }>(owner, "GET", "/orgs");
+  org = orgs.items.find((item) => item.slug === "workspace")?.id ?? orgs.items[0]?.id ?? "";
+  const team = (await api<{ items: { id: string }[] }>(owner, "GET", `/orgs/${org}/teams`)).items[0]?.id;
+  projectKey = `V${run.toUpperCase()}`;
+  project = (await api<{ id: string }>(owner, "POST", `/orgs/${org}/projects`, { owningTeamId: team, slug: `v07-${run}`, key: projectKey, name: `Release ${run}` }, {}, 201)).id;
+  people.avery = await invite(browser, org, `Avery ${run}`);
+  people.blake = await invite(browser, org, `Blake ${run}`);
+  people.casey = await invite(browser, org, `Casey ${run}`, "admin");
+  for (const person of [people.avery, people.blake]) {
+    await api(owner, "POST", `/orgs/${org}/projects/${project}/grants`, { userId: person.id, role: "contributor" },
+      { "If-Match": await etag(owner, `/orgs/${org}/projects/${project}`) }, 201);
+  }
+});
+
+test.afterAll(async () => {
+  // Later specs expect the default accent.
+  await api(owner, "PATCH", "/me/preferences", { accent: "blue" });
+});
+
+test("accent: the account picks a non-default accent that every page uses, in light and dark", async () => {
+  await owner.goto("/account");
+  await settled(owner);
+  const accent = owner.getByRole("group", { name: "Accent color" });
+  await accent.getByLabel("Purple").check();
+  await expect.poll(() => owner.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim())).toBe("#6d28d9");
+  expect((await api<{ accent: string }>(owner, "GET", "/me/preferences")).accent).toBe("purple");
+  await noViolations(owner, "account with purple accent");
+  await owner.emulateMedia({ colorScheme: "dark" });
+  await expect.poll(() => owner.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim())).toBe("#cdb8ff");
+  await noViolations(owner, "account with purple accent, dark");
+  // The accent is per account: another person keeps the default.
+  expect((await api<{ accent: string }>(people.avery.page, "GET", "/me/preferences")).accent).toBe("blue");
+  await owner.reload();
+  await settled(owner);
+  await expect.poll(() => owner.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim())).toBe("#cdb8ff");
+  await owner.goto(`/?org=${org}&project=${project}`);
+  await settled(owner);
+  await noViolations(owner, "project issues with purple accent, dark");
+  await owner.emulateMedia({ colorScheme: "light" });
+});
+
+test("workflow editor: a transition is blocked until two others approve", async () => {
+  // The owner adds an approvals rule in the workflow editor and publishes it.
+  const flow = `Approval flow ${run}`;
+  await owner.goto(`/?org=${org}&settings=workflows`);
+  await owner.getByLabel("New workflow name").fill(flow);
+  await owner.getByRole("button", { name: "Create workflow" }).click();
+  await expect(owner.getByRole("heading", { name: flow })).toBeVisible();
+  const start = owner.locator("li.transition", { has: owner.getByText("Rules for Start") });
+  await start.getByText("Rules for Start").click();
+  await start.getByLabel("Approvals needed from others").fill("2");
+  await expect(start.getByLabel("Approvers")).toHaveValue("contributor");
+  await start.getByRole("combobox", { name: "Linked pull request" }).selectOption("merged");
+  await start.getByRole("combobox", { name: "Linked pull request" }).selectOption("");
+  await noViolations(owner, "workflow editor with rules");
+  await owner.getByRole("button", { name: "Save draft" }).click();
+  await reauthIfAsked(owner, owner.getByText("draft revision 2"));
+  const workflow = (await api<{ items: { id: string; name: string; draft?: { transitions: { name: string; validator?: object }[] } }[] }>(owner, "GET", `/orgs/${org}/workflows`))
+    .items.find((item) => item.name === flow);
+  if (!workflow) throw new Error("workflow missing");
+  const saved = await api<{ draft: { transitions: { name: string; validator?: object }[] } }>(owner, "GET", `/orgs/${org}/workflows/${workflow.id}`);
+  expect(saved.draft.transitions.find((edge) => edge.name === "Start")?.validator).toEqual({ kind: "approvals", count: 2, role: "contributor" });
+  await owner.getByRole("button", { name: "Preview changes" }).click();
+  await owner.getByRole("button", { name: "Publish version 1" }).click();
+  await reauthIfAsked(owner, owner.getByText("Published version 1"));
+  await api(owner, "PUT", `/orgs/${org}/projects/${project}/issue-types/task/workflow`, { workflowId: workflow.id, version: 1 },
+    { "If-Match": await etag(owner, `/orgs/${org}/projects/${project}`) });
+
+  let issue = await createIssue(owner, "Ship the release notes");
+  issue = await transition(owner, issue, "Plan");
+
+  // Avery cannot start it: the message names the rule.
+  const avery = people.avery.page;
+  await avery.goto(issueURL(issue.key));
+  const detail = avery.getByRole("complementary", { name: new RegExp(issue.key, "u") });
+  await expect(detail.getByText("No one has approved this status yet.")).toBeVisible();
+  await expect(avery.getByText("Live", { exact: true })).toBeVisible();
+  await detail.getByRole("button", { name: "Start", exact: true }).click();
+  await expect(detail.getByRole("alert")).toHaveText("This transition is blocked: it needs more approvals from other people.");
+
+  // The owner approves in the browser; Avery sees it live.
+  await owner.goto(issueURL(issue.key));
+  const ownerDetail = owner.getByRole("complementary", { name: new RegExp(issue.key, "u") });
+  await ownerDetail.getByRole("button", { name: "Approve" }).click();
+  await expect(ownerDetail.getByRole("list", { name: "Approved by" })).toContainText("You");
+  await expect(ownerDetail.getByRole("button", { name: "Withdraw my approval" })).toBeVisible();
+  await noViolations(owner, "issue with approvals");
+  await expect(detail.getByRole("list", { name: "Approved by" })).toContainText("Workspace Owner");
+
+  // One approval is not enough; Blake's makes two.
+  await detail.getByRole("button", { name: "Start", exact: true }).click();
+  await expect(detail.getByRole("alert")).toContainText("needs more approvals");
+  const current = await api<Issue>(avery, "GET", `/orgs/${org}/issues/${issue.id}`);
+  await api(people.blake.page, "POST", `/orgs/${org}/issues/${issue.id}/approvals`, undefined, { "If-Match": `"${String(current.version)}"` });
+  await expect(detail.getByRole("list", { name: "Approved by" })).toContainText(`Blake ${run}`);
+  await detail.getByRole("button", { name: "Start", exact: true }).click();
+  await expect(detail.locator("dd").filter({ hasText: "In progress" })).toBeVisible();
+  // The status change cleared the approvals.
+  await expect(detail.getByText("No one has approved this status yet.")).toBeVisible();
+  expect((await api<{ items: unknown[] }>(avery, "GET", `/orgs/${org}/issues/${issue.id}/approvals`)).items).toEqual([]);
+});
+
+test("board: dragging a card into a column whose transition needs approvals names the rule", async () => {
+  let issue = await createIssue(owner, "Board needs approvals");
+  issue = await transition(owner, issue, "Plan");
+  await owner.goto(`/?org=${org}&project=${project}`);
+  await settled(owner);
+  await owner.getByRole("button", { name: "New board" }).click();
+  const create = owner.getByRole("dialog", { name: "New board" });
+  await create.getByLabel("Board name").fill(`Approvals board ${run}`);
+  await create.getByRole("combobox", { name: "Project" }).selectOption(project);
+  await create.getByRole("button", { name: "Create board" }).click();
+  await expect(owner.getByRole("heading", { name: `Approvals board ${run}` })).toBeVisible();
+  // A personal board's columns come from the project chosen here; the task type follows the Approval flow.
+  const empty = owner.locator("form", { has: owner.getByRole("heading", { name: "Add columns" }) });
+  await empty.getByRole("combobox", { name: "Project" }).selectOption(project);
+  await empty.getByRole("button", { name: "Add status columns" }).click();
+  const column = (name: string) => owner.getByRole("region", { name: new RegExp(`^${name} \\d+ cards$`, "u") });
+  const card = column("To do").getByRole("link", { name: new RegExp(issue.key, "u") });
+  await card.dragTo(column("In progress"));
+  await expect(owner.getByRole("alert")).toHaveText("This transition is blocked: it needs more approvals from other people.");
+  await expect(card).toBeVisible();
+  expect((await api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`)).version).toBe(issue.version);
+});
+
+test("pickers: assignee and labels chosen with the keyboard", async () => {
+  for (const name of ["frontend", "backend"]) await api(owner, "POST", `/orgs/${org}/labels`, { projectId: project, name: `${name}-${run}` }, {}, 201);
+  const issue = await createIssue(owner, "Pick people and labels");
+  await owner.goto(issueURL(issue.key));
+  const detail = owner.getByRole("complementary", { name: new RegExp(issue.key, "u") });
+  const assignees = detail.getByRole("combobox", { name: "Assignees" });
+  await assignees.focus();
+  await owner.keyboard.type(`Avery ${run}`);
+  await expect(detail.getByRole("option", { name: `Avery ${run}` })).toBeVisible();
+  await owner.keyboard.press("Enter");
+  await expect(detail.getByRole("list", { name: "Chosen assignees" })).toContainText(`Avery ${run}`);
+  await owner.keyboard.press("Tab");
+  await expect(detail.getByRole("combobox", { name: "Labels" })).toBeFocused();
+  await owner.keyboard.type("front");
+  await owner.keyboard.press("Enter");
+  await owner.keyboard.press("ArrowDown");
+  await owner.keyboard.press("ArrowDown");
+  await expect(detail.getByRole("combobox", { name: "Labels" })).toHaveAttribute("aria-activedescendant", /.+/u);
+  await noViolations(owner, "issue with an open label picker");
+  await owner.keyboard.type("back");
+  await owner.keyboard.press("Enter");
+  await owner.keyboard.press("Escape");
+  await expect(detail.getByRole("combobox", { name: "Labels" })).toHaveAttribute("aria-expanded", "false");
+  await expect(detail.getByRole("list", { name: "Chosen labels" })).toContainText(`frontend-${run}`);
+  await expect(detail.getByRole("list", { name: "Chosen labels" })).toContainText(`backend-${run}`);
+  await detail.getByRole("button", { name: "Save changes" }).focus();
+  await owner.keyboard.press("Enter");
+  await expect(detail.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  const saved = await api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`);
+  expect(saved.assigneeIds).toEqual([people.avery.id]);
+  expect(saved.labelIds).toHaveLength(2);
+  // Removing a chosen label is one button per label; focus moves on to the next chip or the input.
+  await detail.getByRole("button", { name: `Remove frontend-${run}` }).click();
+  await expect(detail.getByRole("button", { name: `Remove backend-${run}` })).toBeFocused();
+  await owner.keyboard.press("Enter");
+  await expect(detail.getByRole("combobox", { name: "Labels" })).toBeFocused();
+  // Enter after Escape in a closed picker neither toggles nor submits the form.
+  await assignees.focus();
+  await owner.keyboard.type(`Blake ${run}`);
+  await owner.keyboard.press("Escape");
+  await owner.keyboard.press("Enter");
+  await expect(detail.getByRole("button", { name: "Save changes" })).toBeEnabled();
+  expect((await api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`)).labelIds).toHaveLength(2);
+  await expect(detail.getByRole("list", { name: "Chosen assignees" })).not.toContainText(`Blake ${run}`);
+  // Keep one label.
+  await detail.getByRole("combobox", { name: "Labels" }).focus();
+  await owner.keyboard.type("front");
+  await owner.keyboard.press("Enter");
+  await detail.getByRole("button", { name: "Save changes" }).click();
+  await expect.poll(async () => (await api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`)).labelIds.length).toBe(1);
+});
+
+test("watching: a comment on a watched issue reaches the watcher's inbox", async () => {
+  const issue = await createIssue(owner, "Watched rollout plan");
+  const avery = people.avery.page;
+  await avery.goto(issueURL(issue.key));
+  const detail = avery.getByRole("complementary", { name: new RegExp(issue.key, "u") });
+  const watch = detail.getByRole("button", { name: "Watch issue" });
+  await expect(watch).toHaveAttribute("aria-pressed", "false");
+  await watch.click();
+  await expect(watch).toHaveAttribute("aria-pressed", "true");
+  expect((await api<{ watching: boolean }>(avery, "GET", `/orgs/${org}/issues/${issue.id}/watch`)).watching).toBe(true);
+  await api(owner, "POST", `/orgs/${org}/issues/${issue.id}/comments`, { body: doc("Rollout starts Monday") },
+    { "If-Match": `"${String(issue.version)}"`, "Idempotency-Key": crypto.randomUUID() }, 201);
+  await avery.goto(`/?org=${org}&page=inbox`);
+  await expect(avery.getByRole("list", { name: "Notifications" })).toContainText(`Workspace Owner commented on ${issue.key} Watched rollout plan`);
+  // The comment shows its author's name.
+  await avery.goto(issueURL(issue.key));
+  await expect(detail.getByRole("region", { name: "Comments" }).getByText("Workspace Owner", { exact: true })).toBeVisible();
+});
+
+test("notification levels: a project set to all activity puts new issues in the inbox", async () => {
+  const blake = people.blake.page;
+  await blake.goto(`/?org=${org}&settings=notifications`);
+  await settled(blake);
+  const level = blake.getByLabel(`Notifications for Release ${run}`);
+  await expect(level).toHaveValue("participating");
+  await noViolations(blake, "notification settings");
+  await level.selectOption("all");
+  await expect.poll(async () => (await api<{ items: { projectId: string; level: string }[] }>(blake, "GET", `/orgs/${org}/me/notification-rules`)).items)
+    .toContainEqual({ projectId: project, level: "all" });
+  const issue = await createIssue(owner, "Fresh issue for followers");
+  await blake.goto(`/?org=${org}&page=inbox`);
+  await expect(blake.getByRole("list", { name: "Notifications" })).toContainText(`Workspace Owner created ${issue.key} Fresh issue for followers`);
+  // Back to participating removes the rule.
+  await blake.goto(`/?org=${org}&settings=notifications`);
+  await blake.getByLabel(`Notifications for Release ${run}`).selectOption("participating");
+  await expect.poll(async () => (await api<{ items: unknown[] }>(blake, "GET", `/orgs/${org}/me/notification-rules`)).items).toEqual([]);
+});
+
+test("grouping: a list view grouped by a select field", async () => {
+  const field = await api<{ id: string; definition: { options: { id: string; name: string }[] } }>(owner, "POST", `/orgs/${org}/fields`, {
+    name: `Size ${run}`, kind: "single-select", active: true,
+    options: [{ id: crypto.randomUUID(), name: "Small", active: true }, { id: crypto.randomUUID(), name: "Large", active: true }],
+  }, {}, 201);
+  await api(owner, "PUT", `/orgs/${org}/projects/${project}/issue-types/task`, { active: true, fields: [{ fieldId: field.id, required: false }] },
+    { "If-Match": await etag(owner, `/orgs/${org}/projects/${project}`) });
+  const [small, large] = field.definition.options;
+  if (!small || !large) throw new Error("options missing");
+  await createIssue(owner, "Grouped small", { customFields: [{ fieldId: field.id, value: { ids: [small.id] } }] });
+  await createIssue(owner, "Grouped large", { customFields: [{ fieldId: field.id, value: { ids: [large.id] } }] });
+  await createIssue(owner, "Grouped without size");
+  const view = await api<{ id: string }>(owner, "POST", `/orgs/${org}/views`, {
+    name: `Sized ${run}`, scope: "personal", query: { filter: { kind: "project", id: project }, sort: { field: "title", direction: "asc" } },
+    display: { layout: "list", grouping: "none", columns: [] },
+  }, { "Idempotency-Key": crypto.randomUUID() }, 201);
+  await owner.goto(`/?org=${org}&view=${view.id}`);
+  await settled(owner);
+  await owner.getByRole("button", { name: "View settings" }).click();
+  const dialog = owner.getByRole("dialog", { name: "View settings" });
+  await dialog.getByRole("combobox", { name: "Group by", exact: true }).selectOption("field");
+  await dialog.getByRole("combobox", { name: "Group by field" }).selectOption({ label: `Size ${run}` });
+  await noViolations(owner, "view settings with field grouping");
+  await dialog.getByRole("button", { name: "Save view" }).click();
+  await expect(dialog).toHaveCount(0);
+  const groups = owner.locator("section.view-group h3");
+  await expect(groups).toHaveText([/^Small\s*1$/u, /^Large\s*1$/u, /^None/u]);
+  await expect(owner.getByRole("region", { name: "Small" })).toContainText("Grouped small");
+  await expect(owner.getByRole("region", { name: "Large" })).toContainText("Grouped large");
+  await expect(owner.getByRole("region", { name: "None" })).toContainText("Grouped without size");
+  const stored = await api<{ display: { grouping: string; groupFieldId?: string } }>(owner, "GET", `/orgs/${org}/views/${view.id}`);
+  expect(stored.display).toMatchObject({ grouping: "field", groupFieldId: field.id });
+  await noViolations(owner, "list grouped by a field");
+});
+
+test("CSV: Jira preset preview and import, then export the view and read the file", async () => {
+  const csv = [
+    "Summary,Issue key,Issue Type,Status,Priority,Labels,Labels,Due Date,Description",
+    `Imported alpha ${run},JRA-1,Task,To do,High,csv-${run},imported-${run},2026-12-31,"First line`,
+    `second line"`,
+    `Imported beta ${run},JRA-2,Task,Backlog,Lowest,csv-${run},,,`,
+  ].join("\r\n") + "\r\n";
+  await owner.goto(`/?org=${org}&project=${project}`);
+  await owner.getByRole("link", { name: "Import CSV" }).click();
+  await expect(owner.getByRole("heading", { name: "Import CSV" })).toBeVisible();
+  await owner.getByLabel("CSV file").setInputFiles({ name: "jira.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await expect(owner.getByRole("table", { name: "Column mapping" })).toBeVisible();
+  await owner.getByLabel("Columns from").selectOption("jira");
+  await owner.getByRole("button", { name: "Preview" }).click();
+  const preview = owner.getByRole("table", { name: "Preview" });
+  await expect(preview.getByRole("row")).toHaveCount(3);
+  await expect(preview.getByRole("row", { name: new RegExp(`Imported alpha ${run}`, "u") })).toContainText("Ready");
+  await expect(preview.getByRole("row", { name: new RegExp(`Imported alpha ${run}`, "u") })).toContainText("To do");
+  await expect(preview.getByRole("row", { name: new RegExp(`Imported alpha ${run}`, "u") })).toContainText(`Creates labels csv-${run}, imported-${run}`);
+  // The preset became an editable mapping.
+  await expect(owner.getByLabel("Import column Summary as")).toHaveValue("title");
+  await expect(owner.getByLabel("Import column Issue key as")).toHaveValue("externalKey");
+  await noViolations(owner, "CSV preview");
+  // Nothing was written by the preview.
+  const before = await api<{ total: number }>(owner, "POST", `/orgs/${org}/issues/query`, { filter: { kind: "project", id: project } });
+  await owner.getByRole("button", { name: "Import 2 issues" }).click();
+  const imported = owner.getByRole("list", { name: "Imported issues" });
+  await expect(imported.getByRole("listitem")).toHaveCount(2);
+  await expect(imported).toContainText("from JRA-1");
+  await expect(imported).toContainText("from JRA-2");
+  await noViolations(owner, "CSV import result");
+  const after = await api<{ total: number; items: { title: string; status: string; priority: string }[] }>(owner, "POST", `/orgs/${org}/issues/query`,
+    { filter: { kind: "project", id: project } });
+  expect(after.total).toBe(before.total + 2);
+
+  // A view of the project exported as CSV holds the imported rows.
+  const view = await api<{ id: string }>(owner, "POST", `/orgs/${org}/views`, {
+    name: `Export ${run}`, scope: "personal", query: { filter: { kind: "project", id: project }, sort: { field: "title", direction: "asc" } },
+    display: { layout: "list", grouping: "none", columns: [] },
+  }, { "Idempotency-Key": crypto.randomUUID() }, 201);
+  await owner.goto(`/?org=${org}&view=${view.id}`);
+  await settled(owner);
+  const [download] = await Promise.all([owner.waitForEvent("download"), owner.getByRole("button", { name: "Export CSV" }).click()]);
+  expect(download.suggestedFilename()).toMatch(/\.csv$/u);
+  const file = await readFile(await download.path(), "utf8");
+  const lines = file.split("\r\n");
+  expect(lines[0]).toBe("key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt");
+  const alpha = lines.find((line) => line.includes(`Imported alpha ${run}`));
+  expect(alpha).toContain(`Release ${run}`);
+  expect(alpha).toContain("To do");
+  expect(alpha).toContain("high");
+  expect(alpha).toContain("2026-12-31");
+  expect(lines.some((line) => line.includes(`Imported beta ${run}`))).toBe(true);
+});
+
+test("live role: demoting an admin updates their settings without a reload", async () => {
+  const casey = people.casey.page;
+  await casey.goto(`/?org=${org}&settings=projects`);
+  await settled(casey);
+  const tabs = casey.getByRole("navigation", { name: "Settings sections" });
+  await expect(tabs.getByRole("link", { name: "Members" })).toBeVisible();
+  await expect(casey.getByText("Live", { exact: true })).toBeVisible();
+  await casey.evaluate(() => { (window as unknown as { noReload: boolean }).noReload = true; });
+  await reauth(owner);
+  await api(owner, "PATCH", `/orgs/${org}/members/${people.casey.id}`, { role: "member" }, { "If-Match": await etag(owner, `/orgs/${org}`) });
+  await expect(tabs.getByRole("link", { name: "Members" })).toHaveCount(0);
+  await expect(tabs.getByRole("link", { name: "Organization" })).toHaveCount(0);
+  expect(await casey.evaluate(() => (window as unknown as { noReload?: boolean }).noReload)).toBe(true);
+  // Promoted again, the admin sections return, still without a reload.
+  await api(owner, "PATCH", `/orgs/${org}/members/${people.casey.id}`, { role: "admin" }, { "If-Match": await etag(owner, `/orgs/${org}`) });
+  await expect(tabs.getByRole("link", { name: "Members" })).toBeVisible();
+  expect(await casey.evaluate(() => (window as unknown as { noReload?: boolean }).noReload)).toBe(true);
+});
+
+test("two-factor policy: the owner requires it, a member enrolls TOTP and gets back in", async ({ browser }) => {
+  // A separate organization, so the policy affects nobody else's journeys. The owner has a passkey (auth.spec).
+  await reauth(owner);
+  const secure = await api<{ id: string }>(owner, "POST", "/orgs", { slug: `secure-${run}`, name: `Secure ${run}` }, {}, 201);
+  const member = await invite(browser, secure.id, `Morgan ${run}`);
+  const leaver = await invite(browser, secure.id, `Riley ${run}`);
+  await api(member.page, "POST", `/orgs/${secure.id}/me/api-tokens`, { name: "Laptop script", scopes: ["issues:read"] }, {}, 201);
+  try {
+    await member.page.goto(`/?org=${secure.id}`);
+    await settled(member.page);
+    await expect(member.page.getByText("Live", { exact: true })).toBeVisible();
+    await leaver.page.goto(`/?org=${secure.id}`);
+    await settled(leaver.page);
+
+    await owner.goto(`/?org=${secure.id}&settings=organization`);
+    const security = owner.getByRole("region", { name: "Security" });
+    await expect(security).toContainText("is not required");
+    await noViolations(owner, "organization security settings");
+    await security.getByRole("button", { name: "Require two-step verification" }).click();
+    await reauthIfAsked(owner, security.getByText("Saved."));
+    await expect(security).toContainText("is required");
+    expect((await api<{ requireTwoFactor: boolean }>(owner, "GET", `/orgs/${secure.id}`)).requireTwoFactor).toBe(true);
+
+    // The member's open workspace switches to the enrollment screen without a reload.
+    const page = member.page;
+    await expect(page.getByRole("heading", { name: "Two-step verification required" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Revoke Laptop script" })).toBeVisible();
+    await noViolations(page, "two-step verification required");
+    await expect(page.getByRole("button", { name: /^Commands/u })).toHaveCount(0);
+    await page.getByRole("button", { name: "I’ve set it up" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "still has no authenticator" })).toBeVisible();
+    await page.getByRole("button", { name: "Revoke Laptop script" }).click();
+    await expect(page.getByText("You have no active API tokens in this organization.")).toBeVisible();
+
+    // Another refused member leaves the organization instead.
+    await expect(leaver.page.getByRole("heading", { name: "Two-step verification required" })).toBeVisible();
+    leaver.page.once("dialog", (dialog) => { void dialog.accept(); });
+    await leaver.page.getByRole("button", { name: "Leave organization" }).click();
+    await reauthIfAsked(leaver.page, leaver.page.getByText("You haven’t joined an organization."), memberPassword);
+
+    // Enroll TOTP on the account page, then return.
+    await page.getByRole("link", { name: "Set up two-step verification" }).click();
+    await expect(page).toHaveURL(new RegExp(`/account\\?next=${encodeURIComponent(`/?org=${secure.id}`)}$`, "u"));
+    await page.getByLabel("Password for two-step verification").fill(memberPassword);
+    await page.getByRole("button", { name: "Set up authenticator" }).click();
+    const secret = await page.locator("code.one-time").innerText();
+    await page.getByLabel("Verify authenticator code").fill(totp(secret));
+    await page.getByRole("button", { name: "Verify and enable" }).click();
+    await page.getByRole("button", { name: "I’ve saved my codes" }).click();
+    await page.getByRole("link", { name: "Workspace" }).click();
+    await settled(page);
+    await expect(page.getByRole("heading", { name: `Secure ${run}` })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Two-step verification required" })).toHaveCount(0);
+    await expect(page.getByText("Live", { exact: true })).toBeVisible();
+  } finally {
+    await member.context.close();
+    await leaver.context.close();
+  }
+});

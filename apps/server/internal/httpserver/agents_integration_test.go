@@ -302,7 +302,10 @@ func TestAgentProfilesPipelinesRunsAndApprovals(t *testing.T) {
 		t.Fatalf("approval gate: %v", out)
 	}
 
-	// The approval gate: the agent asks, a contributor approves, the stage may start.
+	// The approval gate: the agent asks, a contributor approves, the stage may start. A muted
+	// project still delivers approval requests (ADR 0056).
+	muteRule := org + "/me/notification-rules/projects/" + leafID(eng)
+	issueRequest(t, dev, 200, "PUT", muteRule, fieldObject{"level": "mute"}, "", "")
 	requested, _ := issueRequest(t, coder, 201, "POST", runPath+"/approval-requests", l.with(fieldObject{"kind": "stage", "stageId": "code",
 		"summary": "Apply the plan", "payload": fieldObject{"diff": "+fix"}}), "", "")
 	hash := sha256.Sum256([]byte(`{"diff":"+fix"}`))
@@ -316,6 +319,7 @@ func TestAgentProfilesPipelinesRunsAndApprovals(t *testing.T) {
 	if n := count(t, d, `SELECT count(*) FROM notifications WHERE kind = 'approval' AND recipient_id = $1`, devID); n != 1 {
 		t.Fatalf("approval notification: %d", n)
 	}
+	issueRequest(t, dev, 204, "DELETE", muteRule, nil, "", "")
 	issueRequest(t, dev, 200, "POST", org+"/approvals/"+requested["id"].(string)+"/approve", fieldObject{}, "", "")
 	if beat, _ := issueRequest(t, coder, 200, "POST", runPath+"/heartbeat", l.with(fieldObject{}), "", ""); beat["state"] != "running" {
 		t.Fatalf("agent sees the approval: %v", beat)

@@ -25,9 +25,10 @@ struct SchotyRoot: View {
 
     var body: some View {
         Group {
-            if let session = model.session, let organization = model.organization, !model.busy {
+            if let session = model.session, let organization = model.organization, !model.busy, !model.twoFactorRequired {
                 WorkspaceView(store: WorkspaceStore(api: IssueAPI(session: session, org: organization.id), projects: model.projects,
-                                                    pushEnabled: model.pushEnabled == true) {
+                                                    pushEnabled: model.pushEnabled == true,
+                                                    onTwoFactorRequired: { Task { await model.twoFactorRevoked() } }) {
                                   model.sessionEnded(session)
                               },
                               organization: organization, openRequest: model.openRequest, onOpened: model.openedIssue) { showingAccounts = true }
@@ -38,6 +39,7 @@ struct SchotyRoot: View {
                 AccountScreen(model: model)
             }
         }
+        .tint(AccentPalette.color(model.accent))
         // `initial`: a tap that launched the app arrives before this view exists.
         .onChange(of: push.tapped, initial: true) {
             guard let payload = push.tapped else { return }
@@ -68,15 +70,22 @@ struct SchotyRoot: View {
 
     private static func makeModel() -> AccountScreenModel {
         #if DEBUG
-        // UI tests use their own Keychain service, emptied at launch.
-        if let service = ProcessInfo.processInfo.environment["SCHOTY_UITEST_KEYCHAIN"] {
-            let store = KeychainAccountStore(service: service)
-            for profile in (try? store.profiles()) ?? [] { try? store.remove(profile.id) }
-            return AccountScreenModel(accounts: Accounts(store: store))
-        }
+        if let model = uiTestModel { return model }
         #endif
         return AccountScreenModel()
     }
+
+    #if DEBUG
+    /// UI tests use their own Keychain service, emptied once per process. `@State`'s initial value
+    /// is evaluated on every `SchotyRoot` initialisation, so emptying it there removed the account
+    /// a scripted sign-in had just saved whenever SwiftUI re-created the root (V6-6 sign-in flake).
+    private static let uiTestModel: AccountScreenModel? = {
+        guard let service = ProcessInfo.processInfo.environment["SCHOTY_UITEST_KEYCHAIN"] else { return nil }
+        let store = KeychainAccountStore(service: service)
+        for profile in (try? store.profiles()) ?? [] { try? store.remove(profile.id) }
+        return AccountScreenModel(accounts: Accounts(store: store))
+    }()
+    #endif
 }
 
 /// Phase 0 proof shell: real server health check plus the adaptive pane container.

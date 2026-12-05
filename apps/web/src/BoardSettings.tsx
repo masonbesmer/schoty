@@ -7,6 +7,7 @@ import { api, data, versionTag } from "./api.ts";
 import { useTeams } from "./admin/Access.tsx";
 import { Alert, useAction, val } from "./forms.tsx";
 import { useKey, useRefresh, useScope, type SavedView } from "./issues.ts";
+import { groupableFields } from "./grouping.ts";
 
 type Columns = components["schemas"]["BoardColumns"];
 type Mapping = components["schemas"]["BoardColumnMapping"];
@@ -125,9 +126,25 @@ const backgrounds: Background[] = ["slate", "sand", "sage", "sky", "lavender", "
 /** Renames a view and changes who can see it. */
 export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () => void }) {
   const { org, projects } = useScope();
+  const key = useKey();
   const refresh = useRefresh();
   const action = useAction();
   const teams = useTeams();
+  const [grouping, setGrouping] = useState(view.display.grouping);
+  const [groupField, setGroupField] = useState(view.display.groupFieldId ?? "");
+  const types = useQueries({
+    queries: projects.map((project) => ({
+      queryKey: key("project-types", project.id), staleTime: 60_000,
+      queryFn: async ({ signal }: { signal: AbortSignal }) => data(await api.GET("/orgs/{org}/projects/{project}/issue-types", {
+        params: { path: { org, project: project.id } }, signal,
+      })).items,
+    })),
+  });
+  const fields = groupableFields(types.map((query) => query.data));
+  // A stored field this reader cannot use stays selectable, so saving keeps it unchanged.
+  // Field grouping always names a field: the first usable one once the types have loaded.
+  if (grouping === "field" && !groupField && fields[0]) setGroupField(fields[0].id);
+  const storedHidden = view.display.groupFieldId !== undefined && !fields.some((field) => field.id === view.display.groupFieldId);
   const [scope, setScope] = useState(view.scope);
   const [layout, setLayout] = useState(view.display.layout);
   const [columns, setColumns] = useState<string[]>(view.display.columns.length > 0 ? view.display.columns : defaultColumns);
@@ -135,14 +152,14 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
   return <Dialog title="View settings" onClose={onClose}>
     <form onSubmit={(event) => {
       event.preventDefault();
-      const fields = new FormData(event.currentTarget);
-      const scopeId = fields.get("scopeId");
+      const form = new FormData(event.currentTarget);
+      const scopeId = form.get("scopeId");
       void action.run(async () => {
         if (!view.query) throw new Error("This view uses filters you can’t read, so only its owner or an admin with access can change it.");
         data(await api.PUT("/orgs/{org}/views/{view}", {
           params: { path: { org, view: view.id }, header: { "If-Match": versionTag(view.version) } },
-          body: { name: val(fields, "name").trim(), scope, query: view.query,
-            display: { layout, grouping: (val(fields, "grouping") || view.display.grouping) as SavedView["display"]["grouping"], columns: columns as SavedView["display"]["columns"],
+          body: { name: val(form, "name").trim(), scope, query: view.query,
+            display: { layout, grouping, ...(grouping === "field" && { groupFieldId: groupField }), columns: columns as SavedView["display"]["columns"],
               ...(background && { background }) },
             ...((scope === "team" || scope === "project") && typeof scopeId === "string" && { scopeId }) },
         }));
@@ -172,10 +189,21 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
           </select>
         </label>}
         {layout === "list" && <>
-          <label className="field"><span>Group by</span><select name="grouping" defaultValue={view.display.grouping}>
+          <label className="field"><span>Group by</span><select value={grouping} onChange={(event) => {
+            const next = event.target.value as SavedView["display"]["grouping"];
+            setGrouping(next);
+            if (next === "field" && !groupField) setGroupField(fields[0]?.id ?? "");
+          }}>
             <option value="none">No grouping</option><option value="status">Status</option><option value="assignee">Assignee</option>
             <option value="priority">Priority</option><option value="project">Project</option><option value="label">Label</option>
+            {(fields.length > 0 || storedHidden) && <option value="field">Custom field</option>}
           </select></label>
+          {grouping === "field" && <label className="field"><span>Group by field</span>
+            <select value={groupField} required onChange={(event) => { setGroupField(event.target.value); }}>
+              {storedHidden && <option value={view.display.groupFieldId}>Field not available to you</option>}
+              {fields.map((field) => <option key={field.id} value={field.id}>{field.definition.name}</option>)}
+            </select>
+          </label>}
           <fieldset className="choices"><legend>Columns</legend>{(Object.keys(columnLabel) as (keyof typeof columnLabel)[]).map((c) =>
             <label key={c}><input type="checkbox" checked={columns.includes(c)} onChange={(event) => {
               setColumns(event.target.checked ? [...columns, c] : columns.filter((x) => x !== c));
@@ -183,7 +211,7 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
         </>}
         <p className="instruction">Shared views show each reader only the issues they can access.</p>
         <Alert>{action.error}</Alert>
-        <button type="submit">Save view</button>
+        <button type="submit" disabled={grouping === "field" && !groupField}>Save view</button>
       </fieldset>
     </form>
   </Dialog>;

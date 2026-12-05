@@ -588,6 +588,20 @@ func TestPluginsNeedMasterKey(t *testing.T) {
 	}
 }
 
+// A manifest without events installs (it may subscribe to none, ADR 0053) instead of a 500.
+func TestPluginInstallWithoutEvents(t *testing.T) {
+	recv := startReceiver(t)
+	_, owner, org, _, _ := bootServer(t, httpserver.Deps{Plugins: pluginConfig(recv, "127.0.0.1")})
+	team := createTeamFixture(t, owner, org, "eng", "Engineering")
+	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
+	created, _ := issueRequest(t, owner, 201, "POST", org+"/plugins", fieldObject{"manifest": testManifest(recv.URL+"/hook", []string{"issues:read"}, nil),
+		"scopes": []string{"issues:read"}, "events": []string{}, "projects": []string{leafID(eng)}, "grant": "viewer", "config": fieldObject{"greeting": "hi"}}, "", "")
+	got, _ := issueRequest(t, owner, 200, "GET", org+"/plugins/"+created["install"].(map[string]any)["id"].(string), nil, "", "")
+	if events, ok := got["events"].([]any); !ok || len(events) != 0 {
+		t.Fatalf("events: %v", got["events"])
+	}
+}
+
 // Each webhook job uses one pooled connection (V6-7 F1): with a pool of 4 and a due
 // delivery for each of 4 installs, every delivery completes promptly instead of every job
 // holding a connection for its lock while it waits for another.

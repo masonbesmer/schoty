@@ -42,6 +42,16 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /me`.
     /// - Remark: Generated from `#/paths//me/get(getMe)`.
     func getMe(_ input: Operations.GetMe.Input) async throws -> Operations.GetMe.Output
+    /// The signed-in account's appearance preferences. API tokens cannot call it.
+    ///
+    /// - Remark: HTTP `GET /me/preferences`.
+    /// - Remark: Generated from `#/paths//me/preferences/get(getMyPreferences)`.
+    func getMyPreferences(_ input: Operations.GetMyPreferences.Input) async throws -> Operations.GetMyPreferences.Output
+    /// Changes the listed preferences; omitted ones keep their value.
+    ///
+    /// - Remark: HTTP `PATCH /me/preferences`.
+    /// - Remark: Generated from `#/paths//me/preferences/patch(updateMyPreferences)`.
+    func updateMyPreferences(_ input: Operations.UpdateMyPreferences.Input) async throws -> Operations.UpdateMyPreferences.Output
     /// The signed-in account's single sign-on link, if any.
     ///
     /// - Remark: HTTP `GET /me/sso`.
@@ -166,12 +176,12 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /orgs`.
     /// - Remark: Generated from `#/paths//orgs/post(createOrganization)`.
     func createOrganization(_ input: Operations.CreateOrganization.Input) async throws -> Operations.CreateOrganization.Output
-    /// Requires a current organization membership.
+    /// Requires a current organization membership. Open to a person refused by the two-factor policy (`requireTwoFactor` true, `callerCompliant` false), like listing and revoking their API tokens, removing their push and Live Activity tokens, and leaving the organization; every other organization route answers 403 `two_factor_required` (ADR 0057).
     ///
     /// - Remark: HTTP `GET /orgs/{org}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/get(getOrganization)`.
     func getOrganization(_ input: Operations.GetOrganization.Input) async throws -> Operations.GetOrganization.Output
-    /// Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` → `managers`) requires recent authentication (403 `recent_auth_required`).
+    /// Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` → `managers`) requires recent authentication (403 `recent_auth_required`). An absent `requireTwoFactor` keeps the current setting; changing it needs an owner (else 403 `forbidden`) with recent authentication, and turning it on needs the caller to have TOTP or a passkey (else 422 `two_factor_not_enrolled`).
     ///
     /// - Remark: HTTP `PATCH /orgs/{org}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/patch(updateOrganization)`.
@@ -281,7 +291,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `PATCH /orgs/{org}/members/{user}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/members/{user}/patch(updateOrganizationMember)`.
     func updateOrganizationMember(_ input: Operations.UpdateOrganizationMember.Input) async throws -> Operations.UpdateOrganizationMember.Output
-    /// Requires recent authentication and the current organization ETag. The last active owner cannot be removed.
+    /// Requires recent authentication and the current organization ETag. Owners and admins remove members they may manage; any member may remove themselves (leave). The last active owner cannot be removed.
     ///
     /// - Remark: HTTP `DELETE /orgs/{org}/members/{user}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/members/{user}/delete(removeOrganizationMember)`.
@@ -776,6 +786,11 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/publications/{publication}/rotate-token`.
     /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/publications/{publication}/rotate-token/post(rotatePublicationToken)`.
     func rotatePublicationToken(_ input: Operations.RotatePublicationToken.Input) async throws -> Operations.RotatePublicationToken.Output
+    /// People who may be assigned issues of a readable project (active organization members, not guests, who can read the project), in id order. Contributors and managers of the project see all of them; anyone with a lower project role, every guest included, sees at most themselves (ADR 0059).
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/assignable-users`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/assignable-users/get(listAssignableUsers)`.
+    func listAssignableUsers(_ input: Operations.ListAssignableUsers.Input) async throws -> Operations.ListAssignableUsers.Output
     /// Milestones of a readable project, open first by target date, with progress counted over issues that are not in the trash.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/milestones`.
@@ -953,6 +968,36 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `PUT /orgs/{org}/notification-preferences`.
     /// - Remark: Generated from `#/paths//orgs/{org}/notification-preferences/put(setNotificationPreferences)`.
     func setNotificationPreferences(_ input: Operations.SetNotificationPreferences.Input) async throws -> Operations.SetNotificationPreferences.Output
+    /// The caller's notification levels for projects they can read now, where set. A project without a rule is `participating`.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/me/notification-rules`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/notification-rules/get(listNotificationRules)`.
+    func listNotificationRules(_ input: Operations.ListNotificationRules.Input) async throws -> Operations.ListNotificationRules.Output
+    /// Sets the caller's level for a project they can read. `participating`: assignments, mentions, and comments and status changes on issues they are assigned to, created or watch. `all`: also `created`, `commented` and `status_changed` on every issue of the project. `mute`: only `mentioned` and `assigned`.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/me/notification-rules/projects/{project}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/notification-rules/projects/{project}/put(setNotificationRule)`.
+    func setNotificationRule(_ input: Operations.SetNotificationRule.Input) async throws -> Operations.SetNotificationRule.Output
+    /// Removes the caller's rule for a project they can read; the level returns to `participating`.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/me/notification-rules/projects/{project}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/notification-rules/projects/{project}/delete(deleteNotificationRule)`.
+    func deleteNotificationRule(_ input: Operations.DeleteNotificationRule.Input) async throws -> Operations.DeleteNotificationRule.Output
+    /// Whether the caller watches the issue (404 when they cannot read it).
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/watch`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/watch/get(getIssueWatch)`.
+    func getIssueWatch(_ input: Operations.GetIssueWatch.Input) async throws -> Operations.GetIssueWatch.Output
+    /// Watches an issue the caller can read: they get `commented`, `status_changed` and `approved` notifications for it unless their level for its project is `mute`. Watching again changes nothing.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/issues/{issue}/watch`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/watch/put(watchIssue)`.
+    func watchIssue(_ input: Operations.WatchIssue.Input) async throws -> Operations.WatchIssue.Output
+    /// Stops watching an issue the caller can read, if they did.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/watch`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/watch/delete(unwatchIssue)`.
+    func unwatchIssue(_ input: Operations.UnwatchIssue.Input) async throws -> Operations.UnwatchIssue.Output
     /// Open issues assigned to the caller in readable projects, grouped by due date in the caller's time zone (at most 100), open issues they created recently, and their unread notification count.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/me/dashboard`.
@@ -1074,6 +1119,21 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/transitions`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/transitions/get(listIssueTransitions)`.
     func listIssueTransitions(_ input: Operations.ListIssueTransitions.Input) async throws -> Operations.ListIssueTransitions.Output
+    /// Approvals of the issue's current status, oldest first, for anyone who can read the issue.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/approvals`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/approvals/get(listIssueApprovals)`.
+    func listIssueApprovals(_ input: Operations.ListIssueApprovals.Input) async throws -> Operations.ListIssueApprovals.Output
+    /// Records the caller's approval of the issue's current status (contributors and managers of the project; people only). Approving again keeps the first approval. Every status or project change deletes the issue's approvals. Emits `issue.approvals_changed` and notifies the assignees (`approved`). The issue version does not change.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/approvals`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/approvals/post(approveIssue)`.
+    func approveIssue(_ input: Operations.ApproveIssue.Input) async throws -> Operations.ApproveIssue.Output
+    /// Withdraws the caller's approval of the current status, if any; anyone who can read the issue may withdraw their own. Emits `issue.approvals_changed` when one was withdrawn.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/approvals/mine`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/approvals/mine/delete(withdrawIssueApproval)`.
+    func withdrawIssueApproval(_ input: Operations.WithdrawIssueApproval.Input) async throws -> Operations.WithdrawIssueApproval.Output
     /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/transition`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/transition/post(transitionIssue)`.
     func transitionIssue(_ input: Operations.TransitionIssue.Input) async throws -> Operations.TransitionIssue.Output
@@ -1142,6 +1202,21 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /orgs/{org}/views/{view}/results`.
     /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/results/get(listSavedViewResults)`.
     func listSavedViewResults(_ input: Operations.ListSavedViewResults.Input) async throws -> Operations.ListSavedViewResults.Output
+    /// The view's issues that the caller can read, in the view's sort, as RFC 4180 CSV (UTF-8, CRLF) with the header `key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt`. At most 10,000 rows; `X-Truncated: true` when more issues match. Assignees are display names (no emails); lists are comma-separated. A cell starting with `=`, `+`, `-`, `@` (or their full-width forms), tab, carriage return or line feed is prefixed with `'`; importing such a file keeps the `'`. At most 60 requests a minute per caller, then 429 `rate_limited`.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/views/{view}/export.csv`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/export.csv/get(exportSavedViewCsv)`.
+    func exportSavedViewCsv(_ input: Operations.ExportSavedViewCsv.Input) async throws -> Operations.ExportSavedViewCsv.Output
+    /// Checks a CSV file against the project as `importCsv` would and reports every row's outcome without writing anything. Contributors and above (viewer 403). One import or preview runs per organization at a time (409 `import_in_progress`). At most 60 requests a minute per caller, and 6 previews and imports together a minute per organization (429 `rate_limited` with `Retry-After`).
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/imports/csv/preview`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/imports/csv/preview/post(previewCsvImport)`.
+    func previewCsvImport(_ input: Operations.PreviewCsvImport.Input) async throws -> Operations.PreviewCsvImport.Output
+    /// Creates one issue per CSV row through the normal create and transition rules, all or nothing in one transaction (ADR 0058). When any row fails, nothing is created and `committed` is false. A repeat with the same Idempotency-Key and file returns the first committed result; the same key with another file or project is 409 `idempotency_conflict`; a repeat lists only rows whose issues the caller can still read, with their current keys. One import or preview runs per organization at a time (409 `import_in_progress`). Contributors and above (viewer 403). The file is not stored. At most 60 requests a minute per caller, and 6 previews and imports together a minute per organization (429 `rate_limited` with `Retry-After`).
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/imports/csv`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/imports/csv/post(importCsv)`.
+    func importCsv(_ input: Operations.ImportCsv.Input) async throws -> Operations.ImportCsv.Output
     /// - Remark: HTTP `GET /orgs/{org}/views/{view}/columns`.
     /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/columns/get(getBoardColumns)`.
     func getBoardColumns(_ input: Operations.GetBoardColumns.Input) async throws -> Operations.GetBoardColumns.Output
@@ -1235,6 +1310,26 @@ extension APIProtocol {
     /// - Remark: Generated from `#/paths//me/get(getMe)`.
     public func getMe(headers: Operations.GetMe.Input.Headers = .init()) async throws -> Operations.GetMe.Output {
         try await getMe(Operations.GetMe.Input(headers: headers))
+    }
+    /// The signed-in account's appearance preferences. API tokens cannot call it.
+    ///
+    /// - Remark: HTTP `GET /me/preferences`.
+    /// - Remark: Generated from `#/paths//me/preferences/get(getMyPreferences)`.
+    public func getMyPreferences(headers: Operations.GetMyPreferences.Input.Headers = .init()) async throws -> Operations.GetMyPreferences.Output {
+        try await getMyPreferences(Operations.GetMyPreferences.Input(headers: headers))
+    }
+    /// Changes the listed preferences; omitted ones keep their value.
+    ///
+    /// - Remark: HTTP `PATCH /me/preferences`.
+    /// - Remark: Generated from `#/paths//me/preferences/patch(updateMyPreferences)`.
+    public func updateMyPreferences(
+        headers: Operations.UpdateMyPreferences.Input.Headers = .init(),
+        body: Operations.UpdateMyPreferences.Input.Body
+    ) async throws -> Operations.UpdateMyPreferences.Output {
+        try await updateMyPreferences(Operations.UpdateMyPreferences.Input(
+            headers: headers,
+            body: body
+        ))
     }
     /// The signed-in account's single sign-on link, if any.
     ///
@@ -1548,7 +1643,7 @@ extension APIProtocol {
             body: body
         ))
     }
-    /// Requires a current organization membership.
+    /// Requires a current organization membership. Open to a person refused by the two-factor policy (`requireTwoFactor` true, `callerCompliant` false), like listing and revoking their API tokens, removing their push and Live Activity tokens, and leaving the organization; every other organization route answers 403 `two_factor_required` (ADR 0057).
     ///
     /// - Remark: HTTP `GET /orgs/{org}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/get(getOrganization)`.
@@ -1561,7 +1656,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` → `managers`) requires recent authentication (403 `recent_auth_required`).
+    /// Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` → `managers`) requires recent authentication (403 `recent_auth_required`). An absent `requireTwoFactor` keeps the current setting; changing it needs an owner (else 403 `forbidden`) with recent authentication, and turning it on needs the caller to have TOTP or a passkey (else 422 `two_factor_not_enrolled`).
     ///
     /// - Remark: HTTP `PATCH /orgs/{org}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/patch(updateOrganization)`.
@@ -1869,7 +1964,7 @@ extension APIProtocol {
             body: body
         ))
     }
-    /// Requires recent authentication and the current organization ETag. The last active owner cannot be removed.
+    /// Requires recent authentication and the current organization ETag. Owners and admins remove members they may manage; any member may remove themselves (leave). The last active owner cannot be removed.
     ///
     /// - Remark: HTTP `DELETE /orgs/{org}/members/{user}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/members/{user}/delete(removeOrganizationMember)`.
@@ -3326,6 +3421,21 @@ extension APIProtocol {
             headers: headers
         ))
     }
+    /// People who may be assigned issues of a readable project (active organization members, not guests, who can read the project), in id order. Contributors and managers of the project see all of them; anyone with a lower project role, every guest included, sees at most themselves (ADR 0059).
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/assignable-users`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/assignable-users/get(listAssignableUsers)`.
+    public func listAssignableUsers(
+        path: Operations.ListAssignableUsers.Input.Path,
+        query: Operations.ListAssignableUsers.Input.Query = .init(),
+        headers: Operations.ListAssignableUsers.Input.Headers = .init()
+    ) async throws -> Operations.ListAssignableUsers.Output {
+        try await listAssignableUsers(Operations.ListAssignableUsers.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
     /// Milestones of a readable project, open first by target date, with progress counted over issues that are not in the trash.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/projects/{project}/milestones`.
@@ -3853,6 +3963,86 @@ extension APIProtocol {
             body: body
         ))
     }
+    /// The caller's notification levels for projects they can read now, where set. A project without a rule is `participating`.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/me/notification-rules`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/notification-rules/get(listNotificationRules)`.
+    public func listNotificationRules(
+        path: Operations.ListNotificationRules.Input.Path,
+        headers: Operations.ListNotificationRules.Input.Headers = .init()
+    ) async throws -> Operations.ListNotificationRules.Output {
+        try await listNotificationRules(Operations.ListNotificationRules.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Sets the caller's level for a project they can read. `participating`: assignments, mentions, and comments and status changes on issues they are assigned to, created or watch. `all`: also `created`, `commented` and `status_changed` on every issue of the project. `mute`: only `mentioned` and `assigned`.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/me/notification-rules/projects/{project}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/notification-rules/projects/{project}/put(setNotificationRule)`.
+    public func setNotificationRule(
+        path: Operations.SetNotificationRule.Input.Path,
+        headers: Operations.SetNotificationRule.Input.Headers = .init(),
+        body: Operations.SetNotificationRule.Input.Body
+    ) async throws -> Operations.SetNotificationRule.Output {
+        try await setNotificationRule(Operations.SetNotificationRule.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Removes the caller's rule for a project they can read; the level returns to `participating`.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/me/notification-rules/projects/{project}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/me/notification-rules/projects/{project}/delete(deleteNotificationRule)`.
+    public func deleteNotificationRule(
+        path: Operations.DeleteNotificationRule.Input.Path,
+        headers: Operations.DeleteNotificationRule.Input.Headers = .init()
+    ) async throws -> Operations.DeleteNotificationRule.Output {
+        try await deleteNotificationRule(Operations.DeleteNotificationRule.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Whether the caller watches the issue (404 when they cannot read it).
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/watch`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/watch/get(getIssueWatch)`.
+    public func getIssueWatch(
+        path: Operations.GetIssueWatch.Input.Path,
+        headers: Operations.GetIssueWatch.Input.Headers = .init()
+    ) async throws -> Operations.GetIssueWatch.Output {
+        try await getIssueWatch(Operations.GetIssueWatch.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Watches an issue the caller can read: they get `commented`, `status_changed` and `approved` notifications for it unless their level for its project is `mute`. Watching again changes nothing.
+    ///
+    /// - Remark: HTTP `PUT /orgs/{org}/issues/{issue}/watch`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/watch/put(watchIssue)`.
+    public func watchIssue(
+        path: Operations.WatchIssue.Input.Path,
+        headers: Operations.WatchIssue.Input.Headers = .init()
+    ) async throws -> Operations.WatchIssue.Output {
+        try await watchIssue(Operations.WatchIssue.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Stops watching an issue the caller can read, if they did.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/watch`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/watch/delete(unwatchIssue)`.
+    public func unwatchIssue(
+        path: Operations.UnwatchIssue.Input.Path,
+        headers: Operations.UnwatchIssue.Input.Headers = .init()
+    ) async throws -> Operations.UnwatchIssue.Output {
+        try await unwatchIssue(Operations.UnwatchIssue.Input(
+            path: path,
+            headers: headers
+        ))
+    }
     /// Open issues assigned to the caller in readable projects, grouped by due date in the caller's time zone (at most 100), open issues they created recently, and their unread notification count.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/me/dashboard`.
@@ -4286,6 +4476,45 @@ extension APIProtocol {
             headers: headers
         ))
     }
+    /// Approvals of the issue's current status, oldest first, for anyone who can read the issue.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/issues/{issue}/approvals`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/approvals/get(listIssueApprovals)`.
+    public func listIssueApprovals(
+        path: Operations.ListIssueApprovals.Input.Path,
+        headers: Operations.ListIssueApprovals.Input.Headers = .init()
+    ) async throws -> Operations.ListIssueApprovals.Output {
+        try await listIssueApprovals(Operations.ListIssueApprovals.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Records the caller's approval of the issue's current status (contributors and managers of the project; people only). Approving again keeps the first approval. Every status or project change deletes the issue's approvals. Emits `issue.approvals_changed` and notifies the assignees (`approved`). The issue version does not change.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/approvals`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/approvals/post(approveIssue)`.
+    public func approveIssue(
+        path: Operations.ApproveIssue.Input.Path,
+        headers: Operations.ApproveIssue.Input.Headers = .init()
+    ) async throws -> Operations.ApproveIssue.Output {
+        try await approveIssue(Operations.ApproveIssue.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Withdraws the caller's approval of the current status, if any; anyone who can read the issue may withdraw their own. Emits `issue.approvals_changed` when one was withdrawn.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/issues/{issue}/approvals/mine`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/approvals/mine/delete(withdrawIssueApproval)`.
+    public func withdrawIssueApproval(
+        path: Operations.WithdrawIssueApproval.Input.Path,
+        headers: Operations.WithdrawIssueApproval.Input.Headers = .init()
+    ) async throws -> Operations.WithdrawIssueApproval.Output {
+        try await withdrawIssueApproval(Operations.WithdrawIssueApproval.Input(
+            path: path,
+            headers: headers
+        ))
+    }
     /// - Remark: HTTP `POST /orgs/{org}/issues/{issue}/transition`.
     /// - Remark: Generated from `#/paths//orgs/{org}/issues/{issue}/transition/post(transitionIssue)`.
     public func transitionIssue(
@@ -4560,6 +4789,49 @@ extension APIProtocol {
             path: path,
             query: query,
             headers: headers
+        ))
+    }
+    /// The view's issues that the caller can read, in the view's sort, as RFC 4180 CSV (UTF-8, CRLF) with the header `key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt`. At most 10,000 rows; `X-Truncated: true` when more issues match. Assignees are display names (no emails); lists are comma-separated. A cell starting with `=`, `+`, `-`, `@` (or their full-width forms), tab, carriage return or line feed is prefixed with `'`; importing such a file keeps the `'`. At most 60 requests a minute per caller, then 429 `rate_limited`.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/views/{view}/export.csv`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/views/{view}/export.csv/get(exportSavedViewCsv)`.
+    public func exportSavedViewCsv(
+        path: Operations.ExportSavedViewCsv.Input.Path,
+        headers: Operations.ExportSavedViewCsv.Input.Headers = .init()
+    ) async throws -> Operations.ExportSavedViewCsv.Output {
+        try await exportSavedViewCsv(Operations.ExportSavedViewCsv.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Checks a CSV file against the project as `importCsv` would and reports every row's outcome without writing anything. Contributors and above (viewer 403). One import or preview runs per organization at a time (409 `import_in_progress`). At most 60 requests a minute per caller, and 6 previews and imports together a minute per organization (429 `rate_limited` with `Retry-After`).
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/imports/csv/preview`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/imports/csv/preview/post(previewCsvImport)`.
+    public func previewCsvImport(
+        path: Operations.PreviewCsvImport.Input.Path,
+        headers: Operations.PreviewCsvImport.Input.Headers = .init(),
+        body: Operations.PreviewCsvImport.Input.Body
+    ) async throws -> Operations.PreviewCsvImport.Output {
+        try await previewCsvImport(Operations.PreviewCsvImport.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Creates one issue per CSV row through the normal create and transition rules, all or nothing in one transaction (ADR 0058). When any row fails, nothing is created and `committed` is false. A repeat with the same Idempotency-Key and file returns the first committed result; the same key with another file or project is 409 `idempotency_conflict`; a repeat lists only rows whose issues the caller can still read, with their current keys. One import or preview runs per organization at a time (409 `import_in_progress`). Contributors and above (viewer 403). The file is not stored. At most 60 requests a minute per caller, and 6 previews and imports together a minute per organization (429 `rate_limited` with `Retry-After`).
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/imports/csv`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/imports/csv/post(importCsv)`.
+    public func importCsv(
+        path: Operations.ImportCsv.Input.Path,
+        headers: Operations.ImportCsv.Input.Headers,
+        body: Operations.ImportCsv.Input.Body
+    ) async throws -> Operations.ImportCsv.Output {
+        try await importCsv(Operations.ImportCsv.Input(
+            path: path,
+            headers: headers,
+            body: body
         ))
     }
     /// - Remark: HTTP `GET /orgs/{org}/views/{view}/columns`.
