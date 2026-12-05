@@ -4,6 +4,7 @@ import HTTPTypes
 import OpenAPIRuntime
 import SchotyAPI
 import Testing
+import UIKit
 @testable import Schoty
 
 /// V8-5: references, tolerant decoding and App Intents through their `perform()`.
@@ -24,7 +25,10 @@ private actor IntentServer: AccountAPI {
     private(set) var calls: [(operation: String, path: String, idempotencyKey: String?)] = []
     /// `priority` of the issue served, so a test can send a value this app does not know.
     var priority = "none"
+    /// The account still belongs to the scoped organization.
+    var member = true
     init(_ url: URL) { self.url = url }
+    func leave() { member = false }
 
     nonisolated var transport: any ClientTransport { Transport(server: self) }
     func setPriority(_ value: String) { priority = value }
@@ -41,6 +45,8 @@ private actor IntentServer: AccountAPI {
         calls.append((operation, request.path ?? "", request.headerFields[HTTPField.Name("Idempotency-Key")!]))
         let path = request.path ?? ""
         switch operation {
+        case "listOrganizations":
+            return (200, member ? #"{"items":[{"id":"org-1","slug":"o","name":"Org","role":"member","version":1}]}"# : #"{"items":[]}"#)
         case "listProjects":
             return (200, #"{"items":[{"id":"p1","owningTeamId":"t","slug":"core","key":"CORE","name":"Core","visibility":"private","version":1,"capabilities":{"administer":false,"mutateIssues":true,"comment":true}}]}"#)
         case "getIssueByKey":
@@ -62,6 +68,24 @@ private actor IntentServer: AccountAPI {
             return (response, HTTPBody(json))
         }
     }
+}
+
+@Test func backgroundImagesAreDecodedAtScreenSize() throws {
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    let png = UIGraphicsImageRenderer(size: CGSize(width: 4096, height: 2048), format: format).pngData { context in
+        UIColor.red.setFill()
+        context.fill(CGRect(x: 0, y: 0, width: 4096, height: 2048))
+    }
+    let image = try #require(downsample(png, maxPixels: 1000))
+    #expect(image.cgImage?.width == 1000 && image.cgImage?.height == 500)
+    #expect(downsample(Data("not an image".utf8), maxPixels: 1000) == nil)
+}
+
+@Test @MainActor func onlyServerResponsesThatDoNotDecodeSayTheServerIsNewer() {
+    let decoding = DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "local"))
+    #expect(describe(decoding) != newerServerMessage)
+    #expect(describe(NewerServerResponse()) == newerServerMessage)
 }
 
 @Test func referencesListReadableAndUnavailableOnceEach() throws {
@@ -149,12 +173,33 @@ extension DeviceStateTests {
         create.project = "core"
         create.issueTitle = "From Shortcuts"
         create.details = "First paragraph"
-        // Outside a Shortcuts or Siri run nobody can confirm, so the request throws before creating.
-        await #expect(throws: (any Error).self) { _ = try await create.perform() }
-        #expect(await f.server.calls.allSatisfy { $0.operation != "createIssue" })
+        // Outside a Shortcuts or Siri run nobody can confirm, so the request throws: the project was
+        // resolved, nothing was created. Run twice on one instance, the idempotency key stays.
+        let key = create.idempotencyKey
+        for _ in 0..<2 { await #expect(throws: (any Error).self) { _ = try await create.perform() } }
+        #expect(create.idempotencyKey == key && CreateIssueIntent().idempotencyKey != key)
+        let calls = await f.server.calls.map(\.operation)
+        #expect(calls.filter { $0 == "listProjects" }.count == 2)
+        #expect(!calls.contains("createIssue"))
+        // The create the intent makes after confirming sends that key.
+        let session = try await f.model.intentSession().session
+        _ = try await IssueAPI(session: session, org: "org-1").create(.init(projectId: "p1", title: "T"), idempotencyKey: key)
+        #expect(await f.server.calls.last { $0.operation == "createIssue" }?.idempotencyKey == key)
 
         create.project = "NOPE"
         await #expect(throws: IntentFailure.projectNotAvailable) { _ = try await create.perform() }
+    }
+
+    @Test func intentsNeedAnUnlockedDeviceAndAnOpenOrganization() async throws {
+        #expect(OpenMyWorkIntent.authenticationPolicy == .requiresAuthentication)
+        #expect(OpenIssueIntent.authenticationPolicy == .requiresAuthentication)
+        #expect(CreateIssueIntent.authenticationPolicy == .requiresAuthentication)
+
+        let f = try await intentFixture()
+        defer { cleanUp(f) }
+        await f.server.leave()
+        await #expect(throws: IntentFailure.organizationNotAvailable) { _ = try await OpenMyWorkIntent().perform() }
+        #expect(f.model.openRequest == nil && f.model.notice == nil)
     }
 
     @Test func savedViewsLoadAroundOneANewerServerSent() async throws {

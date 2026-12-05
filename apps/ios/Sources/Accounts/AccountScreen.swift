@@ -684,13 +684,29 @@ extension AccountScreenModel {
     }
 
     /// The saved account and organization intents act for, with a session of that account
-    /// (the caller closes it). Throws the system's sign-in error when no account is signed in.
+    /// (the caller closes it). Throws the system's sign-in error when no account is signed in, and
+    /// `organizationNotAvailable` when the account can no longer open the organization.
     func intentSession() async throws -> (account: ServerAccount, org: String, session: APISession) {
-        guard let scope = Self.intentScope,
-              let account = try await accounts.profiles().first(where: { $0.id == scope.account }) else {
+        do {
+            guard let scope = Self.intentScope,
+                  let account = try await accounts.profiles().first(where: { $0.id == scope.account }) else {
+                throw AppIntentError.UserActionRequired.signin
+            }
+            let session = try await accounts.session(for: account.id)
+            do {
+                guard try await session.organizations().contains(where: { $0.id == scope.org }) else {
+                    throw IntentFailure.organizationNotAvailable
+                }
+            } catch { session.close(); throw error }
+            return (account, scope.org, session)
+        } catch AccountError.signInRequired {
             throw AppIntentError.UserActionRequired.signin
-        }
-        do { return (account, scope.org, try await accounts.session(for: account.id)) }
-        catch AccountError.signInRequired { throw AppIntentError.UserActionRequired.signin }
+        } catch AccountError.storage {
+            throw IntentFailure.failed("Schoty could not read its saved accounts on this device.")
+        } catch AccountError.differentInstance {
+            throw IntentFailure.failed("The server no longer reports the installation this account was saved for.")
+        } catch let error as AppIntentError { throw error
+        } catch let error as IntentFailure { throw error
+        } catch { throw IntentFailure.failed(describe(error)) }
     }
 }

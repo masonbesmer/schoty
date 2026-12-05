@@ -9,13 +9,14 @@ import Foundation
 
 /// Failures intents report. Unreadable, trashed and unknown keys give the same message.
 enum IntentFailure: Error, Equatable, CustomLocalizedStringResourceConvertible {
-    case issueNotAvailable, projectNotAvailable
+    case issueNotAvailable, projectNotAvailable, organizationNotAvailable
     case failed(String)
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case .issueNotAvailable: "That issue was not found or is not available."
         case .projectNotAvailable: "That project was not found or is not available."
+        case .organizationNotAvailable: "The workspace Schoty last opened is no longer available to this account. Open Schoty to choose another."
         case .failed(let message): "\(message)"
         }
     }
@@ -26,6 +27,8 @@ struct OpenMyWorkIntent: AppIntent {
     static let title: LocalizedStringResource = "Open My Work"
     static let description = IntentDescription("Opens My work in Schoty.")
     static var supportedModes: IntentModes { .foreground }
+    /// Not from a locked device: every intent reads or writes the account's work.
+    static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
 
     @MainActor func perform() async throws -> some IntentResult {
         let model = IntentHost.model
@@ -41,6 +44,7 @@ struct OpenIssueIntent: AppIntent {
     static let title: LocalizedStringResource = "Open Issue"
     static let description = IntentDescription("Opens an issue in Schoty by its key, such as CORE-12.")
     static var supportedModes: IntentModes { .foreground }
+    static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
 
     @Parameter(title: "Issue key") var key: String
 
@@ -63,12 +67,13 @@ struct OpenIssueIntent: AppIntent {
 struct CreateIssueIntent: AppIntent {
     static let title: LocalizedStringResource = "Create Issue"
     static let description = IntentDescription("Creates an issue in a Schoty project after you confirm it.")
+    static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
 
     @Parameter(title: "Project key") var project: String
     @Parameter(title: "Title") var issueTitle: String
     @Parameter(title: "Description", inputOptions: .init(multiline: true)) var details: String?
-    /// One per run: a perform that is run again cannot create a second issue.
-    private let idempotencyKey = UUID().uuidString
+    /// One per intent instance: a perform the system runs again on it cannot create a second issue.
+    let idempotencyKey = UUID().uuidString
 
     static var parameterSummary: some ParameterSummary {
         Summary("Create \(\.$issueTitle) in \(\.$project)") { \.$details }

@@ -69,7 +69,7 @@ final class AccessibilityUITests: XCTestCase {
     /// they were seen.
     @MainActor
     private func audit(_ app: XCUIApplication, _ screen: String, partiallyUnsupported: @escaping Match = { _ in false },
-                       elementless: Bool = false) throws {
+                       elementless: Bool = false, scrollEdge: Bool = false) throws {
         // System chrome over the app: navigation bars (glass over scrolled content) and the
         // status bar items, which on the iPhone Duo sit in a pill over the content.
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -81,7 +81,7 @@ final class AccessibilityUITests: XCTestCase {
         let top = app.navigationBars.allElementsBoundByIndex.map(\.frame.maxY).max() ?? window.minY
         let visible = CGRect(x: window.minX, y: top, width: window.width, height: window.maxY - top)
         let handler: (XCUIAccessibilityAuditIssue) -> Bool = { issue in
-            guard let reason = Self.exclusion(issue, chrome: chrome, visible: visible, partiallyUnsupported: partiallyUnsupported,
+            guard let reason = Self.exclusion(issue, chrome: chrome, visible: scrollEdge ? visible : nil, partiallyUnsupported: partiallyUnsupported,
                                               elementless: elementless) else {
                 let element = issue.element.map { "\($0.elementType.rawValue) '\($0.identifier)' '\($0.label)'" } ?? "no element"
                 XCTContext.runActivity(named: "Not excluded on \(screen): \(issue.compactDescription) on \(element)") { _ in }
@@ -99,7 +99,7 @@ final class AccessibilityUITests: XCTestCase {
 
     /// The reason an issue is not the app's to fix, or nil. Keep in step with docs/STATUS.md (V6-6).
     @MainActor
-    private static func exclusion(_ issue: XCUIAccessibilityAuditIssue, chrome: [CGRect], visible: CGRect, partiallyUnsupported: Match,
+    private static func exclusion(_ issue: XCUIAccessibilityAuditIssue, chrome: [CGRect], visible: CGRect?, partiallyUnsupported: Match,
                                   elementless: Bool) -> String? {
         // Only issue detail scrolled to its plugin link: a section header cut off by the scroll
         // edge has no element the audit can resolve.
@@ -115,12 +115,10 @@ final class AccessibilityUITests: XCTestCase {
             return "system bar"
         }
         if issue.auditType == .contrast, chrome.contains(where: { $0.intersects(element.frame) }) { return "under system glass" }
-        // Scrolled screens only (V8-5): a row not wholly between the navigation bar and the bottom of
-        // the window is cut off at the scroll edge; the audit's size change re-renders it there. Rows
-        // matched for the screen are reported clipped in that re-render at some scroll offsets too.
-        if elementless, [.dynamicType, .textClipped].contains(issue.auditType),
-           !visible.contains(element.frame) || (issue.auditType == .textClipped && partiallyUnsupported(element)) {
-            return "cut off or re-rendered at the scroll edge"
+        // Only the screens that opt in (`scrollEdge`, V8-5): text not wholly between the navigation bar
+        // and the bottom of the window is cut off by the scroll edge, not by the app.
+        if let visible, [.dynamicType, .textClipped].contains(issue.auditType), !visible.contains(element.frame) {
+            return "outside the visible area at the scroll edge"
         }
         // The app uses text styles only; testTextGrowsWithDynamicType checks that rows grow. The audit's
         // in-place size change reports lazily re-rendered list rows as "partially unsupported".
@@ -316,7 +314,7 @@ final class AccessibilityUITests: XCTestCase {
             open("board-\(board)", in: app)
             ready("move-", in: app)
             // Elementless: earlier suites leave many START cards, some cut off at the bottom edge.
-            try audit(app, "\(mode) board with image", partiallyUnsupported: Self.text, elementless: true)
+            try audit(app, "\(mode) board with image", scrollEdge: true)
             backToRoot(app)
             open("project-START", in: app)
             open("issue-\(targetKey)", in: app)
@@ -328,7 +326,7 @@ final class AccessibilityUITests: XCTestCase {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
                 .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
             try await Task.sleep(for: .seconds(1))
-            try audit(app, "\(mode) issue detail at references", partiallyUnsupported: Self.atReferences, elementless: true)
+            try audit(app, "\(mode) issue detail at references", partiallyUnsupported: Self.atReferences, elementless: true, scrollEdge: true)
             app.terminate()
         }
     }

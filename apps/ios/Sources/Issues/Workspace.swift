@@ -1,3 +1,4 @@
+import ImageIO
 import Observation
 import OpenAPIRuntime
 import SwiftUI
@@ -23,8 +24,12 @@ final class WorkspaceStore {
     /// are both alive, and a single slot made each discard the other's session.
     @ObservationIgnored private var editSessions: [String: IssueEditSession] = [:]
     private var pendingRefresh: Task<Void, Never>?
-    /// Board background images by image id, for this session only (never on disk).
-    @ObservationIgnored private var backgrounds: [String: UIImage] = [:]
+    /// Board background images decoded at screen size, for this session only (never on disk).
+    @ObservationIgnored private let backgrounds: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = 48 * 1024 * 1024
+        return cache
+    }()
     private let onSessionEnded: () -> Void
 
     init(api: IssueAPI, projects: [ProductProject], pushEnabled: Bool = false, onTwoFactorRequired: @escaping () -> Void = {},
@@ -85,12 +90,13 @@ final class WorkspaceStore {
 
     /// The view's uploaded background, or nil (no image, or it could not be loaded: the board
     /// then shows the default surface).
-    func backgroundImage(_ view: SavedView) async -> UIImage? {
-        guard let id = view.display.backgroundImage else { return nil }
-        if let cached = backgrounds[id] { return cached }
+    func backgroundImage(_ view: SavedView, maxPixels: CGFloat) async -> UIImage? {
+        guard let id = view.display.backgroundImage, maxPixels > 0 else { return nil }
+        let key = "\(id)-\(Int(maxPixels))" as NSString
+        if let cached = backgrounds.object(forKey: key) { return cached }
         do {
-            guard let image = UIImage(data: try await api.backgroundImage(view.id)) else { return nil }
-            backgrounds[id] = image
+            guard let image = downsample(try await api.backgroundImage(view.id), maxPixels: maxPixels) else { return nil }
+            backgrounds.setObject(image, forKey: key, cost: image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0)
             return image
         } catch {
             if !(error is CancellationError) { BoardView.log.error("background image not loaded: \(describe(error), privacy: .public)") }
@@ -122,6 +128,17 @@ final class WorkspaceStore {
     func keepEditSession(only reference: String) {
         editSessions = editSessions.filter { $0.key == reference }
     }
+}
+
+/// The image decoded no larger than `maxPixels` on its longer side, so a 4096-pixel upload does
+/// not stay in memory at full size.
+func downsample(_ data: Data, maxPixels: CGFloat) -> UIImage? {
+    guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+          let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+              kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceShouldCacheImmediately: true,
+              kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+          ] as CFDictionary) else { return nil }
+    return UIImage(cgImage: image)
 }
 
 /// In-memory state of the issue being edited: base version, draft, conflict flags and
@@ -171,15 +188,18 @@ enum WorkspaceSection: Hashable {
         default: return problem.detail ?? "The server could not complete the request (\(problem.status))."
         }
     case AccountError.signInRequired: return "Your session has ended. Sign in again."
-    // A response this app cannot read: a newer server's value (ADR 0063).
+    // A server response this app cannot read: a newer server's value (ADR 0063).
     case let error as ClientError where error.underlyingError is DecodingError: return newerServerMessage
-    case is DecodingError: return newerServerMessage
+    case is NewerServerResponse: return newerServerMessage
     case is CancellationError: return "The request was cancelled."
     default: return ServerHealthModel.message(for: error)
     }
 }
 
 let newerServerMessage = "This server is newer than the app. Update Schoty."
+
+/// A server response that did not decode outside the generated client (saved-view pages).
+struct NewerServerResponse: Error {}
 
 /// Why the workflow refused a status change, from the rule kinds the server names (ADR 0055).
 func blockedTransitionMessage(_ rules: [String]) -> String {

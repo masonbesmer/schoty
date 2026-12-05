@@ -35,6 +35,9 @@ struct BoardView: View {
     @State private var pending: CardMove?
     @State private var choosing: Issue?
     @State private var background: UIImage?
+    /// The board's longer side in points, for the size the image is decoded at.
+    @State private var side: CGFloat = 0
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         Group {
@@ -60,7 +63,11 @@ struct BoardView: View {
             }
         }
         .task(id: store.revision) { await load() }
-        .task(id: view.display.backgroundImage) { background = await store.backgroundImage(view) }
+        .onGeometryChange(for: CGFloat.self) { max($0.size.width, $0.size.height) } action: { side = $0 }
+        .task(id: "\(view.display.backgroundImage ?? "")-\(Int(side * displayScale))") {
+            let image = await store.backgroundImage(view, maxPixels: side * displayScale)
+            if !Task.isCancelled { background = image }
+        }
         .refreshable { await load() }
         .sheet(item: $choosing) { issue in
             if let board { MoveSheet(issue: issue, board: board, cards: cards, from: column(of: issue)) { move($0) } }

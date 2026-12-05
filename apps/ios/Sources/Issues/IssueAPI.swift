@@ -173,7 +173,7 @@ struct IssueAPI: Sendable {
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .custom { try SchotyDateTranscoder().decode($0.singleValueContainer().decode(String.self)) }
             guard status == 200 else { throw APIProblem(status, try? decoder.decode(Components.Schemas.Problem.self, from: body)) }
-            let page = try decoder.decode(LenientPage.self, from: body)
+            guard let page = try? decoder.decode(LenientPage.self, from: body) else { throw NewerServerResponse() }
             for item in page.items {
                 if let view = item.view { list.views.append(view) } else { list.newer.append(item.name) }
             }

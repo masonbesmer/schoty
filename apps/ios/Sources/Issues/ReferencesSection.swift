@@ -25,7 +25,8 @@ struct ReferencesSection: View {
     let store: WorkspaceStore
     let issue: Issue
     @Binding var selection: String?
-    @State private var backlinks: [IssueBacklink] = []
+    /// Nil while loading.
+    @State private var backlinks: [IssueBacklink]?
     @State private var error: String?
 
     var body: some View {
@@ -47,8 +48,9 @@ struct ReferencesSection: View {
         }
         Section(titled: "Referenced by") {
             if let error { Text(error).foregroundStyle(.readableRed) }
-            else if backlinks.isEmpty { Text("No other issue references this one.").foregroundStyle(.readableSecondary) }
-            ForEach(backlinks, id: \.self) { link in
+            else if backlinks == nil { Text("Loading…").foregroundStyle(.readableSecondary) }
+            else if backlinks?.isEmpty == true { Text("No other issue references this one.").foregroundStyle(.readableSecondary) }
+            ForEach(backlinks ?? [], id: \.self) { link in
                 Button { selection = link.key } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         ReferenceChip(key: link.key, title: link.title, status: link.statusName ?? link.status)
