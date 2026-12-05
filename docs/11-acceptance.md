@@ -21,7 +21,7 @@ All tests use controlled fixtures and real implementation paths. Required MVP ch
 | M15 | Duo | Actual connected Duo outer/inner/partial fold, rotation, resize, board/detail, draft retention, system safe areas and accessible actions; record supported posture APIs and fallback |
 | M16 | Backups | Schedule creates verifiable archive incl DB/files; encrypted and unencrypted modes where configured; restore into clean instance and compare data/attachments; key failure and corrupt archive fail safely |
 | M17 | Hosting | AMD64 and ARM64 builds, deploy docs, LAN/VPN/trusted HTTPS, migrations from prior test version, upgrade/restore recovery, no mandatory cloud or telemetry |
-| M18 | UX | Dark/light, resizable sidebar/detail, responsive mobile web, keyboard command palette, keyboard drag alternative, screen reader and scalable text checks |
+| M18 | UX | Dark/light, resizable sidebar/detail, responsive mobile web, keyboard command palette, keyboard drag alternative, accessible names and labels on every control, and scalable text checks |
 | M19 | Security | Dependency scan, no embedded credentials, rate limits, authz matrix, CSRF/XSS/SSRF/replay, file path traversal, unsafe links/bridge, invalid TLS rejected; review unresolved findings |
 | M20 | Performance | Reference fixture and recorded hardware, p95 CRUD <200ms, LAN event <500ms, search <500ms, bounded memory/IO, 10 concurrent users; report measured RAM against 1/2 GB targets |
 
