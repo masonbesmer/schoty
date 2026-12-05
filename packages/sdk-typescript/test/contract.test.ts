@@ -157,6 +157,30 @@ it("preserves rich comment content through the generated client", async () => {
   expect(result.data?.items[0]?.authorName).toBe("Sam");
 });
 
+it("reads issues referencing an issue through the generated client", async () => {
+  const body = fixture("referenced-by.json");
+  const client = createSchotyClient({
+    baseUrl: "http://test/api/v1",
+    fetch: async (req: Request) => {
+      const url = new URL(req.url);
+      expect(url.pathname).toBe("/api/v1/orgs/o/issues/i/referenced-by");
+      expect(url.searchParams.get("limit")).toBe("2");
+      return Response.json(body);
+    },
+  });
+  const { data } = await client.GET("/orgs/{org}/issues/{issue}/referenced-by", {
+    params: { path: { org: "o", issue: "i" }, query: { limit: 2 } },
+  });
+  expect(data).toEqual(body);
+  expect(data?.items.map((item) => item.source)).toEqual(["comment", "description"]);
+  expect(data?.items[0]?.statusCategory).toBe("active");
+});
+
+it("reads checklist progress on an issue", () => {
+  const issue = fixture("issue.json") as Issue;
+  expect(issue.checklist).toEqual({ total: 1, done: 1 });
+});
+
 it("reads saved view permissions and a recursive query through the generated client", async () => {
   const view = fixture("saved-view.json");
   const client = createSchotyClient({

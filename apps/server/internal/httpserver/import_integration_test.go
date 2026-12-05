@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"regexp"
@@ -112,6 +113,10 @@ func TestOrganizationArchiveRoundTrip(t *testing.T) {
 	issueRequest(t, owner, 201, "POST", a+"/dashboards", fieldObject{"name": "Mine", "scope": "personal", "widgets": []any{}}, "", "")
 	projectBoard, _ := issueRequest(t, owner, 201, "POST", a+"/dashboards", fieldObject{"name": "Ops board", "scope": "project", "scopeId": leafID(project),
 		"widgets": []fieldObject{{"kind": "my_work", "x": 0, "y": 0, "w": 4, "h": 4}}}, "", "")
+	// An issue referencing OPS-1 with a checklist (V8-1): the reference index is exported.
+	issueRequest(t, owner, 201, "POST", a+"/issues", fieldObject{"projectId": leafID(project), "title": "Linked", "description": document(
+		paragraph(fieldObject{"type": "issueRef", "attrs": fieldObject{"id": issue["id"]}}),
+		fieldObject{"type": "taskList", "content": []fieldObject{{"type": "taskItem", "attrs": fieldObject{"checked": true}, "content": []fieldObject{paragraph(richText("x"))}}}})}, "", "linked")
 	code, archive := rawRequest(t, owner, "GET", a+"/export?format=archive", "", nil)
 	if code != 200 {
 		t.Fatalf("archive export: %d %s", code, archive)
@@ -138,13 +143,19 @@ func TestOrganizationArchiveRoundTrip(t *testing.T) {
 	if len(archive) <= 1<<20 {
 		t.Fatalf("archive should exceed 1 MiB, is %d bytes", len(archive))
 	}
-	if result.Rows["issues"] != 1 || result.Rows["issue_attachments"] != 2 || result.Rows["issue_comments"] != 2 || result.Matched != 2 {
+	if result.Rows["issues"] != 2 || result.Rows["issue_references"] != 1 || result.Rows["issue_attachments"] != 2 || result.Rows["issue_comments"] != 2 || result.Matched != 2 {
 		t.Fatalf("import result: %s", body)
 	}
 	// Same data, new identities; the member keeps access, the source is untouched.
 	copied, _ := issueRequest(t, member, 200, "GET", b+"/issues/by-key/OPS-1", nil, "", "")
 	if copied["title"] != "Restorable" || copied["id"] == issue["id"] || copied["milestoneId"] == nil || copied["milestoneId"] == ms["id"] || result.Rows["milestones"] != 1 {
 		t.Fatalf("copied issue: %v", copied)
+	}
+	if refs, _ := issueRequest(t, member, 200, "GET", b+"/issues/"+copied["id"].(string)+"/referenced-by", nil, "", ""); len(refs["items"].([]any)) != 1 {
+		t.Fatalf("imported references: %v", refs)
+	} else if linked, _ := issueRequest(t, member, 200, "GET", b+"/issues/"+refs["items"].([]any)[0].(map[string]any)["issueId"].(string), nil, "", ""); linked["title"] != "Linked" ||
+		checklistOf(linked) != "1/1" || !strings.Contains(fmt.Sprint(linked["description"]), copied["id"].(string)) {
+		t.Fatalf("imported referencing issue: %v", linked)
 	}
 	boards, _ := issueRequest(t, member, 200, "GET", b+"/dashboards", nil, "", "")
 	var board, copiedBoard map[string]any

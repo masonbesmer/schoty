@@ -41,6 +41,21 @@ func TestIssueFixtureRoundTrip(t *testing.T) {
 	if is.StartDate == nil || is.StartDate.String() != "2026-12-01" {
 		t.Fatalf("startDate = %v", is.StartDate)
 	}
+	if is.Checklist == nil || is.Checklist.Total != 1 || is.Checklist.Done != 1 {
+		t.Fatalf("checklist = %v", is.Checklist)
+	}
+}
+
+func TestReferencedByFixtureRoundTrip(t *testing.T) {
+	page := roundTrip[IssueBacklinkPage](t, "referenced-by.json")
+	if len(page.Items) != 2 || page.NextCursor == nil {
+		t.Fatal("missing items or cursor")
+	}
+	comment, description := page.Items[0], page.Items[1]
+	if comment.Source != IssueBacklinkSourceComment || comment.CommentId == nil || comment.StatusCategory == nil || *comment.StatusCategory != StatusCategoryActive ||
+		description.Source != IssueBacklinkSourceDescription || description.CommentId != nil || description.StatusName != nil || !description.Source.Valid() {
+		t.Fatalf("unexpected backlinks %+v", page.Items)
+	}
 }
 
 func TestIssuePatchDistinguishesNullFromAbsent(t *testing.T) {
