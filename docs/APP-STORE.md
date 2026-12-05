@@ -29,7 +29,9 @@ No associated domains, iCloud, Sign in with Apple, HealthKit or other capabiliti
 
 ## Age rating
 
-Answer **None/No** to every content question (violence, sexual content, profanity, horror, drugs, alcohol, gambling, contests, medical, mature themes) and **No** to unrestricted web access (the browser opens only the sign-in page of the user's server), advertising, and parental controls. **User-generated content / messaging: Yes** — comments and issues are visible to members of the same organization on the operator's server; there is no public feed. Expected rating: 4+ (or the lowest the questionnaire allows with that answer). Guideline 1.2 asks UGC apps for reporting and blocking; state in the review notes that content is private to an organization whose administrators remove members and content.
+Answer **None/No** to every content question (violence, sexual content, profanity, horror, drugs, alcohol, gambling, contests, medical, mature themes) and **No** to unrestricted web access (the browser opens only the sign-in page of the user's server), advertising, and parental controls. **User-generated content / messaging: Yes** — comments and issues are visible to members of the same organization on the operator's server; there is no public feed. Expected rating: 4+ (or the lowest the questionnaire allows with that answer).
+
+**Review risk, operator decision (guideline 1.2):** the app has no in-app report or block. Content is private to one organization on the operator's server, not public, and the review notes say so. If App Review rejects under 1.2, suggested answer: objectionable content and abusive members are reported to the organization's administrators (the operator's support contact, shown in the listing), who remove the content and remove or disable the member on the server; offer a report-to-administrator action in a later version if review still requires it.
 
 ## App privacy ("nutrition label")
 
@@ -40,7 +42,7 @@ Must match `apps/ios/Resources/PrivacyInfo.xcprivacy`. Reasoning: docs/evidence/
 | Contact Info › Email Address | Yes | Yes | No | App Functionality |
 | Contact Info › Name | Yes | Yes | No | App Functionality |
 | Identifiers › User ID | Yes | Yes | No | App Functionality |
-| Identifiers › Device ID (APNs push token, only if push is turned on) | Yes | Yes | No | App Functionality |
+| Identifiers › Device ID (APNs device token if push is turned on; Live Activity push tokens for agent runs the user follows) | Yes | Yes | No | App Functionality |
 | User Content › Photos or Videos (chosen attachments) | Yes | Yes | No | App Functionality |
 | User Content › Other User Content (issues, comments, files) | Yes | Yes | No | App Functionality |
 
@@ -52,7 +54,7 @@ Everything else: not collected (no location, contacts, health, financial info, b
 
 ## App Review account and notes (operator provides)
 
-App Review cannot use a LAN or self-signed server. Before submitting, the operator provides:
+**Review risk (guidelines 2.1 and 4.2):** the app does nothing without a Schoty server, so review is rejected as incomplete or as minimal functionality if the reviewer cannot reach a working, populated server. The steps below are what prevents that. App Review cannot use a LAN or self-signed server. Before submitting, the operator provides:
 
 1. A public HTTPS Schoty instance on the same release, with a publicly trusted certificate (INSTALL, "HTTPS and reverse proxies"), push configured for the app's bundle ID if push is to be reviewed, and the server kept up through review.
 2. A demo organization seeded with a few projects, issues on a board, comments, a saved view, a schedule with due dates and an approval, created through the web app (no production data).

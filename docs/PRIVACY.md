@@ -10,9 +10,11 @@ The app sends data **only to the server you sign in to**, over HTTPS:
 
 - your account (email address, display name, user ID), which that server already holds; you sign in on the server's own web page in the system browser;
 - what you create or change: issues, comments, fields, attachments (files and photos you choose) and similar work content;
-- if you turn on push notifications on that device: the device's Apple push token, bound to your session on that server.
+- if you turn on push notifications on that device: the device's Apple push token, bound to your session on that server; and when you follow an agent run with a Live Activity, that activity's push token.
 
 The server's operator controls that data and how long it is kept; their privacy policy applies to it. Ask them to export or delete your account.
+
+The operator's server may forward work content to services the operator configures, such as AI model providers, GitHub or GitLab, and Apple Push Notification service. The server sends nothing to the developer. If the publisher of the app also runs a server (for example a demo or App Review instance), data on that server is covered by that server's operator policy, like any other server.
 
 ## Push notifications
 

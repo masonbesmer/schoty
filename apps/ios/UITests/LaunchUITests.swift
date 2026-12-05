@@ -13,6 +13,18 @@ final class LaunchUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'HTTPS is required'")).firstMatch.waitForExistence(timeout: 5))
     }
 
+    /// App Review 5.1.1(i): privacy policy and support are reachable in the app.
+    @MainActor
+    func testPrivacyAndSupportLinks() {
+        let app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.textFields["serverAddress"].waitForExistence(timeout: 10))
+        let privacy = app.descendants(matching: .any)["privacyPolicy"]
+        if !privacy.exists { app.swipeUp() }
+        XCTAssertTrue(privacy.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.descendants(matching: .any)["support"].exists)
+    }
+
     @MainActor
     func testDraftSurvivesSelectionChange() {
         let app = XCUIApplication()

@@ -35,6 +35,8 @@ docs/evidence/v1.0/privacy-manifest-scan.md: source and binary scan; declared ex
 
 `make test-ios` (regenerate + diff, unsigned device build, simulator unit and UI tests on iPhone Duo, iOS 27.2) → exit 0: 116 tests, 69 passed, 0 failed, 47 skipped (product-server tests; same counts as v0.9 RC3).
 
+After review fix R1 (Account screen "About" section with Privacy policy and Support links, guideline 5.1.1(i); `LaunchUITests.testPrivacyAndSupportLinks`): unsigned archive rerun → 0; `make test-ios` → 0: 117 tests, 70 passed, 0 failed, 47 skipped. A first rerun exited 2 on the new test only (it queried `app.buttons`; the test now finds the links by identifier among all elements).
+
 ## Pending (operator / lead)
 
 - **Screenshots** (`docs/evidence/v1.0/app-store/`): need the seeded review server; sizes in docs/APP-STORE.md (6.3" 1206×2622 required, 6.9" 1320×2868, iPhone Duo outer/inner). Not taken in this run.
