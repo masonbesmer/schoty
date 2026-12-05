@@ -84,7 +84,7 @@ func (s *Service) IssueAuthCode(ctx context.Context, m Meta, p Principal, client
 	code, hash := NewSecret()
 	return code, s.tx(ctx, func(q *sqlcdb.Queries) error {
 		if err := q.InsertAuthCode(ctx, sqlcdb.InsertAuthCodeParams{CodeHash: hash, UserID: p.UserID, ClientID: clientID, RedirectUri: redirectURI,
-			CodeChallenge: challenge, AuthMethod: p.AuthMethod, ExpiresAt: s.now().Add(AuthCodeTTL), RecentAuthAt: p.RecentAuth}); err != nil {
+			CodeChallenge: challenge, AuthMethod: p.AuthMethod, ExpiresAt: s.now().Add(AuthCodeTTL), RecentAuthAt: p.RecentAuth, SecondFactor: p.SecondFactor}); err != nil {
 			return err
 		}
 		return s.audit(ctx, q, m, &p.UserID, "native.code_issued", "client", clientID, nil)
@@ -126,13 +126,14 @@ func (s *Service) ExchangeCode(ctx context.Context, m Meta, code, verifier, clie
 			return ErrInvalidGrant
 		}
 		now := s.now()
-		sess, err := q.InsertSession(ctx, sqlcdb.InsertSessionParams{UserID: u.ID, Kind: "native", AuthMethod: g.AuthMethod,
+		sess, err := q.InsertSession(ctx, sqlcdb.InsertSessionParams{UserID: u.ID, Kind: "native", AuthMethod: g.AuthMethod, SecondFactor: g.SecondFactor,
 			ClientLabel: truncate(deviceName, 200), IdleExpiresAt: now.Add(SessionIdle), AbsoluteExpiresAt: now.Add(SessionAbsolute)})
 		if err != nil {
 			return err
 		}
 		// Inherit the browser session's recent-auth: a stale browser session must not mint
-		// a native session that passes step-up checks (security review fix).
+		// a native session that passes step-up checks (security review fix). The second factor
+		// is inherited the same way (ADR 0066).
 		if err := q.SetSessionRecentAuth(ctx, sqlcdb.SetSessionRecentAuthParams{ID: sess.ID, RecentAuthAt: g.RecentAuthAt}); err != nil {
 			return err
 		}
@@ -220,7 +221,7 @@ func (s *Service) AuthenticateBearer(ctx context.Context, token string) (Princip
 	} else if err != nil {
 		return Principal{}, err
 	}
-	return Principal{UserID: row.UserID, SessionID: row.SessionID, RecentAuth: row.RecentAuthAt, AccessExpiresAt: &row.AccessExpiresAt}, nil
+	return Principal{UserID: row.UserID, SessionID: row.SessionID, RecentAuth: row.RecentAuthAt, SecondFactor: row.SecondFactor, AccessExpiresAt: &row.AccessExpiresAt}, nil
 }
 
 // AuthenticateAPIToken resolves an API token (schoty_pat_…) of an active user. The

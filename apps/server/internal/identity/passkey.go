@@ -115,6 +115,9 @@ func (s *Service) BeginPasskeyRegistration(ctx context.Context, p Principal) (st
 	if u.Kind != "person" {
 		return "", nil, ErrForbidden
 	}
+	if _, err := addingFactor(ctx, s.q, p); err != nil {
+		return "", nil, err
+	}
 	wu, err := s.loadWAUser(ctx, s.q, u)
 	if err != nil {
 		return "", nil, err
@@ -162,6 +165,10 @@ func (s *Service) FinishPasskeyRegistration(ctx context.Context, m Meta, p Princ
 		if err != nil {
 			return err
 		}
+		first, err := addingFactor(ctx, q, p)
+		if err != nil {
+			return err
+		}
 		wu, err := s.loadWAUser(ctx, q, u)
 		if err != nil {
 			return err
@@ -180,6 +187,11 @@ func (s *Service) FinishPasskeyRegistration(ctx context.Context, m Meta, p Princ
 			return ErrPasskeyFailed // credential already registered (to anyone)
 		} else if err != nil {
 			return err
+		}
+		if first {
+			if err := q.MarkSessionSecondFactor(ctx, p.SessionID); err != nil {
+				return err
+			}
 		}
 		return s.audit(ctx, q, m, &p.UserID, "passkey.registered", "user", p.UserID.String(), nil)
 	})

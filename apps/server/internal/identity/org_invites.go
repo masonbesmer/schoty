@@ -96,7 +96,7 @@ func (s *Service) registerOrgInvitee(ctx context.Context, q *sqlcdb.Queries, ema
 	if err := ValidatePassword(*password); err != nil {
 		return sqlcdb.User{}, err
 	}
-	hash, err := HashPassword(*password)
+	hash, err := hashPassword(ctx, *password)
 	if err != nil {
 		return sqlcdb.User{}, err
 	}

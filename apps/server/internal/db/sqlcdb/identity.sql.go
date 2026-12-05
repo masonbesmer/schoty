@@ -46,7 +46,7 @@ func (q *Queries) ClaimPasswordReset(ctx context.Context, tokenHash []byte) (uui
 }
 
 const completeMFA = `-- name: CompleteMFA :execrows
-UPDATE sessions SET mfa_pending = false, recent_auth_at = now(), secret_hash = $1,
+UPDATE sessions SET mfa_pending = false, second_factor = true, recent_auth_at = now(), secret_hash = $1,
   idle_expires_at = $2, absolute_expires_at = $3
 WHERE id = $4 AND mfa_pending AND revoked_at IS NULL
 `
@@ -58,7 +58,7 @@ type CompleteMFAParams struct {
 	ID                uuid.UUID
 }
 
-// Elevates an MFA-pending session: new secret (anti-fixation) and full lifetime.
+// Elevates an MFA-pending session: new secret (anti-fixation), full lifetime, second factor.
 func (q *Queries) CompleteMFA(ctx context.Context, arg CompleteMFAParams) (int64, error) {
 	result, err := q.db.Exec(ctx, completeMFA,
 		arg.NewSecretHash,
@@ -204,7 +204,7 @@ func (q *Queries) ExtendNativeSession(ctx context.Context, arg ExtendNativeSessi
 }
 
 const getActiveAccessToken = `-- name: GetActiveAccessToken :one
-SELECT s.id AS session_id, s.user_id, s.recent_auth_at, a.expires_at AS access_expires_at
+SELECT s.id AS session_id, s.user_id, s.recent_auth_at, s.second_factor, a.expires_at AS access_expires_at
 FROM native_access_tokens a JOIN sessions s ON s.id = a.session_id JOIN users u ON u.id = s.user_id
 WHERE a.token_hash = $1 AND a.expires_at > now() AND s.revoked_at IS NULL AND s.absolute_expires_at > now()
   AND s.idle_expires_at > now() AND u.status = 'active'
@@ -214,6 +214,7 @@ type GetActiveAccessTokenRow struct {
 	SessionID       uuid.UUID
 	UserID          uuid.UUID
 	RecentAuthAt    time.Time
+	SecondFactor    bool
 	AccessExpiresAt time.Time
 }
 
@@ -224,13 +225,14 @@ func (q *Queries) GetActiveAccessToken(ctx context.Context, tokenHash []byte) (G
 		&i.SessionID,
 		&i.UserID,
 		&i.RecentAuthAt,
+		&i.SecondFactor,
 		&i.AccessExpiresAt,
 	)
 	return i, err
 }
 
 const getActiveSessionBySecret = `-- name: GetActiveSessionBySecret :one
-SELECT s.id, s.user_id, s.kind, s.secret_hash, s.mfa_pending, s.auth_method, s.client_label, s.created_at, s.last_seen_at, s.recent_auth_at, s.idle_expires_at, s.absolute_expires_at, s.revoked_at, u.status AS user_status FROM sessions s JOIN users u ON u.id = s.user_id
+SELECT s.id, s.user_id, s.kind, s.secret_hash, s.mfa_pending, s.auth_method, s.client_label, s.created_at, s.last_seen_at, s.recent_auth_at, s.idle_expires_at, s.absolute_expires_at, s.revoked_at, s.second_factor, u.status AS user_status FROM sessions s JOIN users u ON u.id = s.user_id
 WHERE s.secret_hash = $1 AND s.revoked_at IS NULL AND s.idle_expires_at > now() AND s.absolute_expires_at > now()
 `
 
@@ -248,6 +250,7 @@ type GetActiveSessionBySecretRow struct {
 	IdleExpiresAt     time.Time
 	AbsoluteExpiresAt time.Time
 	RevokedAt         *time.Time
+	SecondFactor      bool
 	UserStatus        string
 }
 
@@ -268,6 +271,7 @@ func (q *Queries) GetActiveSessionBySecret(ctx context.Context, secretHash []byt
 		&i.IdleExpiresAt,
 		&i.AbsoluteExpiresAt,
 		&i.RevokedAt,
+		&i.SecondFactor,
 		&i.UserStatus,
 	)
 	return i, err
@@ -456,6 +460,18 @@ func (q *Queries) GetUserPreferences(ctx context.Context, userID uuid.UUID) (Use
 	return i, err
 }
 
+const hasSecondFactor = `-- name: HasSecondFactor :one
+SELECT two_factor_compliant($1::uuid)::boolean AS enrolled
+`
+
+// A confirmed TOTP factor or a passkey (migration 00045).
+func (q *Queries) HasSecondFactor(ctx context.Context, userID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, hasSecondFactor, userID)
+	var enrolled bool
+	err := row.Scan(&enrolled)
+	return enrolled, err
+}
+
 const insertAccessToken = `-- name: InsertAccessToken :exec
 INSERT INTO native_access_tokens (token_hash, session_id, expires_at) VALUES ($1, $2, $3)
 `
@@ -502,8 +518,8 @@ func (q *Queries) InsertAudit(ctx context.Context, arg InsertAuditParams) error 
 }
 
 const insertAuthCode = `-- name: InsertAuthCode :exec
-INSERT INTO auth_codes (code_hash, user_id, client_id, redirect_uri, code_challenge, auth_method, expires_at, recent_auth_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO auth_codes (code_hash, user_id, client_id, redirect_uri, code_challenge, auth_method, expires_at, recent_auth_at, second_factor)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 `
 
 type InsertAuthCodeParams struct {
@@ -515,6 +531,7 @@ type InsertAuthCodeParams struct {
 	AuthMethod    string
 	ExpiresAt     time.Time
 	RecentAuthAt  time.Time
+	SecondFactor  bool
 }
 
 func (q *Queries) InsertAuthCode(ctx context.Context, arg InsertAuthCodeParams) error {
@@ -527,6 +544,7 @@ func (q *Queries) InsertAuthCode(ctx context.Context, arg InsertAuthCodeParams) 
 		arg.AuthMethod,
 		arg.ExpiresAt,
 		arg.RecentAuthAt,
+		arg.SecondFactor,
 	)
 	return err
 }
@@ -674,8 +692,8 @@ func (q *Queries) InsertRefreshToken(ctx context.Context, arg InsertRefreshToken
 }
 
 const insertSession = `-- name: InsertSession :one
-INSERT INTO sessions (user_id, kind, secret_hash, mfa_pending, auth_method, client_label, idle_expires_at, absolute_expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, user_id, kind, secret_hash, mfa_pending, auth_method, client_label, created_at, last_seen_at, recent_auth_at, idle_expires_at, absolute_expires_at, revoked_at
+INSERT INTO sessions (user_id, kind, secret_hash, mfa_pending, auth_method, client_label, idle_expires_at, absolute_expires_at, second_factor)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id, user_id, kind, secret_hash, mfa_pending, auth_method, client_label, created_at, last_seen_at, recent_auth_at, idle_expires_at, absolute_expires_at, revoked_at, second_factor
 `
 
 type InsertSessionParams struct {
@@ -687,6 +705,7 @@ type InsertSessionParams struct {
 	ClientLabel       string
 	IdleExpiresAt     time.Time
 	AbsoluteExpiresAt time.Time
+	SecondFactor      bool
 }
 
 func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) (Session, error) {
@@ -699,6 +718,7 @@ func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) (S
 		arg.ClientLabel,
 		arg.IdleExpiresAt,
 		arg.AbsoluteExpiresAt,
+		arg.SecondFactor,
 	)
 	var i Session
 	err := row.Scan(
@@ -715,6 +735,7 @@ func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) (S
 		&i.IdleExpiresAt,
 		&i.AbsoluteExpiresAt,
 		&i.RevokedAt,
+		&i.SecondFactor,
 	)
 	return i, err
 }
@@ -908,6 +929,16 @@ func (q *Queries) MarkRefreshUsed(ctx context.Context, tokenHash []byte) error {
 	return err
 }
 
+const markSessionSecondFactor = `-- name: MarkSessionSecondFactor :exec
+UPDATE sessions SET second_factor = true WHERE id = $1 AND revoked_at IS NULL
+`
+
+// The session proved a factor the account had none of before (first enrollment, ADR 0066).
+func (q *Queries) MarkSessionSecondFactor(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, markSessionSecondFactor, id)
+	return err
+}
+
 const markSetupCompleted = `-- name: MarkSetupCompleted :exec
 UPDATE instance_settings SET setup_completed_at = now() WHERE setup_completed_at IS NULL
 `
@@ -1036,7 +1067,7 @@ func (q *Queries) SetUserAccent(ctx context.Context, arg SetUserAccentParams) (U
 }
 
 const takeAuthCode = `-- name: TakeAuthCode :one
-DELETE FROM auth_codes WHERE code_hash = $1 RETURNING code_hash, user_id, client_id, redirect_uri, code_challenge, auth_method, expires_at, recent_auth_at
+DELETE FROM auth_codes WHERE code_hash = $1 RETURNING code_hash, user_id, client_id, redirect_uri, code_challenge, auth_method, expires_at, recent_auth_at, second_factor
 `
 
 func (q *Queries) TakeAuthCode(ctx context.Context, codeHash []byte) (AuthCode, error) {
@@ -1051,6 +1082,7 @@ func (q *Queries) TakeAuthCode(ctx context.Context, codeHash []byte) (AuthCode, 
 		&i.AuthMethod,
 		&i.ExpiresAt,
 		&i.RecentAuthAt,
+		&i.SecondFactor,
 	)
 	return i, err
 }
