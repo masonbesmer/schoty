@@ -50,6 +50,12 @@ final class AccessibilityUITests: XCTestCase {
             // The link row's plugin name (footnote), reported on its own since V7-7 moved the row lower.
             || ($0.elementType == .staticText && $0.label == "Links test")
     }
+    /// Issue detail scrolled to its approvals: the Description section header below them sits at
+    /// the scroll edge, where the audit reports it as an element or, at other offsets, without one
+    /// (exclusion 6). testTextGrowsWithDynamicType checks that the header grows.
+    private static let atApprovals: Match = {
+        scrolledDetail($0) || ($0.elementType == .staticText && $0.identifier.isEmpty && $0.label == "Description")
+    }
 
     /// Runs every audit type on what is on screen. Each issue fails the test unless it is one of
     /// the narrow exclusions below, which are listed with their reasons in docs/STATUS.md.
@@ -346,6 +352,7 @@ final class AccessibilityUITests: XCTestCase {
                 self.open("issue-\(key)", in: app)
                 return [height(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'transition-'")).firstMatch, app),
                         height(app.staticTexts["noApprovals"], app), height(app.buttons["approveIssue"], app),
+                        height(app.staticTexts["Description"].firstMatch, app),
                         height(app.buttons["addPhoto"], app), height(app.buttons["pluginLink-0"], app),
                         height(app.staticTexts["noComments"], app)]
             }),
@@ -415,7 +422,7 @@ final class AccessibilityUITests: XCTestCase {
             let approve = app.buttons["approveIssue"]
             reveal(approve, in: app)
             XCTAssertTrue(approve.waitForExistence(timeout: 15), "approvals section not shown")
-            try audit(app, "\(mode) accent issue detail at approvals", partiallyUnsupported: Self.scrolledDetail, elementless: true)
+            try audit(app, "\(mode) accent issue detail at approvals", partiallyUnsupported: Self.atApprovals, elementless: true)
             backToRoot(app)
             app.buttons["accounts"].firstMatch.tap()
             XCTAssertTrue(app.staticTexts["Starter"].firstMatch.waitForExistence(timeout: 10), "account screen did not open")
