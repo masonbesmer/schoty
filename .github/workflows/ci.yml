@@ -25,6 +25,7 @@ jobs:
       - run: git diff --exit-code -- apps/server/internal/api apps/server/internal/db/sqlcdb packages/sdk-typescript/src apps/ios/Resources/Editor
       - run: test -z "$(git status --porcelain -- apps/ios/Resources/Editor)"
       - run: make lint test-unit build
+      - run: make check-licenses
       - run: cd apps/server && go test ./internal/api/...
       # Real PostgreSQL (and the S3 test gateway) in Docker on the runner.
       - run: make test-integration
