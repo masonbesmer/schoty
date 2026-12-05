@@ -214,6 +214,21 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     #expect(try json(JSONEncoder().encode(value)) == json(fixture("saved-view")))
 }
 
+@Test func backgroundImageUploadSendsMultipartAndDecodesView() async throws {
+    let transport = FixtureTransport(try fixture("saved-view-background-image"))
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
+    let response = try await client.uploadViewBackgroundImage(path: .init(org: "o", view: "v"), headers: .init(ifMatch: "\"4\""),
+        body: .multipartForm([.file(.init(payload: .init(body: HTTPBody([1, 2, 3])), filename: "board.png"))]))
+    let value = try response.ok.body.json
+    #expect(value.display.backgroundImage == "00000000-0000-7000-8000-000000000006")
+    #expect(value.display.background == nil)
+    #expect(try json(JSONEncoder().encode(value)) == json(fixture("saved-view-background-image")))
+    #expect(transport.sent?.0.method == .post)
+    #expect(transport.sent?.0.path == "/orgs/o/views/v/background-image")
+    #expect(transport.sent?.0.headerFields[.contentType]?.hasPrefix("multipart/form-data; boundary=") == true)
+    #expect(transport.sent?.1?.count ?? 0 > 3)
+}
+
 @Test func preferencesPatchSendsAccent() async throws {
     let transport = FixtureTransport(try fixture("preferences"))
     let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)

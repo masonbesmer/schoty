@@ -98,6 +98,13 @@ func TestSavedViewFixtureRoundTrip(t *testing.T) {
 	}
 }
 
+func TestSavedViewBackgroundImageFixtureRoundTrip(t *testing.T) {
+	view := roundTrip[SavedView](t, "saved-view-background-image.json")
+	if view.Display.Background != nil || view.Display.BackgroundImage == nil || view.Display.BackgroundImage.String() != "00000000-0000-7000-8000-000000000006" {
+		t.Fatal("missing background image id")
+	}
+}
+
 func TestPreferencesFixtureRoundTrip(t *testing.T) {
 	if prefs := roundTrip[UserPreferences](t, "preferences.json"); prefs.Accent != Graphite || !prefs.Accent.Valid() || Accent("magenta").Valid() {
 		t.Fatal("accent enum not decoded")
