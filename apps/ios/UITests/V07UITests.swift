@@ -122,10 +122,12 @@ final class V07UITests: XCTestCase {
         XCTAssertTrue(blocked.label.contains("approvals from other people"), blocked.label)
 
         // Another person approves through the API; the list updates live and the transition passes.
+        // Scroll to the approvals first: scrolling while the live update re-renders the rows
+        // found the Approve button with no valid frame.
+        reveal(approve, in: app)
         let (approved, status) = try await peer.send("POST", "orgs/\(org)/issues/\(id)/approvals",
                                                      headers: ["If-Match": try await issueVersion(org, id)])
         XCTAssertEqual(status, 200, "\(approved)")
-        reveal(approve, in: app)
         XCTAssertTrue(app.descendants(matching: .any)["approval-Realtime Peer"].waitForExistence(timeout: 15), "peer approval not shown")
         revealAbove(start, in: app)
         start.tap()
