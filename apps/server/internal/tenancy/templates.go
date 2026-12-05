@@ -93,7 +93,7 @@ func (m issueMutation) templateValues(ctx context.Context, project uuid.UUID, in
 		if err := richtext.Validate(*in.Description); err != nil {
 			return out, invalid
 		}
-		_, err := m.rewriteDocument(ctx, sqlcdb.Issue{ProjectID: project}, in.Description, true, true)
+		_, err := m.rewriteDocument(ctx, sqlcdb.Issue{ProjectID: project}, in.Description, true, true, nil)
 		if errors.Is(err, richtext.ErrDocument) {
 			return out, invalid
 		}
@@ -104,9 +104,7 @@ func (m issueMutation) templateValues(ctx context.Context, project uuid.UUID, in
 		if err != nil {
 			return out, err
 		}
-		if _, err := restoreHidden(in.Description, hidden); err != nil {
-			return out, err
-		}
+		restoreHidden(in.Description, hidden)
 		raw, err := json.Marshal(in.Description)
 		if err != nil {
 			return out, err
@@ -140,21 +138,22 @@ func (m issueMutation) templateValues(ctx context.Context, project uuid.UUID, in
 
 // readTemplate is a template description as the caller reads it: issue references resolved
 // like an issue's, the ones the caller cannot read replaced (ADR 0064).
-func (m issueMutation) readTemplate(ctx context.Context, issue sqlcdb.Issue, raw []byte) (api.RichTextDoc, error) {
+func (m issueMutation) readTemplate(ctx context.Context, issue sqlcdb.Issue, raw []byte, cache map[richtext.Reference]documentReference) (api.RichTextDoc, error) {
 	var doc api.RichTextDoc
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return doc, err
 	}
-	_, err := m.rewriteDocument(ctx, issue, &doc, false, true)
+	_, err := m.rewriteDocument(ctx, issue, &doc, false, true, cache)
 	return doc, err
 }
 
-// projectTemplate replaces a template row's description with what the caller reads.
-func (m issueMutation) projectTemplate(ctx context.Context, row *sqlcdb.IssueTemplate) error {
+// projectTemplate replaces a template row's description with what the caller reads; cache
+// as for rewriteDocument.
+func (m issueMutation) projectTemplate(ctx context.Context, row *sqlcdb.IssueTemplate, cache map[richtext.Reference]documentReference) error {
 	if row.Description == nil {
 		return nil
 	}
-	doc, err := m.readTemplate(ctx, sqlcdb.Issue{ProjectID: row.ProjectID}, row.Description)
+	doc, err := m.readTemplate(ctx, sqlcdb.Issue{ProjectID: row.ProjectID}, row.Description, cache)
 	if err != nil {
 		return err
 	}
@@ -186,8 +185,9 @@ func (s *Service) ListIssueTemplates(ctx context.Context, actor, org, project uu
 			rows = rows[:limit]
 			page.NextCursor = encodeCursor(rows[limit-1].ID)
 		}
+		cache := map[richtext.Reference]documentReference{}
 		for i := range rows {
-			if err := m.projectTemplate(ctx, &rows[i]); err != nil {
+			if err := m.projectTemplate(ctx, &rows[i], cache); err != nil {
 				return err
 			}
 		}
@@ -210,7 +210,7 @@ func (s *Service) GetIssueTemplate(ctx context.Context, actor, org, project, id 
 		if row, err = m.template(ctx, project, id, false); err != nil {
 			return err
 		}
-		return m.projectTemplate(ctx, &row)
+		return m.projectTemplate(ctx, &row, nil)
 	})
 	return row, err
 }
@@ -233,7 +233,7 @@ func (s *Service) CreateIssueTemplate(ctx context.Context, actor, org, project u
 		if err := templateEvent(ctx, q, actor, meta, org, p, "project.template_created"); err != nil {
 			return err
 		}
-		return m.projectTemplate(ctx, &row)
+		return m.projectTemplate(ctx, &row, nil)
 	})
 	return row, err
 }
@@ -265,7 +265,7 @@ func (s *Service) UpdateIssueTemplate(ctx context.Context, actor, org, project, 
 		if err := templateEvent(ctx, q, actor, meta, org, p, "project.template_updated"); err != nil {
 			return err
 		}
-		return m.projectTemplate(ctx, &row)
+		return m.projectTemplate(ctx, &row, nil)
 	})
 	return row, err
 }
@@ -326,7 +326,7 @@ func (m issueMutation) applyTemplate(ctx context.Context, input *IssueCreate) er
 		if err != nil {
 			return err
 		}
-		doc, err := m.readTemplate(ctx, issue, t.Description)
+		doc, err := m.readTemplate(ctx, issue, t.Description, nil)
 		if err != nil {
 			return err
 		}

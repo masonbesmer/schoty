@@ -115,3 +115,60 @@ func TestRewriteIssueRefAttributes(t *testing.T) {
 		}
 	}
 }
+
+func TestRestoreInBlocksAndMarks(t *testing.T) {
+	ids := []string{"0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11", "31f95ee0-7503-4393-9e4a-0ab4d6d4ada8", "5d2b1c3e-0f4a-4b6c-8d7e-9a0b1c2d3e4f"}
+	ref := func(i int) string { return `{"attrs":{"id":"` + ids[i] + `"},"type":"issueRef"}` }
+	parse := func(raw string) api.RichTextDoc {
+		var doc api.RichTextDoc
+		if err := json.Unmarshal([]byte(`{"type":"doc","schemaVersion":1,"content":`+raw+`}`), &doc); err != nil {
+			t.Fatal(err)
+		}
+		if err := Validate(doc); err != nil {
+			t.Fatalf("invalid %s: %v", raw, err)
+		}
+		return doc
+	}
+	// Blocks as the canonical JSON writes them, so expectations compare byte for byte.
+	heading := func(inline string) string { return `{"attrs":{"level":2},"content":[` + inline + `],"type":"heading"}` }
+	list := func(inline string) string {
+		return `{"content":[{"content":[{"content":[` + inline + `],"type":"paragraph"}],"type":"listItem"}],"type":"bulletList"}`
+	}
+	table := func(inline string) string {
+		return `{"content":[{"content":[{"content":[{"content":[` + inline + `],"type":"paragraph"}],"type":"tableCell"}],"type":"tableRow"}],"type":"table"}`
+	}
+	placeholder := `{"text":"Unavailable reference","type":"text"}`
+	stored := parse(`[` + heading(ref(0)) + `,` + list(ref(1)) + `,` + table(ref(2)) + `]`)
+	hidden, err := Hidden(stored, func(Reference) (bool, error) { return false, nil })
+	if err != nil || len(hidden) != 3 {
+		t.Fatalf("hidden %v %v", hidden, err)
+	}
+	restored := func(raw string) string {
+		t.Helper()
+		doc := parse(raw)
+		Restore(&doc, hidden)
+		if err := Validate(doc); err != nil {
+			t.Fatalf("merged document invalid: %v", err)
+		}
+		out, _ := json.Marshal(doc.Content)
+		return string(out)
+	}
+
+	// Placeholders in a heading, a list item (inside a link) and a table cell (inside code):
+	// each goes back in place; the text around keeps its marks.
+	link := `"marks":[{"attrs":{"href":"https://example.test"},"type":"link"}]`
+	linked := `{` + link + `,"text":"see Unavailable reference","type":"text"}`
+	coded := `{"marks":[{"type":"code"}],"text":"Unavailable reference","type":"text"}`
+	got := restored(`[` + heading(placeholder) + `,` + list(linked) + `,` + table(coded) + `]`)
+	if want := `[` + heading(ref(0)) + `,` + list(`{`+link+`,"text":"see ","type":"text"},`+ref(1)) + `,` + table(ref(2)) + `]`; got != want {
+		t.Fatalf("in blocks\n got %s\nwant %s", got, want)
+	}
+
+	// The phrase typed before the first placeholder takes the first reference; the last
+	// placeholder stays text, and every reference is kept.
+	typed := `{"content":[{"text":"Unavailable reference typed","type":"text"}],"type":"paragraph"}`
+	got = restored(`[` + typed + `,` + heading(placeholder) + `,` + list(placeholder) + `,` + table(placeholder) + `]`)
+	if want := `[{"content":[` + ref(0) + `,{"text":" typed","type":"text"}],"type":"paragraph"},` + heading(ref(1)) + `,` + list(ref(2)) + `,` + table(placeholder) + `]`; got != want {
+		t.Fatalf("typed phrase\n got %s\nwant %s", got, want)
+	}
+}
