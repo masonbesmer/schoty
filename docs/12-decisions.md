@@ -4,7 +4,7 @@ Three user requirements rounds are consolidated in 00-product. The following dec
 
 | Decision | Proposed default | When / risk |
 |---|---|---|
-| Name/license | Schoty temporary codename; Apache-2.0, final unique name/trademark/domain check before release | Before public repo/app registration; not a cleared name |
+| Name/license | Schoty temporary codename; Apache-2.0, final unique name/trademark/domain check before release | Before public repo/app registration; not a cleared name. Checked 2026-12-05: name kept (ADR 0067), Apache-2.0 kept (ADR 0068), both pending operator review |
 | Repo/Apple signing | Operator chooses GitHub owner/repo, Apple team and bundle ID; no credentials in repo | Before push/sign; not needed to start local code |
 | Admin access | Org owner/admin can see private org projects; instance admin not implicit content member | Before schema/auth; user may prefer stricter org admins |
 | Parent graph | Parent/child same project; explicit subtree move/reparent, blocking cycles rejected | Before issue schema; cross-project relationships still supported |

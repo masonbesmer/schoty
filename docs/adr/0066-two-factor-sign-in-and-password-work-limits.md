@@ -1,6 +1,6 @@
 # ADR 0066 — The two-factor policy counts how a session signed in; bounded password work
 
-- Status — Accepted
+- Status — Accepted; interim lost-passkey procedure signed by the operator 2026-12-06 (docs/evidence/v1.0/operator-signoff.md item 2.1)
 - Date — 2026-12-05
 
 ## Context

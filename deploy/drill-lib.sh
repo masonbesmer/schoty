@@ -1,4 +1,4 @@
-# Shared by upgrade-test.sh, rollback-test.sh and restore-cross-arch.sh (source it; needs $work).
+# Shared by upgrade-test.sh, rollback-test.sh, restore-drill.sh and restore-cross-arch.sh (source it; needs $work).
 step() { printf '\n== %s\n' "$*"; }
 json() { python3 -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
 
@@ -13,6 +13,31 @@ refuses() {
   wait "$pid" || status=$?
   kill "$timer" 2>/dev/null || true
   if [ "$status" -eq 0 ] || [ "$status" -ge 128 ]; then echo "expected a refusal, got exit $status: $*" >&2; return 1; fi
+}
+
+# backup_via_worker URL JAR RESTART...: requests a backup through the API as the instance
+# administrator of JAR (retrying while the backup worker has not started or a run is
+# active), runs RESTART... so the worker ticks at once, and waits for the run to succeed.
+backup_via_worker() {
+  local a=$1 jar=$2 origin=${1/127.0.0.1/localhost} code run state
+  shift 2
+  for _ in {1..60}; do
+    code="$(curl -s -o "$work/run.json" -w '%{http_code}' -b "$jar" -X POST -H "Origin: $origin" "$a/api/v1/admin/backups/runs")"
+    [ "$code" = 202 ] && break
+    sleep 1
+  done
+  test "$code" = 202
+  run="$(json 'd["id"]' < "$work/run.json")"
+  "$@"
+  for _ in {1..90}; do
+    state="$(curl -fsS -b "$jar" "$a/api/v1/admin/backups" | python3 -c '
+import json, sys
+print(next(r["state"] for r in json.load(sys.stdin)["runs"] if r["id"] == sys.argv[1]))' "$run")"
+    [ "$state" = succeeded ] && break
+    sleep 1
+  done
+  test "$state" = succeeded
+  echo "backup $run succeeded through the worker"
 }
 
 # seed URL SETUP_TOKEN: the first administrator, an issue and a 500 kB attachment.
