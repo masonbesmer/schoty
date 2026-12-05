@@ -289,7 +289,7 @@ func TestAttachmentQuotaConcurrentAndAuthorizedRetrieval(t *testing.T) {
 }
 
 // Unfinished reservations are capped per uploader, and uploads are rate limited per
-// caller, both with the 429 rate_limited problem (V9 FS-3).
+// caller, both with a 429 problem (V9 FS-3).
 func TestAttachmentReservationAndUploadLimits(t *testing.T) {
 	storage, err := attachment.Open(t.TempDir(), 1<<20, 1<<30)
 	if err != nil {
@@ -301,18 +301,46 @@ func TestAttachmentReservationAndUploadLimits(t *testing.T) {
 	project := createProjectFixture(t, owner, org, team, "files", "FILE", "Files")
 	_, path := createGraphIssue(t, owner, org, project, "Uploads", nil)
 	initiate := path + "/attachments/initiate"
-	first, _ := issueRequest(t, owner, 201, "POST", initiate, attachmentInput("0.bin", []byte("0")), `"1"`, "r0")
-	for i := 1; i < tenancy.MaxPendingAttachments; i++ {
-		issueRequest(t, owner, 201, "POST", initiate, attachmentInput(fmt.Sprintf("%d.bin", i), []byte{byte(i)}), `"1"`, fmt.Sprintf("r%d", i))
+	// Concurrent reservations: exactly the cap succeeds.
+	const tries = tenancy.MaxPendingAttachments + 5
+	type answer struct {
+		code int
+		body map[string]any
+		key  string
+		data []byte
 	}
-	if out, res := issueRequest(t, owner, 429, "POST", initiate, attachmentInput("over.bin", []byte("over")), `"1"`, "over"); out["code"] != "rate_limited" || res.Header.Get("Retry-After") != "" {
-		t.Fatalf("reservation cap: %v", out)
+	answers := make(chan answer, tries)
+	var wg sync.WaitGroup
+	for i := range tries {
+		wg.Go(func() {
+			key, data := fmt.Sprintf("r%d", i), []byte{byte(i)}
+			raw, _ := json.Marshal(attachmentInput(key+".bin", data))
+			code, body, _ := owner.do("POST", initiate, string(raw), map[string]string{"Origin": origin, "If-Match": `"1"`, "Idempotency-Key": key})
+			answers <- answer{code, body, key, data}
+		})
+	}
+	wg.Wait()
+	close(answers)
+	var first answer
+	refused := 0
+	for a := range answers {
+		switch {
+		case a.code == 201:
+			first = a
+		case a.code == 429 && a.body["code"] == "too_many_pending_uploads":
+			refused++
+		default:
+			t.Fatalf("concurrent reservation: %d %v", a.code, a.body)
+		}
+	}
+	if refused != tries-tenancy.MaxPendingAttachments {
+		t.Fatalf("%d reservations refused, want %d", refused, tries-tenancy.MaxPendingAttachments)
 	}
 	// A replay of a kept reservation still answers; finishing one frees a slot.
-	issueRequest(t, owner, 201, "POST", initiate, attachmentInput("0.bin", []byte("0")), `"1"`, "r0")
-	asset := path + "/attachments/" + first["id"].(string)
-	uploadFixture(t, owner, asset, `"1"`, []byte("0"), 200)
-	issueRequest(t, owner, 200, "POST", asset+"/complete", nil, `"2"`, "r0-done")
+	issueRequest(t, owner, 201, "POST", initiate, attachmentInput(first.key+".bin", first.data), `"1"`, first.key)
+	asset := path + "/attachments/" + first.body["id"].(string)
+	uploadFixture(t, owner, asset, `"1"`, first.data, 200)
+	issueRequest(t, owner, 200, "POST", asset+"/complete", nil, `"2"`, first.key+"-done")
 	issueRequest(t, owner, 201, "POST", initiate, attachmentInput("freed.bin", []byte("freed")), `"1"`, "freed")
 	if n := count(t, d, `SELECT count(*) FROM issue_attachments WHERE state IN ('pending', 'staged')`); n != tenancy.MaxPendingAttachments {
 		t.Fatalf("pending reservations: %d", n)

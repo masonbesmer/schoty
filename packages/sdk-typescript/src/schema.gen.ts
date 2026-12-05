@@ -3669,7 +3669,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Reserves an attachment upload. At most 20 unfinished (pending or staged) reservations per uploader in an organization, and 60 requests a minute per caller; beyond either, 429 `rate_limited` (the per-minute limit with `Retry-After`). */
+        /** @description Reserves an attachment upload. At most 20 unfinished (pending or staged) reservations per uploader in an organization (then 429 `too_many_pending_uploads`), and 60 requests a minute per caller (then 429 `rate_limited` with `Retry-After`). */
         post: operations["initiateIssueAttachment"];
         delete?: never;
         options?: never;
