@@ -12,7 +12,7 @@ SWIFT_SDK := packages/sdk-swift
 IOS := apps/ios
 
 .PHONY: bootstrap generate generate-go generate-sqlc generate-ts generate-swift generate-editor check-generated lint \
-        test-unit test-integration test-agent test-contract test-e2e test-plugin test-ios test-ios-product build compose-smoke test-restore test-upgrade test-perf test-github-live test-github-app-live test-mcp-client test-ollama-live test-e2e-github test-ios-github test-oidc scan verify
+        test-unit test-integration test-agent test-contract test-e2e test-plugin test-ios test-ios-product build compose-smoke test-restore test-upgrade test-upgrade-matrix test-rollback test-restore-cross-arch image-oci test-perf test-github-live test-github-app-live test-mcp-client test-ollama-live test-e2e-github test-ios-github test-oidc scan verify
 
 bootstrap:
 	command -v pnpm >/dev/null || npm install -g pnpm@11.10.0
@@ -169,5 +169,21 @@ test-oidc:
 # Previous version (SCHOTY_UPGRADE_FROM, default: before the newest migration) -> this tree.
 test-upgrade:
 	./deploy/upgrade-test.sh
+
+# test-upgrade from every supported release (ADR 0062), then a pass/fail table.
+test-upgrade-matrix:
+	./deploy/upgrade-matrix.sh
+
+# A failing upgrade, refused by both images, rolled back by restoring the pre-upgrade backup.
+test-rollback:
+	./deploy/rollback-test.sh
+
+# A linux/arm64 backup restored into a linux/amd64 install and back (emulated).
+test-restore-cross-arch:
+	./deploy/restore-cross-arch.sh
+
+# linux/amd64 + linux/arm64 OCI archive with SPDX SBOMs, provenance and SHA256SUMS in .build/image.
+image-oci:
+	./deploy/image-oci.sh
 
 verify: check-generated lint test-unit test-contract test-integration test-agent test-e2e test-ios build

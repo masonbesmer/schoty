@@ -56,6 +56,8 @@ Schoty never updates itself. To upgrade:
 2. Update the checkout (or load the new image), then run `docker compose up -d --build --wait`. The new app migrates the schema under a database lock before it serves; readiness stays failing until migrations succeed.
 3. Sign in and check recent issues and attachments.
 
+Before step 2, `docker compose run --rm --no-deps app admin upgrade check` with the new image prints, without writing, the current and target schema, the pending migrations, whether the jump is supported, the free space in the backup directory and the age of the last verified backup. The server refuses, changing nothing, a schema newer than itself, migrations it does not know, a gap in the applied migrations, a schema older than v0.1.0, and a database created by an Atlas build (the `v0.1.0` tag, `ATLAS_*` settings): for that one, after the backup, rename the settings to `SCHOTY_*`, keep `SCHOTY_DB_OWNER_USER=atlas_owner` and `SCHOTY_DB_NAME=atlas`, and run `schoty admin migrate-atlas` once with the new image (ADR 0062).
+
 Migrations only move forward. An older image refuses a database a newer release migrated ("database schema N is newer than this binary"). To roll back, restore the pre-upgrade backup onto a clean installation of the older version (see "Restore onto a clean installation"); do not point an older image at upgraded data. A backup from an older version also restores into a newer one: restore recreates the archive's schema, loads it, and then applies the newer migrations. `make test-upgrade` checks all three paths from the previous version.
 
 ## Backups
