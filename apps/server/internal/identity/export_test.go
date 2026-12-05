@@ -1,9 +1,23 @@
 package identity
 
-import "time"
+import (
+	"sync"
+	"time"
+)
 
-// ArgonOps reports how many password hash and verify operations ran (finding ID-2 tests).
-func ArgonOps() int64 { return argonOps.Load() }
+// HoldArgonSlots takes every Argon2id slot, so any password hash or verification blocks until
+// the returned function (idempotent) frees them (finding ID-2 tests: work that returns while they are held
+// did not hash).
+func HoldArgonSlots() (free func()) {
+	for range cap(argonSlots) {
+		argonSlots <- struct{}{}
+	}
+	return sync.OnceFunc(func() {
+		for range cap(argonSlots) {
+			<-argonSlots
+		}
+	})
+}
 
 // SetReauthLimits replaces the per-minute re-authentication limit and the per-account sign-in
 // cap, so tests reach the long-window limits without waiting (finding ID-5 tests).

@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"runtime"
 	"strings"
-	"sync/atomic"
 	"unicode/utf8"
 
 	"golang.org/x/crypto/argon2"
@@ -80,13 +79,9 @@ func VerifyPassword(encoded, pw string) (ok, rehash bool) {
 // request ends, instead of exhausting memory (finding ID-2).
 var argonSlots = make(chan struct{}, min(4, runtime.GOMAXPROCS(0)))
 
-// argonOps counts hash and verify operations; tests read it (export_test.go).
-var argonOps atomic.Int64
-
 func acquireArgon(ctx context.Context) (release func(), err error) {
 	select {
 	case argonSlots <- struct{}{}:
-		argonOps.Add(1)
 		return func() { <-argonSlots }, nil
 	case <-ctx.Done():
 		return nil, ctx.Err()

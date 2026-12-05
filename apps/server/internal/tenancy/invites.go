@@ -108,6 +108,22 @@ func (s *Service) RevokeOrganizationInvite(ctx context.Context, actor, org, invi
 	})
 }
 
+// OrganizationInviteOpen reports ErrInvalidInvite unless hash names an open invitation of org.
+// A pre-check only (the redemption checks again under the organization lock): it lets the
+// caller refuse a guessed token before hashing a password (V9 finding ID-2).
+func (s *Service) OrganizationInviteOpen(ctx context.Context, org uuid.UUID, hash []byte) error {
+	if org == uuid.Nil {
+		return ErrInvalidInvite
+	}
+	return db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
+		_, err := s.tenantTx(tx).GetOpenOrgInviteByHash(ctx, sqlcdb.GetOpenOrgInviteByHashParams{OrgID: org, TokenHash: hash})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrInvalidInvite
+		}
+		return err
+	})
+}
+
 // RedeemOrganizationInvite validates the org and inviter, then applies the identity and
 // membership changes together. resolve verifies the recipient or creates the invited account.
 func (s *Service) RedeemOrganizationInvite(ctx context.Context, org uuid.UUID, hash []byte, meta AuditMeta, resolve func(*sqlcdb.Queries, string) (uuid.UUID, error)) (string, error) {

@@ -8,18 +8,23 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"schoty/internal/db/dbtest"
 	"schoty/internal/identity"
 )
 
-// ID-2: setup, invitation and reset links are checked before the password is hashed, and
-// the three endpoints share a per-address limit.
+// ID-2: setup, invitation and reset links are checked before the password is hashed (every
+// Argon2id slot is held, so a hash would block until the deadline), and the three endpoints
+// share a per-address limit.
 func TestCredentialLinksCheckedBeforeHashing(t *testing.T) {
 	d := dbtest.New(t)
 	s := identity.New(d.App)
-	ctx := context.Background()
-	before := identity.ArgonOps()
+	held, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	ctx := held
+	free := identity.HoldArgonSlots()
+	t.Cleanup(func() { free() })
 	if _, err := s.Setup(ctx, meta("10.0.0.2"), "guessed-token", "a@example.com", "A", pw); !errors.Is(err, identity.ErrBadSetupToken) {
 		t.Fatalf("setup with a bad token: %v", err)
 	}
@@ -29,9 +34,8 @@ func TestCredentialLinksCheckedBeforeHashing(t *testing.T) {
 	if err := s.ResetPassword(ctx, meta("10.0.0.2"), "guessed-token", pw); !errors.Is(err, identity.ErrInvalidToken) {
 		t.Fatalf("reset with a bad token: %v", err)
 	}
-	if n := identity.ArgonOps() - before; n != 0 {
-		t.Fatalf("%d password hashes for bad tokens", n)
-	}
+	free()
+	ctx = context.Background()
 	admin := setupAdmin(t, s)
 	ap, _ := s.Authenticate(ctx, admin.Secret)
 	inv, err := s.CreateInvite(ctx, meta("10.0.0.1"), ap, "used@example.com")
@@ -41,16 +45,17 @@ func TestCredentialLinksCheckedBeforeHashing(t *testing.T) {
 	if _, err := s.RedeemInvite(ctx, meta("10.0.0.2"), inv.Token, "Used", pw); err != nil {
 		t.Fatal(err)
 	}
-	before = identity.ArgonOps()
+	free = identity.HoldArgonSlots()
+	t.Cleanup(free)
+	ctx = held
 	if _, err := s.Setup(ctx, meta("10.0.0.2"), "guessed-token", "b@example.com", "B", pw); !errors.Is(err, identity.ErrSetupDone) {
 		t.Fatalf("setup after completion: %v", err)
 	}
 	if _, err := s.RedeemInvite(ctx, meta("10.0.0.2"), inv.Token, "Again", pw); !errors.Is(err, identity.ErrInvalidToken) {
 		t.Fatalf("used invite: %v", err)
 	}
-	if n := identity.ArgonOps() - before; n != 0 {
-		t.Fatalf("%d password hashes for completed setup or used links", n)
-	}
+	free()
+	ctx = context.Background()
 
 	// 20 attempts a minute per address across setup, invitations and resets.
 	for i := range 20 {
