@@ -18,7 +18,7 @@ struct SchotyApp: App {
 
 /// The open organization's workspace, or account and server selection.
 struct SchotyRoot: View {
-    @State private var model = SchotyRoot.makeModel()
+    @State private var model = IntentHost.model
     @State private var showingAccounts = false
     @Environment(\.scenePhase) private var scenePhase
     private let push = PushCenter.shared
@@ -68,7 +68,7 @@ struct SchotyRoot: View {
         #endif
     }
 
-    private static func makeModel() -> AccountScreenModel {
+    static func makeModel() -> AccountScreenModel {
         #if DEBUG
         if let model = uiTestModel { return model }
         #endif

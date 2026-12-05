@@ -1,4 +1,5 @@
 import Observation
+import OpenAPIRuntime
 import SwiftUI
 
 /// In-memory state for one organization in one account session. A switch replaces
@@ -22,6 +23,8 @@ final class WorkspaceStore {
     /// are both alive, and a single slot made each discard the other's session.
     @ObservationIgnored private var editSessions: [String: IssueEditSession] = [:]
     private var pendingRefresh: Task<Void, Never>?
+    /// Board background images by image id, for this session only (never on disk).
+    @ObservationIgnored private var backgrounds: [String: UIImage] = [:]
     private let onSessionEnded: () -> Void
 
     init(api: IssueAPI, projects: [ProductProject], pushEnabled: Bool = false, onTwoFactorRequired: @escaping () -> Void = {},
@@ -77,6 +80,21 @@ final class WorkspaceStore {
             do { _ = try await api.session.organizations() }
             catch AccountError.signInRequired { onSessionEnded() }
             catch {}
+        }
+    }
+
+    /// The view's uploaded background, or nil (no image, or it could not be loaded: the board
+    /// then shows the default surface).
+    func backgroundImage(_ view: SavedView) async -> UIImage? {
+        guard let id = view.display.backgroundImage else { return nil }
+        if let cached = backgrounds[id] { return cached }
+        do {
+            guard let image = UIImage(data: try await api.backgroundImage(view.id)) else { return nil }
+            backgrounds[id] = image
+            return image
+        } catch {
+            if !(error is CancellationError) { BoardView.log.error("background image not loaded: \(describe(error), privacy: .public)") }
+            return nil
         }
     }
 
@@ -153,10 +171,15 @@ enum WorkspaceSection: Hashable {
         default: return problem.detail ?? "The server could not complete the request (\(problem.status))."
         }
     case AccountError.signInRequired: return "Your session has ended. Sign in again."
+    // A response this app cannot read: a newer server's value (ADR 0063).
+    case let error as ClientError where error.underlyingError is DecodingError: return newerServerMessage
+    case is DecodingError: return newerServerMessage
     case is CancellationError: return "The request was cancelled."
     default: return ServerHealthModel.message(for: error)
     }
 }
+
+let newerServerMessage = "This server is newer than the app. Update Schoty."
 
 /// Why the workflow refused a status change, from the rule kinds the server names (ADR 0055).
 func blockedTransitionMessage(_ rules: [String]) -> String {
@@ -188,6 +211,8 @@ struct WorkspaceView: View {
     @State private var section: WorkspaceSection?
     @State private var issue: String?
     @State private var views: [SavedView] = []
+    /// Names of saved views a newer server sent in a form this app cannot read.
+    @State private var newerViews: [String] = []
     @State private var viewsError: String?
     /// On a compact width, which column is visible. Buttons that pick an issue (search,
     /// board cards, child links) must show the detail explicitly.
@@ -223,7 +248,7 @@ struct WorkspaceView: View {
         // account's workspace for that organization.
         .task(id: openRequest?.id) {
             guard let openRequest, openRequest.matches(store.api) else { return }
-            issue = openRequest.key
+            if let key = openRequest.key { issue = key } else { section = .myWork; compactColumn = .content }
             onOpened()
         }
         .task { await DeviceData.refreshActivities(store.api) }
@@ -364,10 +389,20 @@ struct WorkspaceView: View {
             }
             Section(titled: "Boards") {
                 if let viewsError { Text(viewsError).foregroundStyle(.readableRed) }
-                if views.isEmpty && viewsError == nil { Text("No boards yet. Create boards on the web.").foregroundStyle(.readableSecondary) }
+                if views.isEmpty && newerViews.isEmpty && viewsError == nil {
+                    Text("No boards yet. Create boards on the web.").foregroundStyle(.readableSecondary)
+                }
                 ForEach(views, id: \.id) { view in
                     NavigationLink(value: WorkspaceSection.board(view)) { Label(view.name, systemImage: "rectangle.split.3x1") }
                         .accessibilityIdentifier("board-\(view.name)")
+                }
+                ForEach(newerViews, id: \.self) { name in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name)
+                        Text(newerServerMessage).font(.caption).foregroundStyle(.readableSecondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("newerBoard-\(name)")
                 }
             }
             NavigationLink(value: WorkspaceSection.search) { Label("Search", systemImage: "magnifyingglass") }
@@ -380,7 +415,7 @@ struct WorkspaceView: View {
             Button("Accounts", systemImage: "person.crop.circle", action: onAccounts).accessibilityIdentifier("accounts")
         }
         .task(id: store.revision) {
-            do { views = try await store.api.views(); viewsError = nil }
+            do { let list = try await store.api.views(); (views, newerViews, viewsError) = (list.views, list.newer, nil) }
             catch { if !Task.isCancelled { viewsError = describe(error) } }
             // The badge is advisory; the inbox itself reports errors.
             if let page = try? await store.api.notifications(unread: true, limit: 1) { unread = page.unreadCount }

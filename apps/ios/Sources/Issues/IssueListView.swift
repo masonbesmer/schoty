@@ -31,8 +31,24 @@ struct IssueRow: View {
                 if let due = issue.dueDate { Text("Due \(due)") }
             }
             .font(.caption).foregroundStyle(.readableSecondary)
+            if let checklist = issue.checklist { ChecklistProgress(checklist: checklist) }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Done and total task items of the description (ADR 0060).
+struct ChecklistProgress: View {
+    let checklist: Components.Schemas.IssueChecklist
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ProgressView(value: Double(checklist.done), total: Double(max(checklist.total, 1))).frame(maxWidth: 96)
+            Text("\(checklist.done)/\(checklist.total)").monospacedDigit()
+        }
+        .font(.caption).foregroundStyle(.readableSecondary)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Checklist \(checklist.done) of \(checklist.total) done")
     }
 }
 

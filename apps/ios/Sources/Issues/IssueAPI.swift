@@ -93,9 +93,9 @@ struct IssueAPI: Sendable {
         }
     }
 
-    func create(_ body: Components.Schemas.IssueCreate) async throws -> Issue {
+    func create(_ body: Components.Schemas.IssueCreate, idempotencyKey: String = UUID().uuidString) async throws -> Issue {
         switch try await session.run({
-            try await $0.createIssue(path: .init(org: org), headers: .init(idempotencyKey: Self.key()), body: .json(body))
+            try await $0.createIssue(path: .init(org: org), headers: .init(idempotencyKey: idempotencyKey), body: .json(body))
         }) {
         case .created(let r): return try r.body.json
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
@@ -161,16 +161,56 @@ struct IssueAPI: Sendable {
         }
     }
 
-    func views() async throws -> [SavedView] {
-        var items: [SavedView] = []
+    /// Saved views the app can read, and the names of those it cannot (a newer server's values).
+    struct ViewList: Sendable { var views: [SavedView] = []; var newer: [String] = [] }
+
+    /// Saved views, decoded one by one (ADR 0063).
+    func views() async throws -> ViewList {
+        var list = ViewList()
         var cursor: String?
         repeat {
-            switch try await session.run({ try await $0.listSavedViews(path: .init(org: org), query: .init(cursor: cursor)) }) {
-            case .ok(let r): let page = try r.body.json; items += page.items; cursor = page.nextCursor
-            case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
+            let (status, body) = try await session.get("/orgs/\(org)/views", query: cursor.map { [.init(name: "cursor", value: $0)] } ?? [])
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .custom { try SchotyDateTranscoder().decode($0.singleValueContainer().decode(String.self)) }
+            guard status == 200 else { throw APIProblem(status, try? decoder.decode(Components.Schemas.Problem.self, from: body)) }
+            let page = try decoder.decode(LenientPage.self, from: body)
+            for item in page.items {
+                if let view = item.view { list.views.append(view) } else { list.newer.append(item.name) }
             }
+            cursor = page.nextCursor
         } while cursor != nil
-        return items
+        return list
+    }
+
+    private struct LenientPage: Decodable {
+        let items: [LenientView]
+        let nextCursor: String?
+    }
+
+    private struct LenientView: Decodable {
+        private(set) var view: SavedView?
+        let name: String
+        private enum Keys: CodingKey { case name }
+
+        init(from decoder: any Decoder) throws {
+            view = try? SavedView(from: decoder)
+            name = (try? decoder.container(keyedBy: Keys.self).decode(String.self, forKey: .name)) ?? "Saved view"
+            #if DEBUG
+            // UI tests: the product server only sends values this app knows; this stands in for a newer one.
+            if ProcessInfo.processInfo.environment["SCHOTY_UITEST_NEWER_VIEW"] == name { view = nil }
+            #endif
+        }
+    }
+
+    /// A saved view's background image bytes (ADR 0061), at most the 5 MiB upload limit.
+    func backgroundImage(_ view: String) async throws -> Data {
+        switch try await session.run({ try await $0.getViewBackgroundImage(path: .init(org: org, view: view)) }) {
+        case .ok(let r):
+            switch r.body {
+            case .png(let body), .jpeg(let body), .imageWebp(let body): return try await Data(collecting: body, upTo: 5 * 1024 * 1024)
+            }
+        case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
+        }
     }
 
     func columns(_ view: String) async throws -> BoardColumns {

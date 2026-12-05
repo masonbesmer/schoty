@@ -1,3 +1,4 @@
+import OSLog
 import SchotyAPI
 import SwiftUI
 
@@ -22,6 +23,7 @@ func anchors(placing issue: Issue, at index: Int?, in cards: [Issue]) -> (previo
 }
 
 struct BoardView: View {
+    static let log = Logger(subsystem: "dev.schoty", category: "boards")
     let store: WorkspaceStore
     let view: SavedView
     @Binding var selection: String?
@@ -32,6 +34,7 @@ struct BoardView: View {
     @State private var busy = false
     @State private var pending: CardMove?
     @State private var choosing: Issue?
+    @State private var background: UIImage?
 
     var body: some View {
         Group {
@@ -57,6 +60,7 @@ struct BoardView: View {
             }
         }
         .task(id: store.revision) { await load() }
+        .task(id: view.display.backgroundImage) { background = await store.backgroundImage(view) }
         .refreshable { await load() }
         .sheet(item: $choosing) { issue in
             if let board { MoveSheet(issue: issue, board: board, cards: cards, from: column(of: issue)) { move($0) } }
@@ -87,6 +91,13 @@ struct BoardView: View {
             }
             .padding()
         }
+        // Decorative (ADR 0061); text drawn on it sits on the scrim.
+        .background {
+            if let background {
+                Image(uiImage: background).resizable().scaledToFill().accessibilityHidden(true)
+            }
+        }
+        .clipped()
         .disabled(busy)
     }
 
@@ -94,11 +105,16 @@ struct BoardView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(name).font(.headline)
-                Text("\(items.count)").font(.subheadline).foregroundStyle(.readableSecondary)
+                Text("\(items.count)").font(.subheadline).foregroundStyle(background == nil ? .readableSecondary : .boardScrimText)
             }
+            .boardScrim(background != nil)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
-            if id == nil { Text("These issues match the board but their status has no column.").font(.caption).foregroundStyle(.readableSecondary) }
+            if id == nil {
+                Text("These issues match the board but their status has no column.").font(.caption)
+                    .foregroundStyle(background == nil ? .readableSecondary : .boardScrimText)
+                    .boardScrim(background != nil)
+            }
             LazyVStack(spacing: 8) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, issue in
                     card(issue, column: id, index: index, board: board)
@@ -226,6 +242,28 @@ struct BoardView: View {
                 self.error = describe(error)
             }
         }
+    }
+}
+
+extension ShapeStyle where Self == Color {
+    /// ADR 0061: text on a board image uses the default text colors on an 85 % surface scrim,
+    /// at least 4.5:1 over any image.
+    static var boardScrimText: Color { Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: 0xF0F3F6) : UIColor(hex: 0x1F2328) }) }
+    static var boardScrim: Color {
+        Color(UIColor { ($0.userInterfaceStyle == .dark ? UIColor(hex: 0x0D1117) : .white).withAlphaComponent(0.85) })
+    }
+}
+
+private extension UIColor {
+    convenience init(hex: Int) {
+        self.init(red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    }
+}
+
+private extension View {
+    @ViewBuilder func boardScrim(_ on: Bool) -> some View {
+        if on { foregroundStyle(.boardScrimText).padding(.horizontal, 6).padding(.vertical, 2).background(.boardScrim, in: .rect(cornerRadius: 6)) }
+        else { self }
     }
 }
 
