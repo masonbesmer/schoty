@@ -24,7 +24,8 @@ step "metrics requires token"
 test "$(curl -s -o /dev/null -w '%{http_code}' "$base/metrics")" = 401
 curl -fsS -H "Authorization: Bearer $(cat "$SCHOTY_SECRETS_DIR/metrics_token")" "$base/metrics" | grep schoty_http_request_duration_seconds >/dev/null
 step "web app embedded"; curl -fsS "$base/" | grep '<div id="root">' >/dev/null
-step "database not published"; test -z "$(dc port db 5432 2>/dev/null || true)"
+step "database not published" # (`docker compose port` prints ":0" for an unpublished port)
+test -z "$(docker inspect -f '{{range $port, $bindings := .NetworkSettings.Ports}}{{if $bindings}}{{$port}} {{end}}{{end}}' "$(dc ps -q db)")"
 step "app runs as non-root and the app role cannot bypass RLS"
 test "$(docker inspect -f '{{.Config.User}}' "$(dc ps -q app)")" = "nonroot:nonroot"
 dc exec -T db psql -U schoty_owner -d schoty -tAc "SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname='schoty_app'" | grep -qx f
