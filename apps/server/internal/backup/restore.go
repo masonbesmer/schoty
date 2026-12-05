@@ -20,6 +20,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// outboundJobKinds are the River job kinds that send outside the installation: plugin
+// and automation webhooks, notification email, push and Live Activity updates. A restore
+// deletes their queued jobs (V9 FS-2); kinds that only touch this database stay.
+var outboundJobKinds = []string{"schoty_plugin_webhook", "schoty_automation_run", "schoty_automation_schedule",
+	"schoty_notification_email", "schoty_push_notification", "schoty_push_live_activity"}
+
 // Opener returns a fresh reader over the archive; restore reads it twice
 // (verify, then apply).
 type Opener func() (io.ReadCloser, error)
@@ -204,10 +210,30 @@ func Restore(ctx context.Context, open Opener, t Target) (*Manifest, error) {
 			if _, err := tx.Exec(ctx, `UPDATE users u SET status = 'disabled', updated_at = now() FROM plugin_installs p
 					WHERE u.id = p.user_id AND p.enabled;
 				UPDATE plugin_installs SET enabled = false, version = version + 1, updated_at = now() WHERE enabled;
-				UPDATE plugin_deliveries SET status = 'dropped', updated_at = now() WHERE status IN ('pending', 'retrying');
-				DELETE FROM river_job WHERE kind = 'schoty_plugin_webhook'`); err != nil {
+				UPDATE plugin_deliveries SET status = 'dropped', updated_at = now() WHERE status IN ('pending', 'retrying')`); err != nil {
 				return fmt.Errorf("disable plugins: %w", err)
 			}
+		}
+		// Automation rules, notification email, push and Live Activity updates also reach
+		// outside: enabled rules are disabled ('manual', an administrator re-enables them),
+		// their unfinished runs canceled, pending email dropped and the queued jobs that
+		// would send anything deleted. Internal maintenance jobs stay (V9 FS-2).
+		if _, ok := byName["automation_rules"]; ok {
+			if _, err := tx.Exec(ctx, `UPDATE automation_rules SET enabled = false, disabled_reason = 'manual', next_run_at = NULL,
+					version = version + 1, updated_at = now() WHERE enabled;
+				UPDATE automation_runs SET status = 'canceled', finished_at = now(),
+					error = 'Unfinished when the restored archive was written; restored rules start disabled.'
+					WHERE status IN ('queued', 'running', 'waiting')`); err != nil {
+				return fmt.Errorf("disable automation: %w", err)
+			}
+		}
+		if _, ok := byName["notifications"]; ok {
+			if _, err := tx.Exec(ctx, `UPDATE notifications SET email_state = 'dropped' WHERE email_state = 'pending'`); err != nil {
+				return fmt.Errorf("drop pending email: %w", err)
+			}
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM river_job WHERE kind = ANY($1)`, outboundJobKinds); err != nil {
+			return fmt.Errorf("drop outbound jobs: %w", err)
 		}
 		if _, ok := byName["publications"]; ok {
 			if _, err := tx.Exec(ctx, `UPDATE publications SET active = false, version = version + 1, updated_at = now() WHERE active`); err != nil {
