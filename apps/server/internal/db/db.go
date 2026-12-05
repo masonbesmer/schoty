@@ -75,8 +75,13 @@ BEGIN
   FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename LIKE 'river\_%' LOOP
     EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO schoty_app', t);
   END LOOP;
+  -- Only River's own functions: a Schoty function revoked from PUBLIC is granted to the
+  -- app role by its migration, never by this blanket step (V9 AZ-2).
+  FOR t IN SELECT p.oid::regprocedure::text FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'public' AND p.proname LIKE 'river\_%' LOOP
+    EXECUTE 'GRANT EXECUTE ON FUNCTION ' || t || ' TO schoty_app';
+  END LOOP;
   GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO schoty_app;
-  GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO schoty_app;
   GRANT SELECT ON goose_db_version TO schoty_app; -- readiness check
 END $$`)
 	return err
