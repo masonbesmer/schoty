@@ -1,11 +1,11 @@
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
 import { Dialog } from "./Dialog.tsx";
 import { APIError, api, data, message, problemCode, requestKey, versionTag } from "./api.ts";
-import { Alert, useAction, val } from "./forms.tsx";
+import { Alert, Checklist, useAction, val } from "./forms.tsx";
 import { blockedMessage } from "./rules.ts";
-import { BoardSettings, ViewSharing } from "./BoardSettings.tsx";
+import { BoardSettings, ViewSharing, backgroundImageURL } from "./BoardSettings.tsx";
 import { QuickCreate } from "./IssueList.tsx";
 import { DuplicateView } from "./ViewList.tsx";
 import { priorityLabel, useKey, useProjectTypes, useRefresh, useScope, type Issue, type SavedView } from "./issues.ts";
@@ -75,6 +75,7 @@ function Card({ issue, column, columns, order, manual, onMove }: {
       <span>{status}</span>
       {issue.priority !== "none" && <span className={`priority priority-${issue.priority}`}>{priorityLabel[issue.priority]}</span>}
       {issue.dueDate && <span>Due {issue.dueDate}</span>}
+      <Checklist checklist={issue.checklist} />
     </span>
     {column !== UNMAPPED && <button type="button" className="quiet card-move" aria-label={`Move ${issue.key}`} onClick={() => { setChoosing(true); }}>Move…</button>}
     {choosing && <MoveDialog issue={issue} from={column} columns={columns} order={order} manual={manual}
@@ -263,7 +264,9 @@ export function Board({ view }: { view: SavedView }) {
     {columns.error && <Alert>{message(columns.error)}</Alert>}
     {columns.isPending && <p role="status">Loading board…</p>}
     {board && board.columns.length === 0 && <EmptyBoard view={view} columns={board} />}
-    {board && board.columns.length > 0 && <div className="board" aria-busy={action.busy} data-background={view.display.background}>
+    {board && board.columns.length > 0 && <div className="board" aria-busy={action.busy} data-background={view.display.background}
+      data-image={view.display.backgroundImage ? "" : undefined}
+      style={view.display.backgroundImage ? { "--board-image": `url("${backgroundImageURL(org, view)}")` } as CSSProperties : undefined}>
       {board.columns.map((column) => <BoardColumn key={column.id} view={view.id} column={column.id} columns={board.columns} name={column.name}
         order={order} manual={board.manualRank} onMove={move}
         onLoaded={loaded} />)}

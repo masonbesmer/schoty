@@ -32,16 +32,31 @@ export function isSafeImageSrc(src: unknown): src is string {
   }
 }
 
-/** Reference to another issue; rendered as its key. Access is rechecked server-side on display. */
+/** Text the server puts in place of a reference the reader cannot see (ADR 0060). */
+export const UNAVAILABLE_REFERENCE = "Unavailable reference";
+
+/**
+ * Reference to another issue, rendered as a chip with its key and, when the server added the
+ * read-only attributes for a readable issue (ADR 0060), its title and status. The server drops
+ * those attributes on write. Access is rechecked server-side on display.
+ */
 const IssueRef = Node.create({
   name: "issueRef",
   group: "inline",
   inline: true,
   atom: true,
   selectable: true,
-  addAttributes: () => ({ id: { default: null }, key: { default: null } }),
+  addAttributes: () => ({
+    id: { default: null }, key: { default: null },
+    title: { default: null, rendered: false }, statusName: { default: null, rendered: false }, statusCategory: { default: null, rendered: false },
+  }),
   parseHTML: () => [{ tag: "span[data-issue-ref]" }],
-  renderHTML: ({ node }) => ["span", { "data-issue-ref": node.attrs.id, class: "issue-ref" }, String(node.attrs.key ?? "")],
+  renderHTML: ({ node }) => {
+    const { id, key, title, statusName, statusCategory } = node.attrs as Record<string, string | null>;
+    return ["span", { "data-issue-ref": id, class: "issue-ref" }, ["span", { class: "issue-ref-key" }, String(key ?? "")],
+      ...(title ? [" ", ["span", { class: "issue-ref-title" }, title]] : []),
+      ...(statusName ? [" ", ["span", { class: "issue-ref-status", "data-category": statusCategory ?? "" }, statusName]] : [])];
+  },
 });
 
 /** Read-only placeholders that carry unknown content verbatim so it is never silently removed. */
@@ -59,7 +74,9 @@ const UnknownInline = Node.create({
   inline: true,
   atom: true,
   addAttributes: () => rawAttr,
-  renderHTML: () => ["span", { class: "schoty-unknown", contenteditable: "false" }, "◆"],
+  renderHTML: ({ node }) => (node.attrs.raw as { type?: unknown } | null)?.type === "text"
+    ? ["span", { class: "issue-ref unavailable", contenteditable: "false" }, UNAVAILABLE_REFERENCE]
+    : ["span", { class: "schoty-unknown", contenteditable: "false" }, "◆"],
 });
 const UnknownMark = Mark.create({
   name: "schotyUnknownMark",

@@ -1,5 +1,5 @@
 import { getSchema, type JSONContent } from "@tiptap/core";
-import { schotyExtensions, isSafeHref, isSafeImageSrc, SCHEMA_VERSION } from "./schema.ts";
+import { schotyExtensions, isSafeHref, isSafeImageSrc, SCHEMA_VERSION, UNAVAILABLE_REFERENCE } from "./schema.ts";
 
 /** Wire shape of RichTextDoc in the API contract. */
 export interface RichTextDoc {
@@ -31,6 +31,10 @@ export function toEditorContent(doc: RichTextDoc): JSONContent {
 function wrap(node: JSONContent, inline: boolean, depth: number): JSONContent {
   if (depth > MAX_DEPTH) throw new DocumentError("document nested too deeply");
   if (!node || typeof node.type !== "string") throw new DocumentError("node without type");
+  // The server's stand-in for an unreadable reference becomes a neutral chip that saves back unchanged.
+  if (inline && node.type === "text" && node.text === UNAVAILABLE_REFERENCE && !node.marks?.length) {
+    return { type: "schotyUnknownInline", attrs: { raw: node } };
+  }
   if (!schema.nodes[node.type] || unknownTypes.has(node.type)) {
     return { type: inline ? "schotyUnknownInline" : "schotyUnknown", attrs: { raw: node } };
   }

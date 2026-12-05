@@ -1,8 +1,8 @@
 import { IssueAgentRuns } from "./AgentRuns.tsx";
 import { Assist } from "./Assist.tsx";
 import { GitLinks } from "./GitLinks.tsx";
-import type { IssuePatch, RichTextDoc } from "@schoty/sdk";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { components, IssuePatch, RichTextDoc } from "@schoty/sdk";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useState } from "react";
 import { api, data, message, problemCode, requestKey, versionTag } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
@@ -15,6 +15,7 @@ import { usePresence } from "./realtime.tsx";
 import { useMilestones } from "./Milestones.tsx";
 
 const DescriptionEditor = lazy(() => import("./Editor.tsx"));
+type IssueBacklinkPage = components["schemas"]["IssueBacklinkPage"];
 
 type Draft = { title: string; priority: Issue["priority"]; startDate: string; dueDate: string; milestone: string; assignees: string[]; labels: string[];
   description?: RichTextDoc | undefined; fields: FieldValues };
@@ -293,6 +294,31 @@ function Children({ issue }: { issue: Issue }) {
   </section>;
 }
 
+/** Readable issues whose description or comments reference this one (ADR 0060), newest first. */
+function ReferencedBy({ issue }: { issue: Issue }) {
+  const { org } = useScope();
+  const key = useKey();
+  const route = useRoute();
+  const sources = useInfiniteQuery({
+    queryKey: key("issue", issue.id, "referenced-by"),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page: IssueBacklinkPage) => page.nextCursor,
+    queryFn: async ({ pageParam, signal }): Promise<IssueBacklinkPage> => data(await api.GET("/orgs/{org}/issues/{issue}/referenced-by", {
+      params: { path: { org, issue: issue.id }, query: { limit: 50, ...(pageParam && { cursor: pageParam }) } }, signal,
+    })),
+  });
+  const items = sources.data?.pages.flatMap((page) => page.items) ?? [];
+  if (items.length === 0) return sources.error ? <Alert>{message(sources.error)}</Alert> : null;
+  return <section aria-labelledby="referenced-by-title">
+    <h3 id="referenced-by-title">Referenced by</h3>
+    <ul className="records">{items.map((item) => <li key={`${item.issueId}:${item.commentId ?? ""}`}>
+      <button className="quiet link" onClick={() => { navigate({ ...route, issue: item.key }); }}><code>{item.key}</code> {item.title}</button>
+      <span className="muted"> · {item.statusName ?? item.status} · {item.source === "comment" ? "in a comment" : "in the description"}</span>
+    </li>)}</ul>
+    {sources.hasNextPage && <button className="secondary" disabled={sources.isFetchingNextPage} onClick={() => void sources.fetchNextPage()}>Load more</button>}
+  </section>;
+}
+
 export function IssueDetail({ reference }: { reference: string }) {
   const { org, projects, user } = useScope();
   const key = useKey();
@@ -348,6 +374,7 @@ export function IssueDetail({ reference }: { reference: string }) {
       <Approvals issue={current} canApprove={project?.capabilities.mutateIssues ?? false} onStale={refresh} />
       <Properties key={current.id} issue={current} onSaved={refresh} />
       <Children issue={current} />
+      <ReferencedBy issue={current} />
       <Assist issue={current} />
       <IssueAgentRuns issue={current} />
       <GitLinks issue={current} />

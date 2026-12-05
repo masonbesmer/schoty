@@ -38,3 +38,13 @@ export function focusSoon(id: string) {
 export function Alert({ children }: { children: ReactNode }) {
   return children ? <p className="notice error" role="alert">{children}</p> : null;
 }
+
+/** Task items done out of all in the description (ADR 0060); nothing when it has none. */
+export function Checklist({ checklist }: { checklist?: { total: number; done: number } | undefined }) {
+  if (!checklist) return null;
+  const { done, total } = checklist;
+  return <span className="checklist">
+    <progress max={total} value={done} aria-label={`Checklist: ${String(done)} of ${String(total)} done`} />
+    <span aria-hidden="true">{done}/{total}</span>
+  </span>;
+}

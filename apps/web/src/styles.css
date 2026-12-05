@@ -335,3 +335,17 @@ button[aria-disabled="true"] { opacity: .62; cursor: not-allowed; }
 a.button { display: inline-flex; align-items: center; min-height: 44px; padding: .6rem 1rem; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-weight: 620; text-decoration: none; }
 .notes { list-style: none; margin: 0; padding: 0; }
 .import-form { max-width: 48rem; }
+
+/* v0.8 (V8-4): checklist progress, reference chips, board background images (ADR 0060, 0061). */
+.checklist { display: inline-flex; align-items: center; gap: .3rem; color: var(--muted); font-size: .85rem; white-space: nowrap; }
+.checklist progress { width: 3.5rem; height: .45rem; accent-color: var(--accent); }
+.issue-ref { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .3rem; padding: 0 .4rem; border: 1px solid var(--line); border-radius: 6px; background: var(--rail); }
+.issue-ref-key { font: .85em ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--accent); }
+.issue-ref-status { color: var(--muted); font-size: .85em; }
+.issue-ref.unavailable { color: var(--muted); font-style: italic; }
+.board[data-image] { padding: .8rem; border-radius: 12px; background: center / cover no-repeat var(--board-image); }
+.board[data-image] .column { background: transparent; }
+/* Text on an image sits on an 85% band of the default surface (ADR 0061); cards keep their own surface. */
+.board[data-image] .column > :not(.cards) { background: light-dark(rgb(255 255 255 / .85), rgb(13 17 23 / .85)); color: light-dark(#1F2328, #F0F3F6); border-radius: 6px; padding: .2rem .4rem; }
+.board[data-image] .column > :not(.cards) .count { color: inherit; }
+.background-preview { display: block; max-width: 100%; max-height: 8rem; border: 1px solid var(--line); border-radius: 8px; }

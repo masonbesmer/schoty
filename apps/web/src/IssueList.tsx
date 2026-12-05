@@ -7,7 +7,7 @@ import { Dialog } from "./Dialog.tsx";
 import { CsvImport } from "./CsvImport.tsx";
 import { blockedText } from "./rules.ts";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
-import { Alert, useAction, val } from "./forms.tsx";
+import { Alert, Checklist, useAction, val } from "./forms.tsx";
 import { dateAfter, priorities, priorityLabel, statusName, textDoc, typeName, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Issue, type Project } from "./issues.ts";
 import { href, navigate } from "./route.ts";
 
@@ -40,7 +40,7 @@ export function IssueRows({ issues, project, selection }: { issues: Issue[]; pro
       <td><a href={href({ org, project: project?.id, issue: issue.key })} onClick={(event) => {
         event.preventDefault();
         navigate({ org, project: project?.id ?? projects.find((p) => p.id === issue.projectId)?.id, issue: issue.key });
-      }}>{issue.title}</a></td>
+      }}>{issue.title}</a> <Checklist checklist={issue.checklist} /></td>
       <td>{typeName(types, issue.type)}</td>
       <td>{statusName(types, issue)}</td>
       <td>{priorityLabel[issue.priority]}</td>

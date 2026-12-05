@@ -52,6 +52,28 @@ describe("round trip", () => {
   });
 });
 
+describe("reference chips (ADR 0060)", () => {
+  const doc = (...content: object[]) => ({ type: "doc", schemaVersion: 1, content: [{ type: "paragraph", content }] }) as RichTextDoc;
+  const ref = { type: "issueRef", attrs: { id: "0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11", key: "OPS-3", title: "<b>Rotate</b> keys", statusName: "Backlog", statusCategory: "todo" } };
+
+  it("shows key, title and status of a readable reference as text", () => {
+    editor = createSchotyEditor({ doc: doc({ type: "text", text: "See " }, ref) });
+    const chip = editor.view.dom.querySelector(".issue-ref");
+    expect(chip?.textContent).toBe("OPS-3 <b>Rotate</b> keys Backlog");
+    expect(chip?.querySelector("b")).toBeNull();
+    expect(chip?.querySelector(".issue-ref-status")?.getAttribute("data-category")).toBe("todo");
+    expect(fromEditorContent(editor.getJSON())).toEqual(doc({ type: "text", text: "See " }, ref));
+  });
+
+  it("shows the server's unavailable reference as a neutral chip that saves back unchanged", () => {
+    const original = doc({ type: "text", text: "See " }, { type: "text", text: "Unavailable reference" }, { type: "text", text: " now" });
+    editor = createSchotyEditor({ doc: original });
+    expect(editor.view.dom.querySelector(".issue-ref.unavailable")?.textContent).toBe("Unavailable reference");
+    expect(fromEditorContent(editor.getJSON())).toEqual(original);
+    expect(plainText(original)).toBe("See Unavailable reference now");
+  });
+});
+
 describe("XSS and unsafe content", () => {
   const para = (marks: object[], text = "x") => ({ type: "doc", schemaVersion: 1, content: [{ type: "paragraph", content: [{ type: "text", text, marks }] }] }) as RichTextDoc;
 
