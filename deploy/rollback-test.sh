@@ -19,6 +19,7 @@ cleanup() {
   status=$?
   if [ $status -ne 0 ]; then cat "$work"/*.log 2>/dev/null || true; prev logs --no-color --tail 40 app || true; fi
   bad down -v --remove-orphans >/dev/null 2>&1 || true
+  docker image rm "$prev_image" "$bad_image" >/dev/null 2>&1 || true
   git worktree remove --force "$work/prev" >/dev/null 2>&1 || true
   rm -rf "$work"
   exit $status
@@ -57,15 +58,15 @@ chmod 0644 "$work/restore/$archive"
 
 step "the upgrade fails half-way"
 prev stop app
-! bad run --rm --no-deps -T app migrate >"$work/failed.log" 2>&1
+refuses "$work/failed.log" bad run --rm --no-deps -T app migrate
 grep -q "90001" "$work/failed.log"
 test "$(schema)" = 90000
 echo "schema $before -> 90000 (90001 failed)"
 
 step "both images refuse the half-upgraded database"
-! bad run --rm --no-deps -T app serve >"$work/bad.log" 2>&1
+refuses "$work/bad.log" bad run --rm --no-deps -T app serve
 grep -q "90001" "$work/bad.log"
-! prev run --rm --no-deps -T app serve >"$work/prev.log" 2>&1
+refuses "$work/prev.log" prev run --rm --no-deps -T app serve
 grep -q "newer than this binary" "$work/prev.log"
 test "$(schema)" = 90000
 

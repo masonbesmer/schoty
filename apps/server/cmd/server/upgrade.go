@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"syscall"
@@ -18,11 +19,18 @@ import (
 
 // migrateAtlas runs the one-time rename of an Atlas-named database (ADR 0062).
 func migrateAtlas(ctx context.Context, cfg *config.Config) error {
-	owner, err := ownerPool(ctx, cfg)
+	if cfg.DB.OwnerUser == "" {
+		return errors.New("SCHOTY_DB_OWNER_USER is not set; migrate-atlas needs the owner role")
+	}
+	// One connection: migrate-atlas refuses while any other session uses the database.
+	owner, err := db.Connect(ctx, cfg.DB.Host, cfg.DB.Port, cfg.DB.Name, cfg.DB.SSLMode, cfg.DB.OwnerUser, cfg.DB.OwnerPassword, 1)
 	if err != nil {
 		return err
 	}
 	defer owner.Close()
+	if err := waitFor(ctx, owner.Ping); err != nil {
+		return fmt.Errorf("database unreachable: %w", err)
+	}
 	changed, err := db.MigrateAtlas(ctx, owner)
 	if err != nil {
 		return err
@@ -69,7 +77,8 @@ func upgradeCheck(ctx context.Context, cfg *config.Config, args []string) error 
 		}
 		var archive string
 		var finished time.Time
-		err = tx.QueryRow(ctx, `SELECT archive, finished_at FROM backup_runs WHERE state = 'succeeded' ORDER BY finished_at DESC LIMIT 1`).
+		err = tx.QueryRow(ctx, `SELECT archive, finished_at FROM backup_runs
+		  WHERE state = 'succeeded' AND archive IS NOT NULL AND finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT 1`).
 			Scan(&archive, &finished)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
@@ -83,30 +92,38 @@ func upgradeCheck(ctx context.Context, cfg *config.Config, args []string) error 
 	if err != nil {
 		return err
 	}
-	if t := cfg.Backup.Target; t != "" && !strings.HasPrefix(t, "s3://") {
+	// Backup target problems are reported, not fatal: the check is still useful without them.
+	r["backup_free_bytes"], r["newest_archive"] = nil, nil
+	var problems []string
+	if t := cfg.Backup.Target; t == "" {
+		problems = append(problems, "no backup target is configured (SCHOTY_BACKUP_TARGET)")
+	} else if !strings.HasPrefix(t, "s3://") {
 		var st syscall.Statfs_t
 		if err := syscall.Statfs(t, &st); err != nil {
-			return err
+			problems = append(problems, "backup target: "+err.Error())
+		} else {
+			r["backup_free_bytes"] = uint64(st.Bavail) * uint64(st.Bsize)
 		}
-		r["backup_free_bytes"] = uint64(st.Bavail) * uint64(st.Bsize)
 	}
+	var names []string
 	if cfg.Backup.Target != "" {
 		// Archives in the target, including ones `backup create` made outside the scheduler.
 		store, err := backupStore(cfg)
-		if err != nil {
-			return err
+		if err == nil {
+			names, err = store.List(ctx)
 		}
-		names, err := store.List(ctx)
 		if err != nil {
-			return err
+			problems = append(problems, "list backup target: "+err.Error())
 		}
-		r["newest_archive"] = nil
-		var newest time.Time
-		for _, n := range names {
-			if at, ok := backup.ArchiveTime(n); ok && at.After(newest) {
-				newest = at
-				r["newest_archive"] = map[string]any{"archive": n, "age_hours": int(time.Since(at).Hours())}
-			}
+	}
+	if len(problems) > 0 {
+		r["backup_problems"] = problems
+	}
+	var newest time.Time
+	for _, n := range names {
+		if at, ok := backup.ArchiveTime(n); ok && at.After(newest) {
+			newest = at
+			r["newest_archive"] = map[string]any{"archive": n, "age_hours": int(time.Since(at).Hours())}
 		}
 	}
 	out := json.NewEncoder(os.Stdout)

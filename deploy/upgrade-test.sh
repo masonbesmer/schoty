@@ -39,8 +39,7 @@ cleanup() {
   exit $status
 }
 trap cleanup EXIT
-step() { printf '\n== %s\n' "$*"; }
-json() { python3 -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
+source deploy/drill-lib.sh
 psql_a() { as_a dc schoty-upgrade-a exec -T db psql -U "$owner" -d "$dbname" -tAc "$1"; }
 schema() { psql_a "SELECT max(version_id) FROM goose_db_version WHERE is_applied"; }
 
@@ -103,14 +102,16 @@ chmod 0644 "$work/restore/$archive"
 
 if [ -n "$atlas" ]; then
   step "Atlas: the new image refuses the Atlas database and changes nothing"
+  refuses "$work/atlas.log" new_a run --rm --no-deps -T app admin migrate-atlas # the Atlas server is still connected
+  grep -q "other connections to this database" "$work/atlas.log"
   old_a stop app
-  ! new_a run --rm --no-deps -T app migrate >"$work/atlas.log" 2>&1
+  refuses "$work/atlas.log" new_a run --rm --no-deps -T app migrate
   grep -q "created by an Atlas build" "$work/atlas.log"
   test "$(schema)" = "$old_schema"
   test "$(psql_a "SELECT count(*) FROM pg_roles WHERE rolname = 'atlas_app'")" = 1
   step "migrate-atlas: refuses an unrelated database, renames once, then is a no-op"
   psql_a "CREATE DATABASE unrelated" >/dev/null
-  ! new_a run --rm --no-deps -T -e SCHOTY_DB_NAME=unrelated app admin migrate-atlas >"$work/atlas.log" 2>&1
+  refuses "$work/atlas.log" new_a run --rm --no-deps -T -e SCHOTY_DB_NAME=unrelated app admin migrate-atlas
   grep -q "neither an Atlas nor a Schoty database" "$work/atlas.log"
   new_a run --rm --no-deps -T app admin migrate-atlas | json 'd["changed"]' | grep -qx True
   new_a run --rm --no-deps -T app admin migrate-atlas | json 'd["changed"]' | grep -qx False
@@ -146,8 +147,8 @@ fi
 if [ "$new_schema" -gt "$old_schema" ]; then
   step "the old image refuses the upgraded schema"
   as_a dc schoty-upgrade-a stop app
-  ! old_a run --rm --no-deps -T app serve >"$work/downgrade.log" 2>&1
-  grep -Eq "schema version|newer|binary expects|migrat" "$work/downgrade.log"
+  refuses "$work/downgrade.log" old_a run --rm --no-deps -T app serve
+  grep -Eq "newer than this binary|binary expects" "$work/downgrade.log"
   new_a up -d --wait --wait-timeout 120
 fi
 

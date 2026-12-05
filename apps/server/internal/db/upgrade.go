@@ -141,6 +141,15 @@ func MigrateAtlas(ctx context.Context, owner *pgxpool.Pool) (changed bool, err e
 			return nil // already Schoty: nothing to do
 		case !history || (atlas == 0 && !atlasRole):
 			return refused("this is neither an Atlas nor a Schoty database (no migration history or app role); check SCHOTY_DB_NAME and SCHOTY_DB_HOST")
+		}
+		var others int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()`).
+			Scan(&others); err != nil {
+			return err
+		}
+		switch {
+		case others > 0:
+			return refused("%d other connections to this database: stop the server (and anything else using the database), then run migrate-atlas again", others)
 		case !bypass:
 			return refused("SCHOTY_DB_OWNER_USER must bypass row-level security to rewrite stored documents")
 		case atlasRole && schotyRole:
@@ -151,16 +160,22 @@ func MigrateAtlas(ctx context.Context, owner *pgxpool.Pool) (changed bool, err e
 			}
 		}
 		if _, err := tx.Exec(ctx, `DO $$
-DECLARE p record;
+DECLARE p record; detail text;
 BEGIN
   IF to_regclass('river_job') IS NOT NULL THEN
-    UPDATE river_job SET kind = 'schoty_' || substr(kind, 7) WHERE kind LIKE 'atlas\_%';
+    -- unique_key was hashed from the old kind; cleared rather than recomputed.
+    UPDATE river_job SET kind = 'schoty_' || substr(kind, 7), unique_key = NULL WHERE kind LIKE 'atlas\_%';
   END IF;
-  FOR p IN SELECT c.table_name, c.column_name FROM information_schema.columns c JOIN information_schema.tables t
+  FOR p IN SELECT c.table_schema, c.table_name, c.column_name FROM information_schema.columns c JOIN information_schema.tables t
       USING (table_schema, table_name)
     WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE' AND c.data_type = 'jsonb' AND c.is_generated = 'NEVER' LOOP
-    EXECUTE format('UPDATE %I SET %I = replace(%I::text, %L, %L)::jsonb WHERE %I::text LIKE %L', p.table_name, p.column_name,
-      p.column_name, '"atlas-attachment:', '"schoty-attachment:', p.column_name, '%"atlas-attachment:%');
+    BEGIN
+      EXECUTE format('UPDATE %I.%I SET %I = replace(%I::text, %L, %L)::jsonb WHERE %I::text LIKE %L', p.table_schema, p.table_name,
+        p.column_name, p.column_name, '"atlas-attachment:', '"schoty-attachment:', p.column_name, '%"atlas-attachment:%');
+    EXCEPTION WHEN check_violation THEN -- the longer reference no longer fits a size limit
+      GET STACKED DIAGNOSTICS detail = PG_EXCEPTION_DETAIL;
+      RAISE EXCEPTION 'renaming atlas-attachment: references in %.% breaks % (%)', p.table_name, p.column_name, SQLERRM, detail;
+    END;
   END LOOP;
   FOR p IN SELECT schemaname, tablename, policyname, qual, with_check FROM pg_policies
     WHERE coalesce(qual, '') || coalesce(with_check, '') LIKE '%''atlas.%' LOOP

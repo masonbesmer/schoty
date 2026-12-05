@@ -146,8 +146,15 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	if err := waitFor(ctx, pool.Ping); err != nil {
 		return fmt.Errorf("database unreachable as %s: %w", cfg.DB.AppUser, err)
 	}
-	if v, err := db.SchemaVersion(ctx, pool); err != nil || v != db.LatestVersion() {
-		return fmt.Errorf("schema version %d, binary expects %d: run `schoty migrate` (err: %v)", v, db.LatestVersion(), err)
+	state, err := db.ReadSchema(ctx, pool)
+	if err != nil {
+		return err
+	}
+	if err := db.CheckUpgrade(state, db.Known(), db.MinimumVersion); err != nil {
+		return err
+	}
+	if v := state.Current(); v != db.LatestVersion() {
+		return fmt.Errorf("schema version %d, binary expects %d: run `schoty migrate`", v, db.LatestVersion())
 	}
 	storage, err := attachment.Open(cfg.AttachmentRoot, cfg.AttachmentMaxBytes, cfg.AttachmentQuotaBytes)
 	if err != nil {

@@ -1,6 +1,19 @@
-# Shared by rollback-test.sh and restore-cross-arch.sh (source it; needs $work).
+# Shared by upgrade-test.sh, rollback-test.sh and restore-cross-arch.sh (source it; needs $work).
 step() { printf '\n== %s\n' "$*"; }
 json() { python3 -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
+
+# refuses LOG CMD...: CMD must fail within 120 s. Success, or a hang (killed), fails the drill.
+refuses() {
+  local log=$1 status=0 pid timer
+  shift
+  "$@" >"$log" 2>&1 &
+  pid=$!
+  (sleep 120; kill "$pid" 2>/dev/null) &
+  timer=$!
+  wait "$pid" || status=$?
+  kill "$timer" 2>/dev/null || true
+  if [ "$status" -eq 0 ] || [ "$status" -ge 128 ]; then echo "expected a refusal, got exit $status: $*" >&2; return 1; fi
+}
 
 # seed URL SETUP_TOKEN: the first administrator, an issue and a 500 kB attachment.
 # Sets password, org, issue, asset, sum.

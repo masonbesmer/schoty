@@ -19,6 +19,8 @@ cleanup() {
   if [ $status -ne 0 ]; then arm logs --no-color --tail 40 app || true; amd logs --no-color --tail 40 app || true; fi
   arm down -v --remove-orphans >/dev/null 2>&1 || true
   amd down -v --remove-orphans >/dev/null 2>&1 || true
+  docker image rm schoty-xarch:arm64 schoty-xarch:amd64 >/dev/null 2>&1 || true
+  docker image rm --platform linux/amd64 "$(sed -n 's/^ *image: \(postgres:.*\)$/\1/p' compose.yaml)" >/dev/null 2>&1 || true # the emulated database
   rm -rf "$work"
   exit $status
 }
