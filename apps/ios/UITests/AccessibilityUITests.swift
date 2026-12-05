@@ -206,20 +206,7 @@ final class AccessibilityUITests: XCTestCase {
         let server = try await product()
         let org = try await server.organization()
         let project = try await server.project(org, key: "START")
-        let origin = "https://links.example.test"
-        let manifest: [String: Any] = [
-            "manifestVersion": 1, "id": "dev.schoty.iostest", "name": "Links test", "publisher": "Schoty tests", "version": "1.0.0",
-            "description": "Adds a link to issue detail.", "apiVersion": 1, "endpoint": "\(origin)/webhook",
-            "scopes": ["issues:read"], "events": ["plugin.ping"], "configSchema": ["type": "object", "properties": [:]],
-            "links": [["label": "Open in Links test", "url": "\(origin)/orgs/{org}/projects/{project}/issues/{issue}"]],
-        ]
-        // Owner session signed in moments ago: recent authentication for the install.
-        let (installed, status) = try await server.send("POST", "orgs/\(org)/plugins", [
-            "manifest": manifest, "scopes": ["issues:read"], "events": ["plugin.ping"], "projects": [project], "grant": "viewer",
-        ])
-        XCTAssertEqual(status, 201, "\(installed)")
-        let install = try XCTUnwrap((installed["install"] as? [String: Any])?["id"] as? String)
-        created.append("orgs/\(org)/plugins/\(install)")
+        let origin = try await installLinksPlugin(server, org, project)
         let key = try await createIssue(server, org, project, "Linked \(UUID().uuidString.prefix(6))")
         let (issue, _) = try await server.send("GET", "orgs/\(org)/issues/by-key/\(key)")
         let issueID = try XCTUnwrap(issue["id"] as? String)
@@ -239,6 +226,26 @@ final class AccessibilityUITests: XCTestCase {
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 15), "the link did not open in the browser")
         app.activate()
+    }
+
+    /// Installs a plugin with one issue link (START only); tearDown uninstalls it. Returns its origin.
+    @MainActor
+    private func installLinksPlugin(_ server: Server, _ org: String, _ project: String) async throws -> String {
+        let origin = "https://links.example.test"
+        let manifest: [String: Any] = [
+            "manifestVersion": 1, "id": "dev.schoty.iostest", "name": "Links test", "publisher": "Schoty tests", "version": "1.0.0",
+            "description": "Adds a link to issue detail.", "apiVersion": 1, "endpoint": "\(origin)/webhook",
+            "scopes": ["issues:read"], "events": ["plugin.ping"], "configSchema": ["type": "object", "properties": [:]],
+            "links": [["label": "Open in Links test", "url": "\(origin)/orgs/{org}/projects/{project}/issues/{issue}"]],
+        ]
+        // Owner session signed in moments ago: recent authentication for the install.
+        let (installed, status) = try await server.send("POST", "orgs/\(org)/plugins", [
+            "manifest": manifest, "scopes": ["issues:read"], "events": ["plugin.ping"], "projects": [project], "grant": "viewer",
+        ])
+        XCTAssertEqual(status, 201, "\(installed)")
+        let install = try XCTUnwrap((installed["install"] as? [String: Any])?["id"] as? String)
+        created.append("orgs/\(org)/plugins/\(install)")
+        return origin
     }
 
     @MainActor
@@ -315,6 +322,7 @@ final class AccessibilityUITests: XCTestCase {
         let project = try await server.project(org, key: "START")
         let day = Date.ISO8601FormatStyle(timeZone: .current).year().month().day()
         let first = Calendar.current.dateInterval(of: .month, for: .now)!.start
+        _ = try await installLinksPlugin(server, org, project)
         let key = try await createIssue(server, org, project, "Grows \(UUID().uuidString.prefix(6))",
                                         start: first.formatted(day), due: Calendar.current.date(byAdding: .day, value: 20, to: first)!.formatted(day))
         func height(_ element: XCUIElement, _ app: XCUIApplication) -> CGFloat {
@@ -338,7 +346,8 @@ final class AccessibilityUITests: XCTestCase {
                 self.open("issue-\(key)", in: app)
                 return [height(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'transition-'")).firstMatch, app),
                         height(app.staticTexts["noApprovals"], app), height(app.buttons["approveIssue"], app),
-                        height(app.buttons["addPhoto"], app), height(app.staticTexts["noComments"], app)]
+                        height(app.buttons["addPhoto"], app), height(app.buttons["pluginLink-0"], app),
+                        height(app.staticTexts["noComments"], app)]
             }),
         ]
         for (name, measure) in screens {
