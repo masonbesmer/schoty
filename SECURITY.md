@@ -1,0 +1,25 @@
+# Security policy
+
+## Reporting a vulnerability
+
+Report privately through GitHub: on https://github.com/masonbesmer/schoty open **Security › Report a vulnerability** (a private security advisory). Do not open a public issue, discussion or pull request for a vulnerability.
+
+Include:
+
+- the affected component (server, web app, iOS app, agent adapter, plugin SDK) and version (image tag, `git describe --tags --always`, or iOS version and build);
+- steps to reproduce, or a proof of concept, against your own installation;
+- the impact you see (what an attacker gains, and what access they need first);
+- any logs, with tokens, passwords, keys and personal data removed.
+
+Do not test against installations you do not run, and do not send backups, exports or secrets.
+
+## Supported versions
+
+Security fixes go into the latest minor release only. Upgrade to it along the supported paths in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md); older releases do not receive fixes.
+
+## What to expect
+
+- Acknowledgement within 3 business days.
+- Fix targets after confirmation: critical 7 days, high 30 days, medium 90 days, low in a later release. A fix that changes a contract may take longer; you will be told why.
+- Coordinated disclosure: the advisory is published with the fixed release, crediting you unless you prefer otherwise.
+- No bug bounty.

@@ -16,7 +16,7 @@ Do not attach backups, organization exports, `secrets/`, `.env`, the age backup 
 
 ## Security issues
 
-Do not open a public issue for a vulnerability. Until the project publishes `SECURITY.md` (planned for 1.0), report it privately to the maintainer through the repository host's private vulnerability reporting, with the version, the steps and the impact you see.
+Do not open a public issue for a vulnerability. Report it privately as [SECURITY.md](../SECURITY.md) describes.
 
 ## Diagnostics checklist
 

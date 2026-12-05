@@ -1,6 +1,10 @@
 # Project Schoty — product and architecture baseline
 
-**Schoty is a temporary internal codename, not a cleared public brand.** Specification revision 1.0, 2026-11-28. This package is a development specification, not a working implementation. Start in an empty Git repository by copying these files into its root. No existing repository or signing account has been accessed.
+**Schoty is the project's public name (ADR 0067; trademark search and domain are operator steps).** Specification revision 1.0, 2026-11-28. This package is a development specification, not a working implementation. Start in an empty Git repository by copying these files into its root. No existing repository or signing account has been accessed.
+
+## Project documents
+
+[SECURITY.md](SECURITY.md) (report vulnerabilities privately) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [LICENSE](LICENSE) (Apache-2.0) · [NOTICE](NOTICE) · [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) · [docs/SUPPORT.md](docs/SUPPORT.md) · [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)
 
 ## How to use this package
 1. Read `AGENTS.md`, then `docs/00-product.md` and `docs/01-architecture.md`.
