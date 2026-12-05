@@ -81,13 +81,14 @@ func CheckUpgrade(s Schema, known []int64, minimum int64) error {
 }
 
 // atlasObjects counts objects in this database still named by an Atlas build: policies
-// reading atlas.* settings or granted to atlas_app, atlas_* functions, and function
-// bodies or column defaults mentioning atlas.
+// reading an 'atlas.* setting or granted to atlas_app, functions named atlas_*, and
+// function bodies or column defaults reading an 'atlas.* setting. Only these forms
+// count, so other uses of the word never block startup (TestAtlasPatternsAbsent).
 const atlasObjects = `SELECT
-  (SELECT count(*) FROM pg_policies WHERE coalesce(qual, '') || coalesce(with_check, '') LIKE '%atlas.%' OR 'atlas_app' = ANY(roles))
+  (SELECT count(*) FROM pg_policies WHERE coalesce(qual, '') || coalesce(with_check, '') LIKE '%''atlas.%' OR 'atlas_app' = ANY(roles))
 + (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-     WHERE n.nspname = 'public' AND (p.proname LIKE 'atlas\_%' OR p.prosrc LIKE '%atlas%'))
-+ (SELECT count(*) FROM pg_attrdef WHERE pg_get_expr(adbin, adrelid) LIKE '%atlas%')`
+     WHERE n.nspname = 'public' AND (p.proname LIKE 'atlas\_%' OR p.prosrc LIKE '%''atlas.%'))
++ (SELECT count(*) FROM pg_attrdef WHERE pg_get_expr(adbin, adrelid) LIKE '%''atlas.%')`
 
 // ReadSchema reads the migration state without changing anything.
 func ReadSchema(ctx context.Context, q interface {
@@ -143,7 +144,8 @@ func MigrateAtlas(ctx context.Context, owner *pgxpool.Pool) (changed bool, err e
 			return refused("this is neither an Atlas nor a Schoty database (no migration history or app role); check SCHOTY_DB_NAME and SCHOTY_DB_HOST")
 		}
 		var others int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()`).
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()
+		  AND backend_type = 'client backend'`).
 			Scan(&others); err != nil {
 			return err
 		}
@@ -160,23 +162,19 @@ func MigrateAtlas(ctx context.Context, owner *pgxpool.Pool) (changed bool, err e
 			}
 		}
 		if _, err := tx.Exec(ctx, `DO $$
-DECLARE p record; detail text;
+DECLARE p record;
 BEGIN
   IF to_regclass('river_job') IS NOT NULL THEN
     -- unique_key was hashed from the old kind; cleared rather than recomputed.
     UPDATE river_job SET kind = 'schoty_' || substr(kind, 7), unique_key = NULL WHERE kind LIKE 'atlas\_%';
   END IF;
-  FOR p IN SELECT c.table_schema, c.table_name, c.column_name FROM information_schema.columns c JOIN information_schema.tables t
-      USING (table_schema, table_name)
-    WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE' AND c.data_type = 'jsonb' AND c.is_generated = 'NEVER' LOOP
-    BEGIN
-      EXECUTE format('UPDATE %I.%I SET %I = replace(%I::text, %L, %L)::jsonb WHERE %I::text LIKE %L', p.table_schema, p.table_name,
-        p.column_name, p.column_name, '"atlas-attachment:', '"schoty-attachment:', p.column_name, '%"atlas-attachment:%');
-    EXCEPTION WHEN check_violation THEN -- the longer reference no longer fits a size limit
-      GET STACKED DIAGNOSTICS detail = PG_EXCEPTION_DETAIL;
-      RAISE EXCEPTION 'renaming atlas-attachment: references in %.% breaks % (%)', p.table_name, p.column_name, SQLERRM, detail;
-    END;
-  END LOOP;
+  -- Image sources in the rich-text documents of the v0.1.0 schema (jsonb text form).
+  UPDATE public.issues SET description = replace(description::text, '"src": "atlas-attachment:', '"src": "schoty-attachment:')::jsonb
+    WHERE description::text LIKE '%"src": "atlas-attachment:%';
+  UPDATE public.issue_comments SET body = replace(body::text, '"src": "atlas-attachment:', '"src": "schoty-attachment:')::jsonb
+    WHERE body::text LIKE '%"src": "atlas-attachment:%';
+  UPDATE public.comment_revisions SET body = replace(body::text, '"src": "atlas-attachment:', '"src": "schoty-attachment:')::jsonb
+    WHERE body::text LIKE '%"src": "atlas-attachment:%';
   FOR p IN SELECT schemaname, tablename, policyname, qual, with_check FROM pg_policies
     WHERE coalesce(qual, '') || coalesce(with_check, '') LIKE '%''atlas.%' LOOP
     EXECUTE format('ALTER POLICY %I ON %I.%I', p.policyname, p.schemaname, p.tablename)

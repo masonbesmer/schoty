@@ -2,6 +2,7 @@ package db
 
 import (
 	"errors"
+	"io/fs"
 	"slices"
 	"strings"
 	"testing"
@@ -34,6 +35,26 @@ func TestCheckUpgrade(t *testing.T) {
 				t.Fatalf("got %v, want refusal containing %q", err, c.message)
 			}
 		})
+	}
+}
+
+// The shipped migrations create none of the forms atlasObjects counts, so a current
+// database is never taken for an Atlas one.
+func TestAtlasPatternsAbsent(t *testing.T) {
+	entries, err := fs.ReadDir(migrations, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		sql, err := fs.ReadFile(migrations, "migrations/"+e.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, form := range []string{"'atlas.", "atlas_app", "FUNCTION atlas_", "atlas-attachment:"} {
+			if strings.Contains(string(sql), form) {
+				t.Errorf("%s contains %q", e.Name(), form)
+			}
+		}
 	}
 }
 
