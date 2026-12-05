@@ -10,9 +10,11 @@ AGENT := apps/agent
 CONTRACT := packages/api-contract/openapi.yaml
 SWIFT_SDK := packages/sdk-swift
 IOS := apps/ios
+# Product version of `make build` (the Compose build default in compose.yaml matches it).
+SCHOTY_VERSION ?= 1.0.0
 
 .PHONY: bootstrap generate generate-go generate-sqlc generate-ts generate-swift generate-editor check-generated lint \
-        test-unit test-integration test-agent test-contract test-e2e test-plugin test-ios test-ios-product build compose-smoke test-restore test-upgrade test-upgrade-matrix test-rollback test-restore-cross-arch image-oci test-perf test-github-live test-github-app-live test-mcp-client test-ollama-live test-e2e-github test-ios-github test-oidc scan licenses check-licenses verify
+        test-unit test-integration test-agent test-contract test-e2e test-plugin test-ios test-ios-product app-store-screenshots build compose-smoke test-restore test-upgrade test-upgrade-matrix test-rollback test-restore-cross-arch image-oci test-perf test-github-live test-github-app-live test-mcp-client test-ollama-live test-e2e-github test-ios-github test-oidc scan licenses check-licenses verify
 
 bootstrap:
 	command -v pnpm >/dev/null || sh deploy/install-pnpm.sh
@@ -139,8 +141,13 @@ test-ios:
 	  test -n "$$sim" || { echo "no iPhone Duo simulator; set SIMULATOR_ID" >&2; exit 1; }; \
 	  cd $(IOS) && xcodebuild -quiet -project Schoty.xcodeproj -scheme Schoty -destination "id=$$sim" -derivedDataPath $(IOS_DD) test $(IOS_TEST_ARGS)
 
+# App Store screenshots (V10-5): seeded disposable server, one simulator per required size,
+# PNGs in docs/evidence/v1.0/app-store/ (deploy/app-store-screenshots.sh).
+app-store-screenshots:
+	./deploy/app-store-screenshots.sh
+
 build:
-	cd $(SERVER) && go build -trimpath -o ../../bin/schoty ./cmd/server
+	cd $(SERVER) && go build -trimpath -ldflags='-X main.version=$(SCHOTY_VERSION)' -o ../../bin/schoty ./cmd/server
 	cd $(AGENT) && go build -trimpath -o ../../bin/schoty-agent .
 	pnpm -r --if-present build
 
