@@ -1,0 +1,8 @@
+# TLS for a perf run over a LAN address (deploy/perf.sh with SCHOTY_PERF_HOST): the
+# server terminates TLS with a throwaway self-signed certificate made for that run.
+services:
+  app:
+    environment:
+      SCHOTY_TLS_CERT_FILE: /run/perf-tls/cert.pem
+      SCHOTY_TLS_KEY_FILE: /run/perf-tls/key.pem
+    volumes: ["${SCHOTY_SECRETS_DIR}/tls:/run/perf-tls:ro"]

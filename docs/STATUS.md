@@ -1300,3 +1300,16 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
 
 - Branch `release/0.8.0` from `develop` at 9d41c7f. On 9d41c7f, one run each, nothing else using the machine: `make verify` → 0 (integration 394 passed, 0 failed, 0 skipped; E2E 55 passed; `make test-ios` 114 tests, 67 passed, 47 skipped without a product server; unit TS SDK 20, editor 34 + 3 skipped, plugin SDK 81, web 53; contract Go, TS 20, Swift 21). `SCHOTY_AUTH_PORT=18181 SCHOTY_FAKEGIT_PORT=18190 make test-ios-product` → 0 (114 tests: 110 passed, 0 failed, 4 opt-in skips; round trip 3/3). `make test-plugin` → 0. `SCHOTY_UPGRADE_FROM=v0.7.0 make test-upgrade` → 0 (48 → 50). `make test-upgrade-matrix` → 0 (eight sources, all → 50). `make test-rollback` → 0. `make test-restore-cross-arch` → 0. `make compose-smoke` → 0. `make test-restore` → 0. `make scan` → 0. `make image-oci` → 0.
 - Release report: `docs/evidence/v0.8/release-report.md`. Next: push `develop` and `release/0.8.0`, pull request into `main`, CI, merge, signed tag `v0.8.0`, merge `main` back into `develop`; then v0.9 per docs/19 (plan docs/22).
+
+### V9-0 — v0.9 plan (2026-12-05, Claude Code)
+
+- docs/22-v0.9.md (decisions, tasks V9-1…V9-6, gates I01–I06) from `develop` at cc223c3 after v0.8.0 (PR #7, merge 6140069, tag object 686719f). docs/19: v0.9 plan pointer and the release-gate cause.
+- Release-gate cause: `gh run view 47501215074` reports a workflow file issue; the run page annotation says GitHub restricts `pull_request_target` on public repositories by default and asks for an Actions policy. Repository Actions permissions (`gh api …/actions/permissions`): enabled, all actions allowed, default workflow permissions read. The fix is a repository setting for the operator (runbook step 1); the workflow is unchanged.
+
+### V9-2 / V9-3 — M20 tooling and operator runbook (2026-12-05, Claude Code)
+
+- `deploy/perf.sh`: `SCHOTY_PERF_HOST` (default `localhost`). For another address the server must use https (it refuses plain http off loopback), so the script makes a one-day self-signed P-256 certificate for that address in the run's secrets directory (removed on exit), adds `deploy/compose.perf-tls.yaml` (`SCHOTY_TLS_CERT_FILE`/`_KEY_FILE`), and passes it to the client; `cmd/perf` gains `-ca-file` (trusted roots for every request and the event stream). The report records `base_url`. `deploy/upgrade-matrix.sh` adds `v0.8.0`; COMPATIBILITY lists v0.3.0 … v0.8.0.
+- Tooling check (not the release measurement; the machine was running other agents): `SCHOTY_PERF_HOST=<LAN address> SCHOTY_PERF_DURATION=30s make test-perf` → 0 over `https://<LAN address>:18094`: p95 issue get 11.3 ms, list 10.4, create 87.5, update 97.0, search 329.9, event delivery 283.4 (460 events, 0 errors); peak memory app 72.5 MiB, db 206.1 MiB. The first try without TLS → 2 (app unhealthy: `SCHOTY_BASE_URL must be https`), which led to the TLS mode.
+- `docs/evidence/v0.9/operator-steps.md`: 13 operator steps (release-gate policy, screen readers, live issue-to-PR, live GitLab, public plugin host, APNs/device/widgets/Live Activities, Pi-class hardware, iOS 26, Mirroring, encrypted off-site DR repeat, second-machine M20, Linear CSV, GHES).
+- Commands: `go vet ./cmd/perf` → 0; `go build ./cmd/perf` → 0; `bash -n deploy/perf.sh` → 0.
+- Next: V9-1 (in progress), V9-4 security review (five area reviewers running).

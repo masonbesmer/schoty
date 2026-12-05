@@ -4,7 +4,7 @@ What Schoty keeps working across versions, and what it does not. Written for v0.
 
 ## Server upgrades
 
-- **Supported paths.** Any release upgrades directly to any later release: v0.1.0 as renamed on `main` (`3d15abf`), the v0.2 release state (`852bc16`; v0.2 was never tagged), v0.3.0 … v0.7.0, and on. `make test-upgrade-matrix` checks every one of them against the current tree. Installs built from the Atlas-named `v0.1.0` tag run `schoty admin migrate-atlas` once first (INSTALL, "Upgrades").
+- **Supported paths.** Any release upgrades directly to any later release: v0.1.0 as renamed on `main` (`3d15abf`), the v0.2 release state (`852bc16`; v0.2 was never tagged), v0.3.0 … v0.8.0, and on. `make test-upgrade-matrix` checks every one of them against the current tree. Installs built from the Atlas-named `v0.1.0` tag run `schoty admin migrate-atlas` once first (INSTALL, "Upgrades").
 - **Refused jumps.** The server refuses to start, changing nothing, on a schema newer than itself, applied migrations it does not know, a gap in applied migrations, a schema older than v0.1.0, or an Atlas-named database. The message names the cause and the next step. `schoty admin upgrade check` reports the same before an upgrade.
 - **No downgrades.** Migrations only move forward; an older image refuses an upgraded database. Roll back by restoring the pre-upgrade backup onto a clean installation of the older version (`make test-rollback` exercises this).
 - **Migrations that rewrite tables.** A release report names migrations that rewrite large tables or hold long locks (for example v0.8's `00049` on `issues`), so operators can plan the maintenance window.
