@@ -12,12 +12,8 @@ Needs: repository admin on GitHub.
 4. Optional: make `release-gate` a required check for `main` (Settings › Rules or Branches).
 Gate: process only (AGENTS.md "Branches"). Until done, each release report runs `sh .github/release-gate.sh` locally.
 
-## 2. Screen-reader pass (M18; ADR 0024 waiver)
-Needs: a Mac with VoiceOver, optionally Windows with NVDA; a signed build of the iOS app on a device (step 6 covers signing).
-1. `docker compose up -d --wait` with a seeded organization (or `make compose-smoke` style install), sign in on the web.
-2. Web, VoiceOver (Safari) and NVDA (Firefox or Chrome): sign in; Home; create an issue with the command palette; open the issue, edit fields, comment; board: move a card with the keyboard alternative (no drag); list view filters; Settings › Members; public board page. Expected: every control has a name and role, focus order follows the layout, moves and errors are announced.
-3. iOS, VoiceOver: sign in, Inbox, My work, open an issue, edit, comment, move on a board with the accessibility actions, Approvals, Shortcuts "Open My work".
-4. Record each screen with pass or the exact problem (screen, control, what was announced).
+## 2. Removed
+This step was removed by ADR 0071 (2026-12-06). M18 is covered by the automated checks (axe, `performAccessibilityAudit()`, keyboard and text-scaling tests). The numbers of steps 3–14 are unchanged.
 
 ## 3. Live issue-to-PR (C07)
 Needs: a throwaway GitHub repository the operator owns, branch protection on `main` requiring a review, a fine-grained token with Pull requests read/write on that repository only, a clone with push access, a logged-in Claude Code, and the operator's approval to let it run there.

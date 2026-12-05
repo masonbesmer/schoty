@@ -47,7 +47,7 @@ Step: run each step as written in [docs/evidence/v0.9/operator-steps.md](../v0.9
 | Item | Runbook step | Gates | Status |
 |---|---|---|---|
 | 4.1 | 1 Allow the release-gate workflow (`pull_request_target` Actions policy) | process (AGENTS.md "Branches") | **run** (2026-12-06): the operator set an Actions policy allowing `pull_request_target`; `release-gate` run 47567295844 (`pull_request_target`) passed on PR #9 at `980b7fe` |
-| 4.2 | 2 Screen-reader pass (VoiceOver iOS, VoiceOver/NVDA web) | M18 (ADR 0024 waiver) | **waived**, post-1.0 (2026-12-06, operator decision relayed by the orchestrator; reason: "1.0 ships as self-hosted source; App Store, published images and live hardware checks follow") |
+| 4.2 | 2 Removed (ADR 0071) | M18 | **waived**, post-1.0 (2026-12-06, operator decision relayed by the orchestrator; reason: "1.0 ships as self-hosted source; App Store, published images and live hardware checks follow"); step removed, ADR 0071 (2026-12-06) |
 | 4.3 | 3 Live issue-to-PR | C07 | **waived**, post-1.0 (2026-12-06, operator decision relayed by the orchestrator; reason: "1.0 ships as self-hosted source; App Store, published images and live hardware checks follow") |
 | 4.4 | 4 Live GitLab | B01 | **waived**, post-1.0 (2026-12-06, operator decision relayed by the orchestrator; reason: "1.0 ships as self-hosted source; App Store, published images and live hardware checks follow") |
 | 4.5 | 5 Plugin on a public HTTPS host | E03, E04 | **waived**, post-1.0 (2026-12-06, operator decision relayed by the orchestrator; reason: "1.0 ships as self-hosted source; App Store, published images and live hardware checks follow") |
