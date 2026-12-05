@@ -8,28 +8,28 @@ Task V9-4 of docs/22-v0.9.md. Date 2026-12-05, on `develop` at `7986003` (v0.8.0
 
 | ID | Severity | Finding | Where | State |
 |---|---|---|---|---|
-| ID-1 | medium | The organization two-factor policy counts enrollment, not how the session signed in: a member with a passkey and no TOTP gets a compliant session from the password alone (also through OIDC and the native code exchange); an instance admin's password reset therefore bypasses the passkey | `internal/identity/service.go` Login, migration 00045 `two_factor_compliant`, `identity/oidc.go`, `identity/invites.go` comment | Fix (V9-5a) |
-| ID-2 | medium | Setup, invitation redemption and password reset hash the submitted password (Argon2id 19 MiB) before checking the token and without a rate limit: unauthenticated memory/CPU exhaustion | `identity/service.go` Setup, `identity/invites.go` RedeemInvite, ResetPassword | Fix (V9-5a) |
+| ID-1 | medium | The organization two-factor policy counts enrollment, not how the session signed in: a member with a passkey and no TOTP gets a compliant session from the password alone (also through OIDC and the native code exchange); an instance admin's password reset therefore bypasses the passkey | `internal/identity/service.go` Login, migration 00045 `two_factor_compliant`, `identity/oidc.go`, `identity/invites.go` comment | Fixed (V9-5a, cb83687; ADR 0066) |
+| ID-2 | medium | Setup, invitation redemption and password reset hash the submitted password (Argon2id 19 MiB) before checking the token and without a rate limit: unauthenticated memory/CPU exhaustion | `identity/service.go` Setup, `identity/invites.go` RedeemInvite, ResetPassword | Fixed (V9-5a, cb83687; ADR 0066) |
 | FS-1 | medium | The `serve` process keeps an owner-role (in Compose a PostgreSQL superuser) pool for scheduled backups; code execution in the app would get a superuser connection. INSTALL says the app "cannot bypass row-level security", which overstates it | `cmd/server/main.go` backupAdmin, `cmd/server/backup.go`, `compose.yaml`, INSTALL | Accept (ADR 0065, operator review); INSTALL corrected |
 | FS-2 | medium | A restored copy keeps automation rules enabled and queued email, push and automation jobs, so a drill or staging clone can send webhooks, emails and pushes; INSTALL and docs/09 say it does not call out | `internal/backup/restore.go` | Fix (V9-5b) |
 | ID-3 | low (unconfirmed, IdP-dependent) | OIDC account linking starts from a cross-site-triggerable GET | `httpserver/oidc.go`, `identity/oidc.go` | Accept (ADR 0065) |
-| ID-4 | low | Login lockouts checked before and counted after the hash: parallel guesses exceed the limits | `identity/service.go` | Fix (V9-5a) |
-| ID-5 | low | Re-authentication allows 5 attempts a minute with no long-window cap | `identity/totp.go` Reauthenticate | Fix (V9-5a) |
+| ID-4 | low | Login lockouts checked before and counted after the hash: parallel guesses exceed the limits | `identity/service.go` | Fixed (V9-5a, cb83687; ADR 0066) |
+| ID-5 | low | Re-authentication allows 5 attempts a minute with no long-window cap | `identity/totp.go` Reauthenticate | Fixed (V9-5a, cb83687; ADR 0066) |
 | ID-6 | low | Password reset keeps passkeys an attacker may have registered | `identity/invites.go` ResetPassword | Accept (ADR 0065) |
 | FS-3 | low | Attachment reservations and uploads have no rate or count limit; pending reservations can fill the quota | `tenancy/attachments.go`, `httpserver/server.go` | Fix (V9-5b) |
 | FS-4 | low | `schoty admin backup verify` checks checksums but not the manifest MAC | `cmd/server/backup.go`, `backup/restore.go` Verify | Fix (V9-5b) |
 | FS-5 | low | Organization import accepts non-canonical UUID spellings (kept unmapped) and non-ready attachment rows that count toward quota forever | `tenancy/import.go` | Fix (V9-5b) |
 | OB-1 | low | An approval decision checks the project before locking the run; a concurrent issue move lets a contributor of the old project decide | `tenancy/agent_runs.go` DecideApproval | Fix (V9-5b) |
 | OB-2 | low | The non-public address check misses `0.0.0.0/8`, `240.0.0.0/4`, `::/96`, `fec0::/10`, `192.88.99.0/24`, `100::/64`, `2001:db8::/32` | `internal/git/git.go` | Fix (V9-5b) |
-| AZ-1 | low | Public boards stay live after the publisher is refused by the two-factor policy | `tenancy/publications.go` livePublication | Fix (V9-5a) |
+| AZ-1 | low | Public boards stay live after the publisher is refused by the two-factor policy | `tenancy/publications.go` livePublication | Fixed (V9-5a, cb83687; ADR 0066) |
 | CL-1 | low | No `Strict-Transport-Security` when the base URL is https | `httpserver/server.go`, `httpserver/auth.go` | Fix (V9-5b) |
 | CL-2 | low | iOS attachment preview files can outlive the session in `tmp` | `apps/ios/Sources/Issues/AttachmentsSection.swift` | Fixed (V9-5c, eafe6f3) |
 | CL-3 | low | CI does not check that the committed iOS editor bundle matches its source (the local `make verify` does) | `.github/workflows/ci.yml` | Fixed (V9-5c, eafe6f3) |
 | CL-4 | low | pnpm installed without an integrity hash in the image build | `deploy/Dockerfile`, `package.json` | Fixed (V9-5c, eafe6f3) |
 | AZ-2 | info | `GRANT EXECUTE ON ALL FUNCTIONS` for River also grants every future function | `internal/db/db.go` grantRiver | Fix (V9-5b) |
-| AZ-3 | info | A person just refused by the two-factor policy can join presence for up to one heartbeat | `realtime/conn.go` | Fix (V9-5a) |
+| AZ-3 | info | A person just refused by the two-factor policy can join presence for up to one heartbeat | `realtime/conn.go` | Fixed (V9-5a, cb83687; ADR 0066) |
 | ID-7 | info | Rate limiter scans its map under the lock beyond 50k keys; IPv6 not grouped | `ratelimit/ratelimit.go` | Accept (ADR 0065) |
-| ID-8 | info | An instance admin's password reset can take over an account without TOTP (audited, by design) | `identity/invites.go` | Document (INSTALL) |
+| ID-8 | info | An instance admin's password reset can take over an account without TOTP (audited, by design) | `identity/invites.go` | Documented (INSTALL, ADR 0066) |
 | FS-6 | info | Compose publishes the app on all interfaces, no `cap_drop`/`no-new-privileges`, backups unencrypted by default | `compose.yaml` | Accept (ADR 0065); INSTALL notes |
 | FS-7 | info | Markdown export lacks `nosniff` | `httpserver/import.go` | Fix (V9-5b) |
 | OB-3 | info | GitHub delivery IDs are unsigned; a captured delivery replays with a new ID (fresher checks limit the effect) | `git/github/webhook.go` | Accept (ADR 0065) |
