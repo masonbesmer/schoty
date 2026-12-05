@@ -21,6 +21,7 @@ import (
 	"net/textproto"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -32,6 +33,7 @@ import (
 	"schoty/internal/httpserver"
 	"schoty/internal/outbox"
 
+	"github.com/google/uuid"
 	"github.com/riverqueue/river"
 )
 
@@ -138,7 +140,7 @@ func TestViewBackgroundImages(t *testing.T) {
 	header, got := downloadFixture(t, member, view+"/background-image", 200)
 	sum := sha256.Sum256(pngBytes)
 	if !bytes.Equal(got, pngBytes) || header.Get("Content-Type") != "image/png" || header.Get("X-Content-Type-Options") != "nosniff" ||
-		header.Get("Content-Disposition") != "inline" || header.Get("Cache-Control") != "private" || header.Get("ETag") != strconv.Quote(hex.EncodeToString(sum[:])) {
+		header.Get("Content-Disposition") != "inline" || header.Get("Cache-Control") != "private" || header.Get("Content-Security-Policy") != "default-src 'none'; sandbox" || header.Get("ETag") != strconv.Quote(hex.EncodeToString(sum[:])) {
 		t.Fatalf("served image: %v", header)
 	}
 	downloadFixture(t, owner, otherOrg+"/views/"+created["id"].(string)+"/background-image", 404)
@@ -250,7 +252,41 @@ func TestViewBackgroundImages(t *testing.T) {
 		t.Fatalf("public board: %d %s", code, raw)
 	}
 
-	// Organization archive: the image of the organization view travels, the personal one does not.
+	// A view image is not an issue attachment: not reachable through issue routes or documents.
+	issuePath := org + "/issues/" + issue["id"].(string)
+	issueRequest(t, owner, 404, "GET", issuePath+"/attachments/"+third, nil, "", "")
+	downloadFixture(t, owner, issuePath+"/attachments/"+third+"/content?inline=true", 404)
+	issueRequest(t, owner, 404, "DELETE", issuePath+"/attachments/"+third, nil, `"1"`, "")
+	issueRequest(t, owner, 422, "PATCH", issuePath, fieldObject{"description": document(fieldObject{"type": "image",
+		"attrs": fieldObject{"src": "schoty-attachment:" + third, "alt": "board"}})}, `"1"`, "")
+	if state(third) != "ready" {
+		t.Fatal("issue routes touched the view image")
+	}
+
+	// A project view: readers 200, readers who may not edit 403, no project access 404; guests
+	// do not read organization views.
+	reader, readerID := registerOrgMember(t, owner, org, "reader@example.test", "member")
+	grantFixture(t, owner, project, "userId", readerID, "contributor")
+	guest, _ := registerOrgMember(t, owner, org, "guest@example.test", "guest")
+	projectView, _ := issueRequest(t, owner, 201, "POST", org+"/views", fieldObject{"name": "Project", "scope": "project", "scopeId": leafID(project), "query": fieldObject{}}, "", "project-view")
+	projectPath := org + "/views/" + projectView["id"].(string)
+	projectImage := backgroundID(backgroundUpload(t, owner, projectPath, `"1"`, webpPixel, 200))
+	downloadFixture(t, reader, projectPath+"/background-image", 200)
+	// Only image types are served, whatever the row says.
+	setMedia := func(media string) {
+		if _, err := d.Owner.Exec(t.Context(), `UPDATE issue_attachments SET media_type = $2 WHERE id = $1`, projectImage, media); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setMedia("text/html")
+	downloadFixture(t, reader, projectPath+"/background-image", 404)
+	setMedia("image/webp")
+	backgroundUpload(t, reader, projectPath, `"2"`, webpPixel, 403)
+	downloadFixture(t, member, projectPath+"/background-image", 404)
+	backgroundUpload(t, member, projectPath, `"2"`, webpPixel, 404)
+	downloadFixture(t, guest, view+"/background-image", 404)
+
+	// Organization archive: images of the organization and project views travel, the personal one does not.
 	code, archive := rawRequest(t, owner, "GET", org+"/export?format=archive", "", nil)
 	if code != 200 {
 		t.Fatalf("archive export: %d", code)
@@ -264,6 +300,40 @@ func TestViewBackgroundImages(t *testing.T) {
 		Rows         map[string]int      `json:"rows"`
 	}
 	mustDecode(t, body, &result)
+	// Archives whose view image row is malformed or whose bytes are not an image are refused.
+	html := []byte("<!doctype html><script>alert(1)</script>")
+	htmlSum := sha256.Sum256(html)
+	editRow := func(edit func(line string) string, file []byte) []byte {
+		return rezip(t, archive, func(name string, data []byte) []byte {
+			if name == "export.ndjson" {
+				lines := strings.Split(string(data), "\n")
+				for i, line := range lines {
+					if strings.Contains(line, `"table":"issue_attachments"`) && strings.Contains(line, third) {
+						lines[i] = edit(line)
+					}
+				}
+				return []byte(strings.Join(lines, "\n"))
+			}
+			if name == "attachments/"+third && file != nil {
+				return file
+			}
+			return data
+		}, nil)
+	}
+	for name, bad := range map[string][]byte{
+		"both owners": editRow(func(l string) string {
+			return regexp.MustCompile(`"issue_id": ?null`).ReplaceAllString(l, `"issue_id":"`+issue["id"].(string)+`"`)
+		}, nil),
+		"unknown view": editRow(func(l string) string { return strings.Replace(l, created["id"].(string), uuid.NewString(), 1) }, nil),
+		"not an image": editRow(func(l string) string {
+			l = regexp.MustCompile(`"byte_size": ?\d+`).ReplaceAllString(l, `"byte_size":`+strconv.Itoa(len(html)))
+			return regexp.MustCompile(`"sha256": ?"[0-9a-f]{64}"`).ReplaceAllString(l, `"sha256":"`+hex.EncodeToString(htmlSum[:])+`"`)
+		}, html),
+	} {
+		if code, body := rawRequest(t, owner, "POST", "/api/v1/orgs/import?slug=bad-"+strings.ReplaceAll(name, " ", "-")+"&name=Bad", "application/zip", bad); code != 422 {
+			t.Errorf("%s: %d %s", name, code, body)
+		}
+	}
 	imported := "/api/v1/orgs/" + result.Organization.ID
 	views, _ := issueRequest(t, owner, 200, "GET", imported+"/views", nil, "", "")
 	var copyPath, copyImage string
@@ -272,7 +342,7 @@ func TestViewBackgroundImages(t *testing.T) {
 			copyPath, copyImage = imported+"/views/"+v["id"].(string), backgroundID(v)
 		}
 	}
-	if result.Rows["issue_attachments"] != 1 || copyPath == "" || copyImage == "" || copyImage == third {
+	if result.Rows["issue_attachments"] != 2 || copyPath == "" || copyImage == "" || copyImage == third {
 		t.Fatalf("imported views %v, rows %v", views, result.Rows)
 	}
 	if _, got := downloadFixture(t, owner, copyPath+"/background-image", 200); !bytes.Equal(got, webpPixel) {
@@ -296,7 +366,6 @@ func TestViewBackgroundImages(t *testing.T) {
 	}
 
 	// Quota: a reservation fills it, the next upload is refused.
-	issuePath := org + "/issues/" + issue["id"].(string)
 	reserve := attachmentInput("big.bin", make([]byte, 1))
 	reserve["byteSize"] = 6 << 20
 	issueRequest(t, owner, 201, "POST", issuePath+"/attachments/initiate", reserve, `"1"`, "reserve")

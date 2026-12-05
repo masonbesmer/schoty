@@ -28,8 +28,18 @@ const (
 
 var (
 	ErrBackgroundImage      = errors.New("background image must be PNG, JPEG or WebP of at most 4096×4096 pixels")
-	ErrBackgroundImageBytes = errors.New("background image larger than 5 MiB")
+	ErrBackgroundImageBytes = errors.New("background image larger than the upload limit")
 )
+
+var backgroundMedia = map[string]bool{"image/png": true, "image/jpeg": true, "image/webp": true}
+
+// BackgroundImageLimit is the effective upload limit: 5 MiB or the instance's per-file limit.
+func (s *Service) BackgroundImageLimit() int64 {
+	if s.attachments == nil {
+		return BackgroundImageMaxBytes
+	}
+	return min(BackgroundImageMaxBytes, s.attachments.MaxBytes)
+}
 
 // sniffBackground derives the media type from the bytes alone.
 func sniffBackground(data []byte) (string, error) {
@@ -98,7 +108,7 @@ func (s *Service) SetViewBackgroundImage(ctx context.Context, actor, org, id uui
 	if s.attachments == nil {
 		return value, ErrStorageUnavailable
 	}
-	if len(data) > BackgroundImageMaxBytes || int64(len(data)) > s.attachments.MaxBytes {
+	if int64(len(data)) > s.BackgroundImageLimit() {
 		return value, ErrBackgroundImageBytes
 	}
 	media, err := sniffBackground(data)
@@ -189,7 +199,7 @@ func (s *Service) OpenViewBackgroundImage(ctx context.Context, actor, org, id uu
 		if err != nil {
 			return missingIssue(err)
 		}
-		if row.ViewID == nil || *row.ViewID != id || row.State != "ready" || row.MediaType == nil {
+		if row.ViewID == nil || *row.ViewID != id || row.State != "ready" || row.MediaType == nil || !backgroundMedia[*row.MediaType] {
 			return ErrNotFound
 		}
 		media, digest, size = *row.MediaType, row.Sha256, row.ByteSize

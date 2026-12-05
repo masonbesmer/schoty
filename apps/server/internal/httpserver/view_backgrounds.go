@@ -20,7 +20,12 @@ func (h *handlers) backgroundProblem(ctx context.Context, err error) (int, api.P
 	var oversized *http.MaxBytesError
 	switch {
 	case errors.Is(err, tenancy.ErrBackgroundImageBytes), errors.As(err, &oversized):
-		return 413, h.prob(ctx, 413, "background_image_too_large", "The background image is larger than 5 MiB.")
+		limit := h.tenancy.BackgroundImageLimit()
+		size := strconv.FormatInt(limit, 10) + " bytes"
+		if limit%(1<<20) == 0 {
+			size = strconv.FormatInt(limit>>20, 10) + " MiB"
+		}
+		return 413, h.prob(ctx, 413, "background_image_too_large", "The background image is larger than "+size+".")
 	case errors.Is(err, tenancy.ErrBackgroundImage):
 		return 422, h.prob(ctx, 422, "invalid_background_image", "Use a PNG, JPEG or WebP image of at most 4096×4096 pixels.")
 	default:
