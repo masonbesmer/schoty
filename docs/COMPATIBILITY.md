@@ -28,7 +28,7 @@ What Schoty keeps working across versions, and what it does not. Written for v0.
 
 - **iOS N with server N** is the tested combination: today iOS 1.0.0 (build 100) with server 1.0.0.
 - **iOS N−1 against server N** is supported for reading and the common actions. Where the newer server returns something the older app cannot decode, the app shows "This server is newer than the app. Update Schoty." for that screen or saved view instead of failing the whole list (from v0.8, task V8-5; v0.6 iOS apps cannot open saved views that use v0.7's `grouping: field`).
-- **iOS N against server N−1** is not supported: update the server first. iOS 1.0.0 needs server 1.0.0; with a v0.9 or older server, update the server before installing the app.
+- **iOS N against server N−1** is not supported: update the server first. iOS 1.0.0 needs server 1.0.0 or later; the app does not detect an older server (it reports only a newer one it cannot read), so with a v0.9 or older server, update the server before installing the app.
 - The app targets iOS 26.0 or later.
 
 ## Web browsers

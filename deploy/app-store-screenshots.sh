@@ -51,6 +51,7 @@ print([r["identifier"] for r in json.load(sys.stdin)["runtimes"] if r["platform"
     test "$(find "$out/$size" -name '*.png' | wc -l)" -eq 5
     for f in "$out/$size"/*.png; do
         test "$(sips -g pixelWidth -g pixelHeight "$f" | awk '/pixel/ {printf "%s ", $2}')" = "$pixels " || { echo "$f is not $pixels" >&2; exit 1; }
+        sips -g hasAlpha "$f" | grep -q 'hasAlpha: no' || { echo "$f has an alpha channel" >&2; exit 1; }
     done
     ls "$out/$size"
 done <<'EOF'
