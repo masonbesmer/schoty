@@ -23,9 +23,9 @@ Task V9-4 of docs/22-v0.9.md. Date 2026-12-05, on `develop` at `7986003` (v0.8.0
 | OB-2 | low | The non-public address check misses `0.0.0.0/8`, `240.0.0.0/4`, `::/96`, `fec0::/10`, `192.88.99.0/24`, `100::/64`, `2001:db8::/32` | `internal/git/git.go` | Fix (V9-5b) |
 | AZ-1 | low | Public boards stay live after the publisher is refused by the two-factor policy | `tenancy/publications.go` livePublication | Fix (V9-5a) |
 | CL-1 | low | No `Strict-Transport-Security` when the base URL is https | `httpserver/server.go`, `httpserver/auth.go` | Fix (V9-5b) |
-| CL-2 | low | iOS attachment preview files can outlive the session in `tmp` | `apps/ios/Sources/Issues/AttachmentsSection.swift` | Fix (V9-5c) |
-| CL-3 | low | CI does not check that the committed iOS editor bundle matches its source (the local `make verify` does) | `.github/workflows/ci.yml` | Fix (V9-5c) |
-| CL-4 | low | pnpm installed without an integrity hash in the image build | `deploy/Dockerfile`, `package.json` | Fix (V9-5c) |
+| CL-2 | low | iOS attachment preview files can outlive the session in `tmp` | `apps/ios/Sources/Issues/AttachmentsSection.swift` | Fixed (V9-5c, eafe6f3) |
+| CL-3 | low | CI does not check that the committed iOS editor bundle matches its source (the local `make verify` does) | `.github/workflows/ci.yml` | Fixed (V9-5c, eafe6f3) |
+| CL-4 | low | pnpm installed without an integrity hash in the image build | `deploy/Dockerfile`, `package.json` | Fixed (V9-5c, eafe6f3) |
 | AZ-2 | info | `GRANT EXECUTE ON ALL FUNCTIONS` for River also grants every future function | `internal/db/db.go` grantRiver | Fix (V9-5b) |
 | AZ-3 | info | A person just refused by the two-factor policy can join presence for up to one heartbeat | `realtime/conn.go` | Fix (V9-5a) |
 | ID-7 | info | Rate limiter scans its map under the lock beyond 50k keys; IPv6 not grouped | `ratelimit/ratelimit.go` | Accept (ADR 0065) |
@@ -39,7 +39,7 @@ Task V9-4 of docs/22-v0.9.md. Date 2026-12-05, on `develop` at `7986003` (v0.8.0
 | OB-7 | info | A harness running as the adapter's user can read its token files | `apps/agent` | Already accepted (ADR 0048, INSTALL) |
 | OB-8 | info | Plugin endpoints may name the instance itself (no credentials sent) | `internal/plugin` | Accept (ADR 0065) |
 | CL-5 | info | The `schoty://` callback scheme can be claimed by another app | `apps/web/src/Auth.tsx`, iOS NativeSignIn | Already accepted (ADR 0008) |
-| CL-6 | info | CI checkouts keep the read-only token in `.git/config` | `.github/workflows/ci.yml`, `release-gate.yml` | Fix (V9-5c) |
+| CL-6 | info | CI checkouts keep the read-only token in `.git/config` | `.github/workflows/ci.yml`, `release-gate.yml` | Fixed (V9-5c, eafe6f3) |
 | CL-7 | info | Release images are not signed (SBOM, provenance and checksums only) | `deploy/image-oci.sh` | v1.0 publishing (docs/19) |
 
 Counts: medium ID-1, ID-2, FS-1, FS-2; low ID-3…ID-6, FS-3…FS-5, OB-1, OB-2, AZ-1, CL-1…CL-4 (14); info the rest (15).

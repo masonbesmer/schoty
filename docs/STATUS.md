@@ -1313,3 +1313,14 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
 - `docs/evidence/v0.9/operator-steps.md`: 13 operator steps (release-gate policy, screen readers, live issue-to-PR, live GitLab, public plugin host, APNs/device/widgets/Live Activities, Pi-class hardware, iOS 26, Mirroring, encrypted off-site DR repeat, second-machine M20, Linear CSV, GHES).
 - Commands: `go vet ./cmd/perf` → 0; `go build ./cmd/perf` → 0; `bash -n deploy/perf.sh` → 0.
 - Next: V9-1 (in progress), V9-4 security review (five area reviewers running).
+
+### V9-4 — full-product security review (2026-12-05, Claude Code)
+
+- Five independent area reviewers (authorization and tenancy, identity, files/backups/operations, outbound/plugins/agents, clients and CI), read-only, on `develop` at 7986003: 0 critical, 0 high, 4 medium, 14 low, 15 info. Findings and dispositions: `docs/evidence/v0.9/security-review.md` (2de87fe). Accepted without a code fix: ADR 0065 (f0ef60a), marked for operator review before v1.0 (FS-1 medium, ID-3, ID-6 low, infos); INSTALL corrected (the app process holds owner credentials; private-host lists are instance-wide).
+- Next: V9-5a identity fixes, V9-5b server/ops fixes, V9-5c client and CI fixes.
+
+### V9-5c — client and CI security fixes (2026-12-05, Claude Code)
+
+- Branch `v9-5c-client-ci` (worktree), rebased onto f0ef60a; commits 64758b4, 5d4baae, 16d0579, eafe6f3. CL-2: iOS attachment previews live in `tmp/AttachmentPreviews/` and are removed at launch (plus legacy `tmp/<UUID>/` folders), on sign-out/forget, when a refresh is refused, when the server ends the session, and when the section disappears; the download task is cancelled with the view. CL-3: CI regenerates the editor bundle and fails on a diff or untracked output. CL-4: `packageManager` pinned with its sha512; `deploy/install-pnpm.sh` verifies the tarball before installing (Dockerfile and `make bootstrap`); `pnpm/action-setup` in CI does not check the hash. CL-6: `persist-credentials: false` on every checkout (release-gate fetches anonymously; the repository is public).
+- Commands: `make lint` → 0; `make check-generated` → 0; `make test-unit` → 0; `make test-ios` → 0 (116 tests: 69 passed, 0 failed, 47 skipped without a product server); `docker build -f deploy/Dockerfile .` → 0 (`pnpm-11.10.0.tgz: OK`); a wrong hash is refused by corepack and the script.
+- Review (independent): merge after fixes; R-1 (cancel download), R-2 (legacy tmp folders), R-3 (order in forget), R-5 (untracked output) fixed in eafe6f3; R-4 nit and R-6/R-7 info left (R-6: the Linux build must match the committed bundle, checked by the first CI run).
