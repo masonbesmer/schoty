@@ -3,16 +3,21 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"schoty/internal/backup"
 	"schoty/internal/config"
+	"schoty/internal/db"
 	"schoty/internal/db/dbtest"
 
 	"github.com/google/uuid"
@@ -91,6 +96,26 @@ func TestBackupWorkerRunsQueuedAndScheduledRuns(t *testing.T) {
 	if adm.Job != nil {
 		t.Fatal("serve with runner=worker must not open an owner pool")
 	}
+	// Until a worker has run, and once it has not been seen for 3 minutes, backups are
+	// unavailable with the reason (V10-1 G3).
+	if st, err = adm.Status(ctx); err != nil || st.Available || !strings.Contains(st.Reason, "has not run yet") {
+		t.Fatalf("worker never seen: %+v %v", st, err)
+	}
+	if _, err := adm.RequestRun(ctx, actor, ""); !errors.Is(err, backup.ErrUnavailable) {
+		t.Fatalf("worker never seen, request: %v", err)
+	}
+	if _, err := d.App.Exec(ctx, `INSERT INTO backup_worker (seen_at) VALUES (now())`); err == nil {
+		t.Fatal("the app role must not record the worker")
+	}
+	if _, err := d.Owner.Exec(ctx, `INSERT INTO backup_worker (seen_at) VALUES (now() - interval '10 minutes')`); err != nil {
+		t.Fatal(err)
+	}
+	if st, err = adm.Status(ctx); err != nil || st.Available || !strings.Contains(st.Reason, "not been seen since") {
+		t.Fatalf("worker stale: %+v %v", st, err)
+	}
+	if err := backup.WorkerSeen(ctx, d.Owner); err != nil {
+		t.Fatal(err)
+	}
 	if st, err = adm.Status(ctx); err != nil || !st.Available || st.Reason != "" {
 		t.Fatalf("worker runner status: %+v %v", st, err)
 	}
@@ -134,5 +159,129 @@ func TestBackupWorkerRefusesUnmigratedSchema(t *testing.T) {
 	err := backupWorker(t.Context(), cfg, slog.New(slog.DiscardHandler))
 	if err == nil || !strings.Contains(err.Error(), "migrate") {
 		t.Fatalf("unmigrated schema: %v", err)
+	}
+}
+
+// slowStore counts Puts and holds each one for delay, or until the context ends.
+type slowStore struct {
+	backup.Store
+	delay time.Duration
+	puts  atomic.Int32
+}
+
+func (s *slowStore) Put(ctx context.Context, name string, write func(io.Writer) error) error {
+	s.puts.Add(1)
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(s.delay):
+	}
+	return s.Store.Put(ctx, name, write)
+}
+
+func scheduler(t *testing.T, d *dbtest.DB, store backup.Store) *backup.Scheduler {
+	job := &backup.Job{Source: backup.Source{Owner: d.Owner, AttachmentRoot: t.TempDir(), MasterKey: make([]byte, 32), AppVersion: "test"},
+		Store: store, KeepDaily: 7, KeepWeekly: 4, Log: slog.New(slog.DiscardHandler)}
+	return &backup.Scheduler{Admin: &backup.Admin{Pool: d.Owner, Job: job,
+		Defaults: backup.Settings{Enabled: false, Time: "02:00", KeepDaily: 7, KeepWeekly: 4}}}
+}
+
+func countRuns(t *testing.T, d *dbtest.DB, where string) int {
+	var n int
+	if err := d.Owner.QueryRow(t.Context(), `SELECT count(*) FROM backup_runs WHERE `+where).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// V10-1 T2, S2: two workers never run the same row; a stopped worker's run is recorded
+// failed; a running row with a future heartbeat (not written by a scheduler) is stale.
+func TestBackupSchedulerConcurrencyAndCancel(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := t.Context()
+	local, err := backup.OpenStore(backup.StoreConfig{Target: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &slowStore{Store: local, delay: time.Second}
+	slot := time.Now().UTC().Add(-time.Hour).Format("15:04")
+	if _, err := d.Owner.Exec(ctx, `UPDATE instance_settings SET backup_enabled = true, backup_time = $1, backup_keep_daily = 7, backup_keep_weekly = 4`, slot); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Owner.Exec(ctx, `INSERT INTO backup_runs (trigger, state) VALUES ('manual', 'queued')`); err != nil {
+		t.Fatal(err)
+	}
+	// Two workers tick at once: one takes the queued run, the other finds the one active
+	// run slot taken and does nothing (the due scheduled run cannot start beside it).
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Go(func() {
+			if err := scheduler(t, d, store).Tick(ctx); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if n := store.puts.Load(); n != 1 || countRuns(t, d, "true") != 1 || countRuns(t, d, "state = 'succeeded'") != 1 {
+		t.Fatalf("two workers: %d archives, %d runs", n, countRuns(t, d, "true"))
+	}
+
+	// SIGTERM during a backup: the run is closed as failed, not left running.
+	if _, err := d.Owner.Exec(ctx, `UPDATE instance_settings SET backup_enabled = false`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Owner.Exec(ctx, `INSERT INTO backup_runs (trigger, state) VALUES ('manual', 'queued')`); err != nil {
+		t.Fatal(err)
+	}
+	store.delay = time.Hour
+	stop, cancel := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() { done <- scheduler(t, d, store).Tick(stop) }()
+	for countRuns(t, d, "state = 'running'") == 0 {
+		time.Sleep(50 * time.Millisecond)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if countRuns(t, d, "state = 'failed' AND error LIKE '%context canceled%' AND finished_at IS NOT NULL") != 1 {
+		t.Fatal("a cancelled run must be recorded failed")
+	}
+
+	// A running row with a heartbeat in the future would block every run; it is stale.
+	if _, err := d.Owner.Exec(ctx, `INSERT INTO backup_runs (trigger, state, started_at, heartbeat_at)
+		VALUES ('manual', 'running', now(), now() + interval '1 day')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := scheduler(t, d, store).Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if countRuns(t, d, "state = 'interrupted'") != 1 {
+		t.Fatal("a running row with a future heartbeat must be marked interrupted")
+	}
+}
+
+// Restore refuses while the backup worker is connected (V10-1 G4).
+func TestRestoreRefusesWhileBackupWorkerConnected(t *testing.T) {
+	d := dbtest.New(t)
+	var archive bytes.Buffer
+	if _, err := backup.Create(t.Context(), backup.Source{Owner: d.Owner, AttachmentRoot: t.TempDir(), MasterKey: make([]byte, 32),
+		AppVersion: "test"}, &archive); err != nil {
+		t.Fatal(err)
+	}
+	target := dbtest.Empty(t)
+	o := target.Config().ConnConfig
+	worker, err := db.ConnectApp(t.Context(), db.WorkerApplicationName, o.Host, strconv.Itoa(int(o.Port)), o.Database, "disable", o.User, o.Password, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer worker.Close()
+	if err := worker.Ping(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	_, err = backup.Restore(t.Context(), func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(archive.Bytes())), nil },
+		backup.Target{Owner: target, AppRole: "schoty_app", AttachmentRoot: t.TempDir() + "/attachments", MasterKey: make([]byte, 32)})
+	if !errors.Is(err, backup.ErrTargetRunning) || !strings.Contains(err.Error(), "backup worker") {
+		t.Fatalf("restore beside a running worker: %v", err)
 	}
 }

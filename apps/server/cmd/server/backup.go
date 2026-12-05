@@ -30,10 +30,14 @@ Without --output, create publishes to SCHOTY_BACKUP_TARGET and applies retention
 Restore runs offline into an installation that was never set up; see docs/INSTALL.md.`
 
 func ownerPool(ctx context.Context, cfg *config.Config) (*pgxpool.Pool, error) {
+	return ownerPoolApp(ctx, cfg, "schoty")
+}
+
+func ownerPoolApp(ctx context.Context, cfg *config.Config, app string) (*pgxpool.Pool, error) {
 	if cfg.DB.OwnerUser == "" {
 		return nil, errors.New("SCHOTY_DB_OWNER_USER is not set; this command needs the owner role, which bypasses row-level security")
 	}
-	pool, err := db.Connect(ctx, cfg.DB.Host, cfg.DB.Port, cfg.DB.Name, cfg.DB.SSLMode, cfg.DB.OwnerUser, cfg.DB.OwnerPassword, 4)
+	pool, err := db.ConnectApp(ctx, app, cfg.DB.Host, cfg.DB.Port, cfg.DB.Name, cfg.DB.SSLMode, cfg.DB.OwnerUser, cfg.DB.OwnerPassword, 4)
 	if err != nil {
 		return nil, err
 	}
@@ -103,13 +107,13 @@ func backupAdmin(ctx context.Context, cfg *config.Config, app *pgxpool.Pool, log
 }
 
 // backupWorker runs queued and scheduled backups once a minute with the owner role, for a
-// server started with SCHOTY_BACKUP_RUNNER=worker (ADR 0069). It stops on SIGTERM; a
-// backup in progress is cancelled and recorded as failed.
+// server started with SCHOTY_BACKUP_RUNNER=worker (ADR 0069), and records every 30 s that
+// it runs. It stops on SIGTERM; a backup in progress is cancelled and recorded as failed.
 func backupWorker(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
-	if cfg.Backup.Target == "" {
-		return errors.New("SCHOTY_BACKUP_TARGET is not set")
+	if err := cfg.Backup.StoreComplete(); err != nil {
+		return err
 	}
-	owner, err := ownerPool(ctx, cfg)
+	owner, err := ownerPoolApp(ctx, cfg, db.WorkerApplicationName)
 	if err != nil {
 		return err
 	}
@@ -122,6 +126,23 @@ func backupWorker(ctx context.Context, cfg *config.Config, log *slog.Logger) err
 		return fmt.Errorf("backup target: %w", err)
 	}
 	s := &backup.Scheduler{Admin: a}
+	if err := backup.WorkerSeen(ctx, owner); err != nil {
+		return err
+	}
+	go func() {
+		t := time.NewTicker(30 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if err := backup.WorkerSeen(ctx, owner); err != nil && ctx.Err() == nil {
+					log.Error("backup worker heartbeat", "err", err)
+				}
+			}
+		}
+	}()
 	log.Info("backup worker started", "target", cfg.Backup.Target, "version", version)
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()

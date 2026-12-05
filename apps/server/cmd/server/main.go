@@ -164,6 +164,10 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	if cfg.DB.OwnerUser != "" && cfg.Backup.Runner == "worker" {
+		log.Warn("this server holds the owner role (SCHOTY_DB_OWNER_USER) although a backup worker runs backups; " +
+			"run migrations separately and remove it from the server (ADR 0069)")
+	}
 	if backups.Job != nil {
 		defer backups.Job.Source.Owner.Close()
 	}

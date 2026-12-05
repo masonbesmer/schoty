@@ -13,6 +13,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"schoty/internal/db"
@@ -235,12 +236,17 @@ WHERE state IN ('staged', 'ready', 'deleting') ORDER BY org_id, id`)
 	}
 	for _, o := range objects {
 		name := fileEntry(o.org, o.id)
-		f, err := root.Open(o.org.String() + "/" + o.id.String() + ".blob")
+		// Non-blocking, so a FIFO planted under the root cannot stall the backup.
+		f, err := root.OpenFile(o.org.String()+"/"+o.id.String()+".blob", os.O_RDONLY|syscall.O_NONBLOCK, 0)
 		if err != nil {
 			return nil, fmt.Errorf("attachment %s: %w", name, err)
 		}
 		info, err := f.Stat()
-		if err != nil || !info.Mode().IsRegular() || info.Size() != o.size {
+		if err == nil && !info.Mode().IsRegular() {
+			f.Close()
+			return nil, fmt.Errorf("attachment %s: not a regular file", name)
+		}
+		if err != nil || info.Size() != o.size {
 			f.Close()
 			return nil, fmt.Errorf("attachment %s: size does not match its record", name)
 		}

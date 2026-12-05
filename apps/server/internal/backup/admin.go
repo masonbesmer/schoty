@@ -76,7 +76,35 @@ type Admin struct {
 	Now       func() time.Time
 }
 
-func (a *Admin) available() bool { return a.Job != nil || a.Worker }
+// available reports whether backups run, and why not. A worker counts while it was seen
+// within staleAfter (WorkerSeen).
+func (a *Admin) available(ctx context.Context) (bool, string, error) {
+	if a.Job != nil {
+		return true, "", nil
+	}
+	if !a.Worker {
+		return false, a.Reason, nil
+	}
+	var seen *time.Time
+	err := a.Pool.QueryRow(ctx, `SELECT seen_at FROM backup_worker`).Scan(&seen)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return false, "The backup worker (schoty backup-worker, the Compose backup service) has not run yet.", nil
+	case err != nil:
+		return false, "", err
+	case a.now().Sub(*seen) > staleAfter:
+		return false, "The backup worker (schoty backup-worker, the Compose backup service) has not been seen since " +
+			seen.UTC().Format(time.RFC3339) + ".", nil
+	}
+	return true, "", nil
+}
+
+// WorkerSeen records that a backup worker is running. q must be the owner role.
+func WorkerSeen(ctx context.Context, q querier) error {
+	_, err := q.Exec(ctx, `INSERT INTO backup_worker (seen_at) VALUES (now())
+		ON CONFLICT (singleton) DO UPDATE SET seen_at = now()`)
+	return err
+}
 
 func (a *Admin) now() time.Time {
 	if a.Now != nil {
@@ -136,7 +164,11 @@ func (a *Admin) Status(ctx context.Context) (Status, error) {
 	if err != nil {
 		return Status{}, err
 	}
-	st := Status{Available: a.available(), Reason: a.Reason, Target: a.Target, Encrypted: a.Encrypted, Settings: s, FromDefaults: def}
+	ok, reason, err := a.available(ctx)
+	if err != nil {
+		return Status{}, err
+	}
+	st := Status{Available: ok, Reason: reason, Target: a.Target, Encrypted: a.Encrypted, Settings: s, FromDefaults: def}
 	rows, err := a.Pool.Query(ctx, `SELECT `+runColumns+` FROM backup_runs ORDER BY created_at DESC LIMIT 20`)
 	if err != nil {
 		return Status{}, err
@@ -168,8 +200,12 @@ func (a *Admin) SetSettings(ctx context.Context, actor uuid.UUID, requestID stri
 	if err := s.Validate(); err != nil {
 		return err
 	}
-	if s.Enabled && !a.available() {
-		return ErrUnavailable
+	if s.Enabled {
+		if ok, _, err := a.available(ctx); err != nil {
+			return err
+		} else if !ok {
+			return ErrUnavailable
+		}
 	}
 	return pgx.BeginFunc(ctx, a.Pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `UPDATE instance_settings SET backup_enabled = $1, backup_time = $2, backup_keep_daily = $3, backup_keep_weekly = $4`,
@@ -183,7 +219,9 @@ func (a *Admin) SetSettings(ctx context.Context, actor uuid.UUID, requestID stri
 
 // RequestRun queues a manual backup; the scheduler starts it within a minute.
 func (a *Admin) RequestRun(ctx context.Context, actor uuid.UUID, requestID string) (Run, error) {
-	if !a.available() {
+	if ok, _, err := a.available(ctx); err != nil {
+		return Run{}, err
+	} else if !ok {
 		return Run{}, ErrUnavailable
 	}
 	var run Run
@@ -244,12 +282,17 @@ type Scheduler struct {
 	Admin *Admin
 }
 
-// Tick marks stale runs interrupted, claims a queued run or a due scheduled one, and runs it.
+// Tick marks stale runs interrupted, claims a queued run or a due scheduled one, and runs
+// it within runTimeout. A running row whose heartbeat is in the future did not come from a
+// scheduler (which writes now()) and is stale too.
 func (s *Scheduler) Tick(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, runTimeout)
+	defer cancel()
 	a := s.Admin
 	if _, err := a.Pool.Exec(ctx, `UPDATE backup_runs SET state = 'interrupted', finished_at = now(),
 		error = 'The server stopped while this backup was running.'
-		WHERE state = 'running' AND heartbeat_at < now() - $1::interval`, staleAfter.String()); err != nil {
+		WHERE state = 'running' AND (heartbeat_at < now() - $1::interval OR heartbeat_at > now() + interval '1 minute')`,
+		staleAfter.String()); err != nil {
 		return err
 	}
 	run, err := s.claim(ctx)

@@ -34,7 +34,8 @@ old_a() { as_a env SCHOTY_IMAGE="$old_image" ATLAS_IMAGE="$old_image" docker com
 new_a() { as_a env SCHOTY_IMAGE="$new_image" docker compose -p schoty-upgrade-a "${new[@]}" "$@"; }
 cleanup() {
   status=$?
-  if [ $status -ne 0 ]; then cat "$work"/*.log 2>/dev/null || true; as_a dc schoty-upgrade-a logs --no-color --tail 40 app || true; as_b dc schoty-upgrade-b logs --no-color --tail 40 app || true; fi
+  if [ $status -ne 0 ]; then cat "$work"/*.log 2>/dev/null || true; as_a dc schoty-upgrade-a logs --no-color --tail 40 migrate app backup || true; as_b dc schoty-upgrade-b logs --no-color --tail 40 migrate app backup || true; fi
+  [ -z "${sampler:-}" ] || kill "$sampler" 2>/dev/null || true
   new_a down -v --remove-orphans >/dev/null 2>&1 || true
   as_b dc schoty-upgrade-b down -v --remove-orphans >/dev/null 2>&1 || true
   git worktree remove --force "$work/old" >/dev/null 2>&1 || true
@@ -127,11 +128,15 @@ if [ -n "$atlas" ]; then
 fi
 
 step "upgrade check reports the jump as supported"
-new_a run --rm --no-deps -T migrate admin upgrade check | tee "$work/check.json"
+new_a run --rm --no-deps -T backup admin upgrade check | tee "$work/check.json"
 test "$(json 'd["supported"] and d["current_schema"]' < "$work/check.json")" = "$old_schema"
 
-step "in-place upgrade to the current tree"
+step "in-place upgrade to the current tree (readiness sampled every 0.5 s: Compose stops the old app before migrate runs)"
+( while true; do printf '%s %s\n' "$(date +%s)" "$(curl -s -o /dev/null -w '%{http_code}' "$a/api/v1/ready")"; sleep 0.5; done ) > "$work/ready-samples.txt" &
+sampler=$!
 new_a up -d --wait --wait-timeout 180
+kill "$sampler"; wait "$sampler" 2>/dev/null || true
+echo "readiness during the upgrade: $(grep -c ' 200$' "$work/ready-samples.txt") ready, $(grep -vc ' 200$' "$work/ready-samples.txt") not ready samples (0.5 s apart)"
 test "$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' "$(new_a ps -aq migrate)")" = "exited 0"
 test "$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(new_a ps -q app)" | { grep -c '^SCHOTY_DB_OWNER' || true; })" = 0
 test "$(docker inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$(new_a ps -q app)" | { grep -c '^/run/secrets/db_owner_password$' || true; })" = 0
@@ -147,8 +152,8 @@ fi
 test "$(curl -fsS -b "$jar" "$a/api/v1/orgs/$org/issues/$issue" | json 'd["title"]')" = "Written by $from"
 curl -fsS -b "$jar" -o "$work/after.bin" "$a/api/v1/orgs/$org/issues/$issue/attachments/$asset/content"
 test "$(shasum -a 256 "$work/after.bin" | cut -d' ' -f1)" = "$sum"
-# A feature of the new version works on the upgraded data.
-curl -fsS -b "$jar" "$a/api/v1/admin/backups" | json 'd["available"]' | grep -qx True
+step "a backup requested through the API is run by the backup worker"
+backup_via_worker "$a" "$jar" new_a restart backup
 if [ -n "$atlas" ]; then # an Atlas archive restores only with the Atlas image (ADR 0062): recover from a new one
   archive="$(as_a dc schoty-upgrade-a exec -T backup /usr/local/bin/schoty admin backup create --no-encrypt | json 'd["archive"]')"
   as_a dc schoty-upgrade-a cp "backup:/var/lib/schoty-backups/$archive" "$work/restore/$archive"

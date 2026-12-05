@@ -109,6 +109,18 @@ type Backup struct {
 	S3AccessKeyID, S3Secret string
 }
 
+// StoreComplete reports a setting missing to open the target, which Load does not require
+// of a server with SCHOTY_BACKUP_RUNNER=worker; the backup worker checks it.
+func (b Backup) StoreComplete() error {
+	switch {
+	case b.Target == "":
+		return errors.New("SCHOTY_BACKUP_TARGET is not set")
+	case strings.HasPrefix(b.Target, "s3://") && (b.S3Endpoint == "" || b.S3AccessKeyID == "" || b.S3Secret == ""):
+		return errors.New("s3:// targets need SCHOTY_BACKUP_S3_ENDPOINT, SCHOTY_BACKUP_S3_ACCESS_KEY_ID and SCHOTY_BACKUP_S3_SECRET_KEY_FILE")
+	}
+	return nil
+}
+
 type DB struct {
 	Host, Port, Name, SSLMode string
 	AppUser, AppPassword      string
@@ -375,19 +387,26 @@ func Load(env Getenv) (*Config, error) {
 			c.Backup.Recipients = append(c.Backup.Recipients, recipient)
 		}
 	}
-	if strings.HasPrefix(c.Backup.Target, "s3://") && !worker { // the worker opens the store
+	// S3 settings are checked whenever they or an s3:// target are set. A server whose
+	// backups a worker runs never opens the store, so it may show the target without the
+	// credentials; the worker requires them (StoreComplete).
+	s3 := strings.HasPrefix(c.Backup.Target, "s3://")
+	needS3 := s3 && !worker
+	if s3 {
+		if bucket, _, _ := strings.Cut(strings.TrimPrefix(c.Backup.Target, "s3://"), "/"); bucket == "" {
+			bad("SCHOTY_BACKUP_TARGET", "s3://bucket[/prefix]")
+		}
+	}
+	if c.Backup.S3Endpoint != "" || needS3 {
 		u, err := url.Parse(c.Backup.S3Endpoint)
 		if err != nil || u.Host == "" || u.Path != "" || u.User != nil || (u.Scheme != "https" && !(u.Scheme == "http" && isLoopback(u.Hostname()))) {
 			bad("SCHOTY_BACKUP_S3_ENDPOINT", "required for s3:// targets; https URL (http only for loopback)")
 		}
-		if bucket, _, _ := strings.Cut(strings.TrimPrefix(c.Backup.Target, "s3://"), "/"); bucket == "" {
-			bad("SCHOTY_BACKUP_TARGET", "s3://bucket[/prefix]")
-		}
-		if c.Backup.S3AccessKeyID == "" {
-			bad("SCHOTY_BACKUP_S3_ACCESS_KEY_ID", "required for s3:// targets")
-		}
-		c.Backup.S3Secret = secret("SCHOTY_BACKUP_S3_SECRET_KEY_FILE", true)
 	}
+	if needS3 && c.Backup.S3AccessKeyID == "" {
+		bad("SCHOTY_BACKUP_S3_ACCESS_KEY_ID", "required for s3:// targets")
+	}
+	c.Backup.S3Secret = secret("SCHOTY_BACKUP_S3_SECRET_KEY_FILE", needS3)
 	if c.Backup.Daily && c.DB.OwnerUser == "" && !worker {
 		bad("SCHOTY_BACKUP_TARGET", "scheduled backups need SCHOTY_DB_OWNER_USER (a role that bypasses row-level security) or SCHOTY_BACKUP_RUNNER=worker; set SCHOTY_BACKUP_SCHEDULE=off to disable")
 	}

@@ -24,7 +24,7 @@ step "metrics requires token"
 test "$(curl -s -o /dev/null -w '%{http_code}' "$base/metrics")" = 401
 curl -fsS -H "Authorization: Bearer $(cat "$SCHOTY_SECRETS_DIR/metrics_token")" "$base/metrics" | grep schoty_http_request_duration_seconds >/dev/null
 step "web app embedded"; curl -fsS "$base/" | grep '<div id="root">' >/dev/null
-step "database not published"; ! dc port db 5432 >/dev/null 2>&1
+step "database not published"; test -z "$(dc port db 5432 2>/dev/null || true)"
 step "app runs as non-root and the app role cannot bypass RLS"
 test "$(docker inspect -f '{{.Config.User}}' "$(dc ps -q app)")" = "nonroot:nonroot"
 dc exec -T db psql -U schoty_owner -d schoty -tAc "SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname='schoty_app'" | grep -qx f
@@ -32,8 +32,8 @@ step "migrations ran in migrate; the app holds no owner setting or secret"
 test "$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' "$(dc ps -aq migrate)")" = "exited 0"
 dc logs --no-color migrate | grep '"migrations applied"' >/dev/null
 app="$(dc ps -q app)"
-! docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$app" | grep '^SCHOTY_DB_OWNER'
-! docker inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$app" | grep '^/run/secrets/db_owner_password$'
+test "$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$app" | { grep -c '^SCHOTY_DB_OWNER' || true; })" = 0
+test "$(docker inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$app" | { grep -c '^/run/secrets/db_owner_password$' || true; })" = 0
 docker inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$app" | grep '^/run/secrets/db_app_password$' >/dev/null
 docker inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$(dc ps -q backup)" | grep '^/run/secrets/db_owner_password$' >/dev/null
 step "guarded setup, full restart, read back"

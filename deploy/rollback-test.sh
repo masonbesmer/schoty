@@ -18,7 +18,7 @@ prev() { as_r env SCHOTY_IMAGE="$prev_image" docker compose -p schoty-rollback -
 bad() { as_r env SCHOTY_IMAGE="$bad_image" docker compose -p schoty-rollback -f compose.yaml "$@"; }
 cleanup() {
   status=$?
-  if [ $status -ne 0 ]; then cat "$work"/*.log 2>/dev/null || true; prev logs --no-color --tail 40 app || true; fi
+  if [ $status -ne 0 ]; then cat "$work"/*.log 2>/dev/null || true; prev logs --no-color --tail 40 app || true; bad logs --no-color --tail 40 migrate app backup || true; fi
   bad down -v --remove-orphans >/dev/null 2>&1 || true
   docker image rm "$prev_image" "$bad_image" >/dev/null 2>&1 || true
   git worktree remove --force "$work/prev" >/dev/null 2>&1 || true
