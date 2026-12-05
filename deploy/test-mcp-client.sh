@@ -54,8 +54,8 @@ events = [json.loads(line) for line in open(sys.argv[1]) if line.strip()]
 init = next(e for e in events if e.get("type") == "system" and e.get("subtype") == "init")
 servers = {s["name"]: s["status"] for s in init.get("mcp_servers", [])}
 tools = sorted(t for t in init.get("tools", []) if t.startswith("mcp__schoty__"))
-want = ["add_comment", "claim_agent_run", "complete_agent_run", "create_issue", "get_issue", "list_agent_runs",
-        "list_projects", "report_agent_run", "search_issues", "transition_issue", "update_issue"]
+want = ["add_comment", "claim_agent_run", "complete_agent_run", "create_issue", "get_issue", "heartbeat_agent_run",
+        "list_agent_runs", "list_projects", "report_agent_run", "search_issues", "transition_issue", "update_issue"]
 assert servers.get("schoty") == "connected", f"schoty MCP server: {servers}"
 assert tools == ["mcp__schoty__" + t for t in want], f"tools listed: {tools}"
 used = any(c.get("type") == "tool_use" and c.get("name") == "mcp__schoty__get_issue"
