@@ -307,6 +307,10 @@ test("dashboard built with the keyboard; a hidden view's widget is forbidden for
   }
 
   // A widget that cannot be evaluated shows its error while the other one still shows data.
+  // Every /data fetch is rewritten (not only the first), so a realtime refetch cannot show
+  // unmodified data. Such a refetch can still be in this handler when the assertions pass;
+  // a plain unroute continues its route and the later fulfill throws "Route is already
+  // handled!", so unrouting waits for handlers in flight.
   await page.route((url) => url.pathname.endsWith(`/dashboards/${dashboardId}/data`), async (route) => {
     const response = await route.fetch();
     const body = await response.json() as { widgets: object[] };
@@ -316,7 +320,7 @@ test("dashboard built with the keyboard; a hidden view's widget is forbidden for
   await page.reload();
   await expect(page.getByRole("region", { name: "Issue list · Owner private plans" })).toContainText("its view’s filter or sort is no longer valid");
   await expect(page.getByRole("region", { name: "Issue count · Everyone’s work" })).toContainText("issues");
-  await page.unrouteAll();
+  await page.unrouteAll({ behavior: "wait" });
 
   // Someone else saves while the editor is open: the realtime refetch keeps the draft, Save gets 412.
   type Stored = { version: number; name: string; scope: string; widgets: object[] };
