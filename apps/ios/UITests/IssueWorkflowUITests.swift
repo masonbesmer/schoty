@@ -290,7 +290,7 @@ struct Server {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: json)
         } else if let body {
-            request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+            if headers["Content-Type"] == nil { request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type") }
             request.httpBody = body
         }
         let (data, response) = try await session.data(for: request)

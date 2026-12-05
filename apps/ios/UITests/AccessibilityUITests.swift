@@ -57,6 +57,12 @@ final class AccessibilityUITests: XCTestCase {
         scrolledDetail($0) || ($0.elementType == .staticText && $0.identifier.isEmpty && $0.label == "Description")
     }
 
+    /// Issue detail scrolled to its references (V8-5): the rows of the sections there.
+    private static let atReferences: Match = {
+        scrolledDetail($0) || $0.identifier.hasPrefix("reference") || $0.identifier.hasPrefix("child-")
+            || ["addChild", "reschedule"].contains($0.identifier) || $0.label == "Reschedule with dependent issues…"
+    }
+
     /// Runs every audit type on what is on screen. Each issue fails the test unless it is one of
     /// the narrow exclusions below, which are listed with their reasons in docs/STATUS.md.
     /// `partiallyUnsupported` and `elementless` enable exclusions 5 and 6 for the screens where
@@ -71,8 +77,11 @@ final class AccessibilityUITests: XCTestCase {
             .map(\.frame).filter { $0.width > 0 && $0.width < 100 }
         let chrome = app.navigationBars.allElementsBoundByIndex.map(\.frame)
             + statusItems.map { $0.insetBy(dx: -12, dy: -12) }
+        let window = app.windows.firstMatch.frame
+        let top = app.navigationBars.allElementsBoundByIndex.map(\.frame.maxY).max() ?? window.minY
+        let visible = CGRect(x: window.minX, y: top, width: window.width, height: window.maxY - top)
         let handler: (XCUIAccessibilityAuditIssue) -> Bool = { issue in
-            guard let reason = Self.exclusion(issue, chrome: chrome, partiallyUnsupported: partiallyUnsupported,
+            guard let reason = Self.exclusion(issue, chrome: chrome, visible: visible, partiallyUnsupported: partiallyUnsupported,
                                               elementless: elementless) else {
                 let element = issue.element.map { "\($0.elementType.rawValue) '\($0.identifier)' '\($0.label)'" } ?? "no element"
                 XCTContext.runActivity(named: "Not excluded on \(screen): \(issue.compactDescription) on \(element)") { _ in }
@@ -90,7 +99,7 @@ final class AccessibilityUITests: XCTestCase {
 
     /// The reason an issue is not the app's to fix, or nil. Keep in step with docs/STATUS.md (V6-6).
     @MainActor
-    private static func exclusion(_ issue: XCUIAccessibilityAuditIssue, chrome: [CGRect], partiallyUnsupported: Match,
+    private static func exclusion(_ issue: XCUIAccessibilityAuditIssue, chrome: [CGRect], visible: CGRect, partiallyUnsupported: Match,
                                   elementless: Bool) -> String? {
         // Only issue detail scrolled to its plugin link: a section header cut off by the scroll
         // edge has no element the audit can resolve.
@@ -106,6 +115,13 @@ final class AccessibilityUITests: XCTestCase {
             return "system bar"
         }
         if issue.auditType == .contrast, chrome.contains(where: { $0.intersects(element.frame) }) { return "under system glass" }
+        // Scrolled screens only (V8-5): a row not wholly between the navigation bar and the bottom of
+        // the window is cut off at the scroll edge; the audit's size change re-renders it there. Rows
+        // matched for the screen are reported clipped in that re-render at some scroll offsets too.
+        if elementless, [.dynamicType, .textClipped].contains(issue.auditType),
+           !visible.contains(element.frame) || (issue.auditType == .textClipped && partiallyUnsupported(element)) {
+            return "cut off or re-rendered at the scroll edge"
+        }
         // The app uses text styles only; testTextGrowsWithDynamicType checks that rows grow. The audit's
         // in-place size change reports lazily re-rendered list rows as "partially unsupported".
         if issue.auditType == .dynamicType && issue.compactDescription == "Dynamic Type font sizes are partially unsupported",
@@ -269,6 +285,52 @@ final class AccessibilityUITests: XCTestCase {
         open("board-\(board)", in: app)
         ready("move-", in: app)
         try audit(app, "board", partiallyUnsupported: Self.text)
+    }
+
+    /// V8-5: a board on an uploaded image, its column headers on the scrim (ADR 0061), and issue
+    /// detail scrolled to the reference chips and "Referenced by", in light and dark mode.
+    @MainActor
+    func testBoardImageAndReferences() async throws {
+        let server = try await product()
+        let org = try await server.organization()
+        let project = try await server.project(org, key: "START")
+        let tag = UUID().uuidString.prefix(6)
+        let targetKey = try await createIssue(server, org, project, "Reference target \(tag)")
+        let (target, _) = try await server.send("GET", "orgs/\(org)/issues/by-key/\(targetKey)")
+        let (source, made) = try await server.send("POST", "orgs/\(org)/issues", [
+            "projectId": project, "title": "References \(tag)", "description": Server.document(checked: [true, false], references: [target]),
+        ], headers: ["Idempotency-Key": UUID().uuidString])
+        XCTAssertEqual(made, 201, "\(source)")
+        created.append("orgs/\(org)/issues/\(try XCTUnwrap(source["id"] as? String))")
+        let board = "Image board \(tag)"
+        _ = try await server.createBoard(org, project: project, name: board)
+        let (views, _) = try await server.send("GET", "orgs/\(org)/views")
+        let boardID = try XCTUnwrap((views["items"] as? [[String: Any]])?.first { $0["name"] as? String == board }?["id"] as? String)
+        created.append("orgs/\(org)/views/\(boardID)")
+        try await server.uploadBackground(org, view: board, png: Server.magentaPNG())
+        for dark in [false, true] {
+            XCUIDevice.shared.appearance = dark ? .dark : .light
+            defer { XCUIDevice.shared.appearance = .light }
+            let mode = dark ? "dark" : "light"
+            let app = try await signedIn(server)
+            open("board-\(board)", in: app)
+            ready("move-", in: app)
+            // Elementless: earlier suites leave many START cards, some cut off at the bottom edge.
+            try audit(app, "\(mode) board with image", partiallyUnsupported: Self.text, elementless: true)
+            backToRoot(app)
+            open("project-START", in: app)
+            open("issue-\(targetKey)", in: app)
+            XCTAssertTrue(app.navigationBars[targetKey].waitForExistence(timeout: 15), "issue did not open")
+            let backlink = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'referencedBy-'")).firstMatch
+            reveal(backlink, in: app)
+            XCTAssertTrue(backlink.waitForExistence(timeout: 15), "referenced-by entry not shown")
+            // Off the bottom scroll edge, whose edge effect dims the text there.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
+            try await Task.sleep(for: .seconds(1))
+            try audit(app, "\(mode) issue detail at references", partiallyUnsupported: Self.atReferences, elementless: true)
+            app.terminate()
+        }
     }
 
     @MainActor
