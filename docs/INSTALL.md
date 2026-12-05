@@ -13,7 +13,7 @@ curl -fsS http://localhost:8080/api/v1/ready
 ```
 
 - Two services: `app` (port 8080 published) and `db` (not published). PostgreSQL data lives in `db-data` and attachment files live in `attachment-data`. Both volumes are needed for a consistent backup.
-- The app migrates the schema on start as the owner role, then serves as `schoty_app`, which cannot bypass row-level security.
+- The app migrates the schema on start as the owner role, then serves requests as `schoty_app`, which cannot bypass row-level security. The app process still holds the owner credentials (the `db_owner_password` secret) for migrations and for scheduled backups, so row-level security protects the request path, not against code running in the app container (ADR 0065).
 - **Back up `secrets/master_key` separately** from database backups. A restore needs this key and refuses any other. See "Backups" below.
 - Metrics: `GET /metrics` with `Authorization: Bearer $(cat secrets/metrics_token)`.
 - Production use needs HTTPS: a publicly trusted certificate, or a private CA installed on every client device (passkeys and the iOS app require it). Raw IP + plain HTTP is supported only for `localhost` development.
@@ -160,7 +160,7 @@ Each issue then shows a **Git** section on the web and in the iOS app, with link
 
 After a restore, connections are paused until an administrator chooses **Resume** under Settings › Git.
 
-**Private hosts.** A Git host that resolves to a private, loopback, or link-local address is refused unless the server operator lists its host name in `SCHOTY_GIT_PRIVATE_HOSTS` (comma-separated); organization admins cannot change this. If the host's certificate comes from a private certificate authority, mount the CA certificate (PEM, may contain several) and set `SCHOTY_GIT_CA_FILE` to its path; it is added to the system roots for Git hosts only, and certificate verification is never turned off. `schoty config check` reports an unreadable bundle.
+**Private hosts.** A Git host that resolves to a private, loopback, or link-local address is refused unless the server operator lists its host name in `SCHOTY_GIT_PRIVATE_HOSTS` (comma-separated); organization admins cannot change this. The list applies to the whole instance: every organization's admins can then connect to the hosts on it (the same holds for `SCHOTY_AI_PRIVATE_HOSTS` and `SCHOTY_PLUGIN_PRIVATE_HOSTS`), so list only hosts every organization may reach. If the host's certificate comes from a private certificate authority, mount the CA certificate (PEM, may contain several) and set `SCHOTY_GIT_CA_FILE` to its path; it is added to the system roots for Git hosts only, and certificate verification is never turned off. `schoty config check` reports an unreadable bundle.
 
 ## Automation
 
