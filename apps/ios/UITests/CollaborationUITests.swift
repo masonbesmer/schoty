@@ -64,7 +64,8 @@ final class CollaborationUITests: XCTestCase {
                                                       headers: ["If-Match": "\"\(issue["version"] as? Int ?? 0)\""])
         XCTAssertEqual(status, 200, "\(patched)")
         issue = patched
-        let stored = try XCTUnwrap(issue["description"] as? [String: Any])
+        // Reads add title and status to readable references (ADR 0060); they are never stored.
+        let stored = withoutReadOnly(try XCTUnwrap(issue["description"] as? [String: Any]))
         XCTAssertEqual(stored as NSDictionary, seed as NSDictionary, "server did not store the canonical seed unchanged")
 
         let (code, verifier) = try await server.authorizationCode()
@@ -114,7 +115,7 @@ final class CollaborationUITests: XCTestCase {
         save.tap()
         var saved: [String: Any] = [:]
         try await eventually {
-            saved = try await server.send("GET", "orgs/\(org)/issues/\(id)").0["description"] as? [String: Any] ?? [:]
+            saved = withoutReadOnly(try await server.send("GET", "orgs/\(org)/issues/\(id)").0["description"] as? [String: Any] ?? [:])
             return Self.text(saved).contains("Edited on iOS")
         }
         let before = try XCTUnwrap(seed["content"] as? [[String: Any]])
@@ -239,4 +240,15 @@ extension Server {
 
 enum SHA256Hex {
     static func of(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+}
+
+/// The document without the attributes the server adds to `issueRef` nodes on read.
+func withoutReadOnly(_ node: [String: Any]) -> [String: Any] {
+    var node = node
+    if node["type"] as? String == "issueRef", var attrs = node["attrs"] as? [String: Any] {
+        for key in ["title", "statusName", "statusCategory"] { attrs.removeValue(forKey: key) }
+        node["attrs"] = attrs
+    }
+    if let content = node["content"] as? [[String: Any]] { node["content"] = content.map(withoutReadOnly) }
+    return node
 }
