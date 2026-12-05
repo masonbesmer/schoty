@@ -66,13 +66,13 @@ Review notes (fill in the bracketed values):
 
 ## Screenshots
 
-Taken on simulators against the seeded review instance (pending, see docs/evidence/v1.0/app-store-readiness.md). Per Apple's screenshot specifications (checked 2026-12-05): PNG or JPEG without alpha, 1–10 per size, portrait.
+Taken on simulators against a disposable local server seeded with a fictional demo organization: `make app-store-screenshots` (V10-5; `docs/evidence/v1.0/app-store/README.md`). Per Apple's screenshot specifications (checked 2026-12-05): PNG or JPEG without alpha, 1–10 per size, portrait. Attach the PNGs of `docs/evidence/v1.0/app-store/6.3/` and `6.9/` in App Store Connect (five each: My work, board, issue, approvals, inbox).
 
 | Size group | Pixels (portrait) | Simulator | Required |
 |---|---|---|---|
-| iPhone with Dynamic Island, medium (6.3") | 1206 × 2622 | iPhone 17 Pro | Yes (minimum set) |
-| iPhone with Dynamic Island, large (6.9") | 1320 × 2868 | iPhone 17 Pro Max | Recommended; otherwise 6.5" is required |
-| iPhone Duo outer / inner | 1398 × 2034 / 2007 × 2853 | iPhone Duo | Required from April 2027 for builds with the iOS 27.1 SDK or later; this project builds with 27.2 |
+| iPhone with Dynamic Island, medium (6.3") | 1206 × 2622 | iPhone 17 (same size as 17 Pro) | Yes (minimum set) — **done**, `6.3/` |
+| iPhone with Dynamic Island, large (6.9") | 1320 × 2868 | iPhone 17 Pro Max | Recommended; otherwise 6.5" is required — **done**, `6.9/` |
+| iPhone Duo outer / inner | 1398 × 2034 / 2007 × 2853 | iPhone Duo | Required from April 2027 for builds with the iOS 27.1 SDK or later; this project builds with 27.2 — **pending** (needs the Simulator's posture control between runs) |
 
 iPhone only (`TARGETED_DEVICE_FAMILY` 1): no iPad screenshots.
 
