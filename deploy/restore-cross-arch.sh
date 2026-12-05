@@ -37,8 +37,10 @@ restore() {
   "$1" up -d --wait db
   "$1" run --rm --no-deps -T -v "$work/restore:/restore:ro" app admin backup restore --input "/restore/$2" | json 'd["schema_version"]'
   "$1" up -d --wait --wait-timeout 300
-  test "$(docker image inspect -f '{{.Architecture}}' "$(docker inspect -f '{{.Image}}' "$("$1" ps -q app)")")" = "$3"
-  test "$(docker image inspect -f '{{.Architecture}}' "$(docker inspect -f '{{.Image}}' "$("$1" ps -q db)")")" = "$3"
+  for service in app db; do # the platform each container was created from
+    test "$(docker inspect -f '{{.ImageManifestDescriptor.Platform.Architecture}}' "$("$1" ps -q "$service")")" = "$3"
+  done
+  echo "app and db run linux/$3"
 }
 
 rm -rf "$work"; mkdir -p "$work/restore"

@@ -125,7 +125,7 @@ step "in-place upgrade to the current tree"
 new_a up -d --wait --wait-timeout 180
 new_schema="$(schema)"
 echo "schema $old_schema -> $new_schema"
-test "$new_schema" -gt "$old_schema"
+test "$new_schema" -ge "$old_schema" # equal when the old version already has the newest migration
 curl -fsS "$a/api/v1/ready" | grep '"ready"' >/dev/null
 if [ -n "$atlas" ]; then # the session cookie was renamed (atlas_session -> schoty_session): sign in again
   printf '{"email":"upgrade@example.test","password":"%s"}' "$password" |
@@ -143,11 +143,13 @@ if [ -n "$atlas" ]; then # an Atlas archive restores only with the Atlas image (
   chmod 0644 "$work/restore/$archive"
 fi
 
-step "the old image refuses the upgraded schema"
-as_a dc schoty-upgrade-a stop app
-! old_a run --rm --no-deps -T app serve >"$work/downgrade.log" 2>&1
-grep -Eq "schema version|newer|binary expects|migrat" "$work/downgrade.log"
-new_a up -d --wait --wait-timeout 120
+if [ "$new_schema" -gt "$old_schema" ]; then
+  step "the old image refuses the upgraded schema"
+  as_a dc schoty-upgrade-a stop app
+  ! old_a run --rm --no-deps -T app serve >"$work/downgrade.log" 2>&1
+  grep -Eq "schema version|newer|binary expects|migrat" "$work/downgrade.log"
+  new_a up -d --wait --wait-timeout 120
+fi
 
 step "recovery: the old version's backup restores into a clean new install"
 cp "$work/secrets-a/master_key" "$work/secrets-b/master_key"
