@@ -1,6 +1,6 @@
 # Compatibility policy
 
-What Schoty keeps working across versions, and what it does not. Written for v0.8 (docs/21-v0.8.md); ADR 0062 (upgrade paths) holds the details; ADR 0063 (client tolerance of newer server values) arrives with the iOS task V8-5. Until 1.0, releases are `0.x`; the rules below already apply to them unless a release report says otherwise.
+What Schoty keeps working across versions, and what it does not. Written for v0.8 (docs/21-v0.8.md); ADR 0062 (upgrade paths) holds the details; ADR 0063 holds client tolerance of newer server values (iOS, V8-5). Until 1.0, releases are `0.x`; the rules below already apply to them unless a release report says otherwise.
 
 ## Server upgrades
 
