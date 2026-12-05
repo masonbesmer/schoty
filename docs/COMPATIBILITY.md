@@ -1,10 +1,10 @@
 # Compatibility policy
 
-What Schoty keeps working across versions, and what it does not. Written for v0.8 (docs/21-v0.8.md); ADR 0062 (upgrade paths) holds the details; ADR 0063 holds client tolerance of newer server values (iOS, V8-5). The current release is **v1.0.0** (server, image, web app and iOS app 1.0.0, build 100); earlier releases were `0.x` and the rules below applied to them too unless a release report said otherwise. After 1.0, minor releases (1.x) follow the additive rules below; a breaking API change needs a new major version or the deprecation period below.
+What Schoty keeps working across versions, and what it does not. Written for v0.8 (docs/21-v0.8.md); ADR 0062 (upgrade paths) holds the details; ADR 0063 holds client tolerance of newer server values (iOS, V8-5). The current release is **v1.0.1** (server, image and web app 1.0.1; iOS app 1.0.0, build 100, unchanged in v1.0.1); earlier releases were `0.x` and the rules below applied to them too unless a release report said otherwise. After 1.0, minor releases (1.x) follow the additive rules below; a breaking API change needs a new major version or the deprecation period below.
 
 ## Server upgrades
 
-- **Supported paths.** Any release upgrades directly to any later release, including to v1.0.0: v0.1.0 as renamed on `main` (`3d15abf`), the v0.2 release state (`852bc16`; v0.2 was never tagged), v0.3.0 … v0.9.0, and on. `make test-upgrade-matrix` checks every one of them against the current tree. Installs built from the Atlas-named `v0.1.0` tag run `schoty admin migrate-atlas` once first (INSTALL, "Upgrades").
+- **Supported paths.** Any release upgrades directly to any later release, including to v1.0.1: v0.1.0 as renamed on `main` (`3d15abf`), the v0.2 release state (`852bc16`; v0.2 was never tagged), v0.3.0 … v0.9.0, v1.0.0, and on. `make test-upgrade-matrix` checks every one of them against the current tree. Installs built from the Atlas-named `v0.1.0` tag run `schoty admin migrate-atlas` once first (INSTALL, "Upgrades").
 - **Compose layout from v1.0.** Migrations run in a one-shot `migrate` service and backups in a `backup` service; the `app` service no longer holds the owner role (ADR 0069). An install on the single-`app` layout of v0.9 or earlier moves to it with the usual `docker compose up -d` after updating the checkout; owner-role commands then run in `migrate` (`migrate`, `admin migrate-atlas`) or `backup` (`admin upgrade check`, `admin backup`) instead of `app`. A `compose.override.yaml` that gave `app` the S3 secret, other backup settings or the owner role moves them to `backup` (and database connection settings to `migrate`, `app` and `backup`) before the upgrade (INSTALL, "Upgrades").
 - **Refused jumps.** The server refuses to start, changing nothing, on a schema newer than itself, applied migrations it does not know, a gap in applied migrations, a schema older than v0.1.0, or an Atlas-named database. The message names the cause and the next step. `schoty admin upgrade check` reports the same before an upgrade.
 - **No downgrades.** Migrations only move forward; an older image refuses an upgraded database. Roll back by restoring the pre-upgrade backup onto a clean installation of the older version (`make test-rollback` exercises this).
@@ -26,7 +26,7 @@ What Schoty keeps working across versions, and what it does not. Written for v0.
 
 ## iOS app and server versions
 
-- **iOS N with server N** is the tested combination: today iOS 1.0.0 (build 100) with server 1.0.0.
+- **iOS N with server N** is the tested combination: today iOS 1.0.0 (build 100) with server 1.0.1 (v1.0.1 changed no API).
 - **iOS N−1 against server N** is supported for reading and the common actions. Where the newer server returns something the older app cannot decode, the app shows "This server is newer than the app. Update Schoty." for that screen or saved view instead of failing the whole list (from v0.8, task V8-5; v0.6 iOS apps cannot open saved views that use v0.7's `grouping: field`).
 - **iOS N against server N−1** is not supported: update the server first. iOS 1.0.0 needs server 1.0.0 or later; the app does not detect an older server (it reports only a newer one it cannot read), so with a v0.9 or older server, update the server before installing the app.
 - The app targets iOS 26.0 or later.
