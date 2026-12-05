@@ -301,13 +301,19 @@ func TestAttachmentReservationAndUploadLimits(t *testing.T) {
 	project := createProjectFixture(t, owner, org, team, "files", "FILE", "Files")
 	_, path := createGraphIssue(t, owner, org, project, "Uploads", nil)
 	initiate := path + "/attachments/initiate"
-	// Concurrent reservations: exactly the cap succeeds.
+	// Concurrent reservations on different issues (each issue's lock serializes its own):
+	// exactly the cap succeeds.
 	const tries = tenancy.MaxPendingAttachments + 5
 	type answer struct {
 		code int
 		body map[string]any
 		key  string
 		data []byte
+		path string
+	}
+	paths := make([]string, tries)
+	for i := range paths {
+		_, paths[i] = createGraphIssue(t, owner, org, project, fmt.Sprintf("Uploads-%d", i), nil)
 	}
 	answers := make(chan answer, tries)
 	var wg sync.WaitGroup
@@ -315,8 +321,8 @@ func TestAttachmentReservationAndUploadLimits(t *testing.T) {
 		wg.Go(func() {
 			key, data := fmt.Sprintf("r%d", i), []byte{byte(i)}
 			raw, _ := json.Marshal(attachmentInput(key+".bin", data))
-			code, body, _ := owner.do("POST", initiate, string(raw), map[string]string{"Origin": origin, "If-Match": `"1"`, "Idempotency-Key": key})
-			answers <- answer{code, body, key, data}
+			code, body, _ := owner.do("POST", paths[i]+"/attachments/initiate", string(raw), map[string]string{"Origin": origin, "If-Match": `"1"`, "Idempotency-Key": key})
+			answers <- answer{code, body, key, data, paths[i]}
 		})
 	}
 	wg.Wait()
@@ -337,8 +343,8 @@ func TestAttachmentReservationAndUploadLimits(t *testing.T) {
 		t.Fatalf("%d reservations refused, want %d", refused, tries-tenancy.MaxPendingAttachments)
 	}
 	// A replay of a kept reservation still answers; finishing one frees a slot.
-	issueRequest(t, owner, 201, "POST", initiate, attachmentInput(first.key+".bin", first.data), `"1"`, first.key)
-	asset := path + "/attachments/" + first.body["id"].(string)
+	issueRequest(t, owner, 201, "POST", first.path+"/attachments/initiate", attachmentInput(first.key+".bin", first.data), `"1"`, first.key)
+	asset := first.path + "/attachments/" + first.body["id"].(string)
 	uploadFixture(t, owner, asset, `"1"`, first.data, 200)
 	issueRequest(t, owner, 200, "POST", asset+"/complete", nil, `"2"`, first.key+"-done")
 	issueRequest(t, owner, 201, "POST", initiate, attachmentInput("freed.bin", []byte("freed")), `"1"`, "freed")

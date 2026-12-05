@@ -113,10 +113,8 @@ func (s *Service) InitiateIssueAttachment(ctx context.Context, actor, org, id uu
 		if input.ByteSize > s.attachments.QuotaBytes-used {
 			return ErrAttachmentQuota
 		}
-		// Serialized per uploader, so concurrent reservations cannot pass the cap together.
-		if _, err := m.q.tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('attachment_reservations:' || $1::text || ':' || $2::text, 0))`, org, actor); err != nil {
-			return err
-		}
+		// Like the quota above, the count is serialized by the organization lock every write
+		// takes (inOrganization), so concurrent reservations cannot pass the cap together.
 		var pending int
 		if err := m.q.tx.QueryRow(ctx, `SELECT count(*) FROM issue_attachments WHERE org_id = $1 AND uploader_id = $2 AND state IN ('pending', 'staged')`,
 			org, actor).Scan(&pending); err != nil {
