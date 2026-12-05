@@ -61,7 +61,6 @@ describe("reference chips (ADR 0060)", () => {
     const chip = editor.view.dom.querySelector(".issue-ref");
     expect(chip?.textContent).toBe("OPS-3 <b>Rotate</b> keys Backlog");
     expect(chip?.querySelector("b")).toBeNull();
-    expect(chip?.querySelector(".issue-ref-status")?.getAttribute("data-category")).toBe("todo");
     expect(fromEditorContent(editor.getJSON())).toEqual(doc({ type: "text", text: "See " }, ref));
   });
 
@@ -71,6 +70,13 @@ describe("reference chips (ADR 0060)", () => {
     expect(editor.view.dom.querySelector(".issue-ref.unavailable")?.textContent).toBe("Unavailable reference");
     expect(fromEditorContent(editor.getJSON())).toEqual(original);
     expect(plainText(original)).toBe("See Unavailable reference now");
+  });
+
+  it("keeps the text inside a code block as text", () => {
+    const code = { type: "doc", schemaVersion: 1, content: [{ type: "codeBlock", content: [{ type: "text", text: "Unavailable reference" }] }] } as RichTextDoc;
+    editor = createSchotyEditor({ doc: code });
+    expect(editor.view.dom.querySelector(".issue-ref")).toBeNull();
+    expect(fromEditorContent(editor.getJSON())).toEqual(code);
   });
 });
 

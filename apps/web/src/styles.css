@@ -346,6 +346,7 @@ a.button { display: inline-flex; align-items: center; min-height: 44px; padding:
 .board[data-image] { padding: .8rem; border-radius: 12px; background: center / cover no-repeat var(--board-image); }
 .board[data-image] .column { background: transparent; }
 /* Text on an image sits on an 85% band of the default surface (ADR 0061); cards keep their own surface. */
-.board[data-image] .column > :not(.cards) { background: light-dark(rgb(255 255 255 / .85), rgb(13 17 23 / .85)); color: light-dark(#1F2328, #F0F3F6); border-radius: 6px; padding: .2rem .4rem; }
-.board[data-image] .column > :not(.cards) .count { color: inherit; }
+.board[data-image] .column > :is(h3, .instruction) { background: light-dark(rgb(255 255 255 / .85), rgb(13 17 23 / .85)); color: light-dark(#1F2328, #F0F3F6); border-radius: 6px; padding: .2rem .4rem; }
+.board[data-image] .column > :is(h3, .instruction) .count { color: inherit; }
+.board[data-image] .column > .secondary { background: light-dark(rgb(255 255 255 / .85), rgb(13 17 23 / .85)); }
 .background-preview { display: block; max-width: 100%; max-height: 8rem; border: 1px solid var(--line); border-radius: 8px; }

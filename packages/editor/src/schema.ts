@@ -52,10 +52,10 @@ const IssueRef = Node.create({
   }),
   parseHTML: () => [{ tag: "span[data-issue-ref]" }],
   renderHTML: ({ node }) => {
-    const { id, key, title, statusName, statusCategory } = node.attrs as Record<string, string | null>;
+    const { id, key, title, statusName } = node.attrs as Record<string, string | null>;
     return ["span", { "data-issue-ref": id, class: "issue-ref" }, ["span", { class: "issue-ref-key" }, String(key ?? "")],
       ...(title ? [" ", ["span", { class: "issue-ref-title" }, title]] : []),
-      ...(statusName ? [" ", ["span", { class: "issue-ref-status", "data-category": statusCategory ?? "" }, statusName]] : [])];
+      ...(statusName ? [" ", ["span", { class: "issue-ref-status" }, statusName]] : [])];
   },
 });
 

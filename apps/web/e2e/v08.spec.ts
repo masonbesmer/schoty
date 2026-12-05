@@ -174,4 +174,17 @@ test("board background: upload an image, see it behind a scrim, refuse an SVG, r
   await expect(boardArea).not.toHaveAttribute("data-image");
   const saved = await api<{ display: { backgroundImage?: string } }>(owner, "GET", `/orgs/${org}/views/${view}`);
   expect(saved.display.backgroundImage).toBeUndefined();
+
+  // Choosing a preset while an image is stored removes the image, then saves the preset.
+  await owner.getByRole("button", { name: "View settings" }).click();
+  await settings.getByLabel(/Upload image/u).setInputFiles({ name: "board.png", mimeType: "image/png", buffer: png });
+  await expect(settings.getByRole("img", { name: "Current background image" })).toBeVisible();
+  await settings.getByLabel("Board background").selectOption("slate");
+  await settings.getByRole("button", { name: "Save view" }).click();
+  await expect(settings).toHaveCount(0);
+  await expect(boardArea).toHaveAttribute("data-background", "slate");
+  await expect(boardArea).not.toHaveAttribute("data-image");
+  const preset = await api<{ display: { background?: string; backgroundImage?: string } }>(owner, "GET", `/orgs/${org}/views/${view}`);
+  expect(preset.display).toMatchObject({ background: "slate" });
+  expect(preset.display.backgroundImage).toBeUndefined();
 });

@@ -31,10 +31,6 @@ export function toEditorContent(doc: RichTextDoc): JSONContent {
 function wrap(node: JSONContent, inline: boolean, depth: number): JSONContent {
   if (depth > MAX_DEPTH) throw new DocumentError("document nested too deeply");
   if (!node || typeof node.type !== "string") throw new DocumentError("node without type");
-  // The server's stand-in for an unreadable reference becomes a neutral chip that saves back unchanged.
-  if (inline && node.type === "text" && node.text === UNAVAILABLE_REFERENCE && !node.marks?.length) {
-    return { type: "schotyUnknownInline", attrs: { raw: node } };
-  }
   if (!schema.nodes[node.type] || unknownTypes.has(node.type)) {
     return { type: inline ? "schotyUnknownInline" : "schotyUnknown", attrs: { raw: node } };
   }
@@ -51,7 +47,12 @@ function wrap(node: JSONContent, inline: boolean, depth: number): JSONContent {
   }
   if (node.content) {
     const childInline = textblocks.has(node.type);
-    out.content = node.content.map((c) => wrap(c, childInline, depth + 1));
+    // The server's stand-in for an unreadable reference becomes a neutral chip that saves back
+    // unchanged, except in code blocks, which hold only text.
+    const chips = childInline && node.type !== "codeBlock";
+    out.content = node.content.map((c) => chips && c?.type === "text" && c.text === UNAVAILABLE_REFERENCE && !c.marks?.length
+      ? { type: "schotyUnknownInline", attrs: { raw: c } }
+      : wrap(c, childInline, depth + 1));
   }
   return out;
 }

@@ -308,6 +308,7 @@ function ReferencedBy({ issue }: { issue: Issue }) {
     })),
   });
   const items = sources.data?.pages.flatMap((page) => page.items) ?? [];
+  if (sources.isPending) return <p role="status" className="muted">Loading references…</p>;
   if (items.length === 0) return sources.error ? <Alert>{message(sources.error)}</Alert> : null;
   return <section aria-labelledby="referenced-by-title">
     <h3 id="referenced-by-title">Referenced by</h3>
@@ -315,6 +316,7 @@ function ReferencedBy({ issue }: { issue: Issue }) {
       <button className="quiet link" onClick={() => { navigate({ ...route, issue: item.key }); }}><code>{item.key}</code> {item.title}</button>
       <span className="muted"> · {item.statusName ?? item.status} · {item.source === "comment" ? "in a comment" : "in the description"}</span>
     </li>)}</ul>
+    {sources.error && <Alert>{message(sources.error)}</Alert>}
     {sources.hasNextPage && <button className="secondary" disabled={sources.isFetchingNextPage} onClick={() => void sources.fetchNextPage()}>Load more</button>}
   </section>;
 }
