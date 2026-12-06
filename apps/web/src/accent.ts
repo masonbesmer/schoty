@@ -1,6 +1,8 @@
 import type { components } from "@schoty/sdk";
 import { readPreference, writePreference } from "./prefs.ts";
 
+export { contrast } from "@schoty/design-tokens";
+
 export type Accent = components["schemas"]["Accent"];
 type Pair = { accent: string; onAccent: string };
 
@@ -19,7 +21,7 @@ export const accents: Record<Accent, { label: string; light: Pair; dark: Pair }>
   graphite: { label: "Graphite", light: { accent: "#3f4a54", onAccent: "#ffffff" }, dark: { accent: "#cbd5e1", onAccent: "#111a14" } },
 };
 
-/** Surfaces accent text appears on, as in styles.css (bg, panel, rail, sunken, notice). */
+/** Surfaces accent text appears on, as in @schoty/design-tokens (bg, panel, rail, sunken, notice). */
 export const surfaces = {
   light: ["#ffffff", "#ffffff", "#f7f8f9", "#f1f2f4", "#e9f2ff"],
   dark: ["#1d2125", "#22272b", "#1a1e21", "#161a1d", "#1c2b41"],
@@ -47,16 +49,4 @@ export function showAccent(accent: Accent) {
 export function cachedAccent(): Accent {
   const value = readPreference("accent");
   return isAccent(value) ? value : "blue";
-}
-
-const channel = (hex: string, at: number) => {
-  const value = parseInt(hex.slice(at, at + 2), 16) / 255;
-  return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-};
-const luminance = (hex: string) => 0.2126 * channel(hex, 1) + 0.7152 * channel(hex, 3) + 0.0722 * channel(hex, 5);
-
-/** WCAG 2 contrast ratio of two #rrggbb colors. */
-export function contrast(a: string, b: string): number {
-  const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
-  return (high + 0.05) / (low + 0.05);
 }

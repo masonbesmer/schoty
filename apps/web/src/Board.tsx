@@ -8,7 +8,8 @@ import { blockedMessage } from "./rules.ts";
 import { BoardSettings, ViewSharing, backgroundImageURL } from "./BoardSettings.tsx";
 import { QuickCreate } from "./IssueList.tsx";
 import { DuplicateView } from "./ViewList.tsx";
-import { priorityLabel, useKey, useProjectTypes, useRefresh, useScope, type Issue, type SavedView } from "./issues.ts";
+import { useKey, useProjectTypes, useRefresh, useScope, useTypesOf, workflowStatus, type Issue, type SavedView } from "./issues.ts";
+import { IssueStatus, PriorityLabel, StatusLozenge } from "./Badges.tsx";
 import { href, navigate, useRoute } from "./route.ts";
 
 type Columns = components["schemas"]["BoardColumns"];
@@ -43,7 +44,6 @@ function Card({ issue, column, columns, order, manual, onMove }: {
   const { org } = useScope();
   const route = useRoute();
   const types = useProjectTypes(issue.projectId).data;
-  const status = types?.find((item) => item.type.key === issue.type)?.statuses?.find((item) => item.id === issue.status)?.name ?? issue.status;
   const [choosing, setChoosing] = useState(false);
   const siblings = order[column] ?? [];
   const index = siblings.findIndex((item) => item.id === issue.id);
@@ -72,8 +72,8 @@ function Card({ issue, column, columns, order, manual, onMove }: {
       <span className="card-title">{issue.title}</span>
     </a>
     <span className="card-meta">
-      <span className="lozenge">{status}</span>
-      {issue.priority !== "none" && <span className={`priority priority-${issue.priority}`}>{priorityLabel[issue.priority]}</span>}
+      <IssueStatus types={types} issue={issue} />
+      {issue.priority !== "none" && <PriorityLabel priority={issue.priority} />}
       {issue.dueDate && <span>Due {issue.dueDate}</span>}
       <Checklist checklist={issue.checklist} />
     </span>
@@ -115,6 +115,15 @@ function MoveDialog({ issue, from, columns, order, manual, onClose, onMove }: {
   </Dialog>;
 }
 
+/** The status a column's header shows: the one category and colour all its mapped statuses share, if they do. */
+function useColumnStatus(mappings: Column["mappings"]) {
+  const projects = [...new Set(mappings.map((item) => item.projectId))];
+  const types = useTypesOf(projects);
+  const statuses = mappings.map((item) => workflowStatus(types[projects.indexOf(item.projectId)]?.data, item));
+  const [first] = statuses;
+  return first && statuses.every((item) => item?.category === first.category && item.color === first.color) ? first : undefined;
+}
+
 function BoardColumn({ view, column, columns, name, order, manual, onLoaded, onMove }: {
   view: string; column: string; columns: Column[]; name: string; order: Order; manual: boolean;
   onLoaded: (column: string, items: Issue[]) => void; onMove: (move: Move) => void;
@@ -125,6 +134,7 @@ function BoardColumn({ view, column, columns, name, order, manual, onLoaded, onM
   useEffect(() => { onLoaded(column, items); }, [column, items, onLoaded]);
   const [over, setOver] = useState(false);
   const droppable = column !== UNMAPPED;
+  const status = useColumnStatus(columns.find((item) => item.id === column)?.mappings ?? []);
 
   function drop(event: DragEvent) {
     event.preventDefault();
@@ -146,7 +156,7 @@ function BoardColumn({ view, column, columns, name, order, manual, onLoaded, onM
   return <section className={`column${over ? " drop" : ""}${column === UNMAPPED ? " unmapped" : ""}`} aria-labelledby={`col-${column}`}
     onDragOver={(event) => { if (droppable) { event.preventDefault(); setOver(true); } }}
     onDragLeave={() => { setOver(false); }} onDrop={drop}>
-    <h3 id={`col-${column}`}>{name} <span className="count" aria-label={`${String(total ?? 0)} cards`}>{total ?? "…"}</span></h3>
+    <h3 id={`col-${column}`}>{status ? <StatusLozenge status={status}>{name}</StatusLozenge> : name} <span className="count" aria-label={`${String(total ?? 0)} cards`}>{total ?? "…"}</span></h3>
     {column === UNMAPPED && <p className="instruction">These issues match the view but their status has no column.</p>}
     {cards.error && <Alert>{message(cards.error)}</Alert>}
     <ol className="cards">{items.map((issue) => <Card key={issue.id} issue={issue} column={column} columns={columns} order={order}

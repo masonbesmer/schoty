@@ -1,0 +1,53 @@
+/*
+ * Schoty design tokens (ADR 0072 palette, ADR 0073 package). Each colour is light-dark(light, dark): the page follows
+ * the system scheme unless data-theme picks one. tokens.test.ts checks the status pairs for WCAG AA in both themes.
+ */
+:root {
+  color-scheme: light dark;
+  /* Jira-style work-management palette: white canvas, cool grey rails, blue accent. */
+  --bg: light-dark(#ffffff, #1d2125);
+  --panel: light-dark(#ffffff, #22272b);
+  --rail: light-dark(#f7f8f9, #1a1e21);
+  --sunken: light-dark(#f1f2f4, #161a1d);
+  --hover: light-dark(rgb(9 30 66 / .06), rgb(161 189 217 / .08));
+  --pressed: light-dark(rgb(9 30 66 / .14), rgb(161 189 217 / .2));
+  --ink: light-dark(#172b4d, #dee4ea);
+  --muted: light-dark(#44546f, #9fadbc);
+  --line: light-dark(#dcdfe4, #38414a);
+  --input-line: light-dark(#8590a2, #738496);
+  /* Accent pairs come from the web app's accent.ts (account preference), defaulting to blue. */
+  --accent: light-dark(var(--accent-light, #0c66e4), var(--accent-dark, #579dff));
+  --on-accent: light-dark(var(--on-accent-light, #fff), var(--on-accent-dark, #1d2125));
+  --focus: light-dark(#388bff, #85b8ff);
+  --danger: light-dark(#ae2e24, #fd9891);
+  --warn: light-dark(#a54800, #fea362);
+  --notice: light-dark(#e9f2ff, #1c2b41);
+  /* Status lozenges by category: background, then text. */
+  --status-backlog-bg: light-dark(#dcdfe4, #2c333a);
+  --status-backlog-fg: light-dark(#44546f, #9fadbc);
+  --status-todo-bg: light-dark(#dcdfe4, #38414a);
+  --status-todo-fg: light-dark(#172b4d, #dee4ea);
+  --status-active-bg: light-dark(#cce0ff, #09326c);
+  --status-active-fg: light-dark(#0055cc, #85b8ff);
+  --status-done-bg: light-dark(#baf3db, #164b35);
+  --status-done-fg: light-dark(#216e4e, #7ee2b8);
+  --status-canceled-bg: light-dark(#f1f2f4, #2c333a);
+  --status-canceled-fg: light-dark(#44546f, #9fadbc);
+  /* Elevation. */
+  --raised: 0 1px 1px light-dark(rgb(9 30 66 / .25), rgb(3 4 4 / .5)), 0 0 1px light-dark(rgb(9 30 66 / .31), rgb(3 4 4 / .5));
+  --overlay: 0 8px 12px light-dark(rgb(9 30 66 / .15), rgb(3 4 4 / .36)), 0 0 1px light-dark(rgb(9 30 66 / .31), rgb(3 4 4 / .5));
+  /* Radius and spacing. */
+  --radius: 3px;
+  --radius-lg: 6px;
+  --space-1: .25rem;
+  --space-2: .5rem;
+  --space-3: .75rem;
+  --space-4: 1rem;
+  /* 32px controls for a mouse, 44px for touch (docs/06 responsive touch targets). */
+  --target: 2rem;
+  --body: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, "Helvetica Neue", sans-serif;
+  --display: var(--body);
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+@media (pointer: coarse) { :root { --target: 44px; } }

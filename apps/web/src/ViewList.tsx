@@ -4,7 +4,8 @@ import { useState } from "react";
 import { ViewSharing } from "./BoardSettings.tsx";
 import { api, data, message, pages, requestKey } from "./api.ts";
 import { Alert, Checklist, useAction } from "./forms.tsx";
-import { priorityLabel, statusName, typeName, useKey, usePeople, useScope, type Issue, type ProjectIssueType, type SavedView } from "./issues.ts";
+import { statusName, useKey, usePeople, useScope, useTypesOf, type Issue, type ProjectIssueType, type SavedView } from "./issues.ts";
+import { IssueStatus, PriorityLabel, TypeLabel } from "./Badges.tsx";
 import { groupIssues, groupableFields, type Names } from "./grouping.ts";
 import { href, navigate } from "./route.ts";
 
@@ -36,12 +37,7 @@ function useNames(issues: Issue[]) {
   const { org, user, projects } = useScope();
   const key = useKey();
   const ids = [...new Set(issues.map((issue) => issue.projectId))];
-  const types = useQueries({
-    queries: ids.map((project) => ({
-      queryKey: key("project-types", project), staleTime: 60_000,
-      queryFn: async ({ signal }: { signal: AbortSignal }) => data(await api.GET("/orgs/{org}/projects/{project}/issue-types", { params: { path: { org, project } }, signal })).items,
-    })),
-  });
+  const types = useTypesOf(ids);
   const labels = useQueries({
     queries: ids.map((project) => ({
       queryKey: key("labels", project),
@@ -70,9 +66,9 @@ function Cell({ column, issue, names }: { column: Column; issue: Issue; names: R
       event.preventDefault();
       navigate({ org, project: projects.find((p) => p.id === issue.projectId)?.id, issue: issue.key });
     }}>{issue.title}</a> <Checklist checklist={issue.checklist} /></td>;
-    case "type": return <td>{typeName(names.typesOf(issue.projectId), issue.type)}</td>;
-    case "status": return <td><span className="lozenge">{statusName(names.typesOf(issue.projectId), issue)}</span></td>;
-    case "priority": return <td><span className={`priority priority-${issue.priority}`}>{priorityLabel[issue.priority]}</span></td>;
+    case "type": return <td><TypeLabel types={names.typesOf(issue.projectId)} type={issue.type} /></td>;
+    case "status": return <td><IssueStatus types={names.typesOf(issue.projectId)} issue={issue} /></td>;
+    case "priority": return <td><PriorityLabel priority={issue.priority} /></td>;
     case "assignees": return <td>{issue.assigneeIds.map(names.person).join(", ") || "—"}</td>;
     case "labels": return <td>{issue.labelIds.map(names.label).join(", ") || "—"}</td>;
     case "start-date": return <td>{issue.startDate ?? "—"}</td>;

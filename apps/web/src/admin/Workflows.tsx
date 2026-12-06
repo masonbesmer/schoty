@@ -1,3 +1,4 @@
+import { defaultStatusColor } from "@schoty/design-tokens";
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -16,10 +17,10 @@ type Rule = components["schemas"]["WorkflowRule"];
 type Role = NonNullable<Rule["role"]>;
 type Preview = components["schemas"]["WorkflowPreview"];
 
-const categories: { id: Status["category"]; label: string; color: string }[] = [
-  { id: "backlog", label: "Backlog", color: "#64748b" }, { id: "todo", label: "To do", color: "#475569" },
-  { id: "active", label: "In progress", color: "#2563eb" }, { id: "done", label: "Done", color: "#15803d" },
-  { id: "canceled", label: "Canceled", color: "#64748b" },
+const categories: { id: Status["category"]; label: string }[] = [
+  { id: "backlog", label: "Backlog" }, { id: "todo", label: "To do" },
+  { id: "active", label: "In progress" }, { id: "done", label: "Done" },
+  { id: "canceled", label: "Canceled" },
 ];
 const approverLabel: Record<string, string> = { contributor: "Contributors or managers", manager: "Managers" };
 const ruleRoles: Role[] = ["owner", "admin", "manager", "contributor", "viewer", "guest"];
@@ -28,7 +29,7 @@ function starter(): Definition {
   const edge = (name: string, from: string, to: string): Transition => ({ id: crypto.randomUUID(), name, from, to });
   return {
     initialStatus: "backlog",
-    statuses: categories.map((item) => ({ id: item.id, name: item.label, category: item.id, color: item.color })),
+    statuses: categories.map((item) => ({ id: item.id, name: item.label, category: item.id, color: defaultStatusColor[item.id] })),
     transitions: [edge("Plan", "backlog", "todo"), edge("Start", "todo", "active"), edge("Complete", "active", "done"),
       edge("Cancel", "active", "canceled"), edge("Reopen", "done", "todo")],
   };
@@ -185,7 +186,7 @@ function DraftEditor({ workflow, draft, onSaved }: { workflow: Workflow; draft: 
         <label className="field"><span>New status</span><input value={newStatus} maxLength={100} onChange={(event) => { setNewStatus(event.target.value); }} /></label>
         <button type="button" className="secondary" disabled={!slugify(newStatus) || def.statuses.some((item) => item.id === slugify(newStatus).slice(0, 40))} onClick={() => {
           const id = slugify(newStatus).replace(/^[^a-z]+/u, "").slice(0, 40) || "status";
-          setDef({ ...def, statuses: [...def.statuses, { id, name: newStatus.trim(), category: "active", color: "#2563eb" }] });
+          setDef({ ...def, statuses: [...def.statuses, { id, name: newStatus.trim(), category: "active", color: defaultStatusColor.active }] });
           setNewStatus("");
         }}>Add status</button>
       </div>

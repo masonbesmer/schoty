@@ -166,7 +166,7 @@ struct IssueDetailView: View {
             Section {
                 LabeledContent("Project", value: store.project(issue.projectId)?.name ?? "—")
                 LabeledContent("Type", value: types.typeName(issue._type))
-                LabeledContent("Status", value: types.statusName(issue)).accessibilityIdentifier("issueStatus")
+                LabeledContent("Status") { StatusLozenge(name: types.statusName(issue), status: types.status(issue)) }.accessibilityIdentifier("issueStatus")
             }
             transitionSection(issue)
             Section(titled: "Details") {

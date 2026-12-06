@@ -8,7 +8,8 @@ import { CsvImport } from "./CsvImport.tsx";
 import { blockedText } from "./rules.ts";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { Alert, Checklist, useAction, val } from "./forms.tsx";
-import { dateAfter, priorities, priorityLabel, statusName, textDoc, typeName, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Issue, type Project } from "./issues.ts";
+import { IssueStatus, PriorityLabel, TypeLabel } from "./Badges.tsx";
+import { dateAfter, priorities, priorityLabel, textDoc, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Issue, type Project } from "./issues.ts";
 import { href, navigate } from "./route.ts";
 
 type Sort = components["schemas"]["IssueSort"];
@@ -41,9 +42,9 @@ export function IssueRows({ issues, project, selection }: { issues: Issue[]; pro
         event.preventDefault();
         navigate({ org, project: project?.id ?? projects.find((p) => p.id === issue.projectId)?.id, issue: issue.key });
       }}>{issue.title}</a> <Checklist checklist={issue.checklist} /></td>
-      <td>{typeName(types, issue.type)}</td>
-      <td><span className="lozenge">{statusName(types, issue)}</span></td>
-      <td><span className={`priority priority-${issue.priority}`}>{priorityLabel[issue.priority]}</span></td>
+      <td><TypeLabel types={types} type={issue.type} /></td>
+      <td><IssueStatus types={types} issue={issue} /></td>
+      <td><PriorityLabel priority={issue.priority} /></td>
       <td>{issue.dueDate ?? "—"}</td>
     </tr>)}</tbody>
   </table>;

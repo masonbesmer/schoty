@@ -12,11 +12,13 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY apps/web/package.json apps/web/
 COPY packages/sdk-typescript/package.json packages/sdk-typescript/
 COPY packages/editor/package.json packages/editor/
+COPY packages/design-tokens/package.json packages/design-tokens/
 # pnpm pinned with its sha512 in package.json (Node 26 images have no corepack).
 RUN sh deploy/install-pnpm.sh && pnpm install --frozen-lockfile --filter @schoty/web...
 COPY apps/web apps/web
 COPY packages/sdk-typescript packages/sdk-typescript
 COPY packages/editor packages/editor
+COPY packages/design-tokens packages/design-tokens
 RUN mkdir -p apps/server/internal/web/dist && pnpm --filter @schoty/web build
 
 FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS server

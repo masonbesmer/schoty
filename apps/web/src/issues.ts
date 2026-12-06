@@ -34,22 +34,33 @@ export function useRefresh() {
   return () => client.invalidateQueries({ queryKey: ["schoty", user, org] });
 }
 
+const typesQuery = (org: string, key: ReturnType<typeof useKey>, project: string) => ({
+  queryKey: key("project-types", project),
+  staleTime: 60_000,
+  queryFn: async ({ signal }: { signal: AbortSignal }) => data(await api.GET("/orgs/{org}/projects/{project}/issue-types", {
+    params: { path: { org, project } }, signal,
+  })).items,
+});
+
 export function useProjectTypes(project: string | undefined) {
   const { org } = useScope();
   const key = useKey();
-  return useQuery({
-    queryKey: key("project-types", project),
-    enabled: Boolean(project),
-    staleTime: 60_000,
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/projects/{project}/issue-types", {
-      params: { path: { org, project: project ?? "" } }, signal,
-    })).items,
-  });
+  return useQuery({ ...typesQuery(org, key, project ?? ""), enabled: Boolean(project) });
+}
+
+/** The issue types of several projects, sharing useProjectTypes' cache. */
+export function useTypesOf(projects: string[]) {
+  const { org } = useScope();
+  const key = useKey();
+  return useQueries({ queries: projects.map((project) => typesQuery(org, key, project)) });
+}
+
+export function workflowStatus(types: ProjectIssueType[] | undefined, issue: Pick<Issue, "type" | "status">): WorkflowStatus | undefined {
+  return types?.find((item) => item.type.key === issue.type)?.statuses?.find((status) => status.id === issue.status);
 }
 
 export function statusName(types: ProjectIssueType[] | undefined, issue: Pick<Issue, "type" | "status">): string {
-  const type = types?.find((item) => item.type.key === issue.type);
-  return type?.statuses?.find((status) => status.id === issue.status)?.name ?? issue.status;
+  return workflowStatus(types, issue)?.name ?? issue.status;
 }
 
 export function typeName(types: ProjectIssueType[] | undefined, key: string): string {

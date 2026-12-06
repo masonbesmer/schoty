@@ -24,7 +24,7 @@ struct IssueRow: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(issue.title).foregroundStyle(.ink)
             HStack(spacing: 8) {
-                StatusLozenge(name: types.statusName(issue))
+                StatusLozenge(name: types.statusName(issue), status: types.status(issue))
                 if issue.priority != .none { PriorityLabel(priority: issue.priority) }
             }
             if let checklist = issue.checklist { ChecklistProgress(checklist: checklist) }

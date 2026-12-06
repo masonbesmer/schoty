@@ -6,7 +6,8 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { lazy, Suspense, useState } from "react";
 import { api, data, message, problemCode, requestKey, versionTag } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
-import { docText, isUUID, priorities, priorityLabel, statusName, textDoc, typeName, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
+import { IssueStatus, TypeLabel } from "./Badges.tsx";
+import { docText, isUUID, priorities, priorityLabel, textDoc, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
 import { Picker } from "./Picker.tsx";
 import { blockedMessage } from "./rules.ts";
 import { navigate, useRoute } from "./route.ts";
@@ -367,8 +368,8 @@ export function IssueDetail({ reference }: { reference: string }) {
     {current && <>
       <dl className="facts">
         <div><dt>Project</dt><dd>{project?.name ?? "—"}</dd></div>
-        <div><dt>Type</dt><dd>{typeName(types, current.type)}</dd></div>
-        <div><dt>Status</dt><dd>{statusName(types, current)}</dd></div>
+        <div><dt>Type</dt><dd><TypeLabel types={types} type={current.type} /></dd></div>
+        <div><dt>Status</dt><dd><IssueStatus types={types} issue={current} /></dd></div>
         <div><dt>Updated</dt><dd><time dateTime={current.updatedAt}>{new Date(current.updatedAt).toLocaleString()}</time></dd></div>
       </dl>
       <div className="actions"><WatchToggle issue={current} /></div>
