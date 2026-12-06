@@ -1483,3 +1483,11 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
 - Compared side by side in the in-app browser with a public Jira Cloud board screenshot (Atlassian's Kanban template image found via Google Images) on a local preview stack, light, dark and 375px. No Atlassian asset is used.
 - Commands: `pnpm --filter @schoty/web typecheck|lint|test` → 0 (53 tests); `PLAYWRIGHT_ARGS=--update-snapshots make test-e2e` → 0, 55 passed (axe WCAG 2.2 AA in both themes; six visual baselines refreshed). Earlier runs found and fixed axe `target-size` (table and standalone links at the denser size; a sticky top bar covering inputs, so the bar no longer sticks) and `link-in-text-block` (links in sentences stay underlined).
 - Next: V11-1 release (versions 1.1.0, release command list, report). Push, PR, merge and tag need operator approval.
+
+### V11-0b — Jira-style iOS design (2026-12-05, Claude Code)
+
+- Operator request: "Update the iOS app to match the same design style please". ADR 0072 (iOS section); docs/25-v1.1.md V11-0b.
+- Asset colors and the default Blue accent take the web pairs (`#0c66e4`/`#579dff`; secondary text, destructive and warning to match). New Theme.swift: grey board columns, raised cards, uppercase status lozenges and priority labels with glyph, name and color. Issue rows and board cards show title, lozenge, priority, checklist, and key with due date at the foot. Column headers in small caps. Project key shown as a chip in the sidebar. No API, schema or server change.
+- Checked in the iOS 27.2 simulator against the web board in light and dark mode: docs/evidence/v1.1/ios-board-dark.png, ios-sidebar-light.png.
+- `testBoardImageAndReferences` scrolls to the "Referenced by" header before the entry. Dragging for an entry that was still loading scrolled to the bottom of the form, where the audit missed the references and reported the status-bar clock as "Potentially inaccessible text". This failed in 2 of 2 full runs on this branch and passed alone; develop passed once on the same simulator.
+- Commands: `SIMULATOR_ID=<iPhone Duo, iOS 27.2> make test-ios-product` → 0 (113 passed, 5 skipped; unit, UI and accessibility-audit suites). An earlier run failed with "Could not connect to the server": the disk filled mid-run and stopped Docker.

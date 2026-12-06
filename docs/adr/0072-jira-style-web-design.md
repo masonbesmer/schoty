@@ -1,4 +1,4 @@
-# ADR 0072 — Jira-style web design
+# ADR 0072 — Jira-style web and iOS design
 
 - Status — Accepted
 - Date — 2026-12-05
@@ -23,6 +23,15 @@ Changes are confined to styles.css, accent.ts and small markup additions (lozeng
 ## Consequences
 
 - Visual regression baselines (login, board, issue panel, both themes) are refreshed.
-- iOS is unaffected; it follows docs/07 and platform conventions.
 - Table-cell links get a 24px minimum height so the 14px base keeps WCAG 2.2 target size (axe).
 - Accounts that chose the Blue accent see the new blue.
+
+## iOS (operator request 2026-12-05: "Update the iOS app to match the same design style please")
+
+The iOS app takes the same visual language inside native SwiftUI navigation (docs/07 still governs structure, sheets and Duo layouts):
+
+- Asset colors: `AccentColor` and the Blue accent `#0C66E4`/`#579DFF`; `SecondaryText` `#44546F`/`#9FADBC`; `Destructive` `#AE2E24`/`#FD9891`; `Warning` `#A54800`/`#FEA362`. AccentPaletteTests still require 4.5:1 on white, grouped and dark backgrounds.
+- `Theme.swift`: board column, card, lozenge and ink colors, `StatusLozenge` and `PriorityLabel` (SF Symbol arrow, name and color).
+- Board: grey columns with small-capital headers and counts, raised cards (shadow on the card shape only), 4pt card radius.
+- Issue rows (board cards, lists, My work, dashboards): title, status lozenge and priority, then key and due date at the foot. The key stays first in the combined accessibility label.
+- Sidebar: project keys as accent chips, as on the web.

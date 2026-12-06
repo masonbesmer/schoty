@@ -91,7 +91,7 @@ struct BoardView: View {
         // One scroll view in both directions. Nested per-column scroll views left stale
         // accessibility frames, which misplaced accessibility focus and test taps.
         ScrollView([.horizontal, .vertical]) {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .top, spacing: 8) {
                 ForEach(board.columns, id: \.id) { column in
                     columnView(id: column.id, name: column.name, items: cards[column.id] ?? [], board: board)
                 }
@@ -111,9 +111,12 @@ struct BoardView: View {
 
     private func columnView(id: String?, name: String, items: [Issue], board: BoardColumns) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(name).font(.headline)
-                Text("\(items.count)").font(.subheadline).foregroundStyle(background == nil ? .readableSecondary : .boardScrimText)
+            // Small-capital column header with its count (ADR 0072).
+            HStack(spacing: 6) {
+                Text(name.uppercased()).font(.caption.weight(.semibold)).tracking(0.5)
+                    .foregroundStyle(background == nil ? .readableSecondary : .boardScrimText)
+                    .accessibilityLabel(name)
+                Text("\(items.count)").font(.caption).foregroundStyle(background == nil ? .readableSecondary : .boardScrimText)
             }
             .boardScrim(background != nil)
             .accessibilityElement(children: .combine)
@@ -123,7 +126,7 @@ struct BoardView: View {
                     .foregroundStyle(background == nil ? .readableSecondary : .boardScrimText)
                     .boardScrim(background != nil)
             }
-            LazyVStack(spacing: 8) {
+            LazyVStack(spacing: 4) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, issue in
                     card(issue, column: id, index: index, board: board)
                 }
@@ -133,8 +136,8 @@ struct BoardView: View {
             .id(dynamicTypeSize)
         }
         .frame(width: 280, alignment: .top)
-        .padding(10)
-        .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
+        .padding(8)
+        .background(background == nil ? AnyShapeStyle(.boardColumn) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 6))
         .dropDestination(for: String.self) { ids, _ in
             drop(ids, on: id, before: nil, board: board)
         }
@@ -188,7 +191,12 @@ struct BoardView: View {
                 .accessibilityIdentifier("move-\(issue.key)")
             }
         }
-        .background(.background, in: .rect(cornerRadius: 8))
+        // The raised-card shadow sits on the card shape only, not on its text.
+        .background {
+            RoundedRectangle(cornerRadius: 4).fill(.card)
+                .shadow(color: .raised.opacity(0.25), radius: 0.5, y: 1)
+                .shadow(color: .raised.opacity(0.3), radius: 0.5)
+        }
         .dropDestination(for: String.self) { ids, _ in drop(ids, on: column, before: issue.id, board: board) }
     }
 

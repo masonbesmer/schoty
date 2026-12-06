@@ -11,7 +11,7 @@ typealias Accent = Components.Schemas.Accent
 enum AccentPalette {
     static func rgb(_ accent: Accent) -> (light: UInt32, dark: UInt32) {
         switch accent {
-        case .blue: (0x0060D0, 0x4DA3FF)
+        case .blue: (0x0C66E4, 0x579DFF)
         case .purple: (0x7B3FC4, 0xBF9BFF)
         case .pink: (0xC2185B, 0xFF85B5)
         case .red: (0xC4001A, 0xFF7A70)

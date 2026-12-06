@@ -400,7 +400,9 @@ struct WorkspaceView: View {
                         Label {
                             HStack {
                                 Text(project.name)
-                                Text(project.key).font(.caption.monospaced()).foregroundStyle(.readableSecondary)
+                                // A key chip, as in the web sidebar (ADR 0072).
+                                Text(project.key).font(.caption2.weight(.bold)).foregroundStyle(.onAccent)
+                                    .padding(.horizontal, 4).padding(.vertical, 1).background(.tint, in: .rect(cornerRadius: 3))
                             }
                         } icon: { Image(systemName: "folder") }
                     }

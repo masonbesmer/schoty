@@ -20,18 +20,21 @@ struct IssueRow: View {
     let types: [ProjectIssueType]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(issue.key).font(.caption.monospaced()).foregroundStyle(.readableSecondary)
-                Text(issue.title)
-            }
+        // Title, status lozenge and priority, then the key at the foot, as on the web (ADR 0072).
+        VStack(alignment: .leading, spacing: 6) {
+            Text(issue.title).foregroundStyle(.ink)
             HStack(spacing: 8) {
-                Text(types.statusName(issue))
-                if issue.priority != .none { Text(issue.priority.label) }
-                if let due = issue.dueDate { Text("Due \(due)") }
+                StatusLozenge(name: types.statusName(issue))
+                if issue.priority != .none { PriorityLabel(priority: issue.priority) }
             }
-            .font(.caption).foregroundStyle(.readableSecondary)
             if let checklist = issue.checklist { ChecklistProgress(checklist: checklist) }
+            HStack {
+                Text(issue.key).font(.caption.weight(.semibold))
+                Spacer(minLength: 8)
+                if let due = issue.dueDate { Text("Due \(due)").font(.caption) }
+            }
+            .foregroundStyle(.readableSecondary)
+            .accessibilitySortPriority(1) // The key stays first in the spoken label, as before.
         }
         .accessibilityElement(children: .combine)
     }
