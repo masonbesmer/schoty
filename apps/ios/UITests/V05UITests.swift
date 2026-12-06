@@ -181,8 +181,19 @@ final class V05UITests: XCTestCase {
         let count = element("widgetCount", in: app)
         let shown = [count.label, count.value as? String ?? ""].joined(separator: " ")
         XCTAssertTrue(shown.split(whereSeparator: { !$0.isNumber }).contains { $0 == "\(total)" }, "count shows \(shown), expected \(total)")
-        XCTAssertTrue(element("widgetIssue-\(try XCTUnwrap(made["key"] as? String))", in: app).exists)
-        XCTAssertTrue(element("widgetForbidden", in: app).exists)
+        XCTAssertTrue(present("widgetIssue-\(try XCTUnwrap(made["key"] as? String))", in: app).exists)
+        XCTAssertTrue(present("widgetForbidden", in: app).exists)
+    }
+
+    /// Scrolls down until the element is in the accessibility tree, without asking whether it
+    /// is hittable: for a list row left partly off screen that question fails ("Activation point
+    /// invalid"), and these checks only need the row to be shown.
+    @MainActor
+    private func present(_ id: String, in app: XCUIApplication) -> XCUIElement {
+        let element = app.descendants(matching: .any)[id].firstMatch
+        for _ in 0..<12 where !element.waitForExistence(timeout: 1) { app.swipeUp() }
+        XCTAssertTrue(element.waitForExistence(timeout: 15), "\(id) not shown")
+        return element
     }
 
     /// Signing in never asks for notification permission, and without APNs on the server the
