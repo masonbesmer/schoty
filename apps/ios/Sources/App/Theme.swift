@@ -24,29 +24,32 @@ extension UIColor {
 }
 
 /// A status as an uppercase lozenge with its category symbol and colour, as on the web (ADR 0073).
-/// A status on its category's default colour takes the category pair; any other workflow colour
+/// A status on any category's default colour takes its category pair; any other workflow colour
 /// fills the lozenge, with black or white text.
 struct StatusLozenge: View {
     let name: String
     var status: Components.Schemas.WorkflowStatus?
 
     var body: some View {
-        HStack(spacing: 3) {
-            if let status { Image(systemName: status.category.symbol).accessibilityHidden(true) }
-            Text(name.uppercased())
-        }
+        label
         .font(.caption2.weight(.bold))
         .foregroundStyle(colors.text)
         .padding(.horizontal, 4)
         .padding(.vertical, 1)
         .background(colors.background, in: .rect(cornerRadius: 3))
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
+    }
+
+    /// One Text with the symbol inline, so the symbol scales with Dynamic Type like the name.
+    private var label: Text {
+        if let status { Text("\(Image(systemName: status.category.symbol)) \(name.uppercased())") } else { Text(name.uppercased()) }
     }
 
     private var colors: (background: Color, text: Color) {
         guard let status else { return (.lozenge, .ink) }
-        guard status.color.lowercased() != status.category.defaultColor, let fill = UInt32(status.color.dropFirst(), radix: 16) else {
+        // Any server default counts as uncustomised, so a status moved to another category takes that category's colours.
+        let defaults = Components.Schemas.StatusCategory.allCases.map(\.defaultColor)
+        guard !defaults.contains(status.color.lowercased()), let fill = UInt32(status.color.dropFirst(), radix: 16) else {
             let pair = status.category.colors
             return (Color.dynamic(light: pair.light.background, dark: pair.dark.background), Color.dynamic(light: pair.light.text, dark: pair.dark.text))
         }

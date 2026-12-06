@@ -1,6 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { useEffect, useState } from "react";
 import { priorityLabel } from "./issues.ts";
+import { StatusLozenge } from "./Badges.tsx";
 
 type Board = components["schemas"]["PublicBoard"];
 type PublicIssue = components["schemas"]["PublicIssue"];
@@ -74,23 +75,24 @@ function List({ board }: { board: Board }) {
     <caption className="visually-hidden">{board.name}</caption>
     <thead><tr><th scope="col">Title</th>{fields.map((field) => <th key={field} scope="col">{label[field]}</th>)}</tr></thead>
     <tbody>{board.issues.map((issue, index) => <tr key={index}>
-      <td>{issue.title}</td>{fields.map((field) => <td key={field}>{value(issue, field)}</td>)}
+      <td>{issue.title}</td>{fields.map((field) => <td key={field}>{field === "status" && issue.status
+        ? <StatusLozenge status={issue.status}>{issue.status.name}</StatusLozenge> : value(issue, field)}</td>)}
     </tr>)}</tbody>
   </table>;
 }
 
 function Columns({ board }: { board: Board }) {
-  const columns = new Map<string, { name: string; issues: PublicIssue[] }>();
+  const columns = new Map<string, { name: string; status: PublicIssue["status"]; issues: PublicIssue[] }>();
   for (const issue of board.issues) {
     const name = issue.status?.name ?? "No status";
-    const column = columns.get(name) ?? { name, issues: [] };
+    const column = columns.get(name) ?? { name, status: issue.status, issues: [] };
     column.issues.push(issue);
     columns.set(name, column);
   }
   const fields = board.fields.filter((field) => field !== "status");
   return <div className="board">{[...columns.values()].map((column) =>
     <section key={column.name} className="column" aria-label={`${column.name} ${String(column.issues.length)} issues`}>
-      <h2 className="column-title">{column.name} <span className="muted">{column.issues.length}</span></h2>
+      <h2 className="column-title">{column.status ? <StatusLozenge status={column.status}>{column.name}</StatusLozenge> : column.name} <span className="muted">{column.issues.length}</span></h2>
       <ul className="cards">{column.issues.map((issue, index) => <li key={index} className="card public-card">
         <span className="card-title">{issue.title}</span>
         {fields.length > 0 && <dl className="card-meta">{fields.map((field) => value(issue, field) &&

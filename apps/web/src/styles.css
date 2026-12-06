@@ -139,7 +139,7 @@ textarea { resize: vertical; }
 .card-move { position: absolute; inset: .25rem .25rem auto auto; font-size: .857em; }
 .icon { flex: none; }
 .lozenge { display: inline-flex; align-items: center; gap: .25rem; padding: 0 .25rem; border-radius: var(--radius); background: var(--status-bg, var(--hover)); color: var(--status-fg, var(--ink));
-  font-size: .75rem; font-weight: 700; line-height: 1.33; text-transform: uppercase; letter-spacing: .02em; white-space: nowrap; }
+  font-size: .75rem; font-weight: 700; line-height: 1.33; text-transform: uppercase; letter-spacing: .02em; max-width: 100%; overflow-wrap: anywhere; }
 .lozenge .icon { width: 1.1em; height: 1.1em; }
 /* Category colours (ADR 0073); a custom workflow colour sets --status-bg and --status-fg inline. */
 .status-backlog { --status-bg: var(--status-backlog-bg); --status-fg: var(--status-backlog-fg); }

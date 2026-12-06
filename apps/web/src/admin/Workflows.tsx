@@ -174,7 +174,11 @@ function DraftEditor({ workflow, draft, onSaved }: { workflow: Workflow; draft: 
           <td><input aria-label={`Name of status ${status.id}`} value={status.name} required maxLength={100}
             onChange={(event) => { setStatus(status.id, { name: event.target.value }); }} /> <code className="muted">{status.id}</code></td>
           <td><select aria-label={`Category of ${status.name}`} value={status.category}
-            onChange={(event) => { setStatus(status.id, { category: event.target.value as Status["category"] }); }}>
+            onChange={(event) => {
+              const category = event.target.value as Status["category"];
+              // A status still on its old category's default colour takes the new category's default.
+              setStatus(status.id, status.color === defaultStatusColor[status.category] ? { category, color: defaultStatusColor[category] } : { category });
+            }}>
             {categories.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
           </select></td>
           <td><input type="radio" name="initial" aria-label={`Start new issues in ${status.name}`} checked={def.initialStatus === status.id}

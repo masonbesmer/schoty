@@ -4,11 +4,12 @@ import { priorityLabel, typeName, workflowStatus, type Issue, type ProjectIssueT
 
 /**
  * A status label with its category icon and colour (ADR 0073). A status on its category's default colour takes the
- * themed category tokens; any other workflow colour fills the lozenge, with black or white text.
+ * themed category tokens (as does any other category's default); any other workflow colour fills the lozenge, with black or white text.
  */
 export function StatusLozenge({ status, children }: { status: WorkflowStatus | undefined; children: string }) {
   if (!status) return <span className="lozenge">{children}</span>;
-  const custom = status.color.toLowerCase() !== defaultStatusColor[status.category];
+  // Any server default counts as uncustomised, so a status moved to another category takes that category's colours.
+  const custom = !Object.values(defaultStatusColor).includes(status.color.toLowerCase());
   const style = custom ? { "--status-bg": status.color, "--status-fg": onColor(status.color) } as CSSProperties : undefined;
   return <span className={`lozenge status-${status.category}`} style={style}><StatusIcon category={status.category} />{children}</span>;
 }
