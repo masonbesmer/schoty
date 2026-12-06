@@ -71,21 +71,29 @@ function Sidebar({ open }: { open: boolean }) {
   </aside>;
 }
 
-function ViewPage({ id }: { id: string }) {
+function useView(id: string | undefined) {
   const { org } = useScope();
   const key = useKey();
-  const route = useRoute();
-  const view = useQuery({
-    queryKey: key("view", id),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/views/{view}", { params: { path: { org, view: id } }, signal })),
+  return useQuery({
+    queryKey: key("view", id ?? ""),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/views/{view}", { params: { path: { org, view: id ?? "" } }, signal })),
+    enabled: id !== undefined,
   });
+}
+
+function ViewPage({ id }: { id: string }) {
+  const { org } = useScope();
+  const route = useRoute();
+  const view = useView(id);
   if (view.error) return <Alert>{view.error instanceof APIError && view.error.status === 404 ? "This view is not available." : message(view.error)}</Alert>;
   if (!view.data) return <p role="status">Loading view…</p>;
   const modes = [{ as: undefined, label: view.data.display.layout === "list" ? "List" : "Board" }, { as: "calendar", label: "Calendar" }, { as: "timeline", label: "Timeline" }] as const;
   return <>
-    <div className="section-head"><ExportCsv view={view.data} /></div>
-    <nav className="tabs" aria-label="Show view as">{modes.map((mode) => <a key={mode.label} href={href({ org, view: id, as: mode.as })} aria-current={route.as === mode.as ? "page" : undefined}
-      onClick={(event) => { event.preventDefault(); navigate({ org, view: id, as: mode.as }); }}>{mode.label}</a>)}</nav>
+    <div className="view-bar">
+      <nav className="tabs" aria-label="Show view as">{modes.map((mode) => <a key={mode.label} href={href({ org, view: id, as: mode.as })} aria-current={route.as === mode.as ? "page" : undefined}
+        onClick={(event) => { event.preventDefault(); navigate({ org, view: id, as: mode.as }); }}>{mode.label}</a>)}</nav>
+      <ExportCsv view={view.data} />
+    </div>
     {route.as === "calendar" ? <Calendar key={view.data.id} view={view.data} /> : route.as === "timeline" ? <Timeline key={view.data.id} view={view.data} /> :
       view.data.display.layout === "list" ? <ViewList key={view.data.id} view={view.data} /> : <Board key={view.data.id} view={view.data} />}
   </>;
@@ -96,6 +104,12 @@ function Main({ org }: { org: Org }) {
   const { projects } = useScope();
   const route = useRoute();
   const project = projects.find((item) => item.id === route.project);
+  // A board or view is titled by its project, as trackers title a board by its project.
+  const view = useView(route.view).data;
+  const filter = view?.query?.filter;
+  const viewProjectId = view?.scope === "project" ? view.scopeId : filter?.kind === "project" ? filter.id : undefined;
+  const viewProject = route.view && viewProjectId ? projects.find((item) => item.id === viewProjectId) : undefined;
+  const titled = project ?? viewProject;
   let content;
   if (route.settings) content = <Settings section={route.settings} />;
   else if (route.page === "home") content = <Home />;
@@ -115,7 +129,12 @@ function Main({ org }: { org: Org }) {
   </>;
   return <div className={route.issue ? "content split" : "content"} style={{ "--detail": `${detail}px` } as CSSProperties}>
     <article className="workspace-main" id="main-content">
-      <h1>{route.settings ? "Settings" : route.page === "home" ? "My work" : route.page === "inbox" ? "Inbox" : route.page === "approvals" ? "Approvals" : route.page === "agents" ? "Agents" : route.page === "dashboards" ? "Dashboards" : project?.name ?? org.name}</h1>
+      {titled && <nav className="crumbs" aria-label="Breadcrumb"><ol>
+        <li><a href={href({ org: org.id })} onClick={(event) => { event.preventDefault(); navigate({ org: org.id }); }}>Projects</a></li>
+        <li aria-current={project ? "page" : undefined}>{project ? titled.name : <a href={href({ org: org.id, project: titled.id })}
+          onClick={(event) => { event.preventDefault(); navigate({ org: org.id, project: titled.id }); }}>{titled.name}</a>}</li>
+      </ol></nav>}
+      <h1>{route.settings ? "Settings" : route.page === "home" ? "My work" : route.page === "inbox" ? "Inbox" : route.page === "approvals" ? "Approvals" : route.page === "agents" ? "Agents" : route.page === "dashboards" ? "Dashboards" : titled?.name ?? org.name}</h1>
       {content}
     </article>
     {route.issue && <>

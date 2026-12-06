@@ -71,8 +71,8 @@ function Cell({ column, issue, names }: { column: Column; issue: Issue; names: R
       navigate({ org, project: projects.find((p) => p.id === issue.projectId)?.id, issue: issue.key });
     }}>{issue.title}</a> <Checklist checklist={issue.checklist} /></td>;
     case "type": return <td>{typeName(names.typesOf(issue.projectId), issue.type)}</td>;
-    case "status": return <td>{statusName(names.typesOf(issue.projectId), issue)}</td>;
-    case "priority": return <td>{priorityLabel[issue.priority]}</td>;
+    case "status": return <td><span className="lozenge">{statusName(names.typesOf(issue.projectId), issue)}</span></td>;
+    case "priority": return <td><span className={`priority priority-${issue.priority}`}>{priorityLabel[issue.priority]}</span></td>;
     case "assignees": return <td>{issue.assigneeIds.map(names.person).join(", ") || "—"}</td>;
     case "labels": return <td>{issue.labelIds.map(names.label).join(", ") || "—"}</td>;
     case "start-date": return <td>{issue.startDate ?? "—"}</td>;

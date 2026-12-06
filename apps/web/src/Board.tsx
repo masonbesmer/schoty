@@ -72,7 +72,7 @@ function Card({ issue, column, columns, order, manual, onMove }: {
       <span className="card-title">{issue.title}</span>
     </a>
     <span className="card-meta">
-      <span>{status}</span>
+      <span className="lozenge">{status}</span>
       {issue.priority !== "none" && <span className={`priority priority-${issue.priority}`}>{priorityLabel[issue.priority]}</span>}
       {issue.dueDate && <span>Due {issue.dueDate}</span>}
       <Checklist checklist={issue.checklist} />

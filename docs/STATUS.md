@@ -1465,3 +1465,48 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
 - iOS (reported by the orchestrator session): build 1.0.0 (100) from tag `v1.0.0` archived, exported and uploaded with `xcodebuild` on the operator's Xcode account; App Store Connect shows it processed, "Ready to Submit", in the Internal TestFlight group, expiring in 90 days. App Store review submission not done (operator: skip for now). Sign-off record item 6: "TestFlight internal build uploaded 2026-12-06; App Store submission still waived".
 - Release candidate `cb0a424` (`release/1.0.1` = `develop`), every release command once in order (logs `.build/rc101`): all 16 exited 0 — `make verify` 552 s (423 Go tests, E2E 55, `test-ios` 70 passed / 48 skipped), `make test-ios-product` 1,696 s (113 passed, 0 failed, 5 skipped), `SCHOTY_UPGRADE_FROM=v1.0.0 make test-upgrade` (52 → 52), matrix incl. v1.0.0 all PASS, compose smoke health `1.0.1`, release-gate script passes. Report: docs/evidence/v1.0.1/release-report.md.
 - Next: PR `release/1.0.1` → `main`, merge, signed tag `v1.0.1`, `main` into `develop`; `publish-image` for `v1.0.1` and dispatched for `v1.0.0`; `cosign verify` (K01).
+
+### V101-4 — release and published images (2026-12-06, Claude Code)
+
+- PR #10 merged into `main` as `00d4fd2` (merge commit); PR checks ci, image, release-gate, GitGuardian green. Signed tag `v1.0.1` (tag object `892b95b`) on `00d4fd2`; `develop` fast-forwarded to `00d4fd2`.
+- `publish-image` run 47588379744 (tag push `v1.0.1`) → success: `ghcr.io/masonbesmer/schoty:1.0.1`, `:1.0`, `:latest` = index `sha256:3b06df801e4372033de30fb0e305d103b8504fdedddcac4a1f8b4a82307e0465` (amd64 `sha256:f8754fa1…`, arm64 `sha256:c0c36cb2…`). Run 47588751921 (`workflow_dispatch` from `main`, `ref=v1.0.0`) → success: `:1.0.0` only = index `sha256:e221e8db9d4942c1a3531b3dd9548870da805913354cc52ff2e2dbf1262c8a38` (amd64 `sha256:e13e1efe…`, arm64 `sha256:48ffd38c…`); `:1.0` and `:latest` stayed on 1.0.1.
+- K01, run anonymously from this host with cosign v3.1.6 and the INSTALL identity pattern and issuer: `cosign verify` on `:1.0.1`, `:1.0.0` and each platform image → 0; `cosign verify-attestation --type spdxjson` and `--type slsaprovenance1` on each platform image of both releases → 0. The package is already public: no login was needed.
+- K03: INSTALL path (`SCHOTY_IMAGE=ghcr.io/masonbesmer/schoty:X.Y.Z`, `docker compose pull`, `up -d --no-build --wait`) in a disposable project → health `{"status":"ok","version":"1.0.1"}` for `:1.0.1`, `"1.0.0"` for `:1.0.0`; `migrate` exited 0, `app` and `backup` running.
+- v1.0.1 released. K01–K04 pass.
+
+## v1.1 (docs/25-v1.1.md)
+
+### V11-0 — Jira-style web design (2026-12-05, Claude Code)
+
+- Operator request: "Redesign webui to look more like Jira please for version 1.1". ADR 0072; docs/06 "Product experience"; plan docs/25-v1.1.md (V11-0, V11-1, gates L01–L03).
+- styles.css tokens and components (white canvas, grey rail and columns, blue accent `#0c66e4`/`#579dff`, 14px base, 3px radius, 32px controls / 44px under `pointer: coarse`), default Blue accent pair in accent.ts, status lozenges and priority glyphs on cards and issue tables, project breadcrumb and project title on boards, view bar, card key at the foot, card actions on hover/focus, centered login card. No API, schema, server or iOS change.
+- Compared side by side in the in-app browser with a public Jira Cloud board screenshot (Atlassian's Kanban template image found via Google Images) on a local preview stack, light, dark and 375px. No Atlassian asset is used.
+- Commands: `pnpm --filter @schoty/web typecheck|lint|test` → 0 (53 tests); `PLAYWRIGHT_ARGS=--update-snapshots make test-e2e` → 0, 55 passed (axe WCAG 2.2 AA in both themes; six visual baselines refreshed). Earlier runs found and fixed axe `target-size` (table and standalone links at the denser size; a sticky top bar covering inputs, so the bar no longer sticks) and `link-in-text-block` (links in sentences stay underlined).
+- Next: V11-1 release (versions 1.1.0, release command list, report). Push, PR, merge and tag need operator approval.
+
+### V11-0b — Jira-style iOS design (2026-12-05, Claude Code)
+
+- Operator request: "Update the iOS app to match the same design style please". ADR 0072 (iOS section); docs/25-v1.1.md V11-0b.
+- Asset colors and the default Blue accent take the web pairs (`#0c66e4`/`#579dff`; secondary text, destructive and warning to match). New Theme.swift: grey board columns, raised cards, uppercase status lozenges and priority labels with glyph, name and color. Issue rows and board cards show title, lozenge, priority, checklist, and key with due date at the foot. Column headers in small caps. Project key shown as a chip in the sidebar. No API, schema or server change.
+- Checked in the iOS 27.2 simulator against the web board in light and dark mode: docs/evidence/v1.1/ios-board-dark.png, ios-sidebar-light.png.
+- `testBoardImageAndReferences` scrolls to the "Referenced by" header before the entry. Dragging for an entry that was still loading scrolled to the bottom of the form, where the audit missed the references and reported the status-bar clock as "Potentially inaccessible text". This failed in 2 of 2 full runs on this branch and passed alone; develop passed once on the same simulator.
+- Commands: `SIMULATOR_ID=<iPhone Duo, iOS 27.2> make test-ios-product` → 0 (113 passed, 5 skipped; unit, UI and accessibility-audit suites). An earlier run failed with "Could not connect to the server": the disk filled mid-run and stopped Docker.
+
+### V11-1 — Release (2026-12-06, Claude Code)
+
+- Operator approval 2026-12-06: "Yes, release v1.1".
+- Versions 1.1.0 (server, Compose image, web, iOS `MARKETING_VERSION`), iOS build 101; v1.0.1 in the upgrade matrix; COMPATIBILITY, SUPPORT (`8035758`).
+- RC1 `8035758` failed two commands. `make test-ios-product`: `V05UITests.testDashboardRenders` could not determine the hittability of a widget row left partly off screen by the taller v1.1 rows. The test now scrolls until the row exists (`065e1f3`; V05UITests alone 6/6). `make test-restore`: port 18090 was taken by a local stack, so it reran on 18290/18291.
+- RC2 `065e1f3`: all 16 release commands, the unsigned iOS archive (1.1.0, 101) and the release-gate script exit 0. Report: docs/evidence/v1.1/release-report.md. L01–L03 pass.
+- Next: push `develop` and `release/1.1.0`, PR into `main`, merge commit, signed tag `v1.1.0`, back-merge; then `publish-image` and the health check of `:1.1.0`.
+
+## v1.2 (docs/26-v1.2.md)
+
+### V12-0 — Plan (2026-12-06, Claude Code)
+
+- The web UI was compared side by side with a self-hosted Huly tracker (0.7.426) in the in-app browser, light and dark, and with the local Schoty stack signed in as the seed fixture account. Read-only on both. Findings: docs/evidence/v1.1/ui-comparison-huly.md.
+- Operator decisions: "copy huly approach" (full-page issue view) and "Approve as v1.2". The work goes in v1.2 because v1.1 gate L03 forbids behavior changes.
+- Plan docs/26-v1.2.md (V12-0…V12-11, optional V12-3b, gates N01–N07). ADR 0073 (own icon set in `packages/design-tokens`, status colours by category, full-page issue view, field-by-field saving with `If-Match`, actions menu, shortcuts). docs/06 updated for the issue view, icons and actions menu.
+- Docs only: no code, API, schema or test change, so no test commands were run.
+- Blocker: v1.2 depends on v1.1.0, and V11-1 (release) is still open; push, PR, merge and tag need operator approval.
+- Next: V11-1, then V12-1 (tokens, icons, status colours).

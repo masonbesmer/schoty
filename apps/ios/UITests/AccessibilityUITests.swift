@@ -320,6 +320,9 @@ final class AccessibilityUITests: XCTestCase {
             open("project-START", in: app)
             open("issue-\(targetKey)", in: app)
             XCTAssertTrue(app.navigationBars[targetKey].waitForExistence(timeout: 15), "issue did not open")
+            // The section first: dragging for an entry that is still loading scrolls past it to the
+            // bottom of the form, where the audit no longer sees the references.
+            reveal(app.staticTexts["Referenced by"].firstMatch, in: app)
             let backlink = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'referencedBy-'")).firstMatch
             reveal(backlink, in: app)
             XCTAssertTrue(backlink.waitForExistence(timeout: 15), "referenced-by entry not shown")
