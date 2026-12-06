@@ -75,40 +75,46 @@ struct IssueListView: View {
 
     var body: some View {
         // Select mode is the system's multiple selection; otherwise a row opens its issue.
-        List(selection: selecting ? $chosen : Binding(get: { Set(selection.map { [$0] } ?? []) }, set: { selection = $0.first })) {
-            Section {
-                HStack {
-                    TextField("Quick add to \(project.key)", text: $quickTitle)
-                        .submitLabel(.done)
-                        .onSubmit(quickAdd)
-                        .accessibilityIdentifier("quickAdd")
-                    Button("Add", action: quickAdd)
-                        .disabled(adding || quickTitle.trimmingCharacters(in: .whitespaces).isEmpty)
-                        .accessibilityIdentifier("quickAddButton")
-                }
-            }
-            if let bulkMessage {
-                Section { Text(bulkMessage).accessibilityIdentifier("bulkResult") }
-            }
-            if let error {
+        ScrollViewReader { proxy in
+            List(selection: selecting ? $chosen : Binding(get: { Set(selection.map { [$0] } ?? []) }, set: { selection = $0.first })) {
                 Section {
-                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed)
-                    Button("Try again") { Task { await load(more: false) } }.accessibilityIdentifier("retryIssues")
+                    HStack {
+                        TextField("Quick add to \(project.key)", text: $quickTitle)
+                            .submitLabel(.done)
+                            .onSubmit(quickAdd)
+                            .accessibilityIdentifier("quickAdd")
+                        Button("Add", action: quickAdd)
+                            .disabled(adding || quickTitle.trimmingCharacters(in: .whitespaces).isEmpty)
+                            .accessibilityIdentifier("quickAddButton")
+                    }
+                }
+                if let bulkMessage {
+                    Section { Text(bulkMessage).accessibilityIdentifier("bulkResult").id("bulkResult") }
+                }
+                if let error {
+                    Section {
+                        Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed)
+                        Button("Try again") { Task { await load(more: false) } }.accessibilityIdentifier("retryIssues")
+                    }
+                }
+                Section {
+                    ForEach(items, id: \.key) { issue in
+                        IssueRow(issue: issue, types: store.cachedTypes(project.id)).tag(issue.key)
+                            .accessibilityIdentifier("issue-\(issue.key)")
+                    }
+                    if next != nil {
+                        Button("Load more") { Task { await load(more: true) } }.disabled(loading)
+                    }
+                } header: {
+                    Text(loading && items.isEmpty ? "Loading issues…" : "\(total) issues").foregroundStyle(.readableSecondary)
+                }
+                if !loading && items.isEmpty && error == nil {
+                    Text("No issues yet. Add one above.").foregroundStyle(.readableSecondary)
                 }
             }
-            Section {
-                ForEach(items, id: \.key) { issue in
-                    IssueRow(issue: issue, types: store.cachedTypes(project.id)).tag(issue.key)
-                        .accessibilityIdentifier("issue-\(issue.key)")
-                }
-                if next != nil {
-                    Button("Load more") { Task { await load(more: true) } }.disabled(loading)
-                }
-            } header: {
-                Text(loading && items.isEmpty ? "Loading issues…" : "\(total) issues").foregroundStyle(.readableSecondary)
-            }
-            if !loading && items.isEmpty && error == nil {
-                Text("No issues yet. Add one above.").foregroundStyle(.readableSecondary)
+            // The result sits above the rows; bring it into view, since the selected rows may be far below.
+            .onChange(of: bulkMessage) { _, message in
+                if message != nil { withAnimation { proxy.scrollTo("bulkResult", anchor: .top) } }
             }
         }
         .environment(\.editMode, .constant(selecting ? .active : .inactive))

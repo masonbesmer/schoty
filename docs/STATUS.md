@@ -1513,3 +1513,14 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
 - Docs only: no code, API, schema or test change, so no test commands were run.
 - Blocker: v1.2 depends on v1.1.0, and V11-1 (release) is still open; push, PR, merge and tag need operator approval.
 - Next: V11-1, then V12-1 (tokens, icons, status colours).
+
+### V12-1 — Tokens, icons, status colours (2026-12-06, Claude Code)
+
+- `packages/design-tokens` (new, no dependencies beyond a React peer): colour, spacing, radius and elevation tokens moved out of `styles.css` as `light-dark()` pairs (`color-scheme: light dark`, `data-theme` overrides); status category tokens; own 16px stroke icons for status categories, priority and the built-in types; `contrast`/`onColor` helpers. Nav icons move to V12-10, where the sidebar uses them (docs/26).
+- Web: status lozenges (board cards, issue tables, saved list views, issue detail, public board) and single-status board column headers show the category icon and colour. A status on any server default colour takes the category tokens; another workflow colour fills the lozenge with black or white text (≥ 4.58:1). The workflow editor moves a status on its old default to the new category's default. Priority and type labels get icons. Release-notes and automation styles use real tokens (no light fallbacks in dark mode); `.hint` styled; long status names wrap.
+- iOS: the same category colours with SF Symbols on issue rows, issue detail and board column headers. The lozenge stays one `Text` (symbol inline) so rows remain one accessibility element. The bulk result now scrolls into view: with taller rows it sat above the scrolled list, unseen (it failed `testBulkPriority` twice).
+- Deploy: `deploy/Dockerfile` copies the new package.
+- Review: an independent reviewer found four items (recategorised status colour, public board, nav icons, long-name reflow); all fixed in `90cda7b`.
+- Commands, each exit 0 on the final tree: web/package lint, typecheck and unit tests (design-tokens 12, web 53, SDK 20, editor 34 + 3 skipped, plugin SDK 81); `make check-licenses`; `make test-e2e` 55 passed, axe in both themes, visual baselines refreshed (board and issue panel only; every other baseline unchanged by the token move); `make test-ios-product` 115 passed, 0 failed, 5 skipped, editor round trip 3/3. Earlier runs failed five accessibility audits ("Dynamic Type partially unsupported" on the lozenge) and `testBulkPriority`, both fixed as above.
+- Gate N02 evidence: `tokens.test.ts` (every category pair ≥ 4.5:1 in light and dark; defaults equal `definition.go`; custom fills) and iOS `StatusColorTests`.
+- Not pushed. Next: V12-2 (filter bar).
