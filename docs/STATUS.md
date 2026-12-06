@@ -1492,6 +1492,14 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
 - `testBoardImageAndReferences` scrolls to the "Referenced by" header before the entry. Dragging for an entry that was still loading scrolled to the bottom of the form, where the audit missed the references and reported the status-bar clock as "Potentially inaccessible text". This failed in 2 of 2 full runs on this branch and passed alone; develop passed once on the same simulator.
 - Commands: `SIMULATOR_ID=<iPhone Duo, iOS 27.2> make test-ios-product` → 0 (113 passed, 5 skipped; unit, UI and accessibility-audit suites). An earlier run failed with "Could not connect to the server": the disk filled mid-run and stopped Docker.
 
+### V11-1 — Release (2026-12-06, Claude Code)
+
+- Operator approval 2026-12-06: "Yes, release v1.1".
+- Versions 1.1.0 (server, Compose image, web, iOS `MARKETING_VERSION`), iOS build 101; v1.0.1 in the upgrade matrix; COMPATIBILITY, SUPPORT (`8035758`).
+- RC1 `8035758` failed two commands. `make test-ios-product`: `V05UITests.testDashboardRenders` could not determine the hittability of a widget row left partly off screen by the taller v1.1 rows. The test now scrolls until the row exists (`065e1f3`; V05UITests alone 6/6). `make test-restore`: port 18090 was taken by a local stack, so it reran on 18290/18291.
+- RC2 `065e1f3`: all 16 release commands, the unsigned iOS archive (1.1.0, 101) and the release-gate script exit 0. Report: docs/evidence/v1.1/release-report.md. L01–L03 pass.
+- Next: push `develop` and `release/1.1.0`, PR into `main`, merge commit, signed tag `v1.1.0`, back-merge; then `publish-image` and the health check of `:1.1.0`.
+
 ## v1.2 (docs/26-v1.2.md)
 
 ### V12-0 — Plan (2026-12-06, Claude Code)
