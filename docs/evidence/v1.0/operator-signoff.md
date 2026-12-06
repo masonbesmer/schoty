@@ -82,6 +82,8 @@ App Store status: **pending operator submission**. No approval is claimed; only 
 | 6.6 | iPhone Duo screenshots (outer 1398 × 2034, inner 2007 × 2853), required from April 2027 for builds with the iOS 27.1 SDK or later: posture set in the Simulator between runs of `make app-store-screenshots` ("Screenshots"). 6.3" and 6.9" are in `docs/evidence/v1.0/app-store/`. | **waived**, post-1.0 (2026-12-06, operator decision relayed by the orchestrator; reason: "1.0 ships as self-hosted source; App Store, published images and live hardware checks follow") |
 | 6.7 | TestFlight check on a device against the review instance, then submission for review; record build number, date and result in docs/STATUS.md ("Signed archive and submission", steps 4–5). | **waived**, post-1.0 (2026-12-06, operator decision relayed by the orchestrator; reason: "1.0 ships as self-hosted source; App Store, published images and live hardware checks follow") |
 
+Update 2026-12-06 (item 6): TestFlight internal build uploaded 2026-12-06 (1.0.0, build 100, from tag v1.0.0, Internal TestFlight group); App Store submission still waived.
+
 ## 7. Image signing and publishing (CL-7)
 
 | Item | Step | Status |

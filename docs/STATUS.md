@@ -1459,3 +1459,9 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
 - V101-3 (`facc986`, merged `b9e58c6`): `1.0.1` for `SCHOTY_VERSION` (Makefile), the Compose build argument, compose smoke, `apps/web`; COMPATIBILITY and SUPPORT; `v1.0.0` in the upgrade matrix. iOS stays 1.0.0 (100).
 - V101-2 merged `aa7c7b0` (review fixes `cc418d4`). Reference grep: 13 matches on 10 lines, all in 8 shipped release reports (g5 2, v0.2 1, v0.5 1, v0.6 1, v0.7 1, v0.8 1, v0.9 2, v1.0 1), unchanged.
 - Next: V101-4 release commands on `release/1.0.1`.
+
+### V101-4 — release candidate (2026-12-06, Claude Code)
+
+- iOS (reported by the orchestrator session): build 1.0.0 (100) from tag `v1.0.0` archived, exported and uploaded with `xcodebuild` on the operator's Xcode account; App Store Connect shows it processed, "Ready to Submit", in the Internal TestFlight group, expiring in 90 days. App Store review submission not done (operator: skip for now). Sign-off record item 6: "TestFlight internal build uploaded 2026-12-06; App Store submission still waived".
+- Release candidate `cb0a424` (`release/1.0.1` = `develop`), every release command once in order (logs `.build/rc101`): all 16 exited 0 — `make verify` 552 s (423 Go tests, E2E 55, `test-ios` 70 passed / 48 skipped), `make test-ios-product` 1,696 s (113 passed, 0 failed, 5 skipped), `SCHOTY_UPGRADE_FROM=v1.0.0 make test-upgrade` (52 → 52), matrix incl. v1.0.0 all PASS, compose smoke health `1.0.1`, release-gate script passes. Report: docs/evidence/v1.0.1/release-report.md.
+- Next: PR `release/1.0.1` → `main`, merge, signed tag `v1.0.1`, `main` into `develop`; `publish-image` for `v1.0.1` and dispatched for `v1.0.0`; `cosign verify` (K01).
