@@ -1498,7 +1498,10 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
 - Versions 1.1.0 (server, Compose image, web, iOS `MARKETING_VERSION`), iOS build 101; v1.0.1 in the upgrade matrix; COMPATIBILITY, SUPPORT (`8035758`).
 - RC1 `8035758` failed two commands. `make test-ios-product`: `V05UITests.testDashboardRenders` could not determine the hittability of a widget row left partly off screen by the taller v1.1 rows. The test now scrolls until the row exists (`065e1f3`; V05UITests alone 6/6). `make test-restore`: port 18090 was taken by a local stack, so it reran on 18290/18291.
 - RC2 `065e1f3`: all 16 release commands, the unsigned iOS archive (1.1.0, 101) and the release-gate script exit 0. Report: docs/evidence/v1.1/release-report.md. L01–L03 pass.
-- Next: push `develop` and `release/1.1.0`, PR into `main`, merge commit, signed tag `v1.1.0`, back-merge; then `publish-image` and the health check of `:1.1.0`.
+- PR #11 merged into `main` as `7ce25f7` (merge commit); 8 PR checks green. Signed tag `v1.1.0` on `7ce25f7`; `develop` fast-forwarded to `7ce25f7`.
+- `publish-image` run 47700546974 (tag push `v1.1.0`) → success: `ghcr.io/masonbesmer/schoty:1.1.0`, `:1.1`, `:latest` = index `sha256:7c801046490681cff1d49b9722a3a0571042b30d9c93b52bc5439dcb8ad45d0f` (linux/amd64, linux/arm64, plus attestations). cosign is not installed on this host, so signatures were not verified locally; the workflow signed them as in v1.0.1.
+- INSTALL path (`SCHOTY_IMAGE=ghcr.io/masonbesmer/schoty:1.1.0`, `docker compose pull`, `up -d --no-build --wait`) in a disposable project → health `{"status":"ok","version":"1.1.0"}`; `migrate` exited 0, `app` and `backup` running.
+- v1.1.0 released. Next: V12-1 (docs/26-v1.2.md).
 
 ## v1.2 (docs/26-v1.2.md)
 
