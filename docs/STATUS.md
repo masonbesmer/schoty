@@ -1473,3 +1473,13 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
 - K01, run anonymously from this host with cosign v3.1.6 and the INSTALL identity pattern and issuer: `cosign verify` on `:1.0.1`, `:1.0.0` and each platform image → 0; `cosign verify-attestation --type spdxjson` and `--type slsaprovenance1` on each platform image of both releases → 0. The package is already public: no login was needed.
 - K03: INSTALL path (`SCHOTY_IMAGE=ghcr.io/masonbesmer/schoty:X.Y.Z`, `docker compose pull`, `up -d --no-build --wait`) in a disposable project → health `{"status":"ok","version":"1.0.1"}` for `:1.0.1`, `"1.0.0"` for `:1.0.0`; `migrate` exited 0, `app` and `backup` running.
 - v1.0.1 released. K01–K04 pass.
+
+## v1.1 (docs/25-v1.1.md)
+
+### V11-0 — Jira-style web design (2026-12-05, Claude Code)
+
+- Operator request: "Redesign webui to look more like Jira please for version 1.1". ADR 0072; docs/06 "Product experience"; plan docs/25-v1.1.md (V11-0, V11-1, gates L01–L03).
+- styles.css tokens and components (white canvas, grey rail and columns, blue accent `#0c66e4`/`#579dff`, 14px base, 3px radius, 32px controls / 44px under `pointer: coarse`), default Blue accent pair in accent.ts, status lozenges and priority glyphs on cards and issue tables, project breadcrumb and project title on boards, view bar, card key at the foot, card actions on hover/focus, centered login card. No API, schema, server or iOS change.
+- Compared side by side in the in-app browser with a public Jira Cloud board screenshot (Atlassian's Kanban template image found via Google Images) on a local preview stack, light, dark and 375px. No Atlassian asset is used.
+- Commands: `pnpm --filter @schoty/web typecheck|lint|test` → 0 (53 tests); `PLAYWRIGHT_ARGS=--update-snapshots make test-e2e` → 0, 55 passed (axe WCAG 2.2 AA in both themes; six visual baselines refreshed). Earlier runs found and fixed axe `target-size` (table and standalone links at the denser size; a sticky top bar covering inputs, so the bar no longer sticks) and `link-in-text-block` (links in sentences stay underlined).
+- Next: V11-1 release (versions 1.1.0, release command list, report). Push, PR, merge and tag need operator approval.

@@ -9,7 +9,7 @@ type Pair = { accent: string; onAccent: string };
  * every surface of its mode and under the text of filled controls; accent.test.ts checks it.
  */
 export const accents: Record<Accent, { label: string; light: Pair; dark: Pair }> = {
-  blue: { label: "Blue", light: { accent: "#1d4ed8", onAccent: "#ffffff" }, dark: { accent: "#9cc0ff", onAccent: "#111a14" } },
+  blue: { label: "Blue", light: { accent: "#0c66e4", onAccent: "#ffffff" }, dark: { accent: "#579dff", onAccent: "#1d2125" } },
   purple: { label: "Purple", light: { accent: "#6d28d9", onAccent: "#ffffff" }, dark: { accent: "#cdb8ff", onAccent: "#111a14" } },
   pink: { label: "Pink", light: { accent: "#be185d", onAccent: "#ffffff" }, dark: { accent: "#f9a8d4", onAccent: "#111a14" } },
   red: { label: "Red", light: { accent: "#b91c1c", onAccent: "#ffffff" }, dark: { accent: "#fca5a5", onAccent: "#111a14" } },
@@ -19,10 +19,10 @@ export const accents: Record<Accent, { label: string; light: Pair; dark: Pair }>
   graphite: { label: "Graphite", light: { accent: "#3f4a54", onAccent: "#ffffff" }, dark: { accent: "#cbd5e1", onAccent: "#111a14" } },
 };
 
-/** Surfaces accent text appears on, as in styles.css (bg, panel, rail, notice). */
+/** Surfaces accent text appears on, as in styles.css (bg, panel, rail, sunken, notice). */
 export const surfaces = {
-  light: ["#f6f5f0", "#fffefb", "#eaece3", "#e8f2e8"],
-  dark: ["#181e1a", "#222c25", "#202921", "#253c2d"],
+  light: ["#ffffff", "#ffffff", "#f7f8f9", "#f1f2f4", "#e9f2ff"],
+  dark: ["#1d2125", "#22272b", "#1a1e21", "#161a1d", "#1c2b41"],
 };
 
 export const isAccent = (value: string | undefined): value is Accent => value !== undefined && Object.hasOwn(accents, value);

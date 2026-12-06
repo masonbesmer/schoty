@@ -42,8 +42,8 @@ export function IssueRows({ issues, project, selection }: { issues: Issue[]; pro
         navigate({ org, project: project?.id ?? projects.find((p) => p.id === issue.projectId)?.id, issue: issue.key });
       }}>{issue.title}</a> <Checklist checklist={issue.checklist} /></td>
       <td>{typeName(types, issue.type)}</td>
-      <td>{statusName(types, issue)}</td>
-      <td>{priorityLabel[issue.priority]}</td>
+      <td><span className="lozenge">{statusName(types, issue)}</span></td>
+      <td><span className={`priority priority-${issue.priority}`}>{priorityLabel[issue.priority]}</span></td>
       <td>{issue.dueDate ?? "—"}</td>
     </tr>)}</tbody>
   </table>;
