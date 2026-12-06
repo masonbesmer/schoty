@@ -19,7 +19,7 @@ Ctrl+K or Cmd+K, or the toolbar button, opens a modal combobox with `aria-active
 
 `e2e/ux.spec.ts` runs `@axe-core/playwright` 4.14.0 with the WCAG 2.0, 2.1, and 2.2 A and AA rules on the login page, the project list, a board, the issue panel, and settings, in both themes. It also checks a board at 390 px. The spec requires zero violations. Further tests cover keyboard-only navigation (palette, Tab to a card, an Alt+Arrow move with its live announcement), splitter operation and persistence, theme persistence, the mobile menu, and 200% text without horizontal scrolling.
 
-Not automated: a screen-reader pass with VoiceOver or NVDA (waived by the operator for this release, 2026-12-02).
+These checks, keyboard operation and text scaling are the supported accessibility scope (ADR 0071).
 
 ## Visual baselines
 

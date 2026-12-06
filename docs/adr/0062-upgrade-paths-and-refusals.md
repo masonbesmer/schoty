@@ -22,4 +22,4 @@ docs/21 "Supported upgrade paths", "Upgrade matrix, rollback and recovery drills
 - Hand-edited or development databases that the old binaries accepted may now be refused with a gap or unknown-version message; restoring a release backup is the way out.
 - A refused upgrade leaves the database untouched, so the previous image keeps serving it.
 - `migrate-atlas` rewrites stored documents in one transaction; on a large Atlas install it holds the migration lock for one pass over the three document columns. Old audit and outbox payloads keep `atlas-attachment:` references; they are history, not rendered documents.
-- Publishing images, SBOMs and checksums stays v1.0 and needs the operator.
+- Publishing images, SBOMs and checksums stays v1.0 and needs the operator. Since v1.0.1 release images are published and signed by the `publish-image` workflow (ADR 0070).

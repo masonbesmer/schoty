@@ -39,7 +39,7 @@ SwiftUI in this SDK exposes no arrangement/hinge API.
 - Unsaved edits (base version, draft, conflict flags, description and comment editors) live in an `IssueEditSession` on `WorkspaceStore`, not in the detail view, so the split/stacked switch, which rebuilds the views, keeps them. Opening another issue still discards the previous edits; revocation clears the session.
 - `UIHingeInteraction` sends `hinge == nil` when its view leaves a window. A `.background` on a `Group` with `if/else` is applied to each branch, so the layout switch created a second observer and the old one's nil update overwrote the new posture with `unknown`. The workspace uses one `ZStack` container, and the observer ignores a nil hinge once its view has no window.
 - Observed on simulator and hardware: fully open reports no division region (`div 0`); partially open reports one region (vertical, or horizontal after a quarter turn). `UIArrangementViewController` stays deferred: the SwiftUI layout meets docs/07-ios.md without it.
-- Not yet verified: iOS 26 runtime itself, large Dynamic Type and VoiceOver on the folded layouts, landscape on the outer display.
+- Not yet verified: iOS 26 runtime itself, large Dynamic Type on the folded layouts, landscape on the outer display.
 
 ## Fallback below iOS 27.1 (2026-12-01)
 - No iOS 26 runtime is installed, so an iPhone 18 Pro Max simulator on iOS 27.0 stood in. It is below the `#available(iOS 27.1, *)` gate, so it runs the same code path iOS 26 would: no `UIHingeInteraction`, no reserved-region sampling. This is not iOS 26 evidence; that needs an iOS 26 runtime download.

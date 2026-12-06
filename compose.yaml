@@ -23,13 +23,15 @@ x-backup-env: &backup-env
   SCHOTY_BACKUP_KEEP_DAILY: ${SCHOTY_BACKUP_KEEP_DAILY:-7}
   SCHOTY_BACKUP_KEEP_WEEKLY: ${SCHOTY_BACKUP_KEEP_WEEKLY:-4}
   SCHOTY_BACKUP_AGE_RECIPIENTS: ${SCHOTY_BACKUP_AGE_RECIPIENTS:-}
+# Built from this checkout as schoty:local, or SCHOTY_IMAGE=ghcr.io/masonbesmer/schoty:X.Y.Z
+# runs the signed release image (docker compose pull; up --no-build; docs/INSTALL.md "Images").
 x-image: &image
   image: ${SCHOTY_IMAGE:-schoty:local}
   build:
     context: .
     dockerfile: deploy/Dockerfile
     # Reported by /api/v1/health; keep in step with SCHOTY_VERSION in the Makefile.
-    args: { VERSION: "${SCHOTY_VERSION:-1.0.0}" }
+    args: { VERSION: "${SCHOTY_VERSION:-1.0.1}" }
 services:
   db:
     image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71

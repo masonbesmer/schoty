@@ -89,7 +89,7 @@ struct BoardView: View {
 
     private func columns(_ board: BoardColumns) -> some View {
         // One scroll view in both directions. Nested per-column scroll views left stale
-        // accessibility frames, which misplaced VoiceOver focus and test taps.
+        // accessibility frames, which misplaced accessibility focus and test taps.
         ScrollView([.horizontal, .vertical]) {
             HStack(alignment: .top, spacing: 12) {
                 ForEach(board.columns, id: \.id) { column in

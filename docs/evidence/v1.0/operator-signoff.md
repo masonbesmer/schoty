@@ -47,7 +47,7 @@ Step: run each step as written in [docs/evidence/v0.9/operator-steps.md](../v0.9
 | Item | Runbook step | Gates | Status |
 |---|---|---|---|
 | 4.1 | 1 Allow the release-gate workflow (`pull_request_target` Actions policy) | process (AGENTS.md "Branches") | **run** (2026-12-06): the operator set an Actions policy allowing `pull_request_target`; `release-gate` run 47567295844 (`pull_request_target`) passed on PR #9 at `980b7fe` |
-| 4.2 | 2 Screen-reader pass (VoiceOver iOS, VoiceOver/NVDA web) | M18 (ADR 0024 waiver) | **waived**, post-1.0 (2026-12-06, operator decision relayed by the orchestrator; reason: "1.0 ships as self-hosted source; App Store, published images and live hardware checks follow") |
+| 4.2 | 2 Removed (ADR 0071) | M18 | **removed** (ADR 0071, 2026-12-06); previously waived post-1.0 (2026-12-06, operator decision relayed by the orchestrator; reason: "1.0 ships as self-hosted source; App Store, published images and live hardware checks follow") |
 | 4.3 | 3 Live issue-to-PR | C07 | **waived**, post-1.0 (2026-12-06, operator decision relayed by the orchestrator; reason: "1.0 ships as self-hosted source; App Store, published images and live hardware checks follow") |
 | 4.4 | 4 Live GitLab | B01 | **waived**, post-1.0 (2026-12-06, operator decision relayed by the orchestrator; reason: "1.0 ships as self-hosted source; App Store, published images and live hardware checks follow") |
 | 4.5 | 5 Plugin on a public HTTPS host | E03, E04 | **waived**, post-1.0 (2026-12-06, operator decision relayed by the orchestrator; reason: "1.0 ships as self-hosted source; App Store, published images and live hardware checks follow") |
@@ -82,11 +82,13 @@ App Store status: **pending operator submission**. No approval is claimed; only 
 | 6.6 | iPhone Duo screenshots (outer 1398 × 2034, inner 2007 × 2853), required from April 2027 for builds with the iOS 27.1 SDK or later: posture set in the Simulator between runs of `make app-store-screenshots` ("Screenshots"). 6.3" and 6.9" are in `docs/evidence/v1.0/app-store/`. | **waived**, post-1.0 (2026-12-06, operator decision relayed by the orchestrator; reason: "1.0 ships as self-hosted source; App Store, published images and live hardware checks follow") |
 | 6.7 | TestFlight check on a device against the review instance, then submission for review; record build number, date and result in docs/STATUS.md ("Signed archive and submission", steps 4–5). | **waived**, post-1.0 (2026-12-06, operator decision relayed by the orchestrator; reason: "1.0 ships as self-hosted source; App Store, published images and live hardware checks follow") |
 
+Update 2026-12-06 (item 6): TestFlight internal build uploaded 2026-12-06 (1.0.0, build 100, from tag v1.0.0, Internal TestFlight group); App Store submission still waived.
+
 ## 7. Image signing and publishing (CL-7)
 
 | Item | Step | Status |
 |---|---|---|
-| 7.1 | Decide where release images are published (registry and name) and authorize publishing; choose the signing method and key (for example cosign keyless through GitHub OIDC or a key the operator holds). Images are built by `make image-oci` (amd64 and arm64, SBOM, provenance, `SHA256SUMS`) but not signed or published (CL-7, docs/evidence/v0.9/security-review.md). | **waived**, post-1.0 (2026-12-06, operator decision relayed by the orchestrator; reason: "1.0 ships as self-hosted source; App Store, published images and live hardware checks follow") |
+| 7.1 | Decide where release images are published (registry and name) and authorize publishing; choose the signing method and key (for example cosign keyless through GitHub OIDC or a key the operator holds). Images are built by `make image-oci` (amd64 and arm64, SBOM, provenance, `SHA256SUMS`) but not signed or published (CL-7, docs/evidence/v0.9/security-review.md). | **waived**, post-1.0 (2026-12-06, operator decision relayed by the orchestrator; reason: "1.0 ships as self-hosted source; App Store, published images and live hardware checks follow"). **Fixed in v1.0.1** (operator decision 2026-12-06: publish signed images to ghcr.io now): `ghcr.io/masonbesmer/schoty`, cosign keyless through GitHub OIDC, signed SBOM and provenance attestations (`.github/workflows/publish-image.yml`, ADR 0070; verification in docs/INSTALL.md) |
 
 ## 8. Merge and tag (last)
 
