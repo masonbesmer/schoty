@@ -1491,3 +1491,14 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
 - Checked in the iOS 27.2 simulator against the web board in light and dark mode: docs/evidence/v1.1/ios-board-dark.png, ios-sidebar-light.png.
 - `testBoardImageAndReferences` scrolls to the "Referenced by" header before the entry. Dragging for an entry that was still loading scrolled to the bottom of the form, where the audit missed the references and reported the status-bar clock as "Potentially inaccessible text". This failed in 2 of 2 full runs on this branch and passed alone; develop passed once on the same simulator.
 - Commands: `SIMULATOR_ID=<iPhone Duo, iOS 27.2> make test-ios-product` → 0 (113 passed, 5 skipped; unit, UI and accessibility-audit suites). An earlier run failed with "Could not connect to the server": the disk filled mid-run and stopped Docker.
+
+## v1.2 (docs/26-v1.2.md)
+
+### V12-0 — Plan (2026-12-06, Claude Code)
+
+- The web UI was compared side by side with a self-hosted Huly tracker (0.7.426) in the in-app browser, light and dark, and with the local Schoty stack signed in as the seed fixture account. Read-only on both. Findings: docs/evidence/v1.1/ui-comparison-huly.md.
+- Operator decisions: "copy huly approach" (full-page issue view) and "Approve as v1.2". The work goes in v1.2 because v1.1 gate L03 forbids behavior changes.
+- Plan docs/26-v1.2.md (V12-0…V12-11, optional V12-3b, gates N01–N07). ADR 0073 (own icon set in `packages/design-tokens`, status colours by category, full-page issue view, field-by-field saving with `If-Match`, actions menu, shortcuts). docs/06 updated for the issue view, icons and actions menu.
+- Docs only: no code, API, schema or test change, so no test commands were run.
+- Blocker: v1.2 depends on v1.1.0, and V11-1 (release) is still open; push, PR, merge and tag need operator approval.
+- Next: V11-1, then V12-1 (tokens, icons, status colours).
