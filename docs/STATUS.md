@@ -1871,3 +1871,4 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
   - the GitHub branch-template `prompt()`;
   - iOS parity with the v1.2 web app.
 - v1.2.0 released.
+- TestFlight (operator request, 2026-12-07): iOS 1.2.0 (build 102) was archived from a clean worktree at the signed tag `v1.2.0` (2f81760), signed for distribution and uploaded with `xcodebuild -exportArchive` (destination `upload`). Both commands exited 0 ("Upload succeeded"), and the build is processing in App Store Connect. It has not been submitted for App Store review. The next 1.2.x build needs a number above 102.
