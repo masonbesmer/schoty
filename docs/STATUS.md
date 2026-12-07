@@ -1846,3 +1846,28 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
   - `admin/GitHub.tsx` still uses `prompt()` for the branch template. It could become an app dialog as well.
   - New issue still opens the created issue in its project.
 - Next: V12-11 (release).
+
+### V12-11 — Release (2026-12-07, Claude Code)
+
+- Authorization: the operator's 2026-12-07 instruction to finish v1.2 "ending in a GitHub release" (release branch, PR, merge, signed tag, image publish, GitHub release).
+- Versions 1.2.0 (server, Compose image, web, iOS `MARKETING_VERSION`), iOS build 102; v1.1.0 in the upgrade matrix; COMPATIBILITY, SUPPORT (`081273d`).
+- Release candidate `081273d`: all 16 release commands, the unsigned iOS archive (1.2.0, 102) and the release-gate script exit 0. Two first runs failed and passed on a rerun of the same commit with no change:
+  - `make test-ios-product`: `V07UITests.testPickersAndCommentAuthorName` lost a switch tap. That test alone passed 5/5, and the full rerun passed (115 passed, 0 failed, 5 skipped).
+  - `make test-perf`: `SCHOTY_PERF_HOST` was this host's v1.1 address. On the current address, 10.254.12.50, it passed with 0 errors.
+- Report: docs/evidence/v1.2/release-report.md (`6281afe`). N01–N07 pass.
+- PR #12 merged into `main` as merge commit `2f81760`. All 8 checks passed, including `release-gate`, after a GitHub Actions outage delayed them. Signed tag `v1.2.0` (object `728480a`) is on `2f81760`; `develop` was fast-forwarded to `2f81760`.
+- `publish-image` run 47925295516 (tag push `v1.2.0`) succeeded. `ghcr.io/masonbesmer/schoty:1.2.0`, `:1.2` and `:latest` are index `sha256:601d2b8fd532d2d93bf4e12725d3a7d6df0624bc22870fb9fc587970ef2ac65a` (linux/amd64 `b77e7d95…`, linux/arm64 `ed295596…`). cosign is not installed on this host, so the signatures were not checked locally.
+- INSTALL path (`SCHOTY_IMAGE=ghcr.io/masonbesmer/schoty:1.2.0`, `docker compose pull`, `up -d --no-build --wait`) in a disposable project:
+  - health `{"status":"ok","version":"1.2.0"}`;
+  - `migrate` exited 0, and `app` and `backup` were running;
+  - the project was torn down.
+- GitHub release "Schoty 1.2.0": https://github.com/masonbesmer/schoty/releases/tag/v1.2.0 (Latest), with notes from the release report.
+- Follow-ups:
+  - comment reply count (contract change);
+  - V12-3b title filter (ADR);
+  - custom fields save on change;
+  - Firefox and Safari horizontal scroll in the hidden board;
+  - `G` then `B` on narrow screens;
+  - the GitHub branch-template `prompt()`;
+  - iOS parity with the v1.2 web app.
+- v1.2.0 released.
