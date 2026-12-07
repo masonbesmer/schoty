@@ -6,6 +6,7 @@ import { api, check, data, message, versionTag } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
 import { isOrgAdmin, useKey, useScope } from "../issues.ts";
 import { Forbidden, useAdminAction } from "./common.tsx";
+import { ask } from "../confirm.tsx";
 
 type ProfileBody = components["schemas"]["AgentProfileUpdate"] & { serviceIdentityId?: string };
 
@@ -53,10 +54,11 @@ export function AgentProfiles() {
         <td className="actions">
           <button className="secondary" onClick={() => { setEditing(p); }}>Edit<span className="visually-hidden"> {p.displayName}</span></button>
           <button className="quiet danger" disabled={action.busy} onClick={() => {
-            if (!confirm(`Delete the agent profile ${p.displayName}? Profiles with runs can only be disabled.`)) return;
-            action.run(async () => {
-              check(await api.DELETE("/orgs/{org}/agent-profiles/{agentProfile}", { params: { path: { org, agentProfile: p.id }, header: { "If-Match": versionTag(p.version) } } }));
-              await refresh();
+            ask({ title: `Delete the agent profile ${p.displayName}?`, detail: "Profiles with runs can only be disabled.", action: "Delete" }, () => {
+              action.run(async () => {
+                check(await api.DELETE("/orgs/{org}/agent-profiles/{agentProfile}", { params: { path: { org, agentProfile: p.id }, header: { "If-Match": versionTag(p.version) } } }));
+                await refresh();
+              });
             });
           }}>Delete<span className="visually-hidden"> {p.displayName}</span></button>
         </td>

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Account } from "./Account.tsx";
 import { AuthFrame, Consent, Invite, Login, Reset, Setup, type Instance, type Me } from "./Auth.tsx";
 import { Workspace } from "./Workspace.tsx";
+import { Confirmer } from "./confirm.tsx";
 import { api, data, message, safeNext } from "./api.ts";
 import { Alert } from "./forms.tsx";
 import { showAccent } from "./accent.ts";
@@ -57,7 +58,7 @@ export function App() {
       default: view = <AuthFrame title="Page not found"><a href="/">Back to Schoty</a></AuthFrame>;
     }
   }
-  return <><a className="skip" href="#main-content">Skip to content</a>{view}</>;
+  return <><a className="skip" href="#main-content">Skip to content</a>{view}<Confirmer /></>;
 }
 
 function routeRedirect({ instance, user, mfaPending }: Context, path: string) {

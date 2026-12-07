@@ -1,6 +1,7 @@
 :root {
   /* Colour, spacing, radius and elevation tokens come from @schoty/design-tokens (ADR 0073). */
   --sidebar: 15rem;
+  --rail-collapsed: 3.5rem;
   /* .875rem follows the reader's browser text size; layout uses rem and em. */
   font: .875rem/1.43 var(--body);
 }
@@ -492,6 +493,29 @@ td > a, td > button.link, .auth-card > a, li > a, dd > a, .crumbs a, .toolbar-ac
 
 /* v1.2 (V12-9): the New issue button, key hints and the shortcut list. */
 .project-index .new-issue { display: flex; justify-content: space-between; align-items: center; inline-size: 100%; margin-block-end: .75rem; }
+/* Sidebar icons, project pages and the collapsed rail (V12-10). */
+.project-index .new-issue { justify-content: flex-start; gap: .5rem; }
+.project-index .new-issue .keys { margin-inline-start: auto; }
+.project-index .icon { flex: none; }
+.nav-link .nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-row { display: flex; align-items: center; gap: .125rem; }
+.project-row .nav-link { flex: 1; min-width: 0; }
+.project-expand { flex: none; display: inline-grid; place-items: center; inline-size: var(--target); padding: 0; color: var(--muted); }
+.project-expand[aria-expanded="true"] .icon { rotate: 90deg; }
+.project-pages { list-style: none; margin: 0 0 .25rem; padding: 0 0 0 1.25rem; }
+.project-pages .nav-link { font-weight: 400; }
+.project-index .new-board { display: flex; align-items: center; justify-content: center; gap: .5rem; }
+.nav-initials { display: none; }
+.nav-collapse { display: inline-grid; place-items: center; padding-inline: .5rem; }
+@media (min-width: 651px) {
+  .project-index[data-collapsed="true"] { padding-inline: .375rem; }
+  .project-index[data-collapsed="true"] :is(.nav-label, nav > h2) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .project-index[data-collapsed="true"] :is(.project-expand, .project-pages, .keys, .new-board, [aria-labelledby="nav-boards"] .icon) { display: none; }
+  .project-index[data-collapsed="true"] .nav-initials { display: inline-grid; place-items: center; min-width: 1.5rem; height: 1.5rem; border-radius: var(--radius); background: var(--hover); font: 700 .65rem var(--body); }
+  .project-index[data-collapsed="true"] :is(.nav-link, .new-issue, .new-board) { position: relative; justify-content: center; padding-inline: 0; }
+  .project-index[data-collapsed="true"] .badge { position: absolute; inset: 0 0 auto auto; min-width: 1rem; padding: 0 .2rem; font-size: .625rem; }
+}
+@media (max-width: 650px) { .nav-collapse { display: none; } }
 .keys kbd, .shortcut-list kbd { display: inline-block; min-inline-size: 1.4em; padding: 0 .3em; border: 1px solid var(--line); border-radius: 4px; font: .8em ui-monospace, SFMono-Regular, Consolas, monospace; text-align: center; color: var(--ink); background: var(--panel); }
 .new-issue .keys kbd { color: inherit; background: transparent; border-color: currentColor; }
 .shortcut-list { border-collapse: collapse; inline-size: 100%; }

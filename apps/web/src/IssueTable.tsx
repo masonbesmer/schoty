@@ -29,13 +29,13 @@ function useNames(issues: Issue[]) {
 type TableNames = ReturnType<typeof useNames>;
 
 function Cell({ column, issue, names, blocked, extra }: { column: Column; issue: Issue; names: TableNames; blocked: boolean; extra?: ReactNode }) {
-  const { org, projects } = useScope();
   const route = useRoute();
   switch (column) {
     case "key": return <td><code>{issue.key}</code>{extra}</td>;
     case "title": {
-      // On a project list or saved view the issue opens beside it, keeping its filter, sort, grouping and columns.
-      const target = route.project || route.view ? { ...route, issue: issue.key } : { org, project: projects.find((p) => p.id === issue.projectId)?.id, issue: issue.key };
+      // The issue opens over the page it is listed on (a project list, view, My work…), keeping its filter, sort,
+      // grouping and columns, so closing it comes back there (V12-10).
+      const target = { ...route, issue: issue.key };
       return <td><a href={href(target)} onClick={(event) => {
         event.preventDefault();
         navigate(target);

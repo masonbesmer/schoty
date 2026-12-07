@@ -9,6 +9,7 @@ import { useMilestones } from "../Milestones.tsx";
 import { isOrgAdmin, priorities, priorityLabel, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Project } from "../issues.ts";
 import { useAgentProfiles, usePipelines } from "../agents.ts";
 import { useAdminAction } from "./common.tsx";
+import { ask } from "../confirm.tsx";
 
 type Rule = components["schemas"]["AutomationRule"];
 type Definition = components["schemas"]["AutomationDefinition"];
@@ -226,11 +227,12 @@ function RuleEditor({ project, rule, onClose }: { project: Project; rule: Rule; 
           });
         }}>Export</button>
         <button className="quiet danger" disabled={action.busy} onClick={() => {
-          if (!confirm(`Delete ${rule.name}? Its versions and runs are deleted too.`)) return;
-          action.run(async () => {
-            check(await api.DELETE("/orgs/{org}/projects/{project}/automations/{automation}", { params: { path, header } }));
-            onClose();
-            await refresh();
+          ask({ title: `Delete ${rule.name}?`, detail: "Its versions and runs are deleted too.", action: "Delete" }, () => {
+            action.run(async () => {
+              check(await api.DELETE("/orgs/{org}/projects/{project}/automations/{automation}", { params: { path, header } }));
+              onClose();
+              await refresh();
+            });
           });
         }}>Delete</button>
       </div>

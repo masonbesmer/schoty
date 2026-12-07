@@ -433,7 +433,7 @@ function EmptyBoard({ view, columns }: { view: SavedView; columns: Columns }) {
   </form>;
 }
 
-export function NewBoard({ onClose }: { onClose: () => void }) {
+export function NewBoard({ project: chosen, onClose }: { project?: string; onClose: () => void }) {
   const { org, projects } = useScope();
   const refresh = useRefresh();
   const action = useAction();
@@ -456,7 +456,7 @@ export function NewBoard({ onClose }: { onClose: () => void }) {
     }}>
       <fieldset disabled={action.busy}>
         <label className="field"><span>Board name</span><input name="name" required maxLength={200} data-autofocus /></label>
-        <label className="field"><span>Project</span><select name="project">
+        <label className="field"><span>Project</span><select name="project" defaultValue={chosen}>
           {projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select></label>
         <label className="field"><span>Visible to</span><select name="visibility" defaultValue="personal">

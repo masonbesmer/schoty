@@ -55,8 +55,8 @@ test("create a service identity and a token shown once (V4-1, C01)", async ({ pa
   await expect(tokens.getByRole("list", { name: "Tokens of Build bot" })).toContainText("issues:read token");
 
   // Disabling the identity revokes the token.
-  page.once("dialog", (dialog) => { void dialog.accept(); });
   await settings.getByRole("button", { name: "Disable Build bot" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Disable", exact: true }).click();
   await expect(settings.getByRole("row", { name: /Build bot/u })).toContainText("Disabled");
   expect((await page.request.get(`/api/v1/orgs/${org}`, auth)).status()).toBe(401);
 });
@@ -76,8 +76,8 @@ test("create and revoke a personal API token (V4-1)", async ({ page }) => {
   const result = await new AxeBuilder({ page }).include(".tokens").withTags(wcag).analyze();
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 
-  page.once("dialog", (dialog) => { void dialog.accept(); });
   await section.getByRole("button", { name: "Revoke issues:write token" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Revoke", exact: true }).click();
   await expect(section).toContainText("Revoked");
   expect((await page.request.get(`/api/v1/orgs/${org}`, auth)).status()).toBe(401);
 });

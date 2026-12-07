@@ -132,7 +132,7 @@ export function ProjectLevels() {
 
 /** Inbox: notifications about issues the person can still read, newest first. */
 export function Inbox() {
-  const { org, projects } = useScope();
+  const { org } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
@@ -154,8 +154,8 @@ export function Inbox() {
   });
   const open = (n: Notification) => {
     if (!n.readAt) void mark(n, true);
-    const project = projects.find((p) => n.issueKey.startsWith(`${p.key}-`));
-    navigate({ org, page: "inbox", ...(project && { project: project.id }), issue: n.issueKey });
+    // Over the inbox itself, so closing the issue comes back here (V12-10).
+    navigate({ org, page: "inbox", issue: n.issueKey });
   };
   return <>
     <div className="list-controls">

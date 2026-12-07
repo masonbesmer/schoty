@@ -7,6 +7,7 @@ import { isOrgAdmin, useKey, useScope } from "../issues.ts";
 import { navigate, useRoute } from "../route.ts";
 import { Tokens, type TokenInput } from "../Tokens.tsx";
 import { Forbidden, useAdminAction } from "./common.tsx";
+import { ask } from "../confirm.tsx";
 
 type Identity = components["schemas"]["ServiceIdentity"];
 
@@ -44,13 +45,16 @@ export function ServiceIdentities() {
             <button className="secondary" aria-current={item.id === route.item ? "true" : undefined}
               onClick={() => { navigate({ org, settings: "service-identities", item: item.id }); }}>Tokens<span className="visually-hidden"> of {item.name}</span></button>
             <button className={item.active ? "quiet danger" : "quiet"} disabled={action.busy} onClick={() => {
-              if (item.active && !confirm(`Disable ${item.name}? All of its tokens are revoked.`)) return;
-              action.run(async () => {
-                data(await api.PATCH("/orgs/{org}/service-identities/{serviceIdentity}", {
-                  params: { path: { org, serviceIdentity: item.id }, header: { "If-Match": versionTag(item.version) } }, body: { active: !item.active },
-                }));
-                await refresh();
-              });
+              const toggle = () => {
+                action.run(async () => {
+                  data(await api.PATCH("/orgs/{org}/service-identities/{serviceIdentity}", {
+                    params: { path: { org, serviceIdentity: item.id }, header: { "If-Match": versionTag(item.version) } }, body: { active: !item.active },
+                  }));
+                  await refresh();
+                });
+              };
+              if (item.active) ask({ title: `Disable ${item.name}?`, detail: "All of its tokens are revoked.", action: "Disable" }, toggle);
+              else toggle();
             }}>{item.active ? "Disable" : "Enable"}<span className="visually-hidden"> {item.name}</span></button>
           </td>
         </tr>)}</tbody>

@@ -41,3 +41,24 @@ export const TypeIcon = ({ type: key }: { type: string }) => <Icon>{type[key] ??
 
 /** Blocked by another issue: a circle with a bar, drawn next to the word "Blocked". */
 export const BlockedIcon = () => <Icon><circle cx="8" cy="8" r="6" /><path d="M5 8h6" /></Icon>;
+
+/**
+ * Sidebar and navigation icons (V12-10), drawn for Schoty from plain shapes on the same 16px grid. Each sits next to
+ * its visible or visually hidden label, never alone.
+ */
+const nav = {
+  "my-work": <><circle cx="8" cy="5.5" r="2.5" /><path d="M3 13.5c.6-2.6 2.6-4 5-4s4.4 1.4 5 4" /></>,
+  inbox: <><path d="M2.5 9.5 4 3.5h8l1.5 6v3.5h-11z" /><path d="M2.5 9.5h3.5l.8 1.5h2.4l.8-1.5h3.5" /></>,
+  approvals: <><path d="M8 2 13 4v4c0 3-2.2 5-5 6-2.8-1-5-3-5-6V4z" /><path d="M5.8 8.2l1.6 1.6 2.9-3.2" /></>,
+  agents: <><rect x="3" y="5" width="10" height="8" rx="2" /><path d="M8 5V2.5M6 9h0M10 9h0M1.5 8.5v2M14.5 8.5v2" strokeWidth="2" /></>,
+  dashboards: <><rect x="2.5" y="2.5" width="4.5" height="6" rx="1" /><rect x="9" y="2.5" width="4.5" height="3.5" rx="1" /><rect x="2.5" y="10.5" width="4.5" height="3" rx="1" /><rect x="9" y="8" width="4.5" height="5.5" rx="1" /></>,
+  issues: <path d="M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h0M2.5 8h0M2.5 12h0" />,
+  boards: <><rect x="2" y="2.5" width="3.3" height="11" rx="1" /><rect x="6.35" y="2.5" width="3.3" height="7.5" rx="1" /><rect x="10.7" y="2.5" width="3.3" height="9" rx="1" /></>,
+  milestones: <path d="M3.5 14V2.5M3.5 3h8l-1.8 2.75L11.5 8.5h-8" />,
+  settings: <><circle cx="8" cy="8" r="2.2" /><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M3.6 12.4 5 11M11 5l1.4-1.4" /></>,
+  plus: <path d="M8 3v10M3 8h10" />,
+  sidebar: <><rect x="2" y="2.5" width="12" height="11" rx="1.5" /><path d="M6 2.5v11" /></>,
+  expand: <path d="M6 4l4 4-4 4" />,
+} as const;
+export type NavIconName = keyof typeof nav;
+export const NavIcon = ({ name }: { name: NavIconName }) => <Icon>{nav[name]}</Icon>;

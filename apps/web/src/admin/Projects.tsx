@@ -13,6 +13,7 @@ import { Automations } from "./Automations.tsx";
 import { Pipelines } from "./Pipelines.tsx";
 import { Publications } from "./Publications.tsx";
 import { Templates } from "./Templates.tsx";
+import { ask } from "../confirm.tsx";
 
 type ProjectType = components["schemas"]["ProjectIssueType"];
 
@@ -79,10 +80,11 @@ function ProjectSettings({ project }: { project: Project }) {
           });
         }}>Restore project</button>
         : <button className="secondary danger" disabled={action.busy} onClick={() => {
-          if (!confirm(`Archive ${project.name}? Its issues become read-only.`)) return;
-          action.run(async () => {
-            data(await api.POST("/orgs/{org}/projects/{project}/archive", { params: { path: { org, project: project.id }, header: { "If-Match": tag } } }));
-            await refresh();
+          ask({ title: `Archive ${project.name}?`, detail: "Its issues become read-only.", action: "Archive" }, () => {
+            action.run(async () => {
+              data(await api.POST("/orgs/{org}/projects/{project}/archive", { params: { path: { org, project: project.id }, header: { "If-Match": tag } } }));
+              await refresh();
+            });
           });
         }}>Archive project</button>}
     </div>

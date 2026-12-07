@@ -4,6 +4,7 @@ import { combine } from "./filters.ts";
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { ask } from "./confirm.tsx";
 import { CreateIssue } from "./CreateIssue.tsx";
 import { CsvImport } from "./CsvImport.tsx";
 import { blockedText } from "./rules.ts";
@@ -63,7 +64,7 @@ function BulkBar({ project, issues, onDone }: { project: Project; issues: Issue[
       <label className="field"><span>Set due date</span><input type="date" onChange={(e) => { if (e.target.value) apply({ dueDate: { value: e.target.value } }); }} /></label>
       <button type="button" className="secondary" onClick={() => { apply({ dueDate: { value: null } }); }}>Clear due date</button>
       <button type="button" className="secondary danger" onClick={() => {
-        if (confirm(`Move ${String(issues.length)} issues to the trash?`)) apply({ trash: true });
+        ask({ title: `Move ${String(issues.length)} issues to the trash?`, action: "Move to trash" }, () => { apply({ trash: true }); });
       }}>Move to trash</button>
       <button type="button" className="secondary" onClick={() => { onDone(); }}>Clear selection</button>
     </fieldset>
@@ -137,6 +138,23 @@ function Trash({ project }: { project: Project }) {
   </>;
 }
 
+/** The pages of a project (V12-10): its issues, boards, milestones, trash and CSV import. */
+export function ProjectTabs({ project, current }: { project: Project; current: "issues" | "boards" | "milestones" | "trash" | "csv" }) {
+  const { org } = useScope();
+  const base = { org, project: project.id };
+  const tabs: { id: typeof current; label: string; to: Route }[] = [
+    { id: "issues", label: "Issues", to: base },
+    { id: "boards", label: "Boards", to: { ...base, tab: "boards" } },
+    { id: "milestones", label: "Milestones", to: { ...base, tab: "milestones" } },
+    { id: "trash", label: "Trash", to: { ...base, trash: true } },
+    ...(project.capabilities.mutateIssues ? [{ id: "csv" as const, label: "Import CSV", to: { ...base, csv: true } }] : []),
+  ];
+  return <div className="section-head">
+    <nav className="tabs" aria-label="Project pages">{tabs.map((tab) => <a key={tab.id} href={href(tab.to)} aria-current={tab.id === current ? "page" : undefined}
+      onClick={(event) => { event.preventDefault(); navigate(tab.to); }}>{tab.label}</a>)}</nav>
+  </div>;
+}
+
 export function ProjectIssues({ project, trash, csv }: { project: Project; trash: boolean; csv: boolean }) {
   const { org } = useScope();
   const key = useKey();
@@ -172,18 +190,9 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
   const total = issues.data?.pages[0]?.total ?? 0;
   const types = useProjectTypes(project.id).data;
   const fields = groupableFields([types]);
-  return <section aria-labelledby="list-title">
-    <div className="section-head">
-      <h2 id="list-title">{trash ? "Trash" : csv ? "Import" : "Issues"}</h2>
-      <nav className="tabs" aria-label="Issue lists">
-        <a href={href({ org, project: project.id })} aria-current={!trash && !csv ? "page" : undefined}
-          onClick={(event) => { event.preventDefault(); navigate({ org, project: project.id }); }}>Issues</a>
-        <a href={href({ org, project: project.id, trash: true })} aria-current={trash ? "page" : undefined}
-          onClick={(event) => { event.preventDefault(); navigate({ org, project: project.id, trash: true }); }}>Trash</a>
-        {project.capabilities.mutateIssues && <a href={href({ org, project: project.id, csv: true })} aria-current={csv ? "page" : undefined}
-          onClick={(event) => { event.preventDefault(); navigate({ org, project: project.id, csv: true }); }}>Import CSV</a>}
-      </nav>
-    </div>
+  // The tab names the page; the project name is the page heading (V12-10).
+  return <section aria-label={trash ? "Trash" : csv ? "Import" : "Issues"}>
+    <ProjectTabs project={project} current={trash ? "trash" : csv ? "csv" : "issues"} />
     {csv ? <CsvImport project={project} /> : trash ? <Trash project={project} /> : <>
       <QuickCreate project={project} />
       <FilterBar chips={chips} onChange={setChips} base={{ kind: "project", id: project.id }} projects={[project.id]} />

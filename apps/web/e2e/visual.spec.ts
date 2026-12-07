@@ -117,4 +117,23 @@ test("board and issue panel", async ({ page }) => {
       await expect(page.locator("table.issues")).toHaveScreenshot(`list-fields-${name}-${theme}.png`);
     }
   }
+
+  // The sidebar's icons expanded and collapsed, the project's pages under it, and the project tabs (V12-10).
+  // Only this fixture's parts are captured: other suites add projects and boards to the sidebar.
+  const nav = page.getByRole("complementary", { name: "Workspace navigation" });
+  const personal = nav.getByRole("navigation", { name: "Personal" });
+  const entry = nav.locator(".project-entry").filter({ has: page.getByRole("link", { name: "VIS Visual fixtures" }) });
+  const toggle = page.getByRole("button", { name: "Sidebar", exact: true });
+  for (const theme of themes) {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.goto(list);
+    await expect(entry.getByRole("link", { name: "Milestones of Visual fixtures" })).toBeVisible();
+    await expect(personal).toHaveScreenshot(`nav-personal-${theme}.png`, { mask: [nav.locator(".badge")] });
+    await expect(entry).toHaveScreenshot(`nav-project-${theme}.png`);
+    await expect(page.getByRole("navigation", { name: "Project pages" })).toHaveScreenshot(`project-tabs-${theme}.png`);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(personal).toHaveScreenshot(`nav-personal-collapsed-${theme}.png`, { mask: [nav.locator(".badge")] });
+    await toggle.click();
+  }
 });

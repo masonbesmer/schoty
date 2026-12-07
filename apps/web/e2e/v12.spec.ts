@@ -1268,3 +1268,109 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await expect(hers.getByLabel("Project").locator("option")).toHaveText(hersAllowed, { useInnerText: true });
   await viewer.keyboard.press("Escape");
 });
+
+test("shell: sidebar collapse remembered per device, project pages, app confirmations, and issues close back to the page they opened from", async ({ browser }) => {
+  const nav = owner.getByRole("complementary", { name: "Workspace navigation" });
+  const toggle = owner.getByRole("button", { name: "Sidebar", exact: true });
+  const projects = owner.getByRole("navigation", { name: "Projects" });
+  await api(owner, "POST", `/orgs/${org}/views`, {
+    name: `Shell board ${run}`, scope: "project", scopeId: core, query: { filter: { kind: "project", id: core } }, display: { layout: "board", grouping: "none", columns: [] },
+  }, key(), 201);
+  await owner.goto(`/?org=${org}&project=${core}`);
+  await expect(owner.locator("table.issues")).toBeVisible();
+
+  // The project name is the only page heading; "Issues" is the current tab, not a second heading.
+  await expect(owner.getByRole("heading", { name: "Issues", exact: true })).toHaveCount(0);
+  await expect(owner.getByRole("navigation", { name: "Project pages" }).getByRole("link", { name: "Issues" })).toHaveAttribute("aria-current", "page");
+
+  // The current project's pages are listed under it; another project's open on request.
+  await expect(projects.getByRole("button", { name: `Pages of Filter core ${run}` })).toHaveAttribute("aria-expanded", "true");
+  await expect(projects.getByRole("link", { name: `Issues of Filter core ${run}` })).toHaveAttribute("aria-current", "page");
+  const opsPages = projects.getByRole("button", { name: `Pages of Filter ops ${run}` });
+  await expect(opsPages).toHaveAttribute("aria-expanded", "false");
+  await expect(projects.getByRole("link", { name: `Milestones of Filter ops ${run}` })).toHaveCount(0);
+  await opsPages.click();
+  await projects.getByRole("link", { name: `Milestones of Filter ops ${run}` }).click();
+  await expect(owner.getByRole("region", { name: "Milestones" })).toContainText(`Hidden milestone ${run}`);
+  await expect(owner.getByRole("navigation", { name: "Project pages" }).getByRole("link", { name: "Milestones" })).toHaveAttribute("aria-current", "page");
+  await projects.getByRole("link", { name: `Boards of Filter core ${run}` }).click();
+  const boards = owner.getByRole("region", { name: "Boards" });
+  await expect(boards.getByRole("link", { name: `Shell board ${run}` })).toBeVisible();
+  await noViolations(owner, "sidebar expanded, project boards");
+
+  // Collapsed, the sidebar keeps its icons and names; the choice outlives a reload on this device.
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect.poll(async () => (await nav.boundingBox())?.width ?? 0).toBeLessThan(80);
+  await expect(nav.getByRole("link", { name: "My work" })).toBeVisible();
+  await expect(nav.getByRole("button", { name: "New issue" })).toBeVisible();
+  await noViolations(owner, "sidebar collapsed");
+  await owner.reload();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect.poll(async () => (await nav.boundingBox())?.width ?? 0).toBeLessThan(80);
+
+  // Narrow screens ignore it: Menu shows the whole sidebar.
+  for (const state of ["collapsed", "expanded"]) {
+    await owner.setViewportSize({ width: 390, height: 844 });
+    await expect(toggle).toBeHidden();
+    await owner.getByRole("button", { name: "Menu" }).click();
+    await expect(nav.getByText("My work", { exact: true })).toBeVisible();
+    await noViolations(owner, `narrow sidebar (${state} on desktop)`);
+    await owner.getByRole("button", { name: "Menu" }).click();
+    await owner.setViewportSize({ width: 1280, height: 900 });
+    if (state === "collapsed") await toggle.click();
+  }
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await owner.reload();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(nav.getByText("My work", { exact: true })).toBeVisible();
+
+  // Bulk trash asks in an app dialog: Cancel changes nothing and returns focus; the action button trashes.
+  const doomed = [await createIssue(core, `Doomed one ${run}`), await createIssue(core, `Doomed two ${run}`)];
+  await owner.goto(`/?org=${org}&project=${core}`);
+  for (const issue of doomed) await owner.getByRole("checkbox", { name: `Select ${issue.key}` }).check();
+  const trash = owner.getByRole("button", { name: "Move to trash", exact: true });
+  await trash.click();
+  const ask = owner.getByRole("dialog", { name: "Move 2 issues to the trash?" });
+  await expect(ask.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await noViolations(owner, "confirmation dialog");
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(trash).toBeFocused();
+  await expect(owner.getByRole("link", { name: `Doomed one ${run}` })).toBeVisible();
+  await trash.click();
+  await ask.getByRole("button", { name: "Move to trash" }).click();
+  await expect(owner.getByRole("link", { name: `Doomed one ${run}` })).toHaveCount(0);
+  await expect(owner.getByRole("link", { name: `Doomed two ${run}` })).toHaveCount(0);
+
+  // An issue opened from My work, search or the inbox closes back to that page, not to its project.
+  const close = async (page: Page, heading: string, expected: Record<string, string>) => {
+    await page.getByRole("button", { name: "Close issue" }).click();
+    await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+    expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({ org, ...expected });
+  };
+  await owner.goto(`/?org=${org}&page=home`);
+  await owner.getByRole("link", { name: `Urgent mine ${run}` }).first().click();
+  await expect(owner.getByRole("region", { name: new RegExp(`Urgent mine ${run}$`, "u") })).toBeVisible();
+  expect(new URL(owner.url()).searchParams.get("project")).toBeNull();
+  await close(owner, "My work", { page: "home" });
+
+  const search = owner.getByRole("combobox", { name: "Search" });
+  await search.fill(`Low ${run}`);
+  await owner.getByRole("option", { name: new RegExp(`Low ${run}`, "u") }).click();
+  await expect(owner.getByRole("region", { name: new RegExp(`Low ${run}$`, "u") })).toBeVisible();
+  await close(owner, "My work", { page: "home" });
+  await search.fill(`Low ${run}`);
+  await search.press("Enter");
+  await owner.getByRole("button", { name: new RegExp(`Low ${run}`, "u") }).click();
+  await expect(owner.getByRole("region", { name: new RegExp(`Low ${run}$`, "u") })).toBeVisible();
+  await close(owner, `Results for “Low ${run}”`, { q: `Low ${run}` });
+
+  const dana = await contributor(browser, "inbox");
+  const pinged = await createIssue(core, `Inbox ping ${run}`, { assigneeIds: [dana.id] });
+  await dana.page.goto(`/?org=${org}&page=inbox`);
+  await dana.page.getByRole("link", { name: new RegExp(`${pinged.key} Inbox ping ${run}`, "u") }).click();
+  await expect(dana.page.getByRole("region", { name: new RegExp(`Inbox ping ${run}$`, "u") })).toBeVisible();
+  await close(dana.page, "Inbox", { page: "inbox" });
+});

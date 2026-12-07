@@ -466,8 +466,8 @@ test("two-factor policy: the owner requires it, a member enrolls TOTP and gets b
 
     // Another refused member leaves the organization instead.
     await expect(leaver.page.getByRole("heading", { name: "Two-step verification required" })).toBeVisible();
-    leaver.page.once("dialog", (dialog) => { void dialog.accept(); });
     await leaver.page.getByRole("button", { name: "Leave organization" }).click();
+    await leaver.page.getByRole("dialog").getByRole("button", { name: "Leave", exact: true }).click();
     await reauthIfAsked(leaver.page, leaver.page.getByText("You haven’t joined an organization."), memberPassword);
 
     // Enroll TOTP on the account page, then return.

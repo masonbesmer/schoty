@@ -5,6 +5,7 @@ import { Alert, val } from "../forms.tsx";
 import { docText, priorities, priorityLabel, textDoc, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type IssueTemplate, type Project } from "../issues.ts";
 import { useMembers } from "./Access.tsx";
 import { useAdminAction } from "./common.tsx";
+import { ask } from "../confirm.tsx";
 
 const offset = (value: string) => value === "" ? undefined : Number(value);
 const selected = (fields: FormData, name: string) => fields.getAll(name).filter((v): v is string => typeof v === "string");
@@ -89,12 +90,13 @@ export function Templates({ project }: { project: Project }) {
       <span>{t.name}</span>
       <button className="secondary" onClick={() => { setEditing(t); }}>Edit</button>
       <button className="secondary danger" disabled={action.busy} onClick={() => {
-        if (!confirm(`Delete the template ${t.name}?`)) return;
-        action.run(async () => {
-          check(await api.DELETE("/orgs/{org}/projects/{project}/templates/{template}", {
-            params: { path: { org, project: project.id, template: t.id }, header: { "If-Match": versionTag(t.version) } },
-          }));
-          await refresh();
+        ask({ title: `Delete the template ${t.name}?`, action: "Delete" }, () => {
+          action.run(async () => {
+            check(await api.DELETE("/orgs/{org}/projects/{project}/templates/{template}", {
+              params: { path: { org, project: project.id, template: t.id }, header: { "If-Match": versionTag(t.version) } },
+            }));
+            await refresh();
+          });
         });
       }}>Delete</button>
     </li>)}</ul>

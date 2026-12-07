@@ -6,6 +6,7 @@ import { api, check, data, pages, versionTag } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
 import { useKey, useRefresh, useScope, useTemplates, type Project } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
+import { ask } from "../confirm.tsx";
 
 type Recurrence = components["schemas"]["Recurrence"];
 type Weekday = components["schemas"]["Weekday"];
@@ -127,10 +128,11 @@ export function Recurrences({ project }: { project: Project }) {
           });
         }}>Catch up {String(Math.min(20, r.skippedCount ?? 0))}</button>}
         <button className="secondary danger" disabled={action.busy} onClick={() => {
-          if (!confirm("Delete this recurring issue? Issues it created are kept.")) return;
-          action.run(async () => {
-            check(await api.DELETE("/orgs/{org}/projects/{project}/recurrences/{recurrence}", { params: path(r) }));
-            await refresh();
+          ask({ title: "Delete this recurring issue?", detail: "Issues it created are kept.", action: "Delete" }, () => {
+            action.run(async () => {
+              check(await api.DELETE("/orgs/{org}/projects/{project}/recurrences/{recurrence}", { params: path(r) }));
+              await refresh();
+            });
           });
         }}>Delete</button>
       </div>

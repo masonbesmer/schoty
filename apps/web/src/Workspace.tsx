@@ -6,7 +6,9 @@ import type { Me } from "./Auth.tsx";
 import { Board, NewBoard } from "./Board.tsx";
 import { IssueView } from "./IssueDetail.tsx";
 import { Announcer } from "./announce.tsx";
-import { ProjectIssues } from "./IssueList.tsx";
+import { ProjectIssues, ProjectTabs } from "./IssueList.tsx";
+import { Milestones } from "./Milestones.tsx";
+import { NavIcon } from "@schoty/design-tokens";
 import { Approvals } from "./AgentRuns.tsx";
 import { Agents } from "./AgentDashboard.tsx";
 import { usePendingApprovals } from "./agents.ts";
@@ -26,56 +28,128 @@ import { applyTheme, usePreference, type Theme } from "./prefs.ts";
 import { APIError, api, check, data, message, pages } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { TwoFactorRequired } from "./TwoFactor.tsx";
-import { ScopeContext, useKey, useScope, useViews, type Issue, type Scope } from "./issues.ts";
-import { href, navigate, useRoute } from "./route.ts";
+import { ScopeContext, useKey, useScope, useViews, type Issue, type Project, type SavedView, type Scope } from "./issues.ts";
+import { href, navigate, useRoute, type Route } from "./route.ts";
 
 type Org = components["schemas"]["Organization"];
 
-function Link({ to, current, children }: { to: Parameters<typeof href>[0]; current: boolean; children: ReactNode }) {
-  return <a className="nav-link" href={href(to)} aria-current={current ? "page" : undefined}
-    onClick={(event) => { event.preventDefault(); navigate(to); }}>{children}</a>;
+type NavIconName = Parameters<typeof NavIcon>[0]["name"];
+
+/** A sidebar link: an icon and a label that collapses to the icon alone on desktop (V12-10). */
+function Link({ to, current, icon, lead, label, children }: {
+  to: Route; current: boolean | "true"; icon?: NavIconName; lead?: ReactNode; label: string; children?: ReactNode;
+}) {
+  return <a className="nav-link" href={href(to)} aria-current={current === true ? "page" : current || undefined} title={label}
+    onClick={(event) => { event.preventDefault(); navigate(to); }}>{icon ? <NavIcon name={icon} /> : lead}<span className="nav-label">{label}</span>{children}</a>;
 }
 
-function Sidebar({ open, onNewIssue }: { open: boolean; onNewIssue: () => void }) {
+const initials = (name: string) => name.split(/\s+/u).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("");
+
+/** The project a board or view belongs to: the project it is shared with, or the project it shows. */
+function projectOfView(view: SavedView) {
+  const filter = view.query?.filter;
+  return view.scope === "project" ? view.scopeId : filter?.kind === "project" ? filter.id : undefined;
+}
+
+/**
+ * A project in the sidebar, with a disclosure for its pages: Issues, Boards and Milestones (V12-10). It opens
+ * by itself when the user enters the project and otherwise stays as the user left it.
+ */
+function ProjectLink({ project }: { project: Project }) {
+  const { org } = useScope();
+  const route = useRoute();
+  const here = route.project === project.id && !route.view && !route.q && !route.page && !route.settings;
+  const [open, setOpen] = useState(here);
+  const [wasHere, setWasHere] = useState(here);
+  if (here !== wasHere) {
+    setWasHere(here);
+    if (here) setOpen(true);
+  }
+  const base = { org, project: project.id };
+  const pages = [
+    { label: "Issues", icon: "issues", to: base, current: here && !route.tab && !route.trash && !route.csv },
+    { label: "Boards", icon: "boards", to: { ...base, tab: "boards" }, current: here && route.tab === "boards" },
+    { label: "Milestones", icon: "milestones", to: { ...base, tab: "milestones" }, current: here && route.tab === "milestones" },
+  ] as const;
+  return <div className="project-entry">
+    <div className="project-row">
+      <Link to={base} current={here && "true"} lead={<span className="project-key">{project.key}</span>} label={project.name} />
+      <button type="button" className="quiet project-expand" aria-expanded={open} aria-controls={`pages-${project.id}`} onClick={() => { setOpen(!open); }}>
+        <NavIcon name="expand" /><span className="visually-hidden">Pages of {project.name}</span>
+      </button>
+    </div>
+    {open && <ul className="project-pages" id={`pages-${project.id}`}>{pages.map((page) => <li key={page.label}>
+      <Link to={page.to} current={page.current} icon={page.icon} label={page.label}><span className="visually-hidden"> of {project.name}</span></Link>
+    </li>)}</ul>}
+  </div>;
+}
+
+function Sidebar({ open, collapsed, onNewIssue }: { open: boolean; collapsed: boolean; onNewIssue: () => void }) {
   const { org, projects } = useScope();
   const route = useRoute();
   const [creating, setCreating] = useState(false);
   const views = useViews();
   const unread = useUnread().data ?? 0;
   const pending = usePendingApprovals().data?.length ?? 0;
-  return <aside className="project-index" id="workspace-nav" aria-label="Workspace navigation" data-open={open}>
+  return <aside className="project-index" id="workspace-nav" aria-label="Workspace navigation" data-open={open} data-collapsed={collapsed}>
     {projects.some((item) => item.capabilities.mutateIssues) && <button type="button" className="new-issue" aria-keyshortcuts={ariaKeys("new-issue")}
-      onClick={onNewIssue}>New issue <Keys keys={shortcutOf("new-issue") ?? []} /></button>}
+      title="New issue" onClick={onNewIssue}><NavIcon name="plus" /><span className="nav-label">New issue</span> <Keys keys={shortcutOf("new-issue") ?? []} /></button>}
     <nav aria-label="Personal">
-      <Link to={{ org, page: "home" }} current={route.page === "home"}>My work</Link>
-      <Link to={{ org, page: "inbox" }} current={route.page === "inbox"}>
-        <span>Inbox</span>{unread > 0 && <span className="badge" aria-label={`${String(unread)} unread`}>{unread}</span>}
+      <Link to={{ org, page: "home" }} current={route.page === "home"} icon="my-work" label="My work" />
+      <Link to={{ org, page: "inbox" }} current={route.page === "inbox"} icon="inbox" label="Inbox">
+        {unread > 0 && <span className="badge" aria-label={`${String(unread)} unread`}>{unread}</span>}
       </Link>
-      <Link to={{ org, page: "approvals" }} current={route.page === "approvals"}>
-        <span>Approvals</span>{pending > 0 && <span className="badge" aria-label={`${String(pending)} pending`}>{pending}</span>}
+      <Link to={{ org, page: "approvals" }} current={route.page === "approvals"} icon="approvals" label="Approvals">
+        {pending > 0 && <span className="badge" aria-label={`${String(pending)} pending`}>{pending}</span>}
       </Link>
-      <Link to={{ org, page: "agents" }} current={route.page === "agents"}>Agents</Link>
-      <Link to={{ org, page: "dashboards" }} current={route.page === "dashboards"}>Dashboards</Link>
+      <Link to={{ org, page: "agents" }} current={route.page === "agents"} icon="agents" label="Agents" />
+      <Link to={{ org, page: "dashboards" }} current={route.page === "dashboards"} icon="dashboards" label="Dashboards" />
     </nav>
     <nav aria-labelledby="nav-projects">
       <h2 id="nav-projects">Projects</h2>
-      {projects.length === 0 && <p className="muted">No projects are available to this account.</p>}
-      {projects.map((item) => <Link key={item.id} to={{ org, project: item.id }} current={route.project === item.id && !route.view && !route.q}>
-        <span className="project-key">{item.key}</span><span>{item.name}</span>
-      </Link>)}
+      {projects.length === 0 && <p className="muted nav-label">No projects are available to this account.</p>}
+      {projects.map((item) => <ProjectLink key={item.id} project={item} />)}
     </nav>
     <nav aria-labelledby="nav-boards">
       <h2 id="nav-boards">Boards and views</h2>
       {views.error && <Alert>{message(views.error)}</Alert>}
-      {views.data?.map((item) => <Link key={item.id} to={{ org, view: item.id }} current={route.view === item.id}>{item.name}</Link>)}
-      {projects.length > 0 && <button className="secondary" onClick={() => { setCreating(true); }}>New board</button>}
+      {/* Collapsed, a view shows its initials instead of the shared board icon, so views stay apart without labels. */}
+      {views.data?.map((item) => <Link key={item.id} to={{ org, view: item.id }} current={route.view === item.id} icon="boards" label={item.name}>
+        <span className="nav-initials" aria-hidden="true">{initials(item.name)}</span>
+      </Link>)}
+      {projects.length > 0 && <button className="secondary new-board" title="New board" onClick={() => { setCreating(true); }}>
+        <NavIcon name="plus" /><span className="nav-label">New board</span></button>}
     </nav>
     <nav aria-label="Administration">
-      <Link to={{ org, settings: "projects" }} current={Boolean(route.settings)}>Settings</Link>
+      <Link to={{ org, settings: "projects" }} current={Boolean(route.settings)} icon="settings" label="Settings" />
     </nav>
     {creating && <NewBoard onClose={() => { setCreating(false); }} />}
   </aside>;
 }
+
+/** A project's boards and views (V12-10): those shared with it and the user's own that show it. */
+function ProjectBoards({ project }: { project: Project }) {
+  const { org } = useScope();
+  const views = useViews();
+  const [creating, setCreating] = useState(false);
+  const boards = views.data?.filter((view) => projectOfView(view) === project.id);
+  return <section aria-label="Boards">
+    <ProjectTabs project={project} current="boards" />
+    {views.error && <Alert>{message(views.error)}</Alert>}
+    {!boards ? !views.error && <p role="status">Loading boards…</p> : boards.length === 0 ? <p className="muted">No boards or views show this project yet.</p> :
+      <ul className="records">{boards.map((view) => <li key={view.id}>
+        <a href={href({ org, view: view.id })} onClick={(event) => { event.preventDefault(); navigate({ org, view: view.id }); }}>{view.name}</a>
+        <span className="muted"> · {view.display.layout === "list" ? "List" : "Board"} · {view.scope === "project" ? "Shared with the project" : "Only you"}</span>
+      </li>)}</ul>}
+    <button className="secondary" onClick={() => { setCreating(true); }}>New board</button>
+    {creating && <NewBoard project={project.id} onClose={() => { setCreating(false); }} />}
+  </section>;
+}
+
+const ProjectMilestones = ({ project }: { project: Project }) => <>
+  <ProjectTabs project={project} current="milestones" />
+  <Milestones project={project} hideTitle />
+</>;
 
 function useView(id: string | undefined) {
   const { org } = useScope();
@@ -144,8 +218,7 @@ function Main({ org }: { org: Org }) {
   const project = projects.find((item) => item.id === route.project);
   // A board or view is titled by its project, as trackers title a board by its project.
   const view = useView(route.view).data;
-  const filter = view?.query?.filter;
-  const viewProjectId = view?.scope === "project" ? view.scopeId : filter?.kind === "project" ? filter.id : undefined;
+  const viewProjectId = view && projectOfView(view);
   const viewProject = route.view && viewProjectId ? projects.find((item) => item.id === viewProjectId) : undefined;
   const titled = project ?? viewProject;
   let content;
@@ -157,6 +230,8 @@ function Main({ org }: { org: Org }) {
   else if (route.page === "dashboards") content = <Dashboards key={route.item ?? ""} id={route.item} />;
   else if (route.q) content = <SearchResults q={route.q} />;
   else if (route.view) content = <ViewPage id={route.view} />;
+  else if (project && route.tab === "boards") content = <ProjectBoards key={project.id} project={project} />;
+  else if (project && route.tab === "milestones") content = <ProjectMilestones key={project.id} project={project} />;
   else if (project) content = <ProjectIssues key={project.id} project={project} trash={Boolean(route.trash)} csv={Boolean(route.csv)} />;
   else content = <>
     <h2>Projects</h2>
@@ -183,7 +258,7 @@ function Main({ org }: { org: Org }) {
 }
 
 type Layout = {
-  navOpen: boolean; palette: boolean; closePalette: () => void; setTheme: (theme: Theme) => void;
+  navOpen: boolean; collapsed: boolean; palette: boolean; closePalette: () => void; setTheme: (theme: Theme) => void;
   sidebar: number; setSidebar: (width: number) => void;
 };
 
@@ -213,8 +288,8 @@ function WorkspaceContents({ user, org, layout }: { user: Me; org: Org; layout: 
   }
   const scope: Scope = { user: user.id, org: org.id, role: org.role, projects: projects.data, instanceAdmin: user.isInstanceAdmin };
   return <ScopeContext value={scope}>
-    <Shortcuts org={org.id} navOpen={layout.navOpen} palette={layout.palette} closePalette={layout.closePalette} setTheme={layout.setTheme} />
-    <Resizer label="Resize navigation" value={layout.sidebar} min={176} max={480} edge="start" onChange={layout.setSidebar} />
+    <Shortcuts org={org.id} navOpen={layout.navOpen} collapsed={layout.collapsed} palette={layout.palette} closePalette={layout.closePalette} setTheme={layout.setTheme} />
+    {!layout.collapsed && <Resizer label="Resize navigation" value={layout.sidebar} min={176} max={480} edge="start" onChange={layout.setSidebar} />}
     <Main org={org} />
   </ScopeContext>;
 }
@@ -224,8 +299,8 @@ function WorkspaceContents({ user, org, layout }: { user: Me; org: Org; layout: 
  * the shortcut list, and the command palette,
  * which lists the same actions with their keys. Closing a dialog returns focus to what opened it.
  */
-function Shortcuts({ org, navOpen, palette, closePalette, setTheme }: {
-  org: string; navOpen: boolean; palette: boolean; closePalette: () => void; setTheme: (theme: Theme) => void;
+function Shortcuts({ org, navOpen, collapsed, palette, closePalette, setTheme }: {
+  org: string; navOpen: boolean; collapsed: boolean; palette: boolean; closePalette: () => void; setTheme: (theme: Theme) => void;
 }) {
   const { projects } = useScope();
   const [open, setOpen] = useState<"new-issue" | "help">();
@@ -248,7 +323,7 @@ function Shortcuts({ org, navOpen, palette, closePalette, setTheme }: {
     if (opener.current?.isConnected) opener.current.focus();
   };
   return <>
-    <Sidebar open={navOpen} onNewIssue={() => { run("new-issue"); }} />
+    <Sidebar open={navOpen} collapsed={collapsed} onNewIssue={() => { run("new-issue"); }} />
     {open === "new-issue" && <CreateIssue onClose={close} />}
     {open === "help" && <ShortcutList onClose={close} />}
     {palette && <CommandPalette onClose={closePalette} setTheme={setTheme} run={run} />}
@@ -270,6 +345,9 @@ export function Workspace({ user }: { user: Me }) {
   const refused = org?.requireTwoFactor === true && org.callerCompliant === false;
   const [theme, setTheme] = usePreference("theme", "system");
   const [sidebar, setSidebar] = usePreference("sidebar-width", "240");
+  // Desktop only: on narrow screens the Menu button shows the whole sidebar instead (V12-10).
+  const [collapsedPreference, setCollapsed] = usePreference("sidebar-collapsed", "false");
+  const collapsed = collapsedPreference === "true";
   // The narrow-screen menu stays open only on the page where it was opened.
   const here = href(route);
   const [navOpenAt, setNavOpenAt] = useState<string>();
@@ -283,6 +361,8 @@ export function Workspace({ user }: { user: Me }) {
     <header className="toolbar">
       {org && <button className="quiet menu-toggle" aria-expanded={navOpen} aria-controls="workspace-nav"
         onClick={() => { setNavOpenAt(navOpen ? undefined : here); }}>Menu</button>}
+      {org && !refused && <button className="quiet nav-collapse" aria-controls="workspace-nav" aria-expanded={!collapsed} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        onClick={() => { setCollapsed(String(!collapsed)); }}><NavIcon name="sidebar" /><span className="visually-hidden">Sidebar</span></button>}
       <a className="brand" href="/"><span className="mark" aria-hidden="true">S</span>Schoty</a>
       {orgs && orgs.length > 0 && <label className="switcher"><span>Organization</span>
         <select value={org?.id ?? ""} onChange={(event) => { navigate({ org: event.target.value }); }}>
@@ -308,9 +388,9 @@ export function Workspace({ user }: { user: Me }) {
       </nav>
     </header>
     <Alert>{action.error}</Alert>
-    <div className="workspace-layout" style={{ "--sidebar": `${sidebar}px` } as CSSProperties}>
+    <div className="workspace-layout" style={{ "--sidebar": collapsed ? "var(--rail-collapsed)" : `${sidebar}px` } as CSSProperties}>
       {org && refused ? <TwoFactorRequired user={user.id} org={org} recheck={() => orgList.refetch()} /> : org ? <WorkspaceContents key={`${user.id}:${org.id}`} user={user} org={org}
-        layout={{ navOpen, palette, closePalette: () => { setPalette(false); }, setTheme, sidebar: Number(sidebar), setSidebar: (next) => { setSidebar(String(next)); } }} /> :
+        layout={{ navOpen, collapsed, palette, closePalette: () => { setPalette(false); }, setTheme, sidebar: Number(sidebar), setSidebar: (next) => { setSidebar(String(next)); } }} /> :
         <article className="workspace-main" id="main-content">
           <h1>Workspace</h1>
           <Alert>{error}</Alert>

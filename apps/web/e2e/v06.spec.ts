@@ -235,8 +235,8 @@ test("public boards: reactivate, rotate shows a new URL once, slug, slow down, d
   await section.getByRole("button", { name: "Reactivate Roadmap" }).click();
   await reauthIfAsked(page, section.getByRole("button", { name: "Rotate link of Roadmap" }));
   await expect(section.getByRole("row", { name: /Roadmap/u })).toContainText("Shared");
-  page.once("dialog", (dialog) => { void dialog.accept(); });
   await section.getByRole("button", { name: "Rotate link of Roadmap" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Rotate link", exact: true }).click();
   const once = section.getByRole("status").filter({ hasText: "won’t be shown again" });
   await reauthIfAsked(page, once);
   const rotated = (await once.locator("code").textContent()) ?? "";
@@ -278,8 +278,8 @@ test("public boards: reactivate, rotate shows a new URL once, slug, slow down, d
   await form.getByRole("button", { name: "Publish" }).click();
   await expect(form.getByRole("alert").filter({ hasText: "That slug is already in use." })).toBeVisible();
 
-  page.once("dialog", (dialog) => { void dialog.accept(); });
   await section.getByRole("button", { name: "Delete Status board" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
   await expect(section.getByRole("row", { name: /Status board/u })).toHaveCount(0);
   const gone = await openPublic(browser, `${base}/p/s/pub-status`);
   await expect(gone.visitor.getByRole("heading", { level: 1 })).toHaveText("Board not found");
@@ -425,8 +425,8 @@ test("plugin detail: settings with server errors inline, grants, ping, deliverie
   await reauthIfAsked(page, detail.getByText("Disabled: no webhooks are sent"));
   await detail.getByRole("button", { name: "Enable Hello plugin" }).click();
   await reauthIfAsked(page, detail.getByRole("status").filter({ hasText: "Hello plugin is enabled." }));
-  page.once("dialog", (dialog) => { void dialog.accept(); });
   await detail.getByRole("button", { name: "Rotate webhook secret" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Rotate secret", exact: true }).click();
   const rotated = page.getByRole("status").filter({ hasText: "won’t be shown again" });
   await reauthIfAsked(page, rotated);
   await expect(rotated).toBeFocused();

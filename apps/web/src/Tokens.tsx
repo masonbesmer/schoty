@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from "react";
 import { message } from "./api.ts";
 import { Alert, val } from "./forms.tsx";
 import { useAdminAction } from "./admin/common.tsx";
+import { ask } from "./confirm.tsx";
 
 type Token = components["schemas"]["APIToken"];
 type Scope = components["schemas"]["APITokenScope"];
@@ -70,8 +71,9 @@ export function Tokens({ owner, load, create, revoke }: {
       <span><strong>{token.name}</strong> <code>{token.prefix}…</code> · {token.scopes.join(", ")} · {state(token)}
         {token.lastUsedAt && <> · last used <time dateTime={token.lastUsedAt}>{new Date(token.lastUsedAt).toLocaleString()}</time></>}</span>
       {!token.revokedAt && <button className="quiet danger" disabled={action.busy} onClick={() => {
-        if (!confirm(`Revoke the token ${token.name}? Anything using it stops working.`)) return;
-        action.run(async () => { await revoke(token.id); await refresh(); });
+        ask({ title: `Revoke the token ${token.name}?`, detail: "Anything using it stops working.", action: "Revoke" }, () => {
+          action.run(async () => { await revoke(token.id); await refresh(); });
+        });
       }}>Revoke<span className="visually-hidden"> {token.name}</span></button>}
     </li>)}</ul>}
     <form onSubmit={(event) => {

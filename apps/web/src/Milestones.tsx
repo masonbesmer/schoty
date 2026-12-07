@@ -6,6 +6,7 @@ import { api, check, data, versionTag } from "./api.ts";
 import { Alert, val } from "./forms.tsx";
 import { useKey, useMilestones, useRefresh, useScope, type Project } from "./issues.ts";
 import { useAdminAction } from "./admin/common.tsx";
+import { ask } from "./confirm.tsx";
 
 type Milestone = components["schemas"]["Milestone"];
 
@@ -103,7 +104,7 @@ function Notes({ project, milestone, onClose }: { project: Project; milestone: M
 }
 
 /** Project settings: milestones with progress, release, and release notes. */
-export function Milestones({ project }: { project: Project }) {
+export function Milestones({ project, hideTitle = false }: { project: Project; hideTitle?: boolean }) {
   const { org } = useScope();
   const refresh = useRefresh();
   const action = useAdminAction();
@@ -114,7 +115,8 @@ export function Milestones({ project }: { project: Project }) {
   const manage = project.capabilities.administer;
   return <section className="panel" aria-labelledby="milestones-title">
     {action.dialog}
-    <h3 id="milestones-title">Milestones</h3>
+    {/* On the project's Milestones page the tab names it: the heading stays for screen readers, one level under the project. */}
+    {hideTitle ? <h2 id="milestones-title" className="visually-hidden">Milestones</h2> : <h3 id="milestones-title">Milestones</h3>}
     <Alert>{action.error}</Alert>
     {milestones.data?.length === 0 && <p className="muted">No milestones yet.</p>}
     <ul className="records">{milestones.data?.map((m) => {
@@ -138,11 +140,12 @@ export function Milestones({ project }: { project: Project }) {
             }}>Reopen</button>}
             <button className="quiet" onClick={() => { setEditing(m); }}>Edit</button>
             <button className="quiet danger" disabled={action.busy} onClick={() => {
-              if (!confirm(`Delete ${m.name}? Its issues stay and lose the milestone.`)) return;
-              action.run(async () => {
-                check(await api.DELETE("/orgs/{org}/projects/{project}/milestones/{milestone}", {
-                  params: { path: { org, project: project.id, milestone: m.id }, header: { "If-Match": versionTag(m.version) } } }));
-                await refresh();
+              ask({ title: `Delete ${m.name}?`, detail: "Its issues stay and lose the milestone.", action: "Delete" }, () => {
+                action.run(async () => {
+                  check(await api.DELETE("/orgs/{org}/projects/{project}/milestones/{milestone}", {
+                    params: { path: { org, project: project.id, milestone: m.id }, header: { "If-Match": versionTag(m.version) } } }));
+                  await refresh();
+                });
               });
             }}>Delete</button>
           </>}

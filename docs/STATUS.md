@@ -1797,3 +1797,52 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
   - A viewer of CORE does not get CORE in the picker.
   - axe passes in both themes on the shortcut list and the New issue dialog.
 - Next: V12-10.
+
+### V12-10 — Shell polish (2026-12-07, Claude Code)
+
+- No contract change.
+- Nav icons: `NavIcon` in `packages/design-tokens/src/icons.tsx`, drawn for Schoty from plain shapes on the 16px grid used by the V12-1 icons. None of them copies a trademarked product's icon (ADR 0073).
+  - Every sidebar link has an icon and a label: My work, Inbox, Approvals, Agents, Dashboards, Settings, boards and views, New issue and New board.
+  - Icons are `aria-hidden`; the label (visible, or visually hidden when collapsed) names the link.
+- Sidebar collapse (desktop): the toolbar's "Sidebar" button (`aria-expanded`, `aria-controls`) narrows the sidebar to an icon rail.
+  - Remembered per device in `localStorage` (`schoty:sidebar-collapsed`, through `usePreference`). The resizer is hidden while collapsed.
+  - Collapsed, labels and section headings are visually hidden and each link has a `title`. Projects show their key, and views their initials instead of the shared board icon, so entries stay apart without labels. New board is hidden.
+  - At 650px and below the button is hidden and Menu shows the whole sidebar, as before.
+- Project pages: each sidebar project has a disclosure ("Pages of <name>") listing Issues, Boards and Milestones. The current project's opens by itself; others stay as the user left them.
+  - New route parameter `tab=boards|milestones`. A shared `ProjectTabs` nav ("Project pages") shows Issues, Boards, Milestones, Trash and Import CSV.
+  - Boards lists the views shared with the project, plus the user's own views that show it, and has New board with the project preselected. Milestones reuses the settings panel, with release notes for everyone and changes for administrators only.
+- Duplicate heading: the project list's "Issues" `h2` is gone. The project name is the page heading and "Issues" is the current tab. The section keeps the region name.
+- Confirmations: `confirm.tsx` exports `ask({ title, detail?, action }, onConfirm)` and a `Confirmer` that `App.tsx` renders once. All 18 `window.confirm` calls use it:
+  - TwoFactor, Tokens, Milestones and the BulkBar trash.
+  - The admin screens: Access, Projects, Recurrences, GitHub ×2, Automations, Templates, Plugins, ServiceIdentities, AgentProfiles, AI ×2 and Publications ×2.
+  - The dialog has a danger button named for the action, then Cancel, which gets focus. Escape and × cancel, and focus returns to the button that asked before the action runs.
+  - `Dialog` headings now use `useId`, so a confirmation over another dialog has no duplicate id.
+- CI check: `make lint`, which CI runs, fails if `confirm(` or `window.confirm` appears in `apps/web/src`. A grep error also fails it. A planted `window.confirm("x")` was caught.
+- Close target (V12-6 follow-up): an issue opened from My work (and any `IssueTable`), from the inbox, or from search suggestions and results now opens over that page, with no `project` parameter. Closing returns there.
+- E2e specs that accepted native dialogs (v04 ×2, v06 ×3, v07 ×1) now press the app dialog's button. v03's `prompt()` for the branch template is untouched: it is a prompt, not a confirmation.
+- Review: an independent reviewer confirmed these items, all fixed:
+  - Two regions were named "Milestones" on the Milestones page.
+  - Collapsed, views and the two "+" buttons were told apart only by a tooltip.
+  - The lint grep passed when grep itself failed.
+  - Separately, the e2e run showed that Cancel did not return focus: the dialog left the page before `close()`. The confirmer now restores focus to the button that asked.
+- Commands, each exit 0 on the final tree:
+  - `make lint`, including the new grep.
+  - `pnpm -r --if-present test`: web 69, design-tokens 12, editor 34, sdk 20, plugin-sdk 81.
+  - `SCHOTY_FAKEGIT_PORT=18191 make test-e2e`: 72 passed. `v12.spec.ts` has 1 new journey, and `visual.spec.ts` now also captures the sidebar.
+  - Go and contract tests were not run: no server or contract file changed.
+- Visual baselines: the existing 12 are unchanged, because they capture the board, list and panel only. There are 8 new ones, each inspected before it was committed:
+  - `nav-personal`, expanded and collapsed.
+  - `nav-project`, the expanded project pages.
+  - `project-tabs`.
+  - Each in light and dark.
+- Gate evidence, the shell journey in `v12.spec.ts`:
+  - There is no "Issues" heading, and the Issues tab is current.
+  - The current project's pages are open and another project's are closed until asked for. Milestones shows a project's milestone, and Boards lists its board.
+  - Collapse narrows the sidebar below 80px, and the setting outlives a reload. At 390px Menu shows the full sidebar in both states. Expanding is remembered too.
+  - The bulk trash confirmation: Cancel keeps the issues and returns focus, then confirming trashes both.
+  - Issues opened from My work, a search suggestion, the search results and the inbox (a contributor's assignment) close to exactly `page=home`, `page=home`, `q=…` and `page=inbox`.
+  - axe passes in both themes, expanded on the Boards page, collapsed, at the narrow width in both states, and on the confirmation dialog.
+- Follow-ups:
+  - `admin/GitHub.tsx` still uses `prompt()` for the branch template. It could become an app dialog as well.
+  - New issue still opens the created issue in its project.
+- Next: V12-11 (release).
