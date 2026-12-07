@@ -8,6 +8,8 @@ export type Route = {
   as?: "calendar" | "timeline" | undefined;
   /** Extra filter chips on a board, list view or project list: a JSON IssueFilter (docs/26, V12-2). */
   filter?: string | undefined;
+  /** Project list grouping (`status`, … or `field:<id>`), visible columns and sort; `sort` also on boards (docs/26, V12-3). */
+  group?: string | undefined; columns?: string | undefined; sort?: string | undefined;
 };
 
 const pages = ["home", "inbox", "approvals", "agents", "dashboards"] as const;
@@ -18,6 +20,7 @@ function read(): Route {
   const value = (key: string) => params.get(key) ?? undefined;
   return { org: value("org"), project: value("project"), view: value("view"), issue: value("issue"), q: value("q"), trash: params.get("trash") === "1", csv: params.get("csv") === "1",
     settings: value("settings"), item: value("item"), page: pageOf(value("page")), filter: value("filter"),
+    group: value("group"), columns: value("columns"), sort: value("sort"),
     as: (["calendar", "timeline"] as const).find((mode) => mode === value("as")) };
 }
 

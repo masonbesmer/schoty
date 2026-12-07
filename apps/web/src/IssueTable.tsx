@@ -1,0 +1,116 @@
+import { Fragment } from "react";
+import { Checklist } from "./forms.tsx";
+import { IssueStatus, PriorityLabel, TypeLabel } from "./Badges.tsx";
+import { groupIssues, groupableFields, type FieldDefinition, type Grouping, type Names } from "./grouping.ts";
+import { columnLabel, defaultColumns, type Column } from "./display.ts";
+import { statusName, useLabelsOf, usePeople, useScope, useTypesOf, type Issue, type ProjectIssueType } from "./issues.ts";
+import { href, navigate, useRoute } from "./route.ts";
+
+/** Display names for the issues' projects, types, labels and people, and the fields they can be grouped by. */
+function useNames(issues: Issue[]) {
+  const { user, projects } = useScope();
+  const ids = [...new Set(issues.map((issue) => issue.projectId))];
+  const types = useTypesOf(ids);
+  const labels = useLabelsOf(ids);
+  const people = usePeople(ids);
+  const typesOf = (project: string): ProjectIssueType[] | undefined => types[ids.indexOf(project)]?.data;
+  const labelName = new Map(labels.flatMap((q) => q.data ?? []).map((l) => [l.id, l.name]));
+  const names: Names = {
+    status: (issue) => statusName(typesOf(issue.projectId), issue),
+    project: (id) => projects.find((p) => p.id === id)?.name ?? "Project",
+    person: (id) => id === user ? "You" : people.get(id) ?? `Person ${id.slice(-4)}`,
+    label: (id) => labelName.get(id) ?? "Label",
+  };
+  return { ...names, typesOf, fields: groupableFields(types.map((q) => q.data)) };
+}
+
+type TableNames = ReturnType<typeof useNames>;
+
+function Cell({ column, issue, names }: { column: Column; issue: Issue; names: TableNames }) {
+  const { org, projects } = useScope();
+  const route = useRoute();
+  switch (column) {
+    case "key": return <td><code>{issue.key}</code></td>;
+    case "title": {
+      // On a project list or saved view the issue opens beside it, keeping its filter, sort, grouping and columns.
+      const target = route.project || route.view ? { ...route, issue: issue.key } : { org, project: projects.find((p) => p.id === issue.projectId)?.id, issue: issue.key };
+      return <td><a href={href(target)} onClick={(event) => {
+        event.preventDefault();
+        navigate(target);
+      }}>{issue.title}</a> <Checklist checklist={issue.checklist} /></td>;
+    }
+    case "type": return <td><TypeLabel types={names.typesOf(issue.projectId)} type={issue.type} /></td>;
+    case "status": return <td><IssueStatus types={names.typesOf(issue.projectId)} issue={issue} /></td>;
+    case "priority": return <td><PriorityLabel priority={issue.priority} /></td>;
+    case "assignees": return <td>{issue.assigneeIds.map(names.person).join(", ") || "—"}</td>;
+    case "labels": return <td>{issue.labelIds.map(names.label).join(", ") || "—"}</td>;
+    case "start-date": return <td className="date">{issue.startDate ?? "—"}</td>;
+    case "due-date": return <td className="date">{issue.dueDate ?? "—"}</td>;
+    case "updated-at": return <td className="date"><time dateTime={issue.updatedAt}>{new Date(issue.updatedAt).toLocaleDateString()}</time></td>;
+  }
+}
+
+type Selection = { selected: ReadonlySet<string>; onSelect: (ids: string[], on: boolean) => void };
+
+/**
+ * Issues as a table per group, with the chosen columns. Grouping is client-side over the loaded
+ * issues; an issue with several values (assignees, labels) is listed under each.
+ */
+export function IssueTable({ issues, columns = defaultColumns, grouping = "none", groupFieldId, label, selection }: {
+  issues: Issue[]; columns?: Column[] | undefined; grouping?: Grouping | undefined; groupFieldId?: string | undefined;
+  label?: string | undefined; selection?: Selection | undefined;
+}) {
+  const names = useNames(issues);
+  const groups = groupIssues(issues, grouping, names, names.fields.find((field) => field.id === groupFieldId));
+  return groups.map((group) => {
+    const all = selection !== undefined && group.issues.every((issue) => selection.selected.has(issue.id));
+    const table = <table className="issues">
+      <thead><tr>
+        {selection && <th scope="col"><input type="checkbox" aria-label={group.label ? `Select all in ${group.label}` : "Select all issues"} checked={all}
+          onChange={(event) => { selection.onSelect(group.issues.map((issue) => issue.id), event.target.checked); }} /></th>}
+        {columns.map((c) => <th key={c} scope="col">{columnLabel[c]}</th>)}
+      </tr></thead>
+      <tbody>{group.issues.map((issue) => <tr key={issue.id}>
+        {selection && <td><input type="checkbox" aria-label={`Select ${issue.key}`} checked={selection.selected.has(issue.id)}
+          onChange={(event) => { selection.onSelect([issue.id], event.target.checked); }} /></td>}
+        {columns.map((c) => <Cell key={c} column={c} issue={issue} names={names} />)}
+      </tr>)}</tbody>
+    </table>;
+    if (!group.label && !label) return <Fragment key={group.key}>{table}</Fragment>;
+    return <section key={group.key} className="view-group" aria-label={group.label || label}>
+      {group.label && <h3>{group.label} <span className="muted">{group.issues.length}</span></h3>}
+      {table}
+    </section>;
+  });
+}
+
+/** The grouping choice of a list; `hiddenField` keeps a stored field the reader cannot use selectable. */
+export function GroupBy({ grouping, fieldId, fields, withProject, hiddenField, className = "field", onChange }: {
+  className?: string | undefined; grouping: Grouping; fieldId: string; fields: FieldDefinition[]; withProject?: boolean | undefined; hiddenField?: string | undefined;
+  onChange: (grouping: Grouping, fieldId: string) => void;
+}) {
+  return <>
+    <label className={className}><span>Group by</span><select value={grouping} onChange={(event) => {
+      const next = event.target.value as Grouping;
+      onChange(next, next === "field" ? fieldId || hiddenField || (fields[0]?.id ?? "") : fieldId);
+    }}>
+      <option value="none">No grouping</option><option value="status">Status</option><option value="assignee">Assignee</option>
+      <option value="priority">Priority</option>{withProject && <option value="project">Project</option>}<option value="label">Label</option>
+      {(fields.length > 0 || hiddenField) && <option value="field">Custom field</option>}
+    </select></label>
+    {grouping === "field" && <label className={className}><span>Group by field</span>
+      <select value={fieldId} required onChange={(event) => { onChange("field", event.target.value); }}>
+        {hiddenField && <option value={hiddenField}>Field not available to you</option>}
+        {fields.map((field) => <option key={field.id} value={field.id}>{field.definition.name}</option>)}
+      </select>
+    </label>}
+  </>;
+}
+
+/** Checkboxes for a list's visible columns; a newly shown column goes last. */
+export function ColumnChoices({ columns, onChange }: { columns: Column[]; onChange: (columns: Column[]) => void }) {
+  return <fieldset className="choices"><legend>Columns</legend>{(Object.keys(columnLabel) as Column[]).map((c) =>
+    <label key={c}><input type="checkbox" checked={columns.includes(c)} onChange={(event) => {
+      onChange(event.target.checked ? [...columns, c] : columns.filter((x) => x !== c));
+    }} /> {columnLabel[c]}</label>)}</fieldset>;
+}

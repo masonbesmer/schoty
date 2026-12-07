@@ -118,7 +118,16 @@ textarea { resize: vertical; }
 .list-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-block: 1rem; }
 .issues { width: 100%; border-collapse: collapse; }
 .issues th, .issues td { text-align: start; padding: .4rem .5rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
-.issues th { color: var(--muted); font-weight: 600; font-size: .857em; border-bottom-width: 2px; }
+.issues th { color: var(--muted); font-weight: 600; font-size: .857em; border-bottom-width: 2px; white-space: nowrap; }
+/* Headers and dates never break mid-value (V12-3); titles take the remaining width. */
+.issues td.date { white-space: nowrap; }
+.board-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; }
+.board-tools .filter-bar { flex: 1 1 auto; }
+.column-menu { position: relative; }
+.column-menu > summary { display: inline-flex; align-items: center; min-height: var(--target); padding: 0 .75rem; border-radius: var(--radius); background: var(--hover); font-weight: 500; cursor: pointer; }
+.column-menu .choices { position: absolute; z-index: 4; inset-block-start: calc(100% + 4px); inset-inline-start: 0; flex-direction: column; gap: .25rem; min-width: 12rem;
+  padding: .5rem .75rem; background: var(--panel); border-radius: var(--radius-lg); box-shadow: var(--overlay); }
+.column-menu .choices label { display: flex; align-items: center; gap: .5rem; min-height: var(--target); }
 .issues tbody tr:hover { background: var(--hover); }
 .trash-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; }
 .board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(17rem, 1fr); gap: .5rem; overflow-x: auto; padding-bottom: 1rem; align-items: start; }

@@ -2,7 +2,8 @@ import type { components } from "@schoty/sdk";
 import { useQueries } from "@tanstack/react-query";
 import { useState } from "react";
 import { Dialog } from "./Dialog.tsx";
-import { columnLabel, defaultColumns } from "./ViewList.tsx";
+import { defaultColumns, type Column } from "./display.ts";
+import { ColumnChoices, GroupBy } from "./IssueTable.tsx";
 import { api, data, message, versionTag } from "./api.ts";
 import { useTeams } from "./admin/Access.tsx";
 import { Alert, useAction, val } from "./forms.tsx";
@@ -185,10 +186,10 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
   // A stored field this reader cannot use stays selectable, so saving keeps it unchanged.
   // Field grouping always names a field: the first usable one once the types have loaded.
   if (grouping === "field" && !groupField && fields[0]) setGroupField(fields[0].id);
-  const storedHidden = view.display.groupFieldId !== undefined && !fields.some((field) => field.id === view.display.groupFieldId);
+  const hiddenField = view.display.groupFieldId !== undefined && !fields.some((field) => field.id === view.display.groupFieldId) ? view.display.groupFieldId : undefined;
   const [scope, setScope] = useState(view.scope);
   const [layout, setLayout] = useState(view.display.layout);
-  const [columns, setColumns] = useState<string[]>(view.display.columns.length > 0 ? view.display.columns : defaultColumns);
+  const [columns, setColumns] = useState<Column[]>(view.display.columns.length > 0 ? view.display.columns : defaultColumns);
   const [background, setBackground] = useState(view.display.background);
   // The editor shows the filter's chip-shaped rules; the rest (the project scope, nested groups) is kept as stored.
   const [{ rest, chips: initial }] = useState(() => splitFilter(view.query?.filter));
@@ -215,7 +216,7 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
           data(await api.PUT("/orgs/{org}/views/{view}", {
             params: { path: { org, view: view.id }, header: { "If-Match": versionTag(version) } },
             body: { name: val(form, "name").trim(), scope, query: withFilter(view.query, joinFilter(rest, chips)),
-              display: { layout, grouping, ...(grouping === "field" && { groupFieldId: groupField }), columns: columns as SavedView["display"]["columns"],
+              display: { layout, grouping, ...(grouping === "field" && { groupFieldId: groupField }), columns,
                 ...(background && { background }) },
               ...((scope === "team" || scope === "project") && typeof scopeId === "string" && { scopeId }) },
           }));
@@ -254,25 +255,9 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
         </label>}
         {layout === "board" && <BackgroundImage view={view} onUploaded={() => { setBackground(undefined); }} />}
         {layout === "list" && <>
-          <label className="field"><span>Group by</span><select value={grouping} onChange={(event) => {
-            const next = event.target.value as SavedView["display"]["grouping"];
-            setGrouping(next);
-            if (next === "field" && !groupField) setGroupField(fields[0]?.id ?? "");
-          }}>
-            <option value="none">No grouping</option><option value="status">Status</option><option value="assignee">Assignee</option>
-            <option value="priority">Priority</option><option value="project">Project</option><option value="label">Label</option>
-            {(fields.length > 0 || storedHidden) && <option value="field">Custom field</option>}
-          </select></label>
-          {grouping === "field" && <label className="field"><span>Group by field</span>
-            <select value={groupField} required onChange={(event) => { setGroupField(event.target.value); }}>
-              {storedHidden && <option value={view.display.groupFieldId}>Field not available to you</option>}
-              {fields.map((field) => <option key={field.id} value={field.id}>{field.definition.name}</option>)}
-            </select>
-          </label>}
-          <fieldset className="choices"><legend>Columns</legend>{(Object.keys(columnLabel) as (keyof typeof columnLabel)[]).map((c) =>
-            <label key={c}><input type="checkbox" checked={columns.includes(c)} onChange={(event) => {
-              setColumns(event.target.checked ? [...columns, c] : columns.filter((x) => x !== c));
-            }} /> {columnLabel[c]}</label>)}</fieldset>
+          <GroupBy grouping={grouping} fieldId={groupField} fields={fields} withProject hiddenField={hiddenField}
+            onChange={(next, field) => { setGrouping(next); setGroupField(field); }} />
+          <ColumnChoices columns={columns} onChange={setColumns} />
         </>}
         <p className="instruction">Shared views show each reader only the issues they can access.</p>
         <Alert>{action.error}</Alert>

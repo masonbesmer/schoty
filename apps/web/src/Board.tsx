@@ -13,6 +13,7 @@ import { IssueStatus, PriorityLabel, StatusLozenge } from "./Badges.tsx";
 import { href, navigate, useRoute } from "./route.ts";
 import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBar.tsx";
 import { combine, withFilter, type IssueFilter } from "./filters.ts";
+import { parseSort, sortLabel, sorts, type IssueSort } from "./display.ts";
 
 type Columns = components["schemas"]["BoardColumns"];
 type Column = components["schemas"]["BoardColumn"];
@@ -179,22 +180,22 @@ function BoardColumn({ column, columns, name, order, manual, onLoaded, onMove, c
 }
 
 /**
- * A board with URL filter chips (docs/26, V12-2): the cards are one issues/query call with the view's
- * filter and the chips, placed in columns by the same (project, type, status) mappings the server uses.
- * The order is the view's sort, so manual reordering is off while filters are set.
+ * A board with URL filter chips (docs/26, V12-2) or a URL sort (V12-3): the cards are one issues/query call
+ * with the view's filter and the chips, placed in columns by the same (project, type, status) mappings the
+ * server uses. The order is the URL sort or else the view's, so manual reordering is off meanwhile.
  */
-function useFilteredCards(view: SavedView, filter: IssueFilter | undefined) {
+function useFilteredCards(view: SavedView, filter: IssueFilter | undefined, sort: IssueSort | undefined) {
   const { org } = useScope();
   const key = useKey();
   const query = view.query ?? {};
   return useInfiniteQuery({
-    queryKey: key("board", view.id, "filtered", view.version, filter),
-    enabled: Boolean(filter && view.query),
+    queryKey: key("board", view.id, "filtered", view.version, filter, sort),
+    enabled: Boolean((filter || sort) && view.query),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page: IssuePage) => page.nextCursor,
     queryFn: async ({ pageParam, signal }): Promise<IssuePage> => data(await api.POST("/orgs/{org}/issues/query", {
       params: { path: { org }, query: { limit: 100, ...(pageParam && { cursor: pageParam }) } }, signal,
-      body: withFilter(query, combine(query.filter, filter)),
+      body: { ...withFilter(query, combine(query.filter, filter)), ...(sort && { sort }) },
     })),
   });
 }
@@ -258,8 +259,12 @@ export function Board({ view }: { view: SavedView }) {
   const acknowledged = useRef(false);
   const loaded = useCallback((id: string, items: Issue[]) => { setOrder((current) => ({ ...current, [id]: items })); }, []);
   const { chips, filter, setChips } = useURLFilter();
+  const route = useRoute();
+  const sortKey = parseSort(route.sort);
+  const sort = sortKey && sorts[sortKey];
+  const queried = Boolean((filter || sort) && view.query);
   const projects = useViewProjects(view);
-  const filtered = useFilteredCards(view, filter);
+  const filtered = useFilteredCards(view, filter, sort);
   const shown = filtered.data?.pages.reduce((sum, page) => sum + page.items.length, 0) ?? 0;
 
   function move(next: Pending) {
@@ -320,7 +325,7 @@ export function Board({ view }: { view: SavedView }) {
     <div className="section-head">
       <h2 id="board-title">{view.name}</h2>
       {board && !board.manualRank && <span className="muted">Sorted view: manual ordering is off.</span>}
-      {board?.manualRank && filter && <span className="muted">Filtered: clear the filters to reorder cards.</span>}
+      {board?.manualRank && queried && <span className="muted">{filter && sort ? "Filtered and sorted: clear the filters and choose Board order to reorder cards." : filter ? "Filtered: clear the filters to reorder cards." : "Sorted: choose Board order to reorder cards."}</span>}
       <span className="actions">
         {board?.canEdit && <>
           <button className="secondary" onClick={() => { setEditing("columns"); }}>Edit columns</button>
@@ -331,10 +336,18 @@ export function Board({ view }: { view: SavedView }) {
     </div>
     <p id="board-help" className="visually-hidden">Press Alt with an arrow key to move the focused card between columns or within a column.</p>
     <p role="status" aria-live="polite" className="visually-hidden">{announcement}</p>
-    <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} projects={projects}
-      unavailable={view.query ? undefined : "This board refers to things you can’t see, so it can’t be filtered."}>
-      <SaveToView view={view} chips={chips} />
-    </FilterBar>
+    <div className="board-tools">
+      <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} projects={projects}
+        unavailable={view.query ? undefined : "This board refers to things you can’t see, so it can’t be filtered."}>
+        <SaveToView view={view} chips={chips} />
+      </FilterBar>
+      <label className="switcher"><span>Sort</span>
+        <select value={view.query ? sortKey ?? "" : ""} disabled={!view.query} onChange={(event) => { navigate({ ...route, sort: event.target.value || undefined }, true); }}>
+          <option value="">Board order</option>
+          {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+        </select>
+      </label>
+    </div>
     {projectForAdd && <QuickCreate project={projectForAdd} />}
     <Alert>{action.error}</Alert>
     {columns.error && <Alert>{message(columns.error)}</Alert>}
@@ -343,7 +356,7 @@ export function Board({ view }: { view: SavedView }) {
     {board && board.columns.length > 0 && <div className="board" aria-busy={action.busy} data-background={view.display.background}
       data-image={view.display.backgroundImage ? "" : undefined}
       style={view.display.backgroundImage ? { "--board-image": `url("${backgroundImageURL(org, view)}")` } as CSSProperties : undefined}>
-      {filter && view.query ? <FilteredColumns board={board} results={filtered} order={order} onMove={move} onLoaded={loaded} /> : <>
+      {queried ? <FilteredColumns board={board} results={filtered} order={order} onMove={move} onLoaded={loaded} /> : <>
         {board.columns.map((column) => <LiveColumn key={column.id} view={view.id} column={column.id} columns={board.columns} name={column.name}
           order={order} manual={board.manualRank} onMove={move}
           onLoaded={loaded} />)}
@@ -352,7 +365,7 @@ export function Board({ view }: { view: SavedView }) {
           onLoaded={loaded} />}
       </>}
     </div>}
-    {filter && filtered.data && <p className="muted">
+    {queried && filtered.data && <p className="muted">
       <span role="status">Showing {shown} of {filtered.data.pages[0]?.total ?? shown} matching issues.</span>{" "}
       {filtered.hasNextPage && <button className="secondary" disabled={filtered.isFetchingNextPage} onClick={() => void filtered.fetchNextPage()}>Load more</button>}
     </p>}

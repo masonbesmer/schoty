@@ -9,48 +9,14 @@ import { Dialog } from "./Dialog.tsx";
 import { CsvImport } from "./CsvImport.tsx";
 import { blockedText } from "./rules.ts";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
-import { Alert, Checklist, useAction, val } from "./forms.tsx";
-import { IssueStatus, PriorityLabel, TypeLabel } from "./Badges.tsx";
+import { Alert, useAction, val } from "./forms.tsx";
 import { dateAfter, priorities, priorityLabel, textDoc, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Issue, type Project } from "./issues.ts";
-import { href, navigate } from "./route.ts";
+import { href, navigate, useRoute, type Route } from "./route.ts";
+import { ColumnChoices, GroupBy, IssueTable } from "./IssueTable.tsx";
+import { groupableFields } from "./grouping.ts";
+import { columnsParam, groupParam, parseColumns, parseGroup, parseSort, sortLabel, sorts } from "./display.ts";
 
-type Sort = components["schemas"]["IssueSort"];
 type IssuePage = components["schemas"]["IssueQueryPage"];
-const sorts: Record<string, Sort | undefined> = {
-  created: undefined,
-  updated: { field: "updated-at", direction: "desc" },
-  priority: { field: "priority", direction: "desc" },
-  due: { field: "due-date", direction: "asc" },
-  title: { field: "title", direction: "asc" },
-};
-
-type Selection = { selected: ReadonlySet<string>; onSelect: (ids: string[], on: boolean) => void };
-
-export function IssueRows({ issues, project, selection }: { issues: Issue[]; project?: Project | undefined; selection?: Selection | undefined }) {
-  const { org, projects } = useScope();
-  const types = useProjectTypes(project?.id).data;
-  const all = selection !== undefined && issues.length > 0 && issues.every((issue) => selection.selected.has(issue.id));
-  return <table className="issues">
-    <thead><tr>
-      {selection && <th scope="col"><input type="checkbox" aria-label="Select all issues" checked={all}
-        onChange={(event) => { selection.onSelect(issues.map((issue) => issue.id), event.target.checked); }} /></th>}
-      <th scope="col">Key</th><th scope="col">Title</th><th scope="col">Type</th><th scope="col">Status</th>
-      <th scope="col">Priority</th><th scope="col">Due</th></tr></thead>
-    <tbody>{issues.map((issue) => <tr key={issue.id}>
-      {selection && <td><input type="checkbox" aria-label={`Select ${issue.key}`} checked={selection.selected.has(issue.id)}
-        onChange={(event) => { selection.onSelect([issue.id], event.target.checked); }} /></td>}
-      <td><code>{issue.key}</code></td>
-      <td><a href={href({ org, project: project?.id, issue: issue.key })} onClick={(event) => {
-        event.preventDefault();
-        navigate({ org, project: project?.id ?? projects.find((p) => p.id === issue.projectId)?.id, issue: issue.key });
-      }}>{issue.title}</a> <Checklist checklist={issue.checklist} /></td>
-      <td><TypeLabel types={types} type={issue.type} /></td>
-      <td><IssueStatus types={types} issue={issue} /></td>
-      <td><PriorityLabel priority={issue.priority} /></td>
-      <td>{issue.dueDate ?? "—"}</td>
-    </tr>)}</tbody>
-  </table>;
-}
 
 type BulkChanges = components["schemas"]["IssueBulkChanges"];
 type BulkResult = components["schemas"]["IssueBulkResult"];
@@ -238,7 +204,12 @@ function Trash({ project }: { project: Project }) {
 export function ProjectIssues({ project, trash, csv }: { project: Project; trash: boolean; csv: boolean }) {
   const { org } = useScope();
   const key = useKey();
-  const [sort, setSort] = useState("created");
+  // Sort, grouping and columns live in the URL next to the filter chips, so a reload or a shared link keeps them (docs/06).
+  const route = useRoute();
+  const sort = parseSort(route.sort) ?? "created";
+  const { grouping, fieldId = "" } = parseGroup(route.group);
+  const columns = parseColumns(route.columns);
+  const show = (next: Partial<Route>) => { navigate({ ...route, ...next }, true); };
   const { chips, filter, setChips } = useURLFilter();
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [bulk, setBulk] = useState<BulkResult>();
@@ -257,11 +228,14 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       params: { path: { org }, query: { limit: 50, ...(pageParam && { cursor: pageParam }) } }, signal,
       body: {
         filter: combine({ kind: "project", id: project.id }, filter),
-        ...(sorts[sort] && { sort: sorts[sort] }),
+        sort: sorts[sort],
       },
     })),
   });
   const items = issues.data?.pages.flatMap((page) => page.items) ?? [];
+  const total = issues.data?.pages[0]?.total ?? 0;
+  const types = useProjectTypes(project.id).data;
+  const fields = groupableFields([types]);
   return <section aria-labelledby="list-title">
     <div className="section-head">
       <h2 id="list-title">{trash ? "Trash" : csv ? "Import" : "Issues"}</h2>
@@ -279,12 +253,26 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       <FilterBar chips={chips} onChange={setChips} base={{ kind: "project", id: project.id }} projects={[project.id]} />
       <div className="list-controls">
         <label className="switcher"><span>Sort</span>
-          <select value={sort} onChange={(event) => { setSort(event.target.value); }}>
-            <option value="created">Created</option><option value="updated">Recently updated</option>
-            <option value="priority">Priority</option><option value="due">Due date</option><option value="title">Title</option>
+          <select value={sort} onChange={(event) => { show({ sort: event.target.value === "created" ? undefined : event.target.value }); }}>
+            {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
           </select>
         </label>
-        {issues.data && <span className="muted">{issues.data.pages[0]?.total ?? 0} issues</span>}
+        <GroupBy className="switcher" grouping={grouping} fieldId={fieldId} fields={fields}
+          hiddenField={types && grouping === "field" && fieldId && !fields.some((field) => field.id === fieldId) ? fieldId : undefined}
+          onChange={(next, field) => { show({ group: groupParam(next, field) }); }} />
+        {/* Escape or moving focus out closes the menu, so it never covers the focused row (WCAG 2.4.11). */}
+        <details className="column-menu" onKeyDown={(event) => {
+          if (event.key !== "Escape" || !event.currentTarget.open) return;
+          event.currentTarget.open = false;
+          event.currentTarget.querySelector("summary")?.focus();
+          event.stopPropagation();
+        }} onBlur={(event) => {
+          if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+        }}>
+          <summary>Columns</summary>
+          <ColumnChoices columns={columns} onChange={(next) => { show({ columns: columnsParam(next) }); }} />
+        </details>
+        {issues.data && <span className="muted">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : `${String(total)} issues`}</span>}
       </div>
       {issues.error && <Alert>{message(issues.error)}</Alert>}
       {issues.isPending && <p role="status">Loading issues…</p>}
@@ -294,7 +282,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
           setBulk(result);
           setSelected(new Set(result?.results.filter((r) => r.outcome === "failed").map((r) => r.id)));
         }} />}
-      {issues.data && (items.length === 0 ? <p>{filter ? "No issues match these filters." : "No issues yet. Add one above."}</p> : <IssueRows issues={items} project={project} selection={{ selected, onSelect: select }} />)}
+      {issues.data && (items.length === 0 ? <p>{filter ? "No issues match these filters." : "No issues yet. Add one above."}</p> : <IssueTable issues={items} columns={columns} grouping={grouping} groupFieldId={fieldId} selection={{ selected, onSelect: select }} />)}
       {issues.hasNextPage && <button className="secondary" disabled={issues.isFetchingNextPage} onClick={() => void issues.fetchNextPage()}>Load more</button>}
     </>}
   </section>;

@@ -266,3 +266,92 @@ test("options and results never include an unreadable project", async () => {
   expect(await rowKeys(viewer)).toEqual(await queryKeys(viewer, { kind: "and", children: [{ kind: "project", id: core }, { kind: "label", id: coreLabel }] }));
   expect(await rowKeys(viewer)).not.toContain(issues.ops?.key);
 });
+
+// V12-3: grouping, columns and sort on the project list, sort on the board.
+const param = (page: Page, name: string) => new URL(page.url()).searchParams.get(name);
+const headings = (page: Page) => page.locator(".view-group h3");
+const headers = (page: Page) => page.locator("table.issues").first().locator("thead th").allTextContents();
+
+/** Texts of headers and date cells that take more than one line box. */
+const wrapped = (page: Page) => page.locator("table.issues th, table.issues td.date").evaluateAll((cells) => cells.flatMap((cell) => {
+  const range = document.createRange();
+  range.selectNodeContents(cell);
+  const tops = new Set([...range.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.top)));
+  return tops.size > 1 ? [cell.textContent] : [];
+}));
+
+test("project list: grouping, columns and sort live in the URL, survive a reload and never wrap at 1280px", async () => {
+  await owner.goto(`/?org=${org}&project=${core}`);
+  await expect(owner.locator("table.issues tbody tr")).toHaveCount(4);
+  expect(await headers(owner)).toEqual(["", "Key", "Title", "Type", "Status", "Priority", "Due"]);
+
+  await owner.getByRole("combobox", { name: "Group by", exact: true }).selectOption({ label: "Priority" });
+  expect(param(owner, "group")).toBe("priority");
+  await expect(headings(owner)).toHaveText(["Urgent 1", "High 2", "Low 1"]);
+
+  await owner.locator(".column-menu summary").click();
+  const menu = owner.locator(".column-menu");
+  await menu.getByRole("checkbox", { name: "Type", exact: true }).uncheck();
+  for (const column of ["Assignees", "Labels", "Start", "Updated"]) await menu.getByRole("checkbox", { name: column, exact: true }).check();
+  expect(param(owner, "columns")).toBe("key,title,status,priority,due-date,assignees,labels,start-date,updated-at");
+  await noViolations(owner, "project list column menu");
+  await owner.keyboard.press("Escape");
+  await expect(menu.getByRole("group", { name: "Columns" })).toBeHidden();
+  await expect(owner.locator(".column-menu summary")).toBeFocused();
+  await owner.getByRole("combobox", { name: "Sort", exact: true }).selectOption({ label: "Due date" });
+  expect(param(owner, "sort")).toBe("due");
+
+  const columns = ["", "Key", "Title", "Status", "Priority", "Due", "Assignees", "Labels", "Start", "Updated"];
+  await owner.reload();
+  await expect(headings(owner)).toHaveText(["Urgent 1", "High 2", "Low 1"]);
+  expect(await headers(owner)).toEqual(columns);
+  await expect(owner.getByRole("combobox", { name: "Group by", exact: true })).toHaveValue("priority");
+  await expect(owner.getByRole("combobox", { name: "Sort", exact: true })).toHaveValue("due");
+  // Within a group the server's order holds: due 2027-02-01 before no due date.
+  expect(await owner.locator(".view-group").nth(1).locator("tbody code").allTextContents()).toEqual([issues.high?.key, issues.highLabelled?.key]);
+  expect(await wrapped(owner)).toEqual([]);
+  // Opening an issue keeps the list's grouping, columns and sort beside it.
+  await owner.getByRole("link", { name: `Urgent mine ${run}` }).click();
+  await expect.poll(() => param(owner, "issue")).toBe(issues.urgent?.key);
+  expect([param(owner, "group"), param(owner, "sort"), param(owner, "columns")]).toEqual(["priority", "due", "key,title,status,priority,due-date,assignees,labels,start-date,updated-at"]);
+  await expect(headings(owner)).toHaveText(["Urgent 1", "High 2", "Low 1"]);
+  await owner.goBack();
+  await expect.poll(() => param(owner, "issue")).toBeNull();
+
+  // A label grouping lists issues without a label last, and the chips still apply.
+  await owner.getByRole("combobox", { name: "Group by", exact: true }).selectOption({ label: "Label" });
+  await expect(headings(owner)).toHaveText([`frontend-${run} 2`, "No label 2"]);
+  await addChip(owner, "Priority", "High");
+  await expect(owner.locator("table.issues tbody tr")).toHaveCount(2);
+  await expect(headings(owner)).toHaveText([`frontend-${run} 1`, "No label 1"]);
+  expect(param(owner, "group")).toBe("label");
+  expect(await rowKeys(owner)).toEqual(await queryKeys(owner, { kind: "and", children: [{ kind: "project", id: core }, { kind: "priority", value: "high" }] }));
+  await owner.getByRole("checkbox", { name: `Select all in frontend-${run}` }).check();
+  await expect(owner.getByText("1 selected")).toBeVisible();
+  await noViolations(owner, "grouped project list");
+});
+
+test("board: a URL sort orders the cards like issues/query and survives a reload", async () => {
+  await board(`Sort board ${run}`);
+  await owner.getByRole("combobox", { name: "Sort", exact: true }).selectOption({ label: "Priority" });
+  expect(param(owner, "sort")).toBe("priority");
+  await expect(owner.locator(".board .card")).toHaveCount(4);
+  await expect(owner.getByText("Sorted: choose Board order to reorder cards.")).toBeVisible();
+  const order = (await api<{ items: Issue[] }>(owner, "POST", `/orgs/${org}/issues/query?limit=100`,
+    { filter: { kind: "project", id: core }, sort: { field: "priority", direction: "desc" } })).items.map((i) => i.key);
+  const check = async () => {
+    for (const column of await owner.locator(".board .column").all()) {
+      const keys = await column.locator(".card-key").allTextContents();
+      expect(keys).toEqual(order.filter((k) => keys.includes(k)));
+    }
+  };
+  await check();
+  await owner.reload();
+  await expect(owner.locator(".board .card")).toHaveCount(4);
+  await expect(owner.getByRole("combobox", { name: "Sort", exact: true })).toHaveValue("priority");
+  await check();
+  await owner.getByRole("combobox", { name: "Sort", exact: true }).selectOption({ label: "Board order" });
+  expect(param(owner, "sort")).toBeNull();
+  await expect(owner.getByText("Sorted: choose Board order to reorder cards.")).toHaveCount(0);
+  await expect(owner.locator(".board .card")).toHaveCount(4);
+});
