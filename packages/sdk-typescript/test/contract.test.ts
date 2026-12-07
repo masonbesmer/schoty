@@ -179,6 +179,7 @@ it("reads issues referencing an issue through the generated client", async () =>
 it("reads checklist progress on an issue", () => {
   const issue = fixture("issue.json") as Issue;
   expect(issue.checklist).toEqual({ total: 1, done: 1 });
+  expect(issue.blocked).toBe(true);
 });
 
 it("reads saved view permissions and a recursive query through the generated client", async () => {
@@ -198,6 +199,7 @@ it("reads saved view permissions and a recursive query through the generated cli
   expect(data?.display.background).toBe("dawn");
   expect(data?.display.grouping).toBe("field");
   expect(data?.display.groupFieldId).toBe("00000000-0000-7000-8000-000000000005");
+  expect(data?.display.cardFields).toEqual(["labels", "blocked"]);
   expect(response.headers.get("etag")).toBe('"4"');
 });
 

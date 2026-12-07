@@ -1,7 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { IssueRows } from "./IssueList.tsx";
+import { IssueTable } from "./IssueTable.tsx";
 import { api, check, data, message } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { useKey, useScope, type Issue } from "./issues.ts";
@@ -29,7 +29,7 @@ function Bucket({ title, issues, empty }: { title: string; issues: Issue[]; empt
   const id = `bucket-${title.toLowerCase().replace(/\W+/gu, "-")}`;
   return <section className="panel" aria-labelledby={id}>
     <h3 id={id}>{title} <span className="muted">{issues.length}</span></h3>
-    {issues.length === 0 ? <p className="muted">{empty}</p> : <IssueRows issues={issues} />}
+    {issues.length === 0 ? <p className="muted">{empty}</p> : <IssueTable issues={issues} />}
   </section>;
 }
 
@@ -132,7 +132,7 @@ export function ProjectLevels() {
 
 /** Inbox: notifications about issues the person can still read, newest first. */
 export function Inbox() {
-  const { org, projects } = useScope();
+  const { org } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
@@ -154,8 +154,8 @@ export function Inbox() {
   });
   const open = (n: Notification) => {
     if (!n.readAt) void mark(n, true);
-    const project = projects.find((p) => n.issueKey.startsWith(`${p.key}-`));
-    navigate({ org, page: "inbox", ...(project && { project: project.id }), issue: n.issueKey });
+    // Over the inbox itself, so closing the issue comes back here (V12-10).
+    navigate({ org, page: "inbox", issue: n.issueKey });
   };
   return <>
     <div className="list-controls">

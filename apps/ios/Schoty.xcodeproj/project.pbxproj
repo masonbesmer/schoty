@@ -43,6 +43,7 @@
 		484830B089188CA1309F1B77 /* LayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A8EC68BA6F24FDF703FC98 /* LayoutTests.swift */; };
 		5036A3B2BA1D487A0A4B3ED2 /* SchotyAPI in Frameworks */ = {isa = PBXBuildFile; productRef = 49DDF7448A988E2507C82104 /* SchotyAPI */; };
 		538C2411FC9B59DBC6F547D0 /* AgentRunsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = C96047B3AF4EF9C44CE6EEFE /* AgentRunsSection.swift */; };
+		549C45C93D13C9F1993F2794 /* StatusColorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BE7D679C57E2E8AEF134CDB /* StatusColorTests.swift */; };
 		58D7C26C8F81FB134BF007F1 /* PostureModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B479A4AB6C7B1F6D9CD31E1 /* PostureModel.swift */; };
 		5B053139B2A3C05860D88AC0 /* V05UITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F7239389C78D672CA7CDBE3 /* V05UITests.swift */; };
 		5C8A84F06C7332B0C305B40B /* EventStreamTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD645FBD449A35C8F4DC8E26 /* EventStreamTests.swift */; };
@@ -192,6 +193,7 @@
 		84B2C0A8EEAC38D7A252CC28 /* IssueWorkflowUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IssueWorkflowUITests.swift; sourceTree = "<group>"; };
 		870BDB725A8C22FA687ED18C /* PostureObserver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostureObserver.swift; sourceTree = "<group>"; };
 		8A9BC1E3EA208994F29DA697 /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
+		8BE7D679C57E2E8AEF134CDB /* StatusColorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusColorTests.swift; sourceTree = "<group>"; };
 		8EEDF94F54DCF489266FA217 /* EditorController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorController.swift; sourceTree = "<group>"; };
 		8F7239389C78D672CA7CDBE3 /* V05UITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V05UITests.swift; sourceTree = "<group>"; };
 		9108641F0A217375FBC2FEFA /* WidgetSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSnapshot.swift; sourceTree = "<group>"; };
@@ -251,6 +253,7 @@
 				3AFD665F0F8316512ABB6B1E /* IssueLogicTests.swift */,
 				C1A8EC68BA6F24FDF703FC98 /* LayoutTests.swift */,
 				24201D2F8950FD138AA54C35 /* PluginLinkTests.swift */,
+				8BE7D679C57E2E8AEF134CDB /* StatusColorTests.swift */,
 				E43E172FE9BEB7C57369C770 /* V05Tests.swift */,
 				B56793968F4248CDAA84AEDE /* V07Tests.swift */,
 				D3E54CE6010286169E54CE7A /* V08Tests.swift */,
@@ -762,6 +765,7 @@
 				773C170D6E89305077134C3F /* IssueLogicTests.swift in Sources */,
 				484830B089188CA1309F1B77 /* LayoutTests.swift in Sources */,
 				D404EEA745C70F1091D03364 /* PluginLinkTests.swift in Sources */,
+				549C45C93D13C9F1993F2794 /* StatusColorTests.swift in Sources */,
 				D9F140CD5AA1A7B9CA01E46F /* V05Tests.swift in Sources */,
 				B8BCEA061804612D981D9256 /* V07Tests.swift in Sources */,
 				9DF5B29BE4171A29F6469B93 /* V08Tests.swift in Sources */,
@@ -793,14 +797,14 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = Config/SchotyWidgets.entitlements;
-				CURRENT_PROJECT_VERSION = 101;
+				CURRENT_PROJECT_VERSION = 102;
 				INFOPLIST_FILE = "Config/SchotyWidgets-Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(SCHOTY_BUNDLE_ID_PREFIX).schoty.widgets";
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -897,14 +901,14 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Config/Schoty.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				CURRENT_PROJECT_VERSION = 101;
+				CURRENT_PROJECT_VERSION = 102;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Config/Info-Debug.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(SCHOTY_BUNDLE_ID_PREFIX).schoty";
 				PRODUCT_NAME = Schoty;
 				SDKROOT = iphoneos;
@@ -953,14 +957,14 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Config/Schoty.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				CURRENT_PROJECT_VERSION = 101;
+				CURRENT_PROJECT_VERSION = 102;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Config/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(SCHOTY_BUNDLE_ID_PREFIX).schoty";
 				PRODUCT_NAME = Schoty;
 				SDKROOT = iphoneos;
@@ -972,14 +976,14 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = Config/SchotyWidgets.entitlements;
-				CURRENT_PROJECT_VERSION = 101;
+				CURRENT_PROJECT_VERSION = 102;
 				INFOPLIST_FILE = "Config/SchotyWidgets-Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(SCHOTY_BUNDLE_ID_PREFIX).schoty.widgets";
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = 1;

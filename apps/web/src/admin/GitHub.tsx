@@ -5,6 +5,7 @@ import { api, check, data, message } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
 import { useKey, useScope } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
+import { ask } from "../confirm.tsx";
 
 type Connection = components["schemas"]["GitConnection"];
 type Repository = components["schemas"]["GitRepository"];
@@ -84,11 +85,12 @@ export function GitHub() {
               });
             }}>{c.branchCreation ? "Branches…" : "Allow branches…"}</button>
             <button className="quiet danger" disabled={action.busy} onClick={() => {
-              if (!confirm(`Delete ${c.name}? Its repositories and links are removed from Schoty. Nothing changes on the Git host.`)) return;
-              action.run(async () => {
-                check(await api.DELETE("/orgs/{org}/git/connections/{connection}", { params: { path: { org, connection: c.id } } }));
-                await refresh();
-                await client.invalidateQueries({ queryKey: key("project") });
+              ask({ title: `Delete ${c.name}?`, detail: "Its repositories and links are removed from Schoty. Nothing changes on the Git host.", action: "Delete" }, () => {
+                action.run(async () => {
+                  check(await api.DELETE("/orgs/{org}/git/connections/{connection}", { params: { path: { org, connection: c.id } } }));
+                  await refresh();
+                  await client.invalidateQueries({ queryKey: key("project") });
+                });
               });
             }}>Delete</button>
           </td>
@@ -156,11 +158,12 @@ export function GitHub() {
               }} /></td>;
           })}
           <td><button className="quiet danger" disabled={action.busy} onClick={() => {
-            if (!confirm(`Remove ${r.fullName}? Its links are removed from Schoty.`)) return;
-            action.run(async () => {
-              check(await api.DELETE("/orgs/{org}/git/repositories/{repository}", { params: { path: { org, repository: r.id } } }));
-              await refresh();
-              await client.invalidateQueries({ queryKey: key("project") });
+            ask({ title: `Remove ${r.fullName}?`, detail: "Its links are removed from Schoty.", action: "Remove" }, () => {
+              action.run(async () => {
+                check(await api.DELETE("/orgs/{org}/git/repositories/{repository}", { params: { path: { org, repository: r.id } } }));
+                await refresh();
+                await client.invalidateQueries({ queryKey: key("project") });
+              });
             });
           }}>Remove</button></td>
         </tr>)}</tbody>

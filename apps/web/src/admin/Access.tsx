@@ -6,6 +6,7 @@ import { Alert, val } from "../forms.tsx";
 import { isOrgAdmin, useKey, useScope } from "../issues.ts";
 import { navigate, useRoute } from "../route.ts";
 import { Forbidden, invitedRoles, orgRoles, roleLabel, slugify, teamRoles, useAdminAction } from "./common.tsx";
+import { ask } from "../confirm.tsx";
 
 type Member = components["schemas"]["OrgMember"];
 
@@ -90,10 +91,12 @@ export function Members() {
             {orgRoles.map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}
           </select></td>
           <td>{member.userId !== user && member.kind !== "service" && <button className="quiet danger" disabled={action.busy} onClick={() => {
-            if (!tag || !confirm(`Remove ${member.displayName} from the organization?`)) return;
-            action.run(async () => {
-              check(await api.DELETE("/orgs/{org}/members/{user}", { params: { path: { org, user: member.userId }, header: { "If-Match": tag } } }));
-              await refresh();
+            if (!tag) return;
+            ask({ title: `Remove ${member.displayName} from the organization?`, action: "Remove" }, () => {
+              action.run(async () => {
+                check(await api.DELETE("/orgs/{org}/members/{user}", { params: { path: { org, user: member.userId }, header: { "If-Match": tag } } }));
+                await refresh();
+              });
             });
           }}>Remove</button>}</td>
         </tr>)}</tbody>

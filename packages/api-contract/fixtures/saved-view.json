@@ -36,6 +36,10 @@
       "title",
       "assignees"
     ],
+    "cardFields": [
+      "labels",
+      "blocked"
+    ],
     "background": "dawn"
   }
 }

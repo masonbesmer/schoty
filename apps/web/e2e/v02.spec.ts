@@ -40,9 +40,9 @@ test("create an issue from a template (A01)", async ({ page }) => {
   await expect(create.getByLabel("Priority")).toHaveValue("high");
   await create.getByLabel("Title").fill("Bug: login loops");
   await create.getByRole("button", { name: "Create issue" }).click();
-  const detail = page.getByRole("complementary", { name: /login loops/u });
+  const detail = page.getByRole("region", { name: /login loops/u });
   await expect(detail.getByText("Steps to reproduce")).toBeVisible();
-  await expect(detail.getByLabel("Priority")).toHaveValue("high");
+  await expect(detail.getByRole("button", { name: "Priority High" })).toBeVisible();
 });
 
 test("schedule, pause and resume a recurring issue (A02)", async ({ page }) => {
@@ -128,7 +128,9 @@ test("inbox updates live, opens the issue and marks it read; My work lists it (A
     await expect(item).toBeVisible();
     await expect(member.getByRole("link", { name: /Inbox/u }).getByLabel("1 unread")).toBeVisible();
     await item.click();
-    await expect(member.getByRole("complementary", { name: new RegExp(created.key, "u") })).toBeVisible();
+    await expect(member.getByRole("region", { name: new RegExp(created.key, "u") })).toBeVisible();
+    // The issue view covers the inbox; closing it shows the item was marked read.
+    await member.getByRole("button", { name: "Close issue" }).click();
     await expect(member.getByText("You’re all caught up.")).toBeVisible();
 
     await member.getByRole("link", { name: "My work" }).click();

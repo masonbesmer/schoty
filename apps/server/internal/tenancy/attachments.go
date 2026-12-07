@@ -42,7 +42,7 @@ func inlineMedia(media *string) bool {
 
 func attachmentValue(row sqlcdb.IssueAttachment) api.IssueAttachment {
 	return api.IssueAttachment{Id: row.ID, Name: row.Name, ByteSize: row.ByteSize, Sha256: row.Sha256,
-		MediaType: row.MediaType, State: api.IssueAttachmentState(row.State), Version: row.Version, CreatedAt: row.CreatedAt}
+		MediaType: row.MediaType, State: api.IssueAttachmentState(row.State), Version: row.Version, CreatedAt: row.CreatedAt, UploaderId: &row.UploaderID}
 }
 
 func (m issueMutation) issueAttachment(ctx context.Context, issue, id uuid.UUID) (sqlcdb.IssueAttachment, error) {

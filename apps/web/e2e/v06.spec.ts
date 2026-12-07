@@ -235,8 +235,8 @@ test("public boards: reactivate, rotate shows a new URL once, slug, slow down, d
   await section.getByRole("button", { name: "Reactivate Roadmap" }).click();
   await reauthIfAsked(page, section.getByRole("button", { name: "Rotate link of Roadmap" }));
   await expect(section.getByRole("row", { name: /Roadmap/u })).toContainText("Shared");
-  page.once("dialog", (dialog) => { void dialog.accept(); });
   await section.getByRole("button", { name: "Rotate link of Roadmap" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Rotate link", exact: true }).click();
   const once = section.getByRole("status").filter({ hasText: "won’t be shown again" });
   await reauthIfAsked(page, once);
   const rotated = (await once.locator("code").textContent()) ?? "";
@@ -278,8 +278,8 @@ test("public boards: reactivate, rotate shows a new URL once, slug, slow down, d
   await form.getByRole("button", { name: "Publish" }).click();
   await expect(form.getByRole("alert").filter({ hasText: "That slug is already in use." })).toBeVisible();
 
-  page.once("dialog", (dialog) => { void dialog.accept(); });
   await section.getByRole("button", { name: "Delete Status board" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
   await expect(section.getByRole("row", { name: /Status board/u })).toHaveCount(0);
   const gone = await openPublic(browser, `${base}/p/s/pub-status`);
   await expect(gone.visitor.getByRole("heading", { level: 1 })).toHaveText("Board not found");
@@ -412,21 +412,21 @@ test("plugin detail: settings with server errors inline, grants, ping, deliverie
   await expect(detail.getByRole("table", { name: "Recent deliveries of Hello plugin" })).toContainText("Ping");
   await noViolations(page, "plugin detail", ".settings");
 
-  // Plugin links on the issue panel: new tab, no opener or referrer, label as text, ids only.
+  // Plugin links in the issue view: new tab, no opener or referrer, label as text, ids only.
   await page.goto(`/?org=${org}&project=${project}&issue=${issues.roadmap.key}`);
   const link = page.getByRole("link", { name: /Open in Hello/u });
   await expect(link).toHaveAttribute("target", "_blank");
   await expect(link).toHaveAttribute("rel", "noopener noreferrer");
   await expect(link).toHaveAttribute("href", `https://hello.example.com/issues/${issues.roadmap.id}?org=${org}`);
-  await noViolations(page, "issue panel with plugin links", "aside.detail");
+  await noViolations(page, "issue view with plugin links", ".issue-view");
 
   await page.goto(`/?org=${org}&settings=plugins&item=${installId}`);
   await detail.getByRole("button", { name: "Disable Hello plugin" }).click();
   await reauthIfAsked(page, detail.getByText("Disabled: no webhooks are sent"));
   await detail.getByRole("button", { name: "Enable Hello plugin" }).click();
   await reauthIfAsked(page, detail.getByRole("status").filter({ hasText: "Hello plugin is enabled." }));
-  page.once("dialog", (dialog) => { void dialog.accept(); });
   await detail.getByRole("button", { name: "Rotate webhook secret" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Rotate secret", exact: true }).click();
   const rotated = page.getByRole("status").filter({ hasText: "won’t be shown again" });
   await reauthIfAsked(page, rotated);
   await expect(rotated).toBeFocused();

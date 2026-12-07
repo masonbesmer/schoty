@@ -4,6 +4,7 @@ import { App } from "./App.tsx";
 import { PublicBoardPage, publicSource } from "./Public.tsx";
 import { applyTheme, readPreference } from "./prefs.ts";
 import { applyAccent, cachedAccent } from "./accent.ts";
+import "@schoty/design-tokens/tokens.css";
 import "./styles.css";
 
 applyTheme(readPreference("theme") ?? "system");

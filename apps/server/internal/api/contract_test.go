@@ -44,6 +44,9 @@ func TestIssueFixtureRoundTrip(t *testing.T) {
 	if is.Checklist == nil || is.Checklist.Total != 1 || is.Checklist.Done != 1 {
 		t.Fatalf("checklist = %v", is.Checklist)
 	}
+	if is.Blocked == nil || !*is.Blocked {
+		t.Fatal("missing blocked flag")
+	}
 }
 
 func TestReferencedByFixtureRoundTrip(t *testing.T) {
@@ -95,6 +98,9 @@ func TestSavedViewFixtureRoundTrip(t *testing.T) {
 	}
 	if view.Display.Grouping != ViewDisplayGroupingField || view.Display.GroupFieldId == nil || view.Display.GroupFieldId.String() != "00000000-0000-7000-8000-000000000005" {
 		t.Fatal("missing grouping by field")
+	}
+	if view.Display.CardFields == nil || len(*view.Display.CardFields) != 2 || (*view.Display.CardFields)[1] != ViewDisplayCardFieldsBlocked {
+		t.Fatal("missing card fields")
 	}
 }
 

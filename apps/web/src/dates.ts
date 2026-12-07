@@ -81,3 +81,18 @@ export function resize(item: Dated, edge: "start" | "due", days: number): Dates 
   const due = addDays(range.to, days);
   return { startDate: range.from, dueDate: daysBetween(range.from, due) < 0 ? range.from : due };
 }
+
+/**
+ * A date as "Dec 7" in the current year and "Dec 7, 2027" otherwise, with the full date for a tooltip.
+ * A calendar date (YYYY-MM-DD) is shown as is, in UTC; a timestamp in the browser's time zone.
+ */
+export function shortDate(value: string, now = new Date()): { short: string; full: string } {
+  const day = value.length === 10;
+  const date = day ? toDate(value) : new Date(value);
+  const zone = day ? { timeZone: "UTC" } : {};
+  const year = day ? date.getUTCFullYear() : date.getFullYear();
+  return {
+    short: date.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(year !== now.getFullYear() && { year: "numeric" }), ...zone }),
+    full: date.toLocaleDateString(undefined, { dateStyle: "full", ...zone }),
+  };
+}

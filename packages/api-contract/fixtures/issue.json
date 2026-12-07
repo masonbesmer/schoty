@@ -6,6 +6,7 @@
   "assigneeIds": ["4d452064-1bfe-474a-b285-1ebe1b2e134f"],
   "labelIds": [],
   "checklist": { "total": 1, "done": 1 },
+  "blocked": true,
   "customFields": [
     { "fieldId": "cf456990-72de-4da0-8e46-5db7e2baa4f2", "value": { "decimal": "123456789012345678.123" } },
     { "fieldId": "b001835e-6db6-4051-9905-b3cf3df630c3", "value": { "boolean": false } }

@@ -174,7 +174,7 @@ test("workflow editor: a transition is blocked until two others approve", async 
   // Avery cannot start it: the message names the rule.
   const avery = people.avery.page;
   await avery.goto(issueURL(issue.key));
-  const detail = avery.getByRole("complementary", { name: new RegExp(issue.key, "u") });
+  const detail = avery.getByRole("region", { name: new RegExp(issue.key, "u") });
   await expect(detail.getByText("No one has approved this status yet.")).toBeVisible();
   await expect(avery.getByText("Live", { exact: true })).toBeVisible();
   await detail.getByRole("button", { name: "Start", exact: true }).click();
@@ -182,7 +182,7 @@ test("workflow editor: a transition is blocked until two others approve", async 
 
   // The owner approves in the browser; Avery sees it live.
   await owner.goto(issueURL(issue.key));
-  const ownerDetail = owner.getByRole("complementary", { name: new RegExp(issue.key, "u") });
+  const ownerDetail = owner.getByRole("region", { name: new RegExp(issue.key, "u") });
   await ownerDetail.getByRole("button", { name: "Approve" }).click();
   await expect(ownerDetail.getByRole("list", { name: "Approved by" })).toContainText("You");
   await expect(ownerDetail.getByRole("button", { name: "Withdraw my approval" })).toBeVisible();
@@ -196,7 +196,7 @@ test("workflow editor: a transition is blocked until two others approve", async 
   await api(people.blake.page, "POST", `/orgs/${org}/issues/${issue.id}/approvals`, undefined, { "If-Match": `"${String(current.version)}"` });
   await expect(detail.getByRole("list", { name: "Approved by" })).toContainText(`Blake ${run}`);
   await detail.getByRole("button", { name: "Start", exact: true }).click();
-  await expect(detail.locator("dd").filter({ hasText: "In progress" })).toBeVisible();
+  await expect(detail.locator(".issue-state").getByText("In progress", { exact: true })).toBeVisible();
   // The status change cleared the approvals.
   await expect(detail.getByText("No one has approved this status yet.")).toBeVisible();
   expect((await api<{ items: unknown[] }>(avery, "GET", `/orgs/${org}/issues/${issue.id}/approvals`)).items).toEqual([]);
@@ -229,7 +229,7 @@ test("pickers: assignee and labels chosen with the keyboard", async () => {
   for (const name of ["frontend", "backend"]) await api(owner, "POST", `/orgs/${org}/labels`, { projectId: project, name: `${name}-${run}` }, {}, 201);
   const issue = await createIssue(owner, "Pick people and labels");
   await owner.goto(issueURL(issue.key));
-  const detail = owner.getByRole("complementary", { name: new RegExp(issue.key, "u") });
+  const detail = owner.getByRole("region", { name: new RegExp(issue.key, "u") });
   const assignees = detail.getByRole("combobox", { name: "Assignees" });
   await assignees.focus();
   await owner.keyboard.type(`Avery ${run}`);
@@ -252,31 +252,26 @@ test("pickers: assignee and labels chosen with the keyboard", async () => {
   await expect(detail.getByRole("combobox", { name: "Labels" })).toHaveAttribute("aria-expanded", "false");
   await expect(detail.getByRole("list", { name: "Chosen labels" })).toContainText(`frontend-${run}`);
   await expect(detail.getByRole("list", { name: "Chosen labels" })).toContainText(`backend-${run}`);
-  await detail.getByRole("button", { name: "Save changes" }).focus();
-  await owner.keyboard.press("Enter");
-  await expect(detail.getByRole("button", { name: "Save changes" })).toBeDisabled();
-  // Disabled also while saving, so wait for the saved issue rather than read it once.
+  // Each pick saves on its own (V12-6), so wait for the saved issue rather than read it once.
   await expect.poll(async () => (await api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`)).assigneeIds).toEqual([people.avery.id]);
-  const saved = await api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`);
-  expect(saved.labelIds).toHaveLength(2);
+  await expect.poll(async () => (await api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`)).labelIds.length).toBe(2);
   // Removing a chosen label is one button per label; focus moves on to the next chip or the input.
   await detail.getByRole("button", { name: `Remove frontend-${run}` }).click();
   await expect(detail.getByRole("button", { name: `Remove backend-${run}` })).toBeFocused();
   await owner.keyboard.press("Enter");
   await expect(detail.getByRole("combobox", { name: "Labels" })).toBeFocused();
-  // Enter after Escape in a closed picker neither toggles nor submits the form.
+  await expect.poll(async () => (await api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`)).labelIds).toEqual([]);
+  // Enter after Escape in a closed picker neither picks nor saves.
   await assignees.focus();
   await owner.keyboard.type(`Blake ${run}`);
   await owner.keyboard.press("Escape");
   await owner.keyboard.press("Enter");
-  await expect(detail.getByRole("button", { name: "Save changes" })).toBeEnabled();
-  expect((await api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`)).labelIds).toHaveLength(2);
   await expect(detail.getByRole("list", { name: "Chosen assignees" })).not.toContainText(`Blake ${run}`);
+  expect((await api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`)).assigneeIds).toEqual([people.avery.id]);
   // Keep one label.
   await detail.getByRole("combobox", { name: "Labels" }).focus();
   await owner.keyboard.type("front");
   await owner.keyboard.press("Enter");
-  await detail.getByRole("button", { name: "Save changes" }).click();
   await expect.poll(async () => (await api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`)).labelIds.length).toBe(1);
 });
 
@@ -284,7 +279,7 @@ test("watching: a comment on a watched issue reaches the watcher's inbox", async
   const issue = await createIssue(owner, "Watched rollout plan");
   const avery = people.avery.page;
   await avery.goto(issueURL(issue.key));
-  const detail = avery.getByRole("complementary", { name: new RegExp(issue.key, "u") });
+  const detail = avery.getByRole("region", { name: new RegExp(issue.key, "u") });
   const watch = detail.getByRole("button", { name: "Watch issue" });
   await expect(watch).toHaveAttribute("aria-pressed", "false");
   await watch.click();
@@ -296,7 +291,7 @@ test("watching: a comment on a watched issue reaches the watcher's inbox", async
   await expect(avery.getByRole("list", { name: "Notifications" })).toContainText(`Workspace Owner commented on ${issue.key} Watched rollout plan`);
   // The comment shows its author's name.
   await avery.goto(issueURL(issue.key));
-  await expect(detail.getByRole("region", { name: "Comments" }).getByText("Workspace Owner", { exact: true })).toBeVisible();
+  await expect(detail.getByRole("region", { name: "Activity" }).locator(".comment").getByText("Workspace Owner", { exact: true })).toBeVisible();
 });
 
 test("notification levels: a project set to all activity puts new issues in the inbox", async () => {
@@ -471,8 +466,8 @@ test("two-factor policy: the owner requires it, a member enrolls TOTP and gets b
 
     // Another refused member leaves the organization instead.
     await expect(leaver.page.getByRole("heading", { name: "Two-step verification required" })).toBeVisible();
-    leaver.page.once("dialog", (dialog) => { void dialog.accept(); });
     await leaver.page.getByRole("button", { name: "Leave organization" }).click();
+    await leaver.page.getByRole("dialog").getByRole("button", { name: "Leave", exact: true }).click();
     await reauthIfAsked(leaver.page, leaver.page.getByText("You haven’t joined an organization."), memberPassword);
 
     // Enroll TOTP on the account page, then return.

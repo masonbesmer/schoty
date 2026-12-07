@@ -1498,7 +1498,10 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
 - Versions 1.1.0 (server, Compose image, web, iOS `MARKETING_VERSION`), iOS build 101; v1.0.1 in the upgrade matrix; COMPATIBILITY, SUPPORT (`8035758`).
 - RC1 `8035758` failed two commands. `make test-ios-product`: `V05UITests.testDashboardRenders` could not determine the hittability of a widget row left partly off screen by the taller v1.1 rows. The test now scrolls until the row exists (`065e1f3`; V05UITests alone 6/6). `make test-restore`: port 18090 was taken by a local stack, so it reran on 18290/18291.
 - RC2 `065e1f3`: all 16 release commands, the unsigned iOS archive (1.1.0, 101) and the release-gate script exit 0. Report: docs/evidence/v1.1/release-report.md. L01–L03 pass.
-- Next: push `develop` and `release/1.1.0`, PR into `main`, merge commit, signed tag `v1.1.0`, back-merge; then `publish-image` and the health check of `:1.1.0`.
+- PR #11 merged into `main` as `7ce25f7` (merge commit); 8 PR checks green. Signed tag `v1.1.0` on `7ce25f7`; `develop` fast-forwarded to `7ce25f7`.
+- `publish-image` run 47700546974 (tag push `v1.1.0`) → success: `ghcr.io/masonbesmer/schoty:1.1.0`, `:1.1`, `:latest` = index `sha256:7c801046490681cff1d49b9722a3a0571042b30d9c93b52bc5439dcb8ad45d0f` (linux/amd64, linux/arm64, plus attestations). cosign is not installed on this host, so signatures were not verified locally; the workflow signed them as in v1.0.1.
+- INSTALL path (`SCHOTY_IMAGE=ghcr.io/masonbesmer/schoty:1.1.0`, `docker compose pull`, `up -d --no-build --wait`) in a disposable project → health `{"status":"ok","version":"1.1.0"}`; `migrate` exited 0, `app` and `backup` running.
+- v1.1.0 released. Next: V12-1 (docs/26-v1.2.md).
 
 ## v1.2 (docs/26-v1.2.md)
 
@@ -1510,3 +1513,336 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
 - Docs only: no code, API, schema or test change, so no test commands were run.
 - Blocker: v1.2 depends on v1.1.0, and V11-1 (release) is still open; push, PR, merge and tag need operator approval.
 - Next: V11-1, then V12-1 (tokens, icons, status colours).
+
+### V12-1 — Tokens, icons, status colours (2026-12-06, Claude Code)
+
+- `packages/design-tokens` (new, no dependencies beyond a React peer): colour, spacing, radius and elevation tokens moved out of `styles.css` as `light-dark()` pairs (`color-scheme: light dark`, `data-theme` overrides); status category tokens; own 16px stroke icons for status categories, priority and the built-in types; `contrast`/`onColor` helpers. Nav icons move to V12-10, where the sidebar uses them (docs/26).
+- Web: status lozenges (board cards, issue tables, saved list views, issue detail, public board) and single-status board column headers show the category icon and colour. A status on any server default colour takes the category tokens; another workflow colour fills the lozenge with black or white text (≥ 4.58:1). The workflow editor moves a status on its old default to the new category's default. Priority and type labels get icons. Release-notes and automation styles use real tokens (no light fallbacks in dark mode); `.hint` styled; long status names wrap.
+- iOS: the same category colours with SF Symbols on issue rows, issue detail and board column headers. The lozenge stays one `Text` (symbol inline) so rows remain one accessibility element. The bulk result now scrolls into view: with taller rows it sat above the scrolled list, unseen (it failed `testBulkPriority` twice).
+- Deploy: `deploy/Dockerfile` copies the new package.
+- Review: an independent reviewer found four items (recategorised status colour, public board, nav icons, long-name reflow); all fixed in `90cda7b`.
+- Commands, each exit 0 on the final tree: web/package lint, typecheck and unit tests (design-tokens 12, web 53, SDK 20, editor 34 + 3 skipped, plugin SDK 81); `make check-licenses`; `make test-e2e` 55 passed, axe in both themes, visual baselines refreshed (board and issue panel only; every other baseline unchanged by the token move); `make test-ios-product` 115 passed, 0 failed, 5 skipped, editor round trip 3/3. Earlier runs failed five accessibility audits ("Dynamic Type partially unsupported" on the lozenge) and `testBulkPriority`, both fixed as above.
+- Gate N02 evidence: `tokens.test.ts` (every category pair ≥ 4.5:1 in light and dark; defaults equal `definition.go`; custom fills) and iOS `StatusColorTests`.
+- Not pushed. Next: V12-2 (filter bar).
+
+### V12-2 — Filter bar (2026-12-07, Claude Code)
+
+- Web: a filter bar on boards, saved list views and the project list. Chips for status, type, priority, assignee ("me", "unassigned", people), label, milestone, start and due date, and custom fields (select, user, boolean, text, URL, number, date, datetime). Values in a chip match with OR, chips with AND. The chips live in the URL (`filter=`, a JSON `IssueFilter`), so a reload or a shared link restores them; edits replace the history entry. Chip editors are native popovers (`popover` attribute); the field list and value pickers reuse `Picker`.
+- Results: the project list sends its project leaf AND the chips to `issues/query`; a list view sends its own query with the chips added. A filtered board makes one `issues/query` call with the view's filter and the chips and places the issues by the same (project, type, status) mappings the server uses (`columnCondition`), in the view's sort, so manual reordering is off until the filters are cleared. No API or schema change.
+- "Save to view" appears only when the view's `canEdit` is true; it adds the chips to the view's filter. View settings gets a filter editor for the chip-shaped rules and keeps the others (the project scope, nested groups). Changes that would take the filter past the server's limits (64 nodes, depth 8) are refused with a hint. Option lists come only from readable projects (their workflows, labels, milestones and assignable people). The project list's old milestone select is now the milestone chip.
+- Review: an independent reviewer found six items, all fixed: a render loop on filtered boards with empty columns (now covered by the e2e test, which fails without the fix), stale editor state in index-keyed chips, no check of the server's size limits, focus lost after a new chip's first value, a DST offset in datetime chips, and duplicated label/milestone queries (now shared factories in `issues.ts`).
+- Commands, each exit 0 on the final tree: web lint, typecheck and unit tests (60, including `filters.test.ts`); `make test-e2e` 59 passed (new `v12.spec.ts`: 4 journeys; `v03` B04 now filters by the milestone chip), axe in both themes on the bar, a popover and the View settings editor; visual baselines refreshed for the board only (light and dark: the new "+ Filter" row). Earlier runs failed on test locators and the B04 select, fixed as above.
+- Gate N01 evidence: `v12.spec.ts` compares the project list, list view and board with direct `issues/query` calls on the same AST, reloads the filter from the URL, shows no Save to a project viewer, and shows no label or milestone of an unreadable project (a hand-made URL naming one shows no issue).
+- Not pushed. Next: V12-3 (group, sort and columns on the project list).
+
+### V12-3 — Group, sort and columns on the project list (2026-12-07, Claude Code)
+
+- Web: the project list gets the saved-list grouping (status, assignee, priority, label, custom field) and column chooser, next to its sort. One shared `IssueTable.tsx` (names, cells, grouped tables, `GroupBy`, `ColumnChoices`) now serves the project list, saved list views, View settings and My work; `IssueRows` and the duplicated cell code in `ViewList.tsx` are gone. The column chooser is a `<details>` menu that closes on Escape or when focus leaves it. Grouped lists keep bulk selection, with a "Select all in <group>" box per group.
+- Persistence: sort, grouping and columns live in the URL next to `filter=` (`sort=`, `group=` as a grouping or `field:<id>`, `columns=` as a comma list; defaults left out), not in per-device preferences, so a reload or a shared link shows the same list (recorded in docs/06). Opening an issue from a project list or saved view now keeps these params (and `view=`) beside it. Parsing is in `display.ts` with unit tests.
+- Board: a Sort select on the filter row ("Board order" or Created, Recently updated, Priority, Due date, Title). A URL sort reuses the filtered-board path: one `issues/query` with the view's filter, any chips and that sort, placed by the column mappings, so manual reordering is off until "Board order" is chosen.
+- Paging: the project list loads `issues/query` in pages of 50 with "Load more" and shows "Showing N of M issues" while more remain; grouping covers the loaded pages. Headers and date cells never wrap (`white-space: nowrap`). "Created" now sends `created-at asc` instead of no sort (the server's id order). No API or schema change.
+- Review: an independent reviewer confirmed six items, all fixed: opening an issue dropped the list's sort, grouping, columns and filter (and `view=` on saved lists); the open column menu could cover focused rows (WCAG 2.4.11); non-retrying heading assertions in the new e2e test; a brief "Field not available" while project types load; the board message when both filtered and sorted; the disabled board sort select showing a URL sort on an unreadable board. Not taken: keeping Title always on, and marking group counts as partial (the "Showing N of M" line covers it). Custom-field grouping is covered by `grouping.test.ts`, not by e2e.
+- Commands, each exit 0 on the final tree: `pnpm --filter @schoty/web lint`, `typecheck`, `test` (64, including `display.test.ts`); `SCHOTY_FAKEGIT_PORT=18191 make test-e2e` 61 passed (`v12.spec.ts`: 6 journeys, 2 new). Visual baselines refreshed for the board only (light and dark: the Sort select on the filter row), inspected before commit. Earlier runs failed on `getByLabel` matching a wrapping label's option text (now `getByRole`) and on the board baseline, before the Sort select moved onto the filter row.
+- Gate evidence: at 1280px with every column shown, no header or date cell takes more than one line box (`wrapped()` in `v12.spec.ts`); grouping, columns and sort survive a reload and opening an issue; the label grouping with a chip equals `issues/query`; a URL board sort orders each column like `issues/query` and survives a reload; axe passes in both themes with the column menu open and on the grouped list.
+- Next: V12-4 (richer cards and rows).
+
+### V12-4 — Richer cards and rows (2026-12-07, Claude Code)
+
+- Contract (ADR 0074): two optional fields, so older clients (iOS 1.1, web 1.1) ignore them. `Issue.blocked` is true when a live issue the caller can read, not in a done or canceled status, blocks the issue. `ViewDisplay.cardFields` (`type`, `status`, `priority`, `assignees`, `labels`, `dates`, `blocked`) lists what board cards show besides key and title; absent means all, empty means none, and the server refuses unknown or repeated values (422 `invalid_saved_view`). Widening `columns` instead was rejected because the iOS 1.1 app decodes that enum strictly. OpenAPI updated; Go server, TypeScript and Swift clients regenerated; contract fixtures and Go/TS/Swift contract tests assert both fields.
+- Server: `loadIssues` marks `Blocked` from one batched query per page (`ListOpenIssueBlockers`, on the `issue_relations_live_to` index), keeping only blockers in projects the reader can read. The transition warning still counts every blocker. `proposedView` validates `cardFields`.
+- Web cards: the type icon (name in its tooltip and for screen readers), status, priority, start and due dates, "Blocked", label chips (3, then "+n") and assignee avatars (initials; names in tooltips and hidden text), each shown per the view's card fields. View settings gets a "Card fields" group for boards. The Move button now sits in the card foot beside the key, and the title uses the full card width, so the button never covers it, including with 44px touch targets. A `BlockedIcon` joins `packages/design-tokens`.
+- Web rows: avatars with names, label chips, short dates, and a "Blocked" mark beside the title. Saved list views switch the mark with `cardFields` ("Mark blocked issues" under the column chooser in View settings); the project list keeps it in the URL (`blocked=hide`), like its columns.
+- Dates: cards and rows read "Dec 7", or "Dec 7, 2027" outside the current year, with the full date as the `<time>` tooltip. Calendar dates format in UTC so they never shift a day; timestamps use the browser's zone (`shortDate` in `dates.ts`, unit-tested under two zones).
+- Review: an independent reviewer found no authorization leak or SQL error. It confirmed these items, all fixed:
+  - View settings wrote all seven card fields into views that stored none.
+  - The ADR claimed the enum could grow, but generated Swift enums are frozen; it now says a new field needs a new property.
+  - The time-zone unit test could not fail in UTC+1.
+  - The e2e narrow check tested stacked (wider) columns and did not wait for every card.
+  - The labels query had no `staleTime`.
+  - The `> 7` check could never fire.
+  - Card and row fallbacks for unknown assignees differed.
+  - "Mark blocked issues" sat inside the Columns fieldset.
+  - A per-load cache for blocker access checks was not taken. Its cost is noted in ADR 0074.
+- Commands, each exit 0 on the final tree:
+  - `pnpm --filter @schoty/web lint`, `typecheck` and `test` (69, with the new `dates.test.ts` and `cardFieldsOf` tests).
+  - `make test-unit`.
+  - `make test-contract` (Go, TS 20, Swift 21).
+  - `make test-integration` (new `TestIssueBlockedFlag`, `TestViewCardFields`).
+  - `SCHOTY_FAKEGIT_PORT=18191 make test-e2e`: 62 passed. `v12.spec.ts` has 7 journeys, 1 of them new.
+  - Earlier runs failed: a Go test used a title with spaces as its Idempotency-Key, and the board and list baselines changed.
+- Visual baselines, all inspected before they were committed:
+  - The board baseline was refreshed. Its fixture card VIS-1 now carries every field and is blocked by VIS-4; the clock is fixed so short dates stay year-less.
+  - New: `board-fields-off`, `list-fields-on` and `list-fields-off`, each in light and dark.
+  - The issue-panel baselines are unchanged.
+- Gate evidence:
+  - Every field shows on cards and rows, each field can be switched off in View settings, and the setting is stored on the view and survives a reload.
+  - `movesOverTitles()` finds no Move button overlapping a title, at 1280px with a long title and in a touch context with 44px buttons.
+  - axe passes in both themes on the board with every field, in View settings and on project list rows.
+  - The project list rows never wrap at 1280px.
+  - The integration test shows a blocker in an unreadable project does not mark the issue for that reader, and a done blocker marks nothing.
+- Next: V12-5 (action menu).
+
+### V12-5 — Action menu (2026-12-07, Claude Code)
+
+- No contract change. Every action uses an existing endpoint with `If-Match` on the version shown when its dialog opened: `GET`/`POST …/transitions`, `PATCH /issues/{issue}`, `POST …/move`, `DELETE /issues/{issue}` and `GET by-key/{issueKey}`.
+- Web: a "…" button on every board card, list row and the issue header (`useIssueMenu` in `IssueMenu.tsx`). The same menu opens on right-click (except over selected text), the context-menu key and Shift+F10. It is an ARIA menu: arrows, Home and End move with wrap-around, Space or Enter runs an item, Escape closes it and focus returns where it was, and Tab leaves it. It closes on an outside click or a window resize and stays on screen, scrolling when taller than the window.
+- Actions: open, open in new tab, copy key, copy link; and, with `mutateIssues`, change status (only the server's transitions, via the shared `Transitions.tsx`), priority, assignees, labels, milestone, due date, set or clear parent (by key), move to project and trash. Each opens its own small dialog; nothing is sent when nothing changed.
+- Move to project: the confirmation names the target, the new key's prefix (the number is allocated by the move and announced afterwards), whether the workflow is the same, the status kept, and the labels and milestone removed. It refuses to move when the target has no active type or no status of the same category. On a parent or child conflict it asks again to detach them.
+- Trash: a confirmation replaces `window.confirm`; with child issues, a second step offers "Detach children and trash". Moving or trashing the open issue retargets or closes the issue view.
+- Announcements (copied, moved, trashed, changed) go to one polite live region that also shows as a toast for 5 seconds.
+- On fine pointers only Move… on cards waits for hover or focus; "…" is always visible.
+- Review: an independent reviewer confirmed these items, all fixed:
+  - Clicking "…" while the menu was open reopened it.
+  - Tab left focus inside the closed menu.
+  - Trashing from the menu left the issue view on a missing issue.
+  - Dragging from a portalled menu item started a card drag.
+  - Dialogs read the live issue, so If-Match could name a newer version than the one shown.
+  - Status, move and trash did not explain a 412.
+  - Focus had nowhere to go when the origin was re-rendered.
+  - The move confirmation ignored status category and the milestone.
+  - "…" hidden until hover was not discoverable.
+  - Copy failed silently without the clipboard API, and announcements were invisible.
+  - The parent form did not show the current parent.
+  - Right-click on the open menu opened the browser menu.
+  - Nits: menu height, right-click over selected text, a circular import (now `Transitions.tsx` and `announce.tsx`), one form per action, Space, and checkboxes inside rows.
+  - Not changed: the confirmation shows the new key's prefix, not its number, because the server allocates the number at move time; the toast announces the full key.
+- Commands, each exit 0 on the final tree:
+  - `pnpm --filter @schoty/web lint`, `typecheck` and `test` (69).
+  - `SCHOTY_FAKEGIT_PORT=18191 make test-e2e`: 64 passed. `v12.spec.ts` has 9 journeys, 2 of them new; `issues.spec.ts` trashes through the new confirmation.
+  - An earlier full run failed once (61 passed, 1 failed): after a dialog closed, focus sometimes stayed on `<body>`. The focus restore ran in a `requestAnimationFrame` that could fire before React removed the modal `<dialog>`, while the page was still inert. The dialog is now removed with `flushSync` before focus moves back. The keyboard journey then asserted focus after every dialog and passed 6 of 6 times (`--repeat-each 6`) before the full run.
+  - Go and contract tests were not run: no server or contract file changed.
+- Visual baselines, inspected before they were committed: board, board-fields-off, list-fields-on/off and issue-panel, each in light and dark, now show the "…" button; nothing else moved.
+- Gate evidence:
+  - Keyboard only on a list row: Shift+F10, arrows, End and wrap-around, Escape back to the title link, Tab out, the context-menu key, status, parent and copy key.
+  - With the mouse on a board card and the issue header: right-click, "…" toggling, outside click, labels, due date, move and trash.
+  - The status dialog lists exactly the transitions endpoint's answer, and from Backlog that is only "Plan", so "Start" and "Complete" are not offered.
+  - The move confirmation names the new key prefix and workflow; the moved issue has a key in the target project and no labels.
+  - axe passes in both themes on the row menu, the status dialog, the move confirmation and the issue header menu.
+  - In a touch context the "…" button and every menu item are at least 44px, and axe passes.
+  - A viewer sees only Open, Open in new tab, Copy key and Copy link.
+- Next: V12-6.
+
+### V12-6 — Full-page issue view and editing (2026-12-07, Claude Code)
+
+- No contract change. Every save is an existing `PATCH /issues/{issue}` with `If-Match`.
+- Opening and closing:
+  - An issue (click, Enter, `?issue=KEY`) now opens as a full view over the content area; the sidebar stays. The split panel, its resizer, the `detail-width` preference and `.content.split` are gone. `Resizer.tsx` stays, because the navigation sidebar still uses it.
+  - The page behind stays mounted but hidden (`Behind` in `Workspace.tsx`). Closing restores its window scroll, filters, sort, grouping and columns (all in the URL), and focuses what had focus, or the closed issue's link.
+  - `navigate` now records the page an entry was opened from. × and Escape go back in history when that page is the one behind, so browser back and × behave alike; after a deep link they replace the entry. Sibling steps replace the entry, so × still returns to the list.
+- Header (`IssueView` in `IssueDetail.tsx`):
+  - The breadcrumb reads `Project › Parent / KEY`. The parent is a chip, and arrows step through its children; focus stays on the arrows.
+  - Then the "…" menu, Copy link, a Properties toggle (per device, `issue-aside` in `prefs.ts`) and ×.
+  - Status, transitions, approvals and Watch sit in one compact row under the title.
+  - A visually hidden `h1` names the region `KEY Title`, and focus moves into the view when it opens.
+- Editing (`IssueProperties.tsx`):
+  - The title edits in place. Enter or leaving the field saves; Escape reverts, and closes the view when there is nothing to revert.
+  - The description saves with "Save description". Unsaved text is kept through a failed save, a conflict, and closing and reopening the view during the session.
+  - The aside holds Type, Priority, Assignees, Labels, Milestone, Start and Due dates, Project and Updated. Each picker saves on change.
+  - App-styled popovers replace the native `<select>` and date inputs. `Choice` and `DateChoice` (`DatePicker.tsx`) build on the V12-2 popover, now `Popover.tsx`; the date popover is a month grid with arrow, Page and Home/End keys.
+  - Custom fields save together with "Save fields", because typed text and number fields would otherwise save on every keystroke.
+- Conflicts:
+  - A 412 shows the existing choice ("Save my edits over theirs" / "Discard my edits") for that one field and reloads the issue. A network or server error shows "Try again" / "Discard my edits", and the user's value stays on screen.
+  - Each field sends the version its edit started from. Newer versions that this view saved itself are skipped (`useSave`), so editing one field while another saves never conflicts with the user's own change.
+- Layout: the aside sits right of the main column and stacks below the description when the view is narrower than 720px (a container query), which covers screens under 650px and narrow windows beside a wide sidebar.
+- Viewers see properties as text and a read-only description editor.
+- Review: an independent reviewer confirmed these items, all fixed:
+  - A fast second assignee or label pick could be lost when the first save returned.
+  - Focus dropped to the page after a popover pick, because the property was disabled while saving.
+  - The aside squeezed the description to about 160px at 800px wide.
+  - A 412 did not reload the issue.
+  - Title and description got false conflicts when they saved behind another field's save. The full e2e run also caught this in the realtime spec.
+  - Closing the view dropped unsaved description text.
+  - Viewers could type in the description.
+  - Popovers near the bottom of the screen went off-screen.
+  - `aria-controls` pointed at the hidden aside.
+  - Sibling arrows lost focus.
+  - A repeated Escape or a double × could go back twice.
+  - Nits: an `aria-label` on a `<span>`, the dead `--detail` token, the breadcrumb's first separator, and Escape in an unedited title.
+  - Separately, the date grid moved focus in an animation frame, so a quick Enter could pick the previous day. It now moves focus synchronously.
+- Open:
+  - From My work or search results, an issue link carries its project, so closing returns to the project list rather than that page. This predates V12-6; follow-up.
+  - Firefox and Safari may reset horizontal scroll inside the hidden board. Only window scroll is restored. Not tested; the e2e suite runs in Chromium only.
+- Commands, each exit 0 on the final tree:
+  - `pnpm --filter @schoty/web lint`, `typecheck` and `test` (69).
+  - `SCHOTY_FAKEGIT_PORT=18191 make test-e2e`: 68 passed. `v12.spec.ts` has 4 new journeys. `issues`, `admin`, `realtime`, `github`, `v02`–`v08` and `visual` keep their intent with new locators: the region replaces the complementary panel, pickers save on change, and the view is closed before checking the page behind it.
+  - Earlier runs failed, and each failure is fixed above: the realtime false conflict, the date-grid race, the breadcrumb baseline, and specs that read the page behind the view. `v12` passed 3 of 3 times with `--repeat-each 3`.
+  - Go and contract tests were not run: no server or contract file changed.
+- Visual baselines, inspected before they were committed: `issue-view-light` and `issue-view-dark` replace `issue-panel-*`.
+- Gate evidence, all in `v12.spec.ts`:
+  - Open and close keep scroll, filters, sort and columns, and focus the issue: Enter then Escape, a click then ×, and back and forward.
+  - The deep link opens the full view.
+  - Two sessions edit the title; the second gets the conflict and keeps its text.
+  - Description text survives an aborted request, a 503 and closing the view.
+  - A forced stale If-Match opens the conflict choice for Priority.
+  - axe passes in both themes on the view, the popovers, the conflict and the narrow layout.
+  - The aside stacks at 800px and 600px, and the Properties toggle survives a reload.
+- Next: V12-7.
+
+### V12-7 — Activity and comments (2026-12-07, Claude Code)
+
+- No contract change. The view uses the existing `GET /issues/{issue}/activity` and the comment endpoints; `PATCH` and `DELETE /comments/{comment}` send `If-Match` with the comment's version.
+- Activity (`Activity.tsx`, replacing `Comments` in `IssueDetail.tsx`):
+  - An "Activity" section with an "All / Comments / History" tablist: roving tab stops, arrow and Home/End keys, one tabpanel.
+  - All: root comments and the non-comment history, ordered by time and then by id. Comments: comments only. History: every activity entry, including comment events, with "Load more history" past 100.
+  - A history line shows the actor ("You", the member's name or "Someone"), a phrase for the event kind (raw kind when unknown) and the time. It carries `data-kind` and `data-actor` for tests.
+- Comments:
+  - A read-only renderer replaces the plain-text dump, so the editor is not loaded to read a comment. It renders marks, links by the editor's `isSafeHref` rule, mentions as `@Name`, issue references as chips (key, title, status) that open the issue, "Unavailable reference" as the editor shows it, and images and unknown leaves as placeholders.
+  - Replies are fetched per root comment (`parentId`) and nested. Reply needs `comment`; focus goes into the reply box and back to the Reply button.
+  - Edit shows for the author only; Delete for the author or a project manager, matching `ChangeIssueComment`. Neither shows on a deleted comment, and viewers see no actions and no comment box.
+  - "Edit comment" uses the rich editor (`Editor.tsx` takes a `label`). "Delete comment" confirms with the author's name. A 412 refetches and says so. Focus returns to the opening button, or to the selected filter after a delete.
+- Review: an independent reviewer confirmed these items, all fixed:
+  - All sorted RFC 3339 strings, which misorders times within one second. It now compares parsed times, then ids.
+  - Closing a reply dropped focus to the page, and the reply box did not take focus.
+  - Images were dropped silently from comments.
+  - The negative test accepted 404, and it did not check that the comment stayed unchanged. The history test did not tie the shown actor to the audit actor.
+- Open: replies cost one request per root comment, because `IssueComment` has no reply count. A count, or replies in the list response, would need a contract change. Follow-up.
+- Commands, each exit 0 on the final tree:
+  - `pnpm --filter @schoty/web lint`, `typecheck` and `test` (69).
+  - `SCHOTY_FAKEGIT_PORT=18191 make test-e2e`: 69 passed. `v12.spec.ts` has 1 new journey. `v03` and `v07` look for the "Activity" region instead of "Comments".
+  - Earlier runs failed, and each failure is fixed above: a low-contrast danger button in the delete dialog (now `danger-fill`), the time comparison (the activity row and the audit row read the clock separately, 11 ms apart, so the test allows 1 s), and the expected issue-view baseline change.
+  - Go and contract tests were not run: no server or contract file changed.
+- Visual baselines, inspected before they were refreshed: `issue-view-light` and `issue-view-dark` now show the Activity heading, tabs and two history lines. History times have a fixed width, so the time masks keep their size.
+- Gate evidence, the activity journey in `v12.spec.ts`:
+  - Edit and delete show only to permitted users: the author (contributor) edits and deletes their own comment; the project manager deletes but cannot edit it; the viewer sees neither.
+  - Cole's `PATCH` and `DELETE` of the owner's comment return 403, and the comment keeps its version. The UI offers him neither.
+  - A status change made in the view shows one `issue.transitioned` history line whose actor and time match the audit event. The sequence of `issue.*` lines equals the issue's audit events.
+  - Replies, the mention and the reference chip (key, title, status) render.
+  - axe passes in both themes on the Activity tab, the History filter and both dialogs.
+- Next: V12-8.
+
+### V12-8 — Attachments, relations, children (2026-12-07, Claude Code)
+
+- Contract change, ADR 0075. Both fields are optional, so older clients ignore them:
+  - `Instance.attachmentMaxBytes` is the per-file limit (`SCHOTY_ATTACHMENT_MAX_BYTES`). Members could only learn it from a refused upload, because `/usage` is for owners and admins. `GET /instance` is public, so anyone can read it; the ADR says so.
+  - `IssueAttachment.uploaderId` lets clients offer Delete only to the uploader or a project manager, matching `attachmentWrite`.
+  - OpenAPI and the Go, TypeScript and Swift clients are regenerated. Integration tests read the limit as a member and check the uploader.
+- Attachments (`IssueLinks.tsx`):
+  - "Attach files" shows "Up to N MB per file." A larger file is refused before it is read or reserved. The server refuses it again on initiate (422 `invalid_file_size`).
+  - An upload takes three steps: initiate (name, size, SHA-256, the issue's `If-Match`), `PUT` content (the attachment's `If-Match`), complete. A failed step releases the reservation.
+  - Files download through a same-origin link. The server sends `Content-Disposition: attachment`.
+  - "Delete attachment" names the file. After a delete, focus moves to "Attach files"; Cancel returns it to the Delete button.
+- Relations: Blocks, Blocked by, Relates to, Duplicates and Duplicated by are added by issue key and removed per row.
+  - Remove shows only when the other issue is writable too, because the server needs both sides.
+  - A `blocks` change refetches the issue, so the "Blocked" mark in the status row follows `Issue.blocked`.
+  - A 412 reloads the issue and asks the user to try again. Uploads do the same.
+- Children: "New child issue…" opens the New issue dialog with the parent set (`CreateIssue` in `IssueList.tsx`, now exported) and stays on the parent. "Set parent…" / "Change or clear parent…" opens the V12-5 menu dialog.
+- Fixed in passing: the V12-5 parent dialog showed an empty field and "Clear parent" until the current parent's key loaded. A fast click then saved nothing, or cleared the field the user meant to keep. It now waits for the key, then focuses the field.
+- `deploy/test-client-auth.sh` runs the browser stack with a 1 MiB attachment limit, so the over-limit file in the test stays small.
+- Review: an independent reviewer confirmed these items, all fixed:
+  - Remove showed when the other issue was read-only.
+  - A 412 on relation or upload calls did not reload the issue's version.
+  - The parent dialog lost its initial focus after the race fix.
+  - Cancel in the delete dialog moved focus to the file input.
+  - The ADR and contract wording on who may delete, and on the public limit, were inaccurate.
+  - Two viewer assertions in the test could pass before their data loaded.
+- Commands, each exit 0 on the final tree:
+  - `make lint`, `make test-unit`, `make test-contract` (Go, TypeScript and Swift) and `make test-integration`.
+  - `make check-generated`, run with the regenerated files staged. It compares the working tree to the index, so the first run, before staging, showed only the new fields.
+  - `pnpm --filter @schoty/web lint`, `typecheck` and `test` (69).
+  - `SCHOTY_FAKEGIT_PORT=18191 make test-e2e`: 70 passed. `v12.spec.ts` has 1 new journey and a shared `contributor` helper.
+  - `make test-contract` ran before a final change to one OpenAPI description. That change only touches comments in the generated code; the Go and TypeScript contract tests passed again afterwards.
+  - Earlier failures, each fixed above: the parent-dialog race, and the expected issue-view baseline change.
+- Visual baselines, inspected before they were refreshed: `issue-view-light` and `issue-view-dark` now show Child issues, Relations and Attachments.
+- Gate evidence, the attachments journey in `v12.spec.ts`:
+  - Relations: adding "Blocked by" sets the Blocked mark and `Issue.blocked`, and the other issue lists "blocks". Removing it clears both. Relates and Duplicates work too.
+  - Children: a new child is created from the view, and the menu sets and clears another issue's parent.
+  - Size limit: the UI refuses a file one byte over the limit without sending initiate, and the API answers 422 `invalid_file_size`.
+  - A contributor uploads and downloads with byte-equal content, and sees Delete only on their own file. The manager sees Delete on every file and deletes the contributor's.
+  - Authorization negatives:
+    - A contributor's delete of another person's file returns 403, and so does a viewer's delete.
+    - A viewer's relation create returns 403.
+    - Downloading an OPS file as a member without OPS access returns 404, by its own path or through a readable issue; the owner gets 200.
+    - The viewer cannot open the OPS issue in the UI.
+    - The viewer sees no Delete, Remove, New child issue, Set parent, file input or relation form.
+  - Adding a relation to an unreadable issue says "No issue … that you can read."
+  - axe passes in both themes on the issue view with all three sections and on the delete dialog.
+- Next: V12-9.
+
+### V12-9 — Faster creation and navigation (2026-12-07, Claude Code)
+
+- No contract change.
+- New issue:
+  - The sidebar has a "New issue" button. It is hidden when the user may create issues nowhere.
+  - The dialog moved to `CreateIssue.tsx`. Opened globally, it asks for a project and lists only projects with `capabilities.mutateIssues`. Opened from a project list or as a child (V12-8), the project is fixed.
+  - New fields: assignees and labels (the `Picker` the issue aside uses) and a rich description (the lazy `Editor.tsx` over `@schoty/editor`). The description is sent as a rich document. Picked assignees and labels replace a template's; an empty description keeps the template's.
+  - Until the user types, the title field shows the template's title, and the server fills it in. Only typed text is a draft or is sent.
+- Draft: the unsent title and description (and the chosen project) are kept in `localStorage` under `schoty:draft:new-issue:<user>:<org>`, with the parent's id appended for a child.
+  - The draft survives closing the dialog and reloading, and it is removed once the issue is created. It is never sent to the server.
+- Shortcuts (`shortcuts.tsx`):
+  - `C` opens New issue, and does nothing when the user may create nowhere.
+  - `G` then `M`, `I` or `S` goes to My work, Inbox or Settings. `G` waits 1.5 s for the second key.
+  - `G` then `B` moves focus to the boards and views in the sidebar, as there is no boards page. On narrow screens the sidebar is closed, so it does nothing there.
+  - `?` opens "Keyboard shortcuts", a table in an app dialog.
+  - They are ignored with Ctrl, ⌘ or Alt, on key repeat, while composing, in inputs, textareas, selects, contenteditable elements (the editor), textboxes and comboboxes, and while a dialog, popover or menu is open.
+  - Closing the New issue or shortcut dialog returns focus to what opened it.
+- ⌘K lists the shortcut actions with their keys, and "Settings: Projects" shows "G then S". The new entries come after the existing commands, so existing matches and their order are unchanged. A palette command runs after the palette has closed, so it can move focus.
+- Review: an independent reviewer confirmed these items, all fixed:
+  - A template's title stuck in the field and in the draft after switching templates.
+  - The palette's "Go to Boards and views" moved focus while the palette was still open.
+  - Focus did not return after the New issue dialog closed.
+  - The viewer's picker check passed without the dialog opening, because Vera could create nowhere on the full stack. The test now grants her one project and waits for the dialog.
+  - Narrow screens: `G` then `B` is documented above.
+- Commands, each exit 0 on the final tree:
+  - `pnpm --filter @schoty/web lint`, `typecheck` and `test` (69).
+  - `SCHOTY_FAKEGIT_PORT=18191 make test-e2e`: 71 passed. `v12.spec.ts` has 1 new journey. `v02`'s template flow and the V12-8 child flow pass unchanged.
+  - `v12` ran twice more with `--repeat-each 2` and every test passed. Only the repeated `auth` setup failed, as it does by design.
+  - Go and contract tests were not run: no server or contract file changed.
+- Visual baselines: unchanged. The screenshots don't include the sidebar.
+- Gate evidence, the shortcuts journey in `v12.spec.ts`:
+  - `c`, `g`, `m` and `?` typed into Search stay text and open nothing.
+  - `?` lists the shortcuts, and `C` does nothing while that list is open.
+  - `G` then `M`, `I` or `S` reach their pages, and `G` then `B` focuses the boards. `M` alone, and `G` with `M` 1.6 s later, do nothing.
+  - `C` opens New issue with exactly the writable projects. A title and a bold description survive closing and reloading, then are created with an assignee and a label (checked through the API), and the draft is cleared.
+  - The sidebar button returns focus on close. ⌘K shows "New issue C" and "Go to Boards and views … G then B", and both run.
+  - A viewer of CORE does not get CORE in the picker.
+  - axe passes in both themes on the shortcut list and the New issue dialog.
+- Next: V12-10.
+
+### V12-10 — Shell polish (2026-12-07, Claude Code)
+
+- No contract change.
+- Nav icons: `NavIcon` in `packages/design-tokens/src/icons.tsx`, drawn for Schoty from plain shapes on the 16px grid used by the V12-1 icons. None of them copies a trademarked product's icon (ADR 0073).
+  - Every sidebar link has an icon and a label: My work, Inbox, Approvals, Agents, Dashboards, Settings, boards and views, New issue and New board.
+  - Icons are `aria-hidden`; the label (visible, or visually hidden when collapsed) names the link.
+- Sidebar collapse (desktop): the toolbar's "Sidebar" button (`aria-expanded`, `aria-controls`) narrows the sidebar to an icon rail.
+  - Remembered per device in `localStorage` (`schoty:sidebar-collapsed`, through `usePreference`). The resizer is hidden while collapsed.
+  - Collapsed, labels and section headings are visually hidden and each link has a `title`. Projects show their key, and views their initials instead of the shared board icon, so entries stay apart without labels. New board is hidden.
+  - At 650px and below the button is hidden and Menu shows the whole sidebar, as before.
+- Project pages: each sidebar project has a disclosure ("Pages of <name>") listing Issues, Boards and Milestones. The current project's opens by itself; others stay as the user left them.
+  - New route parameter `tab=boards|milestones`. A shared `ProjectTabs` nav ("Project pages") shows Issues, Boards, Milestones, Trash and Import CSV.
+  - Boards lists the views shared with the project, plus the user's own views that show it, and has New board with the project preselected. Milestones reuses the settings panel, with release notes for everyone and changes for administrators only.
+- Duplicate heading: the project list's "Issues" `h2` is gone. The project name is the page heading and "Issues" is the current tab. The section keeps the region name.
+- Confirmations: `confirm.tsx` exports `ask({ title, detail?, action }, onConfirm)` and a `Confirmer` that `App.tsx` renders once. All 18 `window.confirm` calls use it:
+  - TwoFactor, Tokens, Milestones and the BulkBar trash.
+  - The admin screens: Access, Projects, Recurrences, GitHub ×2, Automations, Templates, Plugins, ServiceIdentities, AgentProfiles, AI ×2 and Publications ×2.
+  - The dialog has a danger button named for the action, then Cancel, which gets focus. Escape and × cancel, and focus returns to the button that asked before the action runs.
+  - `Dialog` headings now use `useId`, so a confirmation over another dialog has no duplicate id.
+- CI check: `make lint`, which CI runs, fails if `confirm(` or `window.confirm` appears in `apps/web/src`. A grep error also fails it. A planted `window.confirm("x")` was caught.
+- Close target (V12-6 follow-up): an issue opened from My work (and any `IssueTable`), from the inbox, or from search suggestions and results now opens over that page, with no `project` parameter. Closing returns there.
+- E2e specs that accepted native dialogs (v04 ×2, v06 ×3, v07 ×1) now press the app dialog's button. v03's `prompt()` for the branch template is untouched: it is a prompt, not a confirmation.
+- Review: an independent reviewer confirmed these items, all fixed:
+  - Two regions were named "Milestones" on the Milestones page.
+  - Collapsed, views and the two "+" buttons were told apart only by a tooltip.
+  - The lint grep passed when grep itself failed.
+  - Separately, the e2e run showed that Cancel did not return focus: the dialog left the page before `close()`. The confirmer now restores focus to the button that asked.
+- Commands, each exit 0 on the final tree:
+  - `make lint`, including the new grep.
+  - `pnpm -r --if-present test`: web 69, design-tokens 12, editor 34, sdk 20, plugin-sdk 81.
+  - `SCHOTY_FAKEGIT_PORT=18191 make test-e2e`: 72 passed. `v12.spec.ts` has 1 new journey, and `visual.spec.ts` now also captures the sidebar.
+  - Go and contract tests were not run: no server or contract file changed.
+- Visual baselines: the existing 12 are unchanged, because they capture the board, list and panel only. There are 8 new ones, each inspected before it was committed:
+  - `nav-personal`, expanded and collapsed.
+  - `nav-project`, the expanded project pages.
+  - `project-tabs`.
+  - Each in light and dark.
+- Gate evidence, the shell journey in `v12.spec.ts`:
+  - There is no "Issues" heading, and the Issues tab is current.
+  - The current project's pages are open and another project's are closed until asked for. Milestones shows a project's milestone, and Boards lists its board.
+  - Collapse narrows the sidebar below 80px, and the setting outlives a reload. At 390px Menu shows the full sidebar in both states. Expanding is remembered too.
+  - The bulk trash confirmation: Cancel keeps the issues and returns focus, then confirming trashes both.
+  - Issues opened from My work, a search suggestion, the search results and the inbox (a contributor's assignment) close to exactly `page=home`, `page=home`, `q=…` and `page=inbox`.
+  - axe passes in both themes, expanded on the Boards page, collapsed, at the narrow width in both states, and on the confirmation dialog.
+- Follow-ups:
+  - `admin/GitHub.tsx` still uses `prompt()` for the branch template. It could become an app dialog as well.
+  - New issue still opens the created issue in its project.
+- Next: V12-11 (release).

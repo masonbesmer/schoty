@@ -1,168 +1,25 @@
+import { Activity } from "./Activity.tsx";
 import { IssueAgentRuns } from "./AgentRuns.tsx";
 import { Assist } from "./Assist.tsx";
 import { GitLinks } from "./GitLinks.tsx";
-import type { components, IssuePatch, RichTextDoc } from "@schoty/sdk";
+import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { lazy, Suspense, useState } from "react";
-import { api, data, message, problemCode, requestKey, versionTag } from "./api.ts";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { announce } from "./announce.tsx";
+import { api, data, message, problemCode, versionTag } from "./api.ts";
+import { Transitions } from "./Transitions.tsx";
 import { Alert, useAction } from "./forms.tsx";
-import { docText, isUUID, priorities, priorityLabel, statusName, textDoc, typeName, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
-import { Picker } from "./Picker.tsx";
-import { blockedMessage } from "./rules.ts";
-import { navigate, useRoute } from "./route.ts";
-import { FieldInputs, fieldChanges, type FieldValues } from "./CustomFields.tsx";
+import { BlockedBadge, IssueStatus } from "./Badges.tsx";
+import { CreateIssue } from "./CreateIssue.tsx";
+import { Attachments, Relations } from "./IssueLinks.tsx";
+import { isUUID, useKey, type Project, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
+import { DescriptionField, PropertiesAside, TitleField, useSave } from "./IssueProperties.tsx";
+import { usePreference } from "./prefs.ts";
+import { href, navigate, samePlace, useRoute, type Route } from "./route.ts";
 import { usePresence } from "./realtime.tsx";
-import { useMilestones } from "./Milestones.tsx";
+import { useIssueMenu } from "./IssueMenu.tsx";
 
-const DescriptionEditor = lazy(() => import("./Editor.tsx"));
 type IssueBacklinkPage = components["schemas"]["IssueBacklinkPage"];
-
-type Draft = { title: string; priority: Issue["priority"]; startDate: string; dueDate: string; milestone: string; assignees: string[]; labels: string[];
-  description?: RichTextDoc | undefined; fields: FieldValues };
-const draftOf = (issue: Issue): Draft => ({ title: issue.title, priority: issue.priority, startDate: issue.startDate ?? "", dueDate: issue.dueDate ?? "",
-  milestone: issue.milestoneId ?? "", assignees: issue.assigneeIds, labels: issue.labelIds, fields: {} });
-const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
-
-/**
- * Edits an issue. The draft is based on the version it was loaded from. A newer
- * version from another user replaces a clean draft, but never an edited one:
- * the user sees a notice, and saving reports the conflict for review.
- */
-function Properties({ issue, onSaved }: { issue: Issue; onSaved: () => Promise<void> }) {
-  const { org } = useScope();
-  const [base, setBase] = useState(issue);
-  const [draft, setDraft] = useState(() => draftOf(issue));
-  const [conflict, setConflict] = useState<number>();
-  const [editorKey, setEditorKey] = useState(0);
-  const action = useAction();
-  const changed = draft.title !== base.title || draft.priority !== base.priority || draft.startDate !== (base.startDate ?? "") ||
-    draft.dueDate !== (base.dueDate ?? "") || draft.milestone !== (base.milestoneId ?? "") || draft.description !== undefined || Object.keys(draft.fields).length > 0 ||
-    !sameIds(draft.assignees, base.assigneeIds) || !sameIds(draft.labels, base.labelIds);
-  const people = (useAssignable(issue.projectId).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
-  const labels = (useProjectLabels(issue.projectId).data ?? []).map((item) => ({ id: item.id, label: item.name }));
-  const milestones = useMilestones(issue.projectId).data?.filter((m) => m.state === "open" || m.id === base.milestoneId) ?? [];
-  const newer = issue.version > base.version;
-  if (newer && !changed && !action.busy) {
-    setBase(issue);
-    setDraft(draftOf(issue));
-    setEditorKey(editorKey + 1);
-  }
-  const config = useProjectTypes(issue.projectId).data?.find((item) => item.type.key === issue.type);
-  const current = Object.fromEntries((base.customFields ?? []).map((item) => [item.fieldId, item.value ?? null]));
-  const reset = () => { setConflict(undefined); setBase(issue); setDraft(draftOf(issue)); setEditorKey(editorKey + 1); };
-
-  function save(version: number) {
-    void action.run(async () => {
-      const body: IssuePatch = {};
-      if (draft.title !== base.title) body.title = draft.title.trim();
-      if (draft.priority !== base.priority) body.priority = draft.priority;
-      if (draft.startDate !== (base.startDate ?? "")) body.startDate = { value: draft.startDate || null };
-      if (draft.dueDate !== (base.dueDate ?? "")) body.dueDate = { value: draft.dueDate || null };
-      if (draft.milestone !== (base.milestoneId ?? "")) body.milestoneId = { value: draft.milestone || null };
-      if (!sameIds(draft.assignees, base.assigneeIds)) body.assigneeIds = draft.assignees;
-      if (!sameIds(draft.labels, base.labelIds)) body.labelIds = draft.labels;
-      if (draft.description) body.description = draft.description;
-      if (Object.keys(draft.fields).length > 0) body.customFields = fieldChanges(draft.fields);
-      const result = await api.PATCH("/orgs/{org}/issues/{issue}", {
-        params: { path: { org, issue: issue.id }, header: { "If-Match": versionTag(version) } }, body,
-      });
-      if (result.response.status === 412) {
-        setConflict(result.error?.currentVersion);
-        return;
-      }
-      const saved = data(result);
-      setConflict(undefined);
-      setBase(saved);
-      setDraft(draftOf(saved));
-      setEditorKey((key) => key + 1);
-      await onSaved();
-    });
-  }
-
-  return <form className="issue-form" onSubmit={(event) => { event.preventDefault(); save(base.version); }}>
-    <fieldset disabled={action.busy}>
-      {newer && changed && conflict === undefined && <div className="notice" role="status">
-        <p>Someone else updated this issue while you were editing. Your edits are kept; saving will ask you to review the change.</p>
-        <button type="button" className="secondary" onClick={reset}>Discard my edits and load the update</button>
-      </div>}
-      <label className="field"><span>Title</span>
-        <input value={draft.title} required maxLength={500} onChange={(event) => { setDraft({ ...draft, title: event.target.value }); }} />
-      </label>
-      <div className="row">
-        <label className="field"><span>Priority</span>
-          <select value={draft.priority} onChange={(event) => { setDraft({ ...draft, priority: event.target.value as Issue["priority"] }); }}>
-            {priorities.map((item) => <option key={item} value={item}>{priorityLabel[item]}</option>)}
-          </select>
-        </label>
-        <label className="field"><span>Start date</span>
-          <input type="date" value={draft.startDate} onChange={(event) => { setDraft({ ...draft, startDate: event.target.value }); }} />
-        </label>
-        <label className="field"><span>Due date</span>
-          <input type="date" value={draft.dueDate} onChange={(event) => { setDraft({ ...draft, dueDate: event.target.value }); }} />
-        </label>
-        {(milestones.length > 0 || draft.milestone !== "") && <label className="field"><span>Milestone</span>
-          <select value={draft.milestone} onChange={(event) => { setDraft({ ...draft, milestone: event.target.value }); }}>
-            <option value="">None</option>
-            {milestones.map((m) => <option key={m.id} value={m.id}>{m.name}{m.state === "closed" ? " (closed)" : ""}</option>)}
-          </select>
-        </label>}
-      </div>
-      <div className="row">
-        <Picker label="Assignees" options={people} selected={draft.assignees} nameOf={() => "Person without access"}
-          onChange={(assignees) => { setDraft({ ...draft, assignees }); }} />
-        <Picker label="Labels" options={labels} selected={draft.labels} onChange={(next) => { setDraft({ ...draft, labels: next }); }} />
-      </div>
-      <FieldInputs project={issue.projectId} config={config} current={current} edits={draft.fields} onChange={(fields) => { setDraft({ ...draft, fields }); }} />
-      <div className="field"><span id="description-label">Description</span>
-        <Suspense fallback={<p role="status">Loading editor…</p>}>
-          <DescriptionEditor key={editorKey} doc={base.description} onChange={(description) => { setDraft((latest) => ({ ...latest, description })); }} />
-        </Suspense>
-      </div>
-      {conflict !== undefined && <div className="notice error" role="alert">
-        <p>Someone else changed this issue. Your edits are still here. Review the latest version, then save again or discard your edits.</p>
-        <div className="actions">
-          <button type="button" onClick={() => { save(conflict); }}>Save my edits over theirs</button>
-          <button type="button" className="secondary" onClick={() => { reset(); void onSaved(); }}>Discard my edits</button>
-        </div>
-      </div>}
-      <Alert>{action.error}</Alert>
-      <button type="submit" disabled={!changed}>Save changes</button>
-    </fieldset>
-  </form>;
-}
-
-function Transitions({ issue, onChanged }: { issue: Issue; onChanged: () => Promise<void> }) {
-  const { org } = useScope();
-  const key = useKey();
-  const action = useAction();
-  const [acknowledge, setAcknowledge] = useState(false);
-  const transitions = useQuery({
-    queryKey: key("issue", issue.id, "transitions", issue.version),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}/transitions", { params: { path: { org, issue: issue.id } }, signal })),
-  });
-  if (!transitions.data) return transitions.error ? <Alert>{message(transitions.error)}</Alert> : null;
-  const warned = transitions.data.warnings.includes("blocked");
-  return <div className="transitions">
-    {transitions.data.items.length === 0 ? <p className="muted">No transitions are available to you.</p> :
-      <div className="actions">{transitions.data.items.map((item) => <button key={item.id} className="secondary" disabled={action.busy || (warned && !acknowledge)}
-        onClick={() => void action.run(async () => {
-          try {
-            data(await api.POST("/orgs/{org}/issues/{issue}/transition", {
-              params: { path: { org, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
-              body: { transitionId: item.id, ...(warned && { acknowledgedWarnings: ["blocked"] }) },
-            }));
-          } catch (error) {
-            const blocked = blockedMessage(error);
-            throw blocked ? new Error(blocked) : error;
-          }
-          setAcknowledge(false);
-          await onChanged();
-        })}>{item.name}</button>)}</div>}
-    {warned && <label className="check"><input type="checkbox" checked={acknowledge} onChange={(event) => { setAcknowledge(event.target.checked); }} />
-      This issue has open blockers. Change its status anyway.</label>}
-    <Alert>{action.error}</Alert>
-  </div>;
-}
 
 /** Approvals of the issue's current status (ADR 0055): who approved, approve, withdraw. */
 function Approvals({ issue, canApprove, onStale }: { issue: Issue; canApprove: boolean; onStale: () => Promise<void> }) {
@@ -221,42 +78,6 @@ function WatchToggle({ issue }: { issue: Issue }) {
   </>;
 }
 
-function Comments({ issue }: { issue: Issue }) {
-  const { org } = useScope();
-  const key = useKey();
-  const action = useAction();
-  const [text, setText] = useState("");
-  const comments = useQuery({
-    queryKey: key("issue", issue.id, "comments"),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}/comments", { params: { path: { org, issue: issue.id }, query: { limit: 100 } }, signal })).items,
-  });
-  return <section aria-labelledby="comments-title">
-    <h3 id="comments-title">Comments</h3>
-    {comments.error && <Alert>{message(comments.error)}</Alert>}
-    <ol className="records">{(comments.data ?? []).map((item) => <li key={item.id}>
-      {item.authorName && <p><strong>{item.authorName}</strong></p>}
-      <p>{item.deletedAt ? <em>Deleted comment</em> : item.body ? docText(item.body) : ""}</p>
-      <time className="muted" dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString()}</time>
-    </li>)}</ol>
-    <form onSubmit={(event) => {
-      event.preventDefault();
-      void action.run(async () => {
-        data(await api.POST("/orgs/{org}/issues/{issue}/comments", {
-          params: { path: { org, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } }, body: { body: textDoc(text) },
-        }));
-        setText("");
-        await comments.refetch();
-      });
-    }}>
-      <fieldset disabled={action.busy}>
-        <label className="field"><span>Add a comment</span><textarea rows={3} required value={text} onChange={(event) => { setText(event.target.value); }} /></label>
-        <Alert>{action.error}</Alert>
-        <button type="submit">Comment</button>
-      </fieldset>
-    </form>
-  </section>;
-}
-
 /** Links of installed plugins (ADR 0053), built by the server from ids only; opened in a new tab without referrer. */
 function PluginLinks({ issue }: { issue: Issue }) {
   const { org } = useScope();
@@ -277,20 +98,29 @@ function PluginLinks({ issue }: { issue: Issue }) {
   </section>;
 }
 
-function Children({ issue }: { issue: Issue }) {
+/** Direct children, with "New child issue…" and the parent action of the "…" menu (V12-8). */
+function Children({ issue, project, parentButton }: { issue: Issue; project: Project | undefined; parentButton: ReactNode }) {
   const { org } = useScope();
   const key = useKey();
   const route = useRoute();
+  const [creating, setCreating] = useState(false);
   const children = useQuery({
     queryKey: key("issue", issue.id, "children"),
     queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}/children", { params: { path: { org, issue: issue.id } }, signal })).items,
   });
-  if (!children.data?.length) return null;
+  const canCreate = project?.capabilities.mutateIssues ?? false;
+  if (!children.data?.length && !canCreate && !parentButton) return children.error ? <Alert>{message(children.error)}</Alert> : null;
   return <section aria-labelledby="children-title">
     <h3 id="children-title">Child issues</h3>
-    <ul className="records">{children.data.map((child) => <li key={child.id}>
+    {children.error && <Alert>{message(children.error)}</Alert>}
+    {(children.data?.length ?? 0) > 0 && <ul className="records">{children.data?.map((child) => <li key={child.id}>
       <button className="quiet link" onClick={() => { navigate({ ...route, issue: child.key }); }}><code>{child.key}</code> {child.title}</button>
-    </li>)}</ul>
+    </li>)}</ul>}
+    <div className="actions">
+      {canCreate && <button type="button" className="secondary" onClick={() => { setCreating(true); }}>New child issue…</button>}
+      {parentButton}
+    </div>
+    {creating && project && <CreateIssue project={project} parent={issue} onClose={() => { setCreating(false); }} />}
   </section>;
 }
 
@@ -321,7 +151,70 @@ function ReferencedBy({ issue }: { issue: Issue }) {
   </section>;
 }
 
-export function IssueDetail({ reference }: { reference: string }) {
+/**
+ * Leaves the issue view. When the view was opened from the page behind it, going back keeps that page's
+ * history entry, so browser back and × behave alike; a deep link replaces itself with the page instead.
+ */
+export function closeIssue(route: Route) {
+  const from = (history.state as { from?: unknown } | null)?.from;
+  if (typeof from === "string" && samePlace(from, href({ ...route, issue: undefined }))) history.back();
+  else navigate({ ...route, issue: undefined }, true);
+}
+
+/** Which arrow had focus when the user stepped to a sibling: the new view puts focus back on it. */
+let stepped: "previous" | "next" | undefined;
+
+/** The parent, as a breadcrumb chip, and arrows through its children (the issue's siblings). */
+function Lineage({ issue }: { issue: Issue }) {
+  const arrows = useRef<HTMLLIElement>(null);
+  const { org } = useScope();
+  const key = useKey();
+  const route = useRoute();
+  const parentId = issue.parentId ?? "";
+  const parent = useQuery({
+    queryKey: key("issue", parentId), enabled: Boolean(issue.parentId),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}", { params: { path: { org, issue: parentId } }, signal })),
+  });
+  const siblings = useQuery({
+    queryKey: key("issue", parentId, "children"), enabled: Boolean(issue.parentId),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}/children", { params: { path: { org, issue: parentId } }, signal })).items,
+  });
+  useEffect(() => {
+    if (!stepped || !siblings.data) return;
+    const buttons = [...(arrows.current?.querySelectorAll("button") ?? [])];
+    const wanted = stepped === "previous" ? buttons[0] : buttons[1];
+    (wanted && !wanted.disabled ? wanted : buttons.find((button) => !button.disabled))?.focus();
+    stepped = undefined;
+  }, [siblings.data]);
+  if (!issue.parentId) return null;
+  const list = siblings.data ?? [];
+  const at = list.findIndex((item) => item.id === issue.id);
+  const previous = list[at - 1];
+  const next = list[at + 1];
+  // Stepping replaces the history entry, so closing still returns to the page the view was opened from.
+  const step = (to: (typeof list)[number], direction: "previous" | "next") => {
+    stepped = direction;
+    navigate({ ...route, issue: to.key }, true);
+  };
+  return <>
+    <li><a className="parent-chip" href={href({ ...route, issue: parent.data?.key ?? parentId })} title={parent.data?.title}
+      onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: parent.data?.key ?? parentId }); }}>{parent.data?.key ?? "Parent"}</a></li>
+    {at >= 0 && list.length > 1 && <li className="siblings" ref={arrows}>
+      <button type="button" className="quiet" disabled={!previous} aria-label={previous ? `Previous sibling: ${previous.key}` : "No previous sibling"}
+        onClick={() => { if (previous) step(previous, "previous"); }}>‹</button>
+      <span className="muted"><span className="visually-hidden">Sibling </span>{at + 1}<span aria-hidden="true">/</span><span className="visually-hidden"> of </span>{list.length}</span>
+      <button type="button" className="quiet" disabled={!next} aria-label={next ? `Next sibling: ${next.key}` : "No next sibling"}
+        onClick={() => { if (next) step(next, "next"); }}>›</button>
+    </li>}
+  </>;
+}
+
+/**
+ * The issue as a full view over the content area (docs/26, V12-6; ADR 0073). The header holds the
+ * breadcrumb, actions, copy link, the properties toggle and close, then status, transitions, approvals and
+ * watch; the title and description edit in place; properties sit in an aside that stacks under 650px.
+ */
+export function IssueView({ reference }: { reference: string }) {
   const { org, projects, user } = useScope();
   const key = useKey();
   const refresh = useRefresh();
@@ -333,68 +226,105 @@ export function IssueDetail({ reference }: { reference: string }) {
       ? data(await api.GET("/orgs/{org}/issues/{issue}", { params: { path: { org, issue: reference } }, signal }))
       : data(await api.GET("/orgs/{org}/issues/by-key/{issueKey}", { params: { path: { org, issueKey: reference } }, signal })),
   });
-  const types = useProjectTypes(issue.data?.projectId).data;
-  const viewers = usePresence(issue.data?.id, user);
-  const close = () => { navigate({ ...route, issue: undefined }); };
   const current = issue.data;
+  const types = useProjectTypes(current?.projectId).data;
+  const viewers = usePresence(current?.id, user);
   const project = projects.find((item) => item.id === current?.projectId);
+  const editable = project?.capabilities.mutateIssues ?? false;
+  const [aside, setAside] = usePreference("issue-aside", "shown");
+  const menu = useIssueMenu(current);
+  const ref = useRef<HTMLElement>(null);
+  const save = useSave(current, reference);
+  // Focus moves into the view once, so the next Tab starts here and screen readers announce the issue.
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!current || focused.current) return;
+    focused.current = true;
+    if (!stepped && !ref.current?.contains(document.activeElement)) ref.current?.focus({ preventScroll: true });
+  }, [current]);
+  const link = current ? new URL(href({ org, issue: current.key }), location.origin).href : "";
+  // Closing once: a second × or a repeated Escape before the history moves must not go back twice.
+  const closing = useRef(false);
+  const close = () => {
+    if (closing.current) return;
+    closing.current = true;
+    closeIssue(route);
+  };
+  // Escape closes the view unless something inside it (a field with edits, menu, popover or dialog) is using the key.
+  useEffect(() => {
+    const keys = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.repeat || event.defaultPrevented || document.querySelector("dialog[open], :popover-open, .menu")) return;
+      const target = event.target as HTMLElement;
+      if (target.closest("input, textarea, select, [contenteditable='true']") && target.dataset.dirty !== "false") return;
+      if (closing.current) return;
+      closing.current = true;
+      closeIssue(route);
+    };
+    addEventListener("keydown", keys);
+    return () => { removeEventListener("keydown", keys); };
+  }, [route]);
 
-  function trash(detachChildren: boolean) {
-    if (!current) return;
-    void action.run(async () => {
-      const result = await api.DELETE("/orgs/{org}/issues/{issue}", {
-        params: { path: { org, issue: current.id }, query: { detachChildren },
-          header: { "If-Match": versionTag(current.version), "Idempotency-Key": requestKey() } },
-      });
-      if (result.error?.code === "issue_hierarchy_conflict" && !detachChildren) {
-        if (confirm(`${current.key} has child issues. Move them to the top level and trash ${current.key}?`)) trash(true);
-        return;
-      }
-      if (!result.response.ok) data(result);
-      await refresh();
-      close();
-    });
-  }
-
-  return <aside className="detail" aria-labelledby="detail-title">
-    <header className="detail-head">
-      <h2 id="detail-title">{current ? <><code>{current.key}</code> {current.title}</> : "Issue"}</h2>
-      <button className="quiet" onClick={close} aria-label="Close issue">×</button>
+  return <section ref={ref} className="issue-view" tabIndex={-1} aria-labelledby="issue-heading" data-aside={aside}>
+    <header className="issue-head" {...menu.contextProps}>
+      <nav className="crumbs" aria-label="Issue path"><ol>
+        {project && <li><a href={href({ org, project: project.id })} onClick={(event) => { event.preventDefault(); navigate({ org, project: project.id }); }}>{project.name}</a></li>}
+        {current && <Lineage issue={current} />}
+        <li aria-current="page"><code>{current?.key ?? reference}</code></li>
+      </ol></nav>
+      <span className="issue-tools">
+        {menu.trigger}
+        <button type="button" className="quiet" disabled={!current} onClick={() => {
+          if (typeof navigator.clipboard === "undefined") { announce(`Copying needs a secure (https) connection. ${link}`); return; }
+          navigator.clipboard.writeText(link).then(() => { announce(`Copied the link to ${current?.key ?? ""}.`); }, () => { announce(`Could not copy. ${link}`); });
+        }}>Copy link</button>
+        <button type="button" className="quiet" aria-pressed={aside === "shown"} aria-controls={aside === "shown" ? "issue-aside" : undefined}
+          onClick={() => { setAside(aside === "shown" ? "hidden" : "shown"); }}>Properties</button>
+        <button type="button" className="quiet" onClick={close} aria-label="Close issue" aria-keyshortcuts="Escape">×</button>
+      </span>
+      {menu.element}
     </header>
+    <h1 id="issue-heading" className="visually-hidden">{current ? `${current.key} ${current.title}` : "Issue"}</h1>
     {viewers.length > 0 && <p className="presence" role="status">Also viewing: {viewers.map((viewer) => viewer.displayName).join(", ")}</p>}
     {issue.error && <Alert>{problemCode(issue.error) === "not_found" ? "This issue is not available." : message(issue.error)}</Alert>}
     {issue.isPending && <p role="status">Loading issue…</p>}
-    {current && <>
-      <dl className="facts">
-        <div><dt>Project</dt><dd>{project?.name ?? "—"}</dd></div>
-        <div><dt>Type</dt><dd>{typeName(types, current.type)}</dd></div>
-        <div><dt>Status</dt><dd>{statusName(types, current)}</dd></div>
-        <div><dt>Updated</dt><dd><time dateTime={current.updatedAt}>{new Date(current.updatedAt).toLocaleString()}</time></dd></div>
-      </dl>
-      <div className="actions"><WatchToggle issue={current} /></div>
-      <Transitions issue={current} onChanged={refresh} />
-      <Approvals issue={current} canApprove={project?.capabilities.mutateIssues ?? false} onStale={refresh} />
-      <Properties key={current.id} issue={current} onSaved={refresh} />
-      <Children issue={current} />
-      <ReferencedBy issue={current} />
-      <Assist issue={current} />
-      <IssueAgentRuns issue={current} />
-      <GitLinks issue={current} />
-      <PluginLinks issue={current} />
-      <Comments issue={current} />
-      <Alert>{action.error}</Alert>
-      <div className="actions">
-        <button className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
-          const blob = data(await api.GET("/orgs/{org}/issues/{issue}/markdown", { params: { path: { org, issue: current.id } }, parseAs: "blob" }));
-          const url = URL.createObjectURL(blob);
-          const link = document.createElement("a");
-          link.href = url;
-          link.download = `${current.key}.md`;
-          link.click();
-          URL.revokeObjectURL(url);
-        })}>Download as Markdown</button>
-        <button className="secondary danger" disabled={action.busy} onClick={() => { trash(false); }}>Move to trash</button>
+    {current && <div className="issue-body">
+      <div className="issue-top">
+        <TitleField key={current.id} issue={current} save={save} editable={editable} />
+        <div className="issue-state">
+          <IssueStatus types={types} issue={current} />
+          {current.blocked && <BlockedBadge />}
+          <Transitions issue={current} onChanged={refresh} />
+          <Approvals issue={current} canApprove={editable} onStale={refresh} />
+          <WatchToggle issue={current} />
+        </div>
+        <DescriptionField key={current.id} issue={current} save={save} editable={editable} />
       </div>
-    </>}
-  </aside>;
+      {aside === "shown" && <PropertiesAside key={current.id} issue={current} save={save} editable={editable} projectName={project?.name ?? "—"} />}
+      <div className="issue-rest">
+        <Children issue={current} project={project} parentButton={editable && <button type="button" className="secondary"
+          onClick={(event) => { menu.choose("parent", event.currentTarget); }}>{current.parentId ? "Change or clear parent…" : "Set parent…"}</button>} />
+        <Relations issue={current} editable={editable} />
+        <Attachments issue={current} can={{ mutate: editable, administer: project?.capabilities.administer ?? false }} />
+        <ReferencedBy issue={current} />
+        <Assist issue={current} />
+        <IssueAgentRuns issue={current} />
+        <GitLinks issue={current} />
+        <PluginLinks issue={current} />
+        <Activity issue={current} can={{ comment: project?.capabilities.comment ?? false, administer: project?.capabilities.administer ?? false }} />
+        <Alert>{action.error}</Alert>
+        <div className="actions">
+          <button className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
+            const blob = data(await api.GET("/orgs/{org}/issues/{issue}/markdown", { params: { path: { org, issue: current.id } }, parseAs: "blob" }));
+            const url = URL.createObjectURL(blob);
+            const anchor = document.createElement("a");
+            anchor.href = url;
+            anchor.download = `${current.key}.md`;
+            anchor.click();
+            URL.revokeObjectURL(url);
+          })}>Download as Markdown</button>
+          {editable && <button className="secondary danger" onClick={(event) => { menu.choose("trash", event.currentTarget); }}>Move to trash…</button>}
+        </div>
+      </div>
+    </div>}
+  </section>;
 }

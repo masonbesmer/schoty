@@ -7,6 +7,7 @@ import { useAdminAction } from "./admin/common.tsx";
 import { useOrganization } from "./admin/Publications.tsx";
 import { useKey, useScope } from "./issues.ts";
 import { navigate } from "./route.ts";
+import { ask } from "./confirm.tsx";
 
 type Org = components["schemas"]["Organization"];
 
@@ -102,13 +103,14 @@ export function TwoFactorRequired({ user, org, recheck }: { user: string; org: O
       <h2 id="leave-title">Leave {org.name}</h2>
       <p>You lose access to its projects and issues until someone invites you again.</p>
       <button className="secondary danger" disabled={action.busy} onClick={() => {
-        if (!confirm(`Leave ${org.name}?`)) return;
-        action.run(async () => {
-          const fresh = data(await api.GET("/orgs/{org}", { params: { path: { org: org.id } } }));
-          check(await api.DELETE("/orgs/{org}/members/{user}", { params: { path: { org: org.id, user }, header: { "If-Match": versionTag(fresh.version) } } }));
-          client.removeQueries({ queryKey: ["schoty", user, org.id] });
-          await recheck();
-          navigate({});
+        ask({ title: `Leave ${org.name}?`, action: "Leave" }, () => {
+          action.run(async () => {
+            const fresh = data(await api.GET("/orgs/{org}", { params: { path: { org: org.id } } }));
+            check(await api.DELETE("/orgs/{org}/members/{user}", { params: { path: { org: org.id, user }, header: { "If-Match": versionTag(fresh.version) } } }));
+            client.removeQueries({ queryKey: ["schoty", user, org.id] });
+            await recheck();
+            navigate({});
+          });
         });
       }}>Leave organization</button>
     </section>

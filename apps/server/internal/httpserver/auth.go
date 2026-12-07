@@ -249,6 +249,9 @@ func (h *handlers) GetInstance(ctx context.Context, _ api.GetInstanceRequestObje
 	if h.Identity.OIDCEnabled() && h.OIDCName != "" {
 		out.OidcProvider = &h.OIDCName
 	}
+	if limit := h.tenancy.AttachmentMaxBytes(); limit > 0 {
+		out.AttachmentMaxBytes = &limit
+	}
 	return out, nil
 }
 

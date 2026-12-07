@@ -34,22 +34,33 @@ export function useRefresh() {
   return () => client.invalidateQueries({ queryKey: ["schoty", user, org] });
 }
 
+const typesQuery = (org: string, key: ReturnType<typeof useKey>, project: string) => ({
+  queryKey: key("project-types", project),
+  staleTime: 60_000,
+  queryFn: async ({ signal }: { signal: AbortSignal }) => data(await api.GET("/orgs/{org}/projects/{project}/issue-types", {
+    params: { path: { org, project } }, signal,
+  })).items,
+});
+
 export function useProjectTypes(project: string | undefined) {
   const { org } = useScope();
   const key = useKey();
-  return useQuery({
-    queryKey: key("project-types", project),
-    enabled: Boolean(project),
-    staleTime: 60_000,
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/projects/{project}/issue-types", {
-      params: { path: { org, project: project ?? "" } }, signal,
-    })).items,
-  });
+  return useQuery({ ...typesQuery(org, key, project ?? ""), enabled: Boolean(project) });
+}
+
+/** The issue types of several projects, sharing useProjectTypes' cache. */
+export function useTypesOf(projects: string[]) {
+  const { org } = useScope();
+  const key = useKey();
+  return useQueries({ queries: projects.map((project) => typesQuery(org, key, project)) });
+}
+
+export function workflowStatus(types: ProjectIssueType[] | undefined, issue: Pick<Issue, "type" | "status">): WorkflowStatus | undefined {
+  return types?.find((item) => item.type.key === issue.type)?.statuses?.find((status) => status.id === issue.status);
 }
 
 export function statusName(types: ProjectIssueType[] | undefined, issue: Pick<Issue, "type" | "status">): string {
-  const type = types?.find((item) => item.type.key === issue.type);
-  return type?.statuses?.find((status) => status.id === issue.status)?.name ?? issue.status;
+  return workflowStatus(types, issue)?.name ?? issue.status;
 }
 
 export function typeName(types: ProjectIssueType[] | undefined, key: string): string {
@@ -107,19 +118,50 @@ export function useTemplates(project: string | undefined) {
 
 export { dateAfter } from "./dates.ts";
 
+type Key = (...parts: unknown[]) => unknown[];
+
+const labelsQuery = (org: string, key: Key, project: string) => ({
+  queryKey: key("labels", project),
+  queryFn: async ({ signal }: { signal: AbortSignal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/labels", {
+    params: { path: { org }, query: { projectId: project, ...(cursor && { cursor }) } }, signal,
+  }))),
+  staleTime: 60_000,
+});
+
 /** Labels usable in a project: its own and the organization's. */
 export function useProjectLabels(project: string) {
   const { org } = useScope();
-  const key = useKey();
-  return useQuery({
-    queryKey: key("labels", project),
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/labels", {
-      params: { path: { org }, query: { projectId: project, ...(cursor && { cursor }) } }, signal,
-    }))),
-  });
+  return useQuery(labelsQuery(org, useKey(), project));
 }
 
-const assignableQuery = (org: string, key: (...parts: unknown[]) => unknown[], project: string) => ({
+/** Labels usable in several projects, sharing useProjectLabels' cache. */
+export function useLabelsOf(projects: string[]) {
+  const { org } = useScope();
+  const key = useKey();
+  return useQueries({ queries: projects.map((project) => labelsQuery(org, key, project)) });
+}
+
+const milestonesQuery = (org: string, key: Key, project: string) => ({
+  queryKey: key("milestones", project),
+  queryFn: async ({ signal }: { signal: AbortSignal }) => data(await api.GET("/orgs/{org}/projects/{project}/milestones", {
+    params: { path: { org, project } }, signal,
+  })).items,
+});
+
+/** Milestones of a readable project (V3-4). */
+export function useMilestones(project: string) {
+  const { org } = useScope();
+  return useQuery(milestonesQuery(org, useKey(), project));
+}
+
+/** Milestones of several projects, sharing useMilestones' cache. */
+export function useMilestonesOf(projects: string[]) {
+  const { org } = useScope();
+  const key = useKey();
+  return useQueries({ queries: projects.map((project) => milestonesQuery(org, key, project)) });
+}
+
+const assignableQuery = (org: string, key: Key, project: string) => ({
   queryKey: key("assignable", project),
   staleTime: 60_000,
   queryFn: async ({ signal }: { signal: AbortSignal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/projects/{project}/assignable-users", {

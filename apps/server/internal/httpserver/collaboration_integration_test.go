@@ -214,6 +214,10 @@ func TestAttachmentQuotaConcurrentAndAuthorizedRetrieval(t *testing.T) {
 		t.Fatal("reservation retry charged quota twice")
 	}
 	asset := path + "/attachments/" + row["id"].(string)
+	// The uploader is named, so clients offer Delete only to the uploader or a manager (ADR 0075).
+	if me, _ := orgRequest(t, owner, 200, "GET", "/api/v1/me", nil, nil); row["uploaderId"] == nil || row["uploaderId"] != me["id"] {
+		t.Fatalf("uploader: %v", row["uploaderId"])
+	}
 	issueRequest(t, viewer, 404, "GET", asset, nil, "", "")
 	downloadFixture(t, owner, asset+"/content", 404)
 	issueRequest(t, owner, 409, "POST", asset+"/complete", nil, `"1"`, "early")

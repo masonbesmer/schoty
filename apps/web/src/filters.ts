@@ -1,0 +1,147 @@
+import type { components } from "@schoty/sdk";
+
+export type IssueFilter = components["schemas"]["IssueFilter"];
+export type Operator = NonNullable<IssueFilter["operator"]>;
+export type ChipField = "status" | "type" | "priority" | "assignee" | "label" | "milestone" | "start-date" | "due-date" | "custom-field";
+
+/** One filter-bar chip: its values match with OR, and chips combine with AND. `id` names a custom field. */
+export type Chip = { field: ChipField; id?: string | undefined; operator?: Operator | undefined; values: string[] };
+
+export const ME = "me";
+export const UNASSIGNED = "unassigned";
+/** The server takes at most 16 children in one and/or node. */
+export const MAX_VALUES = 16;
+
+function leaf(chip: Chip, value: string): IssueFilter {
+  switch (chip.field) {
+    case "status": case "type": case "priority": return { kind: chip.field, value };
+    case "assignee":
+      if (value === ME) return { kind: "assigned-to-me" };
+      if (value === UNASSIGNED) return { kind: "unassigned" };
+      return { kind: "assignee", id: value };
+    case "label": case "milestone": return { kind: chip.field, id: value };
+    case "start-date": case "due-date": return { kind: chip.field, operator: chip.operator ?? "eq", value };
+    case "custom-field": return { kind: "custom-field", id: chip.id ?? "", operator: chip.operator ?? "eq", value };
+  }
+}
+
+const chipFilter = (chip: Chip): IssueFilter => {
+  const [only] = chip.values;
+  return chip.values.length === 1 && only !== undefined ? leaf(chip, only) : { kind: "or", children: chip.values.map((value) => leaf(chip, value)) };
+};
+
+/** The AST of the chips that have values, or undefined when none do. */
+export function toFilter(chips: Chip[]): IssueFilter | undefined {
+  const used = chips.filter((chip) => chip.values.length > 0);
+  const [only] = used;
+  if (!only) return undefined;
+  return used.length === 1 ? chipFilter(only) : { kind: "and", children: used.map(chipFilter) };
+}
+
+type Leaf = Omit<Chip, "values"> & { value: string };
+
+function leafChip(node: IssueFilter): Leaf | undefined {
+  const { kind, id, value, operator, children } = node;
+  if (children) return undefined;
+  switch (kind) {
+    case "status": case "type": case "priority": return value !== undefined && !id && !operator ? { field: kind, value } : undefined;
+    case "assigned-to-me": return { field: "assignee", value: ME };
+    case "unassigned": return { field: "assignee", value: UNASSIGNED };
+    case "assignee": case "label": case "milestone": return id && value === undefined ? { field: kind, value: id } : undefined;
+    case "start-date": case "due-date": return value !== undefined && operator ? { field: kind, operator, value } : undefined;
+    case "custom-field": return id && value !== undefined && operator ? { field: kind, id, operator, value } : undefined;
+    default: return undefined;
+  }
+}
+
+/** A node as one chip: a leaf, or an "or" of leaves of the same field (and operator). */
+function nodeChip(node: IssueFilter): Chip | undefined {
+  const leaves = (node.kind === "or" ? node.children ?? [] : [node]).map(leafChip);
+  const [first] = leaves;
+  if (!first || leaves.length > MAX_VALUES) return undefined;
+  const values: string[] = [];
+  for (const item of leaves) {
+    if (!item || item.field !== first.field || item.id !== first.id || item.operator !== first.operator) return undefined;
+    values.push(item.value);
+  }
+  return { field: first.field, ...(first.id && { id: first.id }), ...(first.operator && { operator: first.operator }), values };
+}
+
+/** Chips for an AST that the filter bar can show; undefined when some part cannot be a chip. */
+export function fromFilter(filter: IssueFilter | undefined): Chip[] | undefined {
+  const { rest, chips } = splitFilter(filter);
+  return rest.length === 0 ? chips : undefined;
+}
+
+/**
+ * Splits a view's filter into chips and the other top-level rules (a project scope, nested
+ * or negated groups), which the editor keeps unchanged.
+ */
+export function splitFilter(filter: IssueFilter | undefined): { rest: IssueFilter[]; chips: Chip[] } {
+  const nodes = !filter ? [] : filter.kind === "and" ? filter.children ?? [] : [filter];
+  const rest: IssueFilter[] = [];
+  const chips: Chip[] = [];
+  for (const node of nodes) {
+    const chip = nodeChip(node);
+    if (chip) chips.push(chip); else rest.push(node);
+  }
+  return { rest, chips };
+}
+
+const children = (node: IssueFilter) => node.kind === "and" ? node.children ?? [] : [node];
+
+/** Both filters, flattened into one "and" while it stays within the server's limit. */
+export function combine(base: IssueFilter, extra: IssueFilter | undefined): IssueFilter;
+export function combine(base: IssueFilter | undefined, extra: IssueFilter | undefined): IssueFilter | undefined;
+export function combine(base: IssueFilter | undefined, extra: IssueFilter | undefined): IssueFilter | undefined {
+  if (!base || !extra) return base ?? extra;
+  const all = [...children(base), ...children(extra)];
+  return { kind: "and", children: all.length <= MAX_VALUES ? all : [base, extra] };
+}
+
+type Query = components["schemas"]["IssueQuery"];
+/** A query with its filter replaced; an absent filter is left out, never sent as undefined. */
+export const withFilter = ({ sort }: Query, filter: IssueFilter | undefined): Query => ({ ...(sort && { sort }), ...(filter && { filter }) });
+
+/** Joins kept rules and chips back into one filter. */
+export const joinFilter = (rest: IssueFilter[], chips: Chip[]) =>
+  combine(rest.length === 0 ? undefined : rest.length === 1 ? rest[0] : { kind: "and", children: rest }, toFilter(chips));
+
+/** Whether the server accepts a filter's size: at most 64 nodes, nested at most 8 levels below the root. */
+export function fits(filter: IssueFilter | undefined): boolean {
+  let nodes = 0;
+  const walk = (node: IssueFilter, depth: number): boolean => {
+    nodes += 1;
+    return depth <= 8 && (node.children ?? []).every((child) => walk(child, depth + 1));
+  };
+  return !filter || walk(filter, 0) && nodes <= 64;
+}
+
+/** Chips from the `filter` URL parameter; anything unreadable is dropped. */
+export function chipsFromParam(param: string | undefined): Chip[] {
+  if (!param) return [];
+  try {
+    return fromFilter(JSON.parse(param) as IssueFilter) ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export function paramFromChips(chips: Chip[]): string | undefined {
+  const filter = toFilter(chips);
+  return filter && JSON.stringify(filter);
+}
+
+/** Project ids a filter is limited to by its top-level project rules, if any. */
+export function filterProjects(filter: IssueFilter | undefined): string[] {
+  if (!filter) return [];
+  if (filter.kind === "project" && filter.id) return [filter.id];
+  if (filter.kind === "or" && filter.children?.every((child) => child.kind === "project" && child.id)) return filter.children.map((child) => child.id ?? "");
+  if (filter.kind === "and") {
+    for (const child of filter.children ?? []) {
+      const ids = filterProjects(child);
+      if (ids.length > 0) return ids;
+    }
+  }
+  return [];
+}

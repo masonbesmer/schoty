@@ -4291,6 +4291,11 @@ export interface components {
             pushEnabled?: boolean;
             /** @description The instance allows public boards (SCHOTY_PUBLIC_BOARDS). Always sent since v0.6 (optional so clients still read older servers). */
             publicBoardsEnabled?: boolean;
+            /**
+             * Format: int64
+             * @description Largest attachment file the instance accepts (SCHOTY_ATTACHMENT_MAX_BYTES), so clients can refuse a larger file before hashing or uploading it; initiate still enforces it (422 `invalid_file_size`). Absent when attachment storage is not configured (ADR 0075).
+             */
+            attachmentMaxBytes?: number;
             /** @description Display name of the configured single sign-on provider, if any. */
             oidcProvider?: string;
         };
@@ -5389,6 +5394,8 @@ export interface components {
             groupFieldId?: string;
             /** @description List columns in order. Empty means the default set. */
             columns: ("key" | "title" | "type" | "status" | "priority" | "assignees" | "labels" | "start-date" | "due-date" | "updated-at")[];
+            /** @description What board cards show besides the key and title (ADR 0074). `blocked` also marks blocked issues in list rows; lists otherwise follow `columns`. Absent means all of them; empty means none. */
+            cardFields?: ("type" | "status" | "priority" | "assignees" | "labels" | "dates" | "blocked")[];
             background?: components["schemas"]["ViewBackground"];
             /**
              * Format: uuid
@@ -5552,6 +5559,11 @@ export interface components {
             version: number;
             /** Format: date-time */
             createdAt: string;
+            /**
+             * Format: uuid
+             * @description Who uploaded the file. Deleting it needs the right to change the issue and being the uploader or a project manager (ADR 0075). Always sent since v1.2 (optional so clients still read older servers).
+             */
+            uploaderId?: string;
         };
         AttachmentPage: {
             items: components["schemas"]["IssueAttachment"][];
@@ -5715,6 +5727,8 @@ export interface components {
             assigneeIds: components["schemas"]["IssueReferenceIDs"];
             labelIds: components["schemas"]["IssueReferenceIDs"];
             checklist?: components["schemas"]["IssueChecklist"];
+            /** @description True when a live issue the caller can read, not in a done or canceled status, blocks this one (a `blocks` relation, ADR 0074). Omitted otherwise. */
+            blocked?: boolean;
         };
         /** @description Task items of the description, nested ones included. Omitted when the description has none. */
         IssueChecklist: {

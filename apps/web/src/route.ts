@@ -6,6 +6,14 @@ export type Route = {
   q?: string | undefined; trash?: boolean | undefined; csv?: boolean | undefined; settings?: string | undefined; item?: string | undefined;
   page?: "home" | "inbox" | "approvals" | "agents" | "dashboards" | undefined;
   as?: "calendar" | "timeline" | undefined;
+  /** Extra filter chips on a board, list view or project list: a JSON IssueFilter (docs/26, V12-2). */
+  filter?: string | undefined;
+  /** Project list grouping (`status`, … or `field:<id>`), visible columns and sort; `sort` also on boards (docs/26, V12-3). */
+  group?: string | undefined; columns?: string | undefined; sort?: string | undefined;
+  /** `hide` turns off the blocker mark on project list rows (docs/26, V12-4). */
+  blocked?: "hide" | undefined;
+  /** A project's Boards or Milestones page; without it the project shows its issues (docs/26, V12-10). */
+  tab?: "boards" | "milestones" | undefined;
 };
 
 const pages = ["home", "inbox", "approvals", "agents", "dashboards"] as const;
@@ -15,8 +23,10 @@ function read(): Route {
   const params = new URLSearchParams(location.search);
   const value = (key: string) => params.get(key) ?? undefined;
   return { org: value("org"), project: value("project"), view: value("view"), issue: value("issue"), q: value("q"), trash: params.get("trash") === "1", csv: params.get("csv") === "1",
-    settings: value("settings"), item: value("item"), page: pageOf(value("page")),
-    as: (["calendar", "timeline"] as const).find((mode) => mode === value("as")) };
+    settings: value("settings"), item: value("item"), page: pageOf(value("page")), filter: value("filter"),
+    group: value("group"), columns: value("columns"), sort: value("sort"), blocked: value("blocked") === "hide" ? "hide" : undefined,
+    as: (["calendar", "timeline"] as const).find((mode) => mode === value("as")),
+    tab: (["boards", "milestones"] as const).find((tab) => tab === value("tab")) };
 }
 
 export function href(route: Route): string {
@@ -29,9 +39,20 @@ export function href(route: Route): string {
   return query ? "/?" + query : "/";
 }
 
-export function navigate(route: Route) {
-  history.pushState(null, "", href(route));
+/**
+ * With `replace`, the change takes no history entry (filter edits). A new entry remembers the page it was
+ * opened from, so closing an issue can go back to that entry instead of adding another.
+ */
+export function navigate(route: Route, replace = false) {
+  if (replace) history.replaceState(history.state, "", href(route));
+  else history.pushState({ from: location.pathname + location.search }, "", href(route));
   window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
+/** Whether two workspace addresses name the same place, whatever the order of their parameters. */
+export function samePlace(a: string, b: string): boolean {
+  const params = (url: string) => { const value = new URLSearchParams(url.split("?")[1] ?? ""); value.sort(); return value.toString(); };
+  return params(a) === params(b);
 }
 
 export function useRoute(): Route {

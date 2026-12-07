@@ -4,7 +4,7 @@ import { useEffect, useId, useState } from "react";
 import { api, data, message } from "./api.ts";
 import { Alert } from "./forms.tsx";
 import { useKey, useScope } from "./issues.ts";
-import { navigate, useRoute } from "./route.ts";
+import { navigate, useRoute, type Route } from "./route.ts";
 
 type Result = components["schemas"]["SearchResult"];
 const groups: { kind: Result["kind"]; title: string }[] = [
@@ -23,8 +23,9 @@ function useSearch(text: string, limit: number) {
   });
 }
 
-function open(org: string, result: Result) {
-  if (result.kind === "issue" && result.key) navigate({ org, project: result.projectId, issue: result.key });
+/** An issue opens over the page the search started from (or the results), so closing it comes back there (V12-10). */
+function open(route: Route, org: string, result: Result) {
+  if (result.kind === "issue" && result.key) navigate({ ...route, issue: result.key });
   else if (result.kind === "project") navigate({ org, project: result.id });
 }
 
@@ -54,7 +55,7 @@ export function SearchBox() {
     {items.length > 0 && <ul id={list} role="listbox" className="suggestions" aria-label="Suggestions">
       {items.map((item) => <li key={`${item.kind}:${item.id}`} role="option" aria-selected={false}>
         <button type="button" className="quiet" onMouseDown={(event) => { event.preventDefault(); }}
-          onClick={() => { setFocused(false); open(org, item); }}>
+          onClick={() => { setFocused(false); open(route, org, item); }}>
           <span className="muted">{item.kind}</span> {item.key && <code>{item.key}</code>} {item.name}
         </button>
       </li>)}
@@ -64,6 +65,7 @@ export function SearchBox() {
 
 export function SearchResults({ q }: { q: string }) {
   const { org } = useScope();
+  const route = useRoute();
   const results = useSearch(q, 50);
   return <section aria-labelledby="search-title">
     <h2 id="search-title">Results for “{q}”</h2>
@@ -76,7 +78,7 @@ export function SearchResults({ q }: { q: string }) {
         <h3>{title}</h3>
         <ul className="records">{items.map((item) => <li key={item.id}>
           {kind === "issue" || kind === "project"
-            ? <button className="quiet link" onClick={() => { open(org, item); }}>{item.key && <code>{item.key}</code>} {item.name}</button>
+            ? <button className="quiet link" onClick={() => { open(route, org, item); }}>{item.key && <code>{item.key}</code>} {item.name}</button>
             : <span>{item.name}</span>}
           {item.snippet && <p className="muted">{item.snippet}</p>}
         </li>)}</ul>

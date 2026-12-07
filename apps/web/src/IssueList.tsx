@@ -1,53 +1,22 @@
 import { useMilestones } from "./Milestones.tsx";
+import { FilterBar, useURLFilter } from "./FilterBar.tsx";
+import { combine } from "./filters.ts";
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { FieldInputs, fieldChanges, type FieldValues } from "./CustomFields.tsx";
-import { Dialog } from "./Dialog.tsx";
+import { ask } from "./confirm.tsx";
+import { CreateIssue } from "./CreateIssue.tsx";
 import { CsvImport } from "./CsvImport.tsx";
 import { blockedText } from "./rules.ts";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
-import { Alert, Checklist, useAction, val } from "./forms.tsx";
-import { dateAfter, priorities, priorityLabel, statusName, textDoc, typeName, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Issue, type Project } from "./issues.ts";
-import { href, navigate } from "./route.ts";
+import { Alert, useAction } from "./forms.tsx";
+import { priorities, priorityLabel, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue, type Project } from "./issues.ts";
+import { href, navigate, useRoute, type Route } from "./route.ts";
+import { ColumnChoices, GroupBy, IssueTable } from "./IssueTable.tsx";
+import { groupableFields } from "./grouping.ts";
+import { columnsParam, groupParam, parseColumns, parseGroup, parseSort, sortLabel, sorts } from "./display.ts";
 
-type Sort = components["schemas"]["IssueSort"];
 type IssuePage = components["schemas"]["IssueQueryPage"];
-const sorts: Record<string, Sort | undefined> = {
-  created: undefined,
-  updated: { field: "updated-at", direction: "desc" },
-  priority: { field: "priority", direction: "desc" },
-  due: { field: "due-date", direction: "asc" },
-  title: { field: "title", direction: "asc" },
-};
-
-type Selection = { selected: ReadonlySet<string>; onSelect: (ids: string[], on: boolean) => void };
-
-export function IssueRows({ issues, project, selection }: { issues: Issue[]; project?: Project | undefined; selection?: Selection | undefined }) {
-  const { org, projects } = useScope();
-  const types = useProjectTypes(project?.id).data;
-  const all = selection !== undefined && issues.length > 0 && issues.every((issue) => selection.selected.has(issue.id));
-  return <table className="issues">
-    <thead><tr>
-      {selection && <th scope="col"><input type="checkbox" aria-label="Select all issues" checked={all}
-        onChange={(event) => { selection.onSelect(issues.map((issue) => issue.id), event.target.checked); }} /></th>}
-      <th scope="col">Key</th><th scope="col">Title</th><th scope="col">Type</th><th scope="col">Status</th>
-      <th scope="col">Priority</th><th scope="col">Due</th></tr></thead>
-    <tbody>{issues.map((issue) => <tr key={issue.id}>
-      {selection && <td><input type="checkbox" aria-label={`Select ${issue.key}`} checked={selection.selected.has(issue.id)}
-        onChange={(event) => { selection.onSelect([issue.id], event.target.checked); }} /></td>}
-      <td><code>{issue.key}</code></td>
-      <td><a href={href({ org, project: project?.id, issue: issue.key })} onClick={(event) => {
-        event.preventDefault();
-        navigate({ org, project: project?.id ?? projects.find((p) => p.id === issue.projectId)?.id, issue: issue.key });
-      }}>{issue.title}</a> <Checklist checklist={issue.checklist} /></td>
-      <td>{typeName(types, issue.type)}</td>
-      <td><span className="lozenge">{statusName(types, issue)}</span></td>
-      <td><span className={`priority priority-${issue.priority}`}>{priorityLabel[issue.priority]}</span></td>
-      <td>{issue.dueDate ?? "—"}</td>
-    </tr>)}</tbody>
-  </table>;
-}
 
 type BulkChanges = components["schemas"]["IssueBulkChanges"];
 type BulkResult = components["schemas"]["IssueBulkResult"];
@@ -95,7 +64,7 @@ function BulkBar({ project, issues, onDone }: { project: Project; issues: Issue[
       <label className="field"><span>Set due date</span><input type="date" onChange={(e) => { if (e.target.value) apply({ dueDate: { value: e.target.value } }); }} /></label>
       <button type="button" className="secondary" onClick={() => { apply({ dueDate: { value: null } }); }}>Clear due date</button>
       <button type="button" className="secondary danger" onClick={() => {
-        if (confirm(`Move ${String(issues.length)} issues to the trash?`)) apply({ trash: true });
+        ask({ title: `Move ${String(issues.length)} issues to the trash?`, action: "Move to trash" }, () => { apply({ trash: true }); });
       }}>Move to trash</button>
       <button type="button" className="secondary" onClick={() => { onDone(); }}>Clear selection</button>
     </fieldset>
@@ -110,69 +79,6 @@ function BulkSummary({ result, keys }: { result: BulkResult; keys: Map<string, s
     <p>Updated {result.results.filter((r) => r.outcome === "updated").length} of {result.results.length}.</p>
     {failed.length > 0 && <ul>{failed.map((r) => <li key={r.id}><code>{keys.get(r.id) ?? r.id}</code>: {blockedText(r.problem) ?? r.problem?.title ?? "Not updated"}</li>)}</ul>}
   </div>;
-}
-
-function CreateIssue({ project, onClose }: { project: Project; onClose: () => void }) {
-  const { org } = useScope();
-  const refresh = useRefresh();
-  const types = useProjectTypes(project.id).data?.filter((item) => item.active);
-  const templates = useTemplates(project.id).data;
-  const action = useAction();
-  const [typeKey, setTypeKey] = useState("");
-  const [templateId, setTemplateId] = useState("");
-  const [fields, setFields] = useState<FieldValues>({});
-  const template = templates?.find((item) => item.id === templateId);
-  const config = types?.find((item) => item.type.key === typeKey) ?? types?.find((item) => item.type.key === "task") ?? types?.[0];
-  return <Dialog title={`New issue in ${project.name}`} onClose={onClose}>
-    <form key={templateId} onSubmit={(event) => {
-      event.preventDefault();
-      const form = new FormData(event.currentTarget);
-      void action.run(async () => {
-        const description = val(form, "description").trim();
-        const due = val(form, "dueDate");
-        const title = val(form, "title").trim();
-        const issue = data(await api.POST("/orgs/{org}/issues", {
-          params: { path: { org }, header: { "Idempotency-Key": requestKey() } },
-          body: {
-            projectId: project.id, ...(title && { title }), ...(template ? { templateId: template.id } : config && { type: config.type.key }),
-            ...(Object.keys(fields).length > 0 && { customFields: fieldChanges(fields) }),
-            priority: val(form, "priority") as Issue["priority"], ...(due && { dueDate: due }),
-            ...(description && { description: textDoc(description) }),
-          },
-        }));
-        await refresh();
-        onClose();
-        navigate({ org, project: project.id, issue: issue.key });
-      });
-    }}>
-      <fieldset disabled={action.busy}>
-        {templates && templates.length > 0 && <label className="field"><span>Template</span>
-          <select value={templateId} onChange={(event) => {
-            const next = templates.find((item) => item.id === event.target.value);
-            setTemplateId(event.target.value); setFields({});
-            if (next) setTypeKey(next.type);
-          }}>
-            <option value="">No template</option>
-            {templates.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select></label>}
-        <label className="field"><span>Title</span><input name="title" required={!template?.title} maxLength={500} defaultValue={template?.title} data-autofocus /></label>
-        <div className="row">
-          <label className="field"><span>Type</span><select value={config?.type.key ?? ""} disabled={Boolean(template)} onChange={(event) => { setTypeKey(event.target.value); setFields({}); }}>
-            {(types ?? []).map((item) => <option key={item.type.key} value={item.type.key}>{item.type.settings.name}</option>)}
-          </select></label>
-          <label className="field"><span>Priority</span><select name="priority" defaultValue={template?.priority ?? "none"}>
-            {priorities.map((item) => <option key={item} value={item}>{priorityLabel[item]}</option>)}
-          </select></label>
-          <label className="field"><span>Due date</span><input name="dueDate" type="date" defaultValue={template?.dueOffsetDays === undefined ? undefined : dateAfter(template.dueOffsetDays)} /></label>
-        </div>
-        <FieldInputs project={project.id} config={config} current={{}} edits={fields} onChange={setFields} />
-        <label className="field"><span>Description</span><textarea name="description" rows={5} placeholder={template?.description.content.length ? "Leave empty to use the template’s description" : undefined} /></label>
-        {template && <p className="hint">Labels, assignees and field values come from the template.</p>}
-        <Alert>{action.error}</Alert>
-        <button type="submit">Create issue</button>
-      </fieldset>
-    </form>
-  </Dialog>;
 }
 
 export function QuickCreate({ project }: { project: Project }) {
@@ -232,12 +138,33 @@ function Trash({ project }: { project: Project }) {
   </>;
 }
 
+/** The pages of a project (V12-10): its issues, boards, milestones, trash and CSV import. */
+export function ProjectTabs({ project, current }: { project: Project; current: "issues" | "boards" | "milestones" | "trash" | "csv" }) {
+  const { org } = useScope();
+  const base = { org, project: project.id };
+  const tabs: { id: typeof current; label: string; to: Route }[] = [
+    { id: "issues", label: "Issues", to: base },
+    { id: "boards", label: "Boards", to: { ...base, tab: "boards" } },
+    { id: "milestones", label: "Milestones", to: { ...base, tab: "milestones" } },
+    { id: "trash", label: "Trash", to: { ...base, trash: true } },
+    ...(project.capabilities.mutateIssues ? [{ id: "csv" as const, label: "Import CSV", to: { ...base, csv: true } }] : []),
+  ];
+  return <div className="section-head">
+    <nav className="tabs" aria-label="Project pages">{tabs.map((tab) => <a key={tab.id} href={href(tab.to)} aria-current={tab.id === current ? "page" : undefined}
+      onClick={(event) => { event.preventDefault(); navigate(tab.to); }}>{tab.label}</a>)}</nav>
+  </div>;
+}
+
 export function ProjectIssues({ project, trash, csv }: { project: Project; trash: boolean; csv: boolean }) {
   const { org } = useScope();
   const key = useKey();
-  const [sort, setSort] = useState("created");
-  const [milestone, setMilestone] = useState("");
-  const milestones = useMilestones(project.id).data ?? [];
+  // Sort, grouping and columns live in the URL next to the filter chips, so a reload or a shared link keeps them (docs/06).
+  const route = useRoute();
+  const sort = parseSort(route.sort) ?? "created";
+  const { grouping, fieldId = "" } = parseGroup(route.group);
+  const columns = parseColumns(route.columns);
+  const show = (next: Partial<Route>) => { navigate({ ...route, ...next }, true); };
+  const { chips, filter, setChips } = useURLFilter();
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [bulk, setBulk] = useState<BulkResult>();
   const select = (ids: string[], on: boolean) => {
@@ -248,45 +175,50 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
     });
   };
   const issues = useInfiniteQuery({
-    queryKey: key("issues", project.id, sort, milestone),
+    queryKey: key("issues", project.id, sort, filter),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page: IssuePage) => page.nextCursor,
     queryFn: async ({ pageParam, signal }): Promise<IssuePage> => data(await api.POST("/orgs/{org}/issues/query", {
       params: { path: { org }, query: { limit: 50, ...(pageParam && { cursor: pageParam }) } }, signal,
       body: {
-        filter: milestone ? { kind: "and", children: [{ kind: "project", id: project.id }, { kind: "milestone", id: milestone }] } : { kind: "project", id: project.id },
-        ...(sorts[sort] && { sort: sorts[sort] }),
+        filter: combine({ kind: "project", id: project.id }, filter),
+        sort: sorts[sort],
       },
     })),
   });
   const items = issues.data?.pages.flatMap((page) => page.items) ?? [];
-  return <section aria-labelledby="list-title">
-    <div className="section-head">
-      <h2 id="list-title">{trash ? "Trash" : csv ? "Import" : "Issues"}</h2>
-      <nav className="tabs" aria-label="Issue lists">
-        <a href={href({ org, project: project.id })} aria-current={!trash && !csv ? "page" : undefined}
-          onClick={(event) => { event.preventDefault(); navigate({ org, project: project.id }); }}>Issues</a>
-        <a href={href({ org, project: project.id, trash: true })} aria-current={trash ? "page" : undefined}
-          onClick={(event) => { event.preventDefault(); navigate({ org, project: project.id, trash: true }); }}>Trash</a>
-        {project.capabilities.mutateIssues && <a href={href({ org, project: project.id, csv: true })} aria-current={csv ? "page" : undefined}
-          onClick={(event) => { event.preventDefault(); navigate({ org, project: project.id, csv: true }); }}>Import CSV</a>}
-      </nav>
-    </div>
+  const total = issues.data?.pages[0]?.total ?? 0;
+  const types = useProjectTypes(project.id).data;
+  const fields = groupableFields([types]);
+  // The tab names the page; the project name is the page heading (V12-10).
+  return <section aria-label={trash ? "Trash" : csv ? "Import" : "Issues"}>
+    <ProjectTabs project={project} current={trash ? "trash" : csv ? "csv" : "issues"} />
     {csv ? <CsvImport project={project} /> : trash ? <Trash project={project} /> : <>
       <QuickCreate project={project} />
+      <FilterBar chips={chips} onChange={setChips} base={{ kind: "project", id: project.id }} projects={[project.id]} />
       <div className="list-controls">
         <label className="switcher"><span>Sort</span>
-          <select value={sort} onChange={(event) => { setSort(event.target.value); }}>
-            <option value="created">Created</option><option value="updated">Recently updated</option>
-            <option value="priority">Priority</option><option value="due">Due date</option><option value="title">Title</option>
+          <select value={sort} onChange={(event) => { show({ sort: event.target.value === "created" ? undefined : event.target.value }); }}>
+            {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
           </select>
         </label>
-        {milestones.length > 0 && <label className="switcher"><span>Milestone</span>
-          <select value={milestone} onChange={(event) => { setMilestone(event.target.value); }}>
-            <option value="">Any</option>{milestones.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-          </select>
-        </label>}
-        {issues.data && <span className="muted">{issues.data.pages[0]?.total ?? 0} issues</span>}
+        <GroupBy className="switcher" grouping={grouping} fieldId={fieldId} fields={fields}
+          hiddenField={types && grouping === "field" && fieldId && !fields.some((field) => field.id === fieldId) ? fieldId : undefined}
+          onChange={(next, field) => { show({ group: groupParam(next, field) }); }} />
+        {/* Escape or moving focus out closes the menu, so it never covers the focused row (WCAG 2.4.11). */}
+        <details className="column-menu" onKeyDown={(event) => {
+          if (event.key !== "Escape" || !event.currentTarget.open) return;
+          event.currentTarget.open = false;
+          event.currentTarget.querySelector("summary")?.focus();
+          event.stopPropagation();
+        }} onBlur={(event) => {
+          if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+        }}>
+          <summary>Columns</summary>
+          <ColumnChoices columns={columns} onChange={(next) => { show({ columns: columnsParam(next) }); }}
+            blocked={route.blocked !== "hide"} onBlocked={(on) => { show({ blocked: on ? undefined : "hide" }); }} />
+        </details>
+        {issues.data && <span className="muted">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : `${String(total)} issues`}</span>}
       </div>
       {issues.error && <Alert>{message(issues.error)}</Alert>}
       {issues.isPending && <p role="status">Loading issues…</p>}
@@ -296,7 +228,8 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
           setBulk(result);
           setSelected(new Set(result?.results.filter((r) => r.outcome === "failed").map((r) => r.id)));
         }} />}
-      {issues.data && (items.length === 0 ? <p>No issues yet. Add one above.</p> : <IssueRows issues={items} project={project} selection={{ selected, onSelect: select }} />)}
+      {issues.data && (items.length === 0 ? <p>{filter ? "No issues match these filters." : "No issues yet. Add one above."}</p> : <IssueTable issues={items} columns={columns} grouping={grouping} groupFieldId={fieldId} selection={{ selected, onSelect: select }}
+        blocked={route.blocked !== "hide"} />)}
       {issues.hasNextPage && <button className="secondary" disabled={issues.isFetchingNextPage} onClick={() => void issues.fetchNextPage()}>Load more</button>}
     </>}
   </section>;

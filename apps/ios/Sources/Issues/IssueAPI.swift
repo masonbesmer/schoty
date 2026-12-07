@@ -288,8 +288,8 @@ extension Priority {
 
 extension [ProjectIssueType] {
     func config(_ type: String) -> ProjectIssueType? { first { $0._type.key == type } }
-    func statusName(_ issue: Issue) -> String {
-        config(issue._type)?.statuses?.first { $0.id == issue.status }?.name ?? issue.status
-    }
+    func status(type: String, id: String) -> Components.Schemas.WorkflowStatus? { config(type)?.statuses?.first { $0.id == id } }
+    func status(_ issue: Issue) -> Components.Schemas.WorkflowStatus? { status(type: issue._type, id: issue.status) }
+    func statusName(_ issue: Issue) -> String { status(issue)?.name ?? issue.status }
     func typeName(_ key: String) -> String { config(key)?._type.settings.name ?? key }
 }

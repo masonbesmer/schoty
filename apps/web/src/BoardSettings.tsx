@@ -2,12 +2,15 @@ import type { components } from "@schoty/sdk";
 import { useQueries } from "@tanstack/react-query";
 import { useState } from "react";
 import { Dialog } from "./Dialog.tsx";
-import { columnLabel, defaultColumns } from "./ViewList.tsx";
+import { cardFieldsOf, defaultColumns, type Column } from "./display.ts";
+import { CardFieldChoices, ColumnChoices, GroupBy } from "./IssueTable.tsx";
 import { api, data, message, versionTag } from "./api.ts";
 import { useTeams } from "./admin/Access.tsx";
 import { Alert, useAction, val } from "./forms.tsx";
 import { useKey, useRefresh, useScope, type SavedView } from "./issues.ts";
 import { groupableFields } from "./grouping.ts";
+import { FilterBar, useViewProjects } from "./FilterBar.tsx";
+import { joinFilter, splitFilter, withFilter } from "./filters.ts";
 
 type Columns = components["schemas"]["BoardColumns"];
 type Mapping = components["schemas"]["BoardColumnMapping"];
@@ -183,11 +186,18 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
   // A stored field this reader cannot use stays selectable, so saving keeps it unchanged.
   // Field grouping always names a field: the first usable one once the types have loaded.
   if (grouping === "field" && !groupField && fields[0]) setGroupField(fields[0].id);
-  const storedHidden = view.display.groupFieldId !== undefined && !fields.some((field) => field.id === view.display.groupFieldId);
+  const hiddenField = view.display.groupFieldId !== undefined && !fields.some((field) => field.id === view.display.groupFieldId) ? view.display.groupFieldId : undefined;
   const [scope, setScope] = useState(view.scope);
   const [layout, setLayout] = useState(view.display.layout);
-  const [columns, setColumns] = useState<string[]>(view.display.columns.length > 0 ? view.display.columns : defaultColumns);
+  const [columns, setColumns] = useState<Column[]>(view.display.columns.length > 0 ? view.display.columns : defaultColumns);
   const [background, setBackground] = useState(view.display.background);
+  // Stays absent ("all fields") unless the view stores a list or the reader changes it.
+  const [stored, setCardFields] = useState(view.display.cardFields);
+  const cardFields = cardFieldsOf({ cardFields: stored });
+  // The editor shows the filter's chip-shaped rules; the rest (the project scope, nested groups) is kept as stored.
+  const [{ rest, chips: initial }] = useState(() => splitFilter(view.query?.filter));
+  const [chips, setChips] = useState(initial);
+  const filterProjects = useViewProjects(view);
   return <Dialog title="View settings" onClose={onClose}>
     <form onSubmit={(event) => {
       event.preventDefault();
@@ -208,9 +218,9 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
         try {
           data(await api.PUT("/orgs/{org}/views/{view}", {
             params: { path: { org, view: view.id }, header: { "If-Match": versionTag(version) } },
-            body: { name: val(form, "name").trim(), scope, query: view.query,
-              display: { layout, grouping, ...(grouping === "field" && { groupFieldId: groupField }), columns: columns as SavedView["display"]["columns"],
-                ...(background && { background }) },
+            body: { name: val(form, "name").trim(), scope, query: withFilter(view.query, joinFilter(rest, chips)),
+              display: { layout, grouping, ...(grouping === "field" && { groupFieldId: groupField }), columns,
+                ...(stored && { cardFields: stored }), ...(background && { background }) },
               ...((scope === "team" || scope === "project") && typeof scopeId === "string" && { scopeId }) },
           }));
         } catch (error) {
@@ -233,6 +243,10 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
         {scope === "project" && <label className="field"><span>Project</span><select name="scopeId" defaultValue={view.scope === "project" ? view.scopeId : undefined}>
           {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
         </select></label>}
+        {view.query && <fieldset className="filter-editor"><legend>Filter</legend>
+          <FilterBar chips={chips} onChange={setChips} base={joinFilter(rest, [])} projects={filterProjects} />
+          {rest.some((node) => node.kind !== "project") && <p className="hint">This view also has rules this editor can’t show. Saving keeps them.</p>}
+        </fieldset>}
         <label className="field"><span>Show as</span><select value={layout} onChange={(event) => { setLayout(event.target.value as SavedView["display"]["layout"]); }}>
           <option value="board">Board</option><option value="list">List</option>
         </select></label>
@@ -243,26 +257,12 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
           </select>
         </label>}
         {layout === "board" && <BackgroundImage view={view} onUploaded={() => { setBackground(undefined); }} />}
+        {layout === "board" && <CardFieldChoices fields={cardFields} onChange={setCardFields} />}
         {layout === "list" && <>
-          <label className="field"><span>Group by</span><select value={grouping} onChange={(event) => {
-            const next = event.target.value as SavedView["display"]["grouping"];
-            setGrouping(next);
-            if (next === "field" && !groupField) setGroupField(fields[0]?.id ?? "");
-          }}>
-            <option value="none">No grouping</option><option value="status">Status</option><option value="assignee">Assignee</option>
-            <option value="priority">Priority</option><option value="project">Project</option><option value="label">Label</option>
-            {(fields.length > 0 || storedHidden) && <option value="field">Custom field</option>}
-          </select></label>
-          {grouping === "field" && <label className="field"><span>Group by field</span>
-            <select value={groupField} required onChange={(event) => { setGroupField(event.target.value); }}>
-              {storedHidden && <option value={view.display.groupFieldId}>Field not available to you</option>}
-              {fields.map((field) => <option key={field.id} value={field.id}>{field.definition.name}</option>)}
-            </select>
-          </label>}
-          <fieldset className="choices"><legend>Columns</legend>{(Object.keys(columnLabel) as (keyof typeof columnLabel)[]).map((c) =>
-            <label key={c}><input type="checkbox" checked={columns.includes(c)} onChange={(event) => {
-              setColumns(event.target.checked ? [...columns, c] : columns.filter((x) => x !== c));
-            }} /> {columnLabel[c]}</label>)}</fieldset>
+          <GroupBy grouping={grouping} fieldId={groupField} fields={fields} withProject hiddenField={hiddenField}
+            onChange={(next, field) => { setGrouping(next); setGroupField(field); }} />
+          <ColumnChoices columns={columns} onChange={setColumns} blocked={cardFields.includes("blocked")}
+            onBlocked={(on) => { setCardFields(on ? [...cardFields, "blocked"] : cardFields.filter((field) => field !== "blocked")); }} />
         </>}
         <p className="instruction">Shared views show each reader only the issues they can access.</p>
         <Alert>{action.error}</Alert>

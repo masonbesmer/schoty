@@ -90,9 +90,12 @@ test("checklist: ticking a task item changes the progress on the board card and 
   await noViolations(owner, "board with checklist progress");
 
   await card.getByRole("link").click();
-  const detail = owner.getByRole("complementary", { name: new RegExp(issue.key, "u") });
+  const detail = owner.getByRole("region", { name: new RegExp(issue.key, "u") });
   await detail.getByRole("checkbox", { name: "Task item checkbox for Review" }).check();
-  await detail.getByRole("button", { name: "Save changes" }).click();
+  await detail.getByRole("button", { name: "Save description" }).click();
+  await expect(detail.getByRole("button", { name: "Save description" })).toHaveCount(0);
+  // The issue view covers the board; closing it shows the card's new progress.
+  await detail.getByRole("button", { name: "Close issue" }).click();
   await expect(card.getByRole("progressbar", { name: "Checklist: 2 of 3 done" })).toBeVisible();
   await expect(card).toContainText("2/3");
 
@@ -132,7 +135,7 @@ test("references: a readable chip shows title and status, a reader without acces
   await expect(backlinks).toContainText("in the description");
   await noViolations(owner, "issue with Referenced by");
   await backlinks.getByRole("button", { name: new RegExp(source.key, "u") }).click();
-  await expect(owner.getByRole("complementary", { name: new RegExp(source.key, "u") })).toBeVisible();
+  await expect(owner.getByRole("region", { name: new RegExp(source.key, "u") })).toBeVisible();
 });
 
 // A 2×2 PNG: two dark and two light pixels.

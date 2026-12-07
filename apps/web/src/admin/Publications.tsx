@@ -5,6 +5,7 @@ import { APIError, api, check, data, message, pages, problemCode, versionTag } f
 import { Alert, focusSoon, val } from "../forms.tsx";
 import { isOrgAdmin, useKey, useScope, type Project } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
+import { ask } from "../confirm.tsx";
 
 type Publication = components["schemas"]["Publication"];
 type PublicationField = components["schemas"]["PublicationField"];
@@ -98,11 +99,12 @@ export function Publications({ project }: { project: Project }) {
         <td>{item.active ? "Shared" : "Revoked"}</td>
         <td className="actions">
           {canPublish && item.active && <button className="secondary" disabled={action.busy} onClick={() => {
-            if (!confirm(`Rotate the link of ${item.name}? The current URL stops working.`)) return;
-            action.run(async () => {
-              const rotated = data(await api.POST("/orgs/{org}/projects/{project}/publications/{publication}/rotate-token", { params: path(item) }));
-              setURL(rotated.url);
-              await refresh();
+            ask({ title: `Rotate the link of ${item.name}?`, detail: "The current URL stops working.", action: "Rotate link" }, () => {
+              action.run(async () => {
+                const rotated = data(await api.POST("/orgs/{org}/projects/{project}/publications/{publication}/rotate-token", { params: path(item) }));
+                setURL(rotated.url);
+                await refresh();
+              });
             });
           }}>Rotate link<span className="visually-hidden"> of {item.name}</span></button>}
           {(item.active || canPublish) && <button className={item.active ? "secondary danger" : "secondary"} disabled={action.busy} onClick={() => {
@@ -112,10 +114,11 @@ export function Publications({ project }: { project: Project }) {
             });
           }}>{item.active ? "Revoke" : "Reactivate"}<span className="visually-hidden"> {item.name}</span></button>}
           <button className="quiet danger" disabled={action.busy} onClick={() => {
-            if (!confirm(`Delete the public board ${item.name}? Its links stop working and it cannot be restored.`)) return;
-            action.run(async () => {
-              check(await api.DELETE("/orgs/{org}/projects/{project}/publications/{publication}", { params: path(item) }));
-              await refresh();
+            ask({ title: `Delete the public board ${item.name}?`, detail: "Its links stop working and it cannot be restored.", action: "Delete" }, () => {
+              action.run(async () => {
+                check(await api.DELETE("/orgs/{org}/projects/{project}/publications/{publication}", { params: path(item) }));
+                await refresh();
+              });
             });
           }}>Delete<span className="visually-hidden"> {item.name}</span></button>
         </td>

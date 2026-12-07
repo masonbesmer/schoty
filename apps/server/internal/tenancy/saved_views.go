@@ -129,6 +129,15 @@ func (m issueMutation) proposedView(ctx context.Context, owner uuid.UUID, input 
 		if display.Columns == nil {
 			display.Columns = []api.ViewDisplayColumns{}
 		}
+		if display.CardFields != nil {
+			fields := map[api.ViewDisplayCardFields]bool{}
+			for _, f := range *display.CardFields {
+				if !f.Valid() || fields[f] {
+					return row, ErrInvalidView
+				}
+				fields[f] = true
+			}
+		}
 		// The image is set and cleared only by the background-image endpoints (ADR 0061):
 		// a save may send back the stored id or omit it, and keeps it either way.
 		if stored == nil || stored.BackgroundImage == nil {

@@ -21,6 +21,8 @@ type Issue struct {
 	AssigneeIDs  []uuid.UUID
 	LabelIDs     []uuid.UUID
 	CustomFields []api.IssueFieldValue
+	// Blocked: an open, live issue the reader can see blocks this one (ADR 0074).
+	Blocked bool
 }
 
 type IssuePage struct {
@@ -185,7 +187,36 @@ func (m issueMutation) loadIssues(ctx context.Context, rows []sqlcdb.Issue, pref
 		i := index[row.IssueID]
 		items[i].CustomFields = append(items[i].CustomFields, api.IssueFieldValue{FieldId: row.FieldID, Value: &value})
 	}
-	return items, nil
+	return items, m.markBlocked(ctx, items, index)
+}
+
+// markBlocked sets Blocked from the open blockers in projects the reader can read, so a card
+// never reveals an issue it could not open (ADR 0074).
+func (m issueMutation) markBlocked(ctx context.Context, items []Issue, index map[uuid.UUID]int) error {
+	ids := make([]uuid.UUID, len(items))
+	for i, item := range items {
+		ids[i] = item.ID
+	}
+	blockers, err := m.q.ListOpenIssueBlockers(ctx, sqlcdb.ListOpenIssueBlockersParams{OrgID: m.org, IssueIds: ids})
+	if err != nil {
+		return err
+	}
+	readable := map[uuid.UUID]bool{}
+	for _, row := range blockers {
+		ok, seen := readable[row.ProjectID]
+		if !seen {
+			_, _, err := issueProjects(ctx, m.q, m.actor, m.org, m.policy, &row.ProjectID, false)
+			if err != nil && !errors.Is(err, ErrNotFound) {
+				return err
+			}
+			ok = err == nil
+			readable[row.ProjectID] = ok
+		}
+		if ok {
+			items[index[row.IssueID]].Blocked = true
+		}
+	}
+	return nil
 }
 
 func missingIssue(err error) error {

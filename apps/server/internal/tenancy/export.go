@@ -277,6 +277,14 @@ func peopleQuery(ctx context.Context, tx pgx.Tx) (string, error) {
 // Usage is attachment storage counted against the organization quota.
 type Usage struct{ AttachmentBytes, QuotaBytes, MaxFileBytes int64 }
 
+// AttachmentMaxBytes is the per-file attachment limit, or 0 when attachment storage is not configured.
+func (s *Service) AttachmentMaxBytes() int64 {
+	if s.attachments == nil {
+		return 0
+	}
+	return s.attachments.MaxBytes
+}
+
 // OrganizationUsage reports quota use to an organization owner or admin.
 func (s *Service) OrganizationUsage(ctx context.Context, actor, org uuid.UUID) (Usage, error) {
 	if s.attachments == nil {

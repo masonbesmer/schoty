@@ -6,6 +6,7 @@ import { Alert, focusSoon, val } from "../forms.tsx";
 import { isOrgAdmin, useKey, useScope } from "../issues.ts";
 import { navigate, useRoute } from "../route.ts";
 import { Forbidden, useAdminAction } from "./common.tsx";
+import { ask } from "../confirm.tsx";
 
 type Install = components["schemas"]["PluginInstall"];
 type Review = components["schemas"]["PluginReview"];
@@ -326,12 +327,13 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
         patch({ enabled: !install.enabled }, install.enabled ? `${name} is disabled.` : `${name} is enabled.`);
       }}>{install.enabled ? "Disable" : "Enable"} {name}</button>
       <button id="plugin-rotate" className="secondary" disabled={action.busy} onClick={() => {
-        if (!confirm(`Rotate the webhook secret of ${name}? Webhooks are signed with the new secret from now on.`)) return;
-        setNotice("");
-        action.run(async () => {
-          const rotated = data(await api.POST("/orgs/{org}/plugins/{install}/rotate-secret", { params }));
-          setSecret(rotated.webhookSecret);
-          await onChanged();
+        ask({ title: `Rotate the webhook secret of ${name}?`, detail: "Webhooks are signed with the new secret from now on.", action: "Rotate secret" }, () => {
+          setNotice("");
+          action.run(async () => {
+            const rotated = data(await api.POST("/orgs/{org}/plugins/{install}/rotate-secret", { params }));
+            setSecret(rotated.webhookSecret);
+            await onChanged();
+          });
         });
       }}>Rotate webhook secret</button>
       <button className="secondary" disabled={action.busy || !install.enabled} onClick={() => {

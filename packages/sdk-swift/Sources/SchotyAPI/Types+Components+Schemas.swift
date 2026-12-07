@@ -1367,6 +1367,10 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/Instance/publicBoardsEnabled`.
             public var publicBoardsEnabled: Swift.Bool?
+            /// Largest attachment file the instance accepts (SCHOTY_ATTACHMENT_MAX_BYTES), so clients can refuse a larger file before hashing or uploading it; initiate still enforces it (422 `invalid_file_size`). Absent when attachment storage is not configured (ADR 0075).
+            ///
+            /// - Remark: Generated from `#/components/schemas/Instance/attachmentMaxBytes`.
+            public var attachmentMaxBytes: Swift.Int64?
             /// Display name of the configured single sign-on provider, if any.
             ///
             /// - Remark: Generated from `#/components/schemas/Instance/oidcProvider`.
@@ -1380,6 +1384,7 @@ extension Components {
             ///   - passkeysAvailable:
             ///   - pushEnabled: The server has APNs credentials and accepts push and Live Activity tokens. Always sent since v0.5 (optional so clients still read older servers).
             ///   - publicBoardsEnabled: The instance allows public boards (SCHOTY_PUBLIC_BOARDS). Always sent since v0.6 (optional so clients still read older servers).
+            ///   - attachmentMaxBytes: Largest attachment file the instance accepts (SCHOTY_ATTACHMENT_MAX_BYTES), so clients can refuse a larger file before hashing or uploading it; initiate still enforces it (422 `invalid_file_size`). Absent when attachment storage is not configured (ADR 0075).
             ///   - oidcProvider: Display name of the configured single sign-on provider, if any.
             public init(
                 instanceId: Swift.String,
@@ -1388,6 +1393,7 @@ extension Components {
                 passkeysAvailable: Swift.Bool,
                 pushEnabled: Swift.Bool? = nil,
                 publicBoardsEnabled: Swift.Bool? = nil,
+                attachmentMaxBytes: Swift.Int64? = nil,
                 oidcProvider: Swift.String? = nil
             ) {
                 self.instanceId = instanceId
@@ -1396,6 +1402,7 @@ extension Components {
                 self.passkeysAvailable = passkeysAvailable
                 self.pushEnabled = pushEnabled
                 self.publicBoardsEnabled = publicBoardsEnabled
+                self.attachmentMaxBytes = attachmentMaxBytes
                 self.oidcProvider = oidcProvider
             }
             public enum CodingKeys: String, CodingKey {
@@ -1405,6 +1412,7 @@ extension Components {
                 case passkeysAvailable
                 case pushEnabled
                 case publicBoardsEnabled
+                case attachmentMaxBytes
                 case oidcProvider
             }
         }
@@ -6361,6 +6369,24 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/ViewDisplay/columns`.
             public var columns: Components.Schemas.ViewDisplay.ColumnsPayload
+            /// - Remark: Generated from `#/components/schemas/ViewDisplay/CardFieldsPayload`.
+            @frozen public enum CardFieldsPayloadPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case _type = "type"
+                case status = "status"
+                case priority = "priority"
+                case assignees = "assignees"
+                case labels = "labels"
+                case dates = "dates"
+                case blocked = "blocked"
+            }
+            /// What board cards show besides the key and title (ADR 0074). `blocked` also marks blocked issues in list rows; lists otherwise follow `columns`. Absent means all of them; empty means none.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ViewDisplay/cardFields`.
+            public typealias CardFieldsPayload = [Components.Schemas.ViewDisplay.CardFieldsPayloadPayload]
+            /// What board cards show besides the key and title (ADR 0074). `blocked` also marks blocked issues in list rows; lists otherwise follow `columns`. Absent means all of them; empty means none.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ViewDisplay/cardFields`.
+            public var cardFields: Components.Schemas.ViewDisplay.CardFieldsPayload?
             /// - Remark: Generated from `#/components/schemas/ViewDisplay/background`.
             public var background: Components.Schemas.ViewBackground?
             /// Opaque id of the view's uploaded background image (ADR 0061), served by `getViewBackgroundImage`. At most one of `background` and `backgroundImage` is set (422 `invalid_saved_view` otherwise). Set and cleared only by the background-image endpoints: saving a view may send back the stored id or omit it (both keep it); any other id is 422. Public boards never show it.
@@ -6374,6 +6400,7 @@ extension Components {
             ///   - grouping:
             ///   - groupFieldId: Required when grouping is `field`, forbidden otherwise. A single-select, multi-select, user, multi-user or boolean field, active and applicable in at least one project the view's author can read when saved. A field deactivated or unbound later stays stored; clients then show the view ungrouped (ADR 0059).
             ///   - columns: List columns in order. Empty means the default set.
+            ///   - cardFields: What board cards show besides the key and title (ADR 0074). `blocked` also marks blocked issues in list rows; lists otherwise follow `columns`. Absent means all of them; empty means none.
             ///   - background:
             ///   - backgroundImage: Opaque id of the view's uploaded background image (ADR 0061), served by `getViewBackgroundImage`. At most one of `background` and `backgroundImage` is set (422 `invalid_saved_view` otherwise). Set and cleared only by the background-image endpoints: saving a view may send back the stored id or omit it (both keep it); any other id is 422. Public boards never show it.
             public init(
@@ -6381,6 +6408,7 @@ extension Components {
                 grouping: Components.Schemas.ViewDisplay.GroupingPayload,
                 groupFieldId: Swift.String? = nil,
                 columns: Components.Schemas.ViewDisplay.ColumnsPayload,
+                cardFields: Components.Schemas.ViewDisplay.CardFieldsPayload? = nil,
                 background: Components.Schemas.ViewBackground? = nil,
                 backgroundImage: Swift.String? = nil
             ) {
@@ -6388,6 +6416,7 @@ extension Components {
                 self.grouping = grouping
                 self.groupFieldId = groupFieldId
                 self.columns = columns
+                self.cardFields = cardFields
                 self.background = background
                 self.backgroundImage = backgroundImage
             }
@@ -6396,6 +6425,7 @@ extension Components {
                 case grouping
                 case groupFieldId
                 case columns
+                case cardFields
                 case background
                 case backgroundImage
             }
@@ -7036,6 +7066,10 @@ extension Components {
             public var version: Swift.Int64
             /// - Remark: Generated from `#/components/schemas/IssueAttachment/createdAt`.
             public var createdAt: Foundation.Date
+            /// Who uploaded the file. Deleting it needs the right to change the issue and being the uploader or a project manager (ADR 0075). Always sent since v1.2 (optional so clients still read older servers).
+            ///
+            /// - Remark: Generated from `#/components/schemas/IssueAttachment/uploaderId`.
+            public var uploaderId: Swift.String?
             /// Creates a new `IssueAttachment`.
             ///
             /// - Parameters:
@@ -7047,6 +7081,7 @@ extension Components {
             ///   - state:
             ///   - version:
             ///   - createdAt:
+            ///   - uploaderId: Who uploaded the file. Deleting it needs the right to change the issue and being the uploader or a project manager (ADR 0075). Always sent since v1.2 (optional so clients still read older servers).
             public init(
                 id: Swift.String,
                 name: Swift.String,
@@ -7055,7 +7090,8 @@ extension Components {
                 mediaType: Swift.String? = nil,
                 state: Components.Schemas.IssueAttachment.StatePayload,
                 version: Swift.Int64,
-                createdAt: Foundation.Date
+                createdAt: Foundation.Date,
+                uploaderId: Swift.String? = nil
             ) {
                 self.id = id
                 self.name = name
@@ -7065,6 +7101,7 @@ extension Components {
                 self.state = state
                 self.version = version
                 self.createdAt = createdAt
+                self.uploaderId = uploaderId
             }
             public enum CodingKeys: String, CodingKey {
                 case id
@@ -7075,6 +7112,7 @@ extension Components {
                 case state
                 case version
                 case createdAt
+                case uploaderId
             }
         }
         /// - Remark: Generated from `#/components/schemas/AttachmentPage`.
@@ -7738,6 +7776,10 @@ extension Components {
             public var labelIds: Components.Schemas.IssueReferenceIDs
             /// - Remark: Generated from `#/components/schemas/Issue/checklist`.
             public var checklist: Components.Schemas.IssueChecklist?
+            /// True when a live issue the caller can read, not in a done or canceled status, blocks this one (a `blocks` relation, ADR 0074). Omitted otherwise.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Issue/blocked`.
+            public var blocked: Swift.Bool?
             /// Creates a new `Issue`.
             ///
             /// - Parameters:
@@ -7762,6 +7804,7 @@ extension Components {
             ///   - assigneeIds:
             ///   - labelIds:
             ///   - checklist:
+            ///   - blocked: True when a live issue the caller can read, not in a done or canceled status, blocks this one (a `blocks` relation, ADR 0074). Omitted otherwise.
             public init(
                 milestoneId: Swift.String? = nil,
                 parentId: Swift.String? = nil,
@@ -7783,7 +7826,8 @@ extension Components {
                 description: Components.Schemas.RichTextDoc,
                 assigneeIds: Components.Schemas.IssueReferenceIDs,
                 labelIds: Components.Schemas.IssueReferenceIDs,
-                checklist: Components.Schemas.IssueChecklist? = nil
+                checklist: Components.Schemas.IssueChecklist? = nil,
+                blocked: Swift.Bool? = nil
             ) {
                 self.milestoneId = milestoneId
                 self.parentId = parentId
@@ -7806,6 +7850,7 @@ extension Components {
                 self.assigneeIds = assigneeIds
                 self.labelIds = labelIds
                 self.checklist = checklist
+                self.blocked = blocked
             }
             public enum CodingKeys: String, CodingKey {
                 case milestoneId
@@ -7829,6 +7874,7 @@ extension Components {
                 case assigneeIds
                 case labelIds
                 case checklist
+                case blocked
             }
         }
         /// Task items of the description, nested ones included. Omitted when the description has none.

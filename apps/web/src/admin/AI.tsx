@@ -5,6 +5,7 @@ import { api, check, data, message, pages, versionTag } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
 import { isOrgAdmin, useKey, useScope } from "../issues.ts";
 import { Forbidden, useAdminAction } from "./common.tsx";
+import { ask } from "../confirm.tsx";
 
 type Provider = components["schemas"]["ModelProvider"];
 type Kind = components["schemas"]["ModelProviderKind"];
@@ -68,11 +69,12 @@ export function AIProviders() {
         <td className="actions">
           <button className="secondary" onClick={() => { setEditing(p); }}>Edit<span className="visually-hidden"> {p.name}</span></button>
           <button className="quiet danger" disabled={action.busy} onClick={() => {
-            if (!confirm(`Delete the provider ${p.name}? Its key is deleted; usage records stay.`)) return;
-            action.run(async () => {
-              check(await api.DELETE("/orgs/{org}/model-providers/{provider}", { params: { path: { org, provider: p.id }, header: { "If-Match": versionTag(p.version) } } }));
-              if (editing !== "new" && editing?.id === p.id) setEditing(undefined);
-              await refresh();
+            ask({ title: `Delete the provider ${p.name}?`, detail: "Its key is deleted; usage records stay.", action: "Delete" }, () => {
+              action.run(async () => {
+                check(await api.DELETE("/orgs/{org}/model-providers/{provider}", { params: { path: { org, provider: p.id }, header: { "If-Match": versionTag(p.version) } } }));
+                if (editing !== "new" && editing?.id === p.id) setEditing(undefined);
+                await refresh();
+              });
             });
           }}>Delete<span className="visually-hidden"> {p.name}</span></button>
         </td>
@@ -233,10 +235,11 @@ export function Budgets() {
           <td className="actions">
             {editing !== b.id && <button className="secondary" onClick={() => { setEditing(b.id); }}>Edit<span className="visually-hidden"> {name}</span></button>}
             <button className="quiet danger" disabled={action.busy} onClick={() => {
-              if (!confirm(`Delete the ${name} budget?`)) return;
-              action.run(async () => {
-                check(await api.DELETE("/orgs/{org}/budgets/{budget}", { params: { path: { org, budget: b.id }, header: { "If-Match": versionTag(b.version) } } }));
-                await refresh();
+              ask({ title: `Delete the ${name} budget?`, action: "Delete" }, () => {
+                action.run(async () => {
+                  check(await api.DELETE("/orgs/{org}/budgets/{budget}", { params: { path: { org, budget: b.id }, header: { "If-Match": versionTag(b.version) } } }));
+                  await refresh();
+                });
               });
             }}>Delete<span className="visually-hidden"> {name}</span></button>
           </td>

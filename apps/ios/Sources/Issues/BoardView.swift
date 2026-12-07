@@ -93,9 +93,9 @@ struct BoardView: View {
         ScrollView([.horizontal, .vertical]) {
             HStack(alignment: .top, spacing: 8) {
                 ForEach(board.columns, id: \.id) { column in
-                    columnView(id: column.id, name: column.name, items: cards[column.id] ?? [], board: board)
+                    columnView(id: column.id, name: column.name, status: status(of: column), items: cards[column.id] ?? [], board: board)
                 }
-                if !unmapped.isEmpty { columnView(id: nil, name: "Unmapped", items: unmapped, board: board) }
+                if !unmapped.isEmpty { columnView(id: nil, name: "Unmapped", status: nil, items: unmapped, board: board) }
             }
             .padding()
         }
@@ -109,13 +109,25 @@ struct BoardView: View {
         .disabled(busy)
     }
 
-    private func columnView(id: String?, name: String, items: [Issue], board: BoardColumns) -> some View {
+    /// The status a column's header shows: the one category and colour all its mapped statuses share, if they do.
+    private func status(of column: Components.Schemas.BoardColumn) -> Components.Schemas.WorkflowStatus? {
+        let statuses = column.mappings.map { store.cachedTypes($0.projectId).status(type: $0._type, id: $0.status) }
+        guard let first = statuses.first ?? nil,
+              statuses.allSatisfy({ $0?.category == first.category && $0?.color == first.color }) else { return nil }
+        return first
+    }
+
+    private func columnView(id: String?, name: String, status: Components.Schemas.WorkflowStatus?, items: [Issue], board: BoardColumns) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            // Small-capital column header with its count (ADR 0072).
+            // Small-capital column header with its count (ADR 0072), as a status lozenge when the column has one status (ADR 0073).
             HStack(spacing: 6) {
-                Text(name.uppercased()).font(.caption.weight(.semibold)).tracking(0.5)
-                    .foregroundStyle(background == nil ? .readableSecondary : .boardScrimText)
-                    .accessibilityLabel(name)
+                if let status {
+                    StatusLozenge(name: name, status: status)
+                } else {
+                    Text(name.uppercased()).font(.caption.weight(.semibold)).tracking(0.5)
+                        .foregroundStyle(background == nil ? .readableSecondary : .boardScrimText)
+                        .accessibilityLabel(name)
+                }
                 Text("\(items.count)").font(.caption).foregroundStyle(background == nil ? .readableSecondary : .boardScrimText)
             }
             .boardScrim(background != nil)

@@ -1,0 +1,71 @@
+import { BlockedIcon, defaultStatusColor, onColor, PriorityIcon, StatusIcon, TypeIcon } from "@schoty/design-tokens";
+import type { CSSProperties } from "react";
+import { shortDate } from "./dates.ts";
+import { priorityLabel, typeName, workflowStatus, type Issue, type ProjectIssueType, type WorkflowStatus } from "./issues.ts";
+
+/**
+ * A status label with its category icon and colour (ADR 0073). A status on its category's default colour takes the
+ * themed category tokens (as does any other category's default); any other workflow colour fills the lozenge, with black or white text.
+ */
+export function StatusLozenge({ status, children }: { status: WorkflowStatus | undefined; children: string }) {
+  if (!status) return <span className="lozenge">{children}</span>;
+  // Any server default counts as uncustomised, so a status moved to another category takes that category's colours.
+  const custom = !Object.values(defaultStatusColor).includes(status.color.toLowerCase());
+  const style = custom ? { "--status-bg": status.color, "--status-fg": onColor(status.color) } as CSSProperties : undefined;
+  return <span className={`lozenge status-${status.category}`} style={style}><StatusIcon category={status.category} />{children}</span>;
+}
+
+export function IssueStatus({ types, issue }: { types: ProjectIssueType[] | undefined; issue: Pick<Issue, "type" | "status"> }) {
+  const status = workflowStatus(types, issue);
+  return <StatusLozenge status={status}>{status?.name ?? issue.status}</StatusLozenge>;
+}
+
+export const PriorityLabel = ({ priority }: { priority: Issue["priority"] }) =>
+  <span className={`priority priority-${priority}`}><PriorityIcon priority={priority} />{priorityLabel[priority]}</span>;
+
+/** The type's icon and name; `iconOnly` keeps the name for assistive tech and the tooltip (cards). */
+export function TypeLabel({ types, type, iconOnly = false }: { types: ProjectIssueType[] | undefined; type: string; iconOnly?: boolean }) {
+  const icon = types?.find((item) => item.type.key === type)?.type.settings.icon ?? type;
+  const name = typeName(types, type);
+  return <span className="type" title={iconOnly ? name : undefined}><TypeIcon type={icon} />
+    {iconOnly ? <span className="visually-hidden">{name}</span> : name}</span>;
+}
+
+/** A short date with the full date as its tooltip (docs/26, V12-4). */
+export function DateText({ value, prefix = "" }: { value: string; prefix?: string }) {
+  const { short, full } = shortDate(value);
+  return <time dateTime={value} title={full}>{prefix}{short}</time>;
+}
+
+const letters = new Intl.Segmenter();
+const initials = (name: string) => name.split(/\s+/u).filter(Boolean).slice(0, 2)
+  .map((word) => letters.segment(word)[Symbol.iterator]().next().value?.segment ?? "").join("").toUpperCase() || "?";
+
+/**
+ * Assignee avatars (initials), at most `limit` and then "+n". The avatars are decoration: the names are
+ * visible beside them (`named`) or else read out from hidden text, and each avatar's tooltip names the person.
+ * `full` gives the people's full names for initials and tooltips where `names` says "You".
+ */
+export function Avatars({ names, full = names, limit = 3, named = false }: { names: string[]; full?: string[]; limit?: number; named?: boolean }) {
+  if (names.length === 0) return named ? <>—</> : null;
+  const shown = full.slice(0, limit);
+  const rest = full.slice(limit);
+  return <span className="avatars">
+    {shown.map((name, at) => <span key={at} className="avatar" title={name} aria-hidden="true">{initials(name)}</span>)}
+    {rest.length > 0 && <span className="avatar" title={rest.join(", ")} aria-hidden="true">+{rest.length}</span>}
+    {named ? <span>{names.join(", ")}</span> : <span className="visually-hidden">Assignees: {names.join(", ")}</span>}
+  </span>;
+}
+
+/** Label chips, at most `limit` and then "+n" with the others in its tooltip. */
+export function LabelChips({ names, limit = Infinity }: { names: string[]; limit?: number }) {
+  if (names.length === 0) return null;
+  const rest = names.slice(limit);
+  return <span className="label-chips"><span className="visually-hidden">Labels: </span>
+    {names.slice(0, limit).map((name, at) => <span key={at} className="label-chip">{name}</span>)}
+    {rest.length > 0 && <span className="label-chip" title={rest.join(", ")}>+{rest.length}<span className="visually-hidden"> more: {rest.join(", ")}</span></span>}
+  </span>;
+}
+
+/** An open, readable issue blocks this one (ADR 0074). */
+export const BlockedBadge = () => <span className="blocked"><BlockedIcon />Blocked</span>;
