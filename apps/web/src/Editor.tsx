@@ -3,7 +3,9 @@ import type { RichTextDoc } from "@schoty/sdk";
 import { useEffect, useRef } from "react";
 
 /** Mounts the shared Tiptap schema. Content is built from JSON nodes; no HTML is rendered. */
-export default function DescriptionEditor({ doc, onChange, editable = true }: { doc: RichTextDoc; onChange: (doc: RichTextDoc) => void; editable?: boolean }) {
+export default function DescriptionEditor({ doc, onChange, editable = true, label = "Description" }: {
+  doc: RichTextDoc; onChange: (doc: RichTextDoc) => void; editable?: boolean; label?: string;
+}) {
   const element = useRef<HTMLDivElement>(null);
   const change = useRef(onChange);
   useEffect(() => { change.current = onChange; }, [onChange]);
@@ -11,7 +13,7 @@ export default function DescriptionEditor({ doc, onChange, editable = true }: { 
     if (!element.current) return;
     const editor = createSchotyEditor({ element: element.current, doc: doc as unknown as EditorDoc, editable, onChange: (next) => { change.current(next as unknown as RichTextDoc); } });
     if (!editable) editor.view.dom.setAttribute("aria-readonly", "true");
-    editor.view.dom.setAttribute("aria-label", "Description");
+    editor.view.dom.setAttribute("aria-label", label);
     editor.view.dom.setAttribute("role", "textbox");
     editor.view.dom.setAttribute("aria-multiline", "true");
     return () => { editor.destroy(); };

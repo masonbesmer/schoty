@@ -156,7 +156,7 @@ test("build, publish and dry run an automation, see it run, and export it (B06, 
   await expect(panel.getByRole("table")).toContainText("Succeeded", { timeout: 15_000 });
 
   await page.goto(`/?org=${org}&project=${project}&issue=${urgent.id}`);
-  await expect(page.getByRole("region", { name: "Comments" })).toContainText("Escalated by automation", { timeout: 15_000 });
+  await expect(page.getByRole("region", { name: "Activity" })).toContainText("Escalated by automation", { timeout: 15_000 });
 
   await page.goto(`/?org=${org}&settings=projects&item=${project}`);
   await panel.getByRole("listitem", { name: "Escalate urgent" }).getByRole("button", { name: "Open" }).click();

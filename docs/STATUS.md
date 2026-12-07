@@ -1677,3 +1677,35 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
   - axe passes in both themes on the view, the popovers, the conflict and the narrow layout.
   - The aside stacks at 800px and 600px, and the Properties toggle survives a reload.
 - Next: V12-7.
+
+### V12-7 — Activity and comments (2026-12-07, Claude Code)
+
+- No contract change. The view uses the existing `GET /issues/{issue}/activity` and the comment endpoints; `PATCH` and `DELETE /comments/{comment}` send `If-Match` with the comment's version.
+- Activity (`Activity.tsx`, replacing `Comments` in `IssueDetail.tsx`):
+  - An "Activity" section with an "All / Comments / History" tablist: roving tab stops, arrow and Home/End keys, one tabpanel.
+  - All: root comments and the non-comment history, ordered by time and then by id. Comments: comments only. History: every activity entry, including comment events, with "Load more history" past 100.
+  - A history line shows the actor ("You", the member's name or "Someone"), a phrase for the event kind (raw kind when unknown) and the time. It carries `data-kind` and `data-actor` for tests.
+- Comments:
+  - A read-only renderer replaces the plain-text dump, so the editor is not loaded to read a comment. It renders marks, links by the editor's `isSafeHref` rule, mentions as `@Name`, issue references as chips (key, title, status) that open the issue, "Unavailable reference" as the editor shows it, and images and unknown leaves as placeholders.
+  - Replies are fetched per root comment (`parentId`) and nested. Reply needs `comment`; focus goes into the reply box and back to the Reply button.
+  - Edit shows for the author only; Delete for the author or a project manager, matching `ChangeIssueComment`. Neither shows on a deleted comment, and viewers see no actions and no comment box.
+  - "Edit comment" uses the rich editor (`Editor.tsx` takes a `label`). "Delete comment" confirms with the author's name. A 412 refetches and says so. Focus returns to the opening button, or to the selected filter after a delete.
+- Review: an independent reviewer confirmed these items, all fixed:
+  - All sorted RFC 3339 strings, which misorders times within one second. It now compares parsed times, then ids.
+  - Closing a reply dropped focus to the page, and the reply box did not take focus.
+  - Images were dropped silently from comments.
+  - The negative test accepted 404, and it did not check that the comment stayed unchanged. The history test did not tie the shown actor to the audit actor.
+- Open: replies cost one request per root comment, because `IssueComment` has no reply count. A count, or replies in the list response, would need a contract change. Follow-up.
+- Commands, each exit 0 on the final tree:
+  - `pnpm --filter @schoty/web lint`, `typecheck` and `test` (69).
+  - `SCHOTY_FAKEGIT_PORT=18191 make test-e2e`: 69 passed. `v12.spec.ts` has 1 new journey. `v03` and `v07` look for the "Activity" region instead of "Comments".
+  - Earlier runs failed, and each failure is fixed above: a low-contrast danger button in the delete dialog (now `danger-fill`), the time comparison (the activity row and the audit row read the clock separately, 11 ms apart, so the test allows 1 s), and the expected issue-view baseline change.
+  - Go and contract tests were not run: no server or contract file changed.
+- Visual baselines, inspected before they were refreshed: `issue-view-light` and `issue-view-dark` now show the Activity heading, tabs and two history lines. History times have a fixed width, so the time masks keep their size.
+- Gate evidence, the activity journey in `v12.spec.ts`:
+  - Edit and delete show only to permitted users: the author (contributor) edits and deletes their own comment; the project manager deletes but cannot edit it; the viewer sees neither.
+  - Cole's `PATCH` and `DELETE` of the owner's comment return 403, and the comment keeps its version. The UI offers him neither.
+  - A status change made in the view shows one `issue.transitioned` history line whose actor and time match the audit event. The sequence of `issue.*` lines equals the issue's audit events.
+  - Replies, the mention and the reference chip (key, title, status) render.
+  - axe passes in both themes on the Activity tab, the History filter and both dialogs.
+- Next: V12-8.

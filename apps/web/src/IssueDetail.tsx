@@ -1,15 +1,16 @@
+import { Activity } from "./Activity.tsx";
 import { IssueAgentRuns } from "./AgentRuns.tsx";
 import { Assist } from "./Assist.tsx";
 import { GitLinks } from "./GitLinks.tsx";
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { announce } from "./announce.tsx";
-import { api, data, message, problemCode, requestKey, versionTag } from "./api.ts";
+import { api, data, message, problemCode, versionTag } from "./api.ts";
 import { Transitions } from "./Transitions.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { IssueStatus } from "./Badges.tsx";
-import { docText, isUUID, textDoc, useKey, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
+import { isUUID, useKey, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
 import { DescriptionField, PropertiesAside, TitleField, useSave } from "./IssueProperties.tsx";
 import { usePreference } from "./prefs.ts";
 import { href, navigate, samePlace, useRoute, type Route } from "./route.ts";
@@ -73,42 +74,6 @@ function WatchToggle({ issue }: { issue: Issue }) {
     })}>Watch issue</button>
     <Alert>{action.error}</Alert>
   </>;
-}
-
-function Comments({ issue }: { issue: Issue }) {
-  const { org } = useScope();
-  const key = useKey();
-  const action = useAction();
-  const [text, setText] = useState("");
-  const comments = useQuery({
-    queryKey: key("issue", issue.id, "comments"),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}/comments", { params: { path: { org, issue: issue.id }, query: { limit: 100 } }, signal })).items,
-  });
-  return <section aria-labelledby="comments-title">
-    <h3 id="comments-title">Comments</h3>
-    {comments.error && <Alert>{message(comments.error)}</Alert>}
-    <ol className="records">{(comments.data ?? []).map((item) => <li key={item.id}>
-      {item.authorName && <p><strong>{item.authorName}</strong></p>}
-      <p>{item.deletedAt ? <em>Deleted comment</em> : item.body ? docText(item.body) : ""}</p>
-      <time className="muted" dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString()}</time>
-    </li>)}</ol>
-    <form onSubmit={(event) => {
-      event.preventDefault();
-      void action.run(async () => {
-        data(await api.POST("/orgs/{org}/issues/{issue}/comments", {
-          params: { path: { org, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } }, body: { body: textDoc(text) },
-        }));
-        setText("");
-        await comments.refetch();
-      });
-    }}>
-      <fieldset disabled={action.busy}>
-        <label className="field"><span>Add a comment</span><textarea rows={3} required value={text} onChange={(event) => { setText(event.target.value); }} /></label>
-        <Alert>{action.error}</Alert>
-        <button type="submit">Comment</button>
-      </fieldset>
-    </form>
-  </section>;
 }
 
 /** Links of installed plugins (ADR 0053), built by the server from ids only; opened in a new tab without referrer. */
@@ -330,7 +295,7 @@ export function IssueView({ reference }: { reference: string }) {
         <IssueAgentRuns issue={current} />
         <GitLinks issue={current} />
         <PluginLinks issue={current} />
-        <Comments issue={current} />
+        <Activity issue={current} can={{ comment: project?.capabilities.comment ?? false, administer: project?.capabilities.administer ?? false }} />
         <Alert>{action.error}</Alert>
         <div className="actions">
           <button className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {

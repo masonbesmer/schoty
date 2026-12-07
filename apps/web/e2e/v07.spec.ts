@@ -291,7 +291,7 @@ test("watching: a comment on a watched issue reaches the watcher's inbox", async
   await expect(avery.getByRole("list", { name: "Notifications" })).toContainText(`Workspace Owner commented on ${issue.key} Watched rollout plan`);
   // The comment shows its author's name.
   await avery.goto(issueURL(issue.key));
-  await expect(detail.getByRole("region", { name: "Comments" }).getByText("Workspace Owner", { exact: true })).toBeVisible();
+  await expect(detail.getByRole("region", { name: "Activity" }).locator(".comment").getByText("Workspace Owner", { exact: true })).toBeVisible();
 });
 
 test("notification levels: a project set to all activity puts new issues in the inbox", async () => {

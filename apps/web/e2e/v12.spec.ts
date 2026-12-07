@@ -862,3 +862,124 @@ test("issue view: two sessions edit the same title, and description text survive
   await expect.poll(async () => JSON.stringify((await api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`)).description)).toContain(`Unsaved words ${run}`);
   await expect(editor).toContainText(`Unsaved words ${run}`);
 });
+
+test("activity: comments, replies, mentions and chips; edit and delete only for permitted users; history matches the audit", async ({ browser }) => {
+  // Cole contributes to CORE; Vera only reads it.
+  const { token } = await api<{ token: string }>(owner, "POST", `/orgs/${org}/invites`, { email: `cole-${run}@example.test`, role: "member" }, {}, 201);
+  const cole = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } })).newPage();
+  expect((await cole.request.post(`/api/v1/orgs/${org}/invites/redeem`, {
+    headers: { Origin: base }, data: { token, displayName: `Cole ${run}`, password: "v12 member fixture password only" },
+  })).status()).toBe(201);
+  const coleId = (await api<{ id: string }>(cole, "GET", "/me")).id;
+  await api(owner, "POST", `/orgs/${org}/projects/${core}/grants`, { userId: coleId, role: "contributor" },
+    { "If-Match": await etag(owner, `/orgs/${org}/projects/${core}`) }, 201);
+
+  const issue = await createIssue(core, `Activity ${run}`);
+  const path = `/orgs/${org}/issues/${issue.id}`;
+  type Comment = { id: string; version: number };
+  const post = async (page: Page, content: object[]) => api<Comment>(page, "POST", `${path}/comments`,
+    { body: { type: "doc", schemaVersion: 1, content: [{ type: "paragraph", content }] } }, { ...key(), "If-Match": await etag(page, path) }, 201);
+  const ownerComment = await post(owner, [{ type: "text", text: "Over to " }, { type: "mention", attrs: { id: coleId, label: "Cole" } },
+    { type: "text", text: ", see " }, { type: "issueRef", attrs: { id: issues.high?.id } }]);
+  await post(cole, [{ type: "text", text: `Cole's note ${run}` }]);
+
+  // The API refuses Cole's edit and delete of the owner's comment.
+  for (const method of ["PATCH", "DELETE"]) {
+    const response = await cole.request.fetch(`/api/v1${path}/comments/${ownerComment.id}`, {
+      method, headers: { Origin: base, "If-Match": `"${String(ownerComment.version)}"` }, ...(method === "PATCH" && { data: { body: { type: "doc", schemaVersion: 1, content: [] } } }),
+    });
+    expect(response.status(), `${method} by another member`).toBe(403);
+  }
+  const unchanged = (await api<{ items: (Comment & { body: unknown })[] }>(owner, "GET", `${path}/comments`)).items.find((c) => c.id === ownerComment.id);
+  expect(unchanged?.version).toBe(ownerComment.version);
+
+  const open = async (page: Page) => {
+    await page.goto(`/?org=${org}&issue=${issue.key}`);
+    const activity = page.getByRole("region", { name: `${issue.key} ${issue.title}` }).getByRole("region", { name: "Activity" });
+    await expect(activity.locator(".activity-list > .comment")).toHaveCount(2);
+    return activity;
+  };
+  const item = (activity: ReturnType<Page["getByRole"]>, text: string) => activity.locator(".comment").filter({ hasText: text });
+
+  // Owner (project manager): edits only their own comment, deletes either. The mention and the chip render.
+  const mine = await open(owner);
+  const ownerItem = item(mine, "Over to");
+  await expect(ownerItem.locator(".mention")).toHaveText(`@Cole ${run}`);
+  const chip = ownerItem.getByRole("link", { name: new RegExp(`^${issues.high?.key ?? ""} High unassigned ${run}`, "u") });
+  await expect(chip).toContainText("Backlog");
+  await expect(ownerItem.getByRole("button", { name: /^Edit/u })).toBeVisible();
+  await expect(ownerItem.getByRole("button", { name: /^Delete/u })).toBeVisible();
+  await expect(item(mine, "Cole's note").getByRole("button", { name: /^Edit/u })).toHaveCount(0);
+  await expect(item(mine, "Cole's note").getByRole("button", { name: /^Delete/u })).toBeVisible();
+  await noViolations(owner, "issue activity");
+
+  // Cole: edit and delete on his own comment only; he replies to the owner.
+  const theirs = await open(cole);
+  await expect(item(theirs, "Over to").getByRole("button", { name: /^(Edit|Delete)/u })).toHaveCount(0);
+  const coleItem = item(theirs, "Cole's note");
+  await coleItem.getByRole("button", { name: /^Edit/u }).click();
+  const edit = cole.getByRole("dialog", { name: "Edit comment" });
+  const editor = edit.getByRole("textbox", { name: "Comment" });
+  await expect(editor).toContainText(`Cole's note ${run}`);
+  await noViolations(cole, "edit comment dialog");
+  await editor.click();
+  await cole.keyboard.press("End");
+  await cole.keyboard.type(" revised");
+  await edit.getByRole("button", { name: "Save comment" }).click();
+  await expect(edit).toHaveCount(0);
+  await expect(coleItem).toContainText(`Cole's note ${run} revised`);
+  await expect(coleItem).toContainText("edited");
+  await expect(coleItem.getByRole("button", { name: /^Edit/u })).toBeFocused();
+  await item(theirs, "Over to").getByRole("button", { name: `Reply to Workspace Owner` }).click();
+  await expect(theirs.getByLabel("Reply to Workspace Owner")).toBeFocused();
+  await theirs.getByLabel("Reply to Workspace Owner").fill(`A reply ${run}`);
+  await theirs.getByRole("button", { name: "Reply", exact: true }).click();
+  await expect(item(theirs, "Over to").getByRole("list", { name: "Replies to Workspace Owner" })).toContainText(`A reply ${run}`);
+  await expect(item(theirs, "Over to").getByRole("button", { name: "Reply to Workspace Owner" })).toBeFocused();
+
+  // Vera (viewer): no reply, edit, delete or comment box.
+  const read = await open(viewer);
+  await expect(read.getByRole("button", { name: /^(Reply|Edit|Delete)/u })).toHaveCount(0);
+  await expect(read.getByLabel("Add a comment")).toHaveCount(0);
+
+  // The owner deletes Cole's comment; focus returns to the filter.
+  await owner.reload();
+  const deleting = item(mine, "Cole's note");
+  await deleting.getByRole("button", { name: /^Delete/u }).click();
+  const confirm = owner.getByRole("dialog", { name: "Delete comment" });
+  await expect(confirm).toContainText(`Delete this comment by Cole ${run}?`);
+  await noViolations(owner, "delete comment dialog");
+  await confirm.getByRole("button", { name: "Delete comment" }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(mine.getByText("Deleted comment")).toBeVisible();
+  await expect(mine.getByRole("tab", { name: "All" })).toBeFocused();
+
+  // History: a status change made in the view shows as the audit recorded it.
+  const state = owner.getByRole("region", { name: `${issue.key} ${issue.title}` }).locator(".issue-state");
+  await state.getByRole("button", { name: "Plan" }).click();
+  await expect(state.getByText("To do", { exact: true })).toBeVisible();
+  await mine.getByRole("tab", { name: "All" }).focus();
+  await owner.keyboard.press("ArrowRight");
+  await owner.keyboard.press("ArrowRight");
+  await expect(mine.getByRole("tab", { name: "History" })).toHaveAttribute("aria-selected", "true");
+  await expect(mine.getByRole("tab", { name: "History" })).toBeFocused();
+  const transitioned = mine.locator('.history[data-kind="issue.transitioned"]');
+  await expect(transitioned).toHaveCount(1);
+  type Audit = { actorId?: string; actorDisplayName?: string; action: string; targetId?: string; occurredAt: string };
+  const audit = (await api<{ items: Audit[] }>(owner, "GET", `/orgs/${org}/audit-events?targetType=issue&action=issue.transitioned`)).items
+    .filter((event) => event.targetId === issue.id);
+  expect(audit).toHaveLength(1);
+  await expect(transitioned).toContainText("You changed the status");
+  expect(audit[0]?.actorDisplayName).toBe("Workspace Owner");
+  await expect(transitioned).toHaveAttribute("data-actor", audit[0]?.actorId ?? "");
+  // The activity row and the audit row are written in one transaction, each with its own clock reading.
+  const shown = Date.parse(await transitioned.locator("time").getAttribute("datetime") ?? "");
+  expect(Math.abs(shown - Date.parse(audit[0]?.occurredAt ?? ""))).toBeLessThan(1000);
+  // Every audited issue event of this issue is a history line, in order.
+  const events = (await api<{ items: Audit[] }>(owner, "GET", `/orgs/${org}/audit-events?targetType=issue`)).items.filter((event) => event.targetId === issue.id);
+  const kinds = await mine.locator(".history").evaluateAll((lines) => lines.map((line) => line.getAttribute("data-kind")));
+  expect(kinds.filter((kind) => kind?.startsWith("issue."))).toEqual(events.map((event) => event.action).reverse());
+  expect(kinds).toEqual(expect.arrayContaining(["comment.created", "comment.updated", "comment.deleted"]));
+  await noViolations(owner, "issue history");
+  await cole.context().close();
+});
