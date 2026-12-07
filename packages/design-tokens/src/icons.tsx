@@ -38,3 +38,6 @@ export const PriorityIcon = ({ priority: value }: { priority: Priority }) => val
 
 /** Built-in types have their own icon; custom types get a plain square. */
 export const TypeIcon = ({ type: key }: { type: string }) => <Icon>{type[key] ?? <rect x="3" y="3" width="10" height="10" rx="2" />}</Icon>;
+
+/** Blocked by another issue: a circle with a bar, drawn next to the word "Blocked". */
+export const BlockedIcon = () => <Icon><circle cx="8" cy="8" r="6" /><path d="M5 8h6" /></Icon>;

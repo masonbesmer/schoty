@@ -355,3 +355,101 @@ test("board: a URL sort orders the cards like issues/query and survives a reload
   await expect(owner.getByText("Sorted: choose Board order to reorder cards.")).toHaveCount(0);
   await expect(owner.locator(".board .card")).toHaveCount(4);
 });
+
+/** Card titles the hover "Move…" button overlaps: the button sits in the card's foot (V12-4). */
+async function movesOverTitles(page: Page) {
+  const overlaps: string[] = [];
+  for (const card of await page.locator(".board .card:has(.card-move)").all()) {
+    await card.hover();
+    const button = await card.locator(".card-move").boundingBox();
+    const title = await card.locator(".card-title").boundingBox();
+    if (!button || !title) throw new Error("card without a title or Move button");
+    if (button.x < title.x + title.width && title.x < button.x + button.width && button.y < title.y + title.height && title.y < button.y + button.height) {
+      overlaps.push(await card.locator(".card-title").innerText());
+    }
+  }
+  return overlaps;
+}
+
+test("cards and rows: type, avatars, labels, blocker and short dates, each switchable per view", async ({ browser }) => {
+  // HIGH blocks URGENT; LOW blocks HIGH LABELLED but is then completed, so that issue is not blocked.
+  const issuePath = (issue: Issue | undefined) => `/orgs/${org}/issues/${issue?.id ?? ""}`;
+  const block = async (from: Issue | undefined, to: Issue | undefined) => api(owner, "POST", `${issuePath(from)}/relations`, { kind: "blocks", issueId: to?.id },
+    { ...key(), "If-Match": await etag(owner, issuePath(from)) }, 201);
+  await block(issues.high, issues.urgent);
+  await block(issues.low, issues.highLabelled);
+  for (const transition of ["1", "2", "3"]) {
+    await api(owner, "POST", `${issuePath(issues.low)}/transition`, { transitionId: `00000000-0000-4000-8000-00000000000${transition}` },
+      { ...key(), "If-Match": await etag(owner, issuePath(issues.low)) });
+  }
+  const longTitle = await createIssue(core, `A card title long enough to wrap across several lines of a narrow board column ${run}`);
+
+  const view = await board(`Card board ${run}`);
+  const card = (issue: Issue | undefined) => owner.locator(".board .card").filter({ has: owner.locator(".card-key", { hasText: new RegExp(`^${issue?.key ?? ""}$`, "u") }) });
+  const urgent = card(issues.urgent);
+  await expect(urgent.locator(".type")).toHaveAttribute("title", "Task");
+  await expect(urgent.locator(".lozenge")).toBeVisible();
+  await expect(urgent.getByText("Urgent", { exact: true })).toBeVisible();
+  await expect(urgent.locator(".avatar")).toHaveText(["WO"]);
+  await expect(urgent.locator(".avatar")).toHaveAttribute("title", "Workspace Owner");
+  await expect(urgent.locator(".label-chip")).toHaveText([`frontend-${run}`]);
+  await expect(urgent.getByText("Blocked", { exact: true })).toBeVisible();
+  const due = urgent.locator("time");
+  await expect(due).toHaveText(/^Due Dec 10(, 2026)?$/u);
+  await expect(due).toHaveAttribute("dateTime", "2026-12-10");
+  await expect(due).toHaveAttribute("title", "Thursday, December 10, 2026");
+  await expect(card(issues.highLabelled).getByText("Blocked", { exact: true })).toHaveCount(0);
+  await expect(card(longTitle)).toBeVisible();
+  expect(await movesOverTitles(owner)).toEqual([]);
+  await noViolations(owner, "board with every card field");
+
+  // A touch screen (44px targets, the button always shown) keeps the Move button off the title too.
+  const touch = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 }, hasTouch: true, isMobile: true,
+    storageState: await owner.context().storageState() })).newPage();
+  await touch.goto(`/?org=${org}&view=${view}`);
+  await expect(touch.locator(".board .card")).toHaveCount(5);
+  await expect(touch.locator(".board .card .card-move").first()).toBeVisible();
+  expect(await touch.locator(".card-move").first().evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  expect(await movesOverTitles(touch)).toEqual([]);
+  await touch.context().close();
+
+  // View settings turn every card field off; the view stores it and a reload keeps it.
+  await owner.getByRole("button", { name: "View settings" }).click();
+  const settings = owner.getByRole("dialog", { name: "View settings" });
+  const fields = settings.getByRole("group", { name: "Card fields" });
+  for (const field of ["Type", "Status", "Priority", "Assignees", "Labels", "Dates", "Blocked"]) await fields.getByRole("checkbox", { name: field, exact: true }).uncheck();
+  await noViolations(owner, "view settings card fields");
+  await settings.getByRole("button", { name: "Save view" }).click();
+  await expect(settings).toBeHidden();
+  expect((await api<{ display: { cardFields?: string[] } }>(owner, "GET", `/orgs/${org}/views/${view}`)).display.cardFields).toEqual([]);
+  await owner.reload();
+  await expect(urgent.locator(".card-title")).toBeVisible();
+  for (const part of [".type", ".lozenge", ".priority", ".avatar", ".label-chip", ".blocked", "time"]) await expect(urgent.locator(part), part).toHaveCount(0);
+  await expect(urgent.locator(".card-key")).toHaveText(issues.urgent?.key ?? "");
+
+  // Only labels and the blocker back on.
+  await owner.getByRole("button", { name: "View settings" }).click();
+  for (const field of ["Labels", "Blocked"]) await fields.getByRole("checkbox", { name: field, exact: true }).check();
+  await settings.getByRole("button", { name: "Save view" }).click();
+  await expect(settings).toBeHidden();
+  await expect(urgent.locator(".label-chip")).toHaveText([`frontend-${run}`]);
+  await expect(urgent.locator(".blocked")).toBeVisible();
+  await expect(urgent.locator(".avatar")).toHaveCount(0);
+
+  // Project list rows: avatars with names, label chips, short dates with the full date, the blocker mark beside the title.
+  await owner.goto(`/?org=${org}&project=${core}&columns=key,title,type,assignees,labels,due-date`);
+  const row = owner.locator("table.issues tbody tr").filter({ hasText: `Urgent mine ${run}` });
+  await expect(row.locator(".avatars")).toContainText("You");
+  await expect(row.locator(".label-chip")).toHaveText([`frontend-${run}`]);
+  await expect(row.locator("td.date time")).toHaveAttribute("title", "Thursday, December 10, 2026");
+  await expect(row.locator(".blocked")).toBeVisible();
+  expect(await wrapped(owner)).toEqual([]);
+  await noViolations(owner, "project list rows");
+  await owner.locator(".column-menu summary").click();
+  await owner.locator(".column-menu").getByRole("checkbox", { name: "Mark blocked issues" }).uncheck();
+  expect(param(owner, "blocked")).toBe("hide");
+  await expect(row.locator(".blocked")).toHaveCount(0);
+  await owner.reload();
+  await expect(row.locator(".avatars")).toBeVisible();
+  await expect(row.locator(".blocked")).toHaveCount(0);
+});

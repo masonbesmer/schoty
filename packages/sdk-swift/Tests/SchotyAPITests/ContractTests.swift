@@ -47,6 +47,7 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     #expect(issue.version == 17)
     #expect(issue.checklist?.total == 1)
     #expect(issue.checklist?.done == 1)
+    #expect(issue.blocked == true)
     #expect(issue.createdAt == ISO8601DateFormatter().date(from: "2026-11-28T14:03:07Z"))
 
     // Re-encode and compare. Documented normalization: Swift omits nil, so explicit
@@ -211,6 +212,7 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     #expect(value.display.background == .dawn)
     #expect(value.display.grouping == .field)
     #expect(value.display.groupFieldId == "00000000-0000-7000-8000-000000000005")
+    #expect(value.display.cardFields == [.labels, .blocked])
     #expect(try json(JSONEncoder().encode(value)) == json(fixture("saved-view")))
 }
 

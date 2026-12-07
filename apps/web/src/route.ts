@@ -10,6 +10,8 @@ export type Route = {
   filter?: string | undefined;
   /** Project list grouping (`status`, … or `field:<id>`), visible columns and sort; `sort` also on boards (docs/26, V12-3). */
   group?: string | undefined; columns?: string | undefined; sort?: string | undefined;
+  /** `hide` turns off the blocker mark on project list rows (docs/26, V12-4). */
+  blocked?: "hide" | undefined;
 };
 
 const pages = ["home", "inbox", "approvals", "agents", "dashboards"] as const;
@@ -20,7 +22,7 @@ function read(): Route {
   const value = (key: string) => params.get(key) ?? undefined;
   return { org: value("org"), project: value("project"), view: value("view"), issue: value("issue"), q: value("q"), trash: params.get("trash") === "1", csv: params.get("csv") === "1",
     settings: value("settings"), item: value("item"), page: pageOf(value("page")), filter: value("filter"),
-    group: value("group"), columns: value("columns"), sort: value("sort"),
+    group: value("group"), columns: value("columns"), sort: value("sort"), blocked: value("blocked") === "hide" ? "hide" : undefined,
     as: (["calendar", "timeline"] as const).find((mode) => mode === value("as")) };
 }
 

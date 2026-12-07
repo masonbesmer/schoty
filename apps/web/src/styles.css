@@ -139,13 +139,22 @@ textarea { resize: vertical; }
 .cards { list-style: none; margin: 0; padding: 0; display: grid; gap: .25rem; }
 .card { position: relative; background: var(--panel); border-radius: var(--radius); padding: .75rem; box-shadow: var(--raised); cursor: grab; }
 @media (hover: hover) { .card:hover { background: light-dark(#f7f8f9, #282e33); } }
-.card a { display: grid; gap: .2rem; color: var(--ink); text-decoration: none; padding-inline-end: 3.5rem; }
-/* The key sits at the foot of the card, as in common trackers; it stays first in the link's name. */
-.card:has(.card-key) { padding-bottom: 2.25rem; }
-.card-key { position: absolute; inset: auto auto .6rem .75rem; font: 600 .75rem var(--body); color: var(--muted); letter-spacing: .02em; }
+.card a { display: grid; gap: .2rem; color: var(--ink); text-decoration: none; }
+/* The key sits at the foot of the card, as in common trackers; it stays first in the link's name. The foot also
+   holds the Move button, so neither ever covers the title (V12-4). */
+.card:has(.card-key) { padding-bottom: calc(var(--target) + .5rem); }
+.card-key { position: absolute; inset: auto auto .25rem .75rem; font: 600 .75rem/var(--target) var(--body); color: var(--muted); letter-spacing: .02em; }
 .card-title { font-weight: 400; overflow-wrap: anywhere; }
 .card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; color: var(--muted); font-size: .857em; margin-top: .5rem; }
-.card-move { position: absolute; inset: .25rem .25rem auto auto; font-size: .857em; }
+.card-move { position: absolute; inset: auto .25rem .25rem auto; font-size: .857em; }
+.card-meta .avatars { margin-inline-start: auto; }
+.avatars { display: inline-flex; align-items: center; gap: .35rem; }
+.avatars .avatar + .avatar { margin-inline-start: -.6rem; }
+.avatar { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; font: 600 .65rem/1 var(--body);
+  background: var(--status-active-bg); color: var(--status-active-fg); box-shadow: 0 0 0 2px var(--panel); flex: none; }
+.label-chips { display: inline-flex; flex-wrap: wrap; gap: .25rem; }
+.label-chip { padding: 0 .35rem; border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); font-size: .857rem; white-space: nowrap; }
+.blocked { display: inline-flex; align-items: center; gap: .25rem; color: var(--danger); font-weight: 600; font-size: .857rem; white-space: nowrap; }
 .icon { flex: none; }
 .lozenge { display: inline-flex; align-items: center; gap: .25rem; padding: 0 .25rem; border-radius: var(--radius); background: var(--status-bg, var(--hover)); color: var(--status-fg, var(--ink));
   font-size: .75rem; font-weight: 700; line-height: 1.33; text-transform: uppercase; letter-spacing: .02em; max-width: 100%; overflow-wrap: anywhere; }

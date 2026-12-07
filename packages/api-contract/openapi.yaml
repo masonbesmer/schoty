@@ -7000,6 +7000,15 @@ components:
           uniqueItems: true
           description: List columns in order. Empty means the default set.
           items: { type: string, enum: [key, title, type, status, priority, assignees, labels, start-date, due-date, updated-at] }
+        cardFields:
+          type: array
+          maxItems: 7
+          uniqueItems: true
+          description: >-
+            What board cards show besides the key and title (ADR 0074). `blocked` also marks
+            blocked issues in list rows; lists otherwise follow `columns`. Absent means all of
+            them; empty means none.
+          items: { type: string, enum: [type, status, priority, assignees, labels, dates, blocked] }
         background: { $ref: "#/components/schemas/ViewBackground" }
         backgroundImage:
           type: string
@@ -7400,6 +7409,11 @@ components:
         assigneeIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
         labelIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
         checklist: { $ref: "#/components/schemas/IssueChecklist" }
+        blocked:
+          type: boolean
+          description: >-
+            True when a live issue the caller can read, not in a done or canceled status,
+            blocks this one (a `blocks` relation, ADR 0074). Omitted otherwise.
     IssueChecklist:
       type: object
       description: Task items of the description, nested ones included. Omitted when the description has none.

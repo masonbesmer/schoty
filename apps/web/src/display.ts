@@ -3,6 +3,17 @@ import type { Grouping } from "./grouping.ts";
 
 export type Column = components["schemas"]["ViewDisplay"]["columns"][number];
 export type IssueSort = components["schemas"]["IssueSort"];
+export type CardField = NonNullable<components["schemas"]["ViewDisplay"]["cardFields"]>[number];
+
+/** What a board card can show besides its key and title (ADR 0074); `blocked` also marks list rows. */
+export const cardFieldLabel: Record<CardField, string> = {
+  type: "Type", status: "Status", priority: "Priority", assignees: "Assignees", labels: "Labels", dates: "Dates", blocked: "Blocked",
+};
+const allCardFields = Object.keys(cardFieldLabel) as CardField[];
+
+/** A view's card fields: absent means all of them; values this client does not know are dropped. */
+export const cardFieldsOf = (display: { cardFields?: CardField[] | undefined }): CardField[] =>
+  display.cardFields ? display.cardFields.filter((field) => allCardFields.includes(field)) : allCardFields;
 
 export const defaultColumns: Column[] = ["key", "title", "type", "status", "priority", "due-date"];
 export const columnLabel: Record<Column, string> = {

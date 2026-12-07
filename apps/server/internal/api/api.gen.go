@@ -1410,13 +1410,13 @@ func (e IssueBacklinkSource) Valid() bool {
 
 // Defines values for IssueBulkChangesAcknowledgedWarnings.
 const (
-	Blocked IssueBulkChangesAcknowledgedWarnings = "blocked"
+	IssueBulkChangesAcknowledgedWarningsBlocked IssueBulkChangesAcknowledgedWarnings = "blocked"
 )
 
 // Valid indicates whether the value is a known member of the IssueBulkChangesAcknowledgedWarnings enum.
 func (e IssueBulkChangesAcknowledgedWarnings) Valid() bool {
 	switch e {
-	case Blocked:
+	case IssueBulkChangesAcknowledgedWarningsBlocked:
 		return true
 	default:
 		return false
@@ -2476,6 +2476,39 @@ func (e ViewBackground) Valid() bool {
 	case Sky:
 		return true
 	case Slate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ViewDisplayCardFields.
+const (
+	ViewDisplayCardFieldsAssignees ViewDisplayCardFields = "assignees"
+	ViewDisplayCardFieldsBlocked   ViewDisplayCardFields = "blocked"
+	ViewDisplayCardFieldsDates     ViewDisplayCardFields = "dates"
+	ViewDisplayCardFieldsLabels    ViewDisplayCardFields = "labels"
+	ViewDisplayCardFieldsPriority  ViewDisplayCardFields = "priority"
+	ViewDisplayCardFieldsStatus    ViewDisplayCardFields = "status"
+	ViewDisplayCardFieldsType      ViewDisplayCardFields = "type"
+)
+
+// Valid indicates whether the value is a known member of the ViewDisplayCardFields enum.
+func (e ViewDisplayCardFields) Valid() bool {
+	switch e {
+	case ViewDisplayCardFieldsAssignees:
+		return true
+	case ViewDisplayCardFieldsBlocked:
+		return true
+	case ViewDisplayCardFieldsDates:
+		return true
+	case ViewDisplayCardFieldsLabels:
+		return true
+	case ViewDisplayCardFieldsPriority:
+		return true
+	case ViewDisplayCardFieldsStatus:
+		return true
+	case ViewDisplayCardFieldsType:
 		return true
 	default:
 		return false
@@ -4435,6 +4468,9 @@ type InviteList struct {
 type Issue struct {
 	AssigneeIds IssueReferenceIDs `json:"assigneeIds"`
 
+	// Blocked True when a live issue the caller can read, not in a done or canceled status, blocks this one (a `blocks` relation, ADR 0074). Omitted otherwise.
+	Blocked *bool `json:"blocked,omitempty"`
+
 	// Checklist Task items of the description, nested ones included. Omitted when the description has none.
 	Checklist    *IssueChecklist   `json:"checklist,omitempty"`
 	CreatedAt    time.Time         `json:"createdAt"`
@@ -6293,6 +6329,9 @@ type ViewDisplay struct {
 	// BackgroundImage Opaque id of the view's uploaded background image (ADR 0061), served by `getViewBackgroundImage`. At most one of `background` and `backgroundImage` is set (422 `invalid_saved_view` otherwise). Set and cleared only by the background-image endpoints: saving a view may send back the stored id or omit it (both keep it); any other id is 422. Public boards never show it.
 	BackgroundImage *openapi_types.UUID `json:"backgroundImage,omitempty"`
 
+	// CardFields What board cards show besides the key and title (ADR 0074). `blocked` also marks blocked issues in list rows; lists otherwise follow `columns`. Absent means all of them; empty means none.
+	CardFields *[]ViewDisplayCardFields `json:"cardFields,omitempty"`
+
 	// Columns List columns in order. Empty means the default set.
 	Columns []ViewDisplayColumns `json:"columns"`
 
@@ -6301,6 +6340,9 @@ type ViewDisplay struct {
 	Grouping     ViewDisplayGrouping `json:"grouping"`
 	Layout       ViewDisplayLayout   `json:"layout"`
 }
+
+// ViewDisplayCardFields defines model for ViewDisplay.CardFields.
+type ViewDisplayCardFields string
 
 // ViewDisplayColumns defines model for ViewDisplay.Columns.
 type ViewDisplayColumns string

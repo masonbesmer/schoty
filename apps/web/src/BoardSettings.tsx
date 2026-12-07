@@ -2,8 +2,8 @@ import type { components } from "@schoty/sdk";
 import { useQueries } from "@tanstack/react-query";
 import { useState } from "react";
 import { Dialog } from "./Dialog.tsx";
-import { defaultColumns, type Column } from "./display.ts";
-import { ColumnChoices, GroupBy } from "./IssueTable.tsx";
+import { cardFieldsOf, defaultColumns, type Column } from "./display.ts";
+import { CardFieldChoices, ColumnChoices, GroupBy } from "./IssueTable.tsx";
 import { api, data, message, versionTag } from "./api.ts";
 import { useTeams } from "./admin/Access.tsx";
 import { Alert, useAction, val } from "./forms.tsx";
@@ -191,6 +191,9 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
   const [layout, setLayout] = useState(view.display.layout);
   const [columns, setColumns] = useState<Column[]>(view.display.columns.length > 0 ? view.display.columns : defaultColumns);
   const [background, setBackground] = useState(view.display.background);
+  // Stays absent ("all fields") unless the view stores a list or the reader changes it.
+  const [stored, setCardFields] = useState(view.display.cardFields);
+  const cardFields = cardFieldsOf({ cardFields: stored });
   // The editor shows the filter's chip-shaped rules; the rest (the project scope, nested groups) is kept as stored.
   const [{ rest, chips: initial }] = useState(() => splitFilter(view.query?.filter));
   const [chips, setChips] = useState(initial);
@@ -217,7 +220,7 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
             params: { path: { org, view: view.id }, header: { "If-Match": versionTag(version) } },
             body: { name: val(form, "name").trim(), scope, query: withFilter(view.query, joinFilter(rest, chips)),
               display: { layout, grouping, ...(grouping === "field" && { groupFieldId: groupField }), columns,
-                ...(background && { background }) },
+                ...(stored && { cardFields: stored }), ...(background && { background }) },
               ...((scope === "team" || scope === "project") && typeof scopeId === "string" && { scopeId }) },
           }));
         } catch (error) {
@@ -254,10 +257,12 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
           </select>
         </label>}
         {layout === "board" && <BackgroundImage view={view} onUploaded={() => { setBackground(undefined); }} />}
+        {layout === "board" && <CardFieldChoices fields={cardFields} onChange={setCardFields} />}
         {layout === "list" && <>
           <GroupBy grouping={grouping} fieldId={groupField} fields={fields} withProject hiddenField={hiddenField}
             onChange={(next, field) => { setGrouping(next); setGroupField(field); }} />
-          <ColumnChoices columns={columns} onChange={setColumns} />
+          <ColumnChoices columns={columns} onChange={setColumns} blocked={cardFields.includes("blocked")}
+            onBlocked={(on) => { setCardFields(on ? [...cardFields, "blocked"] : cardFields.filter((field) => field !== "blocked")); }} />
         </>}
         <p className="instruction">Shared views show each reader only the issues they can access.</p>
         <Alert>{action.error}</Alert>

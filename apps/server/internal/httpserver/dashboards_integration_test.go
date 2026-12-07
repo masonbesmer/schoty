@@ -391,6 +391,34 @@ func TestBoardBackground(t *testing.T) {
 	}
 }
 
+// Card fields are stored as sent (empty means none, absent means all); unknown or repeated values are refused (ADR 0074).
+func TestViewCardFields(t *testing.T) {
+	_, owner, a, _, _ := bootMembershipServer(t)
+	create := func(code int, key string, fields any) fieldObject {
+		t.Helper()
+		display := fieldObject{"layout": "board", "grouping": "none", "columns": []string{}}
+		if fields != nil {
+			display["cardFields"] = fields
+		}
+		view, _ := issueRequest(t, owner, code, "POST", a+"/views", fieldObject{"name": key, "scope": "personal", "query": fieldObject{}, "display": display}, "", key)
+		return view
+	}
+	if d := create(201, "absent", nil)["display"].(map[string]any); d["cardFields"] != nil {
+		t.Fatalf("absent card fields should stay absent: %v", d)
+	}
+	if d := create(201, "empty", []string{})["display"].(map[string]any); d["cardFields"] == nil || len(d["cardFields"].([]any)) != 0 {
+		t.Fatalf("empty card fields should be stored: %v", d)
+	}
+	if d := create(201, "some", []string{"blocked", "labels"})["display"].(map[string]any); !slices.Equal(d["cardFields"].([]any), []any{"blocked", "labels"}) {
+		t.Fatalf("card fields not stored in order: %v", d)
+	}
+	for key, fields := range map[string][]string{"unknown": {"title"}, "repeated": {"type", "type"}} {
+		if p := create(422, key, fields); p["code"] != "invalid_saved_view" {
+			t.Fatalf("%s card fields accepted: %v", key, p)
+		}
+	}
+}
+
 // Rows changed outside the API (or by an old import) must not break reads or other widgets.
 func TestDashboardStoredDataRobustness(t *testing.T) {
 	d, owner, a, _, _ := bootMembershipServer(t)

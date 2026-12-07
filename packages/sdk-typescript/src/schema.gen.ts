@@ -5389,6 +5389,8 @@ export interface components {
             groupFieldId?: string;
             /** @description List columns in order. Empty means the default set. */
             columns: ("key" | "title" | "type" | "status" | "priority" | "assignees" | "labels" | "start-date" | "due-date" | "updated-at")[];
+            /** @description What board cards show besides the key and title (ADR 0074). `blocked` also marks blocked issues in list rows; lists otherwise follow `columns`. Absent means all of them; empty means none. */
+            cardFields?: ("type" | "status" | "priority" | "assignees" | "labels" | "dates" | "blocked")[];
             background?: components["schemas"]["ViewBackground"];
             /**
              * Format: uuid
@@ -5715,6 +5717,8 @@ export interface components {
             assigneeIds: components["schemas"]["IssueReferenceIDs"];
             labelIds: components["schemas"]["IssueReferenceIDs"];
             checklist?: components["schemas"]["IssueChecklist"];
+            /** @description True when a live issue the caller can read, not in a done or canceled status, blocks this one (a `blocks` relation, ADR 0074). Omitted otherwise. */
+            blocked?: boolean;
         };
         /** @description Task items of the description, nested ones included. Omitted when the description has none. */
         IssueChecklist: {

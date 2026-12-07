@@ -283,6 +283,50 @@ func (q *Queries) ListDirectIssueChildrenForDetach(ctx context.Context, arg List
 	return items, nil
 }
 
+const listOpenIssueBlockers = `-- name: ListOpenIssueBlockers :many
+SELECT DISTINCT r.to_issue_id AS issue_id, b.project_id
+FROM issue_relations r
+JOIN issues b ON b.org_id = r.org_id AND b.id = r.from_issue_id AND b.deleted_at IS NULL
+JOIN project_type_configs t ON (t.org_id,t.project_id,t.type_key) = (b.org_id,b.project_id,b.type_key)
+LEFT JOIN workflow_versions v ON (v.org_id,v.workflow_id,v.version) = (t.org_id,t.workflow_id,t.workflow_version)
+LEFT JOIN LATERAL jsonb_to_recordset(v.definition->'statuses') AS s(id text, category text) ON s.id = b.status
+WHERE r.org_id = $1 AND r.to_issue_id = ANY($2::uuid[])
+  AND r.kind = 'blocks' AND r.removed_at IS NULL
+  AND COALESCE(s.category, CASE WHEN t.workflow_id IS NULL THEN b.status ELSE '' END) NOT IN ('done', 'canceled')
+`
+
+type ListOpenIssueBlockersParams struct {
+	OrgID    uuid.UUID
+	IssueIds []uuid.UUID
+}
+
+type ListOpenIssueBlockersRow struct {
+	IssueID   uuid.UUID
+	ProjectID uuid.UUID
+}
+
+// The projects of live, open (not done or canceled) blockers of each issue; the caller keeps
+// the readable ones (ADR 0074). Categories as in GetIssueWorkflowFacts.
+func (q *Queries) ListOpenIssueBlockers(ctx context.Context, arg ListOpenIssueBlockersParams) ([]ListOpenIssueBlockersRow, error) {
+	rows, err := q.db.Query(ctx, listOpenIssueBlockers, arg.OrgID, arg.IssueIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOpenIssueBlockersRow
+	for rows.Next() {
+		var i ListOpenIssueBlockersRow
+		if err := rows.Scan(&i.IssueID, &i.ProjectID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listVisibleIssueRelations = `-- name: ListVisibleIssueRelations :many
 WITH edges AS (
   SELECT r.id, r.kind, r.to_issue_id AS other_id, false AS inverse

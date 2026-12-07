@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { columnsParam, defaultColumns, groupParam, parseColumns, parseGroup, parseSort } from "./display.ts";
+import { cardFieldsOf, columnsParam, defaultColumns, groupParam, parseColumns, parseGroup, parseSort } from "./display.ts";
 
 describe("list display in the URL", () => {
   it("round-trips groupings, including a custom field", () => {
@@ -26,5 +26,15 @@ describe("list display in the URL", () => {
     expect(parseSort("priority")).toBe("priority");
     expect(parseSort("constructor")).toBeUndefined();
     expect(parseSort(undefined)).toBeUndefined();
+  });
+});
+
+describe("cardFieldsOf", () => {
+  it("shows every field when the view stores none, and nothing when it stores an empty list", () => {
+    expect(cardFieldsOf({})).toEqual(["type", "status", "priority", "assignees", "labels", "dates", "blocked"]);
+    expect(cardFieldsOf({ cardFields: [] })).toEqual([]);
+  });
+  it("drops fields this client does not know", () => {
+    expect(cardFieldsOf({ cardFields: ["labels", "later" as never, "blocked"] })).toEqual(["labels", "blocked"]);
   });
 });

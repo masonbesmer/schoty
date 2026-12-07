@@ -7,7 +7,7 @@ import { Alert, useAction } from "./forms.tsx";
 import { useKey, useScope, type SavedView } from "./issues.ts";
 import { navigate } from "./route.ts";
 import { IssueTable } from "./IssueTable.tsx";
-import { defaultColumns } from "./display.ts";
+import { cardFieldsOf, defaultColumns } from "./display.ts";
 import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBar.tsx";
 import { combine, withFilter } from "./filters.ts";
 
@@ -69,7 +69,8 @@ export function ViewList({ view }: { view: SavedView }) {
     {results.error && <Alert>{message(results.error)}</Alert>}
     {results.isPending && <p role="status">Loading view…</p>}
     {results.data && items.length === 0 && <p>{filter ? "No issues match these filters." : "No issues match this view."}</p>}
-    {items.length > 0 && <IssueTable issues={items} columns={columns} grouping={view.display.grouping} groupFieldId={view.display.groupFieldId} label={view.name} />}
+    {items.length > 0 && <IssueTable issues={items} columns={columns} grouping={view.display.grouping} groupFieldId={view.display.groupFieldId} label={view.name}
+      blocked={cardFieldsOf(view.display).includes("blocked")} />}
     {results.hasNextPage && <button className="secondary" disabled={results.isFetchingNextPage} onClick={() => void results.fetchNextPage()}>Load more</button>}
     {editing && <ViewSharing view={view} onClose={() => { setEditing(false); }} />}
   </section>;

@@ -1545,3 +1545,39 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
 - Commands, each exit 0 on the final tree: `pnpm --filter @schoty/web lint`, `typecheck`, `test` (64, including `display.test.ts`); `SCHOTY_FAKEGIT_PORT=18191 make test-e2e` 61 passed (`v12.spec.ts`: 6 journeys, 2 new). Visual baselines refreshed for the board only (light and dark: the Sort select on the filter row), inspected before commit. Earlier runs failed on `getByLabel` matching a wrapping label's option text (now `getByRole`) and on the board baseline, before the Sort select moved onto the filter row.
 - Gate evidence: at 1280px with every column shown, no header or date cell takes more than one line box (`wrapped()` in `v12.spec.ts`); grouping, columns and sort survive a reload and opening an issue; the label grouping with a chip equals `issues/query`; a URL board sort orders each column like `issues/query` and survives a reload; axe passes in both themes with the column menu open and on the grouped list.
 - Next: V12-4 (richer cards and rows).
+
+### V12-4 — Richer cards and rows (2026-12-07, Claude Code)
+
+- Contract (ADR 0074): two optional fields, so older clients (iOS 1.1, web 1.1) ignore them. `Issue.blocked` is true when a live issue the caller can read, not in a done or canceled status, blocks the issue. `ViewDisplay.cardFields` (`type`, `status`, `priority`, `assignees`, `labels`, `dates`, `blocked`) lists what board cards show besides key and title; absent means all, empty means none, and the server refuses unknown or repeated values (422 `invalid_saved_view`). Widening `columns` instead was rejected because the iOS 1.1 app decodes that enum strictly. OpenAPI updated; Go server, TypeScript and Swift clients regenerated; contract fixtures and Go/TS/Swift contract tests assert both fields.
+- Server: `loadIssues` marks `Blocked` from one batched query per page (`ListOpenIssueBlockers`, on the `issue_relations_live_to` index), keeping only blockers in projects the reader can read. The transition warning still counts every blocker. `proposedView` validates `cardFields`.
+- Web cards: the type icon (name in its tooltip and for screen readers), status, priority, start and due dates, "Blocked", label chips (3, then "+n") and assignee avatars (initials; names in tooltips and hidden text), each shown per the view's card fields. View settings gets a "Card fields" group for boards. The Move button now sits in the card foot beside the key, and the title uses the full card width, so the button never covers it, including with 44px touch targets. A `BlockedIcon` joins `packages/design-tokens`.
+- Web rows: avatars with names, label chips, short dates, and a "Blocked" mark beside the title. Saved list views switch the mark with `cardFields` ("Mark blocked issues" under the column chooser in View settings); the project list keeps it in the URL (`blocked=hide`), like its columns.
+- Dates: cards and rows read "Dec 7", or "Dec 7, 2027" outside the current year, with the full date as the `<time>` tooltip. Calendar dates format in UTC so they never shift a day; timestamps use the browser's zone (`shortDate` in `dates.ts`, unit-tested under two zones).
+- Review: an independent reviewer found no authorization leak or SQL error. It confirmed these items, all fixed:
+  - View settings wrote all seven card fields into views that stored none.
+  - The ADR claimed the enum could grow, but generated Swift enums are frozen; it now says a new field needs a new property.
+  - The time-zone unit test could not fail in UTC+1.
+  - The e2e narrow check tested stacked (wider) columns and did not wait for every card.
+  - The labels query had no `staleTime`.
+  - The `> 7` check could never fire.
+  - Card and row fallbacks for unknown assignees differed.
+  - "Mark blocked issues" sat inside the Columns fieldset.
+  - A per-load cache for blocker access checks was not taken. Its cost is noted in ADR 0074.
+- Commands, each exit 0 on the final tree:
+  - `pnpm --filter @schoty/web lint`, `typecheck` and `test` (69, with the new `dates.test.ts` and `cardFieldsOf` tests).
+  - `make test-unit`.
+  - `make test-contract` (Go, TS 20, Swift 21).
+  - `make test-integration` (new `TestIssueBlockedFlag`, `TestViewCardFields`).
+  - `SCHOTY_FAKEGIT_PORT=18191 make test-e2e`: 62 passed. `v12.spec.ts` has 7 journeys, 1 of them new.
+  - Earlier runs failed: a Go test used a title with spaces as its Idempotency-Key, and the board and list baselines changed.
+- Visual baselines, all inspected before they were committed:
+  - The board baseline was refreshed. Its fixture card VIS-1 now carries every field and is blocked by VIS-4; the clock is fixed so short dates stay year-less.
+  - New: `board-fields-off`, `list-fields-on` and `list-fields-off`, each in light and dark.
+  - The issue-panel baselines are unchanged.
+- Gate evidence:
+  - Every field shows on cards and rows, each field can be switched off in View settings, and the setting is stored on the view and survives a reload.
+  - `movesOverTitles()` finds no Move button overlapping a title, at 1280px with a long title and in a touch context with 44px buttons.
+  - axe passes in both themes on the board with every field, in View settings and on project list rows.
+  - The project list rows never wrap at 1280px.
+  - The integration test shows a blocker in an unreadable project does not mark the issue for that reader, and a done blocker marks nothing.
+- Next: V12-5 (action menu).

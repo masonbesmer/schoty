@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -273,5 +274,54 @@ func TestInaccessibleIssueRelationRedaction(t *testing.T) {
 	var removals int
 	if err := d.Owner.QueryRow(t.Context(), `SELECT count(*) FROM outbox_events WHERE type='issue_relation.removed'`).Scan(&removals); err != nil || removals != 1 {
 		t.Fatalf("retry did not preserve a single removal event: %d (%v)", removals, err)
+	}
+}
+
+// Cards and rows mark an issue blocked only by an open, live blocker the reader can read (ADR 0074).
+func TestIssueBlockedFlag(t *testing.T) {
+	_, owner, org, _, _ := bootMembershipServer(t)
+	writer, writerID := registerOrgMember(t, owner, org, "blocked@example.test", "member")
+	team := createTeamFixture(t, owner, org, "visible", "Visible")
+	hiddenTeam := createTeamFixture(t, owner, org, "hidden", "Hidden")
+	project := createProjectFixture(t, owner, org, team, "visible", "VIS", "Visible")
+	privateProject := createProjectFixture(t, owner, org, hiddenTeam, "hidden", "HID", "Hidden")
+	putTeamFixture(t, owner, org, team, writerID, "member")
+	_, blockedPath := createGraphIssue(t, owner, org, project, "Blocked", nil)
+	_, blockerPath := createGraphIssue(t, owner, org, project, "Blocker", nil)
+	_, hiddenBlockedPath := createGraphIssue(t, owner, org, project, "Blocked-by-secret", nil)
+	_, secretPath := createGraphIssue(t, owner, org, privateProject, "Secret", nil)
+	relate := func(from, to, key string) {
+		t.Helper()
+		issueRequest(t, owner, 201, "POST", from+"/relations", fieldObject{"issueId": leafID(to), "kind": "blocks"}, orgVersion(t, owner, from), key)
+	}
+	relate(blockerPath, blockedPath, "b1")
+	relate(secretPath, hiddenBlockedPath, "b2")
+	blocked := func(c *client, path string) bool {
+		t.Helper()
+		row, _ := issueRequest(t, c, 200, "GET", path, nil, "", "")
+		return row["blocked"] == true
+	}
+	if !blocked(writer, blockedPath) || blocked(writer, blockerPath) {
+		t.Fatal("a readable open blocker should mark only the blocked issue")
+	}
+	if blocked(writer, hiddenBlockedPath) || !blocked(owner, hiddenBlockedPath) {
+		t.Fatal("a blocker in an unreadable project must not mark the issue for that reader")
+	}
+	page, _ := issueRequest(t, writer, 200, "POST", org+"/issues/query?limit=100",
+		fieldObject{"filter": fieldObject{"kind": "project", "id": leafID(project)}}, "", "")
+	marked := map[string]bool{}
+	for _, item := range page["items"].([]any) {
+		row := item.(map[string]any)
+		marked[row["title"].(string)] = row["blocked"] == true
+	}
+	if !marked["Blocked"] || marked["Blocker"] || marked["Blocked-by-secret"] {
+		t.Fatalf("query rows marked wrongly: %v", marked)
+	}
+	for i, transition := range []string{"1", "2", "3"} {
+		issueRequest(t, owner, 200, "POST", blockerPath+"/transition", fieldObject{"transitionId": "00000000-0000-4000-8000-00000000000" + transition},
+			issueTag(t, owner, blockerPath), "done-"+strconv.Itoa(i))
+	}
+	if blocked(writer, blockedPath) {
+		t.Fatal("a done blocker should not mark the issue")
 	}
 }

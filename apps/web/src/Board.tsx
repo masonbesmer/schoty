@@ -8,12 +8,12 @@ import { blockedMessage } from "./rules.ts";
 import { BoardSettings, ViewSharing, backgroundImageURL } from "./BoardSettings.tsx";
 import { QuickCreate } from "./IssueList.tsx";
 import { DuplicateView } from "./ViewList.tsx";
-import { useKey, useProjectTypes, useRefresh, useScope, useTypesOf, workflowStatus, type Issue, type SavedView } from "./issues.ts";
-import { IssueStatus, PriorityLabel, StatusLozenge } from "./Badges.tsx";
+import { useKey, useLabelsOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, workflowStatus, type Issue, type SavedView } from "./issues.ts";
+import { Avatars, BlockedBadge, DateText, IssueStatus, LabelChips, PriorityLabel, StatusLozenge, TypeLabel } from "./Badges.tsx";
 import { href, navigate, useRoute } from "./route.ts";
 import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBar.tsx";
 import { combine, withFilter, type IssueFilter } from "./filters.ts";
-import { parseSort, sortLabel, sorts, type IssueSort } from "./display.ts";
+import { cardFieldsOf, parseSort, sortLabel, sorts, type CardField, type IssueSort } from "./display.ts";
 
 type Columns = components["schemas"]["BoardColumns"];
 type Column = components["schemas"]["BoardColumn"];
@@ -44,12 +44,15 @@ function useCards(view: string, column: string) {
 /** Keeps the loaded card order of every column so keyboard moves can name neighbors. */
 type Order = Record<string, Issue[]>;
 
-function Card({ issue, column, columns, order, manual, onMove }: {
-  issue: Issue; column: string; columns: Column[]; order: Order; manual: boolean; onMove: (move: Move) => void;
+function Card({ issue, column, columns, order, manual, fields, onMove }: {
+  issue: Issue; column: string; columns: Column[]; order: Order; manual: boolean; fields: CardField[]; onMove: (move: Move) => void;
 }) {
-  const { org } = useScope();
+  const { org, user } = useScope();
   const route = useRoute();
   const types = useProjectTypes(issue.projectId).data;
+  const people = usePeople([issue.projectId]);
+  const labels = useLabelsOf([issue.projectId])[0]?.data;
+  const show = (field: CardField) => fields.includes(field);
   const [choosing, setChoosing] = useState(false);
   const siblings = order[column] ?? [];
   const index = siblings.findIndex((item) => item.id === issue.id);
@@ -78,10 +81,15 @@ function Card({ issue, column, columns, order, manual, onMove }: {
       <span className="card-title">{issue.title}</span>
     </a>
     <span className="card-meta">
-      <IssueStatus types={types} issue={issue} />
-      {issue.priority !== "none" && <PriorityLabel priority={issue.priority} />}
-      {issue.dueDate && <span>Due {issue.dueDate}</span>}
+      {show("type") && <TypeLabel types={types} type={issue.type} iconOnly />}
+      {show("status") && <IssueStatus types={types} issue={issue} />}
+      {show("priority") && issue.priority !== "none" && <PriorityLabel priority={issue.priority} />}
+      {show("dates") && issue.startDate && <DateText prefix="Start " value={issue.startDate} />}
+      {show("dates") && issue.dueDate && <DateText prefix="Due " value={issue.dueDate} />}
+      {show("blocked") && issue.blocked && <BlockedBadge />}
       <Checklist checklist={issue.checklist} />
+      {show("labels") && <LabelChips limit={3} names={issue.labelIds.map((id) => labels?.find((item) => item.id === id)?.name ?? "Label")} />}
+      {show("assignees") && <Avatars names={issue.assigneeIds.map((id) => people.get(id) ?? (id === user ? "You" : `Person ${id.slice(-4)}`))} />}
     </span>
     {column !== UNMAPPED && <button type="button" className="quiet card-move" aria-label={`Move ${issue.key}`} onClick={() => { setChoosing(true); }}>Move…</button>}
     {choosing && <MoveDialog issue={issue} from={column} columns={columns} order={order} manual={manual}
@@ -133,7 +141,7 @@ function useColumnStatus(mappings: Column["mappings"]) {
 /** A column's cards: one column's own pages, or its share of a filtered board. */
 type Cards = { items: Issue[]; total: number | undefined; error: unknown; more?: (() => void) | undefined };
 
-type ColumnProps = { column: string; columns: Column[]; name: string; order: Order; manual: boolean;
+type ColumnProps = { column: string; columns: Column[]; name: string; order: Order; manual: boolean; fields: CardField[];
   onLoaded: (column: string, items: Issue[]) => void; onMove: (move: Move) => void };
 
 function LiveColumn({ view, ...props }: ColumnProps & { view: string }) {
@@ -143,7 +151,7 @@ function LiveColumn({ view, ...props }: ColumnProps & { view: string }) {
     more: cards.hasNextPage ? () => void cards.fetchNextPage() : undefined }} />;
 }
 
-function BoardColumn({ column, columns, name, order, manual, onLoaded, onMove, cards }: ColumnProps & { cards: Cards }) {
+function BoardColumn({ column, columns, name, order, manual, fields, onLoaded, onMove, cards }: ColumnProps & { cards: Cards }) {
   const { items, total } = cards;
   useEffect(() => { onLoaded(column, items); }, [column, items, onLoaded]);
   const [over, setOver] = useState(false);
@@ -174,7 +182,7 @@ function BoardColumn({ column, columns, name, order, manual, onLoaded, onMove, c
     {column === UNMAPPED && <p className="instruction">These issues match the view but their status has no column.</p>}
     {cards.error ? <Alert>{message(cards.error)}</Alert> : null}
     <ol className="cards">{items.map((issue) => <Card key={issue.id} issue={issue} column={column} columns={columns} order={order}
-      manual={manual} onMove={onMove} />)}</ol>
+      manual={manual} fields={fields} onMove={onMove} />)}</ol>
     {cards.more && <button className="secondary" onClick={cards.more}>Load more</button>}
   </section>;
 }
@@ -266,6 +274,7 @@ export function Board({ view }: { view: SavedView }) {
   const projects = useViewProjects(view);
   const filtered = useFilteredCards(view, filter, sort);
   const shown = filtered.data?.pages.reduce((sum, page) => sum + page.items.length, 0) ?? 0;
+  const fields = cardFieldsOf(view.display);
 
   function move(next: Pending) {
     const list = columns.data?.columns ?? [];
@@ -356,12 +365,12 @@ export function Board({ view }: { view: SavedView }) {
     {board && board.columns.length > 0 && <div className="board" aria-busy={action.busy} data-background={view.display.background}
       data-image={view.display.backgroundImage ? "" : undefined}
       style={view.display.backgroundImage ? { "--board-image": `url("${backgroundImageURL(org, view)}")` } as CSSProperties : undefined}>
-      {queried ? <FilteredColumns board={board} results={filtered} order={order} onMove={move} onLoaded={loaded} /> : <>
+      {queried ? <FilteredColumns board={board} results={filtered} order={order} fields={fields} onMove={move} onLoaded={loaded} /> : <>
         {board.columns.map((column) => <LiveColumn key={column.id} view={view.id} column={column.id} columns={board.columns} name={column.name}
-          order={order} manual={board.manualRank} onMove={move}
+          order={order} manual={board.manualRank} fields={fields} onMove={move}
           onLoaded={loaded} />)}
         {board.unmappedCount > 0 && <LiveColumn view={view.id} column={UNMAPPED} columns={board.columns} name="Unmapped" order={order}
-          manual={false} onMove={move}
+          manual={false} fields={fields} onMove={move}
           onLoaded={loaded} />}
       </>}
     </div>}

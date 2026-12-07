@@ -125,6 +125,7 @@ const labelsQuery = (org: string, key: Key, project: string) => ({
   queryFn: async ({ signal }: { signal: AbortSignal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/labels", {
     params: { path: { org }, query: { projectId: project, ...(cursor && { cursor }) } }, signal,
   }))),
+  staleTime: 60_000,
 });
 
 /** Labels usable in a project: its own and the organization's. */

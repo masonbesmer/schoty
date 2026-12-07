@@ -270,7 +270,8 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
           if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
         }}>
           <summary>Columns</summary>
-          <ColumnChoices columns={columns} onChange={(next) => { show({ columns: columnsParam(next) }); }} />
+          <ColumnChoices columns={columns} onChange={(next) => { show({ columns: columnsParam(next) }); }}
+            blocked={route.blocked !== "hide"} onBlocked={(on) => { show({ blocked: on ? undefined : "hide" }); }} />
         </details>
         {issues.data && <span className="muted">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : `${String(total)} issues`}</span>}
       </div>
@@ -282,7 +283,8 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
           setBulk(result);
           setSelected(new Set(result?.results.filter((r) => r.outcome === "failed").map((r) => r.id)));
         }} />}
-      {issues.data && (items.length === 0 ? <p>{filter ? "No issues match these filters." : "No issues yet. Add one above."}</p> : <IssueTable issues={items} columns={columns} grouping={grouping} groupFieldId={fieldId} selection={{ selected, onSelect: select }} />)}
+      {issues.data && (items.length === 0 ? <p>{filter ? "No issues match these filters." : "No issues yet. Add one above."}</p> : <IssueTable issues={items} columns={columns} grouping={grouping} groupFieldId={fieldId} selection={{ selected, onSelect: select }}
+        blocked={route.blocked !== "hide"} />)}
       {issues.hasNextPage && <button className="secondary" disabled={issues.isFetchingNextPage} onClick={() => void issues.fetchNextPage()}>Load more</button>}
     </>}
   </section>;

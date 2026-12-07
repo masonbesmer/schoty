@@ -67,3 +67,16 @@ FROM issue_relations r
 JOIN issues a ON (a.org_id,a.id) = (r.org_id,r.from_issue_id)
 JOIN issues b ON (b.org_id,b.id) = (r.org_id,r.to_issue_id)
 WHERE r.org_id = $1 AND r.id = $2 AND a.deleted_at IS NULL AND b.deleted_at IS NULL;
+
+-- name: ListOpenIssueBlockers :many
+-- The projects of live, open (not done or canceled) blockers of each issue; the caller keeps
+-- the readable ones (ADR 0074). Categories as in GetIssueWorkflowFacts.
+SELECT DISTINCT r.to_issue_id AS issue_id, b.project_id
+FROM issue_relations r
+JOIN issues b ON b.org_id = r.org_id AND b.id = r.from_issue_id AND b.deleted_at IS NULL
+JOIN project_type_configs t ON (t.org_id,t.project_id,t.type_key) = (b.org_id,b.project_id,b.type_key)
+LEFT JOIN workflow_versions v ON (v.org_id,v.workflow_id,v.version) = (t.org_id,t.workflow_id,t.workflow_version)
+LEFT JOIN LATERAL jsonb_to_recordset(v.definition->'statuses') AS s(id text, category text) ON s.id = b.status
+WHERE r.org_id = sqlc.arg(org_id) AND r.to_issue_id = ANY(sqlc.arg(issue_ids)::uuid[])
+  AND r.kind = 'blocks' AND r.removed_at IS NULL
+  AND COALESCE(s.category, CASE WHEN t.workflow_id IS NULL THEN b.status ELSE '' END) NOT IN ('done', 'canceled');
