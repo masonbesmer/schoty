@@ -1,4 +1,6 @@
 import { useMilestones } from "./Milestones.tsx";
+import { FilterBar, useURLFilter } from "./FilterBar.tsx";
+import { combine } from "./filters.ts";
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -237,8 +239,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
   const { org } = useScope();
   const key = useKey();
   const [sort, setSort] = useState("created");
-  const [milestone, setMilestone] = useState("");
-  const milestones = useMilestones(project.id).data ?? [];
+  const { chips, filter, setChips } = useURLFilter();
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [bulk, setBulk] = useState<BulkResult>();
   const select = (ids: string[], on: boolean) => {
@@ -249,13 +250,13 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
     });
   };
   const issues = useInfiniteQuery({
-    queryKey: key("issues", project.id, sort, milestone),
+    queryKey: key("issues", project.id, sort, filter),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page: IssuePage) => page.nextCursor,
     queryFn: async ({ pageParam, signal }): Promise<IssuePage> => data(await api.POST("/orgs/{org}/issues/query", {
       params: { path: { org }, query: { limit: 50, ...(pageParam && { cursor: pageParam }) } }, signal,
       body: {
-        filter: milestone ? { kind: "and", children: [{ kind: "project", id: project.id }, { kind: "milestone", id: milestone }] } : { kind: "project", id: project.id },
+        filter: combine({ kind: "project", id: project.id }, filter),
         ...(sorts[sort] && { sort: sorts[sort] }),
       },
     })),
@@ -275,6 +276,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
     </div>
     {csv ? <CsvImport project={project} /> : trash ? <Trash project={project} /> : <>
       <QuickCreate project={project} />
+      <FilterBar chips={chips} onChange={setChips} base={{ kind: "project", id: project.id }} projects={[project.id]} />
       <div className="list-controls">
         <label className="switcher"><span>Sort</span>
           <select value={sort} onChange={(event) => { setSort(event.target.value); }}>
@@ -282,11 +284,6 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
             <option value="priority">Priority</option><option value="due">Due date</option><option value="title">Title</option>
           </select>
         </label>
-        {milestones.length > 0 && <label className="switcher"><span>Milestone</span>
-          <select value={milestone} onChange={(event) => { setMilestone(event.target.value); }}>
-            <option value="">Any</option>{milestones.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-          </select>
-        </label>}
         {issues.data && <span className="muted">{issues.data.pages[0]?.total ?? 0} issues</span>}
       </div>
       {issues.error && <Alert>{message(issues.error)}</Alert>}
@@ -297,7 +294,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
           setBulk(result);
           setSelected(new Set(result?.results.filter((r) => r.outcome === "failed").map((r) => r.id)));
         }} />}
-      {issues.data && (items.length === 0 ? <p>No issues yet. Add one above.</p> : <IssueRows issues={items} project={project} selection={{ selected, onSelect: select }} />)}
+      {issues.data && (items.length === 0 ? <p>{filter ? "No issues match these filters." : "No issues yet. Add one above."}</p> : <IssueRows issues={items} project={project} selection={{ selected, onSelect: select }} />)}
       {issues.hasNextPage && <button className="secondary" disabled={issues.isFetchingNextPage} onClick={() => void issues.fetchNextPage()}>Load more</button>}
     </>}
   </section>;

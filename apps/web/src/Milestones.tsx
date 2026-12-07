@@ -4,20 +4,12 @@ import { useState } from "react";
 import { Dialog } from "./Dialog.tsx";
 import { api, check, data, versionTag } from "./api.ts";
 import { Alert, val } from "./forms.tsx";
-import { useKey, useRefresh, useScope, type Project } from "./issues.ts";
+import { useKey, useMilestones, useRefresh, useScope, type Project } from "./issues.ts";
 import { useAdminAction } from "./admin/common.tsx";
 
 type Milestone = components["schemas"]["Milestone"];
 
-/** Milestones of a readable project (V3-4). */
-export function useMilestones(project: string) {
-  const { org } = useScope();
-  const key = useKey();
-  return useQuery({
-    queryKey: key("milestones", project),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/projects/{project}/milestones", { params: { path: { org, project } }, signal })).items,
-  });
-}
+export { useMilestones };
 
 function MilestoneForm({ project, milestone, onClose }: { project: Project; milestone?: Milestone | undefined; onClose: () => void }) {
   const { org } = useScope();

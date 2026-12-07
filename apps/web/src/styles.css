@@ -375,3 +375,18 @@ td > a, td > button.link, .auth-card > a, li > a, dd > a, .crumbs a, .toolbar-ac
 #board-title, #view-title { font-size: 1.15rem; }
 /* Card actions show on hover or focus where a pointer can hover; touch keeps them visible. */
 @media (hover: hover) and (pointer: fine) { .card-move { opacity: 0; } .card:is(:hover, :focus-within) .card-move { opacity: 1; } }
+/* Filter bar (V12-2): chips combine with AND; each opens a popover editor in the top layer. */
+.filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: .75rem; }
+.chips { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; margin: 0; padding: 0; }
+.chips:empty { display: none; }
+.chip { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); }
+.chip-edit { color: var(--ink); background: transparent; border-radius: 999px 0 0 999px; padding-inline: .75rem .25rem; max-width: 24rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip-remove { border-radius: 0 999px 999px 0; padding-inline: .5rem .65rem; }
+.popover { margin: 0; padding: .75rem; width: min(22rem, calc(100vw - 16px)); max-height: 70vh; overflow: auto;
+  border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); color: var(--ink); box-shadow: var(--overlay); }
+.popover .picker-options { position: static; margin-top: .25rem; }
+.filter-fields { display: grid; }
+.filter-fields button { justify-content: start; text-align: start; color: var(--ink); }
+.filter-value { display: grid; gap: .75rem; }
+.filter-editor legend { font-weight: 600; font-size: .857em; color: var(--muted); padding: 0; }
+.filter-editor .filter-bar { margin-block: .25rem 0; }

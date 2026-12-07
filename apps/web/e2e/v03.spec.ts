@@ -104,7 +104,10 @@ test("plan a milestone, assign an issue, release it and read the notes (B04)", a
     .toBeTruthy();
 
   await page.goto(`/?org=${org}&project=${project}`);
-  await page.getByRole("region", { name: "Issues" }).getByRole("combobox", { name: "Milestone", exact: true }).selectOption({ label: "Release 1" });
+  // The milestone filter is a chip of the filter bar (V12-2).
+  await page.getByRole("region", { name: "Issues" }).getByRole("button", { name: "+ Filter" }).click();
+  await page.getByRole("dialog", { name: "Add a filter" }).getByRole("button", { name: "Milestone", exact: true }).click();
+  await page.getByRole("dialog", { name: "Filter by Milestone" }).getByRole("option", { name: "Release 1", exact: true }).click();
   await expect(page.getByText("1 issues")).toBeVisible();
 
   await page.goto(`/?org=${org}&settings=projects&item=${project}`);

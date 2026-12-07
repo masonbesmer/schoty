@@ -8,6 +8,8 @@ import { useTeams } from "./admin/Access.tsx";
 import { Alert, useAction, val } from "./forms.tsx";
 import { useKey, useRefresh, useScope, type SavedView } from "./issues.ts";
 import { groupableFields } from "./grouping.ts";
+import { FilterBar, useViewProjects } from "./FilterBar.tsx";
+import { joinFilter, splitFilter, withFilter } from "./filters.ts";
 
 type Columns = components["schemas"]["BoardColumns"];
 type Mapping = components["schemas"]["BoardColumnMapping"];
@@ -188,6 +190,10 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
   const [layout, setLayout] = useState(view.display.layout);
   const [columns, setColumns] = useState<string[]>(view.display.columns.length > 0 ? view.display.columns : defaultColumns);
   const [background, setBackground] = useState(view.display.background);
+  // The editor shows the filter's chip-shaped rules; the rest (the project scope, nested groups) is kept as stored.
+  const [{ rest, chips: initial }] = useState(() => splitFilter(view.query?.filter));
+  const [chips, setChips] = useState(initial);
+  const filterProjects = useViewProjects(view);
   return <Dialog title="View settings" onClose={onClose}>
     <form onSubmit={(event) => {
       event.preventDefault();
@@ -208,7 +214,7 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
         try {
           data(await api.PUT("/orgs/{org}/views/{view}", {
             params: { path: { org, view: view.id }, header: { "If-Match": versionTag(version) } },
-            body: { name: val(form, "name").trim(), scope, query: view.query,
+            body: { name: val(form, "name").trim(), scope, query: withFilter(view.query, joinFilter(rest, chips)),
               display: { layout, grouping, ...(grouping === "field" && { groupFieldId: groupField }), columns: columns as SavedView["display"]["columns"],
                 ...(background && { background }) },
               ...((scope === "team" || scope === "project") && typeof scopeId === "string" && { scopeId }) },
@@ -233,6 +239,10 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
         {scope === "project" && <label className="field"><span>Project</span><select name="scopeId" defaultValue={view.scope === "project" ? view.scopeId : undefined}>
           {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
         </select></label>}
+        {view.query && <fieldset className="filter-editor"><legend>Filter</legend>
+          <FilterBar chips={chips} onChange={setChips} base={joinFilter(rest, [])} projects={filterProjects} />
+          {rest.some((node) => node.kind !== "project") && <p className="hint">This view also has rules this editor can’t show. Saving keeps them.</p>}
+        </fieldset>}
         <label className="field"><span>Show as</span><select value={layout} onChange={(event) => { setLayout(event.target.value as SavedView["display"]["layout"]); }}>
           <option value="board">Board</option><option value="list">List</option>
         </select></label>

@@ -1,13 +1,15 @@
 import type { components } from "@schoty/sdk";
-import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ViewSharing } from "./BoardSettings.tsx";
-import { api, data, message, pages, requestKey } from "./api.ts";
+import { api, data, message, requestKey } from "./api.ts";
 import { Alert, Checklist, useAction } from "./forms.tsx";
-import { statusName, useKey, usePeople, useScope, useTypesOf, type Issue, type ProjectIssueType, type SavedView } from "./issues.ts";
+import { statusName, useKey, useLabelsOf, usePeople, useScope, useTypesOf, type Issue, type ProjectIssueType, type SavedView } from "./issues.ts";
 import { IssueStatus, PriorityLabel, TypeLabel } from "./Badges.tsx";
 import { groupIssues, groupableFields, type Names } from "./grouping.ts";
 import { href, navigate } from "./route.ts";
+import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBar.tsx";
+import { combine, withFilter } from "./filters.ts";
 
 type Column = components["schemas"]["ViewDisplay"]["columns"][number];
 type Page = components["schemas"]["IssueQueryPage"];
@@ -34,18 +36,10 @@ export function DuplicateView({ view }: { view: SavedView }) {
 }
 
 function useNames(issues: Issue[]) {
-  const { org, user, projects } = useScope();
-  const key = useKey();
+  const { user, projects } = useScope();
   const ids = [...new Set(issues.map((issue) => issue.projectId))];
   const types = useTypesOf(ids);
-  const labels = useQueries({
-    queries: ids.map((project) => ({
-      queryKey: key("labels", project),
-      queryFn: async ({ signal }: { signal: AbortSignal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/labels", {
-        params: { path: { org }, query: { projectId: project, ...(cursor && { cursor }) } }, signal,
-      }))),
-    })),
-  });
+  const labels = useLabelsOf(ids);
   const people = usePeople(ids);
   const typesOf = (project: string): ProjectIssueType[] | undefined => types[ids.indexOf(project)]?.data;
   const labelName = new Map(labels.flatMap((q) => q.data ?? []).map((l) => [l.id, l.name]));
@@ -82,13 +76,22 @@ export function ViewList({ view }: { view: SavedView }) {
   const { org } = useScope();
   const key = useKey();
   const [editing, setEditing] = useState(false);
+  const { chips, filter, setChips } = useURLFilter();
+  const projects = useViewProjects(view);
+  // With URL chips the view's own query is sent with them added, so the list equals a direct issues/query call.
   const results = useInfiniteQuery({
-    queryKey: key("issues", "view", view.id, view.version),
+    queryKey: key("issues", "view", view.id, view.version, filter),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page: Page) => page.nextCursor,
-    queryFn: async ({ pageParam, signal }): Promise<Page> => data(await api.GET("/orgs/{org}/views/{view}/results", {
-      params: { path: { org, view: view.id }, query: { limit: 100, ...(pageParam && { cursor: pageParam }) } }, signal,
-    })),
+    queryFn: async ({ pageParam, signal }): Promise<Page> => {
+      const query = { limit: 100, ...(pageParam && { cursor: pageParam }) };
+      if (filter && view.query) {
+        return data(await api.POST("/orgs/{org}/issues/query", {
+          params: { path: { org }, query }, signal, body: withFilter(view.query, combine(view.query.filter, filter)),
+        }));
+      }
+      return data(await api.GET("/orgs/{org}/views/{view}/results", { params: { path: { org, view: view.id }, query }, signal }));
+    },
   });
   const items = results.data?.pages.flatMap((page) => page.items) ?? [];
   const names = useNames(items);
@@ -102,10 +105,14 @@ export function ViewList({ view }: { view: SavedView }) {
         <DuplicateView view={view} />
       </span>
     </div>
+    <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} projects={projects}
+      unavailable={view.query ? undefined : "This view refers to things you can’t see, so it can’t be filtered."}>
+      <SaveToView view={view} chips={chips} />
+    </FilterBar>
     {results.data && <p className="muted">{results.data.pages[0]?.total ?? 0} issues</p>}
     {results.error && <Alert>{message(results.error)}</Alert>}
     {results.isPending && <p role="status">Loading view…</p>}
-    {results.data && items.length === 0 && <p>No issues match this view.</p>}
+    {results.data && items.length === 0 && <p>{filter ? "No issues match these filters." : "No issues match this view."}</p>}
     {groups.map((group) => <section key={group.key} className="view-group" aria-label={group.label || view.name}>
       {group.label && <h3>{group.label} <span className="muted">{group.issues.length}</span></h3>}
       <table className="issues">

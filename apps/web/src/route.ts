@@ -6,6 +6,8 @@ export type Route = {
   q?: string | undefined; trash?: boolean | undefined; csv?: boolean | undefined; settings?: string | undefined; item?: string | undefined;
   page?: "home" | "inbox" | "approvals" | "agents" | "dashboards" | undefined;
   as?: "calendar" | "timeline" | undefined;
+  /** Extra filter chips on a board, list view or project list: a JSON IssueFilter (docs/26, V12-2). */
+  filter?: string | undefined;
 };
 
 const pages = ["home", "inbox", "approvals", "agents", "dashboards"] as const;
@@ -15,7 +17,7 @@ function read(): Route {
   const params = new URLSearchParams(location.search);
   const value = (key: string) => params.get(key) ?? undefined;
   return { org: value("org"), project: value("project"), view: value("view"), issue: value("issue"), q: value("q"), trash: params.get("trash") === "1", csv: params.get("csv") === "1",
-    settings: value("settings"), item: value("item"), page: pageOf(value("page")),
+    settings: value("settings"), item: value("item"), page: pageOf(value("page")), filter: value("filter"),
     as: (["calendar", "timeline"] as const).find((mode) => mode === value("as")) };
 }
 
@@ -29,8 +31,9 @@ export function href(route: Route): string {
   return query ? "/?" + query : "/";
 }
 
-export function navigate(route: Route) {
-  history.pushState(null, "", href(route));
+/** With `replace`, the change takes no history entry (filter edits). */
+export function navigate(route: Route, replace = false) {
+  if (replace) history.replaceState(null, "", href(route)); else history.pushState(null, "", href(route));
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 

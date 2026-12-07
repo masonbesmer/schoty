@@ -11,6 +11,8 @@ import { DuplicateView } from "./ViewList.tsx";
 import { useKey, useProjectTypes, useRefresh, useScope, useTypesOf, workflowStatus, type Issue, type SavedView } from "./issues.ts";
 import { IssueStatus, PriorityLabel, StatusLozenge } from "./Badges.tsx";
 import { href, navigate, useRoute } from "./route.ts";
+import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBar.tsx";
+import { combine, withFilter, type IssueFilter } from "./filters.ts";
 
 type Columns = components["schemas"]["BoardColumns"];
 type Column = components["schemas"]["BoardColumn"];
@@ -18,8 +20,11 @@ type Transition = components["schemas"]["AvailableTransition"];
 type Move = { issue: Issue; column: string; previousId?: string | undefined; nextId?: string | undefined };
 type Pending = Move & { transitions?: Transition[] | undefined; warning?: boolean | undefined; transitionId?: string | undefined };
 type CardPage = components["schemas"]["BoardCardPage"];
+type IssuePage = components["schemas"]["IssueQueryPage"];
 
 const UNMAPPED = "unmapped";
+/** One empty list for every empty column, so a column's effect sees the same array between renders. */
+const NONE: Issue[] = [];
 
 function useCards(view: string, column: string) {
   const { org } = useScope();
@@ -124,13 +129,21 @@ function useColumnStatus(mappings: Column["mappings"]) {
   return first && statuses.every((item) => item?.category === first.category && item.color === first.color) ? first : undefined;
 }
 
-function BoardColumn({ view, column, columns, name, order, manual, onLoaded, onMove }: {
-  view: string; column: string; columns: Column[]; name: string; order: Order; manual: boolean;
-  onLoaded: (column: string, items: Issue[]) => void; onMove: (move: Move) => void;
-}) {
-  const cards = useCards(view, column);
+/** A column's cards: one column's own pages, or its share of a filtered board. */
+type Cards = { items: Issue[]; total: number | undefined; error: unknown; more?: (() => void) | undefined };
+
+type ColumnProps = { column: string; columns: Column[]; name: string; order: Order; manual: boolean;
+  onLoaded: (column: string, items: Issue[]) => void; onMove: (move: Move) => void };
+
+function LiveColumn({ view, ...props }: ColumnProps & { view: string }) {
+  const cards = useCards(view, props.column);
   const items = useMemo(() => cards.data?.pages.flatMap((page) => page.items) ?? [], [cards.data]);
-  const total = cards.data?.pages[0]?.total;
+  return <BoardColumn {...props} cards={{ items, total: cards.data?.pages[0]?.total, error: cards.error,
+    more: cards.hasNextPage ? () => void cards.fetchNextPage() : undefined }} />;
+}
+
+function BoardColumn({ column, columns, name, order, manual, onLoaded, onMove, cards }: ColumnProps & { cards: Cards }) {
+  const { items, total } = cards;
   useEffect(() => { onLoaded(column, items); }, [column, items, onLoaded]);
   const [over, setOver] = useState(false);
   const droppable = column !== UNMAPPED;
@@ -158,11 +171,55 @@ function BoardColumn({ view, column, columns, name, order, manual, onLoaded, onM
     onDragLeave={() => { setOver(false); }} onDrop={drop}>
     <h3 id={`col-${column}`}>{status ? <StatusLozenge status={status}>{name}</StatusLozenge> : name} <span className="count" aria-label={`${String(total ?? 0)} cards`}>{total ?? "…"}</span></h3>
     {column === UNMAPPED && <p className="instruction">These issues match the view but their status has no column.</p>}
-    {cards.error && <Alert>{message(cards.error)}</Alert>}
+    {cards.error ? <Alert>{message(cards.error)}</Alert> : null}
     <ol className="cards">{items.map((issue) => <Card key={issue.id} issue={issue} column={column} columns={columns} order={order}
       manual={manual} onMove={onMove} />)}</ol>
-    {cards.hasNextPage && <button className="secondary" onClick={() => void cards.fetchNextPage()}>Load more</button>}
+    {cards.more && <button className="secondary" onClick={cards.more}>Load more</button>}
   </section>;
+}
+
+/**
+ * A board with URL filter chips (docs/26, V12-2): the cards are one issues/query call with the view's
+ * filter and the chips, placed in columns by the same (project, type, status) mappings the server uses.
+ * The order is the view's sort, so manual reordering is off while filters are set.
+ */
+function useFilteredCards(view: SavedView, filter: IssueFilter | undefined) {
+  const { org } = useScope();
+  const key = useKey();
+  const query = view.query ?? {};
+  return useInfiniteQuery({
+    queryKey: key("board", view.id, "filtered", view.version, filter),
+    enabled: Boolean(filter && view.query),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page: IssuePage) => page.nextCursor,
+    queryFn: async ({ pageParam, signal }): Promise<IssuePage> => data(await api.POST("/orgs/{org}/issues/query", {
+      params: { path: { org }, query: { limit: 100, ...(pageParam && { cursor: pageParam }) } }, signal,
+      body: withFilter(query, combine(query.filter, filter)),
+    })),
+  });
+}
+
+function FilteredColumns({ board, results, ...props }: Omit<ColumnProps, "column" | "columns" | "name" | "manual"> & {
+  board: Columns; results: ReturnType<typeof useFilteredCards>;
+}) {
+  const buckets = useMemo(() => {
+    const columnOf = new Map(board.columns.flatMap((column) => column.mappings.map((m) => [`${m.projectId}:${m.type}:${m.status}`, column.id] as const)));
+    const result = new Map<string, Issue[]>();
+    for (const issue of results.data?.pages.flatMap((page) => page.items) ?? []) {
+      const id = columnOf.get(`${issue.projectId}:${issue.type}:${issue.status}`) ?? UNMAPPED;
+      result.set(id, [...result.get(id) ?? [], issue]);
+    }
+    return result;
+  }, [board.columns, results.data]);
+  const cards = (id: string): Cards => {
+    const list = buckets.get(id) ?? NONE;
+    return { items: list, total: results.data ? list.length : undefined, error: results.error };
+  };
+  return <>
+    {board.columns.map((column) => <BoardColumn key={column.id} {...props} column={column.id} columns={board.columns} name={column.name}
+      manual={false} cards={cards(column.id)} />)}
+    {buckets.has(UNMAPPED) && <BoardColumn {...props} column={UNMAPPED} columns={board.columns} name="Unmapped" manual={false} cards={cards(UNMAPPED)} />}
+  </>;
 }
 
 function TransitionChoice({ pending, onChoose, onClose }: { pending: Pending; onChoose: (next: Pending) => void; onClose: () => void }) {
@@ -200,6 +257,10 @@ export function Board({ view }: { view: SavedView }) {
   const action = useAction();
   const acknowledged = useRef(false);
   const loaded = useCallback((id: string, items: Issue[]) => { setOrder((current) => ({ ...current, [id]: items })); }, []);
+  const { chips, filter, setChips } = useURLFilter();
+  const projects = useViewProjects(view);
+  const filtered = useFilteredCards(view, filter);
+  const shown = filtered.data?.pages.reduce((sum, page) => sum + page.items.length, 0) ?? 0;
 
   function move(next: Pending) {
     const list = columns.data?.columns ?? [];
@@ -259,6 +320,7 @@ export function Board({ view }: { view: SavedView }) {
     <div className="section-head">
       <h2 id="board-title">{view.name}</h2>
       {board && !board.manualRank && <span className="muted">Sorted view: manual ordering is off.</span>}
+      {board?.manualRank && filter && <span className="muted">Filtered: clear the filters to reorder cards.</span>}
       <span className="actions">
         {board?.canEdit && <>
           <button className="secondary" onClick={() => { setEditing("columns"); }}>Edit columns</button>
@@ -269,6 +331,10 @@ export function Board({ view }: { view: SavedView }) {
     </div>
     <p id="board-help" className="visually-hidden">Press Alt with an arrow key to move the focused card between columns or within a column.</p>
     <p role="status" aria-live="polite" className="visually-hidden">{announcement}</p>
+    <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} projects={projects}
+      unavailable={view.query ? undefined : "This board refers to things you can’t see, so it can’t be filtered."}>
+      <SaveToView view={view} chips={chips} />
+    </FilterBar>
     {projectForAdd && <QuickCreate project={projectForAdd} />}
     <Alert>{action.error}</Alert>
     {columns.error && <Alert>{message(columns.error)}</Alert>}
@@ -277,13 +343,19 @@ export function Board({ view }: { view: SavedView }) {
     {board && board.columns.length > 0 && <div className="board" aria-busy={action.busy} data-background={view.display.background}
       data-image={view.display.backgroundImage ? "" : undefined}
       style={view.display.backgroundImage ? { "--board-image": `url("${backgroundImageURL(org, view)}")` } as CSSProperties : undefined}>
-      {board.columns.map((column) => <BoardColumn key={column.id} view={view.id} column={column.id} columns={board.columns} name={column.name}
-        order={order} manual={board.manualRank} onMove={move}
-        onLoaded={loaded} />)}
-      {board.unmappedCount > 0 && <BoardColumn view={view.id} column={UNMAPPED} columns={board.columns} name="Unmapped" order={order}
-        manual={false} onMove={move}
-        onLoaded={loaded} />}
+      {filter && view.query ? <FilteredColumns board={board} results={filtered} order={order} onMove={move} onLoaded={loaded} /> : <>
+        {board.columns.map((column) => <LiveColumn key={column.id} view={view.id} column={column.id} columns={board.columns} name={column.name}
+          order={order} manual={board.manualRank} onMove={move}
+          onLoaded={loaded} />)}
+        {board.unmappedCount > 0 && <LiveColumn view={view.id} column={UNMAPPED} columns={board.columns} name="Unmapped" order={order}
+          manual={false} onMove={move}
+          onLoaded={loaded} />}
+      </>}
     </div>}
+    {filter && filtered.data && <p className="muted">
+      <span role="status">Showing {shown} of {filtered.data.pages[0]?.total ?? shown} matching issues.</span>{" "}
+      {filtered.hasNextPage && <button className="secondary" disabled={filtered.isFetchingNextPage} onClick={() => void filtered.fetchNextPage()}>Load more</button>}
+    </p>}
     {pending && (pending.transitions || pending.warning) && <TransitionChoice pending={pending} onClose={() => { setPending(undefined); }}
       onChoose={(next) => { if (pending.warning) acknowledged.current = true; move(next); }} />}
     {editing === "columns" && board && <BoardSettings view={view} board={board} onClose={() => { setEditing(undefined); }} />}

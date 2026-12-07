@@ -118,19 +118,49 @@ export function useTemplates(project: string | undefined) {
 
 export { dateAfter } from "./dates.ts";
 
+type Key = (...parts: unknown[]) => unknown[];
+
+const labelsQuery = (org: string, key: Key, project: string) => ({
+  queryKey: key("labels", project),
+  queryFn: async ({ signal }: { signal: AbortSignal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/labels", {
+    params: { path: { org }, query: { projectId: project, ...(cursor && { cursor }) } }, signal,
+  }))),
+});
+
 /** Labels usable in a project: its own and the organization's. */
 export function useProjectLabels(project: string) {
   const { org } = useScope();
-  const key = useKey();
-  return useQuery({
-    queryKey: key("labels", project),
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/labels", {
-      params: { path: { org }, query: { projectId: project, ...(cursor && { cursor }) } }, signal,
-    }))),
-  });
+  return useQuery(labelsQuery(org, useKey(), project));
 }
 
-const assignableQuery = (org: string, key: (...parts: unknown[]) => unknown[], project: string) => ({
+/** Labels usable in several projects, sharing useProjectLabels' cache. */
+export function useLabelsOf(projects: string[]) {
+  const { org } = useScope();
+  const key = useKey();
+  return useQueries({ queries: projects.map((project) => labelsQuery(org, key, project)) });
+}
+
+const milestonesQuery = (org: string, key: Key, project: string) => ({
+  queryKey: key("milestones", project),
+  queryFn: async ({ signal }: { signal: AbortSignal }) => data(await api.GET("/orgs/{org}/projects/{project}/milestones", {
+    params: { path: { org, project } }, signal,
+  })).items,
+});
+
+/** Milestones of a readable project (V3-4). */
+export function useMilestones(project: string) {
+  const { org } = useScope();
+  return useQuery(milestonesQuery(org, useKey(), project));
+}
+
+/** Milestones of several projects, sharing useMilestones' cache. */
+export function useMilestonesOf(projects: string[]) {
+  const { org } = useScope();
+  const key = useKey();
+  return useQueries({ queries: projects.map((project) => milestonesQuery(org, key, project)) });
+}
+
+const assignableQuery = (org: string, key: Key, project: string) => ({
   queryKey: key("assignable", project),
   staleTime: 60_000,
   queryFn: async ({ signal }: { signal: AbortSignal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/projects/{project}/assignable-users", {
